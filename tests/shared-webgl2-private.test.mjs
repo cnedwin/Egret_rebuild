@@ -37,7 +37,8 @@ const TOP = [
   'blendSpace',
   'pageBatching',
   'preserveDrawingBuffer',
-  'presentationResize'
+  'presentationResize',
+  'prepareLayerPrograms'
 ];
 const DEFAULTS = Object.freeze({
   pixelRatio: 1,
@@ -64,7 +65,8 @@ const DEFAULTS = Object.freeze({
   blendSpace: 'linear',
   pageBatching: 'multi-page',
   preserveDrawingBuffer: false,
-  presentationResize: 'direct'
+  presentationResize: 'direct',
+  prepareLayerPrograms: false
 });
 const canvas = Object.freeze({
   getContext() {
@@ -120,6 +122,7 @@ test('UNIT GLP01 options snapshot all named getters once and ignore unknown prop
   values.restoreTimeoutMs = 1;
   values.measureSharedFrames = true;
   values.pageBatching = 'single-page';
+  values.prepareLayerPrograms = true;
   assert.equal(result.measureSharedFrames, false);
   assert.deepEqual(result.configuration, DEFAULTS);
   assert.deepEqual(trace, TOP, 'configuration reads must not reread caller getters');
@@ -131,7 +134,8 @@ test('UNIT GLP02 a getter cause precedes semantics and stops only later option r
     'maxUploadBytes',
     'pageBatching',
     'preserveDrawingBuffer',
-    'presentationResize'
+    'presentationResize',
+    'prepareLayerPrograms'
   ]) {
     const trace = [],
       cause = Object.freeze({ stop });
@@ -181,6 +185,14 @@ test('UNIT GLP03 option scalar domains preserve lowered caps without coercion', 
     assert.throws(() => admit({ preserveDrawingBuffer: value }), {
       name: 'TypeError',
       message: 'preserveDrawingBuffer'
+    });
+  assert.equal(admit().configuration.prepareLayerPrograms, false);
+  for (const value of [false, true])
+    assert.equal(admit({ prepareLayerPrograms: value }).configuration.prepareLayerPrograms, value);
+  for (const value of [null, 0, 1, 'true'])
+    assert.throws(() => admit({ prepareLayerPrograms: value }), {
+      name: 'TypeError',
+      message: 'prepareLayerPrograms'
     });
   assert.equal(admit().configuration.presentationResize, 'direct');
   for (const value of ['direct', 'stable'])
