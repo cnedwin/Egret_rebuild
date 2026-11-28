@@ -32,6 +32,7 @@ export interface EngineContext {
   /** @internal Registered once by the genuine Stage; never a caller scene callback. */
   readonly registerPreparedDisplayOperations?: (
     operations: Readonly<{
+      captureDetached(root: DisplayObject): CapturedSharedContent2D;
       prepare(target: DisplayObjectContainer, candidate: DisplayObject): object;
       validate(token: object): void;
       capture(token: object): CapturedSharedContent2D;

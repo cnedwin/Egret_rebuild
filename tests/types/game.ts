@@ -69,3 +69,14 @@ numbers.fps=60;
 
 // @ts-expect-error the frame-end hook is callable
 createBrowserGame({canvas,width:1,height:1,afterFrame:1});
+
+const staticRoot=game.scope.use(new Sprite());
+staticRoot.graphics.beginFill(0x113355).drawCircle(10,10,5).endFill();
+const staticOptions:import('@egret/engine/web/game').StaticGraphicsTextureOptions={width:100,height:40,density:1.5,signal:new AbortController().signal};
+const staticTexture=await game.textureFromStaticGraphics(staticRoot,staticOptions);
+const staticBitmap=new Bitmap(staticTexture);void staticBitmap;
+staticTexture.release();
+// @ts-expect-error an explicit logical height is required
+game.textureFromStaticGraphics(staticRoot,{width:8});
+// @ts-expect-error an arbitrary object is not a display node
+game.textureFromStaticGraphics({}, {width:8,height:8});

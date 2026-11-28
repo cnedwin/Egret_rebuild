@@ -1030,6 +1030,16 @@
 | `STAGE_FACTORY_REQUIRED` | 舞台要用它的工厂函数创建，不能用 new。 |
 | `STAGE_ROOT_ONLY` | 舞台是显示树的根：不能把它添加到容器中，也不能单独销毁它。 |
 
+### STATIC_GRAPHICS
+
+| 错误码 | 含义 |
+| --- | --- |
+| `STATIC_GRAPHICS_BUDGET` | 静态纹理超出了有界尺寸或准备预算；请查看 cause 并拆分绘图。 |
+| `STATIC_GRAPHICS_CANCELED` | 静态 Graphics 准备已在返回纹理租约前取消。 |
+| `STATIC_GRAPHICS_OPTIONS_INVALID` | 静态 Graphics 需要正数逻辑宽高，密度须在 0.25 到 4 之间。 |
+| `STATIC_GRAPHICS_PENDING` | 本游戏已有一个静态 Graphics 准备任务，请等待完成或取消后重试。 |
+| `STATIC_GRAPHICS_UNSUPPORTED` | 只能准备正常混合的纯色 Graphics，不能使用采样图片或显示效果。 |
+
 ### TEXT
 
 | 错误码 | 含义 |

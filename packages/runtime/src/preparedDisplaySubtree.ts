@@ -22,7 +22,7 @@ import { bitmapCaptureState, readBitmapImage } from './Bitmap.js';
 import { readMeshState } from './meshDisplayState.js';
 import { readMeshCaptureImage } from './meshCaptureSnapshot.js';
 import { assertTextFieldScope, readTextFieldState } from './textDisplayState.js';
-import { collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
+import { collectDetachedSharedFrameContent, collectSubtreeSharedFrameContent } from './sharedFrameCapture.js';
 
 type Operations = Parameters<NonNullable<EngineContext['registerPreparedDisplayOperations']>>[0];
 const scopeState = Object.getOwnPropertyDescriptor(Scope.prototype, 'state')!.get!;
@@ -133,6 +133,9 @@ export function createPreparedDisplayOperations(stage: Stage): Operations {
     if (plan && pending.get(plan.target) === token) pending.delete(plan.target);
   }
   return Object.freeze({
+    captureDetached(root: DisplayObject) {
+      return collectDetachedSharedFrameContent(stage, root);
+    },
     prepare(target: DisplayObjectContainer, candidate: DisplayObject): object {
       engine.assertOpen();
       live(target);

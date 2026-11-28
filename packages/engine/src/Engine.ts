@@ -20,7 +20,7 @@ import type { BitmapResourceSlot, BitmapResourceSlotOwner } from './bitmapResour
 import { createBitmapBindingOwner } from './bitmapBindingTicket.js';
 import type { BitmapBindingOwner, BitmapBindingTicket } from './bitmapBindingTicket.js';
 import { closeHost } from './closeHost.js';
-import { registerSharedFrame } from './internal/texturedFrameState.js';
+import { registerDetachedGraphicsCapture, registerSharedFrame } from './internal/texturedFrameState.js';
 import { createGameClockOwner } from './gameClock.js';
 import type { AdmittedGameClockOptions, GameClockOwner } from './gameClock.js';
 import type { GameClock, GameClockOptions, GameClockTick } from './gameClockTypes.js';
@@ -91,6 +91,7 @@ function observeRejectedRenderResult(result: unknown): void {
 /** One headless run. Construct with createEngine(), not directly. */
 export class Engine {
   readonly #displaySubtreeTickets: ReturnType<typeof createDisplaySubtreeTickets>;
+  readonly #captureDetachedContent: (root: DisplayObject) => ReturnType<typeof collectSharedFrameContent>;
   readonly #contentLoaders = new Set<() => void>();
   readonly #gameClockOwner: GameClockOwner;
   readonly #tweenOwner: TweenOwner;
@@ -254,6 +255,11 @@ export class Engine {
       captureCleanup: this.#context.captureCleanup
     });
     this.stage = stage;
+    this.#captureDetachedContent = preparedDisplayOperations!.captureDetached;
+    registerDetachedGraphicsCapture(this, (root, options) => {
+      if (root === undefined || root === null) throw new EgretError('FRAME_STAGE_INVALID');
+      return this.executeSharedFrame(options, false, undefined, undefined, root);
+    });
     this.#displaySubtreeTickets = createDisplaySubtreeTickets(
       {
         assertOpen: this.#context.assertOpen,
@@ -372,7 +378,8 @@ export class Engine {
     options: SharedFrameOptions2D,
     render: boolean,
     candidate?: readonly [BitmapBindingTicket],
-    displayCandidate?: readonly [DisplaySubtreeTicket]
+    displayCandidate?: readonly [DisplaySubtreeTicket],
+    detachedRoot?: DisplayObject
   ): SharedRenderFrame2D {
     this.#context.assertOpen();
     if (this.frameBusy) throw new EgretError('FRAME_REENTRANT');
@@ -433,7 +440,11 @@ export class Engine {
         throw new EgretError('INVALID_FRAME_OPTIONS');
       this.#context.assertOpen();
       const content =
-        prepared === undefined ? collectSharedFrameContent(this.stage) : prepared.captureContent(this.stage);
+        prepared === undefined
+          ? detachedRoot === undefined
+            ? collectSharedFrameContent(this.stage)
+            : this.#captureDetachedContent(detachedRoot)
+          : prepared.captureContent(this.stage);
       this.#context.assertOpen();
       prepared?.validate();
       if (!Number.isSafeInteger(this.nextFrameId) || this.nextFrameId <= 0) throw new EgretError('FRAME_ID_EXHAUSTED');
