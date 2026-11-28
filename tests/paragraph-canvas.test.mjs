@@ -180,6 +180,31 @@ test('PC04 alignment, justification, a minimum line height, and a line cap with 
   assert.equal(laid.metrics.truncated, false);
 });
 
+// Break caught: a justified line after the first that stops short of the right edge, because where its trailing
+// spaces start was read from the characters at the start of the paragraph instead of its own.
+test('PC04b every justified line but the last ends at the right edge, whatever the lines before it hold', async t => {
+  // 100 wide at size 10: a Latin letter is 5 and a space 2.5, so no line here fills the width by itself.
+  for (const words of [
+    'aaaa b cc ddddddd eee f gggggg hh iiiii j kkkk',
+    'Night falls on the river bank tonight and the boats come in',
+    'a bb ccc dddd eeeee ffffff ggggggg hhhhhhhh iii jj k'
+  ]) {
+    const laid = await lay(t, { text: words, textAlign: 'justify' });
+    assert.ok(laid.geometry.lines.length >= 3, words);
+    laid.geometry.lines.forEach((line, index) => {
+      const shown = laid.geometry.clusters.filter(
+        cluster => cluster.lineIndex === index && words.slice(cluster.start, cluster.end).trim() !== ''
+      );
+      const right = shown.at(-1).right;
+      if (index < laid.geometry.lines.length - 1)
+        assert.ok(Math.abs(right - 100) < 1e-9, words + ' line ' + index + ' ends at ' + right);
+      else assert.ok(right < 100, words + ': the last line is not stretched');
+      // The first character stays at the left edge.
+      assert.equal(shown[0].left, 0, words + ' line ' + index);
+    });
+  }
+});
+
 // Break caught: hits and selections that do not land on the characters drawn.
 test('PC05 the geometry answers hits, carets and selections where the characters are drawn', async t => {
   const laid = await lay(t, { text: 'ab 甲乙\n丙' });
