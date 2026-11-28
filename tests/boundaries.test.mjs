@@ -335,9 +335,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write('packages/engine/dist/Engine.d.ts', assetGroupEngineImports + `export declare class Engine { ${assetGroupMethod}; }\n`);
     write(profileRootFile, readFileSync(path.join(root,profileRootFile),'utf8') + "Object.defineProperty(Engine.prototype,'createAssetGroup',{value:function createAssetGroup() {},configurable:true,writable:true});\n");
     write('packages/engine/web/webgpu.ts', "export type {WebGPUHostState,WebGPUHostErrorCode,WebGPUHostFailure,WebGPUHostDiagnostic,WebGPUHostOptions,WebGPUReadback,WebGPUHostStatus} from './WebGPUHost.js';\n");
-    write('packages/engine/src/internal/texturedFrameState.ts', 'export function registerSharedFrame(): void {}\nexport function readOwnedSharedFrame(): undefined {return undefined;}\n');
-    write('packages/engine/dist/internal/texturedFrameState.js', 'export function registerSharedFrame() {}\nexport function readOwnedSharedFrame() {}\n');
-    write('packages/engine/dist/internal/texturedFrameState.d.ts', 'export declare function registerSharedFrame(): void;\nexport declare function readOwnedSharedFrame(): undefined;\n');
+    write('packages/engine/src/internal/texturedFrameState.ts', 'export function registerSharedFrame(): void {}\nexport function readOwnedSharedFrame(): undefined {return undefined;}\nexport function registerDetachedGraphicsCapture(): void {}\nexport function readDetachedGraphicsCapture(): undefined {return undefined;}\n');
+    write('packages/engine/dist/internal/texturedFrameState.js', 'export function registerSharedFrame() {}\nexport function readOwnedSharedFrame() {}\nexport function registerDetachedGraphicsCapture() {}\nexport function readDetachedGraphicsCapture() {}\n');
+    write('packages/engine/dist/internal/texturedFrameState.d.ts', 'export declare function registerSharedFrame(): void;\nexport declare function readOwnedSharedFrame(): undefined;\nexport declare function registerDetachedGraphicsCapture(): void;\nexport declare function readDetachedGraphicsCapture(): undefined;\n');
     if (registryLegitimateHosts) {
       // Exact synthetic adapter importers exercise real package-map resolution.
       // This does not import any engine or host implementation.
@@ -1458,7 +1458,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // Frame loop: inert copies of its modules and their build output, for the same reason.
     const loopGraphFiles=['web/loop.ts','web/BrowserFrameLoop.ts','dist/web/loop.js','dist/web/loop.d.ts','dist/web/BrowserFrameLoop.js','dist/web/BrowserFrameLoop.d.ts'];
     // Browser game: inert copies of its modules and their build output, for the same reason.
-    const gameGraphFiles=['game','BrowserGame','browserGameLabels','BrowserGameTextures','browserGameScreen','browserGameFrameUsage','BrowserStatsPanel','browserStaticLayers','GameImageAdmission','browserGameParagraph','browserGameGlyphFont','browserGameFamilies','browserTextWork','screenControlGeometry','screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
+    const gameGraphFiles=['game','BrowserGame','browserGameLabels','BrowserGameTextures','staticGraphicsTexture','browserGameScreen','browserGameFrameUsage','BrowserStatsPanel','browserStaticLayers','GameImageAdmission','browserGameParagraph','browserGameGlyphFont','browserGameFamilies','browserTextWork','screenControlGeometry','screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
     // World3D app: names what it imports from the main entry, so it is copied as it is.
     const world3dAppFiles=['app3D','markers3D'].flatMap(name=>['web/world3d/'+name+'.ts','dist/web/world3d/'+name+'.js','dist/web/world3d/'+name+'.d.ts']);
     const playFiles=['BrowserPlay','playText','playAudio','playOverlap','playDialogs','playWidgets','playTouch','gestures','playView','playViewParagraph','playViewScroll','view'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
@@ -1517,6 +1517,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         'labels-escaped-module':['packages/engine/web/ProbeGameLabels.ts',"import {createGameLabels} from './browserGameLabels.js';\nvoid createGameLabels;\n"],
         'labels-owned-timer':['packages/engine/web/browserGameLabels.ts',"setTimeout(()=>{},0);\n"],
         'textures-escaped-module':['packages/engine/web/ProbeGameTextures.ts',"import {createGameTextures} from './BrowserGameTextures.js';\nvoid createGameTextures;\n"],
+        'static-graphics-escaped-module':['packages/engine/web/ProbeStaticGraphics.ts',"import {rasterizeStaticGraphics} from './staticGraphicsTexture.js';\nvoid rasterizeStaticGraphics;\n"],
+        'static-graphics-owned-timer':['packages/engine/web/staticGraphicsTexture.ts',"setInterval(()=>{},1000);\n"],
+        'static-graphics-unreviewed-lazy':['packages/engine/web/staticGraphicsTexture.ts',"const lazyOtherStaticDependency=()=>import('../rendering/sharedColor2D.js');\n"],
+        'static-graphics-writer-escape':['packages/engine/web/BrowserGameTextures.ts',"import {registerDetachedGraphicsCapture} from '#egret-textured-frame-state';\nvoid registerDetachedGraphicsCapture;\n"],
+        'static-graphics-host-reader-escape':['packages/engine/web/WebGL2Host.ts',"import {readDetachedGraphicsCapture} from '#egret-textured-frame-state';\nvoid readDetachedGraphicsCapture;\n"],
         'screen-fit-escaped-module':['packages/engine/web/ProbeGameScreen.ts',"import {fitGameCanvas} from './browserGameScreen.js';\nvoid fitGameCanvas;\n"],
         'screen-fit-owned-timer':['packages/engine/web/browserGameScreen.ts',"setInterval(()=>{},1000);\n"],
         'frame-usage-escaped-module':['packages/engine/web/ProbeGameFrameUsage.ts',"import {createGameFrameUsage} from './browserGameFrameUsage.js';\nvoid createGameFrameUsage;\n"],
@@ -1578,7 +1583,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     }
     // Layer policy uses complete current clauses and inert function bodies, not behavioral substitutes.
     const uiLayerPolicyFiles=["packages/runtime/src/ui/displayCommit.ts","packages/runtime/dist/ui/displayCommit.js","packages/runtime/dist/ui/displayCommit.d.ts","packages/engine/src/internal/uiFactoryState.ts","packages/engine/dist/internal/uiFactoryState.js","packages/engine/dist/internal/uiFactoryState.d.ts","packages/engine/src/keyboardInput.ts","packages/engine/dist/keyboardInput.js","packages/engine/src/internal/uiRootState.ts","packages/engine/dist/internal/uiRootState.js","packages/engine/dist/internal/uiRootState.d.ts","packages/engine/src/ui/uiRoot.ts","packages/engine/dist/ui/uiRoot.js","packages/engine/web/BrowserTextEditor.ts","packages/engine/dist/web/BrowserTextEditor.js","packages/engine/src/ui/types.ts","packages/engine/dist/ui/types.d.ts","packages/engine/src/ui/index.ts","packages/engine/dist/ui/index.js","packages/engine/dist/ui/index.d.ts","packages/engine/src/ui/layerTypes.ts","packages/engine/dist/ui/layerTypes.js","packages/engine/dist/ui/layerTypes.d.ts","packages/engine/src/ui/layers.ts","packages/engine/dist/ui/layers.js","packages/engine/dist/ui/layers.d.ts"];
-    for(const name of ['uiRootDisplay','uiRootModel'])uiLayerPolicyFiles.push(
+    for(const name of ['uiRootDisplay','uiRootModel','uiRootBindings'])uiLayerPolicyFiles.push(
       'packages/engine/src/ui/'+name+'.ts','packages/engine/dist/ui/'+name+'.js','packages/engine/dist/ui/'+name+'.d.ts');
     for(const file of uiLayerPolicyFiles){
       const original=readFileSync(path.join(repository,file),'utf8');if(!file.endsWith('.js')){write(file,original);continue;}
@@ -2728,6 +2733,11 @@ for(const [name,reason] of [
   ['labels-escaped-module','Browser game: implementation module imported outside its entry'],
   ['labels-owned-timer','Browser game: acquired automatic host work'],
   ['textures-escaped-module','Browser game: implementation module imported outside its entry'],
+  ['static-graphics-escaped-module','Browser game: implementation module imported outside its entry'],
+  ['static-graphics-owned-timer','Browser game: static Graphics acquired unrelated host work'],
+  ['static-graphics-unreviewed-lazy','Engine layers: lazy import outside the reviewed list: packages/engine/web/staticGraphicsTexture.ts -> ../rendering/sharedColor2D.js'],
+  ['static-graphics-writer-escape','private detached capture outside named reader'],
+  ['static-graphics-host-reader-escape','private detached capture outside named reader'],
   ['screen-fit-escaped-module','Browser game: implementation module imported outside its entry'],
   ['screen-fit-owned-timer','Browser game: acquired automatic host work'],
   ['frame-usage-escaped-module','Browser game: implementation module imported outside its entry'],

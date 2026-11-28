@@ -14,8 +14,7 @@ import { captureSource, captureReveal, revealScroll } from './virtualList.js';
 import { createUiKeyboardFocus } from './keyboardFocus.js';
 import type { KeyboardRow } from './keyboardFocus.js';
 import type { CapturedSource, RevealIntent } from './virtualList.js';
-import { captureUiTree, leafConstraintTree, leafMeasuredTree, fixedLeafMeasurement } from './leafContent.js';
-import type { CapturedLeafContent } from './leafContent.js';
+import { captureUiTree, leafConstraintTree, leafMeasuredTree } from './leafContent.js';
 import type {
   UiRoot,
   UiRootOptions,
@@ -28,22 +27,13 @@ import type {
   VirtualDataSource,
   VirtualListHandle,
   VirtualListRevealOptions,
-  RowUnbindInfo,
-  UiRowPointerNotification
+  RowUnbindInfo
 } from './types.js';
 import { withoutSources, preparationError, fail, failBusy, next, number, viewport, origin } from './uiRootModel.js';
 import type { ScopePort, Binding, LeafBinding, Shell, WindowState, Candidate, TokenState } from './uiRootModel.js';
+import { createUiRootBindings } from './uiRootBindings.js';
 
 /** Content a leaf or row gave is checked; a refusal says which leaf or row, and why. */
-function contentOf(where: string, check: () => void): void {
-  try {
-    check();
-  } catch (e) {
-    if (!(e instanceof EgretError) || e.code !== 'UI_CONTENT_INVALID') throw e;
-    const why = e.cause instanceof Error ? e.cause.message : 'it cannot be shown there';
-    throw new EgretError('UI_CONTENT_INVALID', { cause: new Error('the content of ' + where + ': ' + why) });
-  }
-}
 import { createUiRootDisplayDraft, stageUiRootDisplay } from './uiRootDisplay.js';
 
 type InputPort = ReturnType<ReturnType<typeof requireUiEngine>['requireInput']>;
@@ -135,7 +125,6 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
     desired = 1,
     committed = 0,
     inputGeneration = 0,
-    generation = 0,
     busy = false,
     committing = false;
   let closeEditorRoot: () => readonly unknown[] = () => [];
@@ -150,10 +139,7 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
     pool: Shell[] = [],
     fills: ScopePort[] = [];
   let leafBindings = new Map<string, LeafBinding>();
-  const allLeafBindings = new Set<LeafBinding>();
-  let outstandingLeaves = 0;
-  const allBindings = new Set<Binding>(),
-    retentions = new Map<string, Set<object>>(),
+  const retentions = new Map<string, Set<object>>(),
     dirty = new Map<string, UiInvalidationKind>(),
     heightUpdates = new Map<
       string,
@@ -172,13 +158,30 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
   const tokens = new WeakMap<object, TokenState>();
   const candidates = new Set<Candidate>();
   const candidateEntries = new Map<Candidate, TokenState>();
-  let outstanding = 0,
-    bindTotal = 0,
-    unbindTotal = 0,
-    retentionCount = 0;
+  let retentionCount = 0;
   let unsubscribeClose = () => {};
   const rootWrapper = display.createWrapper(owner.scope);
   const listWrapper = listId === undefined ? undefined : display.createWrapper(owner.scope);
+  // The rows and leaves this root binds, made and retired by their own module.
+  const rootBindings = createUiRootBindings({
+    port,
+    display,
+    residentCap,
+    listId,
+    callback,
+    closed: () => closed,
+    desired: () => desired,
+    committed: () => committed,
+    density: () => density,
+    input: () => input,
+    bindings: () => bindings,
+    leafBindings: () => leafBindings,
+    committedIndex: () => committedIndex,
+    rows: () => snapshot.rows,
+    check: revision => check(revision)
+  });
+  const { allBindings, allLeafBindings, retire, subscriptions, compatible, makeBinding, retireLeaf, makeLeafBinding } =
+    rootBindings;
   function counters(rows: readonly UiRowSnapshot[] = [], index = committedIndex): UiCounters {
     const listBox = plan?.boxes.find(box => box.id === listId);
     const range =
@@ -202,11 +205,11 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       freeShells: pool.length,
       activeBindings: bindings.size,
       stagedBindings: [...allBindings].filter(b => !b.terminal && bindings.get(b.key) !== b).length,
-      unsettledBindCalls: outstanding,
+      unsettledBindCalls: rootBindings.outstanding,
       measurementCalls: paintCommitted ? 0 : (plan?.measurementCalls ?? 0),
       reusedMeasurements: paintCommitted ? 0 : (plan?.reusedMeasurements ?? 0),
-      bindTotal,
-      unbindTotal,
+      bindTotal: rootBindings.bindTotal,
+      unbindTotal: rootBindings.unbindTotal,
       resourceDemands: undefined,
       resourceLeases: undefined
     });
@@ -240,42 +243,6 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       return action();
     } finally {
       admissions.delete(name);
-    }
-  }
-  // Mark terminal before callbacks so cancellation and unbind reentry cannot retire twice.
-  function retire(binding: Binding, reason: RowUnbindInfo['reason'], errors: unknown[] = []) {
-    if (binding.terminal) return;
-    binding.terminal = true;
-    const pairedSource = binding.source;
-    binding.source = undefined;
-    allBindings.delete(binding);
-    for (const remove of binding.subscriptions.splice(0)) {
-      try {
-        remove();
-      } catch (e) {
-        errors.push(e);
-      }
-    }
-    if (binding.entered) {
-      unbindTotal++;
-      try {
-        pairedSource!.unbind.call(
-          pairedSource!.identity,
-          freeze({
-            key: binding.key,
-            bindingGeneration: binding.generation,
-            contentVersion: binding.version,
-            reason
-          })
-        );
-      } catch (e) {
-        errors.push(e);
-      }
-    }
-    try {
-      binding.scope.dispose();
-    } catch (e) {
-      errors.push(e);
     }
   }
   function discardWindow(errors?: unknown[], reason: RowUnbindInfo['reason'] = 'cancel') {
@@ -328,140 +295,6 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       }
     }
   }
-  function subscriptions(binding: Binding, bridge: InputPort | undefined): (() => void)[] {
-    if (bridge === undefined || callback === undefined) return [];
-    const result: (() => void)[] = [];
-    try {
-      for (const kind of ['begin', 'move', 'end', 'cancel'] as const) {
-        const descriptor = bridge.events[kind];
-        result.push(
-          binding.wrapper.on(descriptor as typeof bridge.events.begin, event => {
-            if (closed || binding.terminal || bindings.get(binding.key) !== binding) return;
-            const row = snapshot.rows.find(row => row.key === binding.key);
-            if (row === undefined) return;
-            return callback(
-              freeze({
-                kind,
-                listId: listId!,
-                key: binding.key,
-                index: row.index,
-                bindingGeneration: binding.generation,
-                contentVersion: binding.version,
-                layoutRevision: committed,
-                target: binding.wrapper,
-                event
-              }) as UiRowPointerNotification
-            );
-          })
-        );
-      }
-      return result;
-    } catch (e) {
-      for (const remove of result) remove();
-      throw e;
-    }
-  }
-  function compatible(binding: Binding | undefined, w: WindowState, key: string): binding is Binding {
-    const record = w.source?.byKey.get(key);
-    return (
-      binding !== undefined &&
-      !binding.terminal &&
-      record !== undefined &&
-      binding.theme === w.theme &&
-      binding.version === record.contentVersion &&
-      binding.width === w.width &&
-      binding.density === density
-    );
-  }
-  function makeBinding(w: WindowState, key: string): Promise<Binding> {
-    if (outstanding >= residentCap) fail('UI_PENDING_LIMIT');
-    if (allBindings.size - bindings.size >= residentCap) fail('UI_LIMIT');
-    generation = next(generation);
-    const record = w.source!.byKey.get(key)!;
-    const scope = port.scope(port.createScope());
-    let wrapper: DisplayObjectContainer;
-    try {
-      wrapper = display.createWrapper(scope.scope);
-    } catch (e) {
-      scope.dispose();
-      throw e;
-    }
-    const binding: Binding = {
-      theme: w.theme,
-      key,
-      version: record.contentVersion,
-      generation,
-      width: w.width,
-      density,
-      source: { identity: w.source!.identity, bind: w.source!.bind, unbind: w.source!.unbind },
-      scope,
-      wrapper,
-      entered: false,
-      terminal: false,
-      subscriptions: []
-    };
-    // A single replaceable listener set follows this binding Scope across input swaps.
-    scope.add(() => {
-      for (const remove of binding.subscriptions.splice(0)) remove();
-    });
-    allBindings.add(binding);
-    w.bindings.set(key, binding);
-    const context = freeze({
-      theme: w.theme,
-      key,
-      index: w.index!.indexOf(key),
-      value: record.value,
-      contentVersion: record.contentVersion,
-      bindingGeneration: binding.generation,
-      width: w.width,
-      density,
-      scope: scope.scope,
-      signal: scope.signal,
-      target: wrapper
-    });
-    binding.entered = true;
-    bindTotal++;
-    outstanding++;
-    let returned: ReturnType<CapturedSource['bind']>;
-    try {
-      returned = binding.source!.bind.call(binding.source!.identity, context);
-    } catch (e) {
-      outstanding--;
-      retire(binding, 'error', w.cleanupErrors);
-      return Promise.reject(e);
-    }
-    return Promise.resolve(returned)
-      .then(value => {
-        if (binding.terminal || closed || desired !== w.revision) {
-          retire(binding, 'cancel');
-          fail('UI_STALE');
-        }
-        const content = value.content,
-          height = number(value.measuredHeight, 1, 1048576);
-        contentOf('row ' + JSON.stringify(key), () => display.validateContent(content, scope.scope));
-        check(w.revision);
-        // Explicit height updates can supersede the measurement retained by a binding.
-        const committedPosition = committedIndex?.indexOf(key) ?? -1;
-        if (w.paintOnly && (committedPosition < 0 || height !== committedIndex!.heightAt(committedPosition)))
-          fail('UI_THEME_METRICS_CHANGED');
-        binding.content = content;
-        binding.height = height;
-        binding.subscriptions = subscriptions(binding, input);
-        w.heights.set(key, {
-          key,
-          height,
-          contentVersion: binding.version
-        });
-        return binding;
-      })
-      .catch(e => {
-        retire(binding, 'error', w.cleanupErrors);
-        throw e;
-      })
-      .finally(() => {
-        outstanding--;
-      });
-  }
   function selected(
     index: UiHeightIndex | ReturnType<UiHeightIndex['stageHeights']>,
     scroll: number,
@@ -480,81 +313,6 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
     }
     if (retainedOnly > retainedCap) fail('UI_LIMIT');
     return selected;
-  }
-  function retireLeaf(binding: LeafBinding, errors: unknown[] = []) {
-    if (binding.terminal) return;
-    binding.terminal = true;
-    binding.source = undefined;
-    delete binding.content;
-    delete binding.measure;
-    allLeafBindings.delete(binding);
-    try {
-      binding.scope.dispose();
-    } catch (cause) {
-      errors.push(cause);
-    }
-  }
-  function makeLeafBinding(
-    w: WindowState,
-    name: string,
-    captured: CapturedLeafContent,
-    width: number
-  ): Promise<LeafBinding> {
-    if (outstandingLeaves >= 4096) fail('UI_PENDING_LIMIT');
-    if (allLeafBindings.size - leafBindings.size >= 4096) fail('UI_LIMIT');
-    const scope = port.scope(port.createScope());
-    let wrapper: DisplayObjectContainer;
-    try {
-      wrapper = display.createWrapper(scope.scope);
-    } catch (cause) {
-      scope.dispose();
-      throw cause;
-    }
-    const binding: LeafBinding = {
-      theme: w.theme,
-      id: name,
-      width,
-      density,
-      scope,
-      wrapper,
-      source: captured,
-      terminal: false
-    };
-    allLeafBindings.add(binding);
-    w.leafBindings.set(name, binding);
-    const context = freeze({ theme: w.theme, scope: scope.scope, width, density, signal: scope.signal });
-    outstandingLeaves++;
-    let returned: ReturnType<CapturedLeafContent['prepare']>;
-    try {
-      returned = captured.prepare.call(captured.identity, context);
-    } catch (cause) {
-      outstandingLeaves--;
-      retireLeaf(binding, w.cleanupErrors);
-      return Promise.reject(cause);
-    }
-    return Promise.resolve(returned)
-      .then(value => {
-        if (binding.terminal || closed || desired !== w.revision) {
-          retireLeaf(binding, w.cleanupErrors);
-          fail('UI_STALE');
-        }
-        const content = value.content,
-          height = number(value.measuredHeight, 0, 1048576);
-        contentOf('leaf ' + JSON.stringify(name), () => display.validateContent(content, scope.scope));
-        check(w.revision);
-        if (w.paintOnly && height !== leafBindings.get(name)?.height) fail('UI_THEME_METRICS_CHANGED');
-        binding.content = content;
-        binding.height = height;
-        binding.measure = fixedLeafMeasurement(width, height, binding.source!.revision);
-        return binding;
-      })
-      .catch(cause => {
-        retireLeaf(binding, w.cleanupErrors);
-        throw cause;
-      })
-      .finally(() => {
-        outstandingLeaves--;
-      });
   }
   function makeWindow(revision: number): WindowState {
     return {
