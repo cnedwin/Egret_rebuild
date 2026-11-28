@@ -24,6 +24,8 @@ export interface SharedWebGL2Configuration extends SharedPreparationOptions2D, S
   readonly preserveDrawingBuffer: boolean;
   /** Retain the first admitted canvas backing, while rendering logical frame sizes to a working texture. */
   readonly presentationResize: 'direct' | 'stable';
+  /** Prepare kept-layer composition programs at startup and on restore. Defaults to false. */
+  readonly prepareLayerPrograms: boolean;
 }
 /** A shared WebGL2 host to make: its canvas, what it reports to, and whether it measures frames. */
 export interface SharedWebGL2HostOptions extends Partial<SharedWebGL2Configuration> {
@@ -59,7 +61,8 @@ const DEFAULTS: SharedWebGL2Configuration = Object.freeze({
   blendSpace: 'linear',
   pageBatching: 'multi-page',
   preserveDrawingBuffer: false,
-  presentationResize: 'direct'
+  presentationResize: 'direct',
+  prepareLayerPrograms: false
 });
 const KEYS = [
   'canvas',
@@ -89,7 +92,8 @@ const KEYS = [
   'blendSpace',
   'pageBatching',
   'preserveDrawingBuffer',
-  'presentationResize'
+  'presentationResize',
+  'prepareLayerPrograms'
 ] as const;
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -113,7 +117,12 @@ export function admitSharedWebGL2Options(input: SharedWebGL2HostOptions): {
   const configuration = {} as SharedWebGL2Configuration;
   for (const key of Object.keys(DEFAULTS) as (keyof SharedWebGL2Configuration)[]) {
     const value = captured[key] === undefined ? DEFAULTS[key] : captured[key];
-    if (key === 'enableReadback' || key === 'enableEffects' || key === 'preserveDrawingBuffer') {
+    if (
+      key === 'enableReadback' ||
+      key === 'enableEffects' ||
+      key === 'preserveDrawingBuffer' ||
+      key === 'prepareLayerPrograms'
+    ) {
       if (typeof value !== 'boolean') throw new TypeError(key);
     } else if (key === 'outputAlpha') {
       if (value !== 'premultiplied' && value !== 'opaque') throw new TypeError(key);

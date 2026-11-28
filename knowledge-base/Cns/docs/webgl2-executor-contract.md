@@ -133,6 +133,8 @@ Engine 在调用 Host 前提交真实帧与 frame ID。因此 GL 的同步拒绝
 
 宿主可设 `pageBatching: 'single-page'`；即使有并行扩展，也从准入的启动/恢复程序集合中省掉昂贵的多页源码。同页相邻兼容绘制仍合并，换页则按顺序拆批。默认 `'multi-page'` 保持原行为，两者沿用相同的准备、存储和读回约束。`getStartupTiming()` 报告成功的原生代各准备阶段墙钟耗时；parallelPrograms 为 true 时，独立程序值属于共同 programPreparationMs 之后的绑定/取回，并非独立编译耗时。单页模式不会延迟创建多页程序。
 
+共享 WebGL2 Host 的 `prepareLayerPrograms: true` 把普通缓存图层合成程序，以及 `enableEffects` 为 true 时的特效变体纳入同一启动／恢复集合。直接创建 Host 默认值为 false，沿用原先按需合成路径。`createBrowserGame({ staticLayers: true })` 自动选择预准备。没有 `KHR_parallel_shader_compile` 时，准入程序逐个链接和检查，中间让出线程，并在 Host 报告就绪前全部完成；有扩展时则纳入完成屏障。多页阶段后的绑定取回与回退准备计入 `finishMs`，`totalMs` 包括整个初始化。图层程序属于对应图形代际，恢复时重新准备而保持图层准入不变，首次放置无需再次链接。[真机观察](november-29-claude-hardware.md)。
+
 同步 render 调用内，在上传/绘制/resolve 后，为 ticket owner 发出 `readPixels` 到其专用 PIXEL_PACK_BUFFER，再 fence 与 flush。复制命令必须先于返回或 yield；后续 extraction 读取该 PBO，不重新读取当前 canvas。一个有界退休 pump 为至多两个已接受 record 拥有至多一个 timer，在之后的 event-loop task 用零 timeout 查询 fence，并在没有后续 render 时继续推进。不使用自旋或 glFinish。Fence 超时或无法证明清理时保留所有权并以 unsafe 失败；单独 fence 不授权复用。
 
 `requestReadback` 只允许 active 且 enableReadback。唯一 outstanding ticket 绑定下一次已接受提交；第二次请求拒绝 READBACK_PENDING。纯准入拒绝保留未绑定 ticket；stop/loss/close/终态失败拒绝它。不可变结果包含 `serial`、`frameId`、`generation`、`width`、`height`、`format: 'rgba8unorm'`、`sourceFormat: 'rgba8unorm'`、`colorSpace: 'srgb'`、`alphaMode: 'premultiplied' | 'opaque'`，以及独立拥有、按左上起始行排列的 `bytes: Uint8Array`。格式承诺以前置资格通过为条件。PBO 与输出各计 `4*width*height`，均纳入 maxReadbackBytes。PACK_ALIGNMENT 为 1，row/skip 参数为零；恰好归一化一次行方向，不暗增未计费的全尺寸副本。

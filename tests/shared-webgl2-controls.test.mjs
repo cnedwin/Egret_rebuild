@@ -28,7 +28,8 @@ const TOP = [
   'restoreTimeoutMs',
   'measureSharedFrames',
   'preserveDrawingBuffer',
-  'presentationResize'
+  'presentationResize',
+  'prepareLayerPrograms'
 ];
 const code = name => e => e instanceof egret.EgretError && e.code === 'WEBGL2_' + name;
 async function author(body) {
@@ -1878,4 +1879,56 @@ test('GL: single-page mode with parallel shader compilation prepares only the ad
   } finally {
     await h.close();
   }
+});
+
+test('GL prepared layer programs use the readiness barrier and never link during their first placement', async () => {
+  await author(async a => {
+    for (const extended of [false, true]) {
+      for (const enableEffects of [false, true]) {
+        const { f } = parallelPorts(extended);
+        const bare = glPorts();
+        const control = createSharedWebGL2Host({ canvas: bare.canvas, enableEffects });
+        const host = createSharedWebGL2Host({ canvas: f.canvas, enableEffects, prepareLayerPrograms: true });
+        const count = ports => indices(ports, ([name]) => name === 'linkProgram').length;
+        try {
+          await Promise.all([control.start(), host.start()]);
+          const perGeneration = count(bare) + (enableEffects ? 2 : 1);
+          assert.equal(count(f), perGeneration);
+          if (extended) {
+            const asks = indices(f, ([name]) => name === 'completion');
+            const outcomes = indices(f, ([name, , pname]) => name === 'getProgramParameter' && pname === LINK);
+            assert.equal(asks.length, perGeneration);
+            assert.ok(Math.max(...asks) < Math.min(...outcomes));
+          }
+          const layer = host.createSharedLayer2D();
+          const place = { layer, x: 0, y: 0, width: 4, height: 4 };
+          const draw = async () => {
+            await layer.update(a.frame());
+            host.renderSharedFrameWithLayers(a.frame(), [place]);
+            await host.whenIdle();
+            if (enableEffects) {
+              host.renderSharedFrameWithLayers(a.frame(), [
+                { ...place, effect: { bounds: { x: 0, y: 0, width: 2, height: 2 }, multiply: [0, 1, 1] } }
+              ]);
+              await host.whenIdle();
+            }
+          };
+          await draw();
+          assert.equal(count(f), perGeneration, 'initial placements use prepared programs');
+          f.lose();
+          const ready = host.whenReady();
+          f.restore();
+          await ready;
+          await draw();
+          assert.equal(count(f), 2 * perGeneration, 'restored placements use the new generation programs');
+          layer.dispose();
+          assert.equal(host.getSharedLayerStatus().residentBytes, 0);
+        } finally {
+          await host.close();
+          await control.close();
+          assert.equal(f.live().length, 0);
+        }
+      }
+    }
+  });
 });
