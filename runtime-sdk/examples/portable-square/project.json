@@ -1,0 +1,9 @@
+{
+  "name": "Portable Touch Square",
+  "width": 160,
+  "height": 120,
+  "entry": "index.html",
+  "script": "main.mjs",
+  "pages": [],
+  "assets": []
+}

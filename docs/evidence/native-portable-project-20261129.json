@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "scope": "Portable EGR2 fixed-page 2D profile: package protocol and physical Android only",
+  "integratedPrototypeBasis": "36064b27 iOS asset implementation plus reviewed shared portable source",
+  "wire": {
+    "scope": "three separately packaged JS bundles in bare Node VM; not vendor JS VM/device for iOS or HarmonyOS",
+    "gameSha256": "3b7e6e598fb679ccbd69a0a376e81e77d41a515919709455d7f413576b22ee7b",
+    "initialTick": 7,
+    "initialPacketBytes": 88,
+    "initialSha256": "898cbd1bdfb25879df3493d65ba49abe188d005bec87e17614108fd85c90d21e",
+    "postTouchTick": 8,
+    "postTouchSha256": "cb200f6c391eba645cfa964e2575ec2577de4bb18041b59e85c8d4a1a040a8c3",
+    "allThreeBytesEqual": true,
+    "postTouchChanged": true,
+    "pauseRejectedOldContact": true,
+    "closed": true
+  },
+  "standaloneKit": {
+    "verifiedFiles": 972,
+    "typescriptDeclarationConfig": true,
+    "externalSourceWithDeliveryInputCheck": true,
+    "nativeBuildSignatureCheck": true
+  },
+  "android": {
+    "model": "SM-F966U1",
+    "android": "17",
+    "apkBytes": 64299449,
+    "apkSha256": "0223436705823e5d1811aa7570d1df38be3605bdf62eb0223d5586f220875b5e",
+    "gameSha256": "3b7e6e598fb679ccbd69a0a376e81e77d41a515919709455d7f413576b22ee7b",
+    "uninstalled": true,
+    "priorForegroundRestored": true,
+    "cases": [
+      {
+        "stage": "initial",
+        "frames": 44,
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "touch",
+        "frames": 493,
+        "contexts": 1,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "center": [
+          243,
+          160,
+          81,
+          255
+        ],
+        "background": [
+          18,
+          24,
+          38,
+          255
+        ]
+      },
+      {
+        "stage": "resume",
+        "frames": 692,
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "exactCanvasPixels": true
+      },
+      {
+        "stage": "close",
+        "frames": 1113,
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": {
+          "pagesReleased": 0
+        }
+      },
+      {
+        "stage": "reopen",
+        "frames": 54,
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      }
+    ]
+  },
+  "rawReceipts": {
+    "fold7-portable-rMNjZS/results.json": {
+      "bytes": 6690,
+      "sha256": "cd031346371c3d8bfe67ff9d8216861394564e71397d2cda762cab2cbb01dd85"
+    },
+    "portable-three-bundles.json": {
+      "bytes": 557,
+      "sha256": "36160f72a0f4b91a6cebc79342b8ae5f2336786458e1770c1297901cbfab9390"
+    },
+    "portable-kit.log": {
+      "bytes": 47,
+      "sha256": "7c7223ebcfeedbb7bd0666bceea9a313895851501bfe3c721b84ed2d6a710687"
+    },
+    "portable-kit-verify.log": {
+      "bytes": 42,
+      "sha256": "7fe33f51e610b65a64db2448862439f515fd9313ef7f3dc83757116b8c729870"
+    },
+    "portable-kit-export.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "portable-kit-release.log": {
+      "bytes": 2358,
+      "sha256": "f3dd4248ae715eb2aa4f85f70d5e00d99448a1b4ad16bcdb6c3f8b0f942a1d9c"
+    },
+    "portable-kit-signature.log": {
+      "bytes": 964,
+      "sha256": "d802a8a974c91aede29f304fb397dc79d407198e906c4f306f88c225a168603c"
+    },
+    "portable-ios-final.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "limits": [
+    "Node VM not vendor JSVM/JSC hardware acceptance",
+    "No native device iOS or HarmonyOS install",
+    "Not all World3D/browser APIs",
+    "No formal performance or Top20 qualification"
+  ]
+}

@@ -120,7 +120,7 @@ try {
   }
   const config = {
     compilerOptions: {strict: true, noEmit: true, target: 'es2022', module: 'esnext', moduleResolution: 'bundler', paths},
-    files: ['./runtime-sdk/project/android-player-project.d.ts', './runtime-sdk/project/android-player-network.d.ts', './runtime-sdk/project/android-original5.d.ts']
+    files: ['./runtime-sdk/project/android-player-project.d.ts', './runtime-sdk/project/android-player-portable.d.ts', './runtime-sdk/project/android-player-network.d.ts', './runtime-sdk/project/android-original5.d.ts']
   };
   const typeConfig = JSON.stringify(config, null, 2) + '\n';
   await writeFile(path.join(stage, 'game-types.json'), typeConfig);
