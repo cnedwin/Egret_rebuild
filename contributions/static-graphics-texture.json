@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/staticGraphicsTexture.ts",
+      "originRole": "First-party bounded static Graphics raster preparation using the existing authenticated native detached capture and prepared polygon pipeline; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/play/verify-static-graphics.mjs",
+      "originRole": "First-party public Play browser regression using an original numerical dense hex board, native Graphics and an independently authored Canvas reference; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

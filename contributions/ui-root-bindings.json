@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/uiRootBindings.ts",
+      "originRole": "First-party row and leaf bindings of the managed UI root: each made in a scope of its own from its source, measured, subscribed to the root pointer input and retired once; moved out of the existing first-party createUiRoot with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

@@ -102,6 +102,9 @@ const m15DeepClauses = {
 "packages/engine/web/playAudio.ts":[{"operation":"import","kind":"type","members":["Scope"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playAudio.js":[],
 "packages/engine/dist/web/playAudio.d.ts":[{"operation":"import","kind":"type","members":["Scope"],"target":"@egret/engine"}],
+"packages/engine/web/playOverlap.ts":[{"operation":"import","kind":"type","members":["DisplayObject","Sprite"],"target":"@egret/engine"}],
+"packages/engine/dist/web/playOverlap.js":[],
+"packages/engine/dist/web/playOverlap.d.ts":[{"operation":"import","kind":"type","members":["DisplayObject","Sprite"],"target":"@egret/engine"}],
 "packages/engine/web/playTouch.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playTouch.js":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playTouch.d.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
@@ -111,9 +114,9 @@ const m15DeepClauses = {
 "packages/engine/web/BrowserGame.ts":[{"operation":"import","kind":"value","members":["createEngineForProfile","SHARED_FRAME_PROFILE_2D"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["AssetLease","DisplayObject","DiagnosticHandler","Engine","Scope","Stage","SharedFrameOptions2D","SharedRenderFrame2D","Texture"],"target":"@egret/engine"}],
 "packages/engine/dist/web/BrowserGame.js":[{"operation":"import","kind":"value","members":["createEngineForProfile","SHARED_FRAME_PROFILE_2D"],"target":"@egret/engine"}],
 "packages/engine/dist/web/BrowserGame.d.ts":[{"operation":"import","kind":"type","members":["AssetLease","DisplayObject","DiagnosticHandler","Engine","Scope","Stage","SharedFrameOptions2D","SharedRenderFrame2D","Texture"],"target":"@egret/engine"}],
-"packages/engine/web/BrowserGameTextures.ts":[{"operation":"import","kind":"value","members":["createAssetRef","createAssetType","createImageData2D","createTexture","isTexture"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["AssetLease","Engine","Scope","Texture"],"target":"@egret/engine"}],
+"packages/engine/web/BrowserGameTextures.ts":[{"operation":"import","kind":"value","members":["createAssetRef","createAssetType","createImageData2D","createTexture","isTexture"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["AssetLease","DisplayObject","Engine","Scope","Texture"],"target":"@egret/engine"}],
 "packages/engine/dist/web/BrowserGameTextures.js":[{"operation":"import","kind":"value","members":["createAssetRef","createAssetType","createImageData2D","createTexture","isTexture"],"target":"@egret/engine"}],
-"packages/engine/dist/web/BrowserGameTextures.d.ts":[{"operation":"import","kind":"type","members":["AssetLease","Engine","Scope","Texture"],"target":"@egret/engine"}],
+"packages/engine/dist/web/BrowserGameTextures.d.ts":[{"operation":"import","kind":"type","members":["AssetLease","DisplayObject","Engine","Scope","Texture"],"target":"@egret/engine"}],
 "packages/engine/web/browserGameFrameUsage.ts":[{"operation":"import","kind":"type","members":["SharedRenderFrame2D"],"target":"@egret/engine"}],
 "packages/engine/dist/web/browserGameFrameUsage.js":[],
 "packages/engine/dist/web/browserGameFrameUsage.d.ts":[{"operation":"import","kind":"type","members":["SharedRenderFrame2D"],"target":"@egret/engine"}],
@@ -161,6 +164,8 @@ const m15DeepClauses = {
   "packages/engine/dist/ui/uiRootModel.d.ts": [{"operation":"import","kind":"type","members":["UiHeightIndex","UiLayoutTree","UiLayoutNode","UiLayoutPlan","UiLayoutBox"],"target":"@egret/runtime/ui"}],
   "packages/engine/src/ui/uiRootDisplay.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations","UiDisplayUpdate","UiHeightIndex","UiLayoutTree"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootDisplay.d.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations","UiDisplayUpdate","UiHeightIndex","UiLayoutTree"],"target":"@egret/runtime/ui"}],
+  "packages/engine/src/ui/uiRootBindings.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations","UiHeightIndex"],"target":"@egret/runtime/ui"}],
+  "packages/engine/dist/ui/uiRootBindings.d.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations","UiHeightIndex"],"target":"@egret/runtime/ui"}],
   // M2.1: exact optional content adapter clauses; no general deep-import allowance.
   "packages/project/src/resources/content.ts": [{"operation":"import","kind":"type","members":["AdmittedResourceManifest","ResourceBuildPlanDescription","ResourceBuildSourceEntry","ResourceManifestResult"],"target":"@egret/contracts/resources"},{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
   "packages/project/dist/resources/content.js": [{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
@@ -480,9 +485,13 @@ for (const [name, allowed] of Object.entries(expected)) {
         if(name!=='engine'||!['web/input.ts','web/MouseInput.ts','dist/web/input.js','dist/web/input.d.ts','dist/web/MouseInput.js','dist/web/MouseInput.d.ts'].includes(relative))
           throw new Error('MI1: private mouse input alias imported outside exact browser ports: '+relative);
       } else if (imported === '#egret-textured-frame-state') {
-        // Only these two first-party adapters may share the Engine-owned registry.
+        // Hosts retain their existing frame-reader authority; only the named texture owner receives detached capture.
         const relative = path.relative(dir, file).split(path.sep).join('/');
-        if (name !== 'engine' || !['web/WebGPUHost.ts', 'web/WebGL2Host.ts', 'dist/web/WebGPUHost.js', 'dist/web/WebGL2Host.js'].includes(relative)) throw new Error(`${file}: private textured registry import outside approved adapters`);
+        const staticOwner = ['web/BrowserGameTextures.ts','dist/web/BrowserGameTextures.js'].includes(relative);
+        if (name !== 'engine' || (!staticOwner && !['web/WebGPUHost.ts', 'web/WebGL2Host.ts', 'dist/web/WebGPUHost.js', 'dist/web/WebGL2Host.js'].includes(relative))) throw new Error(`${file}: private textured registry import outside approved adapters`);
+        const clause=code.slice(0,match.index).match(/\b(import|export)(\s+type)?\s*\{([^{}]+)\}\s*$/);
+        if(staticOwner?(!clause||clause[1]!=='import'||clause[2]||clause[3].trim()!=='readDetachedGraphicsCapture'):/\b(?:registerDetachedGraphicsCapture|readDetachedGraphicsCapture)\b/.test(clause?.[3]??''))
+          throw new Error(`${file}: private detached capture outside named reader`);
       } else if (imported === '@egret/runtime/paragraph' || imported === '@egret/engine/paragraph') {
         const relative=path.relative(root,file).split(path.sep).join('/');
         const clause=code.slice(0,match.index).match(/\b(import|export)(\s+type)?\s*\{([^{}]+)\}\s*$/);
@@ -667,7 +676,7 @@ const meshStateDeclaration = readFileSync(path.join(root, 'packages/runtime/dist
 const meshStateNames = [...meshStateDeclaration.matchAll(/\bexport\s+(?:declare\s+)?(?:type|interface|function|const|class|enum)\s+(\w+)/g)].map(match => match[1]).sort();
 if (JSON.stringify(meshStateNames) !== JSON.stringify([...meshPrivate].sort())) throw new Error('runtime: Mesh state private declaration surface mismatch');
 // Task 5 entry controls; Mesh guards above retain their existing reasons.
-const texturedPrivate = ['registerSharedFrame', 'readOwnedSharedFrame', 'sharedRenderFrame2DBrand', 'CapturedEngineFramePorts', 'startEngine', 'referencedTuples', 'flattenClips', 'readMeshCaptureImage', 'observeRejectedRenderResult'];
+const texturedPrivate = ['registerSharedFrame', 'readOwnedSharedFrame', 'registerDetachedGraphicsCapture', 'readDetachedGraphicsCapture', 'sharedRenderFrame2DBrand', 'CapturedEngineFramePorts', 'startEngine', 'referencedTuples', 'flattenClips', 'readMeshCaptureImage', 'observeRejectedRenderResult'];
 const texturedPrivateModules = ['texturedFrameState', 'meshCaptureSnapshot'];
 const texturedWorkspaceNames = ['collectSharedFrameContent', 'CapturedSharedContent2D'];
 for (const [entry, values, emittedEntry] of meshEntries) {
@@ -5211,7 +5220,7 @@ const m15PrivateNames=[
   'createManifestGroupOwner','ManifestGroupOwner','ManifestGroupContext','ManifestBindingState',
   'requireManifestBinding','requireManifestAssetRef','manifestBindingBrand','manifestBindingValue','manifestGroupBrand',
   'requireManifestByteSource','ManifestPngOwner','ManifestPngJob','ManifestPngProviderOptions','createManifestPngTextureProvider',
-  'collectPreparedSharedFrameContent','BitmapCaptureView','sharedFrameUploadBrand',
+  'collectPreparedSharedFrameContent','collectDetachedSharedFrameContent','BitmapCaptureView','sharedFrameUploadBrand',
   'SharedHostResourceCurrent','SharedPageCopyDiagnostics2D','RetentionResourceGauges','RetentionLedgerDiagnostics','NativeUnknownDiagnostics','GLNativeResourceDiagnostics',
   'ManifestByteSourceCounters','ManifestTextureProviderCounters',
 ];
@@ -5309,6 +5318,8 @@ const uiRootFactoryTypes = {
   'dist/ui/uiRootModel.d.ts': 'UiScopePort',
   'src/ui/uiRootDisplay.ts': 'UiEnginePort',
   'dist/ui/uiRootDisplay.d.ts': 'UiEnginePort',
+  'src/ui/uiRootBindings.ts': 'UiEnginePort',
+  'dist/ui/uiRootBindings.d.ts': 'UiEnginePort',
 };
 const managedStateAllowed=['DisplayObject','DisplayObjectContainer','Scope','displayHitState','displayVisualState','preparedDisplaySubtree','paragraph/Paragraph'];
 for(const pkg of ['runtime','engine'])for(const file of [...files(path.join(root,'packages',pkg,'src')),...files(path.join(root,'packages',pkg,'dist'))]){
@@ -5610,7 +5621,7 @@ for(const file of [...files(path.join(root,'packages/engine/src')),...files(path
 }
 // Browser game: one optional browser entry. It uses the shared browser image decoder and loads a Host's entry
 // only when that backend is chosen. No other entry has it.
-const gameTypes=['BrowserGame','BrowserGameAtlasLabel','BrowserGameBackend','BrowserGameFit','BrowserGameFrameUsage','BrowserGameFrameTiming','BrowserGameGlyphFont','BrowserGameGlyphFontOptions','BrowserGameLabel','BrowserGameLabelCreateOptions','BrowserGameLabelOptions','BrowserGameOptions','BrowserGameParagraphLabel','BrowserGameParagraphLabelCreateOptions','BrowserGameParagraphLabelOptions','BrowserGameRenderMode','BrowserGameStartupTiming','BrowserGameWarning','BrowserStatsPanel','BrowserStatsPanelOptions','BrowserStatsSample','BrowserStatsSnapshot'],gameValues=['createBrowserGame','createBrowserStatsPanel'];
+const gameTypes=['BrowserGame','BrowserGameAtlasLabel','BrowserGameBackend','BrowserGameFit','BrowserGameFrameUsage','BrowserGameFrameTiming','BrowserGameGlyphFont','BrowserGameGlyphFontOptions','BrowserGameLabel','BrowserGameLabelCreateOptions','BrowserGameLabelOptions','BrowserGameOptions','BrowserGameParagraphLabel','BrowserGameParagraphLabelCreateOptions','BrowserGameParagraphLabelOptions','BrowserGameRenderMode','BrowserGameStartupTiming','BrowserGameWarning','BrowserStatsPanel','BrowserStatsPanelOptions','BrowserStatsSample','BrowserStatsSnapshot','StaticGraphicsTextureOptions'],gameValues=['createBrowserGame','createBrowserStatsPanel'];
 for(const [file,types] of [['packages/engine/web/game.ts',gameTypes],['packages/engine/dist/web/game.js',[]],['packages/engine/dist/web/game.d.ts',gameTypes]]){
  const surface=mouseExports(uiRead(file),file);
  if(!mouseSame(surface.values,gameValues)||!mouseSame(surface.types,types))throw new Error('Browser game: exact browser entry exports mismatch: '+file);
@@ -5621,8 +5632,8 @@ for(const [label,values,stem] of textEntries){
  for(const name of [...gameTypes,...gameValues])if(name in values||new RegExp('\\b'+name+'\\b').test(body))throw new Error('Browser game: leaked to default/other entry: '+label+'/'+name);
 }
 const gameEntries=['./browserTextWork.js','./browserGameLabels.js','./browserGameParagraph.js','./browserGameGlyphFont.js','./browserStaticLayers.js','./loop.js','./pointer.js','./keyboard.js','./hover.js','./BrowserGameTextures.js','./browserGameScreen.js','./browserGameFrameUsage.js','./text.js','./BrowserStatsPanel.js','./screen.js','./webgpu.js','./webgl2.js','@egret/runtime','@egret/engine','@egret/engine/text'];
-const gameImports={'web/game.ts':['./BrowserGame.js','./BrowserStatsPanel.js','./browserGameParagraph.js','./browserGameGlyphFont.js'],'dist/web/game.js':['./BrowserGame.js','./BrowserStatsPanel.js'],'dist/web/game.d.ts':['./BrowserGame.js','./BrowserStatsPanel.js','./browserGameParagraph.js','./browserGameGlyphFont.js'],
- 'web/BrowserGame.ts':gameEntries,'dist/web/BrowserGame.js':gameEntries,'dist/web/BrowserGame.d.ts':['./browserTextWork.js','./browserGameLabels.js','./browserGameFrameUsage.js','./browserGameParagraph.js','./browserGameGlyphFont.js','./browserStaticLayers.js','./loop.js','./pointer.js','./keyboard.js','./hover.js','./BrowserStatsPanel.js','./screen.js','./webgl2.js','@egret/engine','@egret/engine/text'],
+const gameImports={'web/game.ts':['./BrowserGame.js','./BrowserStatsPanel.js','./browserGameParagraph.js','./browserGameGlyphFont.js','./staticGraphicsTexture.js'],'dist/web/game.js':['./BrowserGame.js','./BrowserStatsPanel.js'],'dist/web/game.d.ts':['./BrowserGame.js','./BrowserStatsPanel.js','./browserGameParagraph.js','./browserGameGlyphFont.js','./staticGraphicsTexture.js'],
+ 'web/BrowserGame.ts':[...gameEntries,'./staticGraphicsTexture.js'],'dist/web/BrowserGame.js':gameEntries,'dist/web/BrowserGame.d.ts':['./staticGraphicsTexture.js','./browserTextWork.js','./browserGameLabels.js','./browserGameFrameUsage.js','./browserGameParagraph.js','./browserGameGlyphFont.js','./browserStaticLayers.js','./loop.js','./pointer.js','./keyboard.js','./hover.js','./BrowserStatsPanel.js','./screen.js','./webgl2.js','@egret/engine','@egret/engine/text'],
  // The labels of a game: the text entry's fields, and the types of the two optional text paths the game loads.
  'web/browserGameLabels.ts':['@egret/runtime','@egret/engine','@egret/engine/text','./browserTextWork.js','./browserGameParagraph.js','./browserGameGlyphFont.js'],
  'dist/web/browserGameLabels.js':['@egret/runtime','@egret/engine','@egret/engine/text'],
@@ -5635,9 +5646,9 @@ const gameImports={'web/game.ts':['./BrowserGame.js','./BrowserStatsPanel.js','.
  'dist/web/browserGameGlyphFont.d.ts':['@egret/engine/bitmapfont','@egret/runtime'],
  'web/browserGameFamilies.ts':['@egret/runtime'],'dist/web/browserGameFamilies.js':['@egret/runtime'],'dist/web/browserGameFamilies.d.ts':[],
  // The game's textures: images it loads, decoded by their bytes, and pixels painted in code.
- 'web/BrowserGameTextures.ts':['@egret/runtime','@egret/engine','./image.js','./BrowserImageTextures.js','./GameImageAdmission.js'],
- 'dist/web/BrowserGameTextures.js':['@egret/runtime','@egret/engine','./image.js','./BrowserImageTextures.js','./GameImageAdmission.js'],
- 'dist/web/BrowserGameTextures.d.ts':['@egret/engine'],
+ 'web/BrowserGameTextures.ts':['@egret/runtime','@egret/engine','./image.js','./BrowserImageTextures.js','./GameImageAdmission.js','./staticGraphicsTexture.js','#egret-textured-frame-state'],
+ 'dist/web/BrowserGameTextures.js':['@egret/runtime','@egret/engine','./image.js','./BrowserImageTextures.js','./GameImageAdmission.js','./staticGraphicsTexture.js','#egret-textured-frame-state'],
+ 'dist/web/BrowserGameTextures.d.ts':['@egret/engine','./staticGraphicsTexture.js'],
  // How the game's canvas fills its element; it reads only the screen plan's types.
  'web/browserGameScreen.ts':['./screen.js'],'dist/web/browserGameScreen.js':[],'dist/web/browserGameScreen.d.ts':['./screen.js'],
  // What the game's frames hold of a frame's images, and its two frame warnings; it reads only a frame's type.
@@ -5671,6 +5682,14 @@ for(const [file,expected] of Object.entries(textWorkImports)){
  if(!mouseSame([...new Set(uiGraphEdges(body).map(([,target])=>target))],expected))throw new Error('Browser game: text work graph mismatch: '+file);
  if(/\b(?:Worker|XMLHttpRequest|localStorage|fetch|setInterval)\b/.test(body))throw new Error('Browser game: text work acquired unrelated host I/O: '+file);
 }
+// The explicit Graphics bake is called by the game's texture owner. One cooperative bounded yield is not a second frame loop.
+const staticGraphicsEdges=['@egret/contracts','@egret/runtime','../rendering/prepareSharedDraws2D.js','../rendering/sharedColor2D.js'];
+for(const [file,expected] of [['web/staticGraphicsTexture.ts',staticGraphicsEdges],['dist/web/staticGraphicsTexture.js',staticGraphicsEdges],['dist/web/staticGraphicsTexture.d.ts',['@egret/contracts']]]){
+ const code=uiRead('packages/engine/'+file);
+ if(!mouseSame([...new Set(uiGraphEdges(code).map(([,target])=>target))],expected))throw new Error('Browser game: static Graphics graph mismatch: '+file);
+ const yields=[...code.matchAll(/\bsetTimeout\s*\(\s*resolve\s*,\s*0\s*\)/g)];
+ if(yields.length!==(file.endsWith('.d.ts')?0:1)||/\b(?:setTimeout|setInterval|Worker|XMLHttpRequest|localStorage|fetch|requestAnimationFrame)\b/.test(code.replace(/\bsetTimeout\s*\(\s*resolve\s*,\s*0\s*\)/g,'')))throw new Error('Browser game: static Graphics acquired unrelated host work: '+file);
+}
 const gameAllowed={
  'web/browserTextWork.js':['web/BrowserGame.ts','web/browserGameLabels.ts','web/CanvasTextRasterProvider.ts','web/CanvasParagraphProvider.ts','web/browserGameParagraph.ts'],
  'dist/web/browserTextWork.js':['dist/web/BrowserGame.js','dist/web/BrowserGame.d.ts','dist/web/browserGameLabels.d.ts','dist/web/CanvasTextRasterProvider.d.ts','dist/web/CanvasParagraphProvider.d.ts','dist/web/browserGameParagraph.d.ts'],
@@ -5683,6 +5702,7 @@ const gameAllowed={
  'dist/web/browserGameFamilies.js':['dist/web/browserGameParagraph.js','dist/web/browserGameGlyphFont.js'],
  'web/GameImageAdmission.js':['web/BrowserGameTextures.ts'],'dist/web/GameImageAdmission.js':['dist/web/BrowserGameTextures.js'],
  'web/BrowserGameTextures.js':['web/BrowserGame.ts'],'dist/web/BrowserGameTextures.js':['dist/web/BrowserGame.js'],
+ 'web/staticGraphicsTexture.js':['web/game.ts','web/BrowserGame.ts','web/BrowserGameTextures.ts'],'dist/web/staticGraphicsTexture.js':['dist/web/game.d.ts','dist/web/BrowserGame.d.ts','dist/web/BrowserGameTextures.js','dist/web/BrowserGameTextures.d.ts'],
  'web/browserGameScreen.js':['web/BrowserGame.ts'],'dist/web/browserGameScreen.js':['dist/web/BrowserGame.js'],
  'web/browserGameFrameUsage.js':['web/BrowserGame.ts'],'dist/web/browserGameFrameUsage.js':['dist/web/BrowserGame.js','dist/web/BrowserGame.d.ts'],
  'web/browserStaticLayers.js':['web/BrowserGame.ts'],'dist/web/browserStaticLayers.js':['dist/web/BrowserGame.js','dist/web/BrowserGame.d.ts'],
@@ -5986,6 +6006,9 @@ const engineLazyImports = new Set([
   ...['web/BrowserGame.ts', 'dist/web/BrowserGame.js'].flatMap(file =>
     ['./webgpu.js', './webgl2.js', './hover.js', './text.js', './browserGameParagraph.js', './browserGameGlyphFont.js'].map(target => file + ' -> ' + target)),
   'web/playView.ts -> ./playViewParagraph.js', 'dist/web/playView.js -> ./playViewParagraph.js',
+  // Static baking is optional: importing the game or Play alone must not load geometric preparation.
+  'web/staticGraphicsTexture.ts -> ../rendering/prepareSharedDraws2D.js',
+  'dist/web/staticGraphicsTexture.js -> ../rendering/prepareSharedDraws2D.js',
   ...['web/world3d/app3D.ts', 'dist/web/world3d/app3D.js'].flatMap(file =>
     ['./WebGPURenderer3D.js', './WebGL2Renderer3D.js'].map(target => file + ' -> ' + target)),
   ...['rendering/world3d/Mesh3D.ts', 'dist/rendering/world3d/Mesh3D.d.ts'].map(file => file + ' -> ./Camera3D.js'),
