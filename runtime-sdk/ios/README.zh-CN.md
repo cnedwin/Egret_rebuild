@@ -44,35 +44,73 @@ bash runtime-sdk/ios/build.sh device "$OUT/custom-build" "$OUT/custom-scene"
 | `pages` | 固定数组，每项为 `{slot,source,width,height,pixels}`。1–255 的槽位号和数据对象均须唯一。`source` 是引擎捕获中的图像数据对象。`pixels()` 同步返回直通 RGBA8 的 `Uint8Array`，GPU 重建时须能再次取得。每页至多 16 MiB，合计至多 64 MiB。纯色场景可传空数组。 |
 | `capture(tick)` | 同步返回指定尺寸的 `engine.captureSharedFrame(...)`。帧号从 0 开始，每取得一次可绘制表面递增。此配置支持普通四边形、最近邻采样及不透明底色。 |
 | `close()` | 释放游戏 scope、引擎及资源。宿主等待返回的 Promise，包括打开过程中场景断开的情形。 |
+| `input(event)` | 可选同步回调，接收 `{type,id,x,y,dx,dy}`，沿用 Android PlayerInput 类型。UIKit 各触点拥有独立身份，类型为 down、move、up、cancel；坐标及偏移为逻辑舞台单位，按住后允许移动到舞台外。 |
+| `pause()`、`resume()` | 可选同步生命周期回调。失去活动状态前取消触点并暂停；重新进入活动状态后重建渲染器并恢复操作。安全区域位置或大小变化时先取消旧坐标映射。 |
+
+宿主也提供 `host.storage`，复用 Android Player 及 `createSaveStore` 的同步 SaveStorage 约定。键长 1–256 个 UTF-16 单元，每个值为合法 UTF-8，最多 1 MiB。不同 bundle ID 的应用沙箱隔离存档；Foundation 在 Application Support 中以摘要作为文件名原子替换。游戏可在玩法检查点保存进度，重新打开时恢复。移动方块样例会跟随触点，并在松手时保存位置。场景关闭后不再接受新的存档调用。
 
 原生宿主管理 JSC 定时器、Metal 上传及帧编码。游戏负责玩法、美术、依赖和对应发行声明。可运行的入口见移动方块样例；使用贴图时可参考默认场景。固定像素验收及启动参数 `--egret-verify` 仅适用于参考场景。
+
+### 打包具名游戏资源
+
+关卡 JSON、地图等游戏数据使用 `--project` 而非 `--entry`。该目录包含 `project.json` 描述文件，以相对路径指定 `script`（默认 `main.mjs`）和精确、跨平台且大小写敏感的 `assets` 文件数组。入口仍导出上面的 iOS `openGame(host)`，不自动转换 Android 游戏入口。只把显式列出的资源打进应用；准备阶段记录包内文件名、字节长度及 SHA-256，签名应用中的资源保持只读。
+
+```bash
+node runtime-sdk/ios/make-example-project.mjs "$OUT/asset-project"
+node runtime-sdk/ios/prepare.mjs --esbuild "$OUT/bundler/node_modules/esbuild" \
+  --project "$OUT/asset-project" --out "$OUT/asset-scene"
+node runtime-sdk/ios/check-asset-entry.mjs "$OUT/asset-scene"
+bash runtime-sdk/ios/build.sh device "$OUT/asset-build" "$OUT/asset-scene"
+```
+
+宿主提供与 Android Player 共用的资源读取接口：
+
+- `await host.assets.readText('level.json', signal)` 严格解码 UTF-8。
+- `await host.assets.readBytes('level.json', signal)` 返回调用者独享的 `Uint8Array`。
+- `for await (const bytes of host.assets.readChunks('map.bin', signal)) { /* 使用数据 */ }` 按需读取，每块至多 64 KiB；单次整文件最多 256 KiB。
+- 单次会话读取与停放的迭代器合计八个；底层文件操作也限制并发。取消后已经开始的一段后台读取可能完成，但绝不会提交过期结果。取消信号、提前结束迭代或关闭游戏时退还对应请求。缺文件、非法 UTF-8、超限及 I/O 错误均拒绝，而非返回空数据。取消清理后可重试同一路径；达到并发上限返回范围错误。
+
+示例根据含中文及 emoji 的关卡配置决定实际绘制方块的位置和颜色，逐字节核对五块合计 262,147 字节地图数据。默认原生 QA 还走真实包内读取，核对缺文件、超限、跨块取消及完整重试，并保留原参考像素及存档验收。示例不代表 iOS 已具有浏览器通用图片解码或 Android 3D 帧协议。
 
 ## 归档及导出签名 IPA
 
 真机工程可在没有发行凭据时生成未签名归档。导出签名包前先设置已登记的 bundle ID，再生成工程。在 Xcode 工程的 Signing & Capabilities 选择自己的开发团队、证书和匹配的描述文件。选择通用 iOS 设备后通过 Product → Archive 归档，在 Organizer 选择 Distribute App，使用适用于账号及设备的分发方式。导出签名 IPA，并保留对应归档和导出设置供下个版本使用。
 
-在同一台 Mac 上，可用已选择的团队及 Xcode 为该分发方式生成的导出配置再次执行。
+在同一台 Mac 上，可用已选择的团队及 Xcode 为该分发方式生成的导出配置再次执行。封装脚本接受已经生成的工程、全新的归档与导出目录，成功导出后生成 IPA 校验值。
 
 ```bash
-xcodebuild archive -project "$OUT/custom-build/device/EgretIosPlayer.xcodeproj" \
-  -scheme EgretPlayer -configuration Release -destination 'generic/platform=iOS' \
-  -archivePath "$OUT/MyGame.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
-xcodebuild -exportArchive -archivePath "$OUT/MyGame.xcarchive" \
-  -exportOptionsPlist "$EXPORT_OPTIONS_PLIST" -exportPath "$OUT/ipa"
+export APPLE_TEAM_ID='YOUR_TEAM_ID'
+bash runtime-sdk/ios/package-device.sh "$OUT/custom-build/device/EgretIosPlayer.xcodeproj" \
+  "$OUT/MyGame.xcarchive" "$OUT/ipa" "$EXPORT_OPTIONS_PLIST"
 ```
 
 托管构建输出 `ios-unsigned-xcarchive`，包含样例未签名的 arm64 归档及 SHA-256。先解开 GitHub 工件，用 `shasum -a 256 -c EgretRuntime-iOS-unsigned.sha256` 核对内部 ZIP，然后在 macOS 用 `ditto -x -k EgretRuntime-iOS-unsigned.xcarchive.zip .` 展开。发行自己的游戏时，使用上面的 bundle ID 和入口重新生成工程并归档。签名 IPA 导出、描述文件、真机安装和商店审核须使用相应 Apple 凭据及设备。
 
+### 导出独立的真机验收应用
+
+使用默认参考场景、`EGRET_QA_RECEIPT=ON` 和独立已注册的 QA bundle ID 构建，再沿用上述签名导出流程。
+
+```bash
+export EGRET_BUNDLE_ID='com.example.egret.qa'
+EGRET_QA_RECEIPT=ON bash runtime-sdk/ios/build.sh device "$OUT/qa-build" "$OUT/scene"
+bash runtime-sdk/ios/package-device.sh "$OUT/qa-build/device/EgretIosPlayer.xcodeproj" \
+  "$OUT/EgretQA.xcarchive" "$OUT/qa-ipa" "$EXPORT_OPTIONS_PLIST"
+```
+
+在授权设备上通过 Xcode 全新安装此 QA 应用。启动自动执行固定验收，并将 `egret-ios-receipt.json` 写入本应用 Documents。信任设备后，可从 Apple 设备文件共享提取记录；终止并重开同一 QA 应用获取第二份记录，保留首份。文件共享只对该 QA 应用开启，普通游戏构建保持关闭。固定场景使用受控原生触点对象和舞台坐标。真人操作、系统前后台、旋转及帧时仍须另做真机确认。
+
+Apple 开发／发行团队、证书及匹配设备的描述文件由签名方提供。托管 macOS CI 可编译未签名 arm64 归档，但无法代替客户提供这些凭据或连接本地 USB iPhone。
+
 ## 验证构建结果
 
 ```bash
-node --test runtime-sdk/ios/scene.test.mjs
+node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 python3 runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" --out "$OUT/evidence"
-node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json"
+node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json" "$OUT/evidence/restart-receipt.json"
 ```
 
-验证器创建临时模拟器并启动应用，读取实测记录。JSC 第 0 帧和第 7 帧的指纹须与原 Node 场景一致。有 Metal 设备时，还核对四个参考像素、动画变化、释放纹理后的缺页错误、重建后逐字节一致的画面，以及模拟器实际屏幕截图中的四个对应游戏像素。关闭游戏须退还一张图集。模拟器未提供 GPU 时，记录中会单列该状态。实体 iPhone 签名安装、真实前后台切换、温控和帧时仍需真机实测。
+验证器创建临时模拟器并启动应用，读取实测记录。JSC 第 0 帧和第 7 帧的指纹须与原 Node 场景一致。有 Metal 设备时，还核对四个参考像素、动画变化、释放纹理后的缺页错误、重建后逐字节一致的画面，以及模拟器实际屏幕截图中的四个对应游戏像素。关闭游戏须退还一张图集。输入验收核对受控原生双触点路由、拖出舞台、暂停前取消、拒绝旧触点及恢复后新触点。终止并重新打开同一模拟器安装后，第二次启动必须读取首次启动的中文及 emoji 存档，再移除该值。模拟器未提供 GPU 时，记录单列该状态。实体 iPhone 签名安装、系统真实触摸与前后台切换、温控和帧时仍须真机实测。
 
 Apple CI 在 `b8652115` 编译了模拟器应用及未签名 arm64 真机应用。iOS 26.2 模拟器报告 `Apple iOS simulator GPU`，四个离屏参考像素与四个系统截图采样点均符合预期，释放并重建后画面逐字节一致，关闭时归还一张图集。两个动画帧产生不同像素指纹。[运行记录和截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/45948081738)
 
@@ -80,4 +118,4 @@ Apple CI 在 `b8652115` 编译了模拟器应用及未签名 arm64 真机应用�
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
-首版 Metal 支持在不透明清屏画面上按常规混合、最近邻采样绘制四边形，可使用半透明贴图、图集裁切和轴对齐裁剪。EGR3–EGR6、文字输入、音频、触屏操作及原生 World3D 尚待接入。示例覆盖保留 JS 游戏期间的渲染资源重建。进程终止后的持久化恢复需另行实现。C 接口沿用白鹭自研 Rust 代码，宿主接入 Apple 系统框架。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+首版 Metal 支持在不透明清屏画面上按常规混合、最近邻采样绘制四边形，可使用半透明贴图、图集裁切和轴对齐裁剪。EGR3–EGR6、文字编辑、音频、平台图片解码、动态贴图及原生 World3D 尚待接入。宿主提供触摸和应用私有存档，并支持保留固定资源的前后台重建。C 接口沿用白鹭自研 Rust 代码，宿主接入 Apple 系统框架。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)

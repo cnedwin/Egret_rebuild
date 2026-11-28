@@ -4,13 +4,34 @@ const MAX_ASSET_BYTES = 256 * 1024;
 const CHUNK_BYTES = 64 * 1024;
 const END = Object.freeze({ done: true, value: undefined });
 
+// Bare JavaScriptCore hosts do not have the browser atob global. Native readers
+// emit standard padded Base64, so the portable fallback accepts only that format.
+function decodeStandardBase64(encoded) {
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  if(encoded.length%4) throw new TypeError('Invalid native Base64 length');
+  const padding=encoded.endsWith('==')?2:encoded.endsWith('=')?1:0;
+  const result=new Uint8Array(encoded.length/4*3-padding);
+  let output=0;
+  for(let offset=0;offset<encoded.length;offset+=4) {
+    let bits=0;
+    for(let index=0;index<4;index++) {
+      const position=offset+index;
+      const value=position>=encoded.length-padding ? (encoded[position]==='=' ? 0 : -1) : alphabet.indexOf(encoded[position]);
+      if(value<0) throw new TypeError('Invalid native Base64 character');
+      bits=bits*64+value;
+    }
+    for(let shift=16;shift>=0 && output<result.length;shift-=8) result[output++]=(bits>>>shift)&255;
+  }
+  return result;
+}
+
 function decodeBytes(encoded, maxBytes) {
   const tooLarge = () => new RangeError('Project binary asset exceeds ' + maxBytes / 1024 + ' KiB');
   if (encoded.length > Math.ceil(maxBytes / 3) * 4) throw tooLarge();
-  // Both embedded V8 profiles provide the typed-array codec. Older System WebViews
-  // supply atob. Each read returns a fresh buffer owned by the caller.
+  // Each read returns a fresh caller-owned buffer regardless of the host codec.
   const bytes = typeof Uint8Array.fromBase64 === 'function' ? Uint8Array.fromBase64(encoded)
-    : Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+    : typeof globalThis.atob === 'function' ? Uint8Array.from(globalThis.atob(encoded), char => char.charCodeAt(0))
+    : decodeStandardBase64(encoded);
   if (bytes.length > maxBytes) throw tooLarge();
   return bytes;
 }

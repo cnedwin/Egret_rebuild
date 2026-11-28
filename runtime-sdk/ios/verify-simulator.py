@@ -25,6 +25,15 @@ def choose_simulator():
     raise RuntimeError("No installed iOS Simulator runtime with an available iPhone device type")
 
 
+def wait_receipt(report):
+    deadline = time.monotonic() + 90
+    while not report.is_file() and time.monotonic() < deadline:
+        time.sleep(1)
+    if not report.is_file():
+        raise RuntimeError("The installed app produced no verification receipt within 90 seconds")
+    return report.read_text(encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", type=Path, required=True)
@@ -41,13 +50,8 @@ def main():
         sim("launch", udid, args.id, "--egret-verify")
         data = Path(sim("get_app_container", udid, args.id, "data"))
         report = data / "Documents" / "egret-ios-receipt.json"
-        deadline = time.monotonic() + 90
-        while not report.is_file() and time.monotonic() < deadline:
-            time.sleep(1)
-        if not report.is_file():
-            raise RuntimeError("The installed app produced no verification receipt within 90 seconds")
+        result = wait_receipt(report)
         shutil.copyfile(report, args.out / "receipt.json")
-        result = report.read_text(encoding="utf-8")
         print(result)
         if json.loads(result).get("status") == "passed":
             # The submitted drawable travels through Core Animation. Observe the composed display
@@ -63,6 +67,14 @@ def main():
                 if time.monotonic() >= deadline:
                     raise RuntimeError(check.stderr or "Simulator screenshot differs from the expected frame")
                 time.sleep(0.5)
+        if json.loads(result).get("status") in ("passed", "metal-unavailable"):
+            # Keep the installed app and its data. Terminate and relaunch the same bundle
+            # to distinguish a persistent save from a value stored in its JS realm.
+            sim("terminate", udid, args.id)
+            report.unlink()
+            sim("launch", udid, args.id, "--egret-verify")
+            print(wait_receipt(report))
+            shutil.copyfile(report, args.out / "restart-receipt.json")
     finally:
         sim("delete", udid)
 
