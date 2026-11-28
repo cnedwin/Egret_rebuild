@@ -882,69 +882,13 @@ function captureSharedContent(
     if (!finite(alpha)) throw new EgretError('FRAME_TRANSFORM_INVALID');
     const material = state.sharedMaterial ?? inheritedMaterial;
     let kept = keeping ? (state.sharedCapture as NodeCapture | undefined) : undefined;
-    let matrix: Matrix2D;
-    if (
-      kept !== undefined &&
-      kept.parentMatrix === parentMatrix &&
-      is(kept.x, state.x) &&
-      is(kept.y, state.y) &&
-      is(kept.scaleX, state.scaleX) &&
-      is(kept.scaleY, state.scaleY) &&
-      is(kept.rotation, state.rotation) &&
-      is(kept.skewX, state.skewX) &&
-      is(kept.skewY, state.skewY) &&
-      is(kept.anchorOffsetX, state.anchorOffsetX) &&
-      is(kept.anchorOffsetY, state.anchorOffsetY)
-    )
-      matrix = kept.matrix!;
-    else {
-      matrix = checkedMatrix(composeDisplayTransform(parentMatrix, state));
-      if (keeping) {
-        if (kept === undefined) state.sharedCapture = kept = nodeCapture();
-        kept.parentMatrix = parentMatrix;
-        kept.x = state.x;
-        kept.y = state.y;
-        kept.scaleX = state.scaleX;
-        kept.scaleY = state.scaleY;
-        kept.rotation = state.rotation;
-        kept.skewX = state.skewX;
-        kept.skewY = state.skewY;
-        kept.anchorOffsetX = state.anchorOffsetX;
-        kept.anchorOffsetY = state.anchorOffsetY;
-        kept.matrix = matrix;
-      }
-    }
+    const matrix = nodeMatrix(state, kept, parentMatrix);
+    // A node that keeps its capture has one now.
+    if (keeping && kept === undefined) kept = state.sharedCapture as NodeCapture | undefined;
     let clips = inheritedClips,
       clip: Boundary | undefined;
     if (state.clipRect !== undefined) {
-      let chain: ClipChain | null;
-      if (
-        kept !== undefined &&
-        kept.clipSource === state.clipRect &&
-        kept.clipMatrix === matrix &&
-        kept.clipAbove === clips
-      )
-        chain = kept.clipChain;
-      else {
-        const rect = rectangle(matrix, state.clipRect);
-        chain =
-          rect.width === 0 || rect.height === 0
-            ? null
-            : {
-                previous: clips,
-                clip: freeze({ matrix, rect }),
-                depth: (clips?.depth ?? 0) + 1,
-                bounds: clipBounds(matrix, rect, clips),
-                flat: undefined,
-                charged: 0
-              };
-        if (kept !== undefined) {
-          kept.clipSource = state.clipRect;
-          kept.clipMatrix = matrix;
-          kept.clipAbove = clips;
-          kept.clipChain = chain;
-        }
-      }
+      const chain = clipChainOf(state, kept, matrix, clips);
       clip = open('clip-enter');
       if (chain === null) {
         close(explicit, clip);
@@ -954,75 +898,7 @@ function captureSharedContent(
     }
     let effect: Boundary | undefined;
     if (state.renderEffect !== undefined) {
-      const settings = state.renderEffect,
-        mask = settings.alphaMask;
-      let maskPageIndex: number | undefined;
-      if (mask !== undefined) {
-        assertLive(mask);
-        if (engineOf(mask) !== engine) throw new EgretError('ENGINE_MISMATCH');
-        const binding = readBitmap(mask);
-        if (!binding) throw new EgretError('DISPLAY_EFFECT_MASK_INVALID');
-        const image = readBitmapImage(binding.lease).image,
-          region = bitmapRegion(binding),
-          packed = region.packed;
-        if (
-          packed.x !== 0 ||
-          packed.y !== 0 ||
-          packed.width !== image.width ||
-          packed.height !== image.height ||
-          region.quarterTurn !== 0 ||
-          region.trimX !== 0 ||
-          region.trimY !== 0 ||
-          region.logicalWidth !== image.width ||
-          region.logicalHeight !== image.height
-        )
-          throw new EgretError('DISPLAY_EFFECT_MASK_UNSUPPORTED');
-        budget.source(image);
-        maskPageIndex = regions[regionIndex(image, region)]!.pageIndex;
-      }
-      // A mask of shapes is drawn as an image of its alpha at the size the node is seen at, twice over for a dense
-      // screen, and then masks as an image does.
-      let maskRect = settings.maskRect;
-      const shapeMask = settings.shapeMask;
-      if (shapeMask !== undefined) {
-        assertLive(shapeMask);
-        if (engineOf(shapeMask) !== engine) throw new EgretError('ENGINE_MISMATCH');
-        // On the stage it masks where it is, as in Egret; off it, it is placed as if it were a child of the node. Only
-        // its own drawing counts, not its alpha or visibility.
-        const maskState = visualOf(shapeMask),
-          drawn = shapeMaskImage(
-            shapeMask,
-            maskState.primitives,
-            maskState.shape === undefined ? undefined : resolveShape(maskState.shape),
-            maskPlacement(node, shapeMask, maskState),
-            2 * Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c))
-          );
-        budget.source(drawn.image);
-        maskPageIndex = regions[regionIndex(drawn.image, drawn.region)]!.pageIndex;
-        maskRect = drawn.rect;
-      }
-      effect = { occurrenceId: nextOccurrence++, boundaryId: nextBoundary++ };
-      const glow = effectGlow(settings);
-      budget.emission(undefined, true);
-      budget.metadataBytes(128 + 80 * (clips?.depth ?? 0));
-      commands.push(
-        freeze({
-          kind: 'barrier',
-          ordinal: commands.length,
-          ...effect,
-          reason: 'effect-enter',
-          effect: freeze({
-            blurRadius: settings.blurRadius ?? 0,
-            maskPageIndex,
-            maskRect,
-            matrix,
-            clips: flattenClips(clips),
-            ...(settings.colorMatrix === undefined ? {} : { colorMatrix: settings.colorMatrix }),
-            ...(glow === undefined ? {} : { glow })
-          })
-        })
-      );
-      // Parent clips apply to the composited result, not intermediate blur taps.
+      effect = enterEffect(node, state, matrix, clips);
       clips = undefined;
     }
     // The place of the next command among those this node gives, and whether it has given draws alone.
@@ -1102,40 +978,7 @@ function captureSharedContent(
     }
     // Only once every kept rectangle has been checked under it does the matrix become theirs.
     if (!rectsChecked) kept!.rectsMatrix = matrix;
-    if (shape !== undefined)
-      for (const part of shape.parts) {
-        // A node's shapes are geometries of coloured triangles in the place of its rectangles, each over the one white
-        // pixel or over the image it is filled with. An image is sampled as a whole page, repeating or held at its edge.
-        const occurrenceId = nextOccurrence++,
-          fill = part.bitmap;
-        referencedTuples(matrix, part.geometry);
-        let image = SHAPE_PAGE,
-          region: Parameters<typeof regionIndex>[1] = SHAPE_REGION,
-          drawn = material;
-        if (fill !== undefined) {
-          const snapshot = readMeshCaptureImage({ lease: fill.lease } as MeshCaptureState);
-          image = snapshot.image;
-          region = plainRegion(snapshot.sourceRect);
-          drawn = shapeFillMaterial(material, fill.repeat);
-        }
-        budget.source(image);
-        const sharedRegionIndex = regionIndex(image, region),
-          sharedGeometryIndex = geometryIndex(part.geometry);
-        budget.emission(clips, false);
-        commands.push(
-          freeze({
-            kind: 'mesh',
-            ordinal: commands.length,
-            occurrenceId,
-            materialIndex: materialIndex(drawn),
-            matrix,
-            opacity: alpha,
-            clips: flattenClips(clips),
-            regionIndex: sharedRegionIndex,
-            geometryIndex: sharedGeometryIndex
-          })
-        );
-      }
+    if (shape !== undefined) shapeCommands(shape, matrix, alpha, clips, material);
     if (bitmap !== undefined) {
       const occurrenceId = nextOccurrence++;
       let rect: Rectangle2D;
@@ -1223,68 +1066,8 @@ function captureSharedContent(
         given++;
       }
     }
-    if (mesh !== undefined) {
-      const occurrenceId = nextOccurrence++,
-        snapshot = readMeshCaptureImage(mesh);
-      if (mesh.regionOnly && material.samplingDomain !== 'region') throw new EgretError('SHARED_MATERIAL_UNSUPPORTED');
-      referencedTuples(matrix, mesh.geometry);
-      budget.source(snapshot.image);
-      if (mesh.geometry.indexCount === 0) empty(occurrenceId);
-      else {
-        const sharedRegionIndex = regionIndex(snapshot.image, mesh.viewRegion ?? plainRegion(mesh.sourceRect));
-        const sharedGeometryIndex = geometryIndex(mesh.geometry);
-        budget.emission(clips, false);
-        commands.push(
-          freeze({
-            kind: 'mesh',
-            ordinal: commands.length,
-            occurrenceId,
-            materialIndex: materialIndex(material),
-            matrix,
-            opacity: alpha,
-            clips: flattenClips(clips),
-            regionIndex: sharedRegionIndex,
-            geometryIndex: sharedGeometryIndex
-          })
-        );
-      }
-    }
-    if (text !== undefined) {
-      assertTextFieldScope(text.scope);
-      const committed = text.committed;
-      if (committed !== undefined) {
-        const occurrenceId = nextOccurrence++;
-        if (committed.lease === undefined || committed.raster === undefined || committed.sourceRect === undefined)
-          empty(occurrenceId);
-        else {
-          const rect = rectangle(matrix, committed.raster),
-            snapshot = readBitmapImage(committed.lease);
-          const clipped = clippedImage(matrix, rect, clips);
-          if (!clipped) budget.source(snapshot.image);
-          if (clipped || rect.width === 0 || rect.height === 0) empty(occurrenceId);
-          else {
-            const sharedRegionIndex = regionIndex(
-              snapshot.image,
-              snapshot.viewRegion ?? plainRegion(committed.sourceRect)
-            );
-            budget.emission(clips, false);
-            commands.push(
-              freeze({
-                kind: 'image',
-                ordinal: commands.length,
-                occurrenceId,
-                materialIndex: materialIndex(material),
-                matrix,
-                opacity: alpha,
-                clips: flattenClips(clips),
-                rect,
-                regionIndex: sharedRegionIndex
-              })
-            );
-          }
-        }
-      }
-    }
+    if (mesh !== undefined) meshCommand(mesh, matrix, alpha, clips, material);
+    if (text !== undefined) textCommand(text, matrix, alpha, clips, material);
     // A node that gave draws alone may rest in the next frame: this is everything those draws were derived from.
     if (kept !== undefined) {
       if (plain) {
@@ -1307,7 +1090,280 @@ function captureSharedContent(
     push(node, true, matrix, alpha, clips, material, explicit, clip, effect);
     if (kept !== undefined && plain) kept.restChildless = stack[stack.length - 1]!.children === 0;
     return true;
+  } /** The matrix of a node under its parent's: the one it kept while nothing it is made from has changed. */
+  function nodeMatrix(
+    state: ReturnType<typeof visualOf>,
+    kept: NodeCapture | undefined,
+    parentMatrix: Matrix2D
+  ): Matrix2D {
+    let matrix: Matrix2D;
+    if (
+      kept !== undefined &&
+      kept.parentMatrix === parentMatrix &&
+      is(kept.x, state.x) &&
+      is(kept.y, state.y) &&
+      is(kept.scaleX, state.scaleX) &&
+      is(kept.scaleY, state.scaleY) &&
+      is(kept.rotation, state.rotation) &&
+      is(kept.skewX, state.skewX) &&
+      is(kept.skewY, state.skewY) &&
+      is(kept.anchorOffsetX, state.anchorOffsetX) &&
+      is(kept.anchorOffsetY, state.anchorOffsetY)
+    )
+      matrix = kept.matrix!;
+    else {
+      matrix = checkedMatrix(composeDisplayTransform(parentMatrix, state));
+      if (keeping) {
+        if (kept === undefined) state.sharedCapture = kept = nodeCapture();
+        kept.parentMatrix = parentMatrix;
+        kept.x = state.x;
+        kept.y = state.y;
+        kept.scaleX = state.scaleX;
+        kept.scaleY = state.scaleY;
+        kept.rotation = state.rotation;
+        kept.skewX = state.skewX;
+        kept.skewY = state.skewY;
+        kept.anchorOffsetX = state.anchorOffsetX;
+        kept.anchorOffsetY = state.anchorOffsetY;
+        kept.matrix = matrix;
+      }
+    }
+    return matrix;
   }
+  /** The chain of clips under a node's own clip rectangle, or null when that rectangle is empty on the screen. */
+  function clipChainOf(
+    state: ReturnType<typeof visualOf>,
+    kept: NodeCapture | undefined,
+    matrix: Matrix2D,
+    clips: ClipChain | undefined
+  ): ClipChain | null {
+    let chain: ClipChain | null;
+    if (
+      kept !== undefined &&
+      kept.clipSource === state.clipRect &&
+      kept.clipMatrix === matrix &&
+      kept.clipAbove === clips
+    )
+      chain = kept.clipChain;
+    else {
+      const rect = rectangle(matrix, state.clipRect!);
+      chain =
+        rect.width === 0 || rect.height === 0
+          ? null
+          : {
+              previous: clips,
+              clip: freeze({ matrix, rect }),
+              depth: (clips?.depth ?? 0) + 1,
+              bounds: clipBounds(matrix, rect, clips),
+              flat: undefined,
+              charged: 0
+            };
+      if (kept !== undefined) {
+        kept.clipSource = state.clipRect;
+        kept.clipMatrix = matrix;
+        kept.clipAbove = clips;
+        kept.clipChain = chain;
+      }
+    }
+    return chain;
+  }
+  /** Enters a node's render effect: its mask read or drawn, and the barrier that opens the effect. */
+  function enterEffect(
+    node: DisplayObject,
+    state: ReturnType<typeof visualOf>,
+    matrix: Matrix2D,
+    clips: ClipChain | undefined
+  ): Boundary {
+    const settings = state.renderEffect!,
+      mask = settings.alphaMask;
+    let maskPageIndex: number | undefined;
+    if (mask !== undefined) {
+      assertLive(mask);
+      if (engineOf(mask) !== engine) throw new EgretError('ENGINE_MISMATCH');
+      const binding = readBitmap(mask);
+      if (!binding) throw new EgretError('DISPLAY_EFFECT_MASK_INVALID');
+      const image = readBitmapImage(binding.lease).image,
+        region = bitmapRegion(binding),
+        packed = region.packed;
+      if (
+        packed.x !== 0 ||
+        packed.y !== 0 ||
+        packed.width !== image.width ||
+        packed.height !== image.height ||
+        region.quarterTurn !== 0 ||
+        region.trimX !== 0 ||
+        region.trimY !== 0 ||
+        region.logicalWidth !== image.width ||
+        region.logicalHeight !== image.height
+      )
+        throw new EgretError('DISPLAY_EFFECT_MASK_UNSUPPORTED');
+      budget.source(image);
+      maskPageIndex = regions[regionIndex(image, region)]!.pageIndex;
+    }
+    // A mask of shapes is drawn as an image of its alpha at the size the node is seen at, twice over for a dense
+    // screen, and then masks as an image does.
+    let maskRect = settings.maskRect;
+    const shapeMask = settings.shapeMask;
+    if (shapeMask !== undefined) {
+      assertLive(shapeMask);
+      if (engineOf(shapeMask) !== engine) throw new EgretError('ENGINE_MISMATCH');
+      // On the stage it masks where it is, as in Egret; off it, it is placed as if it were a child of the node. Only
+      // its own drawing counts, not its alpha or visibility.
+      const maskState = visualOf(shapeMask),
+        drawn = shapeMaskImage(
+          shapeMask,
+          maskState.primitives,
+          maskState.shape === undefined ? undefined : resolveShape(maskState.shape),
+          maskPlacement(node, shapeMask, maskState),
+          2 * Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c))
+        );
+      budget.source(drawn.image);
+      maskPageIndex = regions[regionIndex(drawn.image, drawn.region)]!.pageIndex;
+      maskRect = drawn.rect;
+    }
+    const effect: Boundary = { occurrenceId: nextOccurrence++, boundaryId: nextBoundary++ };
+    const glow = effectGlow(settings);
+    budget.emission(undefined, true);
+    budget.metadataBytes(128 + 80 * (clips?.depth ?? 0));
+    commands.push(
+      freeze({
+        kind: 'barrier',
+        ordinal: commands.length,
+        ...effect,
+        reason: 'effect-enter',
+        effect: freeze({
+          blurRadius: settings.blurRadius ?? 0,
+          maskPageIndex,
+          maskRect,
+          matrix,
+          clips: flattenClips(clips),
+          ...(settings.colorMatrix === undefined ? {} : { colorMatrix: settings.colorMatrix }),
+          ...(glow === undefined ? {} : { glow })
+        })
+      })
+    );
+    // Parent clips apply to the composited result, not intermediate blur taps.
+    return effect;
+  }
+  /** The commands of a node's shapes, each part a mesh over the white pixel or the image it is filled with. */
+  function shapeCommands(
+    shape: ResolvedShape,
+    matrix: Matrix2D,
+    alpha: number,
+    clips: ClipChain | undefined,
+    material: SharedMaterial2D
+  ): void {
+    for (const part of shape.parts) {
+      // A node's shapes are geometries of coloured triangles in the place of its rectangles, each over the one white
+      // pixel or over the image it is filled with. An image is sampled as a whole page, repeating or held at its edge.
+      const occurrenceId = nextOccurrence++,
+        fill = part.bitmap;
+      referencedTuples(matrix, part.geometry);
+      let image = SHAPE_PAGE,
+        region: Parameters<typeof regionIndex>[1] = SHAPE_REGION,
+        drawn = material;
+      if (fill !== undefined) {
+        const snapshot = readMeshCaptureImage({ lease: fill.lease } as MeshCaptureState);
+        image = snapshot.image;
+        region = plainRegion(snapshot.sourceRect);
+        drawn = shapeFillMaterial(material, fill.repeat);
+      }
+      budget.source(image);
+      const sharedRegionIndex = regionIndex(image, region),
+        sharedGeometryIndex = geometryIndex(part.geometry);
+      budget.emission(clips, false);
+      commands.push(
+        freeze({
+          kind: 'mesh',
+          ordinal: commands.length,
+          occurrenceId,
+          materialIndex: materialIndex(drawn),
+          matrix,
+          opacity: alpha,
+          clips: flattenClips(clips),
+          regionIndex: sharedRegionIndex,
+          geometryIndex: sharedGeometryIndex
+        })
+      );
+    }
+  }
+  /** The command of a node's mesh, or an empty occurrence when it has no triangles. */
+  function meshCommand(
+    mesh: MeshCaptureState,
+    matrix: Matrix2D,
+    alpha: number,
+    clips: ClipChain | undefined,
+    material: SharedMaterial2D
+  ): void {
+    const occurrenceId = nextOccurrence++,
+      snapshot = readMeshCaptureImage(mesh);
+    if (mesh.regionOnly && material.samplingDomain !== 'region') throw new EgretError('SHARED_MATERIAL_UNSUPPORTED');
+    referencedTuples(matrix, mesh.geometry);
+    budget.source(snapshot.image);
+    if (mesh.geometry.indexCount === 0) empty(occurrenceId);
+    else {
+      const sharedRegionIndex = regionIndex(snapshot.image, mesh.viewRegion ?? plainRegion(mesh.sourceRect));
+      const sharedGeometryIndex = geometryIndex(mesh.geometry);
+      budget.emission(clips, false);
+      commands.push(
+        freeze({
+          kind: 'mesh',
+          ordinal: commands.length,
+          occurrenceId,
+          materialIndex: materialIndex(material),
+          matrix,
+          opacity: alpha,
+          clips: flattenClips(clips),
+          regionIndex: sharedRegionIndex,
+          geometryIndex: sharedGeometryIndex
+        })
+      );
+    }
+  }
+  /** The command of a text field's committed raster, or an empty occurrence when it has none to show. */
+  function textCommand(
+    text: TextFieldDisplayState,
+    matrix: Matrix2D,
+    alpha: number,
+    clips: ClipChain | undefined,
+    material: SharedMaterial2D
+  ): void {
+    assertTextFieldScope(text.scope);
+    const committed = text.committed;
+    if (committed !== undefined) {
+      const occurrenceId = nextOccurrence++;
+      if (committed.lease === undefined || committed.raster === undefined || committed.sourceRect === undefined)
+        empty(occurrenceId);
+      else {
+        const rect = rectangle(matrix, committed.raster),
+          snapshot = readBitmapImage(committed.lease);
+        const clipped = clippedImage(matrix, rect, clips);
+        if (!clipped) budget.source(snapshot.image);
+        if (clipped || rect.width === 0 || rect.height === 0) empty(occurrenceId);
+        else {
+          const sharedRegionIndex = regionIndex(
+            snapshot.image,
+            snapshot.viewRegion ?? plainRegion(committed.sourceRect)
+          );
+          budget.emission(clips, false);
+          commands.push(
+            freeze({
+              kind: 'image',
+              ordinal: commands.length,
+              occurrenceId,
+              materialIndex: materialIndex(material),
+              matrix,
+              opacity: alpha,
+              clips: flattenClips(clips),
+              rect,
+              regionIndex: sharedRegionIndex
+            })
+          );
+        }
+      }
+    }
+  }
+
   /**
    * The commands of a node at rest, given again. False when a table does not hold its material, or the region
    * of the image its lease now names, at their places yet, when its lease cannot be read, or when the charges
