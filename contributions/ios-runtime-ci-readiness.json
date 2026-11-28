@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/test_verify_simulator.py",
+      "originRole": "First-party portable Python tests for matching Simulator runtime, device selection and bounded boot readiness. Apache-2.0, AI-assisted."
+    }
+  ],
+  "documents": []
+}

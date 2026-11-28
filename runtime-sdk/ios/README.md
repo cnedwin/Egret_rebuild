@@ -103,6 +103,8 @@ The signer supplies an Apple development/distribution team, certificates and the
 
 ## Verify a build
 
+The hosted macOS 15 ARM64 gate explicitly pairs Xcode 26.2 with iOS SDK and Simulator runtime 26.2 instead of using the runner’s older default Xcode. Run the verifier with optional exact `--runtime-version` and `--device-name` values to avoid silent drift. Before installation the bootstrap requires a live SpringBoard process. Only the new readiness probe is repeated. Each app installation and launch is still attempted once; the existing composed-screen wait and all receipt/pixel checks retain their previous bounds. A failed stage is preserved as `simulator-failure.json` with OS service diagnostics. [Runner toolchain inventory](https://github.com/actions/runner-images/blob/macos-15-arm64/20261123.0558/images/macos/macos-15-arm64-Readme.md).
+
 ```bash
 node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml

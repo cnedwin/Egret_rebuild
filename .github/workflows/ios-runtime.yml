@@ -18,6 +18,10 @@ jobs:
     name: Build unsigned iOS and verify the simulator
     runs-on: macos-15
     timeout-minutes: 35
+    env:
+      # macos-15 defaults to Xcode 16.4, even with the iOS 26.2 simulator installed.
+      # Explicitly pair the compiler, SDK and simulator runtime for this native gate.
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -25,6 +29,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
+      - name: Confirm the selected Xcode and SDK
+        run: |
+          test -d "$DEVELOPER_DIR"
+          version="$(xcodebuild -version)"
+          printf '%s\n' "$version"
+          grep -x 'Xcode 26.2' <<< "$version"
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = '26.2'
+          test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = '26.2'
+          python3 -B -m unittest discover -s runtime-sdk/ios -p test_verify_simulator.py
       - name: Prepare the existing Egret scene
         run: |
           npm install --global pnpm@11.25.0 --ignore-scripts
@@ -67,7 +80,7 @@ jobs:
           if-no-files-found: error
       - name: Run JavaScriptCore and report simulator Metal availability
         run: |
-          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence"
+          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
           node runtime-sdk/ios/check-receipt.mjs "$RUNNER_TEMP/evidence/receipt.json" "$RUNNER_TEMP/evidence/restart-receipt.json"
           cat "$RUNNER_TEMP/evidence/receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

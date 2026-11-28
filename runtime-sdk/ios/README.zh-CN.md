@@ -103,6 +103,8 @@ Apple 开发／发行团队、证书及匹配设备的描述文件由签名方�
 
 ## 验证构建结果
 
+托管 macOS 15 ARM64 门禁显式匹配 Xcode 26.2、iOS SDK 和 26.2 模拟器，而不采用执行机旧版默认 Xcode。验证器可指定精确的 `--runtime-version` 及 `--device-name`，防止环境静默变化。安装前检查 SpringBoard 已运行；只有新增的有界就绪查询允许重复。每次应用安装和启动仍只尝试一次；原有合成屏幕等待以及回执、画面检查均保留原有界限。失败时保留 `simulator-failure.json` 及系统服务诊断。[执行机工具链清单](https://github.com/actions/runner-images/blob/macos-15-arm64/20261123.0558/images/macos/macos-15-arm64-Readme.md)。
+
 ```bash
 node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
