@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/playOverlap.ts",
+      "originRole": "First-party overlap of the play entry: sprites taken as upright boxes on the stage and tested against each other, and game.tiles maps with solid cells a sprite is pushed out of; moved out of the existing first-party play with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
