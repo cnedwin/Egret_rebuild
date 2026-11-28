@@ -8,6 +8,8 @@ import { createPerspectiveCamera3D, Object3D, projectToViewport3D } from '@egret
 import * as webgl2 from '@egret/engine/webgl2/world3d';
 import * as webgpu from '@egret/engine/webgpu/world3d';
 import { host } from './helpers.mjs';
+import { createPointerInput, createKeyboardInput } from '@egret/engine/input';
+import { createUiSemantics } from '@egret/engine/ui/semantics';
 
 const close = (a, b, e = 1e-6) => Math.abs(a - b) < e;
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
@@ -243,4 +245,260 @@ test('NM07 direct Engine close leaves Stage/Scope cleanup authoritative without 
   marker.dispose();
   layer.dispose();
   layer.update();
+});
+
+test('NM08 public native layer accepts the existing BrowserGame host and projects pooled logical targets before displays exist', async t => {
+  const { engine, scope, camera, make, sceneCanvas, overlay, resize } = await fixture(t);
+  assert.equal(webgpu.createNativeScreenMarkers3D, webgl2.createNativeScreenMarkers3D);
+  const native = webgl2.createNativeScreenMarkers3D({
+    game: overlay.game,
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera
+  });
+  const frame = native.projectFrame();
+  assert.deepEqual(frame.safe, { x: 40, y: 20, width: 720, height: 360 });
+  assert.deepEqual(frame.unitsPerCssPixel, { x: 1, y: 1 });
+  const a = frame.project([0, 0, -10]);
+  assert.ok(a.onScreen && a.inFront && close(a.x, 400) && close(a.y, 200) && close(a.distance, 10));
+  const out = { x: 0, y: 0, depth: 0, onScreen: false, inFront: false, distance: 0 };
+  assert.equal(frame.project([0, 0, -10], [0, 2, 0], out), out);
+  assert.ok(out.y < 200 && out.distance > 10);
+  const marker = native.add(make(), { target: [0, 0, -10] });
+  native.update((candidates, f) => {
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].marker, marker);
+    assert.deepEqual(f.safe, frame.safe);
+    assert.ok(close(candidates[0].rawPoint.x, 400));
+    assert.ok(candidates[0].place(470, 240));
+    assert.equal(candidates[0].place(0, 0), false);
+  });
+  assert.ok(marker.visible && close(marker.point.x, 470) && close(marker.point.y, 240));
+  native.update(candidates => candidates[0].hide());
+  assert.equal(marker.visible, false);
+  native.update();
+  assert.ok(marker.visible && close(marker.point.x, 400));
+  resize(rect(0, 0, 400, 800), rect(0, 0, 400, 800), {
+    width: 800,
+    height: 400,
+    safe: { x: 0, y: 50, width: 800, height: 300 }
+  });
+  const rotated = native.projectFrame();
+  assert.deepEqual(rotated.unitsPerCssPixel, { x: 2, y: 0.5 });
+  native.dispose();
+  assert.equal(scope.state, 'open');
+});
+
+test('NM09 native action marker has real pointer, keyboard and semantic activation, safe physical hit area, and no stale action on hiding/retargeting', async t => {
+  const { engine, scope, camera, make, sceneCanvas, overlay } = await fixture(t);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 }),
+    keyboard = createKeyboardInput({ engine, scope });
+  const semantics = createUiSemantics();
+  t.after(() => semantics.dispose());
+  const native = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer, keyboard },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera,
+    semantics
+  });
+  const log = [];
+  let name = 'City';
+  const a = native.add(make(), {
+    target: [0, 0, -10],
+    interaction: { id: 'city', name: () => name, onActivate: () => log.push('city') }
+  });
+  const b = native.add(make(), {
+    target: [0, 0, -10],
+    interaction: { id: 'army', name: 'Army', onActivate: () => log.push('army') }
+  });
+  const passive = native.add(make(), { target: [0, 0, -10] });
+  native.update();
+  let timestamp = 0;
+  const begin = (id, x, y) =>
+    pointer.begin({
+      pointerId: id,
+      pointerType: 'touch',
+      globalX: x,
+      globalY: y,
+      buttons: 1,
+      timestamp: ++timestamp * 10
+    });
+  const end = (session, x, y) =>
+    pointer.end(session, { globalX: x, globalY: y, buttons: 0, timestamp: ++timestamp * 10 });
+  end(begin(1, 400, 200), 400, 200);
+  assert.deepEqual(log, ['army'], 'top interactive marker wins under a later passive marker');
+  b.setInteractive(false);
+  native.update();
+  end(begin(2, 420, 200), 420, 200);
+  assert.deepEqual(log, ['army', 'city'], '44 CSS pixel hit area independent of drawing');
+  semantics.publish();
+  const city = semantics.snapshot.nodes.find(n => n.id === 'city');
+  assert.equal(city.name, 'City');
+  assert.deepEqual(city.bounds, { x: 378, y: 178, width: 44, height: 44 });
+  assert.equal(semantics.perform('city', 'focus'), true);
+  keyboard.keyDown({ code: 'Enter', key: 'Enter' });
+  keyboard.keyUp({ code: 'Enter', key: 'Enter' });
+  assert.equal(log.at(-1), 'city');
+  assert.equal(log.length, 3);
+  assert.equal(semantics.perform('city', 'activate'), true);
+  assert.equal(log.length, 4);
+  const old = begin(3, 400, 200);
+  a.retarget([0, 0, -10]);
+  name = 'New city';
+  semantics.publish();
+  assert.equal(
+    semantics.perform('city', 'activate'),
+    false,
+    'slot cannot activate at its old position before placement'
+  );
+  native.update();
+  end(old, 400, 200);
+  assert.equal(log.length, 4, 'a retained physical contact may not activate a different target');
+  semantics.publish();
+  assert.equal(semantics.snapshot.nodes.find(n => n.id === 'city').name, 'New city');
+  a.setVisible(false);
+  semantics.publish();
+  assert.equal(semantics.perform('city', 'activate'), false);
+  a.dispose();
+  b.dispose();
+  passive.dispose();
+  native.dispose();
+  semantics.publish();
+  assert.equal(semantics.size, 0);
+  assert.equal(keyboard.getSnapshot().targetCount, 0);
+  assert.equal(a.display.isDisposed, false);
+});
+
+test('NM10 translated Play-style parent preserves authored layer order, stage geometry and typed world vectors', async t => {
+  const { engine, scope, make, overlay, sceneCanvas, camera } = await fixture(t);
+  const ui = scope.use(new DisplayObjectContainer());
+  ui.x = 50;
+  ui.y = 25;
+  engine.stage.addChild(ui);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 });
+  const markers = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera,
+    parent: ui
+  });
+  let count = 0;
+  const m = markers.add(make(), {
+    target: new Float32Array([0, 0, -10]),
+    interaction: { id: 'native', name: 'Native', onActivate: () => count++ }
+  });
+  markers.update();
+  assert.ok(close(m.point.x, 400) && close(m.point.y, 200));
+  assert.ok(close(m.display.localToGlobal(0, 0).x, 400));
+  assert.ok(close(markers.projectFrame().project(new Float32Array([0, 0, -10])).x, 400));
+  const modal = make(0, 0, 60, 60);
+  modal.x = 370 - ui.x;
+  modal.y = 170 - ui.y;
+  modal.hitArea = { x: 0, y: 0, width: 60, height: 60 };
+  modal.touchEnabled = true;
+  ui.addChild(modal);
+  markers.update(c => c[0].toFront());
+  assert.equal(
+    engine.stage.hitTest(400, 200),
+    modal,
+    'raising a marker may not raise its layer above a later HUD/modal'
+  );
+  assert.equal(markers.hitTest(400, 200), undefined);
+  modal.visible = false;
+  ui.x = -80;
+  ui.y = 30;
+  markers.update();
+  assert.ok(close(m.display.localToGlobal(0, 0).x, 400));
+  assert.notEqual(engine.stage.hitTest(400, 200), modal);
+  assert.ok(engine.stage.hitTest(400, 200));
+  assert.equal(markers.hitTest(400, 200), m);
+  ui.scaleX = 2;
+  markers.update();
+  assert.equal(m.visible, false, 'unsupported parent transform hides rather than placing an invalid hit area');
+  markers.dispose();
+  assert.equal(m.display.parent, undefined);
+  assert.equal(m.display.isDisposed, false);
+  assert.equal(count, 0);
+});
+
+test('NM11 closing an actual native action host retires registrations and semantics without a queued action escaping', async t => {
+  const { engine, scope, make, overlay, sceneCanvas, camera } = await fixture(t);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 });
+  const keyboard = createKeyboardInput({ engine, scope });
+  const semantics = createUiSemantics();
+  t.after(() => semantics.dispose());
+  const marks = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer, keyboard },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera,
+    semantics
+  });
+  let activations = 0;
+  const marker = marks.add(make(), {
+    target: [0, 0, -10],
+    interaction: { id: 'close', name: 'Close', onActivate: () => activations++ }
+  });
+  marks.update();
+  semantics.publish();
+  keyboard.focus('close');
+  keyboard.keyDown({ code: 'Enter', key: 'Enter' });
+  pointer.begin({ pointerId: 1, pointerType: 'touch', globalX: 400, globalY: 200, buttons: 1, timestamp: 10 });
+  await engine.dispose();
+  semantics.publish();
+  assert.equal(semantics.size, 0);
+  assert.equal(activations, 0);
+  assert.equal(marks.markers.length, 0);
+  assert.equal(marks.hitTest(400, 200), undefined);
+  marker.dispose();
+  marks.dispose();
+});
+
+test('NM12 a native UI opened during a held contact owns the release; the underlying marker must not activate', async t => {
+  const { engine, scope, make, overlay, sceneCanvas, camera } = await fixture(t);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 });
+  const marks = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera
+  });
+  let activations = 0;
+  const marker = marks.add(make(), {
+    target: [0, 0, -10],
+    interaction: { id: 'held', name: 'Held', onActivate: () => activations++ }
+  });
+  marks.update();
+  const contact = pointer.begin({
+    pointerId: 1,
+    pointerType: 'touch',
+    globalX: 400,
+    globalY: 200,
+    buttons: 1,
+    timestamp: 10
+  });
+  const front = make(0, 0, 80, 80);
+  front.x = 360;
+  front.y = 160;
+  front.hitArea = { x: 0, y: 0, width: 80, height: 80 };
+  front.touchEnabled = true;
+  engine.stage.addChild(front);
+  assert.equal(marks.hitTest(400, 200), undefined);
+  pointer.end(contact, { globalX: 400, globalY: 200, buttons: 0, timestamp: 20 });
+  assert.equal(activations, 0, 'a captured release cannot activate underneath new foreground UI');
+  front.visible = false;
+  const next = pointer.begin({
+    pointerId: 2,
+    pointerType: 'touch',
+    globalX: 400,
+    globalY: 200,
+    buttons: 1,
+    timestamp: 30
+  });
+  pointer.end(next, { globalX: 400, globalY: 200, buttons: 0, timestamp: 40 });
+  assert.equal(activations, 1);
+  marker.dispose();
+  marks.dispose();
 });

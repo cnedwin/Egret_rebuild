@@ -1458,9 +1458,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // Frame loop: inert copies of its modules and their build output, for the same reason.
     const loopGraphFiles=['web/loop.ts','web/BrowserFrameLoop.ts','dist/web/loop.js','dist/web/loop.d.ts','dist/web/BrowserFrameLoop.js','dist/web/BrowserFrameLoop.d.ts'];
     // Browser game: inert copies of its modules and their build output, for the same reason.
-    const gameGraphFiles=['game','BrowserGame','browserGameLabels','BrowserGameTextures','staticGraphicsTexture','browserGameScreen','BrowserStatsPanel','browserStaticLayers','GameImageAdmission','browserGameParagraph','browserGameGlyphFont','browserGameFamilies','browserTextWork','screenControlGeometry','screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
+    const gameGraphFiles=['game','BrowserGame','browserGameLabels','BrowserGameTextures','staticGraphicsTexture','browserGameScreen','browserGameFrameUsage','BrowserStatsPanel','browserStaticLayers','GameImageAdmission','browserGameParagraph','browserGameGlyphFont','browserGameFamilies','browserTextWork','screenControlGeometry','screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
     // World3D app: names what it imports from the main entry, so it is copied as it is.
-    const world3dAppFiles=['web/world3d/app3D.ts','dist/web/world3d/app3D.js','dist/web/world3d/app3D.d.ts'];
+    const world3dAppFiles=['app3D','markers3D'].flatMap(name=>['web/world3d/'+name+'.ts','dist/web/world3d/'+name+'.js','dist/web/world3d/'+name+'.d.ts']);
     const playFiles=['BrowserPlay','playWidgets','playTouch','gestures','playView','playViewParagraph','playViewScroll','view'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
     for(const relative of [...keyboardGraphFiles,...textInputGraphFiles,...hoverGraphFiles,...semanticGraphFiles,...audioGraphFiles,...gamepadGraphFiles,...videoGraphFiles,...loopGraphFiles,...gameGraphFiles,...world3dAppFiles,...playFiles,...bitmapfontGraphFiles,...physics2dGraphFiles,...particlesGraphFiles,...tilemapGraphFiles,...cameraGraphFiles]){
       const file='packages/engine/'+relative,original=readFileSync(path.join(repository,file),'utf8');
@@ -1523,6 +1523,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         'static-graphics-host-reader-escape':['packages/engine/web/WebGL2Host.ts',"import {readDetachedGraphicsCapture} from '#egret-textured-frame-state';\nvoid readDetachedGraphicsCapture;\n"],
         'screen-fit-escaped-module':['packages/engine/web/ProbeGameScreen.ts',"import {fitGameCanvas} from './browserGameScreen.js';\nvoid fitGameCanvas;\n"],
         'screen-fit-owned-timer':['packages/engine/web/browserGameScreen.ts',"setInterval(()=>{},1000);\n"],
+        'frame-usage-escaped-module':['packages/engine/web/ProbeGameFrameUsage.ts',"import {createGameFrameUsage} from './browserGameFrameUsage.js';\nvoid createGameFrameUsage;\n"],
+        'frame-usage-owned-timer':['packages/engine/web/browserGameFrameUsage.ts',"setTimeout(()=>{},0);\n"],
         'overlay-reporter-escaped-module':['packages/engine/web/world3d/ProbeOverlayReporter.ts',"import {createOverlayScreenReporter} from './overlayScreenReport.js';\nvoid createOverlayScreenReporter;\n"],
         'screen-clip-escaped-module':['packages/engine/web/ProbeScreenClip.ts',"import {polygonBounds} from './screenClipGeometry.js';\nvoid polygonBounds;\n"],
         'screen-clip-owned-timer':['packages/engine/web/screenClipGeometry.ts','setTimeout(()=>{},0);\n'],
@@ -2736,6 +2738,8 @@ for(const [name,reason] of [
   ['static-graphics-host-reader-escape','private detached capture outside named reader'],
   ['screen-fit-escaped-module','Browser game: implementation module imported outside its entry'],
   ['screen-fit-owned-timer','Browser game: acquired automatic host work'],
+  ['frame-usage-escaped-module','Browser game: implementation module imported outside its entry'],
+  ['frame-usage-owned-timer','Browser game: acquired automatic host work'],
   ['overlay-reporter-escaped-module','Semantics: implementation module imported outside its entry'],
   ['screen-clip-escaped-module','Semantics: implementation module imported outside its entry'],
   ['screen-clip-owned-timer','Overlay screen reporter: acquired automatic host work'],

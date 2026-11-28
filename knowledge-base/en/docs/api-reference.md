@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1551 exports; 23 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1572 exports; 25 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -698,6 +698,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `surfaceShaderSources3D` | function | The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. |
 | `Terrain3D` | class | A height field drawn as a grid of chunk meshes. |
 | `TERRAIN3D_LIMITS` | value | The largest height field, chunk and number of levels and chunks terrain has, and the most streamed tiles. |
+| `TerrainLoadContext3D` | interface | Cooperative lifetime of one tile load. |
 | `TerrainMaterialOptions3D` | interface | A terrain material's layers, their weights, and how often they repeat. |
 | `TerrainOptions3D` | interface | Terrain to make: its chunks, levels of detail and their distance, its skirts, texture scale and colors. |
 | `TerrainStream3D` | class | Terrain loaded in tiles around the camera: read heights, and update it as the camera moves. |
@@ -774,8 +775,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createDynamicResolution3D` | function | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | function | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | function | Makes follow controls for a follow camera on an element. |
+| `createNativeScreenMarkers3D` | function | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
-| `createOverlayScreenMarkers3D` | function | A display layer for World3DOverlay. |
+| `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
@@ -803,11 +805,20 @@ For which entry to import from, see [What to import](entry-points.md).
 | `loadGltfFromUrl3D` | function | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | interface | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
 | `loadTexture3D` | function | Load an image or KTX2 file as a texture. |
+| `NativeProjectedPoint3D` | interface | Projection in native stage coordinates, including the world distance from the camera. |
+| `NativeScreenMarkerCandidate3D` | interface | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
+| `NativeScreenMarkerFrame3D` | interface | One live geometry/camera snapshot. |
+| `NativeScreenMarkerInteraction3D` | interface | One native action, independent of the caller's borrowed artwork. |
+| `NativeScreenMarkerOffset3D` | type | A world-space offset, including the native float-vector storage. |
+| `NativeScreenMarkerRect3D` | interface | Rectangle in native stage units. |
+| `NativeScreenMarkerResolver3D` | type | Frame-local placement policy for application-specific priorities, HUD exclusion and overlap. |
+| `NativeScreenMarkersOptions3D` | interface | Native 2D host, including play3dAttached's play.browser and play.canvas, without constructing a second overlay. |
+| `NativeScreenMarkerTarget3D` | type | Native targets also accept the World3D library's float-vector storage without a per-frame tuple allocation. |
 | `OrbitControls3D` | class | Turns a camera around a target, pans and zooms it, with the mouse and touch. |
 | `OrbitControlsOptions3D` | interface | Orbit controls to make: their target, distances and angles, how fast they turn, pan and zoom, and which of these are on. |
 | `OverlayScreenMarker3D` | interface | A borrowed native display marker; the layer owns its holder, not its artwork. |
-| `OverlayScreenMarkerOptions3D` | interface | Options for a native display marker; its visible footprint is kept within the selected part of the overlay. |
-| `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture. |
+| `OverlayScreenMarkerOptions3D` | interface |  |
+| `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | interface | The native stage and the actual 3D canvas whose scene the camera projects. |
 | `pickWorld3DBackend` | function | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise. |
@@ -895,8 +906,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createDynamicResolution3D` | function | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | function | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | function | Makes follow controls for a follow camera on an element. |
+| `createNativeScreenMarkers3D` | function | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
-| `createOverlayScreenMarkers3D` | function | A display layer for World3DOverlay. |
+| `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
@@ -924,11 +936,20 @@ For which entry to import from, see [What to import](entry-points.md).
 | `loadGltfFromUrl3D` | function | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | interface | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
 | `loadTexture3D` | function | Load an image or KTX2 file as a texture. |
+| `NativeProjectedPoint3D` | interface | Projection in native stage coordinates, including the world distance from the camera. |
+| `NativeScreenMarkerCandidate3D` | interface | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
+| `NativeScreenMarkerFrame3D` | interface | One live geometry/camera snapshot. |
+| `NativeScreenMarkerInteraction3D` | interface | One native action, independent of the caller's borrowed artwork. |
+| `NativeScreenMarkerOffset3D` | type | A world-space offset, including the native float-vector storage. |
+| `NativeScreenMarkerRect3D` | interface | Rectangle in native stage units. |
+| `NativeScreenMarkerResolver3D` | type | Frame-local placement policy for application-specific priorities, HUD exclusion and overlap. |
+| `NativeScreenMarkersOptions3D` | interface | Native 2D host, including play3dAttached's play.browser and play.canvas, without constructing a second overlay. |
+| `NativeScreenMarkerTarget3D` | type | Native targets also accept the World3D library's float-vector storage without a per-frame tuple allocation. |
 | `OrbitControls3D` | class | Turns a camera around a target, pans and zooms it, with the mouse and touch. |
 | `OrbitControlsOptions3D` | interface | Orbit controls to make: their target, distances and angles, how fast they turn, pan and zoom, and which of these are on. |
 | `OverlayScreenMarker3D` | interface | A borrowed native display marker; the layer owns its holder, not its artwork. |
-| `OverlayScreenMarkerOptions3D` | interface | Options for a native display marker; its visible footprint is kept within the selected part of the overlay. |
-| `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture. |
+| `OverlayScreenMarkerOptions3D` | interface |  |
+| `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | interface | The native stage and the actual 3D canvas whose scene the camera projects. |
 | `pickWorld3DBackend` | function | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise. |
