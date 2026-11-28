@@ -183,11 +183,46 @@ goal.setVisible(true);          // the next update places it
 
 - The default area is `'safe'`: the overlay's live safe rectangle intersected with the part shared by the actual scene and overlay canvases. `'screen'` uses that visible intersection without the safe inset. A margin is one number or independent sides in CSS pixels, zero by default; `extent` is a minimum footprint in **stage units**. The actual measured display bounds (including its own scale, rotation and children) always take precedence over a smaller extent.
 - The normalised anchor (default centre) is where the world point attaches to the artwork's bounds. A non-clamping marker hides if its footprint would leave the selected area. A clamping marker follows the scene-centre ray to a feasible edge, including behind-camera targets. A marker too large to fit or beyond `maxDistance` hides even with clamping. A target directly behind the camera uses the lower edge. `marker.point.x/y` are overlay stage coordinates; `onScreen`, `inFront` and depth still describe the original scene projection. `angle` is in the scene canvas's coordinate system, in radians.
-- The display must be live and unparented when added. The layer borrows it in an engine display holder, preserving its own transform, children, visibility and cleanup ownership; `marker.visible` reports the layer's placement, not additional visibility rules in the caller's artwork. The entire layer ignores pointer input, even when an artwork child was interactive. Create the layer before HUD widgets when the HUD should draw above markers. No DOM marker layer or second projection is needed.
+- The display must be live and unparented when added. The layer borrows it in an engine display holder, preserving its own transform, children, visibility and cleanup ownership; `marker.visible` reports the layer's placement, not additional visibility rules in the caller's artwork. By default each marker ignores pointer input, even when an artwork child was interactive. Create the layer before HUD widgets when the HUD should draw above markers. No DOM marker layer or second projection is needed.
 - Call `update()` after a camera or screen change; no extra clock is started. `marker.dispose()` and `marks.dispose()` detach the artwork without disposing it; closing the overlay retires the layer automatically (the overlay's own scope then disposes the displays it owns). Retargeting and visibility changes reuse the same holder. A display reclaimed or disposed by its caller is removed from the marker layer on its next update. The existing HTMLElement helper and its margin defaults are unchanged.
 
 Public behaviour checks are in `tests/world3d-native-markers.test.mjs`; the actual-browser fixture is `node tests/world3d-native-markers-browser.mjs <absolute Playwright index.mjs> [webgl2|webgpu|both]`. It uses a real overlay, camera, rendered native targets, pointer delivery and live viewport changes; it is not a 3D GPU timing or physical-phone qualification.
 
+
+### Interactive native markers on an attached Play or an overlay
+
+`createNativeScreenMarkers3D` is the same layer with an existing native host: use `game: play.browser, canvas: play.canvas, parent: play.ui` in a `play3dAttached` game, or keep `createOverlayScreenMarkers3D({ overlay, sceneCanvas, camera, semantics })` in a standalone overlay. Always create the marker layer beneath later foreground HUD displays. The optional `parent` must be attached to the native stage and have a translation-only world transform (the Play UI layer qualifies); the layer compensates that translation on each update. Coordinates are still **native stage** units. A later foreground control wins a real stage hit; promoting a marker within its layer never raises the layer above foreground UI. A detached or unsupported parent transform makes markers hide on update.
+
+```js
+import { createNativeScreenMarkers3D } from '@egret/engine/webgl2/world3d';
+const marks = createNativeScreenMarkers3D({
+  game: play.browser, canvas: play.canvas, parent: play.ui, sceneCanvas, camera, semantics
+});
+const town = marks.add(townArt, {
+  target: townPosition, // also accepts a three-element Float32Array / Float64Array
+  interaction: {
+    id: 'town-slot-1', name: () => selectedTown.name,
+    minHitSize: 44, onActivate: () => openTown(selectedTown),
+    // Attached Play's own tab/keyboard navigation is still on managed views.
+    onFocus: () => roster.focus('town-row-1')
+  }
+});
+marks.update((candidates, frame) => {
+  for (const c of candidates) {
+    if (overlapsHud(c.rect)) c.hide();
+    else if (c.marker === town) c.toFront();
+  }
+});
+// Use the actual native hit target for hover, rather than another rectangle hit-test:
+const hovered = marks.hitTest(stageX, stageY);
+```
+
+- Opt in with `interaction`; otherwise even interactive descendants remain pointer-transparent. The native tap admission shares `createActionControl`, including a canceled/dragged press, or a release newly covered by foreground UI, not being an activation. The default physical hit footprint is at least 44×44 CSS px; use `minHitSize` to change it (number or width/height in CSS px). The hit footprint is included in safe/edge placement. Use `marker.setInteractive(false)` to keep artwork drawn without taking hits, `setVisible(false)` to hide it, and `retarget` to reuse it; these retire unfinished activations. Dispose the marker/layer before retiring a caller-owned parent; artwork is borrowed, not disposed by the layer.
+- Supply the same `UiSemantics` tree as the rest of the UI. An interactive marker publishes a named button with the actual stage hit rectangle and a single activation path; IDs must be unique in the supplied tree. Names can follow the pooled entity. A standalone overlay's native keyboard targets use its existing keyboard input and standard Enter/Space bindings. Attached Play deliberately does not create a second keyboard input: `onFocus` delegates to a managed view's real focus (as above). Raw Play markers are not independent Tab stops. If a modal does not cover a marker's painted/hit region, hide or disable the underlying marker actions as part of the application's modal state; semantic modals already make exterior semantic actions inert.
+- For large logical sets, call `const frame = marks.projectFrame()` once **before** allocating/rebinding a visible pool. It is undefined until both canvases have nonzero geometry. Read `frame.screen`, `frame.safe`, and `frame.unitsPerCssPixel.{x,y}`; call `frame.project(target, offset?, reusableOutput?)` for every logical candidate. It returns stage x/y, depth, onScreen, inFront and world distance from the camera. Convert to Play design units with `play.fromStage` only if needed. The captured camera and geometry are for synchronous use in that frame.
+- `update(resolve)` optionally supplies feasible display candidates after standard projection, with `marker`, `rawPoint`, allocated footprint `rect`, `place(stageX,stageY)` (false when outside the feasible selected area), `hide()`, and `toFront()`. A resolver can apply game-specific priority, HUD avoidance and limited visible pools; no extra clocks or DOM inputs are installed. Placement overrides last only until the next update. Candidate operations are frame-local; do not retain them. `hitTest` follows the **actual** native stage hit, not a second geometric guess, and respects the foreground order.
+
+The interactive browser fixture `node tests/world3d-marker-interaction-browser.mjs <absolute Playwright index.mjs>` verifies a standalone overlay and a real attached Play host: touch admission, semantic projection, existing keyboard/managed focus, foreground admission, orientation, stable pooled name and disposal. Browser touch emulation is not a physical handset.
 
 ## The engine's 2D interface over the scene
 

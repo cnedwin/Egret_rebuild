@@ -183,11 +183,46 @@ goal.setVisible(true);          // 下一次更新会摆放它
 
 - 默认区域为 `'safe'`：实时安全矩形与实际场景、叠加层画布共同可见区域的交集。`'screen'` 使用这个共同可见区域而不扣安全区内缩。`margin` 是一个统一数值或分边的 CSS 像素值，默认零；`extent` 是预留的最小占用范围，单位是**舞台单位**。实际显示对象的测量边界（包括自身的缩放、旋转和子对象）大于预留范围时，取实际边界。
 - 归一化锚点（默认中心）是世界点所对应的美术边界中的位置。不开启贴边时，标记占用范围不能全部放入指定区域就隐藏；开启贴边时，从场景中心沿方向射线摆到允许的边缘，相机背后的目标也可贴边。标记太大放不下或超过 `maxDistance` 时，即使贴边也隐藏。正对相机后方的目标使用下缘。`marker.point.x/y` 是叠加层舞台坐标；`onScreen`、`inFront` 和深度仍描述原始场景投影。`angle` 是场景画布坐标系中的角度，单位是弧度。
-- 加入时显示对象必须存活且没有父节点。标记层通过引擎显示容器借用它，保留它自身的变换、子节点、可见状态及清理所有权；`marker.visible` 指标记层的可摆放状态，不代表调用方美术的其他可见性规则。整个标记层不接受指针输入，即使美术子节点本来可交互。若 HUD 应绘制在标记上方，请先创建标记层，再创建 HUD。无须另设 DOM 标记层或再算一次投影。
+- 加入时显示对象必须存活且没有父节点。标记层通过引擎显示容器借用它，保留它自身的变换、子节点、可见状态及清理所有权；`marker.visible` 指标记层的可摆放状态，不代表调用方美术的其他可见性规则。默认标记不接受指针输入，即使美术子节点本来可交互。若 HUD 应绘制在标记上方，请先创建标记层，再创建 HUD。无须另设 DOM 标记层或再算一次投影。
 - 相机或屏幕变化后调用 `update()`，标记层不启动额外时钟。`marker.dispose()` 和 `marks.dispose()` 会摘下借用的美术，不销毁它；关闭叠加层也会自动结束标记层（随后叠加层自己的 scope 会销毁由它持有的显示对象）。改目标和切换显示复用同一容器；调用方收回或销毁显示对象后，下一次更新会把它从标记层移出。原有 HTMLElement 辅助接口及其边距默认值不变。
 
 公开行为测试见 `tests/world3d-native-markers.test.mjs`；实际浏览器测试命令为 `node tests/world3d-native-markers-browser.mjs <Playwright index.mjs 绝对路径> [webgl2|webgpu|both]`。该测试使用真正的叠加层、相机、原生绘制目标、指针派发和实时视口变化，不是 3D GPU 耗时或实体手机验收。
 
+
+### 叠加层与 attached Play 的可交互原生标记
+
+`createNativeScreenMarkers3D` 使用已有的原生宿主：在 `play3dAttached` 中传入 `game: play.browser, canvas: play.canvas, parent: play.ui`；已有独立叠加层仍可用 `createOverlayScreenMarkers3D({ overlay, sceneCanvas, camera, semantics })`。标记层必须在后续 HUD 前创建。可选 `parent` 必须已挂载原生舞台且世界变换只有平移（Play 的 UI 层符合）；每次更新补偿该平移。坐标仍是**原生舞台单位**。后创建的前景控件优先获得真实命中，标记升到本层最上面也不会把整个层移到前景 UI 上。父层若被移除或出现不支持的变换，更新时隐藏标记。
+
+```js
+import { createNativeScreenMarkers3D } from '@egret/engine/webgl2/world3d';
+const marks = createNativeScreenMarkers3D({
+  game: play.browser, canvas: play.canvas, parent: play.ui, sceneCanvas, camera, semantics
+});
+const town = marks.add(townArt, {
+  target: townPosition, // 也接受三个元素的 Float32Array / Float64Array
+  interaction: {
+    id: 'town-slot-1', name: () => selectedTown.name,
+    minHitSize: 44, onActivate: () => openTown(selectedTown),
+    // Attached Play 的 Tab/键盘焦点仍由原生数据视图管理。
+    onFocus: () => roster.focus('town-row-1')
+  }
+});
+marks.update((candidates, frame) => {
+  for (const c of candidates) {
+    if (overlapsHud(c.rect)) c.hide();
+    else if (c.marker === town) c.toFront();
+  }
+});
+// 悬停用真实原生命中，不另做一套矩形检测：
+const hovered = marks.hitTest(stageX, stageY);
+```
+
+- 只有设置 `interaction` 才接收指针；默认连可交互的美术子节点也是透传。原生按下、移动、松手采用同一套 `createActionControl` 点击规则，取消、拖动或松手时已有前景控件遮挡，都不会激活。默认物理点击范围至少 44×44 CSS 像素，`minHitSize` 可自定义（单值或宽高，单位为 CSS 像素）；此范围也计入安全区域及贴边计算。`marker.setInteractive(false)` 保留美术但不截获输入，`setVisible(false)` 隐藏，`retarget` 复用，都会取消尚未完成的激活。结束调用方父层之前应先释放标记层；标记层只借用而不销毁美术。
+- 提供与其余界面相同的 `UiSemantics` 树，标记会发布有名称的按钮、真实舞台点击框和同一激活路径；ID 在对应语义树内必须唯一，名称可随池中对象变化。独立叠加层复用已有原生键盘输入及标准 Enter/Space 控件键。Attached Play 不另建键盘输入，`onFocus` 委托已有数据视图的真实焦点（如上）。它的原始标记并非独立 Tab 停靠点。如果应用的模态层未覆盖标记点击区，请在应用模态状态下隐藏或禁用底层标记动作；语义模态已将外部语义动作设为 inert。
+- 对大量逻辑记录，在分配或复用可见池前调用一次 `const frame = marks.projectFrame()`。画布宽高尚不可用时返回 undefined。读取 `frame.screen`、`frame.safe`、`frame.unitsPerCssPixel.{x,y}`；逐候选调用 `frame.project(target, offset?, reusableOutput?)`。结果包括舞台 x/y、深度、onScreen、inFront 及相机世界距离。仅在需要 Play 设计单位时调用 `play.fromStage`。快照仅供同一帧同步投影使用。
+- 可选 `update(resolve)` 在标准投影后提供可行显示候选，含 `marker`、`rawPoint`、预留范围 `rect`、`place(stageX,stageY)`（超出有效区域返回 false）、`hide()`、`toFront()`。调用方可自行确定优先级、HUD 躲避与有限可见池，无额外时钟或 DOM 输入。落点覆盖仅持续到下次更新，候选操作仅在当前回调内有效。`hitTest` 查询**实际**舞台命中，不另行猜测，遵守前景顺序。
+
+实浏览器交互测试 `node tests/world3d-marker-interaction-browser.mjs <Playwright index.mjs 绝对路径>` 验证独立 overlay 和实际 attached Play：触屏命中、语义投影、已有键盘/管理焦点、前景命中、转屏、池化名称及释放。浏览器触屏模拟不是实体手机实测。
 
 ## 引擎的 2D 界面叠在场景上
 

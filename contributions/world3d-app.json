@@ -13,7 +13,7 @@
     },
     {
       "path": "packages/engine/web/world3d/markers3D.ts",
-      "originRole": "First-party layer of page elements that follow World3D scene points and cling to the screen edge; independently authored with AI assistance; Apache-2.0.",
+      "originRole": "First-party layer of page and native screen markers which follow World3D points, project into the existing stage and support native action admission and semantic links; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
@@ -33,6 +33,11 @@
     {
       "path": "knowledge-base/Cns/docs/world3d-app.md",
       "originRole": "First-party Chinese reading of the guide to starting a World3D game in one call; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d-marker-interaction-browser.mjs",
+      "originRole": "First-party regression evidence for the native World3D marker projection, interaction, ownership and safe placement; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [
