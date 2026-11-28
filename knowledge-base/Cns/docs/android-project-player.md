@@ -43,6 +43,8 @@ bundletool install-apks --apks=out/herbarium-v1/game-v1.apks
 
 在 Galaxy Z Fold7 上，使用 bundletool 安装 101 版（1.0.1），再覆盖升级到 102 版（1.0.2）。两个版本使用同一张外部测试证书。102 版冷启动后读回了 101 版保存的四步路线和 147 分，存档校验值一致；再走一步，分数增至 168。Android 在升级前后保留了应用 UID 和首次安装时间。[Fold7 覆盖升级记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-local-release.json)
 
+[11 月 29 日原生发行验收](android-native-release-20261129.md) 重新构建当前 arm64 安装包，并在 Fold7 真机验收 2D 与带贴图 3D 示例。
+
 ## 导出自己的游戏项目
 
 将游戏目录的完整路径传给 `--project`，项目可放在引擎仓库之外。游戏的 `project.json` 声明逻辑舞台尺寸、本地 HTML 入口、JS 或 TS 脚本、随包图片及其他文件。下面的清单可以运行一个只画矩形、无需额外资源的游戏。

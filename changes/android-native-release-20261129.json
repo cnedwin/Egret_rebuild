@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Refresh the Android native release qualification",
+    "body": "Rebuilt and signed current arm64 Android apps, then verified the 2D Moon Herbarium and textured 3D Terraced Hills examples on Fold7."
+  },
+  "zh": {
+    "title": "更新 Android 原生发行验收",
+    "body": "重新构建当前 arm64 Android 原生发行包，签名后在 Fold7 实际验证月下药铺 2D 与贴图地形 3D 示例。"
+  }
+}

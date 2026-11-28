@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "source": "2eda76452f42ecfccce476c1deeac94466635227",
+  "scope": "Physical Android native Release packaging and bounded 2D/3D functionality only",
+  "toolchain": {
+    "node": "26.7.0",
+    "pnpm": "11.25.0",
+    "rust": "1.100.0",
+    "ndk": "r27c",
+    "androidTarget": 36,
+    "jdk": 17,
+    "gradle": "8.11.1",
+    "agp": "8.9.1",
+    "nativeTestsPassed": 32,
+    "v8": "15.8.62.52",
+    "profile": "trimmed",
+    "backend": "GLES3"
+  },
+  "device": {
+    "model": "Galaxy Z Fold7 (SM-F966U1)",
+    "android": "17",
+    "screen": [
+      2520,
+      1080
+    ],
+    "input": "ADB injected, physical device, not human",
+    "appsUninstalled": true,
+    "priorForegroundRestored": true
+  },
+  "artifacts": {
+    "apk2D": {
+      "bytes": 64339663,
+      "sha256": "aa243e1fbbf99f64a2b0d7ccbfebbfab83e23a5c9adf5dda7376a5492d038842"
+    },
+    "aab2D": {
+      "bytes": 17494902,
+      "sha256": "3e4703d03c992ab8423c214ca94024e9a836ab31a205308f99fd2060528462d8"
+    },
+    "apk3D": {
+      "bytes": 64958430,
+      "sha256": "498f02950810c12c5cd98bc992d6c82ab00fe1ee949915eb724bd41127c160e0"
+    },
+    "apkSignatureVerified": true,
+    "aabSignatureVerified": true,
+    "aabSignatureScope": "Local JDK jarsigner success; self-signed QA certificate, missing timestamp/chain and manifest-order warnings retained; not store trust"
+  },
+  "results": {
+    "moonHerbarium": [
+      {
+        "stage": "open",
+        "frames": 46,
+        "contexts": 1,
+        "uploads": 4,
+        "releases": 0,
+        "residentPages": 4,
+        "inputEvents": 0,
+        "audioStarts": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "play",
+        "frames": 734,
+        "contexts": 1,
+        "uploads": 7,
+        "releases": 0,
+        "residentPages": 4,
+        "inputEvents": 6,
+        "audioStarts": 1,
+        "projectClose": null
+      },
+      {
+        "stage": "background-resume",
+        "frames": 947,
+        "contexts": 2,
+        "uploads": 11,
+        "releases": 4,
+        "residentPages": 4,
+        "inputEvents": 6,
+        "audioStarts": 1,
+        "projectClose": null
+      },
+      {
+        "stage": "close",
+        "frames": 1284,
+        "contexts": 2,
+        "uploads": 11,
+        "releases": 8,
+        "residentPages": 0,
+        "inputEvents": 6,
+        "audioStarts": 1,
+        "projectClose": {
+          "texturesLoaded": 7,
+          "texturesReleased": 7,
+          "filled": 1,
+          "name": "小掌柜",
+          "pagesReleased": 4
+        }
+      },
+      {
+        "stage": "reopen",
+        "frames": 52,
+        "contexts": 1,
+        "uploads": 4,
+        "releases": 0,
+        "residentPages": 4,
+        "inputEvents": 0,
+        "audioStarts": 0,
+        "projectClose": null
+      }
+    ],
+    "terracedHills": [
+      {
+        "stage": "first-load",
+        "frames": 37,
+        "contexts": 1,
+        "uploads": 1,
+        "releases": 0,
+        "residentPages": 1,
+        "inputEvents": 0,
+        "audioStarts": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "unload",
+        "frames": 436,
+        "contexts": 1,
+        "uploads": 1,
+        "releases": 1,
+        "residentPages": 0,
+        "inputEvents": 2,
+        "audioStarts": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "reimport",
+        "frames": 623,
+        "contexts": 1,
+        "uploads": 2,
+        "releases": 1,
+        "residentPages": 1,
+        "inputEvents": 4,
+        "audioStarts": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "resume",
+        "frames": 793,
+        "contexts": 2,
+        "uploads": 3,
+        "releases": 2,
+        "residentPages": 1,
+        "inputEvents": 4,
+        "audioStarts": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "close",
+        "frames": 1137,
+        "contexts": 2,
+        "uploads": 3,
+        "releases": 3,
+        "residentPages": 0,
+        "inputEvents": 4,
+        "audioStarts": 0,
+        "projectClose": {
+          "canceledAt": 131072,
+          "loadedBytes": 1195336,
+          "imports": 2,
+          "retirements": 2,
+          "pagesReleased": 2
+        }
+      }
+    ],
+    "terrainSurfacePixels": {
+      "firstVsReimport": {
+        "count": 21940,
+        "max": 29,
+        "rect": [
+          515,
+          256,
+          1979,
+          1079
+        ]
+      },
+      "firstVsResume": {
+        "count": 21940,
+        "max": 29,
+        "rect": [
+          515,
+          256,
+          1979,
+          1079
+        ]
+      },
+      "reimportVsResume": {
+        "count": 0,
+        "max": 0,
+        "rect": null
+      },
+      "firstVsUnloaded": {
+        "count": 406811,
+        "max": 203,
+        "rect": [
+          515,
+          256,
+          1979,
+          1079
+        ]
+      }
+    }
+  },
+  "rawReceipts": {
+    "fold7-Zb7Yxi/results.json": {
+      "bytes": 6660,
+      "sha256": "e8c8eb28e1223401451e806b00e9d5978913508e90448ac25b1450def48873ee"
+    },
+    "fold7-rNNoE4/results.json": {
+      "bytes": 4328,
+      "sha256": "faff0af9ecd38fdc3ea9032fc29c79998da12db4839ff61470b52dc4c1b30f0b"
+    },
+    "fold7-txtbaq/results.json": {
+      "bytes": 367,
+      "sha256": "03b08025962f5b26d3ef7e14a9f81497fa033ceeb7f198975c8c7bef99625eeb"
+    },
+    "fold7-3d-01aOvO/results.json": {
+      "bytes": 6470,
+      "sha256": "a43dd27a4dd40daad35c79f9863939dd32d32ca1eb66fe4faee842c45a90aad4"
+    },
+    "fold7-3d-lP7EDI/results.json": {
+      "bytes": 1067,
+      "sha256": "7a52c1eab6fe4cc5ec1664b7c6c307e48e6f3c2eff0c5e658c2c8117b17d4b47"
+    },
+    "terrain-pixels.json": {
+      "bytes": 463,
+      "sha256": "9abed3430a63c18ff0db09e628830f5a1c41d2d61e43f8f249d517835424ccf3"
+    },
+    "rust-test.log": {
+      "bytes": 5966,
+      "sha256": "54b8e0d576381dec95bd540454c02ce3a434df88e3fe7115518d823fc06009cb"
+    },
+    "release.log": {
+      "bytes": 2723,
+      "sha256": "d1bb46dc3cb69d5deb06500f754e21917cb071b4952d6ec90509cdd21fe57208"
+    },
+    "apk-signature.log": {
+      "bytes": 964,
+      "sha256": "d802a8a974c91aede29f304fb397dc79d407198e906c4f306f88c225a168603c"
+    },
+    "aab-signature.log": {
+      "bytes": 4734,
+      "sha256": "82999744970885210824b6df311aa96dcf778b7851c39eaf8d9aa095459d4c66"
+    },
+    "3d-release.log": {
+      "bytes": 2358,
+      "sha256": "6dbbfaf13681b223e0a2aa1d8820345976d69385509bc81bb868c1684f7fa74e"
+    },
+    "3d-signature.log": {
+      "bytes": 964,
+      "sha256": "d802a8a974c91aede29f304fb397dc79d407198e906c4f306f88c225a168603c"
+    }
+  },
+  "knownLimits": [
+    "No model-matrix or store qualification",
+    "No human finger or performance acceptance",
+    "First terrain capture not bit-identical to reimport or resume",
+    "Previous collector unavailable UI bounds, debug-only field; other device lease busy; 3D initial collector expected an unnecessary geometry batch; raw results retained"
+  ]
+}
