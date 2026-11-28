@@ -13,6 +13,12 @@ if [[ $output != /* || $scene != /* || ! -f $scene/scene.js ]]; then
   echo 'Supply absolute output and prepared scene paths.' >&2
   exit 2
 fi
+if [[ ${EGRET_QA_RECEIPT:-OFF} != OFF && ${EGRET_QA_RECEIPT:-OFF} != ON ]]; then
+  echo 'EGRET_QA_RECEIPT must be ON or OFF.' >&2; exit 2
+fi
+if [[ ${EGRET_QA_RECEIPT:-OFF} == ON && -z ${EGRET_BUNDLE_ID:-} ]]; then
+  echo 'Use a dedicated QA bundle identifier for receipt builds.' >&2; exit 2
+fi
 if [[ $kind == device ]]; then
   sdk=iphoneos
   arch=arm64
@@ -34,7 +40,7 @@ cmake -S "$root/runtime-sdk/ios" -B "$output/$kind" -G Xcode \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES="$arch" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET" -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DEGRET_RUST_LIBRARY="$output/rust/$target/release/libegret_runtime_native.a" -DEGRET_SCENE_DIR="$scene" \
-  -DEGRET_BUNDLE_ID="${EGRET_BUNDLE_ID:-org.egret.runtime.ios.sample}"
+  -DEGRET_QA_RECEIPT="${EGRET_QA_RECEIPT:-OFF}" -DEGRET_BUNDLE_ID="${EGRET_BUNDLE_ID:-org.egret.runtime.ios.sample}"
 xcodebuild -project "$output/$kind/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
   -configuration Release -sdk "$sdk" -destination "generic/platform=$(if [[ $kind == device ]]; then echo 'iOS'; else echo 'iOS Simulator'; fi)" \
   CONFIGURATION_BUILD_DIR="$output/$kind/product" CODE_SIGNING_ALLOWED=NO build

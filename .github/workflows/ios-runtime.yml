@@ -5,6 +5,7 @@ on:
       - 'runtime-sdk/ios/**'
       - 'runtime-sdk/native/**'
       - 'runtime-sdk/scene/**'
+      - 'runtime-sdk/project/player-storage.mjs'
       - '.github/workflows/ios-runtime.yml'
   workflow_dispatch:
 permissions:
@@ -26,7 +27,8 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
-          node --test runtime-sdk/ios/scene.test.mjs
+          node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/project/player-project.test.mjs
+          bash -n runtime-sdk/ios/package-device.sh
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/scene"
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/ios/examples/moving-square.mjs --out "$RUNNER_TEMP/custom-scene"
@@ -41,6 +43,8 @@ jobs:
           cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
           bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/ios" "$RUNNER_TEMP/scene"
           bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/ios" "$RUNNER_TEMP/scene"
+          EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=org.egret.runtime.ios.qa bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/qa" "$RUNNER_TEMP/scene"
+          /usr/libexec/PlistBuddy -c "Print :UIFileSharingEnabled" "$RUNNER_TEMP/qa/device/product/EgretPlayer.app/Info.plist" | grep -x true
           xcodebuild archive -project "$RUNNER_TEMP/ios/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
             -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ios/player.xcarchive" CODE_SIGNING_ALLOWED=NO
           test -x "$RUNNER_TEMP/ios/player.xcarchive/Products/Applications/EgretPlayer.app/EgretPlayer"
@@ -58,7 +62,7 @@ jobs:
       - name: Run JavaScriptCore and report simulator Metal availability
         run: |
           python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence"
-          node runtime-sdk/ios/check-receipt.mjs "$RUNNER_TEMP/evidence/receipt.json"
+          node runtime-sdk/ios/check-receipt.mjs "$RUNNER_TEMP/evidence/receipt.json" "$RUNNER_TEMP/evidence/restart-receipt.json"
           cat "$RUNNER_TEMP/evidence/receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

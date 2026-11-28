@@ -5,6 +5,29 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <QuartzCore/QuartzCore.h>
+#import <stdint.h>
+#import <math.h>
+
+@interface EgretTouchSurface : MTKView
+@property(copy,nonatomic) void (^contact)(NSString *phase, UITouch *touch, CGPoint point);
+@end
+@implementation EgretTouchSurface
+- (void)emitTouches:(NSSet<UITouch *> *)touches phase:(NSString *)phase {
+    for (UITouch *touch in touches) if (self.contact) self.contact(phase,touch,[touch locationInView:self]);
+}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self emitTouches:touches phase:@"down"];
+}
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self emitTouches:touches phase:@"move"];
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self emitTouches:touches phase:@"up"];
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self emitTouches:touches phase:@"cancel"];
+}
+@end
 
 static NSString *digest(NSData *data) {
     unsigned char value[CC_SHA256_DIGEST_LENGTH];
@@ -28,12 +51,17 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 
 @interface GameHost () <MTKViewDelegate>
+- (BOOL)routeContact:(NSString *)phase contact:(NSObject *)contact point:(CGPoint)point;
+- (void)cancelContacts;
+- (void)beginDiagnostics;
 @end
 @implementation GameHost {
     JSContext *_context;
     id<MTLDevice> _device;
     MetalFrame *_frame;
-    MTKView *_surface;
+    EgretTouchSurface *_surface;
+    NSMapTable<NSObject *,NSNumber *> *_touchIds;
+    uint32_t _nextTouchId;
     UILabel *_label;
     NSMutableDictionary *_receipt;
     NSMutableDictionary<NSNumber *,NSNumber *> *_timers;
@@ -45,9 +73,12 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
-    _diagnose = [NSProcessInfo.processInfo.arguments containsObject:@"--egret-verify"];
+    _diagnose = EGRET_QA_RECEIPT || [NSProcessInfo.processInfo.arguments containsObject:@"--egret-verify"];
     _receipt = [NSMutableDictionary new];
     _timers = [NSMutableDictionary new];
+    // UITouch identity is retained only while that contact is active.
+    _touchIds = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsStrongMemory | NSPointerFunctionsObjectPointerPersonality
+                                     valueOptions:NSPointerFunctionsStrongMemory];
     _label = [[UILabel alloc] initWithFrame:self.view.bounds];
     _label.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _label.textColor = UIColor.whiteColor;
@@ -57,7 +88,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [self.view addSubview:_label];
     _device = MTLCreateSystemDefaultDevice();
     if (_device) {
-        _surface = [[MTKView alloc] initWithFrame:CGRectZero device:_device];
+        _surface = [[EgretTouchSurface alloc] initWithFrame:CGRectZero device:_device];
+        _surface.multipleTouchEnabled = YES;
+        _surface.userInteractionEnabled = !_diagnose;
+        __weak GameHost *owner = self;
+        _surface.contact = ^(NSString *phase, UITouch *touch, CGPoint point) {
+            [owner routeContact:phase contact:touch point:point];
+        };
         _surface.colorPixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
         _surface.preferredFramesPerSecond = 60;
         _surface.paused = YES;
@@ -69,10 +106,70 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGRect r = UIEdgeInsetsInsetRect(self.view.bounds,self.view.safeAreaInsets);
-    if (_stageSize.width <= 0 || _stageSize.height <= 0) return;
+    if (!_surface || _stageSize.width <= 0 || _stageSize.height <= 0) return;
+    // UIKit may briefly publish an empty safe area during rotation or scene attachment.
+    if (!isfinite(r.size.width) || !isfinite(r.size.height) || r.size.width <= 0 || r.size.height <= 0) {
+        [self cancelContacts];
+        _surface.frame = CGRectZero;
+        return;
+    }
     CGFloat scale = MIN(r.size.width/_stageSize.width,r.size.height/_stageSize.height);
     CGFloat width = _stageSize.width*scale, height = _stageSize.height*scale;
-    _surface.frame = CGRectMake(CGRectGetMidX(r)-width/2,CGRectGetMidY(r)-height/2,width,height);
+    CGRect frame = CGRectMake(CGRectGetMidX(r)-width/2,CGRectGetMidY(r)-height/2,width,height);
+    // A viewport change retires the old coordinate mapping before publishing the new one.
+    if (!CGRectEqualToRect(_surface.frame,frame)) [self cancelContacts];
+    _surface.frame = frame;
+}
+- (BOOL)routeContact:(NSString *)phase contact:(NSObject *)contact point:(CGPoint)point {
+    if (!_ready || _suspended || _closed || _finished || _receipt[@"failure"] || !_surface) return NO;
+    BOOL down = [phase isEqual:@"down"], terminal = [phase isEqual:@"up"] || [phase isEqual:@"cancel"];
+    NSNumber *identity = [_touchIds objectForKey:contact];
+    CGSize size = _surface.bounds.size;
+    if (down) {
+        if (identity || _touchIds.count >= 10 || _nextTouchId == INT32_MAX) return NO;
+        identity = @(++_nextTouchId);
+        [_touchIds setObject:identity forKey:contact];
+    } else if (!identity) return NO;
+    if (terminal) [_touchIds removeObjectForKey:contact];
+    BOOL accepted = [[_context[@"EgretIosScene"] invokeMethod:@"touch" withArguments:
+        @[phase,identity,@(point.x),@(point.y),@(size.width),@(size.height)]] toBool];
+    if (down && !accepted) [_touchIds removeObjectForKey:contact];
+    return accepted;
+}
+- (void)cancelContacts {
+    [_touchIds removeAllObjects];
+    [_context[@"EgretIosScene"] invokeMethod:@"cancelTouches" withArguments:@[]];
+}
+- (void)pauseInput {
+    [_touchIds removeAllObjects];
+    [_context[@"EgretIosScene"] invokeMethod:@"pause" withArguments:@[]];
+}
+- (void)resumeInput {
+    [_context[@"EgretIosScene"] invokeMethod:@"resume" withArguments:@[]];
+}
+- (BOOL)verifyInputRouting {
+    // Controlled native bridge exercise with the same coordinate and identity path as UITouch.
+    // Actual OS-delivered touch gestures still require an interactive simulator or phone.
+    CGSize size = _surface.bounds.size;
+    if (size.width <= 0 || size.height <= 0) return NO;
+    NSObject *first = [NSObject new], *second = [NSObject new];
+    CGPoint a = CGPointMake(size.width*0.125,size.height*0.25);
+    CGPoint b = CGPointMake(size.width*0.75,size.height*0.5);
+    CGPoint outside = CGPointMake(-size.width*0.125,size.height*0.75);
+    CGPoint center = CGPointMake(size.width*0.5,size.height*0.5);
+    BOOL accepted = [self routeContact:@"down" contact:first point:a] &&
+        [self routeContact:@"down" contact:second point:b] &&
+        [self routeContact:@"move" contact:first point:outside] &&
+        [self routeContact:@"up" contact:second point:b];
+    [self pauseInput];
+    [self resumeInput];
+    BOOL staleRefused = ![self routeContact:@"move" contact:first point:a];
+    BOOL fresh = [self routeContact:@"down" contact:first point:center] &&
+        [self routeContact:@"up" contact:first point:center];
+    _receipt[@"touchRouting"] = @{@"source":@"controlled-native-bridge",
+        @"twoContacts":@(accepted),@"staleRefused":@(staleRefused),
+        @"freshAfterResume":@(fresh),@"active":@(_touchIds.count)};
+    return accepted && staleRefused && fresh && _touchIds.count == 0;
 }
 - (void)writeResult:(NSString *)status {
     if (!_diagnose || _finished) return;
@@ -92,6 +189,53 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSLog(@"Egret: %@",_label.text);
     [self writeResult:@"failed"];
 }
+- (NSURL *)saveURL:(NSString *)key createDirectory:(BOOL)create {
+    if (_closed || ![key isKindOfClass:NSString.class] || !key.length || key.length > 256) return nil;
+    NSData *name = [key dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+    if (!name) return nil;
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                        inDomains:NSUserDomainMask].firstObject;
+    if (!support) return nil;
+    NSURL *directory = [support URLByAppendingPathComponent:@"egret-project-saves-v1" isDirectory:YES];
+    if (create && ![NSFileManager.defaultManager createDirectoryAtURL:directory
+                          withIntermediateDirectories:YES attributes:nil error:nil]) return nil;
+    // The bundle sandbox isolates each game. Key strings never become file paths.
+    return [directory URLByAppendingPathComponent:[digest(name) stringByAppendingString:@".save"]];
+}
+- (BOOL)missingSave:(NSError *)error {
+    return [error.domain isEqual:NSCocoaErrorDomain] &&
+        (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError);
+}
+- (NSString *)readSave:(NSString *)key {
+    NSURL *url = [self saveURL:key createDirectory:NO];
+    if (!url) return @"{\"error\":\"read-refused\"}";
+    NSError *error = nil;
+    NSDictionary *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:&error];
+    if (!attributes) return [self missingSave:error] ? @"{\"value\":null}" : @"{\"error\":\"read-failed\"}";
+    if (![attributes[NSFileType] isEqual:NSFileTypeRegular] ||
+        [attributes[NSFileSize] unsignedLongLongValue] > 1024*1024) return @"{\"error\":\"read-refused\"}";
+    NSData *bytes = [NSData dataWithContentsOfURL:url options:0 error:&error];
+    if (!bytes || bytes.length > 1024*1024) return @"{\"error\":\"read-failed\"}";
+    NSString *value = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
+    if (!value) return @"{\"error\":\"invalid-text\"}";
+    NSData *reply = [NSJSONSerialization dataWithJSONObject:@{@"value":value} options:0 error:nil];
+    return [[NSString alloc] initWithData:reply encoding:NSUTF8StringEncoding] ?: @"{\"error\":\"read-failed\"}";
+}
+- (BOOL)writeSave:(NSString *)key value:(NSString *)value {
+    if (![value isKindOfClass:NSString.class] || value.length > 1024*1024) return NO;
+    NSData *bytes = [value dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+    if (!bytes || bytes.length > 1024*1024) return NO;
+    NSURL *url = [self saveURL:key createDirectory:YES];
+    if (!url) return NO;
+    // Foundation writes to an adjacent temporary file and atomically replaces the committed value.
+    return [bytes writeToURL:url options:NSDataWritingAtomic error:nil];
+}
+- (BOOL)removeSave:(NSString *)key {
+    NSURL *url = [self saveURL:key createDirectory:NO];
+    if (!url) return NO;
+    NSError *error = nil;
+    return [NSFileManager.defaultManager removeItemAtURL:url error:&error] || [self missingSave:error];
+}
 - (void)openScripts {
     _context = [JSContext new];
     __weak GameHost *owner = self;
@@ -100,6 +244,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _context[@"EgretNativePlayer"] = bridge;
     _context[@"EgretApple"] = bridge;
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
+    bridge[@"diagnostics"] = @(_diagnose);
+    bridge[@"saveRead"] = ^NSString *(NSString *key) { return [owner readSave:key]; };
+    bridge[@"saveWrite"] = ^BOOL(NSString *key, NSString *value) { return [owner writeSave:key value:value]; };
+    bridge[@"saveRemove"] = ^BOOL(NSString *key) { return [owner removeSave:key]; };
     bridge[@"failure"] = bridge[@"fail"] = ^(NSString *message) { [owner fail:message]; };
     bridge[@"ready"] = ^(int width,int height) {
         dispatch_async(dispatch_get_main_queue(), ^{ [owner scriptsReadyWithWidth:width height:height]; });
@@ -157,23 +305,27 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [self.view setNeedsLayout];
     [self.view layoutIfNeeded];
     _ready = YES;
-    NSData *initial = nil, *animated = nil;
-    if (_diagnose) {
-        initial = [self packet:0]; animated = [self packet:7];
-        if (!initial || !animated) { [self fail:@"JavaScriptCore did not return two frame packets"]; return; }
-        _receipt[@"frame0"] = digest(initial);
-        _receipt[@"frame7"] = digest(animated);
-    }
+    if (_suspended) return;
     if (!_device) {
         _label.text = @"Metal device unavailable";
-        if (_diagnose) [self finishDiagnostic:@"metal-unavailable"];
+        if (_diagnose) [self beginDiagnostics];
         return;
     }
-    if (_suspended) return;
     if (![self restoreRenderer]) return;
     _label.hidden = YES;
-    if (_diagnose) [self verify:initial animated:animated];
+    if (_diagnose) [self beginDiagnostics];
     else _surface.paused = NO;
+}
+- (void)beginDiagnostics {
+    NSData *initial = [self packet:0], *animated = [self packet:7];
+    if (!initial || !animated) { [self fail:@"JavaScriptCore did not return two frame packets"]; return; }
+    _receipt[@"frame0"] = digest(initial);
+    _receipt[@"frame7"] = digest(animated);
+    if (!_device) { [self finishDiagnostic:@"metal-unavailable"]; return; }
+    if (!_receipt[@"touchRouting"] && ![self verifyInputRouting]) {
+        [self fail:@"Touch routing failed"]; return;
+    }
+    [self verify:initial animated:animated];
 }
 - (void)verify:(NSData *)packet animated:(NSData *)animated {
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
@@ -220,14 +372,16 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_frame releasePages];
     _frame = nil;
     __weak GameHost *owner = self;
-    _context[@"EgretApple"][@"closed"] = ^(int releases) {
+    _context[@"EgretApple"][@"closed"] = ^(int releases, JSValue *input, JSValue *storage) {
         GameHost *host = owner;
         if (!host) return;
         host->_receipt[@"releasedAtlases"] = @(releases);
+        if (!input.isNull && !input.isUndefined) host->_receipt[@"inputReceipt"] = input.toObject;
+        if (!storage.isNull && !storage.isUndefined) host->_receipt[@"storageReceipt"] = storage.toObject;
         if (releases != 1) [host fail:@"Unexpected scene release count"];
         else [host writeResult:status];
     };
-    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x.releases),e=>EgretApple.fail(String(e)))"];
+    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x.releases,x.inputReceipt??null,x.storageReceipt??null),e=>EgretApple.fail(String(e)))"];
 }
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {}
 - (void)drawInMTKView:(MTKView *)view {
@@ -255,22 +409,29 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     }
 }
 - (void)suspendGame {
+    if (_suspended || _closed) return;
     _suspended = YES;
     _surface.paused = YES;
+    [self pauseInput];
     [_frame releasePages];
     _frame = nil;
 }
 - (void)resumeGame {
     if (!_suspended || _closed) return;
     _suspended = NO;
-    if (_ready && _device && !_finished && [self restoreRenderer]) {
-        if (_diagnose) [self verify:[self packet:0] animated:[self packet:7]];
+    if (!_ready || !_device) { [self resumeInput]; if (_ready && _diagnose && !_finished) [self beginDiagnostics]; return; }
+    if (_device && !_finished && [self restoreRenderer]) {
+        [self resumeInput];
+        if (_receipt[@"failure"]) return;
+        if (_diagnose) [self beginDiagnostics];
         else { _label.hidden = YES; _surface.paused = NO; }
     }
 }
 - (void)closeGame {
     if (_closed) return;
     _closed = YES;
+    _surface.contact = nil;
+    [_touchIds removeAllObjects];
     _surface.paused = YES;
     [_frame releasePages];
     _frame = nil;

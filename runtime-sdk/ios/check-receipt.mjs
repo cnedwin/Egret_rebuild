@@ -16,6 +16,15 @@ try {
   }
 } finally { await scene.close(); }
 assert.equal(receipt.releasedAtlases,1);
+assert.deepEqual(receipt.storageReceipt,{phase:'created',matched:true,missingAfterRemoval:false});
+if (process.argv[3]) {
+  const restart=JSON.parse(await readFile(process.argv[3],'utf8'));
+  assert.equal(restart.status,receipt.status);
+  assert.equal(restart.frame0,receipt.frame0);
+  assert.equal(restart.frame7,receipt.frame7);
+  assert.equal(restart.releasedAtlases,1);
+  assert.deepEqual(restart.storageReceipt,{phase:'reopened-and-cleared',matched:true,missingAfterRemoval:true});
+}
 if (receipt.status === 'metal-unavailable') {
   assert.equal(receipt.metalDevice,null);
   console.log('Simulator JSC/closure verified; MTLCreateSystemDefaultDevice returned nil. Metal pixels and presentation remain open.');
@@ -25,6 +34,24 @@ if (receipt.status === 'metal-unavailable') {
   assert.equal(receipt.restoredPixelsMatch,true);
   assert.equal(receipt.missingPageCode,2);
   assert.equal(receipt.sampleCount,4);
+  assert.deepEqual(receipt.touchRouting,{
+    source:'controlled-native-bridge',twoContacts:true,staleRefused:true,freshAfterResume:true,active:0
+  });
+  const inputs = receipt.inputReceipt;
+  const expectedInputs = [
+    ['down',1,40,48,0,0], ['down',2,240,96,0,0],
+    ['move',1,-40,144,-80,96], ['up',2,240,96,0,0],
+    ['cancel',1,-40,144,0,0], ['down',3,160,96,0,0], ['up',3,160,96,0,0]
+  ];
+  assert.equal(inputs.events.length,expectedInputs.length);
+  for (const [index,[type,id,x,y,dx,dy]] of expectedInputs.entries()) {
+    const event=inputs.events[index];
+    assert.equal(event.type,type);
+    assert.equal(event.id,id);
+    for (const [key,value] of Object.entries({x,y,dx,dy}))
+      assert.ok(Math.abs(event[key]-value)<0.0001,'Unexpected stage coordinate '+key);
+  }
+  assert.ok(inputs.pauses>=1 && inputs.pauses===inputs.resumes,'Lifecycle hooks did not reconcile');
   assert.equal(receipt.drawableSubmitted,true);
   const viewport = receipt.screenViewport;
   assert.ok(Array.isArray(viewport) && viewport.length === 4 && viewport.every(Number.isFinite));

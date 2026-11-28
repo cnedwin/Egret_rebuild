@@ -44,6 +44,10 @@ Export `openGame(host)` from the entry. It can open asynchronously, create the e
 | `pages` | A fixed array of `{slot,source,width,height,pixels}`. Slot 1–255 and the source identity must each be unique. `source` is the image data object found in the engine capture. `pixels()` synchronously returns packed straight RGBA8 in a `Uint8Array`, including after GPU reconstruction. Allow at most 16 MiB per page and 64 MiB for the set. Use an empty array for solid-only games. |
 | `capture(tick)` | Synchronously return `engine.captureSharedFrame(...)` at the declared size. Tick starts at zero and advances once for each drawable. Use normal quads, nearest sampling and an opaque clear. |
 | `close()` | Dispose the game scope and engine and release owned resources. A returned promise is awaited, including when the scene disconnects during opening. |
+| `input(event)` | Optional synchronous callback for `{type,id,x,y,dx,dy}`. UIKit supplies independent touch contacts, matching the Android player input shape. Types are down, move, up and cancel. Coordinates and deltas are logical stage units. A held contact may move outside the stage. |
+| `pause()`, `resume()` | Optional synchronous lifecycle hooks. Resigning active cancels held contacts before pause. The next active transition restores the renderer and resumes input. Resizing the safe-area surface cancels the previous coordinate mapping. |
+
+The host also provides `host.storage` implementing the synchronous `SaveStorage` contract used by the Android player and `createSaveStore`. Keys contain 1–256 UTF-16 code units, and each value is well-formed UTF-8 up to 1 MiB. The app sandbox separates distinct bundle identifiers. Foundation atomically replaces the hashed-key file in Application Support. Set game progress at logical checkpoints and restore it on a fresh open. The moving-square example follows a finger and saves its position on release. Shared storage stops admitting calls when the scene closes.
 
 The native bootstrap owns JSC timers, Metal uploads and frame encoding. A customer game owns its gameplay, art, dependencies and distribution notices. Use the example as a working entry and the default fixture for textured pages. The fixed pixel verifier and its `--egret-verify` launch argument are specific to the reference scene.
 
@@ -51,17 +55,30 @@ The native bootstrap owns JSC timers, Metal uploads and frame encoding. A custom
 
 The device project can also archive without distribution credentials. To export a signed build, set your registered bundle ID before generating it. Select your development team, signing certificate and matching provisioning profile in the generated Xcode project's Signing & Capabilities. Use Product → Archive with a generic iOS device destination. In Organizer choose Distribute App and the method applicable to your account and devices. Export the signed IPA and keep the matching archive and export settings for subsequent versions.
 
-From the same Mac you can repeat the signed archive with the selected team and an export options plist produced by Xcode for your distribution method.
+From the same Mac you can repeat the signed archive with the selected team and an export options plist produced by Xcode for your distribution method. The wrapper takes the already generated project and fresh output directories. It writes the IPA checksum after export.
 
 ```bash
-xcodebuild archive -project "$OUT/custom-build/device/EgretIosPlayer.xcodeproj" \
-  -scheme EgretPlayer -configuration Release -destination 'generic/platform=iOS' \
-  -archivePath "$OUT/MyGame.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
-xcodebuild -exportArchive -archivePath "$OUT/MyGame.xcarchive" \
-  -exportOptionsPlist "$EXPORT_OPTIONS_PLIST" -exportPath "$OUT/ipa"
+export APPLE_TEAM_ID='YOUR_TEAM_ID'
+bash runtime-sdk/ios/package-device.sh "$OUT/custom-build/device/EgretIosPlayer.xcodeproj" \
+  "$OUT/MyGame.xcarchive" "$OUT/ipa" "$EXPORT_OPTIONS_PLIST"
 ```
 
 The hosted build publishes `ios-unsigned-xcarchive` with the sample’s unsigned arm64 archive and its SHA-256. Extract the GitHub artifact, check the inner ZIP with `shasum -a 256 -c EgretRuntime-iOS-unsigned.sha256`, and expand it on macOS with `ditto -x -k EgretRuntime-iOS-unsigned.xcarchive.zip .`. For your own identity and game, generate the project and archive with the bundle ID and entry above. IPA export, provisioning, device installation and App Store acceptance require the corresponding Apple credentials and devices.
+
+### Export a dedicated device QA app
+
+Build the default reference scene with `EGRET_QA_RECEIPT=ON` and a separate registered QA bundle ID. Sign and export through the same Xcode flow.
+
+```bash
+export EGRET_BUNDLE_ID='com.example.egret.qa'
+EGRET_QA_RECEIPT=ON bash runtime-sdk/ios/build.sh device "$OUT/qa-build" "$OUT/scene"
+bash runtime-sdk/ios/package-device.sh "$OUT/qa-build/device/EgretIosPlayer.xcodeproj" \
+  "$OUT/EgretQA.xcarchive" "$OUT/qa-ipa" "$EXPORT_OPTIONS_PLIST"
+```
+
+Use a fresh installation of that QA app on an authorized device via Xcode. It runs the fixed diagnostic on launch and writes `egret-ios-receipt.json` to its Documents folder. With device trust established, copy that file through Apple device file sharing, terminate and reopen the QA app to collect a second receipt, and keep the first under a different name. The QA build enables file sharing for its own Documents; ordinary game builds keep this disabled. The fixed scene diagnostics use controlled native contact objects and stage coordinates. Physical finger gestures, OS background/resume, safe-area rotation and frame time remain separate device checks.
+
+The signer supplies an Apple development/distribution team, certificates and the appropriate device provisioning. Hosted macOS CI can compile an unsigned arm64 archive. It cannot supply those credentials or connect to a local USB iPhone.
 
 ## Verify a build
 
@@ -69,10 +86,10 @@ The hosted build publishes `ios-unsigned-xcarchive` with the sample’s unsigned
 node --test runtime-sdk/ios/scene.test.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 python3 runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" --out "$OUT/evidence"
-node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json"
+node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json" "$OUT/evidence/restart-receipt.json"
 ```
 
-The verifier creates a temporary simulator, opens the app and retrieves its receipt. It compares the JSC frame hashes for ticks 0 and 7 with captures from the original Node fixture. With a Metal device it also requires four reference pixels, a changed animation frame, a missing-page error after release, byte-identical restored pixels and four corresponding game pixels in the composed Simulator screenshot. Closing the JS scene must release one atlas. The receipt records an unavailable simulator GPU separately. Physical iPhone signing, actual background/foreground behavior, thermal load and frame times require a phone run.
+The verifier creates a temporary simulator, opens the app and retrieves its receipt. It compares the JSC frame hashes for ticks 0 and 7 with captures from the original Node fixture. With a Metal device it also requires four reference pixels, a changed animation frame, a missing-page error after release, byte-identical restored pixels and four corresponding game pixels in the composed Simulator screenshot. Closing the JS scene must release one atlas. The input diagnostic compares controlled native two-contact routing, drag outside, cancellation before pause, stale-contact refusal and a fresh contact after resume. A second launch of the same installed simulator bundle must read the first launch’s Chinese and emoji save, then remove it. The receipt records an unavailable simulator GPU separately. Physical iPhone signing, OS-delivered touch gestures, actual background/foreground behavior, thermal load and frame times require a phone run.
 
 Apple CI at `b8652115` compiled the simulator and unsigned arm64 apps. iOS Simulator 26.2 reported `Apple iOS simulator GPU`, matched four offscreen reference samples and four points on the composited screen, rebuilt the same pixel buffer after release, and returned one atlas at close. The two animation frames produced distinct pixel hashes. [Run and screenshot](https://github.com/cnedwin/Egret_rebuild/actions/runs/45948081738)
 
@@ -80,4 +97,4 @@ Apple CI at `b8652115` compiled the simulator and unsigned arm64 apps. iOS Simul
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.
 
-The first Metal profile accepts normal, nearest-sampled project quads over an opaque clear, including texture alpha, crop and axis-aligned clips. EGR3–EGR6, text input, audio, touch controls and native World3D remain outside the current iOS implementation. The sample models background resource reconstruction while the JS game stays alive. Persistence after process termination is a separate capability. The C ABI uses first-party Rust code and the host uses Apple system frameworks. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+The first Metal profile accepts normal, nearest-sampled project quads over an opaque clear, including texture alpha, crop and axis-aligned clips. EGR3–EGR6, text editing, audio, general packaged resource reads, dynamic texture pages and native World3D remain outside this iOS profile. The host provides touch and app-private storage alongside background reconstruction of its fixed resources. The C ABI uses first-party Rust code and the host uses Apple system frameworks. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)

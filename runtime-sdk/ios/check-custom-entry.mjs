@@ -8,8 +8,12 @@ import vm from 'node:vm';
 async function verify(dir) {
   assert.ok(dir,'Supply the prepared moving-square directory');
   const ready = Promise.withResolvers();
+  const saves = new Map();
   const bridge = {now:() => 0,ready:(width,height) => ready.resolve([width,height]),fail:ready.reject,
-    upload() { throw Error('Unexpected atlas upload'); }, schedule() {}, cancel() {}};
+    upload() { throw Error('Unexpected atlas upload'); }, schedule() {}, cancel() {},
+    saveRead(key) { return JSON.stringify({value:saves.get(key) ?? null}); },
+    saveWrite(key,value) { saves.set(key,value); return true; },
+    saveRemove(key) { saves.delete(key); return true; }};
   const context = vm.createContext({EgretApple:bridge,EgretNativePlayer:bridge});
   for (const file of ['bootstrap.js','scene.js']) vm.runInContext(await readFile(path.join(dir,file),'utf8'),context);
   assert.deepEqual(await ready.promise,[160,120]);
@@ -25,6 +29,17 @@ async function verify(dir) {
     assert.equal(packet.readUInt32LE(20),1);
   }
   assert.notDeepEqual(first.subarray(24),next.subarray(24));
+  assert.equal(game.touch('down',1,40,20,160,120),true);
+  assert.equal(game.touch('move',1,50,30,160,120),true);
+  assert.equal(game.touch('up',1,50,30,160,120),true);
+  assert.deepEqual(JSON.parse(saves.get('square-position')),{x:42,y:22});
+  const placed = Buffer.from(game.frame(61));
+  assert.notDeepEqual(placed.subarray(24),next.subarray(24));
+  game.pause();
+  assert.equal(game.touch('down',2,0,0,160,120),false);
+  game.resume();
+  assert.equal(game.touch('down',2,60,40,160,120),true);
+  assert.equal(game.touch('cancel',2,60,40,160,120),true);
   await game.close();
   assert.throws(()=>game.frame(62),/unavailable/);
 }
