@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createIosScene } from '../ios/scene.mjs';
+import { createPortableScene } from '../project/portable-scene.mjs';
 
 // Keep one portable EGR2/game input and lifecycle implementation. The Harmony
 // bridge deliberately supplies no save or file-reader methods; common services refuse those calls.
@@ -7,12 +7,12 @@ export function createHarmonySession(openGame) {
   let published = [];
   let closing;
   let layout;
-  const scene = createIosScene({
+  const scene = createPortableScene({
     upload(slot, width, height, data) {
       published.push({ slot, width, height, data });
       return true;
     }
-  }, openGame);
+  }, openGame, 'HarmonyOS');
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,

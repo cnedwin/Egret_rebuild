@@ -5,6 +5,7 @@ on:
       - 'runtime-sdk/ios/**'
       - 'runtime-sdk/native/**'
       - 'runtime-sdk/scene/**'
+      - 'runtime-sdk/project/portable-scene.mjs'
       - 'runtime-sdk/project/player-storage.mjs'
       - 'runtime-sdk/project/player-text-assets.mjs'
       - 'runtime-sdk/project/input-files.mjs'

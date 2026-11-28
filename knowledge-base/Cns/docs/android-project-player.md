@@ -45,6 +45,8 @@ bundletool install-apks --apks=out/herbarium-v1/game-v1.apks
 
 [11 月 29 日原生发行验收](android-native-release-20261129.md) 重新构建当前 arm64 安装包，并在 Fold7 真机验收 2D 与带贴图 3D 示例。
 
+Android、iOS 与鸿蒙共用的有界 2D 入口见 [跨平台原生游戏](native-portable-project.md)。
+
 ## 导出自己的游戏项目
 
 将游戏目录的完整路径传给 `--project`，项目可放在引擎仓库之外。游戏的 `project.json` 声明逻辑舞台尺寸、本地 HTML 入口、JS 或 TS 脚本、随包图片及其他文件。下面的清单可以运行一个只画矩形、无需额外资源的游戏。

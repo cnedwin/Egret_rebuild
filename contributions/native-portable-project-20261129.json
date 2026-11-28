@@ -57,6 +57,10 @@
     {
       "path": "docs/evidence/native-portable-project-20261129.json",
       "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": ".github/workflows/harmony-runtime.yml",
+      "originRole": "First-party bounded HarmonyOS source preparation and real arm64 Rust cross-build CI. No vendor HAP or device claim; Apache-2.0."
     }
   ]
 }

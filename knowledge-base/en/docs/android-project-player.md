@@ -45,6 +45,8 @@ On a Galaxy Z Fold7, bundletool installed version 101 (1.0.1) and upgraded it in
 
 The [November 29 native release verification](android-native-release-20261129.md) rebuilt current arm64 packages and verified the 2D and textured 3D examples on a physical Fold7.
 
+For the same bounded native 2D entry across Android, iOS and HarmonyOS, see [portable native game](native-portable-project.md).
+
 ## Export an external game
 
 Pass the full path of your game directory to `--project`. The project can live outside the engine checkout. Its `project.json` declares logical stage dimensions, the local HTML entry, the JS or TS script, packaged images and additional files. Here is a complete descriptor for a game that draws rectangles and loads no external assets.

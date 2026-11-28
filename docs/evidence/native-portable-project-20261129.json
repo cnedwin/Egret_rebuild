@@ -126,5 +126,35 @@
     "No native device iOS or HarmonyOS install",
     "Not all World3D/browser APIs",
     "No formal performance or Top20 qualification"
-  ]
+  ],
+  "integratedRebuild": {
+    "allThreePacketsMatched": true,
+    "androidGameJsMatchesPhysicalArtifact": true,
+    "androidGameJsSha256": "ed7838a53137fc7e8f479792232f335c70d4c9a4d3c391ccf4b05a314f4de790",
+    "originalAndroidGameJsSha256": "ed7838a53137fc7e8f479792232f335c70d4c9a4d3c391ccf4b05a314f4de790",
+    "iosAssetExamplePassed": true,
+    "nativeAndroidSourceDifference": "Rust platform cfg admits OHOS only; Android selection remains identical",
+    "rawReceipts": {
+      "aggregate-wire.log": {
+        "bytes": 552,
+        "sha256": "b5c26f02232788c20aa5aaf2ba22528e1f2a9259b494f8f578c6afb2dc2be987"
+      },
+      "aggregate-android-export.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "aggregate-ios-prepare.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "aggregate-harmony-prepare.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "aggregate-ios-assets-check.log": {
+        "bytes": 105,
+        "sha256": "f5ccf1689f5a41990c7210798ae546de53ed91972e9a32641944a279b4413561"
+      }
+    }
+  }
 }

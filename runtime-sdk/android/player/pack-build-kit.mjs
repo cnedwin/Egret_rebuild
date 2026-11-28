@@ -126,7 +126,7 @@ try {
   await writeFile(path.join(stage, 'game-types.json'), typeConfig);
   files.push({path: 'game-types.json', sha256: createHash('sha256').update(typeConfig).digest('hex')});
   for (const group of ['runtime-sdk/scene', 'runtime-sdk/project']) {
-    await tree(path.join(root, group), group, name => !name.endsWith('.test.mjs') && /\.(?:mjs|d\.ts)$/.test(name) && name !== 'build.mjs');
+    await tree(path.join(root, group), group, name => !name.endsWith('.test.mjs') && /\.(?:mjs|d\.ts)$/.test(name) && name !== 'build.mjs' && name !== 'check-portable-bundles.mjs');
   }
   const network = 'runtime-sdk/android/network';
   await copy(path.join(root, network, 'install.mjs'), network + '/install.mjs');
