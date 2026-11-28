@@ -88,6 +88,8 @@ function files(dir) {
 }
 // M15: exact named metadata port and one private browser bridge. No deep-path wildcard.
 const m15DeepClauses = {
+"packages/engine/web/world3d/markers3D.ts":[{"operation":"import","kind":"value","members":["createActionControl","createControlKeys"],"target":"@egret/engine/ui"},{"operation":"import","kind":"type","members":["ActionControl","ControlKeys"],"target":"@egret/engine/ui"}],
+"packages/engine/dist/web/world3d/markers3D.js":[{"operation":"import","kind":"value","members":["createActionControl","createControlKeys"],"target":"@egret/engine/ui"}],
 "packages/engine/web/BrowserPlay.ts":[{"operation":"import","kind":"value","members":["Bitmap","Sprite","animate","createSharedMaterial2D"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["DisplayObject","Engine","Graphics","Motion","Scope"],"target":"@egret/engine"}],
 "packages/engine/dist/web/BrowserPlay.js":[{"operation":"import","kind":"value","members":["Bitmap","Sprite","animate","createSharedMaterial2D"],"target":"@egret/engine"}],
 "packages/engine/dist/web/BrowserPlay.d.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["DisplayObject","Engine","Graphics","Motion","Scope"],"target":"@egret/engine"}],
@@ -457,7 +459,7 @@ for (const [name, allowed] of Object.entries(expected)) {
         // The browser projection, and play with its views, read the public tree entry for its types only: a game
         // gives play its own tree, so no page of play needs the entry mapped.
         const relative=path.relative(dir,file).split(path.sep).join('/');
-        if(name!=='engine'||!['web/BrowserSemantics.ts','dist/web/BrowserSemantics.d.ts','web/BrowserPlay.ts','dist/web/BrowserPlay.d.ts','web/playView.ts','dist/web/playView.d.ts'].includes(relative))
+        if(name!=='engine'||!['web/BrowserSemantics.ts','dist/web/BrowserSemantics.d.ts','web/BrowserPlay.ts','dist/web/BrowserPlay.d.ts','web/playView.ts','dist/web/playView.d.ts','web/world3d/markers3D.ts','dist/web/world3d/markers3D.d.ts'].includes(relative))
           throw new Error('Semantics: tree entry imported outside the named browser module: '+relative);
       } else if (imported === '#egret-keyboard-input') {
         const relative=path.relative(dir,file).split(path.sep).join('/');
