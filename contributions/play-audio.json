@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/playAudio.ts",
+      "originRole": "First-party sound of the play entry: game.sfx effects played once or looped, game.music written in a mood and looped in parts, and their loops; moved out of the existing first-party play with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
