@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/native-portable-project.md",
+      "zh": "knowledge-base/Cns/docs/native-portable-project.md"
+    }
+  ],
+  "files": [
+    {
+      "path": "runtime-sdk/project/portable-scene.mjs",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-android.mjs",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-android.test.mjs",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/android-player-portable.d.ts",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/check-portable-bundles.mjs",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/portable-square/game.mjs",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-square/main.mjs",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-square/project.json",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-square/index.html",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/native-portable-project.md",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/native-portable-project.md",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "docs/evidence/native-portable-project-20261129.json",
+      "originRole": "First-party shared native EGR2 game entry, source move, example and bounded validation, independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": ".github/workflows/harmony-runtime.yml",
+      "originRole": "First-party bounded HarmonyOS source preparation and real arm64 Rust cross-build CI. No vendor HAP or device claim; Apache-2.0."
+    }
+  ]
+}

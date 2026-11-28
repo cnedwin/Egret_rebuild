@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.24)
+project(EgretRuntimeHarmony LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(EGRET_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native-rust")
+set(EGRET_ARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/arm64-v8a/libegret_runtime_native.a")
+if(NOT EXISTS "${EGRET_ARCHIVE}")
+  message(FATAL_ERROR "Run node build.mjs --native before the vendor build.")
+endif()
+add_library(egret_rust STATIC IMPORTED)
+set_target_properties(egret_rust PROPERTIES IMPORTED_LOCATION "${EGRET_ARCHIVE}")
+add_library(egret_runtime SHARED JsScene.cpp RuntimeHost.cpp Napi.cpp)
+target_include_directories(egret_runtime PRIVATE "${EGRET_NATIVE}/include")
+# Rust prints these native-static-libs for aarch64-unknown-linux-ohos, in order.
+target_link_libraries(egret_runtime PRIVATE egret_rust unwind c libGLESv3.so
+  libace_napi.z.so libjsvm.so libnative_window.so libEGL.so)

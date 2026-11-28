@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "scope": "Portable EGR2 fixed-page 2D profile: package protocol and physical Android only",
+  "integratedPrototypeBasis": "36064b27 iOS asset implementation plus reviewed shared portable source",
+  "wire": {
+    "scope": "three separately packaged JS bundles in bare Node VM; not vendor JS VM/device for iOS or HarmonyOS",
+    "gameSha256": "3b7e6e598fb679ccbd69a0a376e81e77d41a515919709455d7f413576b22ee7b",
+    "initialTick": 7,
+    "initialPacketBytes": 88,
+    "initialSha256": "898cbd1bdfb25879df3493d65ba49abe188d005bec87e17614108fd85c90d21e",
+    "postTouchTick": 8,
+    "postTouchSha256": "cb200f6c391eba645cfa964e2575ec2577de4bb18041b59e85c8d4a1a040a8c3",
+    "allThreeBytesEqual": true,
+    "postTouchChanged": true,
+    "pauseRejectedOldContact": true,
+    "closed": true
+  },
+  "standaloneKit": {
+    "verifiedFiles": 972,
+    "typescriptDeclarationConfig": true,
+    "externalSourceWithDeliveryInputCheck": true,
+    "nativeBuildSignatureCheck": true
+  },
+  "android": {
+    "model": "SM-F966U1",
+    "android": "17",
+    "apkBytes": 64299449,
+    "apkSha256": "0223436705823e5d1811aa7570d1df38be3605bdf62eb0223d5586f220875b5e",
+    "gameSha256": "3b7e6e598fb679ccbd69a0a376e81e77d41a515919709455d7f413576b22ee7b",
+    "uninstalled": true,
+    "priorForegroundRestored": true,
+    "cases": [
+      {
+        "stage": "initial",
+        "frames": 44,
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "touch",
+        "frames": 493,
+        "contexts": 1,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "center": [
+          243,
+          160,
+          81,
+          255
+        ],
+        "background": [
+          18,
+          24,
+          38,
+          255
+        ]
+      },
+      {
+        "stage": "resume",
+        "frames": 692,
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "exactCanvasPixels": true
+      },
+      {
+        "stage": "close",
+        "frames": 1113,
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": {
+          "pagesReleased": 0
+        }
+      },
+      {
+        "stage": "reopen",
+        "frames": 54,
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      }
+    ]
+  },
+  "rawReceipts": {
+    "fold7-portable-rMNjZS/results.json": {
+      "bytes": 6690,
+      "sha256": "cd031346371c3d8bfe67ff9d8216861394564e71397d2cda762cab2cbb01dd85"
+    },
+    "portable-three-bundles.json": {
+      "bytes": 557,
+      "sha256": "36160f72a0f4b91a6cebc79342b8ae5f2336786458e1770c1297901cbfab9390"
+    },
+    "portable-kit.log": {
+      "bytes": 47,
+      "sha256": "7c7223ebcfeedbb7bd0666bceea9a313895851501bfe3c721b84ed2d6a710687"
+    },
+    "portable-kit-verify.log": {
+      "bytes": 42,
+      "sha256": "7fe33f51e610b65a64db2448862439f515fd9313ef7f3dc83757116b8c729870"
+    },
+    "portable-kit-export.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "portable-kit-release.log": {
+      "bytes": 2358,
+      "sha256": "f3dd4248ae715eb2aa4f85f70d5e00d99448a1b4ad16bcdb6c3f8b0f942a1d9c"
+    },
+    "portable-kit-signature.log": {
+      "bytes": 964,
+      "sha256": "d802a8a974c91aede29f304fb397dc79d407198e906c4f306f88c225a168603c"
+    },
+    "portable-ios-final.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "limits": [
+    "Node VM not vendor JSVM/JSC hardware acceptance",
+    "No native device iOS or HarmonyOS install",
+    "Not all World3D/browser APIs",
+    "No formal performance or Top20 qualification"
+  ],
+  "integratedRebuild": {
+    "allThreePacketsMatched": true,
+    "androidGameJsMatchesPhysicalArtifact": true,
+    "androidGameJsSha256": "ed7838a53137fc7e8f479792232f335c70d4c9a4d3c391ccf4b05a314f4de790",
+    "originalAndroidGameJsSha256": "ed7838a53137fc7e8f479792232f335c70d4c9a4d3c391ccf4b05a314f4de790",
+    "iosAssetExamplePassed": true,
+    "nativeAndroidSourceDifference": "Rust platform cfg admits OHOS only; Android selection remains identical",
+    "rawReceipts": {
+      "aggregate-wire.log": {
+        "bytes": 552,
+        "sha256": "b5c26f02232788c20aa5aaf2ba22528e1f2a9259b494f8f578c6afb2dc2be987"
+      },
+      "aggregate-android-export.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "aggregate-ios-prepare.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "aggregate-harmony-prepare.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "aggregate-ios-assets-check.log": {
+        "bytes": 105,
+        "sha256": "f5ccf1689f5a41990c7210798ae546de53ed91972e9a32641944a279b4413561"
+      }
+    }
+  },
+  "integratedNativeCI": {
+    "source": "efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2",
+    "apple": {
+      "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730",
+      "receiptArtifact": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425",
+      "unsignedArchiveArtifact": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617",
+      "simulator": "iOS Simulator 26.2, Apple iOS simulator GPU",
+      "bothLaunchesAssetBytes": 262147,
+      "assetChunks": 5,
+      "assetLabel": "白鹭😀",
+      "missingOversizeCanceledInterruptedRetried": true,
+      "pixelTouchStorageReceiptPassed": true,
+      "receiptDigests": {
+        "first": {
+          "bytes": 2140,
+          "sha256": "23409c746d1850469543f0d3aa4d401eef2ed72994dfbf8803d39a29be368ccb"
+        },
+        "restart": {
+          "bytes": 2152,
+          "sha256": "ba4eb9e9ae11ee2af33e3a446ac162842dab55953c569802845bfad672fefd9d"
+        },
+        "screenshot": {
+          "bytes": 82448,
+          "sha256": "3f9b3e7186c0995fe86fa30dbaad2609709c2b26564780643cf53706382a5981"
+        },
+        "unsignedArchiveZip": {
+          "bytes": 276429,
+          "sha256": "86c51c3b45a1742bf644641ec2a83fda080b10768e5adcaf23477548fdcba0ec"
+        }
+      },
+      "physicalDeviceSignedAndInstalled": false
+    },
+    "harmony": {
+      "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449675/job/141101093794",
+      "preparedSharedProfileAndArm64RustCrossBuildPassed": true,
+      "vendorHapBuildOrPhysicalDevice": false
+    }
+  },
+  "latestMainRetest": {
+    "main": "f990b1f7",
+    "reason": "new main changed actual built game.js while all three wire packets remained identical",
+    "gameJsSha256": "3537749b39307e2805b1033e6126a9a479466c452f2b894a37ee1b8754a1bcb6",
+    "apkBytes": 64300037,
+    "apkSha256": "a50f2aee26b777b26a4bb6065162ad3207c77e04c32b476686d7393a67c5fc55",
+    "sameGameSourceSha256": "3b7e6e598fb679ccbd69a0a376e81e77d41a515919709455d7f413576b22ee7b",
+    "device": "Fold7 Android 17",
+    "cases": [
+      {
+        "stage": "initial",
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "touch",
+        "contexts": 1,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "center": [
+          243,
+          160,
+          81,
+          255
+        ],
+        "background": [
+          18,
+          24,
+          38,
+          255
+        ]
+      },
+      {
+        "stage": "resume",
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "exactCanvasPixels": true
+      },
+      {
+        "stage": "close",
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": {
+          "pagesReleased": 0
+        }
+      },
+      {
+        "stage": "reopen",
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      }
+    ],
+    "passed": true,
+    "priorForegroundRestored": true,
+    "rawReceipt": {
+      "bytes": 6649,
+      "sha256": "c07f821f441beccc88cec1a5c72f12356263e2ce7dc6321fc1985287712f01e3"
+    }
+  }
+}

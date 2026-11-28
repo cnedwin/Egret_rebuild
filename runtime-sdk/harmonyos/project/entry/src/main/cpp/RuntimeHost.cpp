@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "RuntimeHost.h"
+#include <stdexcept>
+#include <algorithm>
+#include <cmath>
+
+namespace {
+constexpr EGLint ES3_BIT = 0x0040; // EGL_OPENGL_ES3_BIT_KHR
+}
+
+RuntimeHost::RuntimeHost() : owner_(std::this_thread::get_id()) {}
+RuntimeHost::~RuntimeHost() { Detach(); }
+
+void RuntimeHost::CheckThread() const {
+    if (std::this_thread::get_id() != owner_) throw std::runtime_error("Harmony host must stay on its owning UI thread");
+}
+
+void RuntimeHost::Open(const uint8_t* script, size_t length) {
+    CheckThread();
+    if (open_) throw std::runtime_error("Harmony host already open");
+    scene_.Open(script, length);
+    scene_.Pause();
+    open_ = true;
+}
+
+void RuntimeHost::Surface(uint64_t id) {
+    CheckThread();
+    if (!id) throw std::runtime_error("Invalid surface id");
+    // A changed NativeWindow geometry invalidates held touch coordinate mappings.
+    CancelPointers();
+    if (surfaceId_ != id) {
+        Detach();
+        surfaceId_ = id;
+    }
+}
+
+void RuntimeHost::ClearSurface(uint64_t id) {
+    CheckThread();
+    if (surfaceId_ != id) return;
+    CancelPointers();
+    Detach();
+    surfaceId_ = 0;
+}
+
+void RuntimeHost::Active(bool active) {
+    CheckThread();
+    if (active_ == active) return;
+    active_ = active;
+    last_ = {};
+    if (!active) {
+        Detach();
+        if (open_) scene_.Pause();
+    } else if (open_) scene_.Resume();
+}
+
+void RuntimeHost::CancelPointers() {
+    CheckThread();
+    if (open_) scene_.CancelPointers();
+}
+
+void RuntimeHost::Pointer(const char* phase, int32_t id, double x, double y) {
+    CheckThread();
+    if (open_ && active_ && ready_ && surfaceId_ && std::isfinite(x) && std::isfinite(y))
+        scene_.Pointer(phase, id, x, y);
+}
+
+void RuntimeHost::Attach() {
+    if (renderer_) return;
+    try {
+        if (OH_NativeWindow_CreateNativeWindowFromSurfaceId(surfaceId_, &window_) != 0 || !window_)
+            throw std::runtime_error("Cannot create Harmony NativeWindow");
+        display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        if (display_ == EGL_NO_DISPLAY || !eglInitialize(display_, nullptr, nullptr) || !eglBindAPI(EGL_OPENGL_ES_API))
+            throw std::runtime_error("Cannot initialize EGL");
+        constexpr EGLint configAttributes[] = { EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, ES3_BIT,
+            EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE };
+        EGLConfig config;
+        EGLint count = 0;
+        if (!eglChooseConfig(display_, configAttributes, &config, 1, &count) || count != 1)
+            throw std::runtime_error("No EGL GLES3 window config");
+        constexpr EGLint contextAttributes[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
+        context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, contextAttributes);
+        surface_ = eglCreateWindowSurface(display_, config, reinterpret_cast<EGLNativeWindowType>(window_), nullptr);
+        if (context_ == EGL_NO_CONTEXT || surface_ == EGL_NO_SURFACE ||
+            !eglMakeCurrent(display_, surface_, surface_, context_)) throw std::runtime_error("Cannot bind GLES3 surface");
+        eglSwapInterval(display_, 1);
+        renderer_ = egret_renderer_create();
+        if (!renderer_) throw std::runtime_error("Cannot create Rust renderer");
+        scene_.Publish([&](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes) {
+            if (egret_renderer_upload(renderer_, slot, w, h, data, bytes) != 0)
+                throw std::runtime_error("Atlas page upload failed");
+        });
+    } catch (...) { Detach(); throw; }
+}
+
+void RuntimeHost::Detach(bool lost) noexcept {
+    if (renderer_) {
+        // Never issue GL deletion against a different or lost context generation.
+        if (!lost && display_ != EGL_NO_DISPLAY && context_ != EGL_NO_CONTEXT && surface_ != EGL_NO_SURFACE &&
+            eglMakeCurrent(display_, surface_, surface_, context_)) egret_renderer_destroy(renderer_);
+        else egret_renderer_abandon(renderer_);
+        renderer_ = nullptr;
+    }
+    if (display_ != EGL_NO_DISPLAY) {
+        eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (surface_ != EGL_NO_SURFACE) eglDestroySurface(display_, surface_);
+        if (context_ != EGL_NO_CONTEXT) eglDestroyContext(display_, context_);
+        eglTerminate(display_);
+    }
+    surface_ = EGL_NO_SURFACE;
+    context_ = EGL_NO_CONTEXT;
+    display_ = EGL_NO_DISPLAY;
+    if (window_) OH_NativeWindow_DestroyNativeWindow(window_);
+    window_ = nullptr;
+}
+
+bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
+    CheckThread();
+    if (!open_ || !active_) return false;
+    const auto now = std::chrono::steady_clock::now();
+    if (last_ != std::chrono::steady_clock::time_point{}) {
+        elapsed_ += std::min(250.0, std::chrono::duration<double, std::milli>(now - last_).count());
+    }
+    last_ = now;
+    scene_.Advance(elapsed_);
+    ready_ = scene_.Ready(width_, height_);
+    if (!ready_) return false;
+    width = width_; height = height_;
+    if (!surfaceId_) return true;
+    Attach();
+    if ((eglGetCurrentContext() != context_ || eglGetCurrentSurface(EGL_DRAW) != surface_) &&
+        !eglMakeCurrent(display_, surface_, surface_, context_)) {
+        Detach(eglGetError() == EGL_CONTEXT_LOST);
+        if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony context bind recovery exhausted");
+        return true;
+    }
+    EGLint physicalWidth = 0, physicalHeight = 0;
+    if (!eglQuerySurface(display_, surface_, EGL_WIDTH, &physicalWidth) ||
+        !eglQuerySurface(display_, surface_, EGL_HEIGHT, &physicalHeight)) {
+        Detach(eglGetError() == EGL_CONTEXT_LOST);
+        if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony surface query recovery exhausted");
+        return true;
+    }
+    if (physicalWidth <= 0 || physicalHeight <= 0) return true;
+    int32_t drawStatus = 0;
+    scene_.Frame(tick_, [&](const uint8_t* bytes, size_t length) {
+        drawStatus = egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
+    });
+    if (drawStatus == 3) {
+        Detach(true);
+        if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony GLES recovery exhausted");
+        return true;
+    }
+    if (drawStatus != 0) throw std::runtime_error("Rust rejected Harmony frame");
+    if (!eglSwapBuffers(display_, surface_)) {
+        Detach(eglGetError() == EGL_CONTEXT_LOST);
+        if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony presentation recovery exhausted");
+        return true;
+    }
+    recoveryFailures_ = 0;
+    ++tick_;
+    return true;
+}
+
+void RuntimeHost::Close() {
+    CheckThread();
+    Detach();
+    surfaceId_ = 0;
+    active_ = ready_ = false;
+    if (open_) {
+        open_ = false;
+        scene_.Close();
+    }
+}

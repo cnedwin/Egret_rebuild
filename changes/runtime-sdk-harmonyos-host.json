@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "First HarmonyOS native game-host source profile",
+    "body": "Adds a Stage/XComponent, JSVM and Rust GLES3 EGR2 packaging source path with a touchable customer entry and bounded lifecycle. Three actual prepared bundles passed bare Node protocol checks; the Rust arm64 OHOS archive was built. Vendor SDK compilation, signed HAP and real device qualification are open."
+  },
+  "zh": {
+    "title": "首个 HarmonyOS 原生游戏宿主源码方案",
+    "body": "新增 Stage/XComponent、JSVM 与 Rust GLES3 EGR2 打包源码方案，包含触控客户入口和有界生命周期。三个实际打包的 bundle 通过裸 Node 协议检查，Rust ARM64 OHOS 静态库已构建；厂商 SDK 编译、签名 HAP 和真机验收仍未完成。"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "libegret_runtime.so",
+  "version": "1.0.0",
+  "description": "Egret native runtime bindings",
+  "types": "./index.d.ts"
+}

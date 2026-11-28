@@ -13,8 +13,9 @@
     self.window.rootViewController = self.game;
     [self.window makeKeyAndVisible];
 }
+- (void)sceneWillResignActive:(UIScene *)scene { [self.game suspendGame]; }
 - (void)sceneDidEnterBackground:(UIScene *)scene { [self.game suspendGame]; }
-- (void)sceneWillEnterForeground:(UIScene *)scene { [self.game resumeGame]; }
+- (void)sceneDidBecomeActive:(UIScene *)scene { [self.game resumeGame]; }
 - (void)sceneDidDisconnect:(UIScene *)scene { [self.game closeGame]; self.game = nil; self.window = nil; }
 @end
 

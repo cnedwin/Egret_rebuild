@@ -7,18 +7,26 @@ endif()
 set(EGRET_BUNDLE_ID "org.egret.runtime.ios.sample" CACHE STRING "Signing bundle identifier")
 set(EGRET_SCENE_DIR "" CACHE PATH "Prepared scene resources")
 set(EGRET_RUST_LIBRARY "" CACHE FILEPATH "Rust archive compiled for this exact Apple target")
-if(NOT EXISTS "${EGRET_RUST_LIBRARY}" OR NOT EXISTS "${EGRET_SCENE_DIR}/scene.js")
+if(NOT EXISTS "${EGRET_RUST_LIBRARY}" OR NOT EXISTS "${EGRET_SCENE_DIR}/scene.js" OR NOT EXISTS "${EGRET_SCENE_DIR}/assets.json")
   message(FATAL_ERROR "Build the Rust target and prepare the scene bundle first.")
 endif()
+option(EGRET_QA_RECEIPT "Auto-run reference diagnostics and share only the QA app Documents" OFF)
+set(EGRET_QA_PLIST_SETTINGS "")
+if(EGRET_QA_RECEIPT)
+  set(EGRET_QA_PLIST_SETTINGS "<key>UIFileSharingEnabled</key><true/>")
+endif()
+configure_file(app/Info.plist "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist" @ONLY)
 set(resources)
-foreach(file scene.js bootstrap.js Quad.metal.txt LICENSE NOTICE robust-predicates.LICENSE)
+foreach(file scene.js bootstrap.js Quad.metal.txt LICENSE NOTICE robust-predicates.LICENSE assets.json)
   list(APPEND resources "${EGRET_SCENE_DIR}/${file}")
 endforeach()
+file(GLOB asset_resources "${EGRET_SCENE_DIR}/asset-*.data")
+list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m ${resources})
+add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m app/AssetReads.m ${resources})
 set_target_properties(EgretPlayer PROPERTIES
-  MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/app/Info.plist"
+  MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist"
   XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${EGRET_BUNDLE_ID}"
   # Xcode archives only installed products; CMake leaves an executable target's install path empty.
   XCODE_ATTRIBUTE_INSTALL_PATH "/Applications"
@@ -26,6 +34,7 @@ set_target_properties(EgretPlayer PROPERTIES
   XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
   XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
   XCODE_GENERATE_SCHEME YES)
+target_compile_definitions(EgretPlayer PRIVATE EGRET_QA_RECEIPT=$<BOOL:${EGRET_QA_RECEIPT}>)
 target_include_directories(EgretPlayer PRIVATE "../native/include")
 target_link_libraries(EgretPlayer PRIVATE "${EGRET_RUST_LIBRARY}" "-framework UIKit" "-framework Foundation"
   "-framework CoreGraphics" "-framework QuartzCore" "-framework JavaScriptCore" "-framework Metal" "-framework MetalKit" "-framework Security"
