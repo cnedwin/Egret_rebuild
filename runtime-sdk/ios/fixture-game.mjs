@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createScene, FRAME, PAGE} from '../scene/scene.mjs';
+import {readExampleLevel} from './asset-example.mjs';
 
 // The default game is a customer of the same entry contract as any other bundled EGR2 project.
 export async function openGame(host) {
   const scene = await createScene(host);
   const events = [];
-  let pauses = 0, resumes = 0, storageReceipt;
+  let pauses = 0, resumes = 0, storageReceipt, assetReceipt;
   try {
     if (globalThis.EgretApple?.diagnostics) {
+      assetReceipt=(await readExampleLevel(host.assets)).receipt;
       const key = '__egret_ios_qa_save__', value = '白鹭😀';
       const previous = host.storage.getItem(key);
       if (previous !== null && previous !== value) throw Error('Unexpected QA saved value');
@@ -33,7 +35,7 @@ export async function openGame(host) {
     async close() {
       const result = await scene.close();
       return {...result,...(events.length && {inputReceipt:{events,pauses,resumes}}),
-        ...(storageReceipt && {storageReceipt})};
+        ...(storageReceipt && {storageReceipt}),...(assetReceipt && {assetReceipt})};
     }
   };
 }

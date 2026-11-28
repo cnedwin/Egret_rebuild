@@ -51,6 +51,27 @@ The host also provides `host.storage` implementing the synchronous `SaveStorage`
 
 The native bootstrap owns JSC timers, Metal uploads and frame encoding. A customer game owns its gameplay, art, dependencies and distribution notices. Use the example as a working entry and the default fixture for textured pages. The fixed pixel verifier and its `--egret-verify` launch argument are specific to the reference scene.
 
+### Package named game assets
+
+For scenes with level JSON, maps or other authored data, use `--project` instead of `--entry`. The project directory contains a `project.json` descriptor with a relative `script` (defaults to `main.mjs`) and an `assets` array of exact, portable, case-sensitive file names. The game entry still exports the iOS `openGame(host)` contract above; this is not an automatic Android entry conversion. Only listed asset files are copied into the app resources. The staging manifest records bundled filenames, byte lengths and SHA-256; signed app contents remain immutable.
+
+```bash
+node runtime-sdk/ios/make-example-project.mjs "$OUT/asset-project"
+node runtime-sdk/ios/prepare.mjs --esbuild "$OUT/bundler/node_modules/esbuild" \
+  --project "$OUT/asset-project" --out "$OUT/asset-scene"
+node runtime-sdk/ios/check-asset-entry.mjs "$OUT/asset-scene"
+bash runtime-sdk/ios/build.sh device "$OUT/asset-build" "$OUT/asset-scene"
+```
+
+The host offers the shared Android player asset interface:
+
+- `await host.assets.readText('level.json', signal)` decodes strict UTF-8.
+- `await host.assets.readBytes('level.json', signal)` returns a new caller-owned `Uint8Array`.
+- `for await (const bytes of host.assets.readChunks('map.bin', signal)) { /* consume bytes */ }` reads lazily in blocks up to 64 KiB; a whole-file read is limited to 256 KiB.
+- At most eight reads or parked streams share capacity. Physical I/O is also bounded; a canceled segment can finish on the background queue but cannot publish a stale result. Aborting, returning a chunk iterator or closing the game retires its request. Missing files, invalid UTF-8, oversized reads and I/O failures reject rather than substitute empty data. The same path can be retried after cancellation completes; an exhausted read limit reports a range error.
+
+The sample loads a Chinese/emoji level description, uses it to choose the rendered quad's position and color, and checks a 262,147-byte map in five chunks. The default native QA additionally exercises the actual bundled file reader, missing and oversized reads, cancellation during a pull and a complete retry. It retains the reference rendering pixel and storage checks. Neither example implies arbitrary browser image decoding or the Android 3D protocol on iOS.
+
 ## Archive and export a signed IPA
 
 The device project can also archive without distribution credentials. To export a signed build, set your registered bundle ID before generating it. Select your development team, signing certificate and matching provisioning profile in the generated Xcode project's Signing & Capabilities. Use Product → Archive with a generic iOS device destination. In Organizer choose Distribute App and the method applicable to your account and devices. Export the signed IPA and keep the matching archive and export settings for subsequent versions.
@@ -83,7 +104,7 @@ The signer supplies an Apple development/distribution team, certificates and the
 ## Verify a build
 
 ```bash
-node --test runtime-sdk/ios/scene.test.mjs
+node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 python3 runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" --out "$OUT/evidence"
 node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json" "$OUT/evidence/restart-receipt.json"
@@ -99,4 +120,4 @@ PR #584 head 695435c repeated those Metal and screen probes on iOS Simulator 26.
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.
 
-The first Metal profile accepts normal, nearest-sampled project quads over an opaque clear, including texture alpha, crop and axis-aligned clips. EGR3–EGR6, text editing, audio, general packaged resource reads, dynamic texture pages and native World3D remain outside this iOS profile. The host provides touch and app-private storage alongside background reconstruction of its fixed resources. The C ABI uses first-party Rust code and the host uses Apple system frameworks. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+The first Metal profile accepts normal, nearest-sampled project quads over an opaque clear, including texture alpha, crop and axis-aligned clips. EGR3–EGR6, text editing, audio, platform image decoding, dynamic texture pages and native World3D remain outside this iOS profile. The host provides touch and app-private storage alongside background reconstruction of its fixed resources. The C ABI uses first-party Rust code and the host uses Apple system frameworks. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)

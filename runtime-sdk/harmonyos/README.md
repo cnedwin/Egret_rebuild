@@ -1,0 +1,52 @@
+# HarmonyOS Runtime SDK host
+
+[简体中文](README.zh-CN.md)
+
+This is the first source-level HarmonyOS NEXT 2D game package profile, not a WebView wrapper. The Stage application uses an ArkTS XComponent, NativeWindow, EGL/GLES3 and the system JSVM to execute a bundled customer game. The existing Rust renderer validates and draws bounded EGR2 packets; the same atlas owner and painter-order contract are used as on Android and iOS. The default 320 × 192 touch-square example moves the square on a stage touch.
+
+## Build a HAP project
+
+In the Egret checkout, install Node 26.7.0, pnpm 11.25.0 and Rust 1.100.0. On a development machine with the official HarmonyOS DevEco Studio/CLI and native SDK supporting API 12, follow the vendor's setup and signing instructions. The first milestone targets arm64-v8a with API 12 as its minimum native contract (not a commitment to qualify all older devices); select a current vendor SDK and its appropriate target SDK; it is not an Android APK.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+node tools/build.mjs
+npm install --prefix ./work/harmony-bundler --no-save --ignore-scripts esbuild@0.28.2
+rustup target add aarch64-unknown-linux-ohos
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-game --bundle com.example.mygame --name "My Game" --version-code 1 --version-name 1.0.0
+node --test tests/runtime-sdk-harmony-session.test.mjs
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-game
+cd ./work/harmony-game
+node build.mjs --doctor
+node build.mjs --native
+```
+
+The output project includes the game bundle, generated app identity, native Rust source and C header, CMake/ArkTS Stage files, and the distribution notices. No signing credential, developer-specific absolute path, previously compiled HAP or unrelated dependency tree is copied. The Rust driver constructs the actual arm64 static library, not a HAP. Open the project directory in DevEco Studio, select the official SDK, synchronize and select a real device/team under Signing Configurations. For the vendor command line, configure the official environment and run in the prepared project:
+
+```sh
+ohpm install --all
+hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
+```
+
+A signed release must be built with your signing configuration and `-p buildMode=release`; installation and App Pack packaging depend on the applicable SDK and vendor tools. No credentials belong in the engine repository.
+
+## Customer game entry
+
+Use `--entry <local-es-module>` to include a different game. Export `openGame(host)` as in the [iOS portable EGR2 scene contract](../ios/README.md#package-your-own-game). Return logical `width` and `height`, fixed immutable atlas `pages`, synchronous `capture(tick)` and an idempotent `close()`. A game can additionally expose the same `input({type,id,x,y,dx,dy})`, `pause()` and `resume()` callbacks as on iOS. Input is in logical stage coordinates and deltas; type is down/move/up/cancel; touch IDs are positive. The common input session tracks up to 10 pointers; pause, layout changes and surface loss cancel old contacts before resuming. The example uses a single controlling pointer and ignores subsequent contacts until it ends.
+
+At this profile boundary:
+
+- Logical dimensions are 1–16,384, at most 255 unique page slots; straight packed RGBA8 pages have a 16 MiB/page and 64 MiB/set limit. The fixed atlas is re-published from the game after renderer recreation.
+- Only normal nearest-sampled opaque-output EGR2 quads are admitted. Packets have a 2 MiB limit. A local JS bundle has a 16 MiB limit. At close the game must settle during the host microtask checkpoint; a still-pending close is reported before the VM is retired.
+- UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
+- Touch is routed to the optional customer entry callback. Native save and asset-source bridge methods are deliberately absent; common service calls reject with NotSupportedError where exposed. Persistent storage, general packaged-resource reads, networking, audio, IME, World3D, EGR3–EGR6 and Egret 5 compatibility are outside this source-level profile. Timer-driven host cadence is not performance-qualified. This is not evidence of parity with Android.
+
+## Verification boundary
+
+The Windows host ran the source test (3 cases), prepared three independent application projects and executed their shipped bundles in a bare Node VM. The touch-square emitted a changed frame after a staged touch; cancellation rejected late movement; close retired the entry. The 40-card textured fixture matched the original 1,024-byte atlas and packets at ticks 0, 7, 59 and 60, including republication. An unchanged 160 × 120 cross-platform portable-square entry prepared alongside this development used the same input contract and also changed its EGR2 capture at a fixed logical tick on input. Application identity readback matched a custom bundle, Chinese display name and version; invalid identities/versions and an existing output directory were rejected. The unmodified native decoder tests passed 32/32. Rust 1.100.0 also built the actual ARM64 OHOS release static archive (25,069,314 bytes). The Node host is not JSVM; these tests do not assert physical pixels on HarmonyOS.
+
+ARM64 Clang syntax-checks of the three C++ translation units also passed against the original public API 12 [OpenHarmony SDK headers](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522), with both Android and Unix EGL window-type branches. The local Android NDK supplied the C++ compiler/sysroot; this is signature checking, not a vendor SDK link.
+
+A local DevEco Studio, native SDK, Hvigor, OHPM, HDC, signing identity or connected HarmonyOS device was not found. Therefore C++/ArkTS vendor compilation, signed HAP, installation, actual foreground/background/surface reconstruction, touch latency and pixels remain unqualified. On the official build machine, first run both prepared examples, verify a tap changes the square, and cover resizing, background, return, scene closure and texture recovery before claiming a supported distribution path.
+
+References: [XComponent surface lifecycle](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [NativeWindow C API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-external-window-h/) · [JSVM native API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-jsvm-h/) · [vendor command-line build](https://developer.huawei.com/consumer/en/doc/doccenter-deveco-studio/ide-command-line-building-app/) · [Rust OpenHarmony target](https://doc.rust-lang.org/stable/rustc/platform-support/openharmony.html) · [official toolchain download](https://developer.huawei.com/consumer/cn/download/).

@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "knowledge-base/Cns/docs/runtime-sdk-harmonyos.md",
+      "originRole": "Bilingual HarmonyOS source-profile build, contract and qualification record. Independently authored first-party documentation with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/runtime-sdk-harmonyos.md",
+      "originRole": "Bilingual HarmonyOS source-profile build, contract and qualification record. Independently authored first-party documentation with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/README.md",
+      "originRole": "Bilingual HarmonyOS source-profile build, contract and qualification record. Independently authored first-party documentation with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/README.zh-CN.md",
+      "originRole": "Bilingual HarmonyOS source-profile build, contract and qualification record. Independently authored first-party documentation with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/build.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/check-prepared.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/clock.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/entry.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/touch-square.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/prepare.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/.gitignore",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/AppScope/app.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/AppScope/resources/base/element/string.json",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/AppScope/resources/base/media/app_icon.svg",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/build-profile.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/build-profile.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/hvigorfile.ts",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/oh-package.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/CMakeLists.txt",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.cpp",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.h",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/Napi.cpp",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.h",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/types/libegret_runtime/index.d.ts",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/types/libegret_runtime/oh-package.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/entryability/EntryAbility.ets",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/Index.ets",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/module.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/resources/base/element/color.json",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/resources/base/element/string.json",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/resources/base/profile/main_pages.json",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/hvigor/hvigor-config.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/hvigorfile.ts",
+      "originRole": "First-party HarmonyOS Stage, Node-API, JSVM and GLES3 host following official public API contracts. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/oh-package.json5",
+      "originRole": "First-party HarmonyOS Stage build configuration and generated application metadata. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/session.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/runtime-sdk-harmony-session.test.mjs",
+      "originRole": "First-party HarmonyOS preparation, live JS EGR2 protocol or scoped verification. Independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "runtime-sdk/harmonyos/README.md",
+      "zh": "runtime-sdk/harmonyos/README.zh-CN.md"
+    },
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-harmonyos.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-harmonyos.md"
+    }
+  ]
+}

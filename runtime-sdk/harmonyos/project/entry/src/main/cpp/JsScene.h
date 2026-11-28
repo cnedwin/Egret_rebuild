@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include <ark_runtime/jsvm.h>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <functional>
+
+class JsScene {
+public:
+    JsScene() = default;
+    JsScene(const JsScene&) = delete;
+    JsScene& operator=(const JsScene&) = delete;
+    ~JsScene();
+    void Open(const uint8_t* source, size_t length);
+    void Advance(double elapsedMs);
+    bool Ready(uint32_t& width, uint32_t& height);
+    void Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t)>& upload);
+    void Frame(uint32_t tick, const std::function<void(const uint8_t*, size_t)>& draw);
+    void Pointer(const char* phase, int32_t id, double x, double y);
+    void CancelPointers();
+    void Pause();
+    void Resume();
+    void Close();
+
+private:
+    class Scope;
+    JSVM_VM vm_ = nullptr;
+    JSVM_Env env_ = nullptr;
+    JSVM_Value String(const char* value, size_t length);
+    JSVM_Value Number(double value);
+    JSVM_Value Get(JSVM_Value owner, const char* name);
+    JSVM_Value Global(const char* name);
+    JSVM_Value Call(const char* name, const JSVM_Value* args = nullptr, size_t count = 0);
+    std::string Text(JSVM_Value value);
+    uint32_t Unsigned(JSVM_Value value);
+    void Require(JSVM_Status status, const char* operation);
+    void Dispose() noexcept;
+};

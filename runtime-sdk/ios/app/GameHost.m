@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "GameHost.h"
 #import "MetalFrame.h"
+#import "AssetReads.h"
 #import "egret_frame2d.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -57,6 +58,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 @end
 @implementation GameHost {
     JSContext *_context;
+    AssetReads *_assetReads;
     id<MTLDevice> _device;
     MetalFrame *_frame;
     EgretTouchSurface *_surface;
@@ -245,6 +247,16 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _context[@"EgretApple"] = bridge;
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
+    _assetReads=[[AssetReads alloc] initWithBundle:NSBundle.mainBundle completion:^(int identifier, NSString *status) {
+        GameHost *host=owner;
+        if (host && !host->_closed) [host->_context[@"EgretIosScene"] invokeMethod:@"textResult" withArguments:@[@(identifier),status]];
+    }];
+    bridge[@"readText"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"text"]; };
+    bridge[@"readBytes"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"bytes"]; };
+    bridge[@"openChunks"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"chunks"]; };
+    bridge[@"nextChunk"] = ^BOOL(int identifier) { GameHost *host=owner; return host && [host->_assetReads next:identifier]; };
+    bridge[@"takeTextResult"] = ^NSString *(int identifier) { GameHost *host=owner; return host ? [host->_assetReads take:identifier] : nil; };
+    bridge[@"cancelReadText"] = ^(int identifier) { GameHost *host=owner; if (host) [host->_assetReads cancel:identifier]; };
     bridge[@"saveRead"] = ^NSString *(NSString *key) { return [owner readSave:key]; };
     bridge[@"saveWrite"] = ^BOOL(NSString *key, NSString *value) { return [owner writeSave:key value:value]; };
     bridge[@"saveRemove"] = ^BOOL(NSString *key) { return [owner removeSave:key]; };
@@ -372,16 +384,18 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_frame releasePages];
     _frame = nil;
     __weak GameHost *owner = self;
-    _context[@"EgretApple"][@"closed"] = ^(int releases, JSValue *input, JSValue *storage) {
+    _context[@"EgretApple"][@"closed"] = ^(int releases, JSValue *input, JSValue *storage, JSValue *assets) {
         GameHost *host = owner;
         if (!host) return;
         host->_receipt[@"releasedAtlases"] = @(releases);
         if (!input.isNull && !input.isUndefined) host->_receipt[@"inputReceipt"] = input.toObject;
         if (!storage.isNull && !storage.isUndefined) host->_receipt[@"storageReceipt"] = storage.toObject;
+        if (!assets.isNull && !assets.isUndefined) host->_receipt[@"assetReceipt"] = assets.toObject;
+        [host->_assetReads close];
         if (releases != 1) [host fail:@"Unexpected scene release count"];
         else [host writeResult:status];
     };
-    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x.releases,x.inputReceipt??null,x.storageReceipt??null),e=>EgretApple.fail(String(e)))"];
+    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x.releases,x.inputReceipt??null,x.storageReceipt??null,x.assetReceipt??null),e=>EgretApple.fail(String(e)))"];
 }
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {}
 - (void)drawInMTKView:(MTKView *)view {
@@ -430,6 +444,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)closeGame {
     if (_closed) return;
     _closed = YES;
+    [_assetReads close];
     _surface.contact = nil;
     [_touchIds removeAllObjects];
     _surface.paused = YES;

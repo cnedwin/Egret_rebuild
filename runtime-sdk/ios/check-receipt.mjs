@@ -16,6 +16,8 @@ try {
   }
 } finally { await scene.close(); }
 assert.equal(receipt.releasedAtlases,1);
+const expectedAssets={label:'白鹭😀',bytes:262147,chunks:5,missing:true,oversize:true,canceled:true,interrupted:true,retried:true};
+assert.deepEqual(receipt.assetReceipt,expectedAssets);
 assert.deepEqual(receipt.storageReceipt,{phase:'created',matched:true,missingAfterRemoval:false});
 if (process.argv[3]) {
   const restart=JSON.parse(await readFile(process.argv[3],'utf8'));
@@ -23,6 +25,7 @@ if (process.argv[3]) {
   assert.equal(restart.frame0,receipt.frame0);
   assert.equal(restart.frame7,receipt.frame7);
   assert.equal(restart.releasedAtlases,1);
+  assert.deepEqual(restart.assetReceipt,expectedAssets);
   assert.deepEqual(restart.storageReceipt,{phase:'reopened-and-cleared',matched:true,missingAfterRemoval:true});
 }
 if (receipt.status === 'metal-unavailable') {

@@ -6,6 +6,8 @@ on:
       - 'runtime-sdk/native/**'
       - 'runtime-sdk/scene/**'
       - 'runtime-sdk/project/player-storage.mjs'
+      - 'runtime-sdk/project/player-text-assets.mjs'
+      - 'runtime-sdk/project/input-files.mjs'
       - '.github/workflows/ios-runtime.yml'
   workflow_dispatch:
 permissions:
@@ -27,12 +29,15 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
-          node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/project/player-project.test.mjs
+          node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/project/player-project.test.mjs runtime-sdk/project/player-chunks.test.mjs
           bash -n runtime-sdk/ios/package-device.sh
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/scene"
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/ios/examples/moving-square.mjs --out "$RUNNER_TEMP/custom-scene"
           node runtime-sdk/ios/check-custom-entry.mjs "$RUNNER_TEMP/custom-scene"
+          node runtime-sdk/ios/make-example-project.mjs "$RUNNER_TEMP/asset-project"
+          node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/asset-project" --out "$RUNNER_TEMP/asset-scene"
+          node runtime-sdk/ios/check-asset-entry.mjs "$RUNNER_TEMP/asset-scene"
       - name: Build both Apple targets using Xcode
         env:
           RUSTUP_TOOLCHAIN: 1.100.0

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/input-files.mjs",
+      "originRole": "Shared portable project input path validation extracted from the Android exporter. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/packaged-assets.mjs",
+      "originRole": "First-party iOS portable asset manifest staging and deterministic reference asset generator. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/asset-example.mjs",
+      "originRole": "First-party shared example verification of named files and reader lifetimes. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/assets.test.mjs",
+      "originRole": "First-party regressions for manifest validation and shared asset lifetime behavior. Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/ios/examples/packaged-assets.mjs",
+      "originRole": "First-party EGR2 demo that derives color and position from packaged game data. Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/ios/make-example-project.mjs",
+      "originRole": "First-party CLI stages source and generated sample assets into a fresh project. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/check-asset-entry.mjs",
+      "originRole": "First-party verifier executes the bundled customer scene against exact staged asset bytes. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/AssetReads.h",
+      "originRole": "First-party Apple Foundation named asset reader interface. Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/ios/app/AssetReads.m",
+      "originRole": "First-party Apple Foundation bounded background asset I/O and request lifetime. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

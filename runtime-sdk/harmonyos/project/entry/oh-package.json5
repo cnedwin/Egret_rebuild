@@ -1,0 +1,8 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "Egret Runtime native entry",
+  "dependencies": {
+    "libegret_runtime.so": "file:./src/main/cpp/types/libegret_runtime"
+  }
+}

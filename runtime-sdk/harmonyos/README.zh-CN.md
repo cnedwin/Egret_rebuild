@@ -1,0 +1,52 @@
+# HarmonyOS Runtime SDK 宿主
+
+[English](README.md)
+
+这是首个 HarmonyOS NEXT 2D 游戏原生打包源码方案，不使用 WebView。Stage 应用通过 ArkTS XComponent、NativeWindow、EGL/GLES3 与系统 JSVM 执行客户游戏的 JavaScript bundle。现有 Rust 渲染器接收和验证有界 EGR2 命令，沿用 Android 与 iOS 的图集所有权和绘制顺序契约。默认 320 × 192 触控方块示例可在舞台触摸时移动方块。
+
+## 构建 HAP 工程
+
+在 Egret 仓库安装 Node 26.7.0、pnpm 11.25.0 与 Rust 1.100.0。准备具有 API 12 支持的 HarmonyOS 官方 DevEco Studio/CLI 和原生 SDK，并遵照厂商配置及签名说明。首阶段目标为 arm64-v8a，以 API 12 作为原生接口下限而非对所有旧机型作出验收承诺；选择当前厂商 SDK 与适用的目标 SDK；产物不是 Android APK。
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+node tools/build.mjs
+npm install --prefix ./work/harmony-bundler --no-save --ignore-scripts esbuild@0.28.2
+rustup target add aarch64-unknown-linux-ohos
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-game --bundle com.example.mygame --name "My Game" --version-code 1 --version-name 1.0.0
+node --test tests/runtime-sdk-harmony-session.test.mjs
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-game
+cd ./work/harmony-game
+node build.mjs --doctor
+node build.mjs --native
+```
+
+输出工程包含游戏 bundle、应用标识、Rust 原生源码及 C 头文件、CMake/ArkTS Stage 文件及分发许可声明。不复制签名凭据、开发者专属绝对路径、旧 HAP 或无关依赖树。Rust 工具实际生成 ARM64 静态库，并不直接生成 HAP。用 DevEco Studio 打开工程目录，选择官方 SDK，同步工程，在 Signing Configurations 中绑定真实设备和签名团队。也可以按官方指引完成 CLI 环境配置，并在准备好的工程内执行：
+
+```sh
+ohpm install --all
+hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
+```
+
+正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
+
+## 客户游戏入口
+
+通过 `--entry <本地 ES 模块>` 配置其他游戏。导出 `openGame(host)`，沿用 [iOS 的可移植 EGR2 场景契约](../ios/README.zh-CN.md)：返回逻辑 `width`、`height`、固定不可变图集 `pages`、同步 `capture(tick)`、幂等 `close()`。游戏还可沿用 iOS 的 `input({type,id,x,y,dx,dy})`、`pause()` 和 `resume()` 回调。触点类型为 down/move/up/cancel，坐标及变化量为逻辑舞台单位，触点编号为正整数。公共输入会话最多跟踪 10 个触点，暂停、布局变化与 Surface 销毁取消旧触点。方块示例只接受第一个控制触点，直到它结束。
+
+此方案的能力边界：
+
+- 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页 16 MiB、合计 64 MiB 上限。重建渲染器后由游戏重新发布固定图集。
+- 仅接受普通混合、最近邻采样和不透明输出的 EGR2 四边形。命令包上限 2 MiB，本地 JS bundle 上限 16 MiB。关闭需要在宿主微任务检查点完成；若仍挂起，报告错误后退役 VM。
+- UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
+- 触控由客户入口回调消费。故意不提供原生存档与资源读取 bridge 方法；已暴露的公共服务调用以 NotSupportedError 明确拒绝。持久化存档、通用包内资源读取、网络、音频、IME、World3D、EGR3–EGR6 和白鹭 5 兼容尚未覆盖；基于定时器的帧调度未做性能验收。不代表已达到 Android 能力对等。
+
+## 验证边界
+
+Windows 上执行源码测试（3 项），并生成三个独立应用工程，在裸 Node VM 中运行其实际打包 bundle。触控方块经模拟阶段触点操作生成变化帧；取消后旧触点移动被拒绝，关闭释放入口。40 个卡片的贴图夹具与原场景的 1,024 字节图集及第 0、7、59、60 帧命令逐字节一致，覆盖重新发布。同阶段另以未改动的 160 × 120 跨宿主 portable-square 入口生成 Harmony bundle，使用同一输入契约，在固定逻辑 tick 触控后 EGR2 捕获改变。应用标识读回与自定义包名、中文应用名及版号一致；非法标识/版号和已存在的输出目录均被拒绝。原生解码器已有测试 32/32 通过。Rust 1.100.0 实际编译 ARM64 OHOS release 静态库（25,069,314 字节）。裸 Node VM 不是 JSVM，这些测试没有测到 HarmonyOS 的实际显示像素。
+
+三份 C++ 编译单元另使用 [OpenHarmony API 12 官方公开头文件](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522) 通过 ARM64 Clang 语法检查，覆盖 Android 及 Unix EGL window 类型分支。本地 Android NDK 仅提供 C++ 编译器/sysroot；这只是声明签名检查，不是厂商 SDK 链接验收。
+
+本机未找到 DevEco Studio、原生 SDK、Hvigor、OHPM、HDC、签名身份或已连接 HarmonyOS 设备。C++/ArkTS 厂商编译、签名 HAP、安装、实际前后台及 Surface 重建、触控时延和像素均未验收。具备官方工具链后，请先分别运行两个已打包示例，确认点触改变方块，覆盖尺寸、前后台、场景关闭与贴图恢复，再宣称具备受支持的发行路径。
+
+参考：[XComponent Surface 生命周期](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [NativeWindow C API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-external-window-h/) · [JSVM 原生 API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-jsvm-h/) · [官方命令行构建](https://developer.huawei.com/consumer/en/doc/doccenter-deveco-studio/ide-command-line-building-app/) · [Rust OpenHarmony 目标](https://doc.rust-lang.org/stable/rustc/platform-support/openharmony.html) · [官方工具链下载](https://developer.huawei.com/consumer/cn/download/)。

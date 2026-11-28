@@ -51,6 +51,27 @@ bash runtime-sdk/ios/build.sh device "$OUT/custom-build" "$OUT/custom-scene"
 
 原生宿主管理 JSC 定时器、Metal 上传及帧编码。游戏负责玩法、美术、依赖和对应发行声明。可运行的入口见移动方块样例；使用贴图时可参考默认场景。固定像素验收及启动参数 `--egret-verify` 仅适用于参考场景。
 
+### 打包具名游戏资源
+
+关卡 JSON、地图等游戏数据使用 `--project` 而非 `--entry`。该目录包含 `project.json` 描述文件，以相对路径指定 `script`（默认 `main.mjs`）和精确、跨平台且大小写敏感的 `assets` 文件数组。入口仍导出上面的 iOS `openGame(host)`，不自动转换 Android 游戏入口。只把显式列出的资源打进应用；准备阶段记录包内文件名、字节长度及 SHA-256，签名应用中的资源保持只读。
+
+```bash
+node runtime-sdk/ios/make-example-project.mjs "$OUT/asset-project"
+node runtime-sdk/ios/prepare.mjs --esbuild "$OUT/bundler/node_modules/esbuild" \
+  --project "$OUT/asset-project" --out "$OUT/asset-scene"
+node runtime-sdk/ios/check-asset-entry.mjs "$OUT/asset-scene"
+bash runtime-sdk/ios/build.sh device "$OUT/asset-build" "$OUT/asset-scene"
+```
+
+宿主提供与 Android Player 共用的资源读取接口：
+
+- `await host.assets.readText('level.json', signal)` 严格解码 UTF-8。
+- `await host.assets.readBytes('level.json', signal)` 返回调用者独享的 `Uint8Array`。
+- `for await (const bytes of host.assets.readChunks('map.bin', signal)) { /* 使用数据 */ }` 按需读取，每块至多 64 KiB；单次整文件最多 256 KiB。
+- 单次会话读取与停放的迭代器合计八个；底层文件操作也限制并发。取消后已经开始的一段后台读取可能完成，但绝不会提交过期结果。取消信号、提前结束迭代或关闭游戏时退还对应请求。缺文件、非法 UTF-8、超限及 I/O 错误均拒绝，而非返回空数据。取消清理后可重试同一路径；达到并发上限返回范围错误。
+
+示例根据含中文及 emoji 的关卡配置决定实际绘制方块的位置和颜色，逐字节核对五块合计 262,147 字节地图数据。默认原生 QA 还走真实包内读取，核对缺文件、超限、跨块取消及完整重试，并保留原参考像素及存档验收。示例不代表 iOS 已具有浏览器通用图片解码或 Android 3D 帧协议。
+
 ## 归档及导出签名 IPA
 
 真机工程可在没有发行凭据时生成未签名归档。导出签名包前先设置已登记的 bundle ID，再生成工程。在 Xcode 工程的 Signing & Capabilities 选择自己的开发团队、证书和匹配的描述文件。选择通用 iOS 设备后通过 Product → Archive 归档，在 Organizer 选择 Distribute App，使用适用于账号及设备的分发方式。导出签名 IPA，并保留对应归档和导出设置供下个版本使用。
@@ -83,7 +104,7 @@ Apple 开发／发行团队、证书及匹配设备的描述文件由签名方�
 ## 验证构建结果
 
 ```bash
-node --test runtime-sdk/ios/scene.test.mjs
+node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 python3 runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" --out "$OUT/evidence"
 node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json" "$OUT/evidence/restart-receipt.json"
@@ -99,4 +120,4 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
-首版 Metal 支持在不透明清屏画面上按常规混合、最近邻采样绘制四边形，可使用半透明贴图、图集裁切和轴对齐裁剪。EGR3–EGR6、文字编辑、音频、通用包内资源读取、动态贴图及原生 World3D 尚待接入。宿主提供触摸和应用私有存档，并支持保留固定资源的前后台重建。C 接口沿用白鹭自研 Rust 代码，宿主接入 Apple 系统框架。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+首版 Metal 支持在不透明清屏画面上按常规混合、最近邻采样绘制四边形，可使用半透明贴图、图集裁切和轴对齐裁剪。EGR3–EGR6、文字编辑、音频、平台图片解码、动态贴图及原生 World3D 尚待接入。宿主提供触摸和应用私有存档，并支持保留固定资源的前后台重建。C 接口沿用白鹭自研 Rust 代码，宿主接入 Apple 系统框架。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)

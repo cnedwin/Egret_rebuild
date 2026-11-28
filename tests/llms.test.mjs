@@ -11,6 +11,7 @@ import { SFX_PRESETS } from '@egret/engine/play';
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const page = read('llms.txt'),
   flat = read('packages/engine/web/BrowserPlay.ts'),
+  sound = read('packages/engine/web/playAudio.ts'),
   deep = read('packages/engine/web/world3d/BrowserPlay3D.ts');
 /** The names of the members of an interface of play or of play3d, from its source. */
 const members = (name, source = flat) => {
@@ -20,7 +21,7 @@ const members = (name, source = flat) => {
   return [...body.matchAll(/^ {2}(?:readonly )?([A-Za-z]+)[?(<:]/gm)].map(match => match[1]);
 };
 const GAME = [...new Set([...members('PlayGame'), ...members('Play3DGame', deep)])],
-  PARTS = { keys: members('PlayKeys'), pointer: members('PlayPointer'), sfx: members('PlaySfx') };
+  PARTS = { keys: members('PlayKeys'), pointer: members('PlayPointer'), sfx: members('PlaySfx', sound) };
 
 test('LL01 complete game links point to the canonical, runnable play examples', () => {
   const launcher = read('examples/play/index.html');
