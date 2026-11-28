@@ -51,3 +51,5 @@ node runtime-sdk/project/check-portable-bundles.mjs --android-game <生成的gam
 参阅 [Runtime SDK 平台计划](runtime-sdk.md) 获取产品配置和目标机型准入要求。优先支持较新的 Android、iOS、HarmonyOS 版本，以及各目标市场、平台在近五年内发布的活跃存量 Top 20 机型。应有标明日期的排名和相应的实际设备覆盖；单个手机和模拟器不能验收该目标。不对特别陈旧的系统和设备作专门适配承诺。
 
 组合 [Apple 任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730) 通过模拟器实际 Metal、具名资源、受控触点及重启存档；[鸿蒙源码 CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449675/job/141101093794) 通过生成工程脚本及 arm64 Rust 交叉构建。实体 iPhone／鸿蒙安装仍未验收。
+
+主干更新至 f990b1f7（新增静态 Graphics 捕获）后，三份便携帧数据仍精确复现，但 Android game.js 字节改变。重新签名生成 64,300,037 字节 APK，在同一 Fold7 完成五阶段打开、触控、恢复、关闭、重开，触点和背景 RGBA 与恢复画布均再次一致。同期保留新旧两份真机回执。

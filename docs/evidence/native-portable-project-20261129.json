@@ -194,5 +194,72 @@
       "preparedSharedProfileAndArm64RustCrossBuildPassed": true,
       "vendorHapBuildOrPhysicalDevice": false
     }
+  },
+  "latestMainRetest": {
+    "main": "f990b1f7",
+    "reason": "new main changed actual built game.js while all three wire packets remained identical",
+    "gameJsSha256": "3537749b39307e2805b1033e6126a9a479466c452f2b894a37ee1b8754a1bcb6",
+    "apkBytes": 64300037,
+    "apkSha256": "a50f2aee26b777b26a4bb6065162ad3207c77e04c32b476686d7393a67c5fc55",
+    "sameGameSourceSha256": "3b7e6e598fb679ccbd69a0a376e81e77d41a515919709455d7f413576b22ee7b",
+    "device": "Fold7 Android 17",
+    "cases": [
+      {
+        "stage": "initial",
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      },
+      {
+        "stage": "touch",
+        "contexts": 1,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "center": [
+          243,
+          160,
+          81,
+          255
+        ],
+        "background": [
+          18,
+          24,
+          38,
+          255
+        ]
+      },
+      {
+        "stage": "resume",
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": null,
+        "exactCanvasPixels": true
+      },
+      {
+        "stage": "close",
+        "contexts": 2,
+        "inputEvents": 2,
+        "residentPages": 0,
+        "projectClose": {
+          "pagesReleased": 0
+        }
+      },
+      {
+        "stage": "reopen",
+        "contexts": 1,
+        "inputEvents": 0,
+        "residentPages": 0,
+        "projectClose": null
+      }
+    ],
+    "passed": true,
+    "priorForegroundRestored": true,
+    "rawReceipt": {
+      "bytes": 6649,
+      "sha256": "c07f821f441beccc88cec1a5c72f12356263e2ce7dc6321fc1985287712f01e3"
+    }
   }
 }
