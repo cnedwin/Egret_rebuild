@@ -16,12 +16,7 @@ import { createBrowserGame } from './game.js';
 import { isScreenPin, pinBox } from './screen.js';
 import type { ScreenPin } from './screen.js';
 import { createBrowserFrameLoop } from './loop.js';
-import type {
-  BrowserGame,
-  BrowserGameBackend,
-  BrowserGameOptions,
-  BrowserGameWarning
-} from './game.js';
+import type { BrowserGame, BrowserGameBackend, BrowserGameOptions, BrowserGameWarning } from './game.js';
 import { SFX_PRESETS, isSfxRecipe, synthesizeSfx } from './playSfx.js';
 import type { SfxRecipe } from './playSfx.js';
 import { createPlayWidgets } from './playWidgets.js';
