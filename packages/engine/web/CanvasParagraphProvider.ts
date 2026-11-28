@@ -405,16 +405,7 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
     const clusters = clustersOf(text, styles);
     const lines = breakLines(text, clusters, width);
     const { truncated, ellipsis } = capLines(lines, maxLines, base, width);
-    const { metrics, geometry, draws } = placeLines(
-      request,
-      lines,
-      clusters,
-      base,
-      width,
-      textAlign,
-      truncated,
-      ellipsis
-    );
+    const { metrics, geometry, draws } = placeLines(request, lines, base, width, textAlign, truncated, ellipsis);
     return rasterize(request, draws, density, metrics, geometry);
   }
 
@@ -644,7 +635,6 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
   function placeLines(
     request: ParagraphRequest,
     lines: readonly Laid[],
-    clusters: readonly Cluster[],
     base: Style,
     width: number,
     textAlign: string,
@@ -695,7 +685,8 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       let left = physical === 'center' ? room / 2 : physical === 'right' ? room : 0;
       let stretch: number[] | undefined;
       if (physical === 'justify' && !line.last && !(truncated && lineIndex === lines.length - 1) && room > 0) {
-        const shown = visibleEnd(clusters, 0, line.clusters.length);
+        // The line's own characters: where its trailing spaces start, which take no share of the room.
+        const shown = visibleEnd(line.clusters, 0, line.clusters.length);
         const spaces = line.clusters
           .slice(0, shown)
           .map((c, k) => (c.kind === 'space' && k > 0 ? k : -1))
