@@ -58,7 +58,7 @@
 
 ## 复跑与剩余验收
 
-以冻结主干和 Node 26.7.0 走普通构建准备流程。固定采集器包括 `tools/verify-webgl2-layer-cache.mjs`、`tools/verify-webgpu-layer-cache.mjs`、`tools/verify-webgl2-layer-light.mjs`、`tools/verify-shared-effects.mjs`、`examples/play/verify-screen-fit.mjs`、`examples/world3d/verify-overlay.mjs`，以及 `tests/world3d-mesh-transfer.test.mjs`、`tests/shared-webgl2-controls.test.mjs`、`tests/ui-state-controls.test.mjs` 和 `tests/gestures.test.mjs` 的聚焦契约。真机采集在前台硬件浏览器使用同一公开 API、固定颜色与查询判定，保存设备、控制器及夹具身份。
+以冻结主干和 Node 26.7.0 走普通构建准备流程。固定采集器包括 `tools/verify-webgl2-layer-cache.mjs`、`tools/verify-webgpu-layer-cache.mjs`、`tools/verify-webgl2-layer-light.mjs`、`examples/paragraph-panel/verify-effects.mjs`、`examples/play/verify-screen-fit.mjs`、`examples/world3d/verify-overlay.mjs`，以及 `tests/world3d-mesh-transfer.test.mjs`、`tests/shared-webgl2-controls.test.mjs`、`tests/ui-state-controls.test.mjs` 和 `tests/gestures.test.mjs` 的聚焦契约。真机采集在前台硬件浏览器使用同一公开 API、固定颜色与查询判定，保存设备、控制器及夹具身份。
 
 Windows 原 WebGPU 采集器严格比较 DPR，实际请求 2 时报告为 2.0000000596046448；保留原记录，复验只对 DPR 报告采用 1e-6 容差，backing 及像素断言不变。旧图像辅助测试预期第五次读取立即拒绝，现有四读取 FIFO 在释放前等待且随后继续。保留原失败与修正后的观察，并覆盖真实 HTTP 失败和取消。首个 Worker 测试在不透明空白页来源失败，同一包在本地安全来源通过。以上是采集工具层的发现。
 
