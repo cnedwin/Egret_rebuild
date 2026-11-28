@@ -195,6 +195,13 @@ interface Laid {
   readonly last: boolean;
 }
 
+/** The end of what shows from `from` to `to`: the spaces at its end are left out. */
+function visibleEnd(clusters: readonly Cluster[], from: number, to: number): number {
+  let end = to;
+  while (end > from && clusters[end - 1]!.kind === 'space') end--;
+  return end;
+}
+
 /** Lays out and draws paragraphs with a canvas's 2D context, with no WebAssembly. */
 export function createCanvasParagraphProvider(options: CanvasParagraphProviderOptions = {}): CanvasParagraphProvider {
   if (options === null || typeof options !== 'object') throw new EgretError('PARAGRAPH_REQUEST_INVALID');
@@ -394,6 +401,25 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
   });
 
   function layout(request: ParagraphRequest): ParagraphRaster {
+    const { text, width, density, base, styles, textAlign, maxLines } = readRequest(request);
+    const clusters = clustersOf(text, styles);
+    const lines = breakLines(text, clusters, width);
+    const { truncated, ellipsis } = capLines(lines, maxLines, base, width);
+    const { metrics, geometry, draws } = placeLines(
+      request,
+      lines,
+      clusters,
+      base,
+      width,
+      textAlign,
+      truncated,
+      ellipsis
+    );
+    return rasterize(request, draws, density, metrics, geometry);
+  }
+
+  /** A request, read and refused field by field in the order it always was, and the style of every UTF-16 unit. */
+  function readRequest(request: ParagraphRequest) {
     const text = request.text;
     if (typeof text !== 'string' || text.length > 8192) throw new EgretError('PARAGRAPH_REQUEST_INVALID');
     const width = bounded(request.width, 0.25, 4096),
@@ -451,7 +477,11 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       for (let index = run.start; index < run.end; index++) styles[index] = style;
       previous = run.end;
     }
+    return { text, width, density, base, styles, textAlign, maxLines };
+  }
 
+  /** The characters of a text, each with its kind and style; a character's width is set when its line is laid. */
+  function clustersOf(text: string, styles: readonly Style[]): Cluster[] {
     // Characters, each with its kind and its own width.
     const clusters: Cluster[] = [];
     for (const [start, end] of graphemes(text)) {
@@ -468,6 +498,11 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       const style = styles[start]!;
       clusters.push({ start, end, text: piece === '\t' ? ' ' : piece, style, kind, width: 0 });
     }
+    return clusters;
+  }
+
+  /** The lines of a paragraph: between hard breaks, as many whole units as fit on each. */
+  function breakLines(text: string, clusters: Cluster[], width: number): Laid[] {
     // Where a line may break: before each index in this set.
     const mayBreak = (index: number): boolean => {
       const before = clusters[index - 1]!,
@@ -501,11 +536,6 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       }
       return total;
     };
-    const visibleEnd = (from: number, to: number): number => {
-      let end = to;
-      while (end > from && clusters[end - 1]!.kind === 'space') end--;
-      return end;
-    };
     const pushLine = (from: number, to: number, last: boolean): void => {
       const own = clusters.slice(from, to);
       const x: number[] = [];
@@ -528,7 +558,7 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
         pen = runEnd;
         k = end;
       }
-      const shown = visibleEnd(from, to) - from;
+      const shown = visibleEnd(clusters, from, to) - from;
       const at = from < clusters.length ? clusters[from]!.start : text.length;
       lines.push({
         clusters: own,
@@ -539,7 +569,8 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
         last
       });
     };
-    const fits = (from: number, to: number): boolean => segmentWidth(from, visibleEnd(from, to)) <= width + 0.001;
+    const fits = (from: number, to: number): boolean =>
+      segmentWidth(from, visibleEnd(clusters, from, to)) <= width + 0.001;
     for (let index = 0; ; ) {
       // A hard break or the end of the text ends a run of lines.
       let stop = index;
@@ -569,7 +600,11 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       index = stop + 1;
     }
     if (!lines.length) pushLine(0, 0, true);
+    return lines;
+  }
 
+  /** Cuts the lines to `maxLines`, ending the last one kept with an ellipsis. */
+  function capLines(lines: Laid[], maxLines: number | undefined, base: Style, width: number) {
     // A line cap, as CanvasKit ends the last line kept: characters come off its end, trailing spaces among them,
     // until an ellipsis fits after the rest. The ellipsis is set in the font of the last character kept when that font
     // has one, and otherwise in the first family of that character's style that has one.
@@ -602,7 +637,20 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       line.width = shown;
       line.reach = shown + markWidth;
     }
+    return { truncated, ellipsis };
+  }
 
+  /** Places the lines one under another and aligns them: their metrics, their geometry and what is drawn. */
+  function placeLines(
+    request: ParagraphRequest,
+    lines: readonly Laid[],
+    clusters: readonly Cluster[],
+    base: Style,
+    width: number,
+    textAlign: string,
+    truncated: boolean | undefined,
+    ellipsis: { x: number; style: Style; width: number } | undefined
+  ) {
     // Vertical metrics: each line as tall as its tallest font, and at least the requested line height.
     let top = 0;
     const metricLines: ParagraphLine[] = [];
@@ -647,7 +695,7 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       let left = physical === 'center' ? room / 2 : physical === 'right' ? room : 0;
       let stretch: number[] | undefined;
       if (physical === 'justify' && !line.last && !(truncated && lineIndex === lines.length - 1) && room > 0) {
-        const shown = visibleEnd(0, line.clusters.length);
+        const shown = visibleEnd(clusters, 0, line.clusters.length);
         const spaces = line.clusters
           .slice(0, shown)
           .map((c, k) => (c.kind === 'space' && k > 0 ? k : -1))
@@ -727,7 +775,17 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
     const geometry = request.textGeometry
       ? Object.freeze({ lines: Object.freeze(geometryLines), clusters: Object.freeze(geometryClusters) })
       : undefined;
+    return { metrics, geometry, draws };
+  }
 
+  /** Draws what reaches ink into an image of its own, at the density asked for. */
+  function rasterize(
+    request: ParagraphRequest,
+    draws: readonly { text: string; x: number; y: number; style: Style }[],
+    density: number,
+    metrics: ParagraphRaster['metrics'],
+    geometry: ParagraphRaster['geometry']
+  ): ParagraphRaster {
     // Ink: where the drawn characters reach, from the canvas's own boxes where it gives them.
     let inkLeft = Infinity,
       inkTop = Infinity,
@@ -791,6 +849,5 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       canvas.height = 0;
     }
   }
-
   return provider;
 }
