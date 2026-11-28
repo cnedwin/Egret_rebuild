@@ -99,6 +99,12 @@ const m15DeepClauses = {
 "packages/engine/web/playText.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["DisplayObject","Scope"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playText.js":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playText.d.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["DisplayObject","Scope"],"target":"@egret/engine"}],
+"packages/engine/web/playAudio.ts":[{"operation":"import","kind":"type","members":["Scope"],"target":"@egret/engine"}],
+"packages/engine/dist/web/playAudio.js":[],
+"packages/engine/dist/web/playAudio.d.ts":[{"operation":"import","kind":"type","members":["Scope"],"target":"@egret/engine"}],
+"packages/engine/web/playOverlap.ts":[{"operation":"import","kind":"type","members":["DisplayObject","Sprite"],"target":"@egret/engine"}],
+"packages/engine/dist/web/playOverlap.js":[],
+"packages/engine/dist/web/playOverlap.d.ts":[{"operation":"import","kind":"type","members":["DisplayObject","Sprite"],"target":"@egret/engine"}],
 "packages/engine/web/playTouch.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playTouch.js":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playTouch.d.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
@@ -443,7 +449,7 @@ for (const [name, allowed] of Object.entries(expected)) {
       } else if (imported === '@egret/engine/kit') {
         // The browser half of the game kit is built on the public DOM-free kit entry and on nothing private.
         const relative=path.relative(dir,file).split(path.sep).join('/');
-        if(name!=='engine'||!['web/BrowserInputActions.ts','dist/web/BrowserInputActions.js','dist/web/BrowserInputActions.d.ts','web/BrowserAssetBundle.ts','dist/web/BrowserAssetBundle.js','dist/web/BrowserAssetBundle.d.ts','web/BrowserStorage.ts','dist/web/BrowserStorage.js','dist/web/BrowserStorage.d.ts','web/BrowserPlay.ts','dist/web/BrowserPlay.js','dist/web/BrowserPlay.d.ts'].includes(relative))
+        if(name!=='engine'||!['web/BrowserInputActions.ts','dist/web/BrowserInputActions.js','dist/web/BrowserInputActions.d.ts','web/BrowserAssetBundle.ts','dist/web/BrowserAssetBundle.js','dist/web/BrowserAssetBundle.d.ts','web/BrowserStorage.ts','dist/web/BrowserStorage.js','dist/web/BrowserStorage.d.ts','web/BrowserPlay.ts','dist/web/BrowserPlay.js','dist/web/BrowserPlay.d.ts','web/playAudio.ts','dist/web/playAudio.js'].includes(relative))
           throw new Error('Game kit: DOM-free kit entry imported outside the named browser module: '+relative);
       } else if (imported === '@egret/engine/input/gamepad') {
         // The browser adapter of the pads is built on the public logical entry and on nothing private.

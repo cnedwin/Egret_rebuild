@@ -7,9 +7,8 @@
 import { EgretError } from '@egret/runtime';
 import { Bitmap, Sprite, animate, createSharedMaterial2D } from '@egret/engine';
 import type { DisplayObject, Engine, Graphics, Motion, Scope } from '@egret/engine';
-import { createRandom, encodeWav } from '@egret/engine/kit';
+import { createRandom } from '@egret/engine/kit';
 import type { Random } from '@egret/engine/kit';
-import { createBrowserAudio } from './audio.js';
 import { createBrowserGamepadInput } from './gamepad.js';
 import type { BrowserGamepadInput } from './gamepad.js';
 import { createBrowserGame } from './game.js';
@@ -17,16 +16,16 @@ import { isScreenPin, pinBox } from './screen.js';
 import type { ScreenPin } from './screen.js';
 import { createBrowserFrameLoop } from './loop.js';
 import type { BrowserGame, BrowserGameBackend, BrowserGameOptions, BrowserGameWarning } from './game.js';
-import { SFX_PRESETS, isSfxRecipe, synthesizeSfx } from './playSfx.js';
-import type { SfxRecipe } from './playSfx.js';
 import { createPlayWidgets } from './playWidgets.js';
 import { createPlayTexts, PlayText } from './playText.js';
 import type { PlayTextOptions } from './playText.js';
 import { prefersReducedMotion, watchReducedMotion } from './BrowserPreferences.js';
 import { createPlayTouch } from './playTouch.js';
 import type { PlayStickOptions, PlayTouchButtonOptions } from './playTouch.js';
-import { MUSIC_MOODS, MUSIC_PARTS, composeMusic, musicMix } from './playMusic.js';
-import type { MusicOptions, MusicMood } from './playMusic.js';
+import { createPlayAudio } from './playAudio.js';
+import { boxOf, createPlayTiles, hits, hitsAll, near, overlaps, pushOut, seen } from './playOverlap.js';
+import type { PlayTiles, PlayTilesOptions } from './playOverlap.js';
+import type { PlayMusic, PlaySfx } from './playAudio.js';
 import type {
   PlayBar,
   PlayBarOptions,
@@ -187,37 +186,9 @@ export interface PlayOptions {
 
 export { PlayText } from './playText.js';
 export type { PlayTextOptions } from './playText.js';
+export type { PlayLoop, PlayMusic, PlaySfx } from './playAudio.js';
+export type { PlayTiles, PlayTilesOptions } from './playOverlap.js';
 
-/** A map of tiles to make: the size of a tile, where its top left corner is, its colours, which characters are solid, and its layer. */
-export interface PlayTilesOptions {
-  /** The width and height of one tile; 32 unless given. */
-  readonly size?: number;
-  readonly x?: number;
-  readonly y?: number;
-  /** The colour of each character's tiles; `#` is grey and the rest are not drawn unless given. */
-  readonly colors?: Readonly<Record<string, number>>;
-  /** The characters that are solid; `'#'` unless given. */
-  readonly solid?: string;
-  readonly layer?: Sprite;
-}
-/** A map of tiles: read and change its cells, and push a sprite out of its solid ones. */
-export interface PlayTiles {
-  /** The sprite the tiles are drawn in. */
-  readonly sprite: Sprite;
-  readonly columns: number;
-  readonly rows: number;
-  readonly size: number;
-  /** The character of a cell, or `''` outside the map. */
-  at(column: number, row: number): string;
-  /** Changes the character of a cell and draws the map again. */
-  set(column: number, row: number, character: string): void;
-  /** The cell under a point of the layer the map is in: `{ column, row }`. */
-  cellAt(x: number, y: number): { column: number; row: number };
-  /** Whether a point of the layer the map is in is on a solid tile. */
-  solidAt(x: number, y: number): boolean;
-  /** How far to move `a` out of the solid tiles it overlaps, `{ x, y }`, or `undefined` when it overlaps none. */
-  pushOut(a: DisplayObject): { x: number; y: number } | undefined;
-}
 /** The keyboard of a play game: what is held, pressed and released, and axes from the arrow and WASD keys. */
 export interface PlayKeys {
   /** Own a browser shortcut only when the given gameplay predicate is true; release the returned registration. */
@@ -314,57 +285,6 @@ export interface PlayButtonOptions {
 }
 /** A button: a sprite whose middle is at (x, y), with its words in `label`. */
 export type PlayButton = Sprite & { readonly label: PlayText };
-/** A sound that goes on until it is stopped: music, an engine, the wind. Change it while it plays. */
-export interface PlayLoop {
-  /** 0 to 1. */
-  volume: number;
-  /** 1 as written, 2 an octave up, from 0.25 to 4: an engine's pitch follows its speed. */
-  pitch: number;
-  /** -1 the left side alone, 1 the right alone. */
-  pan: number;
-  /** Ends it, over `seconds` of fading, 0.1 unless given. Stopping it twice does nothing. */
-  stop(seconds?: number): void;
-  readonly stopped: boolean;
-}
-/** The music of a play game: play or stop it, and set its intensity, volume and mood. */
-export interface PlayMusic {
-  /**
-   * Writes a piece in a mood (`'calm'`, `'mystery'`, `'tense'`, `'battle'` or `'triumph'`), or from
-   * `{ mood, seed, tempo, bars }`, and loops it; a piece already playing fades out. It is heard once the page has had
-   * its first key or click. A restart stops it.
-   */
-  play(mood?: MusicMood | MusicOptions): Promise<void>;
-  /** Fades the music out over `seconds`, 1 unless given. */
-  stop(seconds?: number): void;
-  /**
-   * 0 to 1, 0.5 unless set: how much of the piece plays. The pad of held chords always; the bass from about 0.2, the
-   * drums from about 0.5, the tune from about 0.75. A change is heard over a second or so.
-   */
-  intensity: number;
-  /** 0 to 1, 0.6 unless set; the volume and the mute of the sound effects apply too. */
-  volume: number;
-  readonly mood: MusicMood | undefined;
-}
-/** The sound effects of a play game: play or loop one by name, define new ones, and set the volume. */
-export interface PlaySfx {
-  /** Plays an effect by name: one of `names`. `pitch` is 1 as written, 2 an octave up. */
-  play(name: string, options?: { readonly volume?: number; readonly pitch?: number; readonly pan?: number }): void;
-  /**
-   * Plays an effect again and again until it is stopped: `hum` and `wind` are made to be looped, and a list of tones
-   * defined with `define` loops as a tune. `restart` and `dispose` stop every loop; a pause holds them.
-   */
-  loop(
-    name: string,
-    options?: { readonly volume?: number; readonly pitch?: number; readonly pan?: number; readonly fadeIn?: number }
-  ): PlayLoop;
-  /** Adds an effect, or replaces one. It can be played from the next update on. */
-  define(name: string, recipe: SfxRecipe): void;
-  /** The names that can be played. */
-  readonly names: readonly string[];
-  /** 0 to 1, for every effect. */
-  volume: number;
-  muted: boolean;
-}
 /** A burst of particles: its color and count, how fast and how long they fly, their size and gravity. */
 export interface PlayBurstOptions {
   readonly color?: number;
@@ -692,112 +612,6 @@ const SWIPE = 24;
 const SMOOTH = createSharedMaterial2D({ filter: 'linear', mipmapFilter: 'linear' }),
   SHARP = createSharedMaterial2D({});
 const PIECES = 256;
-
-type MixerLike = ReturnType<typeof createBrowserAudio>['mixer'];
-type VoiceLike = ReturnType<MixerLike['play']>;
-/** A loop of `sfx.loop`. Its voice starts once its sound is made, which is at once for the effects every game has. */
-class PlayingLoop implements PlayLoop {
-  #voice: VoiceLike | undefined;
-  #volume: number;
-  #pitch: number;
-  #pan: number;
-  #master = 1;
-  #stopped = false;
-  public constructor(
-    sound: Parameters<MixerLike['play']>[0] | undefined,
-    mixer: MixerLike | undefined,
-    volume: number,
-    pitch: number,
-    pan: number,
-    fadeIn: number
-  ) {
-    this.#volume = Math.max(0, Math.min(1, volume));
-    this.#pitch = Math.max(0.25, Math.min(4, pitch));
-    this.#pan = Math.max(-1, Math.min(1, pan));
-    if (mixer === undefined) {
-      this.#stopped = true;
-      return;
-    }
-    if (sound === undefined) return;
-    try {
-      this.#voice = mixer.play(sound, {
-        loop: true,
-        volume: 0,
-        rate: this.#pitch,
-        pan: this.#pan,
-        whileSilent: 'start',
-        ...(fadeIn > 0 ? { fadeIn: Math.min(fadeIn, 60) } : {})
-      });
-    } catch {
-      // Sound never stops a game.
-    }
-  }
-  /** The volume of every effect, or 0 while they are muted. */
-  public heard(master: number): void {
-    this.#master = master;
-    this.#apply();
-  }
-  #apply(): void {
-    try {
-      this.#voice?.setVolume(this.#stopped ? 0 : this.#volume * this.#master);
-    } catch {
-      /* A voice that has ended takes nothing. */
-    }
-  }
-  public get volume(): number {
-    return this.#volume;
-  }
-  public set volume(value: number) {
-    if (!finite(value)) return;
-    this.#volume = Math.max(0, Math.min(1, value));
-    this.#apply();
-  }
-  public get pitch(): number {
-    return this.#pitch;
-  }
-  public set pitch(value: number) {
-    if (!finite(value)) return;
-    this.#pitch = Math.max(0.25, Math.min(4, value));
-    try {
-      this.#voice?.setRate(this.#pitch);
-    } catch {
-      /* As above. */
-    }
-  }
-  public get pan(): number {
-    return this.#pan;
-  }
-  public set pan(value: number) {
-    if (!finite(value)) return;
-    this.#pan = Math.max(-1, Math.min(1, value));
-    try {
-      this.#voice?.setPan(this.#pan);
-    } catch {
-      /* As above. */
-    }
-  }
-  public get stopped(): boolean {
-    return this.#stopped;
-  }
-  public stop(seconds = 0.1): void {
-    if (this.#stopped) return;
-    this.#stopped = true;
-    try {
-      this.#voice?.stop(finite(seconds) && seconds > 0 ? { fade: Math.min(seconds, 60) } : undefined);
-    } catch {
-      /* As above. */
-    }
-  }
-  /** Held while the game is paused. */
-  public hold(held: boolean): void {
-    try {
-      if (held) this.#voice?.pause();
-      else this.#voice?.resume();
-    } catch {
-      /* As above. */
-    }
-  }
-}
 
 /** Starts a game in the page. See the guide `play.md`. */
 export async function play(options: PlayOptions): Promise<PlayGame> {
@@ -1755,163 +1569,9 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   }
   for (const [target, type, listener] of listening) target.addEventListener(type, listener, { passive: false });
 
-  // Only the built-in mixer belongs to this game. Opting out also skips its browser gesture listeners.
-  const mixer = enableAudio ? scope.use(createBrowserAudio({ limiter: true })).mixer : undefined;
-  type Sound = Awaited<ReturnType<MixerLike['decode']>>;
-  const sounds = new Map<string, Sound>();
-  const RATE = 22050;
-  const make = async (name: string, recipe: SfxRecipe): Promise<void> => {
-    if (mixer === undefined) return;
-    try {
-      sounds.set(name, await mixer.decode(encodeWav([synthesizeSfx(recipe, RATE)], RATE)));
-    } catch {
-      // A page without sound still plays the game.
-    }
-  };
-  const names = new Set(Object.keys(SFX_PRESETS));
-  const loops = new Set<PlayingLoop>();
-  const stopLoops = (): void => {
-    for (const each of loops) each.stop(0);
-    loops.clear();
-  };
-  let volume = 1,
-    muted = false;
-  const sfx: PlaySfx = {
-    play(name, given = {}) {
-      if (!names.has(name))
-        throw new EgretError('PLAY_SFX_UNKNOWN', {
-          cause: new Error(`"${String(name)}" is not one of: ${[...names].join(', ')}`)
-        });
-      const sound = sounds.get(name);
-      if (mixer === undefined || sound === undefined || muted) return;
-      const loud = Math.max(0, Math.min(1, (finite(given.volume) ? given.volume : 1) * volume)),
-        rate = Math.max(0.25, Math.min(4, finite(given.pitch) ? given.pitch : 1)),
-        pan = Math.max(-1, Math.min(1, finite(given.pan) ? given.pan : 0));
-      try {
-        mixer.play(sound, { volume: loud, rate, pan, maxInstances: 6 });
-      } catch {
-        // Sound never stops a game.
-      }
-    },
-    loop(name, given = {}) {
-      if (!names.has(name))
-        throw new EgretError('PLAY_SFX_UNKNOWN', {
-          cause: new Error(`"${String(name)}" is not one of: ${[...names].join(', ')}`)
-        });
-      const made = new PlayingLoop(
-        sounds.get(name),
-        mixer,
-        finite(given.volume) ? given.volume : 1,
-        finite(given.pitch) ? given.pitch : 1,
-        finite(given.pan) ? given.pan : 0,
-        finite(given.fadeIn) ? given.fadeIn : 0
-      );
-      if (mixer === undefined) return made;
-      loops.add(made);
-      made.heard(muted ? 0 : volume);
-      return made;
-    },
-    define(name, recipe) {
-      if (typeof name !== 'string' || name === '' || !isSfxRecipe(recipe))
-        throw invalid('an effect is a name and one tone, or a list of tones, each with `from` and `seconds`');
-      names.add(name);
-      void make(name, recipe);
-    },
-    get names() {
-      return [...names];
-    },
-    get volume() {
-      return volume;
-    },
-    set volume(value: number) {
-      if (finite(value)) volume = Math.max(0, Math.min(1, value));
-      for (const each of loops) each.heard(muted ? 0 : volume);
-    },
-    get muted() {
-      return muted;
-    },
-    set muted(value: boolean) {
-      muted = Boolean(value);
-      for (const each of loops) each.heard(muted ? 0 : volume);
-    }
-  };
-
-  // Music: the parts of one piece looped together, each a loop whose loudness follows the intensity.
-  let musicParts: { readonly part: (typeof MUSIC_PARTS)[number]; readonly loop: PlayingLoop; level: number }[] = [],
-    musicIntensity = 0.5,
-    musicVolume = 0.6,
-    musicMood: MusicMood | undefined,
-    musicTicket = 0;
-  const musicTick = (seconds: number): void => {
-    if (musicParts.length === 0) return;
-    const mix = musicMix(musicIntensity),
-      rate = Math.min(1, seconds / 1.5);
-    for (const entry of musicParts) {
-      const wanted = musicVolume * mix[entry.part];
-      if (Math.abs(wanted - entry.level) < 1e-3) continue;
-      entry.level += (wanted - entry.level) * rate;
-      entry.loop.volume = entry.level;
-    }
-  };
-  const endMusic = (seconds: number): void => {
-    musicTicket++;
-    for (const { loop } of musicParts) loop.stop(seconds);
-    musicParts = [];
-    musicMood = undefined;
-  };
-  const music: PlayMusic = {
-    async play(given = 'calm') {
-      const chosen: MusicOptions = typeof given === 'string' ? { mood: given } : (given ?? {});
-      if (chosen === null || typeof chosen !== 'object')
-        throw invalid('music.play takes a mood or { mood, seed, tempo, bars }');
-      if (mixer === undefined) {
-        if (!MUSIC_MOODS.includes(chosen.mood ?? 'calm'))
-          throw invalid('the mood of music is one of: ' + MUSIC_MOODS.join(', '));
-        return;
-      }
-      let piece: ReturnType<typeof composeMusic>;
-      try {
-        piece = composeMusic(chosen, RATE);
-      } catch (cause) {
-        throw invalid(cause instanceof Error ? cause.message : 'music.play takes a mood');
-      }
-      const ticket = ++musicTicket;
-      const made = await Promise.all(
-        MUSIC_PARTS.map(part => mixer.decode(encodeWav([piece.parts[part]], piece.rate)).catch(() => undefined))
-      );
-      // A newer piece, a stop or the end of the game came while this one was being made.
-      if (ticket !== musicTicket || disposed) return;
-      for (const { loop } of musicParts) loop.stop(1.2);
-      const mix = musicMix(musicIntensity);
-      musicParts = MUSIC_PARTS.map((part, index) => {
-        const level = musicVolume * mix[part],
-          loop = new PlayingLoop(made[index], mixer, level, 1, 0, 1.2);
-        loops.add(loop);
-        loop.heard(muted ? 0 : volume);
-        if (paused) loop.hold(true);
-        return { part, loop, level };
-      });
-      musicMood = piece.mood;
-    },
-    stop(seconds = 1) {
-      endMusic(finite(seconds) && seconds >= 0 ? seconds : 1);
-    },
-    get intensity() {
-      return musicIntensity;
-    },
-    set intensity(value: number) {
-      if (finite(value)) musicIntensity = Math.max(0, Math.min(1, value));
-    },
-    get volume() {
-      return musicVolume;
-    },
-    set volume(value: number) {
-      if (finite(value)) musicVolume = Math.max(0, Math.min(1, value));
-    },
-    get mood() {
-      return musicMood;
-    }
-  };
+  // Sound effects and music, from the game's own mixer.
+  const audio = createPlayAudio({ enabled: enableAudio, scope, disposed: () => disposed, paused: () => paused });
+  const { sfx, music } = audio;
 
   // Timers, in seconds of play.
   interface Timer {
@@ -2017,41 +1677,6 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   });
   const text = texts.text;
 
-  // Overlap, as upright boxes on the stage.
-  interface Box {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-  }
-  const boxOf = (node: DisplayObject): Box | undefined => {
-    const own = node.getBounds();
-    if (!(own.width > 0) || !(own.height > 0)) return undefined;
-    let left = Infinity,
-      top = Infinity,
-      right = -Infinity,
-      bottom = -Infinity;
-    for (const [x, y] of [
-      [own.x, own.y],
-      [own.x + own.width, own.y],
-      [own.x, own.y + own.height],
-      [own.x + own.width, own.y + own.height]
-    ] as const) {
-      const at = node.localToGlobal(x, y);
-      left = Math.min(left, at.x);
-      right = Math.max(right, at.x);
-      top = Math.min(top, at.y);
-      bottom = Math.max(bottom, at.y);
-    }
-    return { left, top, right, bottom };
-  };
-  const meet = (a: Box, b: Box, shrink: number): boolean =>
-    a.left + shrink < b.right - shrink &&
-    b.left + shrink < a.right - shrink &&
-    a.top + shrink < b.bottom - shrink &&
-    b.top + shrink < a.bottom - shrink;
-  const seen = (node: DisplayObject): boolean => !node.isDisposed && node.visible && node.parent !== undefined;
-
   // The step of every frame.
   let time = 0,
     timeScale = 1,
@@ -2152,7 +1777,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     // Bars, boxes of words and menus answer while the game is paused, as buttons do, and while `setup` awaits one.
     if (!disposed && playLoop.state === 'running') {
       widgets.tick(real);
-      musicTick(real);
+      audio.tick(real);
     }
     if (api === undefined || paused || disposed || playLoop.state !== 'running') {
       endFrame();
@@ -2263,7 +1888,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   function resetRound(): void {
     keyClaims.clear();
     clearMouseButtons();
-    endMusic(0.3);
+    audio.endMusic(0.3);
     widgets.reset();
     views.reset();
     badges.clear();
@@ -2271,7 +1896,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     touchHeld.clear();
     touchStick.x = touchStick.y = 0;
     timers = [];
-    stopLoops();
+    audio.stopLoops();
     stopMotions();
     for (const made of [world, ui, glass]) while (made.numChildren > 0) game.remove(made.getChildAt(0));
     endRemoved();
@@ -2603,165 +2228,12 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
         }
       };
     },
-    overlaps(a, b, shrink = 0) {
-      if (!seen(a) || !seen(b)) return false;
-      const first = boxOf(a),
-        second = boxOf(b);
-      return first !== undefined && second !== undefined && meet(first, second, shrink);
-    },
-    hits(a, others, shrink = 0) {
-      if (!seen(a)) return undefined;
-      const first = boxOf(a);
-      if (first === undefined) return undefined;
-      for (const other of others) {
-        // A sprite does not hit itself, so a list may hold it.
-        if ((other as DisplayObject) === a || !seen(other)) continue;
-        const second = boxOf(other);
-        if (second !== undefined && meet(first, second, shrink)) return other;
-      }
-      return undefined;
-    },
-    hitsAll(a, others, shrink = 0) {
-      const found: (typeof others)[number][] = [];
-      if (!seen(a)) return found;
-      const first = boxOf(a);
-      if (first === undefined) return found;
-      for (const other of others) {
-        if ((other as DisplayObject) === a || !seen(other)) continue;
-        const second = boxOf(other);
-        if (second !== undefined && meet(first, second, shrink)) found.push(other);
-      }
-      return found;
-    },
-    pushOut(a, b) {
-      if (!seen(a) || !seen(b)) return undefined;
-      const first = boxOf(a),
-        second = boxOf(b);
-      if (first === undefined || second === undefined || !meet(first, second, 0)) return undefined;
-      // The four ways out; the shortest is taken, and of two the same length the vertical one, so a box set
-      // down on a floor is lifted and not slid.
-      const left = second.left - first.right,
-        right = second.right - first.left,
-        up = second.top - first.bottom,
-        down = second.bottom - first.top;
-      const x = -left < right ? left : right,
-        y = -up < down ? up : down;
-      return Math.abs(x) < Math.abs(y) ? { x, y: 0 } : { x: 0, y };
-    },
-    near(a, b, distance) {
-      if (!finite(distance) || !seen(a) || !seen(b)) return false;
-      const first = boxOf(a),
-        second = boxOf(b);
-      if (first === undefined || second === undefined) return false;
-      const dx = (first.left + first.right - second.left - second.right) / 2,
-        dy = (first.top + first.bottom - second.top - second.bottom) / 2;
-      return dx * dx + dy * dy <= distance * distance;
-    },
-    tiles(rows, o = {}) {
-      if (!Array.isArray(rows) || rows.length === 0 || rows.some(row => typeof row !== 'string'))
-        throw invalid('tiles takes rows of characters');
-      const size = finite(o?.size) && o.size > 0 ? o.size : 32,
-        solid = typeof o?.solid === 'string' ? o.solid : '#',
-        colors: Record<string, number> = { '#': 0x6b7280, ...(o?.colors ?? {}) },
-        cells = rows.map(row => [...row]),
-        columns = Math.max(...cells.map(row => row.length)),
-        node = game.sprite(undefined, o?.layer ?? world);
-      node.x = finite(o?.x) ? o.x : 0;
-      node.y = finite(o?.y) ? o.y : 0;
-      const draw = (): void => {
-        const g = node.graphics.clear();
-        // An empty fill over the whole map keeps its bounds those of the map.
-        g.beginFill(0, 0)
-          .drawRect(0, 0, columns * size, cells.length * size)
-          .endFill();
-        for (let row = 0; row < cells.length; row++)
-          for (let column = 0; column < cells[row]!.length; column++) {
-            const color = colors[cells[row]![column]!];
-            if (colour(color))
-              g.beginFill(color)
-                .drawRect(column * size, row * size, size, size)
-                .endFill();
-          }
-      };
-      draw();
-      const at = (column: number, row: number): string => cells[row]?.[column] ?? '';
-      const cellAt = (x: number, y: number) => ({
-        column: Math.floor((x - node.x) / size),
-        row: Math.floor((y - node.y) / size)
-      });
-      const corner = (column: number, row: number) => node.localToGlobal(column * size, row * size);
-      return {
-        sprite: node,
-        columns,
-        rows: cells.length,
-        size,
-        at,
-        set(column, row, character) {
-          if (cells[row] === undefined || column < 0 || column >= columns || typeof character !== 'string') return;
-          cells[row]![column] = character.slice(0, 1) || ' ';
-          draw();
-        },
-        cellAt,
-        solidAt(x, y) {
-          const cell = cellAt(x, y);
-          return solid.includes(at(cell.column, cell.row) || '\u0000');
-        },
-        pushOut(a) {
-          if (!seen(a) || !seen(node)) return undefined;
-          const first = boxOf(a);
-          if (first === undefined) return undefined;
-          const origin = corner(0, 0),
-            far = corner(1, 1),
-            unitX = far.x - origin.x,
-            unitY = far.y - origin.y;
-          if (!(unitX > 0) || !(unitY > 0)) return undefined;
-          let moveX = 0,
-            moveY = 0;
-          // Out of the most overlapped solid tile first, then of what still overlaps, a few times at most.
-          for (let round = 0; round < 4; round++) {
-            const box = {
-              left: first.left + moveX,
-              right: first.right + moveX,
-              top: first.top + moveY,
-              bottom: first.bottom + moveY
-            };
-            let best: { x: number; y: number } | undefined,
-              most = 0;
-            const c0 = Math.floor((box.left - origin.x) / unitX),
-              c1 = Math.floor((box.right - origin.x) / unitX),
-              r0 = Math.floor((box.top - origin.y) / unitY),
-              r1 = Math.floor((box.bottom - origin.y) / unitY);
-            for (let row = Math.max(0, r0); row <= Math.min(cells.length - 1, r1); row++)
-              for (let column = Math.max(0, c0); column <= Math.min(columns - 1, c1); column++) {
-                if (!solid.includes(at(column, row) || '\u0000')) continue;
-                const cell = {
-                  left: origin.x + column * unitX,
-                  right: origin.x + (column + 1) * unitX,
-                  top: origin.y + row * unitY,
-                  bottom: origin.y + (row + 1) * unitY
-                };
-                if (!meet(box, cell, 0)) continue;
-                const area =
-                  (Math.min(box.right, cell.right) - Math.max(box.left, cell.left)) *
-                  (Math.min(box.bottom, cell.bottom) - Math.max(box.top, cell.top));
-                if (area <= most) continue;
-                most = area;
-                const left = cell.left - box.right,
-                  right = cell.right - box.left,
-                  up = cell.top - box.bottom,
-                  down = cell.bottom - box.top;
-                const x = -left < right ? left : right,
-                  y = -up < down ? up : down;
-                best = Math.abs(x) < Math.abs(y) ? { x, y: 0 } : { x: 0, y };
-              }
-            if (best === undefined) break;
-            moveX += best.x;
-            moveY += best.y;
-          }
-          return moveX === 0 && moveY === 0 ? undefined : { x: moveX, y: moveY };
-        }
-      };
-    },
+    overlaps,
+    hits,
+    hitsAll,
+    pushOut,
+    near,
+    tiles: (rows, o = {}) => createPlayTiles(rows, o, layer => game.sprite(undefined, layer), world),
     mix(a, b, t) {
       if (!colour(a) || !colour(b) || !finite(t)) throw invalid('mix takes two colours 0xRRGGBB and a number');
       const k = Math.min(1, Math.max(0, t)),
@@ -2886,11 +2358,11 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     pause() {
       paused = true;
       touch.cancelFloating();
-      for (const each of loops) each.hold(true);
+      audio.hold(true);
     },
     resume() {
       paused = false;
-      for (const each of loops) each.hold(false);
+      audio.hold(false);
     },
     get paused() {
       return paused;
@@ -3017,7 +2489,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
           touchFailure = { cause };
         }
         try {
-          stopLoops();
+          audio.stopLoops();
           views.reset();
           resizeObserver?.disconnect();
           for (const [target, type, listener] of listening) target.removeEventListener(type, listener);
@@ -3096,7 +2568,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     if (!disposed) placeAllPinned(true);
   });
   try {
-    if (mixer !== undefined) await Promise.all(Object.entries(SFX_PRESETS).map(([name, recipe]) => make(name, recipe)));
+    if (audio.mixed) await audio.makePresets();
     await runSetup(false);
     if (disposed) throw new EgretError('SCOPE_CLOSED');
     if (browser.loop.state === 'idle') browser.loop.start();
