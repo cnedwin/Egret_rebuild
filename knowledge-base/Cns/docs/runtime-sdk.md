@@ -75,4 +75,6 @@ Windows Edge 和 Fold7 已用八个 5.3 标签运行原版图集／EUI 样例。
 
 Android 采用上游 Javet 6.0.4 嵌入 V8 15.8.62.52。依赖 `Intl` 的游戏应选带国际化的构建。独立分发的 Release APK 可压缩原生库，安装时再展开。在同场景对照中，裁剪版 APK 直接映射原生库时为 64,305,415 字节，压缩模式为 17,670,631 字节。两者安装使用的 V8 动态库都是 62,039,024 字节。游戏依赖仍可使用 WebAssembly。游戏如果会动态加载脚本，裁掉虚拟机功能前需要先声明并实际运行相应依赖。[V8 验收记录](https://github.com/cnedwin/Egret_rebuild/pull/531)
 
+iOS 游戏工程可显式打包具名文件，复用 Android 的可取消 PlayerAssets 接口。原生宿主以后台队列读取，整个文件至多 256 KiB、单块至多 64 KiB，取消后丢弃过期结果，每个会话最多八个请求。生成的客户游戏样例读取 UTF-8 关卡和五块地图数据，检查由其驱动的 EGR2 位置及颜色。独立 iOS 入口约定见打包文档。
+
 iOS 宿主用 Apple JavaScriptCore 执行包内的白鹭 7 二维场景，经共享 Rust 解码器处理 EGR2，由 Metal 呈现。macOS/Xcode 已编译模拟器和真机目标，并核对模拟器的合成画面和资源重建。输入回调沿用 Android 触点结构及同步存档接口。新增受控原生路由和模拟器重启存档验收，并可通过独立 QA 配置导出回执。真机归档仍需要客户的 Apple 签名及描述文件。iPhone 实机性能、Android 的其余帧格式和白鹭 5 原版输入仍需在 iOS 分别验证。[iOS 宿主与构建说明](https://github.com/cnedwin/Egret_rebuild/pull/530)

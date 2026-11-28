@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Portable packaged game assets on iOS",
+    "body": "iOS projects can package an exact asset manifest and read UTF-8, small binary files or streamed chunks through the shared PlayerAssets interface. Bounded background reads retire on cancellation and close. A generated independent EGR2 game uses level data to drive rendering; the native reference receipt checks asset bytes, admission, cancellation and retry."
+  },
+  "zh": {
+    "title": "iOS 原生游戏具名资源打包",
+    "body": "iOS 工程可按精确清单打包资源，复用 PlayerAssets 读取 UTF-8、小型二进制及分块资源。后台读取有界，取消与关闭后退还请求。生成的独立 EGR2 游戏用关卡数据驱动画面；原生参考回执增加资源字节、准入、取消与重试检查。"
+  }
+}

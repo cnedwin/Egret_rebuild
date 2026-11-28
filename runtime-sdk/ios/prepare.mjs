@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stage the selected customer entry and its distribution notices into a fresh bundle.
-import {copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
+import {copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}}});
+import {readProject, stageAssets, writeReferenceAssets} from './packaged-assets.mjs';
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}}});
+if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
-const gameEntry = values.entry ? path.resolve(values.entry) : path.join(root,'runtime-sdk/ios/fixture-game.mjs');
+const project=values.project ? await readProject(path.resolve(values.project)) : undefined;
+const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root,'runtime-sdk/ios/fixture-game.mjs'));
+try { await lstat(target); throw Error('Prepared bundle destination already exists'); }
+catch(error) { if(error.code!=='ENOENT') throw error; }
 await mkdir(path.dirname(target), {recursive:true});
 const stage = await mkdtemp(path.join(path.dirname(target), '.egret-ios-'));
 try {
@@ -35,5 +40,7 @@ try {
   // Use the same AbortController contract as the bare Android V8 host. iOS supplies its timer callbacks.
   const bootstrap = await readFile(path.join(root,'runtime-sdk/android/player/v8/project-bootstrap.js'),'utf8');
   await writeFile(path.join(stage,'bootstrap.js'),bootstrap);
+  if (!values.entry && !project) await writeReferenceAssets(stage);
+  else await stageAssets(stage,project?.assets);
   await rename(stage,target);
 } finally { await rm(stage,{recursive:true,force:true}); }

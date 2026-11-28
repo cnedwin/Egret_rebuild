@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder} from '../scene/project-frame.mjs';
 import {createPlayerStorage} from '../project/player-storage.mjs';
+import {createPlayerAssets} from '../project/player-text-assets.mjs';
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
@@ -28,7 +29,9 @@ function bindGame(game) {
 // The game owns the immutable atlas set for this open. Recoveries fetch its bytes again after GPU loss.
 export function createIosScene(bridge, openGame) {
   const lifetime = new AbortController();
+  const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const host = Object.freeze({
+    assets,
     storage: createPlayerStorage(bridge,lifetime.signal,'iOS'),
     surface: {}, close: async () => {},
     setTimeout(callback, delay) {
@@ -105,7 +108,7 @@ export function createIosScene(bridge, openGame) {
     return true;
   }
   return Object.freeze({
-    start, publish, touch, cancelTouches,
+    start, publish, touch, cancelTouches, textResult,
     pause() {
       if (paused || closing) return;
       paused = true;
