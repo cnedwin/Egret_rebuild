@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 48 个入口、1550 个导出，其中 22 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 48 个入口、1571 个导出，其中 24 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -698,6 +698,7 @@
 | `surfaceShaderSources3D` | 函数 | The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. |
 | `Terrain3D` | 类 | A height field drawn as a grid of chunk meshes. |
 | `TERRAIN3D_LIMITS` | 值 | The largest height field, chunk and number of levels and chunks terrain has, and the most streamed tiles. |
+| `TerrainLoadContext3D` | 接口 | Cooperative lifetime of one tile load. |
 | `TerrainMaterialOptions3D` | 接口 | A terrain material's layers, their weights, and how often they repeat. |
 | `TerrainOptions3D` | 接口 | Terrain to make: its chunks, levels of detail and their distance, its skirts, texture scale and colors. |
 | `TerrainStream3D` | 类 | Terrain loaded in tiles around the camera: read heights, and update it as the camera moves. |
@@ -774,8 +775,9 @@
 | `createDynamicResolution3D` | 函数 | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | 函数 | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | 函数 | Makes follow controls for a follow camera on an element. |
+| `createNativeScreenMarkers3D` | 函数 | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | 函数 | Makes orbit controls for a camera on an element. |
-| `createOverlayScreenMarkers3D` | 函数 | A display layer for World3DOverlay. |
+| `createOverlayScreenMarkers3D` | 函数 | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
@@ -803,11 +805,20 @@
 | `loadGltfFromUrl3D` | 函数 | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | 接口 | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
 | `loadTexture3D` | 函数 | Load an image or KTX2 file as a texture. |
+| `NativeProjectedPoint3D` | 接口 | Projection in native stage coordinates, including the world distance from the camera. |
+| `NativeScreenMarkerCandidate3D` | 接口 | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
+| `NativeScreenMarkerFrame3D` | 接口 | One live geometry/camera snapshot. |
+| `NativeScreenMarkerInteraction3D` | 接口 | One native action, independent of the caller's borrowed artwork. |
+| `NativeScreenMarkerOffset3D` | 类型 | A world-space offset, including the native float-vector storage. |
+| `NativeScreenMarkerRect3D` | 接口 | Rectangle in native stage units. |
+| `NativeScreenMarkerResolver3D` | 类型 | Frame-local placement policy for application-specific priorities, HUD exclusion and overlap. |
+| `NativeScreenMarkersOptions3D` | 接口 | Native 2D host, including play3dAttached's play.browser and play.canvas, without constructing a second overlay. |
+| `NativeScreenMarkerTarget3D` | 类型 | Native targets also accept the World3D library's float-vector storage without a per-frame tuple allocation. |
 | `OrbitControls3D` | 类 | Turns a camera around a target, pans and zooms it, with the mouse and touch. |
 | `OrbitControlsOptions3D` | 接口 | Orbit controls to make: their target, distances and angles, how fast they turn, pan and zoom, and which of these are on. |
 | `OverlayScreenMarker3D` | 接口 | A borrowed native display marker; the layer owns its holder, not its artwork. |
-| `OverlayScreenMarkerOptions3D` | 接口 | Options for a native display marker; its visible footprint is kept within the selected part of the overlay. |
-| `OverlayScreenMarkers3D` | 接口 | A layer of native display objects over the 3D picture. |
+| `OverlayScreenMarkerOptions3D` | 接口 |  |
+| `OverlayScreenMarkers3D` | 接口 | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | 接口 | The native stage and the actual 3D canvas whose scene the camera projects. |
 | `pickWorld3DBackend` | 函数 | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | 函数 | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise. |
@@ -895,8 +906,9 @@
 | `createDynamicResolution3D` | 函数 | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | 函数 | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | 函数 | Makes follow controls for a follow camera on an element. |
+| `createNativeScreenMarkers3D` | 函数 | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | 函数 | Makes orbit controls for a camera on an element. |
-| `createOverlayScreenMarkers3D` | 函数 | A display layer for World3DOverlay. |
+| `createOverlayScreenMarkers3D` | 函数 | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
@@ -924,11 +936,20 @@
 | `loadGltfFromUrl3D` | 函数 | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | 接口 | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
 | `loadTexture3D` | 函数 | Load an image or KTX2 file as a texture. |
+| `NativeProjectedPoint3D` | 接口 | Projection in native stage coordinates, including the world distance from the camera. |
+| `NativeScreenMarkerCandidate3D` | 接口 | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
+| `NativeScreenMarkerFrame3D` | 接口 | One live geometry/camera snapshot. |
+| `NativeScreenMarkerInteraction3D` | 接口 | One native action, independent of the caller's borrowed artwork. |
+| `NativeScreenMarkerOffset3D` | 类型 | A world-space offset, including the native float-vector storage. |
+| `NativeScreenMarkerRect3D` | 接口 | Rectangle in native stage units. |
+| `NativeScreenMarkerResolver3D` | 类型 | Frame-local placement policy for application-specific priorities, HUD exclusion and overlap. |
+| `NativeScreenMarkersOptions3D` | 接口 | Native 2D host, including play3dAttached's play.browser and play.canvas, without constructing a second overlay. |
+| `NativeScreenMarkerTarget3D` | 类型 | Native targets also accept the World3D library's float-vector storage without a per-frame tuple allocation. |
 | `OrbitControls3D` | 类 | Turns a camera around a target, pans and zooms it, with the mouse and touch. |
 | `OrbitControlsOptions3D` | 接口 | Orbit controls to make: their target, distances and angles, how fast they turn, pan and zoom, and which of these are on. |
 | `OverlayScreenMarker3D` | 接口 | A borrowed native display marker; the layer owns its holder, not its artwork. |
-| `OverlayScreenMarkerOptions3D` | 接口 | Options for a native display marker; its visible footprint is kept within the selected part of the overlay. |
-| `OverlayScreenMarkers3D` | 接口 | A layer of native display objects over the 3D picture. |
+| `OverlayScreenMarkerOptions3D` | 接口 |  |
+| `OverlayScreenMarkers3D` | 接口 | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | 接口 | The native stage and the actual 3D canvas whose scene the camera projects. |
 | `pickWorld3DBackend` | 函数 | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | 函数 | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise. |
