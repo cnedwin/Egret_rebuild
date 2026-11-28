@@ -13,10 +13,18 @@ test('Harmony live EGR2 session uses the same frame and texture contract', async
     assert.deepEqual(await session.ready, { width: 320, height: 192 });
     const page = session.pages();
     assert.equal(page.length, 1);
-    assert.deepEqual(page[0], { slot: PAGE.id, width: PAGE.width, height: PAGE.height, data: reference.pageBytes().buffer });
+    assert.deepEqual(page[0], {
+      slot: PAGE.id,
+      width: PAGE.width,
+      height: PAGE.height,
+      data: reference.pageBytes().buffer
+    });
     assert.deepEqual(session.pages(), page);
     for (const index of [0, 7, 59, 60]) {
-      assert.deepEqual(new Uint8Array(session.frame(index)), encodeProjectFrame(reference.capture(index), index, new Map([[reference.page, PAGE.id]])));
+      assert.deepEqual(
+        new Uint8Array(session.frame(index)),
+        encodeProjectFrame(reference.capture(index), index, new Map([[reference.page, PAGE.id]]))
+      );
     }
   } finally {
     assert.deepEqual(await session.close(), { releases: 1 });
@@ -30,14 +38,26 @@ test('Harmony shares the mobile input and pause contract, including cancellation
   const session = createHarmonySession(async host => {
     assert.throws(() => host.storage.getItem('progress'), { name: 'NotSupportedError' });
     // The portable asset facade, where available, refuses absent native methods.
-    await assert.rejects(host.assets.readText('level.json'), {name:'NotSupportedError'});
-    await assert.rejects(host.assets.readBytes('level.bin'), {name:'NotSupportedError'});
-    await assert.rejects(host.assets.readChunks('level.bin').next(), {name:'NotSupportedError'});
+    await assert.rejects(host.assets.readText('level.json'), { name: 'NotSupportedError' });
+    await assert.rejects(host.assets.readBytes('level.bin'), { name: 'NotSupportedError' });
+    await assert.rejects(host.assets.readChunks('level.bin').next(), { name: 'NotSupportedError' });
     return {
-      width: 20, height: 10, pages: [], capture() {}, close() { return { releases: 0 }; },
-      input(event) { events.push(event); },
-      pause() { events.push({ type:'pause' }); },
-      resume() { events.push({ type:'resume' }); }
+      width: 20,
+      height: 10,
+      pages: [],
+      capture() {},
+      close() {
+        return { releases: 0 };
+      },
+      input(event) {
+        events.push(event);
+      },
+      pause() {
+        events.push({ type: 'pause' });
+      },
+      resume() {
+        events.push({ type: 'resume' });
+      }
     };
   });
   await session.ready;
@@ -47,29 +67,49 @@ test('Harmony shares the mobile input and pause contract, including cancellation
   assert.equal(session.pointer('move', 2, 4, 4), false);
   assert.equal(session.pointer('move', 1, 25, -4), true);
   session.pause();
-  assert.equal(session.pointer('down',3,0,0),false);
-  assert.equal(session.pointer('up',1,0,0),false);
+  assert.equal(session.pointer('down', 3, 0, 0), false);
+  assert.equal(session.pointer('up', 1, 0, 0), false);
   session.resume();
-  assert.equal(session.pointer('move',1,4,4),false);
-  assert.equal(session.pointer('down',2,1,2),true);
+  assert.equal(session.pointer('move', 1, 4, 4), false);
+  assert.equal(session.pointer('down', 2, 1, 2), true);
   session.cancelPointers();
-  assert.deepEqual(events.map(({type,id,x,y,dx,dy}) => [type,id,x,y,dx,dy]), [
-    ['down',1,8,7,0,0],['move',1,25,-4,17,-11],['cancel',1,25,-4,0,0],
-    ['pause',undefined,undefined,undefined,undefined,undefined],['resume',undefined,undefined,undefined,undefined,undefined],
-    ['down',2,1,2,0,0],['cancel',2,1,2,0,0]
-  ]);
+  assert.deepEqual(
+    events.map(({ type, id, x, y, dx, dy }) => [type, id, x, y, dx, dy]),
+    [
+      ['down', 1, 8, 7, 0, 0],
+      ['move', 1, 25, -4, 17, -11],
+      ['cancel', 1, 25, -4, 0, 0],
+      ['pause', undefined, undefined, undefined, undefined, undefined],
+      ['resume', undefined, undefined, undefined, undefined, undefined],
+      ['down', 2, 1, 2, 0, 0],
+      ['cancel', 2, 1, 2, 0, 0]
+    ]
+  );
   await session.close();
-  assert.equal(session.pointer('down',1,0,0),false);
+  assert.equal(session.pointer('down', 1, 0, 0), false);
 });
 
 test('closing before asynchronous open retires the game and refuses late input', async () => {
   let finish;
   let closes = 0;
-  const session = createHarmonySession(() => new Promise(resolve => { finish = resolve; }));
+  const session = createHarmonySession(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
   await Promise.resolve();
   const closed = session.close();
-  finish({ width: 20, height: 10, pages: [], capture() {}, close() { closes++; } });
+  finish({
+    width: 20,
+    height: 10,
+    pages: [],
+    capture() {},
+    close() {
+      closes++;
+    }
+  });
   await closed;
-  assert.equal(closes,1);
-  assert.equal(session.pointer('down',1,0,0),false);
+  assert.equal(closes, 1);
+  assert.equal(session.pointer('down', 1, 0, 0), false);
 });
