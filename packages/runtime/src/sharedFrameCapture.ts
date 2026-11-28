@@ -654,6 +654,11 @@ export function collectSharedFrameContent(stage: Stage): CapturedSharedContent2D
   return captureSharedContent(stage, bitmapCaptureState, liveTree, true);
 }
 
+/** Runtime-private Stage-owned detached capture; never forwarded from the runtime root. */
+export function collectDetachedSharedFrameContent(stage: Stage, root: DisplayObject): CapturedSharedContent2D {
+  return captureSharedContent(stage, bitmapCaptureState, liveTree, false, root);
+}
+
 /** The same capture with nothing kept read or written: every record is derived anew. Never forwarded by a package root. */
 export function collectFreshSharedFrameContent(stage: Stage): CapturedSharedContent2D {
   return captureSharedContent(stage, bitmapCaptureState);
@@ -688,11 +693,20 @@ function captureSharedContent(
   stage: Stage,
   readBitmap: BitmapCaptureView['read'],
   tree: TreeView = liveTree,
-  keeping = false
+  keeping = false,
+  detachedRoot?: DisplayObject
 ): CapturedSharedContent2D {
   if (!isStageRoot(stage)) throw new EgretError('FRAME_STAGE_INVALID');
   const engine = engineOf(stage)!;
   engine.assertOpen();
+  // A detached display capture is isolated from the Stage and its inherited state. Every admitted node still
+  // uses the genuine bound tree and the same capture quotas, including hidden descendants.
+  if (detachedRoot !== undefined) {
+    if (!isDisplayNode(detachedRoot) || isStageRoot(detachedRoot) || parentOf(detachedRoot) !== undefined)
+      throw new EgretError('FRAME_STAGE_INVALID');
+    assertLive(detachedRoot);
+    if (engineOf(detachedRoot) !== engine) throw new EgretError('ENGINE_MISMATCH');
+  }
   // Captures are numbered from one; a node or a clip chain that no capture has reached holds zero.
   const capture = ++captures,
     budget = new CaptureBudget(capture);
@@ -1406,7 +1420,7 @@ function captureSharedContent(
     push(node, false, identity, 0, undefined, defaultMaterial, undefined, undefined, undefined);
   }
 
-  enter(stage, undefined, true, identity, 1, undefined, defaultMaterial);
+  enter(detachedRoot ?? stage, undefined, true, identity, 1, undefined, defaultMaterial);
   while (stack.length !== 0) {
     const cursor = stack[stack.length - 1]!;
     if (cursor.nextChild === cursor.children) {

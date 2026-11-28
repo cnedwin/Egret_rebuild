@@ -590,3 +590,280 @@ test('BrowserGame only retains the WebGL2 drawing buffer on demand in WebKit', a
     assert.equal(ports.live().length, 0);
   }
 });
+
+test('native static Graphics authenticates detached scope ownership without changing the live Stage', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts();
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  const other = await egret.createEngine({ host: host().adapter }),
+    elsewhere = other.createScope(),
+    scope = game.engine.createScope();
+  try {
+    const live = game.stage.addChild(scope.use(new egret.Sprite()));
+    live.graphics.beginFill(0xff0000).drawRect(0, 0, 10, 10).endFill();
+    const root = scope.use(new egret.Sprite());
+    root.x = 3;
+    root.graphics.beginFill(0x008800).drawRect(0, 0, 8, 8).endFill();
+    const curve = root.addChild(scope.use(new egret.Sprite()));
+    curve.graphics.beginFill(0xffffff).drawCircle(6, 6, 3).endFill();
+    const options = { width: 32, height: 24 };
+    const cached = await game.textureFromStaticGraphics(root, options);
+    const pixels = egret.copyImageData2DPixels(cached.value.imageData);
+    const at = (x, y) => [...pixels.subarray(4 * (y * 32 + x), 4 * (y * 32 + x) + 4)];
+    assert.deepEqual(at(0, 0), [0, 0, 0, 0], 'live Stage red is not captured');
+    assert.deepEqual(at(4, 2), [0, 136, 0, 255], 'detached root transform is included');
+    assert.deepEqual(at(9, 6), [255, 255, 255, 255], 'nested geometry is captured');
+    assert.equal(root.parent, undefined);
+    assert.deepEqual(
+      game.engine.captureSharedFrame(options).commands.map(c => c.fillColor),
+      [0xff0000]
+    );
+    root.x = 12;
+    assert.deepEqual(egret.copyImageData2DPixels(cached.value.imageData), pixels, 'texture is an independent snapshot');
+    for (const invalid of [live, game.stage, {}, undefined])
+      await assert.rejects(game.textureFromStaticGraphics(invalid, options), coded('FRAME_STAGE_INVALID'));
+    await assert.rejects(
+      game.textureFromStaticGraphics(elsewhere.use(new egret.Sprite()), options),
+      coded('ENGINE_MISMATCH')
+    );
+    await assert.rejects(game.textureFromStaticGraphics(new egret.Sprite(), options), coded('ENGINE_MISMATCH'));
+    curve.dispose();
+    root.dispose();
+    await assert.rejects(game.textureFromStaticGraphics(root, options));
+    cached.release();
+  } finally {
+    scope.dispose();
+    elsewhere.dispose();
+    await game.dispose();
+    await other.dispose();
+  }
+});
+
+test('native static solid Graphics bake returns owned texture pixels and composes as an ordinary clipped bitmap', async t => {
+  // The same public BrowserGame and test-owned GL ports as the existing adapter tests.
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const ports = glPorts(),
+    { canvas } = ports;
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  const authored = game.engine.createScope();
+  try {
+    const root = authored.use(new egret.Sprite());
+    root.graphics.beginFill(0xff0000, 0.5).drawRect(0, 0, 18, 18).endFill();
+    const child = root.addChild(authored.use(new egret.Sprite()));
+    child.x = 8;
+    child.y = 6;
+    child.clipRect = { x: 0, y: 0, width: 8, height: 8 };
+    child.graphics.beginFill(0x0000ff).moveTo(0, 0).lineTo(12, 0).lineTo(0, 12).lineTo(0, 0).endFill();
+    const lease = await game.textureFromStaticGraphics(root, { width: 32, height: 24, density: 2 });
+    const image = lease.value.imageData;
+    assert.deepEqual([image.width, image.height], [64, 48]);
+    const pixels = egret.copyImageData2DPixels(image);
+    const at = (x, y) => [...pixels.subarray(4 * (y * 64 + x), 4 * (y * 64 + x) + 4)];
+    assert.deepEqual(at(4, 4), [255, 0, 0, 128]);
+    assert.deepEqual(at(19, 15), [0, 0, 255, 255]);
+    assert.deepEqual(at(34, 13), [255, 0, 0, 128], 'child clip prevents blue paint');
+    assert.deepEqual(at(60, 40), [0, 0, 0, 0]);
+    assert.equal(root.parent, undefined);
+    const panel = game.stage.addChild(game.scope.use(new egret.Sprite()));
+    panel.x = 4;
+    panel.y = 8;
+    panel.clipRect = { x: 0, y: 0, width: 20, height: 15 };
+    const bitmap = panel.addChild(game.scope.use(new egret.Bitmap(lease)));
+    bitmap.scaleX = bitmap.scaleY = 0.5;
+    const frame = game.engine.captureSharedFrame(game.frame);
+    const draws = frame.commands.filter(command => command.kind !== 'barrier');
+    assert.equal(draws.length, 1);
+    assert.equal(draws[0].kind, 'image');
+    assert.ok(draws[0].clips.length > 0);
+    assert.ok(game.drawFrame(game.frame));
+    await game.host.whenIdle();
+    root.graphics.clear();
+    assert.deepEqual(egret.copyImageData2DPixels(lease.value.imageData), pixels);
+    authored.dispose();
+    assert.deepEqual(
+      egret.copyImageData2DPixels(lease.value.imageData),
+      pixels,
+      'texture owns snapshot, not source tree'
+    );
+    panel.dispose();
+    lease.release();
+    assert.throws(() => lease.value, coded('ASSET_LEASE_RELEASED'));
+  } finally {
+    if (authored.state === 'open') authored.dispose();
+    await game.dispose();
+  }
+});
+
+test('native static Graphics bake refuses unsupported blend/effects/textures and bounded excessive work before return', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts();
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  try {
+    const root = game.scope.use(new egret.Sprite());
+    root.graphics.beginFill(0xffffff).drawRect(0, 0, 64, 48).endFill();
+    const opts = { width: 64, height: 48, density: 1 };
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { ...opts, density: 0 }),
+      coded('STATIC_GRAPHICS_OPTIONS_INVALID')
+    );
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { width: 4096, height: 4096 }),
+      coded('STATIC_GRAPHICS_BUDGET')
+    );
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { width: Number.MIN_VALUE, height: 1, density: 0.25 }),
+      coded('STATIC_GRAPHICS_BUDGET')
+    );
+    root.blendMode = 'multiply';
+    await assert.rejects(game.textureFromStaticGraphics(root, opts), coded('STATIC_GRAPHICS_UNSUPPORTED'));
+    root.blendMode = 'normal';
+    root.renderEffect = { blurRadius: 3 };
+    await assert.rejects(game.textureFromStaticGraphics(root, opts), coded('STATIC_GRAPHICS_UNSUPPORTED'));
+    root.renderEffect = undefined;
+    const img = await game.textureFromPixels(1, 1, new Uint8Array([255, 255, 255, 255]));
+    root.addChild(game.scope.use(new egret.Bitmap(img)));
+    await assert.rejects(game.textureFromStaticGraphics(root, opts), coded('STATIC_GRAPHICS_UNSUPPORTED'));
+    root.dispose();
+    img.release();
+    const good = game.scope.use(new egret.Sprite());
+    good.graphics.beginFill(0x117799).drawRect(0, 0, 64, 48).endFill();
+    const valid = await game.textureFromStaticGraphics(good, opts);
+    assert.deepEqual([...egret.copyImageData2DPixels(valid.value.imageData).slice(0, 4)], [17, 119, 153, 255]);
+    valid.release();
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('native static Graphics bake admits one request, cancels without a lease, and accepts a fresh different-density rebuild', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts({ workingEncoding: 9729 });
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    blendSpace: 'srgb',
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  try {
+    const root = game.scope.use(new egret.Sprite());
+    root.graphics.beginFill(0xffffff, 0.5).drawRect(0, 0, 400, 400).endFill();
+    root.graphics.beginFill(0xff0000, 0.5).drawRect(0, 0, 400, 400).endFill();
+    const abort = new AbortController();
+    const pending = game.textureFromStaticGraphics(root, { width: 400, height: 400, density: 2, signal: abort.signal });
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { width: 400, height: 400 }),
+      coded('STATIC_GRAPHICS_PENDING')
+    );
+    abort.abort();
+    await assert.rejects(pending, coded('STATIC_GRAPHICS_CANCELED'));
+    const old = await game.textureFromStaticGraphics(root, { width: 16, height: 12, density: 1 });
+    // Source-over in the selected sRGB code space: 0.5 red over 0.5 white.
+    const rgba = [...egret.copyImageData2DPixels(old.value.imageData).slice(0, 4)];
+    assert.deepEqual(rgba, [255, 85, 85, 191]);
+    root.graphics.clear().beginFill(0x0033ff).drawRect(0, 0, 12, 10).endFill();
+    const replacement = await game.textureFromStaticGraphics(root, { width: 16, height: 12, density: 1.5 });
+    assert.deepEqual([replacement.value.imageData.width, replacement.value.imageData.height], [24, 18]);
+    assert.deepEqual([...egret.copyImageData2DPixels(replacement.value.imageData).slice(0, 4)], [0, 51, 255, 255]);
+    assert.deepEqual([...egret.copyImageData2DPixels(old.value.imageData).slice(0, 4)], rgba);
+    old.release();
+    replacement.release();
+    const closing = game.textureFromStaticGraphics(root, { width: 400, height: 400, density: 2 });
+    const revoked = assert.rejects(closing, coded('STATIC_GRAPHICS_CANCELED'));
+    await game.dispose();
+    await revoked;
+  } finally {
+    await game.dispose();
+  }
+});

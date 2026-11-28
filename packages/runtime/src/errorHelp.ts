@@ -47,6 +47,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['GAMEPAD', 'gamepad input'],
   ['GESTURE', 'gestures'],
   ['GRAPHICS', 'graphics'],
+  ['STATIC_GRAPHICS', 'static graphics texture preparation'],
   ['HEADLESS_RUN', 'a headless run'],
   ['HIT_TEST', 'a hit test'],
   ['HOVER_INPUT', 'hover input'],
@@ -381,6 +382,14 @@ const WRITTEN: Readonly<Record<string, string>> = {
   GRAPHICS_VALUE_INVALID:
     'A value given to graphics is not valid: coordinates are finite numbers, sizes are not negative, a colour is 0 to 0xffffff and an alpha is a finite number (held to 0 and 1).',
   GRAPHICS_FILL_REQUIRED: 'A shape needs a fill or a line. Call beginFill or lineStyle before drawing it.',
+  STATIC_GRAPHICS_OPTIONS_INVALID:
+    'Static Graphics needs positive logical width and height, and density from 0.25 to 4.',
+  STATIC_GRAPHICS_UNSUPPORTED: 'Bake normal solid Graphics, not sampled content or display effects.',
+  STATIC_GRAPHICS_BUDGET:
+    'The static texture exceeds a bounded extent or preparation budget; see cause and split the drawing.',
+  STATIC_GRAPHICS_PENDING:
+    'One static Graphics bake is already preparing for this game. Await or cancel it before retrying.',
+  STATIC_GRAPHICS_CANCELED: 'Static Graphics preparation was canceled before returning a texture lease.',
   GRAPHICS_BUDGET:
     'The drawing is more than one sprite holds: a path of 8,192 points, a line of 16,384 dashes, a fill with holes or crossings of 16,384 triangles, 16 meshes, or an image repeated beyond 8,192 of its pixels. What the sprite had drawn before stays. Draw the rest into another sprite.',
   CLOCK_DELTA_LIMIT:
