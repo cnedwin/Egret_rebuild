@@ -46,6 +46,7 @@ export const ZH_AREAS: readonly (readonly [string, string])[] = [
   ['GAMEPAD', '手柄输入'],
   ['GESTURE', '手势'],
   ['GRAPHICS', 'graphics'],
+  ['STATIC_GRAPHICS', '静态 Graphics 纹理准备'],
   ['HEADLESS_RUN', '无界面运行'],
   ['HIT_TEST', '命中测试'],
   ['HOVER_INPUT', '悬停输入'],
@@ -331,6 +332,11 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   GRAPHICS_VALUE_INVALID:
     '交给 graphics 的值无效：坐标是有限数字，尺寸不能为负，颜色在 0 到 0xffffff 之间，alpha 是有限数字（会被限制在 0 到 1 之间）。',
   GRAPHICS_FILL_REQUIRED: '形状需要填充或线条。请在绘制前调用 beginFill 或 lineStyle。',
+  STATIC_GRAPHICS_OPTIONS_INVALID: '静态 Graphics 需要正数逻辑宽高，密度须在 0.25 到 4 之间。',
+  STATIC_GRAPHICS_UNSUPPORTED: '只能准备正常混合的纯色 Graphics，不能使用采样图片或显示效果。',
+  STATIC_GRAPHICS_BUDGET: '静态纹理超出了有界尺寸或准备预算；请查看 cause 并拆分绘图。',
+  STATIC_GRAPHICS_PENDING: '本游戏已有一个静态 Graphics 准备任务，请等待完成或取消后重试。',
+  STATIC_GRAPHICS_CANCELED: '静态 Graphics 准备已在返回纹理租约前取消。',
   GRAPHICS_BUDGET:
     '绘图超出了一个 sprite 的上限：一条路径 8,192 个点、一条线 16,384 段虚线、一次带孔或自相交的填充 16,384 个三角形、16 个网格，或把图片重复到超过自身 8,192 个像素之外。sprite 之前画的内容保留。请把其余部分画到另一个 sprite 中。',
   CLOCK_DELTA_LIMIT:

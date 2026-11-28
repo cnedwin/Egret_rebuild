@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1550 exports; 22 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1551 exports; 23 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1650,6 +1650,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserStatsSnapshot` | interface | The numbers the panel shows, as of its last refresh. |
 | `createBrowserGame` | function | Makes a game ready to draw: `await createBrowserGame({ canvas, width, height, update })`, then add display objects to `game.stage`. |
 | `createBrowserStatsPanel` | function | Puts a panel over the canvas that shows frame rate and frame times. |
+| `StaticGraphicsTextureOptions` | interface |  |
 
 ## `@egret/engine/play`
 

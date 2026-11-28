@@ -1030,6 +1030,16 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `STAGE_FACTORY_REQUIRED` | The stage is made by its factory function, not with new. |
 | `STAGE_ROOT_ONLY` | The stage is the root of the tree: it cannot be added to a container or disposed by itself. |
 
+### STATIC_GRAPHICS
+
+| Code | Meaning |
+| --- | --- |
+| `STATIC_GRAPHICS_BUDGET` | The static texture exceeds a bounded extent or preparation budget; see cause and split the drawing. |
+| `STATIC_GRAPHICS_CANCELED` | Static Graphics preparation was canceled before returning a texture lease. |
+| `STATIC_GRAPHICS_OPTIONS_INVALID` | Static Graphics needs positive logical width and height, and density from 0.25 to 4. |
+| `STATIC_GRAPHICS_PENDING` | One static Graphics bake is already preparing for this game. Await or cancel it before retrying. |
+| `STATIC_GRAPHICS_UNSUPPORTED` | Bake normal solid Graphics, not sampled content or display effects. |
+
 ### TEXT
 
 | Code | Meaning |
