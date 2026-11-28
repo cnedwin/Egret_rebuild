@@ -509,42 +509,73 @@ test('W3G10 surface extensions set transmission, volume, clearcoat and sheen fro
 
 // One external backing view with non-zero offsets at every level. Write the bytes explicitly
 // in glTF's little-endian order, independent of the test host's typed-array endianness.
-function accessorCopyFixture({ componentType = 5126, values, normalized = false, layout = 'packed', sparse = false } = {}) {
+function accessorCopyFixture({
+  componentType = 5126,
+  values,
+  normalized = false,
+  layout = 'packed',
+  sparse = false
+} = {}) {
   const formats = {
-    5120: [1, 'setInt8'], 5121: [1, 'setUint8'], 5122: [2, 'setInt16'],
-    5123: [2, 'setUint16'], 5126: [4, 'setFloat32']
+    5120: [1, 'setInt8'],
+    5121: [1, 'setUint8'],
+    5122: [2, 'setInt16'],
+    5123: [2, 'setUint16'],
+    5126: [4, 'setFloat32']
   };
   const [width, write] = formats[componentType];
-  const itemBytes = width * 3, step = layout === 'strided' ? itemBytes + 4 : itemBytes;
-  const sourceOffset = layout === 'unaligned' ? 1 : 4, viewOffset = 8, accessorOffset = 4;
+  const itemBytes = width * 3,
+    step = layout === 'strided' ? itemBytes + 4 : itemBytes;
+  const sourceOffset = layout === 'unaligned' ? 1 : 4,
+    viewOffset = 8,
+    accessorOffset = 4;
   const viewLength = accessorOffset + step * 2 + itemBytes;
   const indexOffset = Math.ceil((viewOffset + viewLength + 4) / 4) * 4;
   const sourceLength = indexOffset + 12 + 32;
   const bytes = new Uint8Array(new ArrayBuffer(sourceOffset + sourceLength + 5), sourceOffset, sourceLength);
   bytes.fill(0xa5);
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
-    data[write](viewOffset + accessorOffset + i * step + j * width, values[i * 3 + j], true);
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++)
+      data[write](viewOffset + accessorOffset + i * step + j * width, values[i * 3 + j], true);
   for (let i = 0; i < 3; i++) data.setUint32(indexOffset + i * 4, i, true);
   const json = {
-    asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
     buffers: [{ uri: 'offset.bin', byteLength: bytes.byteLength }],
     bufferViews: [
-      { buffer: 0, byteOffset: viewOffset, byteLength: viewLength, ...(layout === 'strided' ? { byteStride: step } : {}) },
+      {
+        buffer: 0,
+        byteOffset: viewOffset,
+        byteLength: viewLength,
+        ...(layout === 'strided' ? { byteStride: step } : {})
+      },
       { buffer: 0, byteOffset: indexOffset, byteLength: 12 }
     ],
     accessors: [
-      { bufferView: 0, byteOffset: accessorOffset, componentType, count: 3, type: 'VEC3', ...(normalized ? { normalized } : {}) },
+      {
+        bufferView: 0,
+        byteOffset: accessorOffset,
+        componentType,
+        count: 3,
+        type: 'VEC3',
+        ...(normalized ? { normalized } : {})
+      },
       { bufferView: 1, componentType: 5125, count: 3, type: 'SCALAR' }
     ],
     ...(componentType === 5126 ? {} : { extensionsRequired: ['KHR_mesh_quantization'] })
   };
   if (sparse) {
-    const sparseIndex = indexOffset + 12, sparseValue = sparseIndex + 4;
+    const sparseIndex = indexOffset + 12,
+      sparseValue = sparseIndex + 4;
     data.setUint8(sparseIndex, 1);
     for (let j = 0; j < 3; j++) data[write](sparseValue + j * width, 2 + j, true);
-    json.bufferViews.push({ buffer: 0, byteOffset: sparseIndex, byteLength: 1 }, { buffer: 0, byteOffset: sparseValue, byteLength: itemBytes });
+    json.bufferViews.push(
+      { buffer: 0, byteOffset: sparseIndex, byteLength: 1 },
+      { buffer: 0, byteOffset: sparseValue, byteLength: itemBytes }
+    );
     json.accessors[0].sparse = { count: 1, indices: { bufferView: 2, componentType: 5121 }, values: { bufferView: 3 } };
   }
   return { json, bytes, data, positionStart: viewOffset + accessorOffset, loadBuffer: async () => bytes };
@@ -554,44 +585,56 @@ const arrayBytes = array => new Uint8Array(array.buffer, array.byteOffset, array
 
 test('W3G11 packed accessor copies match strided and unaligned reads at nested byte offsets and own their output', async () => {
   const cases = [
-    { componentType: 5126, values: [0, -0, .125, 1.5, 0, 0, .25, 1, 0] },
+    { componentType: 5126, values: [0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0] },
     { componentType: 5120, values: [-2, 0, 1, 3, -128, 0, 0, 127, 2] },
     { componentType: 5121, values: [0, 2, 1, 3, 255, 0, 0, 127, 2] },
     { componentType: 5122, values: [-2, 0, 1, 3, -32768, 0, 0, 32767, 2] },
     { componentType: 5123, values: [0, 2, 1, 3, 65535, 0, 0, 32767, 2] }
   ];
-  for (const entry of cases) for (const layout of ['packed', 'strided', 'unaligned']) {
-    const fixture = accessorCopyFixture({ ...entry, layout });
-    const asset = await loadGltf3D(fixture.json, { loadBuffer: fixture.loadBuffer });
-    try {
-      const geometry = asset.geometries[0], positions = geometry.getAttribute('position').data, indices = geometry.index.data;
-      assert.deepEqual(arrayBytes(positions), arrayBytes(new Float32Array(entry.values)), `${entry.componentType}/${layout}`);
-      assert.deepEqual(arrayBytes(indices), arrayBytes(new Uint32Array([0, 1, 2])));
-      const original = fixture.bytes.slice();
-      assert.notEqual(positions.buffer, fixture.bytes.buffer);
-      assert.notEqual(indices.buffer, fixture.bytes.buffer);
-      positions[0] = 42;
-      indices[0] = 2;
-      assert.deepEqual(fixture.bytes, original);
-      fixture.bytes.fill(0);
-      assert.equal(positions[0], 42);
-      assert.deepEqual([...indices], [2, 1, 2]);
-    } finally { asset.dispose(); }
-  }
+  for (const entry of cases)
+    for (const layout of ['packed', 'strided', 'unaligned']) {
+      const fixture = accessorCopyFixture({ ...entry, layout });
+      const asset = await loadGltf3D(fixture.json, { loadBuffer: fixture.loadBuffer });
+      try {
+        const geometry = asset.geometries[0],
+          positions = geometry.getAttribute('position').data,
+          indices = geometry.index.data;
+        assert.deepEqual(
+          arrayBytes(positions),
+          arrayBytes(new Float32Array(entry.values)),
+          `${entry.componentType}/${layout}`
+        );
+        assert.deepEqual(arrayBytes(indices), arrayBytes(new Uint32Array([0, 1, 2])));
+        const original = fixture.bytes.slice();
+        assert.notEqual(positions.buffer, fixture.bytes.buffer);
+        assert.notEqual(indices.buffer, fixture.bytes.buffer);
+        positions[0] = 42;
+        indices[0] = 2;
+        assert.deepEqual(fixture.bytes, original);
+        fixture.bytes.fill(0);
+        assert.equal(positions[0], 42);
+        assert.deepEqual([...indices], [2, 1, 2]);
+      } finally {
+        asset.dispose();
+      }
+    }
 });
 
 test('W3G12 normalized and sparse offset data retain their original decoding and range checks', async () => {
-  const normalized = accessorCopyFixture({ componentType: 5122, normalized: true,
-    values: [-32768, 0, 32767, 0, 16384, 0, 32767, 0, 0] });
+  const normalized = accessorCopyFixture({
+    componentType: 5122,
+    normalized: true,
+    values: [-32768, 0, 32767, 0, 16384, 0, 32767, 0, 0]
+  });
   const asset = await loadGltf3D(normalized.json, { loadBuffer: normalized.loadBuffer });
   near(asset.geometries[0].getAttribute('position').data, [-1, 0, 1, 0, 16384 / 32767, 0, 1, 0, 0]);
   asset.dispose();
-  const sparse = accessorCopyFixture({ values: [0, -0, .125, 1.5, 0, 0, .25, 1, 0], sparse: true });
+  const sparse = accessorCopyFixture({ values: [0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0], sparse: true });
   const patched = await loadGltf3D(sparse.json, { loadBuffer: sparse.loadBuffer });
-  near(patched.geometries[0].getAttribute('position').data, [0, 0, .125, 2, 3, 4, .25, 1, 0]);
+  near(patched.geometries[0].getAttribute('position').data, [0, 0, 0.125, 2, 3, 4, 0.25, 1, 0]);
   const output = patched.geometries[0].getAttribute('position').data;
   sparse.bytes.fill(0);
-  near(output, [0, 0, .125, 2, 3, 4, .25, 1, 0]);
+  near(output, [0, 0, 0.125, 2, 3, 4, 0.25, 1, 0]);
   patched.dispose();
   const bad = accessorCopyFixture({ values: [0, 0, 0, 1, 0, 0, 0, 1, 0] });
   bad.json.bufferViews[0].byteLength--;
@@ -604,26 +647,37 @@ test('W3G12 normalized and sparse offset data retain their original decoding and
 });
 
 test('W3G13 a decoder-provided aligned view uses its logical range, and non-finite float bits follow the scalar conversion', async () => {
-  const fixture = accessorCopyFixture({ values: [0, -0, .125, 1.5, 0, 0, .25, 1, 0] });
+  const fixture = accessorCopyFixture({ values: [0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0] });
   const packed = fixture.bytes.subarray(fixture.positionStart, fixture.positionStart + 36);
   const packedView = fixture.json.bufferViews[0];
   packedView.byteLength = 36;
   packedView.byteOffset = 0;
   packedView.byteStride = 12;
-  packedView.extensions = { EXT_meshopt_compression: { buffer: 0, byteOffset: 0, byteLength: 1, count: 3, byteStride: 12, mode: 'ATTRIBUTES', filter: 'NONE' } };
+  packedView.extensions = {
+    EXT_meshopt_compression: {
+      buffer: 0,
+      byteOffset: 0,
+      byteLength: 1,
+      count: 3,
+      byteStride: 12,
+      mode: 'ATTRIBUTES',
+      filter: 'NONE'
+    }
+  };
   delete fixture.json.accessors[0].byteOffset;
   const asset = await loadGltf3D(fixture.json, { loadBuffer: fixture.loadBuffer, decodeMeshopt: () => packed });
   const actual = asset.geometries[0].getAttribute('position').data;
-  assert.deepEqual(arrayBytes(actual), arrayBytes(new Float32Array([0, -0, .125, 1.5, 0, 0, .25, 1, 0])));
+  assert.deepEqual(arrayBytes(actual), arrayBytes(new Float32Array([0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0])));
   packed.fill(0);
   assert.equal(actual[3], 1.5);
   asset.dispose();
 
   // Keep the previous DataView -> Float32Array conversion for malformed non-finite inputs.
-  const exceptional = accessorCopyFixture({ values: [0, -0, .125, 1.5, 0, 0, .25, 1, 0] });
+  const exceptional = accessorCopyFixture({ values: [0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0] });
   exceptional.data.setUint32(exceptional.positionStart + 4, 0x7f800001, true); // signaling NaN
   const reference = new Float32Array(9);
-  for (let i = 0; i < reference.length; i++) reference[i] = exceptional.data.getFloat32(exceptional.positionStart + i * 4, true);
+  for (let i = 0; i < reference.length; i++)
+    reference[i] = exceptional.data.getFloat32(exceptional.positionStart + i * 4, true);
   const nonFinite = await loadGltf3D(exceptional.json, { loadBuffer: exceptional.loadBuffer });
   assert.deepEqual(arrayBytes(nonFinite.geometries[0].getAttribute('position').data), arrayBytes(reference));
   nonFinite.dispose();
