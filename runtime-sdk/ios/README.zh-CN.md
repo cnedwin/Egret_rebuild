@@ -121,3 +121,5 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
 首版 Metal 支持在不透明清屏画面上按常规混合、最近邻采样绘制四边形，可使用半透明贴图、图集裁切和轴对齐裁剪。EGR3–EGR6、文字编辑、音频、平台图片解码、动态贴图及原生 World3D 尚待接入。宿主提供触摸和应用私有存档，并支持保留固定资源的前后台重建。C 接口沿用白鹭自研 Rust 代码，宿主接入 Apple 系统框架。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+
+组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。

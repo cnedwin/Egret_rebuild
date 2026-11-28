@@ -156,5 +156,43 @@
         "sha256": "f5ccf1689f5a41990c7210798ae546de53ed91972e9a32641944a279b4413561"
       }
     }
+  },
+  "integratedNativeCI": {
+    "source": "efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2",
+    "apple": {
+      "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730",
+      "receiptArtifact": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425",
+      "unsignedArchiveArtifact": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617",
+      "simulator": "iOS Simulator 26.2, Apple iOS simulator GPU",
+      "bothLaunchesAssetBytes": 262147,
+      "assetChunks": 5,
+      "assetLabel": "白鹭😀",
+      "missingOversizeCanceledInterruptedRetried": true,
+      "pixelTouchStorageReceiptPassed": true,
+      "receiptDigests": {
+        "first": {
+          "bytes": 2140,
+          "sha256": "23409c746d1850469543f0d3aa4d401eef2ed72994dfbf8803d39a29be368ccb"
+        },
+        "restart": {
+          "bytes": 2152,
+          "sha256": "ba4eb9e9ae11ee2af33e3a446ac162842dab55953c569802845bfad672fefd9d"
+        },
+        "screenshot": {
+          "bytes": 82448,
+          "sha256": "3f9b3e7186c0995fe86fa30dbaad2609709c2b26564780643cf53706382a5981"
+        },
+        "unsignedArchiveZip": {
+          "bytes": 276429,
+          "sha256": "86c51c3b45a1742bf644641ec2a83fda080b10768e5adcaf23477548fdcba0ec"
+        }
+      },
+      "physicalDeviceSignedAndInstalled": false
+    },
+    "harmony": {
+      "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449675/job/141101093794",
+      "preparedSharedProfileAndArm64RustCrossBuildPassed": true,
+      "vendorHapBuildOrPhysicalDevice": false
+    }
   }
 }

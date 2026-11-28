@@ -49,3 +49,5 @@ node runtime-sdk/project/check-portable-bundles.mjs --android-game <generated-ga
 ```
 
 Use the general [Runtime SDK platform plan](runtime-sdk.md) for supported profiles and the target device qualification policy. The product prioritizes recent Android, iOS and HarmonyOS versions and the Top 20 active installed models released within the previous five years for each relevant market/platform. A dated ranking and real same-platform coverage are needed; one phone and a simulator do not qualify that target. No dedicated support for unusually old OS versions or devices is promised.
+
+The combined [Apple job](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730) passed real simulator Metal, named assets, controlled touches and relaunch storage; [HarmonyOS source CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449675/job/141101093794) passed its generated project bundles and arm64 Rust cross-build. Physical iPhone/HarmonyOS installation remains unqualified.
