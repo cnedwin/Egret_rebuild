@@ -96,6 +96,9 @@ const m15DeepClauses = {
 "packages/engine/web/playWidgets.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playWidgets.js":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playWidgets.d.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
+"packages/engine/web/playText.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["DisplayObject","Scope"],"target":"@egret/engine"}],
+"packages/engine/dist/web/playText.js":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
+"packages/engine/dist/web/playText.d.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"},{"operation":"import","kind":"type","members":["DisplayObject","Scope"],"target":"@egret/engine"}],
 "packages/engine/web/playTouch.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playTouch.js":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
 "packages/engine/dist/web/playTouch.d.ts":[{"operation":"import","kind":"value","members":["Sprite"],"target":"@egret/engine"}],
@@ -5993,6 +5996,9 @@ const engineLazyImports = new Set([
   ...['web/BrowserGame.ts', 'dist/web/BrowserGame.js'].flatMap(file =>
     ['./webgpu.js', './webgl2.js', './hover.js', './text.js', './browserGameParagraph.js', './browserGameGlyphFont.js'].map(target => file + ' -> ' + target)),
   'web/playView.ts -> ./playViewParagraph.js', 'dist/web/playView.js -> ./playViewParagraph.js',
+  // Static baking is optional: importing the game or Play alone must not load geometric preparation.
+  'web/staticGraphicsTexture.ts -> ../rendering/prepareSharedDraws2D.js',
+  'dist/web/staticGraphicsTexture.js -> ../rendering/prepareSharedDraws2D.js',
   ...['web/world3d/app3D.ts', 'dist/web/world3d/app3D.js'].flatMap(file =>
     ['./WebGPURenderer3D.js', './WebGL2Renderer3D.js'].map(target => file + ' -> ' + target)),
   ...['rendering/world3d/Mesh3D.ts', 'dist/rendering/world3d/Mesh3D.d.ts'].map(file => file + ' -> ./Camera3D.js'),

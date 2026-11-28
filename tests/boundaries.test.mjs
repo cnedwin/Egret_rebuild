@@ -1461,7 +1461,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     const gameGraphFiles=['game','BrowserGame','browserGameLabels','BrowserGameTextures','staticGraphicsTexture','browserGameScreen','browserGameFrameUsage','BrowserStatsPanel','browserStaticLayers','GameImageAdmission','browserGameParagraph','browserGameGlyphFont','browserGameFamilies','browserTextWork','screenControlGeometry','screenClipGeometry','world3d/overlay3D','world3d/overlayScreenReport'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
     // World3D app: names what it imports from the main entry, so it is copied as it is.
     const world3dAppFiles=['app3D','markers3D'].flatMap(name=>['web/world3d/'+name+'.ts','dist/web/world3d/'+name+'.js','dist/web/world3d/'+name+'.d.ts']);
-    const playFiles=['BrowserPlay','playWidgets','playTouch','gestures','playView','playViewParagraph','playViewScroll','view'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
+    const playFiles=['BrowserPlay','playText','playWidgets','playTouch','gestures','playView','playViewParagraph','playViewScroll','view'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
     for(const relative of [...keyboardGraphFiles,...textInputGraphFiles,...hoverGraphFiles,...semanticGraphFiles,...audioGraphFiles,...gamepadGraphFiles,...videoGraphFiles,...loopGraphFiles,...gameGraphFiles,...world3dAppFiles,...playFiles,...bitmapfontGraphFiles,...physics2dGraphFiles,...particlesGraphFiles,...tilemapGraphFiles,...cameraGraphFiles]){
       const file='packages/engine/'+relative,original=readFileSync(path.join(repository,file),'utf8');
       // The game's modules name what they import from the main entry, which the check reads: they are copied as they are.
@@ -1519,6 +1519,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         'textures-escaped-module':['packages/engine/web/ProbeGameTextures.ts',"import {createGameTextures} from './BrowserGameTextures.js';\nvoid createGameTextures;\n"],
         'static-graphics-escaped-module':['packages/engine/web/ProbeStaticGraphics.ts',"import {rasterizeStaticGraphics} from './staticGraphicsTexture.js';\nvoid rasterizeStaticGraphics;\n"],
         'static-graphics-owned-timer':['packages/engine/web/staticGraphicsTexture.ts',"setInterval(()=>{},1000);\n"],
+        'static-graphics-unreviewed-lazy':['packages/engine/web/staticGraphicsTexture.ts',"const lazyOtherStaticDependency=()=>import('../rendering/sharedColor2D.js');\n"],
         'static-graphics-writer-escape':['packages/engine/web/BrowserGameTextures.ts',"import {registerDetachedGraphicsCapture} from '#egret-textured-frame-state';\nvoid registerDetachedGraphicsCapture;\n"],
         'static-graphics-host-reader-escape':['packages/engine/web/WebGL2Host.ts',"import {readDetachedGraphicsCapture} from '#egret-textured-frame-state';\nvoid readDetachedGraphicsCapture;\n"],
         'screen-fit-escaped-module':['packages/engine/web/ProbeGameScreen.ts',"import {fitGameCanvas} from './browserGameScreen.js';\nvoid fitGameCanvas;\n"],
@@ -2734,6 +2735,7 @@ for(const [name,reason] of [
   ['textures-escaped-module','Browser game: implementation module imported outside its entry'],
   ['static-graphics-escaped-module','Browser game: implementation module imported outside its entry'],
   ['static-graphics-owned-timer','Browser game: static Graphics acquired unrelated host work'],
+  ['static-graphics-unreviewed-lazy','Engine layers: lazy import outside the reviewed list: packages/engine/web/staticGraphicsTexture.ts -> ../rendering/sharedColor2D.js'],
   ['static-graphics-writer-escape','private detached capture outside named reader'],
   ['static-graphics-host-reader-escape','private detached capture outside named reader'],
   ['screen-fit-escaped-module','Browser game: implementation module imported outside its entry'],

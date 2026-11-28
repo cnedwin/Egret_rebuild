@@ -3,7 +3,6 @@
 import { createSharedGeometry2D, isSharedGeometry2D } from '@egret/contracts';
 import type { CancellationSignal, SharedGeometry2D, SharedRenderFrame2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
-import { prepareSharedDraws2D, SharedPreparationError } from '../rendering/prepareSharedDraws2D.js';
 import type { SharedDrawCommand2D, SharedPoint2D } from '../rendering/prepareSharedDraws2D.js';
 import { encodeSharedSRGB, sharedBlendSpace2D } from '../rendering/sharedColor2D.js';
 
@@ -155,6 +154,10 @@ export async function rasterizeStaticGraphics(
   const width = extent.pixelWidth,
     height = extent.pixelHeight,
     size = width * height;
+  if (cancelled()) fail('STATIC_GRAPHICS_CANCELED');
+  // Only a caller asking to bake Graphics needs the geometric preparation dependency. Ordinary BrowserGame and
+  // Play imports (including 3D-only callers) retain their existing dependency boundary.
+  const { prepareSharedDraws2D, SharedPreparationError } = await import('../rendering/prepareSharedDraws2D.js');
   if (cancelled()) fail('STATIC_GRAPHICS_CANCELED');
   const target = new Float32Array(size * 4);
   let chargedPixels = 0,
