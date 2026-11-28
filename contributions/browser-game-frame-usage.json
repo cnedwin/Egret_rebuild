@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/browserGameFrameUsage.ts",
+      "originRole": "First-party frame usage of the browser game entry: what the last frame drawn held of a frame's images, the frames not drawn for holding more, and their two warnings; moved out of the existing first-party createBrowserGame with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
