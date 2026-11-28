@@ -93,6 +93,8 @@ node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json" "$OUT/eviden
 
 Apple CI 在 `b8652115` 编译了模拟器应用及未签名 arm64 真机应用。iOS 26.2 模拟器报告 `Apple iOS simulator GPU`，四个离屏参考像素与四个系统截图采样点均符合预期，释放并重建后画面逐字节一致，关闭时归还一张图集。两个动画帧产生不同像素指纹。[运行记录和截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/45948081738)
 
+PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样，验证七条受控触点事件，并在另一进程读回中文及 emoji 存档。首轮在 simctl launch 超时，同提交重跑通过。[运行记录](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/job/141088843724) · [回执及截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15277177398) · [未签名 arm64 归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15276974566)。模拟器使用受控原生触点对象，不是实际手指操作；签名和真机安装仍待验收。
+
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。

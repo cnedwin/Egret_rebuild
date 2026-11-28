@@ -93,6 +93,8 @@ The verifier creates a temporary simulator, opens the app and retrieves its rece
 
 Apple CI at `b8652115` compiled the simulator and unsigned arm64 apps. iOS Simulator 26.2 reported `Apple iOS simulator GPU`, matched four offscreen reference samples and four points on the composited screen, rebuilt the same pixel buffer after release, and returned one atlas at close. The two animation frames produced distinct pixel hashes. [Run and screenshot](https://github.com/cnedwin/Egret_rebuild/actions/runs/45948081738)
 
+PR #584 head 695435c repeated those Metal and screen probes on iOS Simulator 26.2, verified the seven controlled touch events, and reopened the Chinese/emoji save in a separate process. The first run timed out at simctl launch; the unchanged-head rerun passed. [Run](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/job/141088843724) · [Receipts and screenshot](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15277177398) · [Unsigned arm64 archive](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15276974566). The simulator test uses controlled native objects, not physical finger gestures; signing and installation are still open.
+
 ## Native boundary
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.
