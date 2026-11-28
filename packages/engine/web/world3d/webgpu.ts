@@ -55,7 +55,7 @@ export type {
   World3DQualityPreset,
   World3DShowOptions
 } from './app3D.js';
-export { createScreenMarkers3D, createOverlayScreenMarkers3D } from './markers3D.js';
+export { createScreenMarkers3D, createOverlayScreenMarkers3D, createNativeScreenMarkers3D } from './markers3D.js';
 export type {
   ScreenMarker3D,
   ScreenMarkerOptions3D,
@@ -65,7 +65,16 @@ export type {
   OverlayScreenMarkerOptions3D,
   OverlayScreenMarker3D,
   OverlayScreenMarkersOptions3D,
-  OverlayScreenMarkers3D
+  OverlayScreenMarkers3D,
+  NativeScreenMarkersOptions3D,
+  NativeScreenMarkerTarget3D,
+  NativeScreenMarkerOffset3D,
+  NativeScreenMarkerInteraction3D,
+  NativeScreenMarkerRect3D,
+  NativeProjectedPoint3D,
+  NativeScreenMarkerFrame3D,
+  NativeScreenMarkerCandidate3D,
+  NativeScreenMarkerResolver3D
 } from './markers3D.js';
 export { createWorld3DStats } from './stats3D.js';
 export type { World3DStats, World3DStatsOptions } from './stats3D.js';
