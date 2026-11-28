@@ -510,7 +510,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               ? { presentationResize: 'stable', ...(renderMode === 'on-demand' ? { preserveDrawingBuffer: true } : {}) }
               : {}),
             ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
-            ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching })
+            ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching }),
+            ...(options.staticLayers === true ? { prepareLayerPrograms: true } : {})
           });
         });
   const hostCreated = performance.now();

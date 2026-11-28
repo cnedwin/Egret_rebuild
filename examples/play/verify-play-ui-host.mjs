@@ -60,7 +60,7 @@ export async function verifyPlayUiHost(page) {
     } catch (error) {
       observed.invalidPng = [error.code, error.cause?.code];
     }
-    // The original four-job budget includes reads. Use controlled fetches so it cannot pass by timing.
+    // Image admission holds four reads at a time and queues later requests without starting their fetches.
     const normalFetch = globalThis.fetch;
     const pending = [];
     globalThis.fetch = (url, options) => {
@@ -71,19 +71,37 @@ export async function verifyPlayUiHost(page) {
       });
     };
     const loads = Array.from({ length: 4 }, (_, i) => game.image('/wait-for-game-image-' + i));
-    try {
-      const rejected = await Promise.race([
-        game.image('/wait-for-game-image-4'),
-        new Promise(resolve => setTimeout(() => resolve('unexpected admission'), 500))
-      ]);
-      observed.imageJobLimit = rejected;
-    } catch (error) {
-      observed.imageJobLimit = [error.code, error.cause?.code];
-    }
+    const queued = game.image('/wait-for-game-image-4').then(
+      value => ({ value }),
+      error => ({ error })
+    );
+    const waitForReads = async count => {
+      const deadline = performance.now() + 8000;
+      while (pending.length < count) {
+        if (performance.now() > deadline) throw Error('EXAMPLE_IMAGE_QUEUE_TIMEOUT');
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    };
+    await waitForReads(4);
+    // Before any controlled read resolves, the fifth load must remain pending and own no fetch.
+    observed.imageJobQueue = await Promise.race([
+      queued.then(() => 'settled'),
+      new Promise(resolve => setTimeout(() => resolve('waiting'), 500))
+    ]);
     observed.admittedImageReads = pending.length;
+    if (observed.imageJobQueue !== 'waiting' || observed.admittedImageReads !== 4)
+      throw Error('EXAMPLE_IMAGE_QUEUE_ADMISSION');
     const pngBytes = await normalFetch(source.toDataURL()).then(response => response.arrayBuffer());
-    for (const resolve of pending) resolve(new Response(pngBytes));
+    // Completing exactly one read releases its permit; the fifth starts before the original three are released.
+    pending[0](new Response(pngBytes));
+    await waitForReads(5);
+    observed.resumedImageReads = pending.length;
+    for (const resolve of pending.slice(1)) resolve(new Response(pngBytes));
     await Promise.all(loads);
+    const resumed = await queued;
+    if (resumed.error) throw resumed.error;
+    const bounds = resumed.value.getBounds();
+    observed.queuedImage = [bounds.width, bounds.height];
     const oversized = '/oversized-game-cover';
     globalThis.fetch = (url, options) =>
       url === oversized
@@ -241,7 +259,9 @@ export async function verifyPlayUiHost(page) {
       isWebp: true,
       png: [36, 24],
       invalidPng: ['ASSET_LOAD_FAILED', 'WEB_PNG_STRUCTURE_INVALID'],
-      imageJobLimit: ['ASSET_LOAD_FAILED', 'WEB_PNG_JOB_LIMIT'],
+      imageJobQueue: 'waiting',
+      resumedImageReads: 5,
+      queuedImage: [12, 8],
       imageByteLimit: ['ASSET_LOAD_FAILED', 'WEB_PNG_INPUT_LIMIT'],
       admittedImageReads: 4,
       httpFailure: ['ASSET_LOAD_FAILED', 'WEB_PNG_READ_FAILED', 'BROWSER_GAME_IMAGE_FAILED'],

@@ -1,0 +1,2929 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "baseline": "fdf5783fd63261b43afc7de832abddd96588c774",
+  "scope": "21 first-parent Claude merges #520–#580, repeat of #516; #579 and later changes excluded. Mesh and prepared-layer fixtures use explicit local candidate changes. Functional physical browser observations, not formal performance or human acceptance.",
+  "prs": [
+    {
+      "pr": 520,
+      "merge": "8f935e08c6a0b87362fc066fc01798f2f06fd951",
+      "title": "Let a 2D overlay over a 3D scene fill it on any screen",
+      "route": "World3D overlay and stage safe-area on all three browsers, with supplied insets and resized parent",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 524,
+      "merge": "e2ad77018c7a6bb84902c6bb232a6c8f608652d1",
+      "title": "Build a triangle mesh shape in a worker and adopt it on the main thread",
+      "route": "Reproduced incorrect bounds; candidate Worker transfer and collision parity on all physical browsers",
+      "qualification": "candidate-hardware-repair"
+    },
+    {
+      "pr": 525,
+      "merge": "72be4978226951c0727262e81da87f1aa7e15242",
+      "title": "WebGL2 2D host: build startup and restore programs together",
+      "route": "Two iPhone lazy layer links observed; explicit startup preparation candidate on iPhone and Fold7",
+      "qualification": "candidate-hardware-repair"
+    },
+    {
+      "pr": 551,
+      "merge": "453254abc09d8d86c5450fce0dfe112efe15603f",
+      "title": "Toggles and selection groups take the release policy",
+      "route": "Release policy with controlled trusted pointer input on Windows, Fold7 and iPhone",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 554,
+      "merge": "678589839544d3047619292c44df25f6e81c2798",
+      "title": "Gestures tell a right click apart",
+      "route": "Secondary/middle/primary gesture path on Windows trusted mouse events only",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 556,
+      "merge": "ea96e53af845dd7b9bfbe189b333f6d01171d355",
+      "title": "Deprecate the mouse-only input and the bitmap button",
+      "route": "Deprecation annotations and guides, no behavior change; existing compatibility tests retained",
+      "qualification": "existing-contract-or-tooling"
+    },
+    {
+      "pr": 558,
+      "merge": "d88ed3b56b1072cd7642b634d905ac6a38940549",
+      "title": "Share one array admission between the two 2D geometry factories",
+      "route": "Shared geometry admission: sampled render, effects and cached layer consumers",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 559,
+      "merge": "d68cc9979bcffbcd1cf12a89c1f202729092f9ca",
+      "title": "Share target admission and the operation wrapper between pointer and hover input",
+      "route": "Shared pointer/hover routing: control/overlay and trusted event samples",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 561,
+      "merge": "05f3676a65b5267df54ed48661d81501ece5f637",
+      "title": "Break the import cycle between Bitmap and the shared frame capture",
+      "route": "Bitmap capture import-cycle refactor: cached texture/color and labels consumer smoke",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 564,
+      "merge": "10eaabaf392ca43664a0254cc1236767eba0d5e0",
+      "title": "Break the display-state import cycle with two leaf modules",
+      "route": "Display-state import-cycle refactor: kept layers, controls/overlay and release consumer smoke",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 565,
+      "merge": "c4e907b542188de9b40ef3210be69fbdf5b8d7f3",
+      "title": "Split the incremental-checks publication test by subject",
+      "route": "Publication test split; tool-only verification",
+      "qualification": "existing-contract-or-tooling"
+    },
+    {
+      "pr": 566,
+      "merge": "51ad408550b1a83097c02cd6fbb02b5c58f80adc",
+      "title": "Replace MI1 and M3.3 source-text rules with behavior tests",
+      "route": "Boundary behavior assertions; tooling/test change, existing input tests retained",
+      "qualification": "existing-contract-or-tooling"
+    },
+    {
+      "pr": 568,
+      "merge": "3bb482a6e749034e72afa344a842d85a27e6b2f7",
+      "title": "Hold runtime imports by layer rules instead of a row per file",
+      "route": "Runtime import/layer boundary rules; tool-only verification",
+      "qualification": "existing-contract-or-tooling"
+    },
+    {
+      "pr": 571,
+      "merge": "0c746733cc404994c2733961ea23c587ca9d9a64",
+      "title": "Hold engine imports outside the GPU Hosts by layer rules",
+      "route": "Engine import/layer boundary rules; tool-only verification",
+      "qualification": "existing-contract-or-tooling"
+    },
+    {
+      "pr": 572,
+      "merge": "762f6303542fd58deb79eb1e3c9d2d119cac4ed7",
+      "title": "Keep one sRGB byte table, in the contracts",
+      "route": "Shared sRGB byte table: native cached/direct pixels and effects",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 573,
+      "merge": "03e1f9ce3c621379c443178888b71042efe57484",
+      "title": "Share the 2D Hosts' resource observations in one module",
+      "route": "Shared resource observation statuses and counters through baking, moving, restore and release",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 575,
+      "merge": "212972678e633b1f3667f345d0646b0fba907ee1",
+      "title": "Share the 2D Hosts' frame admission and effect walk",
+      "route": "Shared frame admission and effect walking: desktop effects and mobile layer-effect/pixel consumers",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 576,
+      "merge": "11ae34be0e161d6cc8861c401492acffbf0d41bd",
+      "title": "Keep 2D layers on the WebGPU Host",
+      "route": "Native WebGPU and WebGL2 kept layers, movement uploads and loss/rebuild/release; public Play dual-backend Windows",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 577,
+      "merge": "dfadfd9b8ef84963b7a4c7a21de6eec5e1426061",
+      "title": "Move the browser game's labels into their own module",
+      "route": "Browser game labels: 48 labels and saturation/cleanup on Windows, Fold7 and iPhone, both backends; actual phone screenshot cell checks",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 578,
+      "merge": "892ff2639eed7ce704c9b45db9a59c4380bb6382",
+      "title": "Move the browser game's textures and canvas fitting into modules",
+      "route": "Browser game textures and screen extraction: Windows WebGL2 queue, cancellation and fitting; phone PNG/WebP, HTTP retry and bounded queue on both APIs; fit/overlay all browsers",
+      "qualification": "bounded-physical-hardware"
+    },
+    {
+      "pr": 580,
+      "merge": "fdf5783fd63261b43afc7de832abddd96588c774",
+      "title": "Move the browser game's option admission and frame usage out",
+      "route": "Browser game option admission and frame usage extraction: public host/fit/options Windows; both backends on mobile consumer paths",
+      "qualification": "bounded-physical-hardware"
+    }
+  ],
+  "windows": {
+    "date": "2026-11-29 local",
+    "baseline": "fdf5783fd63261b43afc7de832abddd96588c774",
+    "scope": "physical Windows Edge158, NVIDIA RTX 5090 Laptop GPU; successful native counters/pixels, explicit Worker, and Playwright-driven input. No same-device performance claims.",
+    "layerCases": [
+      {
+        "backend": "webgpu",
+        "browser": "158.0.4370.45",
+        "device": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false
+        },
+        "gl": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "parallel": true
+        },
+        "foreground": {
+          "visibility": "visible",
+          "hasFocus": true
+        },
+        "ratios": 2.0000000596046448,
+        "frames": [
+          {
+            "width": 24,
+            "height": 20,
+            "maxChannelError": 0,
+            "cachedSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789",
+            "directSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789"
+          },
+          {
+            "width": 24,
+            "height": 20,
+            "maxChannelError": 0,
+            "cachedSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4",
+            "directSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4"
+          }
+        ],
+        "writes": [
+          1,
+          1
+        ],
+        "generation": [
+          1,
+          2
+        ],
+        "lost": {
+          "host": "lost",
+          "layer": "stale",
+          "cache": {
+            "readyLayers": 0,
+            "pendingLayers": 0,
+            "residentBytes": 0
+          }
+        },
+        "after": "disposed",
+        "cache": {
+          "readyLayers": 0,
+          "pendingLayers": 0,
+          "residentBytes": 0
+        }
+      },
+      {
+        "backend": "webgl2",
+        "browser": "158.0.4370.45",
+        "device": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false
+        },
+        "gl": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "parallel": true
+        },
+        "foreground": {
+          "visibility": "visible",
+          "hasFocus": true
+        },
+        "ratios": 2.0000000596046448,
+        "frames": [
+          {
+            "width": 24,
+            "height": 20,
+            "maxChannelError": 0,
+            "cachedSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789",
+            "directSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789"
+          },
+          {
+            "width": 24,
+            "height": 20,
+            "maxChannelError": 0,
+            "cachedSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4",
+            "directSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4"
+          }
+        ],
+        "writes": [
+          1,
+          1
+        ],
+        "generation": [
+          1,
+          2
+        ],
+        "lost": {
+          "host": "lost",
+          "layer": "stale",
+          "cache": {
+            "readyLayers": 0,
+            "pendingLayers": 0,
+            "residentBytes": 0
+          }
+        },
+        "after": "disposed",
+        "cache": {
+          "readyLayers": 0,
+          "pendingLayers": 0,
+          "residentBytes": 0
+        }
+      }
+    ],
+    "sdkLayers": [
+      {
+        "backend": "webgpu",
+        "comparisons": {
+          "initial": 0,
+          "camera": 0,
+          "replacement": 0
+        },
+        "commands": [
+          33,
+          1
+        ],
+        "move": {
+          "before": 1,
+          "after": 2
+        },
+        "replacement": {
+          "before": 3,
+          "after": 4
+        },
+        "cache": {
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "residentBytes": 16384
+        },
+        "after": "disposed"
+      },
+      {
+        "backend": "webgl2",
+        "comparisons": {
+          "initial": 0,
+          "camera": 0,
+          "replacement": 0
+        },
+        "commands": [
+          33,
+          1
+        ],
+        "move": {
+          "before": 1,
+          "after": 2
+        },
+        "replacement": {
+          "before": 3,
+          "after": 4
+        },
+        "cache": {
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "residentBytes": 16384
+        },
+        "after": "disposed"
+      }
+    ],
+    "effectsRows": [
+      {
+        "backend": "webgl2",
+        "profile": 1,
+        "checks": 15,
+        "maxChannelError": 1
+      },
+      {
+        "backend": "webgl2",
+        "profile": 3,
+        "checks": 15,
+        "maxChannelError": 1
+      },
+      {
+        "backend": "webgpu",
+        "profile": 1,
+        "checks": 15,
+        "maxChannelError": 1
+      },
+      {
+        "backend": "webgpu",
+        "profile": 3,
+        "checks": 15,
+        "maxChannelError": 1
+      },
+      {
+        "backend": "webgl2",
+        "profile": "ui",
+        "checks": 11,
+        "maxChannelError": null
+      },
+      {
+        "backend": "webgpu",
+        "profile": "ui",
+        "checks": 11,
+        "maxChannelError": null
+      }
+    ],
+    "labels": [
+      {
+        "lane": "dense-webgpu",
+        "store": {
+          "painted": 48,
+          "semantic": 48
+        },
+        "craft": {
+          "painted": 48,
+          "semantic": 48
+        },
+        "updated": {
+          "painted": 48,
+          "semantic": 48,
+          "label": "Next wave $49",
+          "actions": 1
+        },
+        "pages": 1,
+        "saturation": [
+          64,
+          "TEXT_CACHE_BUDGET",
+          "ready"
+        ],
+        "released": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "lane": "dense-webgl2",
+        "store": {
+          "painted": 48,
+          "semantic": 48
+        },
+        "craft": {
+          "painted": 48,
+          "semantic": 48
+        },
+        "updated": {
+          "painted": 48,
+          "semantic": 48,
+          "label": "Next wave $49",
+          "actions": 1
+        },
+        "pages": 1,
+        "saturation": [
+          64,
+          "TEXT_CACHE_BUDGET",
+          "ready"
+        ],
+        "released": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "hostTextureQueue": {
+      "isWebp": true,
+      "png": [
+        36,
+        24
+      ],
+      "invalidPng": [
+        "ASSET_LOAD_FAILED",
+        "WEB_PNG_STRUCTURE_INVALID"
+      ],
+      "imageJobQueue": "waiting",
+      "admittedImageReads": 4,
+      "resumedImageReads": 5,
+      "queuedImage": [
+        12,
+        8
+      ],
+      "imageByteLimit": [
+        "ASSET_LOAD_FAILED",
+        "WEB_PNG_INPUT_LIMIT"
+      ],
+      "httpFailure": [
+        "ASSET_LOAD_FAILED",
+        "WEB_PNG_READ_FAILED",
+        "BROWSER_GAME_IMAGE_FAILED"
+      ],
+      "retry": [
+        2,
+        48,
+        32
+      ],
+      "cover": [
+        60,
+        40
+      ],
+      "dimensions": [
+        320,
+        180
+      ],
+      "cssCanvas": [
+        80,
+        115,
+        800,
+        450
+      ],
+      "buttonBounds": {
+        "x": 24,
+        "y": 32,
+        "width": 134,
+        "height": 48
+      },
+      "projected": [
+        110,
+        155,
+        167.5,
+        60
+      ],
+      "pointer": [
+        192.5,
+        183.75
+      ],
+      "pressed": 1,
+      "imageQueue": {
+        "bounds": [
+          [
+            12,
+            8
+          ],
+          [
+            12,
+            8
+          ],
+          [
+            12,
+            8
+          ],
+          [
+            12,
+            8
+          ],
+          [
+            12,
+            8
+          ],
+          [
+            12,
+            8
+          ]
+        ],
+        "errors": [],
+        "genuineFailure": [
+          [
+            "ASSET_LOAD_FAILED",
+            "WEB_PNG_READ_FAILED",
+            "BROWSER_GAME_IMAGE_FAILED"
+          ]
+        ],
+        "peak": 4,
+        "started": [
+          "one",
+          "two",
+          "three",
+          "four",
+          "five",
+          "six",
+          "missing"
+        ]
+      },
+      "cancel": {
+        "aborted": true,
+        "error": "ASSET_ACQUIRE_CANCELLED"
+      },
+      "renderAdmission": {
+        "firstPrepared": 2,
+        "quietUpdates": 6,
+        "afterPrepared": 3,
+        "recovered": 0
+      },
+      "publicExample": {
+        "pressed": 1,
+        "canvas": [
+          480,
+          270
+        ]
+      }
+    },
+    "meshWorker": {
+      "triangleCount": 18432,
+      "detached": true,
+      "noCopy": true,
+      "sameBounds": true,
+      "queryParity": true,
+      "queryCounts": [
+        18432,
+        3,
+        32,
+        0
+      ],
+      "rayParity": true,
+      "hits": [
+        true,
+        true,
+        true,
+        true,
+        false
+      ],
+      "misplacedCode": "WORLD3D_INPUT_INVALID",
+      "internalCode": "WORLD3D_INPUT_INVALID",
+      "conservativeAccepted": true
+    },
+    "previousFailures": [
+      {
+        "file": "windows-webgpu-layers-01/summary.json",
+        "reason": "Exact DPR equality of collector; actual 2.0000000596046448 at requested 2. Retained; rerun with 1e-6 DPR tolerance and all pixel/backing assertions unchanged."
+      },
+      {
+        "file": "windows-browser-game-01/report.json",
+        "reason": "Old helper expected fifth image to refuse immediately, contradicting bounded FIFO introduced by #545. Corrected verifier checks waiting/no fetch, release one and fifth resolves. Existing Node verifies cap and queued cancellation."
+      },
+      {
+        "file": "windows-mesh-worker.json",
+        "reason": "Dedicated about:blank is an opaque origin. Same Worker bundle on localhost secure context passed."
+      }
+    ],
+    "sourceIdentities": {
+      "windows-webgpu-layers-01/summary.json": {
+        "bytes": 34709,
+        "sha256": "d6dcdeed4b0721ef7da1504504cfccbff2af8451c12ef860bb8819337bd90daa"
+      },
+      "windows-webgpu-layers-02/summary.json": {
+        "bytes": 34444,
+        "sha256": "096b9f0fc8b39d6006f55fcfb602946c5c68b196a016c1756b421238a4fd3e90"
+      },
+      "windows-webgl2-layers-01/summary.json": {
+        "bytes": 33042,
+        "sha256": "80f381d6bde593d692d71f34a7a6caf1c6b7b0dc5595ea84c27a69ea2a9415e9"
+      },
+      "windows-play-static-webgpu-01/summary.json": {
+        "bytes": 4296,
+        "sha256": "475d693deea374677ce4ae722a9c1cab9be6c1e6af5b5681de551cd3c4da1281"
+      },
+      "windows-play-static-webgl2-01/summary.json": {
+        "bytes": 4296,
+        "sha256": "9e32867be85a811ba00b8572665b66e507e3302f1c537315adfa683f52005bfe"
+      },
+      "windows-shared-effects-01/summary.json": {
+        "bytes": 71659,
+        "sha256": "8fc913468e18b8254c6860a67d8b6109c4040328d2412754a59446658d2f70e0"
+      },
+      "windows-browser-game-01/report.json": {
+        "bytes": 17192,
+        "sha256": "b9c15b02593bd45826b225691a781aa785d78aedcd0a24766e422cdc7aee589a"
+      },
+      "windows-browser-game-final/report.json": {
+        "bytes": 4911,
+        "sha256": "1a905e5c55e815d03e07b08b120b1c6c9ca1572633170ce1f6b4f6e457adca93"
+      },
+      "mesh-transfer-bounds-observation.json": {
+        "bytes": 354,
+        "sha256": "654baa33d82aa8df8190e6873ae66a4367ff9bd8f42d7f2c96f6a7a322583282"
+      },
+      "windows-mesh-worker.json": {
+        "bytes": 829,
+        "sha256": "da656cc75677af2831c860a19fb688044ffe779395aef14964934fd3907c7a91"
+      },
+      "windows-mesh-worker-origin.json": {
+        "bytes": 1008,
+        "sha256": "e9824ea787f3783ab7c0a824a15e1e23f689edbe889a3724e2fc32dceb55b39b"
+      }
+    }
+  },
+  "windowsInputUi": {
+    "baseline": "fdf5783fd63261b43afc7de832abddd96588c774",
+    "bundleSha256": "c680adb4eea255107a73aec6f69b2de9493865ee2df501a67288b369fd0ee93e",
+    "rawSha256": "b63d8d909ed7f1e74410dadd6f06b13e786453146d88dbe180eb6bf00570ce7e",
+    "observedDevice": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "controller": "Playwright browser-native trusted mouse input (automated, not physical finger or physical mouse)",
+    "lanes": {
+      "webgl2": {
+        "environment": {
+          "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+          "dpr": 1.0000000298023224,
+          "secure": true,
+          "visible": "visible",
+          "gl": {
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "vendor": "Google Inc. (NVIDIA)"
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "blackwell",
+            "description": "",
+            "isFallbackAdapter": false
+          }
+        },
+        "releaseInside": {
+          "changes": {
+            "plain": [
+              true
+            ],
+            "inside": [
+              true,
+              false
+            ],
+            "tap": [
+              true
+            ],
+            "selection": [
+              [
+                "b",
+                "a"
+              ],
+              [
+                "a",
+                "b"
+              ]
+            ],
+            "gestures": []
+          },
+          "selected": "a",
+          "pass": true,
+          "values": [
+            true,
+            false,
+            true
+          ]
+        },
+        "secondaryGesture": {
+          "quick": [
+            [
+              "secondary",
+              95
+            ],
+            [
+              "secondary",
+              95
+            ],
+            [
+              "tap",
+              95
+            ]
+          ],
+          "rightHold": [
+            [
+              "secondary",
+              96
+            ]
+          ],
+          "pass": true,
+          "nativeMouseEventCount": 32
+        },
+        "viewScale": {
+          "large": {
+            "x": 18,
+            "y": 18,
+            "width": 105,
+            "height": 60
+          },
+          "largeMenu": {
+            "x": 203.99999999999994,
+            "y": 112,
+            "width": 72,
+            "height": 36
+          },
+          "pass": true,
+          "small": {
+            "x": 6,
+            "y": 6,
+            "width": 35,
+            "height": 20
+          },
+          "finalTaps": {
+            "menu": 2,
+            "tile": 2
+          },
+          "smallMenu": {
+            "x": 53,
+            "y": 27.75,
+            "width": 54,
+            "height": 27
+          }
+        },
+        "overlay": {
+          "finalPresses": {
+            "ui": 2,
+            "scene": 2,
+            "screens": 1
+          },
+          "physicalCssInsets": {
+            "top": "0px",
+            "right": "0px",
+            "bottom": "0px",
+            "left": "0px"
+          },
+          "pass": true,
+          "landscape": {
+            "width": 392,
+            "height": 180,
+            "scale": 1.2222222222222223,
+            "safe": {
+              "x": 12.727272727272739,
+              "y": 9.818181818181829,
+              "width": 364.9090909090908,
+              "height": 159.5454545454545
+            }
+          },
+          "portrait": {
+            "width": 180,
+            "height": 392,
+            "scale": 1.2222222222222223,
+            "safe": {
+              "x": 13.0909090909091,
+              "y": 9.454545454545467,
+              "width": 152.18181818181816,
+              "height": 372.27272727272725
+            }
+          }
+        },
+        "cleanup": [
+          {
+            "removed": true,
+            "errors": []
+          },
+          {
+            "removed": true
+          },
+          {
+            "removed": true,
+            "overlayRemoved": true,
+            "errors": []
+          }
+        ],
+        "errors": []
+      },
+      "webgpu": {
+        "environment": {
+          "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+          "dpr": 1.0000000298023224,
+          "secure": true,
+          "visible": "visible",
+          "gl": {
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "vendor": "Google Inc. (NVIDIA)"
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "blackwell",
+            "description": "",
+            "isFallbackAdapter": false
+          }
+        },
+        "releaseInside": {
+          "changes": {
+            "plain": [
+              true
+            ],
+            "inside": [
+              true,
+              false
+            ],
+            "tap": [
+              true
+            ],
+            "selection": [
+              [
+                "b",
+                "a"
+              ],
+              [
+                "a",
+                "b"
+              ]
+            ],
+            "gestures": []
+          },
+          "selected": "a",
+          "pass": true,
+          "values": [
+            true,
+            false,
+            true
+          ]
+        },
+        "secondaryGesture": {
+          "quick": [
+            [
+              "secondary",
+              95
+            ],
+            [
+              "secondary",
+              95
+            ],
+            [
+              "tap",
+              95
+            ]
+          ],
+          "rightHold": [
+            [
+              "secondary",
+              96
+            ]
+          ],
+          "pass": true,
+          "nativeMouseEventCount": 32
+        },
+        "viewScale": {
+          "large": {
+            "x": 18,
+            "y": 18,
+            "width": 105,
+            "height": 60
+          },
+          "largeMenu": {
+            "x": 203.99999999999994,
+            "y": 112,
+            "width": 72,
+            "height": 36
+          },
+          "pass": true,
+          "small": {
+            "x": 6,
+            "y": 6,
+            "width": 35,
+            "height": 20
+          },
+          "finalTaps": {
+            "menu": 2,
+            "tile": 2
+          },
+          "smallMenu": {
+            "x": 53,
+            "y": 27.75,
+            "width": 54,
+            "height": 27
+          }
+        },
+        "overlay": {
+          "finalPresses": {
+            "ui": 2,
+            "scene": 2,
+            "screens": 1
+          },
+          "physicalCssInsets": {
+            "top": "0px",
+            "right": "0px",
+            "bottom": "0px",
+            "left": "0px"
+          },
+          "pass": true,
+          "landscape": {
+            "width": 392,
+            "height": 180,
+            "scale": 1.2222222222222223,
+            "safe": {
+              "x": 12.727272727272739,
+              "y": 9.818181818181829,
+              "width": 364.9090909090908,
+              "height": 159.5454545454545
+            }
+          },
+          "portrait": {
+            "width": 180,
+            "height": 392,
+            "scale": 1.2222222222222223,
+            "safe": {
+              "x": 13.0909090909091,
+              "y": 9.454545454545467,
+              "width": 152.18181818181816,
+              "height": 372.27272727272725
+            }
+          }
+        },
+        "cleanup": [
+          {
+            "removed": true,
+            "errors": []
+          },
+          {
+            "removed": true
+          },
+          {
+            "removed": true,
+            "overlayRemoved": true,
+            "errors": []
+          }
+        ],
+        "errors": []
+      }
+    },
+    "images": [
+      {
+        "file": "webgl2-controls.png",
+        "sha256": "a123dc1c611b73a330014692fabbf54ee309614905d020e54b4e7a4719c8dd87"
+      },
+      {
+        "file": "webgl2-overlay.png",
+        "sha256": "33a896a61286e9994472e83dc6e83908d5ec3d10e437d58e0a9073a9cdf6efe4"
+      },
+      {
+        "file": "webgl2-view-scale.png",
+        "sha256": "b992ff52c60e1d792e0a644b161cdfcb89114cfa76a2bc3325966edca822e64d"
+      },
+      {
+        "file": "webgpu-controls.png",
+        "sha256": "8e86f710f2c4f44968f4a5e5d34069e9884c609e603d236b97e5bea4bb6c182f"
+      },
+      {
+        "file": "webgpu-overlay.png",
+        "sha256": "b6446458f7f325e0ec3efa60b398b7aa2834fe0d39ec53cd0fa7c45194249a66"
+      },
+      {
+        "file": "webgpu-view-scale.png",
+        "sha256": "1959349296f1cba3f0a27086a93fe1faf656ce6a4efb9528b0506f4a30d8f2c4"
+      }
+    ]
+  },
+  "mobileLayerCache": [
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "source": "android-layers-V6LWve\\raw.json",
+      "pass": true,
+      "env": {
+        "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+        "dpr": 2.625,
+        "secure": true,
+        "visible": "visible",
+        "adapter": {}
+      },
+      "frames": [
+        {
+          "x": 2,
+          "y": 3,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789",
+          "directSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789"
+        },
+        {
+          "x": 6,
+          "y": 4,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4",
+          "directSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4"
+        }
+      ],
+      "pixels": [
+        {
+          "x": 2,
+          "y": 3,
+          "actual": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "actual": [
+            255,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 4,
+          "actual": [
+            0,
+            0,
+            187,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            188,
+            255
+          ]
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "actual": [
+            255,
+            128,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            128,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "actual": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 6,
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ]
+        }
+      ],
+      "motionUploads": 0,
+      "generation": [
+        1,
+        2
+      ],
+      "bytesAfterRelease": 0
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgpu",
+      "source": "android-layers-V6LWve\\raw.json",
+      "pass": true,
+      "env": {
+        "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+        "dpr": 2.625,
+        "secure": true,
+        "visible": "visible",
+        "adapter": {}
+      },
+      "frames": [
+        {
+          "x": 2,
+          "y": 3,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789",
+          "directSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789"
+        },
+        {
+          "x": 6,
+          "y": 4,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4",
+          "directSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4"
+        }
+      ],
+      "pixels": [
+        {
+          "x": 2,
+          "y": 3,
+          "actual": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "actual": [
+            255,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 4,
+          "actual": [
+            0,
+            0,
+            187,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            188,
+            255
+          ]
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "actual": [
+            255,
+            128,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            128,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "actual": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 6,
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ]
+        }
+      ],
+      "tint": [
+        {
+          "x": 2,
+          "y": 3,
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "expected": [
+            255,
+            255,
+            0,
+            255
+          ],
+          "actual": [
+            255,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "expected": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "expected": [
+            255,
+            128,
+            0,
+            255
+          ],
+          "actual": [
+            255,
+            128,
+            0,
+            255
+          ]
+        }
+      ],
+      "motionUploads": 0,
+      "generation": [
+        1,
+        2
+      ],
+      "bytesAfterRelease": 0
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "source": "ios-layers-183612.json",
+      "pass": true,
+      "env": {
+        "secure": true,
+        "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+        "dpr": 3,
+        "visible": "visible"
+      },
+      "frames": [
+        {
+          "x": 2,
+          "y": 3,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789",
+          "directSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789"
+        },
+        {
+          "x": 6,
+          "y": 4,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4",
+          "directSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4"
+        }
+      ],
+      "pixels": [
+        {
+          "x": 2,
+          "y": 3,
+          "actual": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "actual": [
+            255,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 4,
+          "actual": [
+            0,
+            0,
+            187,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            188,
+            255
+          ]
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "actual": [
+            255,
+            128,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            128,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "actual": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 6,
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ]
+        }
+      ],
+      "motionUploads": 0,
+      "generation": [
+        1,
+        2
+      ],
+      "bytesAfterRelease": 0
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgpu",
+      "source": "ios-layers-183612.json",
+      "pass": true,
+      "env": {
+        "secure": true,
+        "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+        "dpr": 3,
+        "visible": "visible"
+      },
+      "frames": [
+        {
+          "x": 2,
+          "y": 3,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789",
+          "directSha256": "06f7b2a40ac411bd72884774f00588f6b56a45ae3ae049bda616f8d05ef34789"
+        },
+        {
+          "x": 6,
+          "y": 4,
+          "dimensions": [
+            24,
+            20
+          ],
+          "maxError": 0,
+          "cachedSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4",
+          "directSha256": "3ce47c3f4da899fdd5c3e8d952dd2bc9f309127fe04b07b15ad9aea30ce484e4"
+        }
+      ],
+      "pixels": [
+        {
+          "x": 2,
+          "y": 3,
+          "actual": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "actual": [
+            255,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 4,
+          "actual": [
+            0,
+            0,
+            187,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            188,
+            255
+          ]
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "actual": [
+            255,
+            128,
+            0,
+            255
+          ],
+          "expected": [
+            255,
+            128,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "actual": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 6,
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ]
+        }
+      ],
+      "tint": [
+        {
+          "x": 2,
+          "y": 3,
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "expected": [
+            255,
+            255,
+            0,
+            255
+          ],
+          "actual": [
+            255,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 2,
+          "y": 5,
+          "expected": [
+            0,
+            255,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            255,
+            0,
+            255
+          ]
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "expected": [
+            255,
+            128,
+            0,
+            255
+          ],
+          "actual": [
+            255,
+            128,
+            0,
+            255
+          ]
+        }
+      ],
+      "motionUploads": 0,
+      "generation": [
+        1,
+        2
+      ],
+      "bytesAfterRelease": 0
+    }
+  ],
+  "mobileFunctional": [
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "name": "release inside and captured controls",
+      "passed": true,
+      "metrics": {
+        "states": [
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "b"
+          ]
+        ],
+        "trustedTouchEvents": 31
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "name": "view-level UI scaling and taps",
+      "passed": true,
+      "metrics": {
+        "wide": 1.2,
+        "narrow": 0.5,
+        "wideTile": [
+          84,
+          48
+        ],
+        "narrowTile": [
+          35,
+          20
+        ],
+        "taps": {
+          "menu": 2,
+          "tile": 2
+        }
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "name": "World3D overlay and stage safe-area",
+      "passed": true,
+      "metrics": {
+        "wide": {
+          "width": 320,
+          "height": 185,
+          "scale": 1.1875,
+          "safe": {
+            "x": 13.473684210526315,
+            "y": 9.973684210526315,
+            "width": 291.3684210526316,
+            "height": 164.21052631578948
+          }
+        },
+        "narrow": {
+          "width": 180,
+          "height": 392,
+          "scale": 1.2222222222222223,
+          "safe": {
+            "x": 13.0909090909091,
+            "y": 9.454545454545467,
+            "width": 152.18181818181816,
+            "height": 372.27272727272725
+          }
+        },
+        "presses": {
+          "ui": 2,
+          "scene": 2,
+          "screens": 1
+        },
+        "physicalCssInsets": {
+          "top": "0px",
+          "right": "0px",
+          "bottom": "0px",
+          "left": "0px"
+        }
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgpu",
+      "name": "release inside and captured controls",
+      "passed": true,
+      "metrics": {
+        "states": [
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "b"
+          ]
+        ],
+        "trustedTouchEvents": 31
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgpu",
+      "name": "view-level UI scaling and taps",
+      "passed": true,
+      "metrics": {
+        "wide": 1.2,
+        "narrow": 0.5,
+        "wideTile": [
+          84,
+          48
+        ],
+        "narrowTile": [
+          35,
+          20
+        ],
+        "taps": {
+          "menu": 2,
+          "tile": 2
+        }
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgpu",
+      "name": "World3D overlay and stage safe-area",
+      "passed": true,
+      "metrics": {
+        "wide": {
+          "width": 320,
+          "height": 185,
+          "scale": 1.1875,
+          "safe": {
+            "x": 13.473684210526315,
+            "y": 9.973684210526315,
+            "width": 291.3684210526316,
+            "height": 164.21052631578948
+          }
+        },
+        "narrow": {
+          "width": 180,
+          "height": 392,
+          "scale": 1.2222222222222223,
+          "safe": {
+            "x": 13.0909090909091,
+            "y": 9.454545454545467,
+            "width": 152.18181818181816,
+            "height": 372.27272727272725
+          }
+        },
+        "presses": {
+          "ui": 2,
+          "scene": 2,
+          "screens": 1
+        },
+        "physicalCssInsets": {
+          "top": "0px",
+          "right": "0px",
+          "bottom": "0px",
+          "left": "0px"
+        }
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "name": "release inside and captured controls",
+      "passed": true,
+      "metrics": {
+        "states": [
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "b"
+          ]
+        ],
+        "trustedTouchEvents": 31
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "name": "view-level UI scaling and taps",
+      "passed": true,
+      "metrics": {
+        "wide": 1.2,
+        "narrow": 0.5,
+        "wideTile": [
+          84,
+          48
+        ],
+        "narrowTile": [
+          35,
+          20
+        ],
+        "taps": {
+          "menu": 2,
+          "tile": 2
+        }
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "name": "World3D overlay and stage safe-area",
+      "passed": true,
+      "metrics": {
+        "wide": {
+          "width": 320,
+          "height": 185,
+          "scale": 1.1875,
+          "safe": {
+            "x": 13.473684210526315,
+            "y": 9.973684210526315,
+            "width": 291.3684210526316,
+            "height": 164.21052631578948
+          }
+        },
+        "narrow": {
+          "width": 180,
+          "height": 392,
+          "scale": 1.2222222222222223,
+          "safe": {
+            "x": 13.0909090909091,
+            "y": 9.454545454545467,
+            "width": 152.18181818181816,
+            "height": 372.27272727272725
+          }
+        },
+        "presses": {
+          "ui": 2,
+          "scene": 2,
+          "screens": 1
+        },
+        "physicalCssInsets": {
+          "top": "0px",
+          "right": "0px",
+          "bottom": "0px",
+          "left": "0px"
+        }
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgpu",
+      "name": "release inside and captured controls",
+      "passed": true,
+      "metrics": {
+        "states": [
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            false,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "a"
+          ],
+          [
+            true,
+            true,
+            false,
+            "b"
+          ]
+        ],
+        "trustedTouchEvents": 31
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgpu",
+      "name": "view-level UI scaling and taps",
+      "passed": true,
+      "metrics": {
+        "wide": 1.2,
+        "narrow": 0.5,
+        "wideTile": [
+          84,
+          48
+        ],
+        "narrowTile": [
+          35,
+          20
+        ],
+        "taps": {
+          "menu": 2,
+          "tile": 2
+        }
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgpu",
+      "name": "World3D overlay and stage safe-area",
+      "passed": true,
+      "metrics": {
+        "wide": {
+          "width": 320,
+          "height": 185,
+          "scale": 1.1875,
+          "safe": {
+            "x": 13.473684210526315,
+            "y": 9.973684210526315,
+            "width": 291.3684210526316,
+            "height": 164.21052631578948
+          }
+        },
+        "narrow": {
+          "width": 180,
+          "height": 392,
+          "scale": 1.2222222222222223,
+          "safe": {
+            "x": 13.0909090909091,
+            "y": 9.454545454545467,
+            "width": 152.18181818181816,
+            "height": 372.27272727272725
+          }
+        },
+        "presses": {
+          "ui": 2,
+          "scene": 2,
+          "screens": 1
+        },
+        "physicalCssInsets": {
+          "top": "0px",
+          "right": "0px",
+          "bottom": "0px",
+          "left": "0px"
+        }
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "worker",
+      "name": "mesh transfer and bounds validation",
+      "passed": true,
+      "metrics": {
+        "triangleCount": 18432,
+        "detached": true,
+        "noCopy": true,
+        "sameBounds": true,
+        "queryParity": true,
+        "queryCounts": [
+          18432,
+          3,
+          32,
+          0
+        ],
+        "rayParity": true,
+        "hits": [
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "misplacedCode": "WORLD3D_INPUT_INVALID",
+        "internalCode": "WORLD3D_INPUT_INVALID",
+        "conservativeAccepted": true
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "worker",
+      "name": "mesh transfer and bounds validation",
+      "passed": true,
+      "metrics": {
+        "triangleCount": 18432,
+        "detached": true,
+        "noCopy": true,
+        "sameBounds": true,
+        "queryParity": true,
+        "queryCounts": [
+          18432,
+          3,
+          32,
+          0
+        ],
+        "rayParity": true,
+        "hits": [
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "misplacedCode": "WORLD3D_INPUT_INVALID",
+        "internalCode": "WORLD3D_INPUT_INVALID",
+        "conservativeAccepted": true
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "name": "prepared layer color, recovery, and release",
+      "passed": true,
+      "metrics": {
+        "programs": {
+          "KHR": false,
+          "links": 20,
+          "queries": 20,
+          "completionQueries": 0,
+          "linkBeforeCompletion": 0,
+          "phases": {
+            "ready": 10,
+            "afterPlacement": 10,
+            "restored": 20,
+            "rebuilt": 20
+          }
+        },
+        "lit": {
+          "effectPixels": 20,
+          "unchangedPixels": 20,
+          "uiPixels": 8,
+          "transparentPixels": 336
+        },
+        "moved": {
+          "effectPixels": 20,
+          "unchangedPixels": 20,
+          "uiPixels": 8,
+          "transparentPixels": 336
+        },
+        "residentBefore": 72,
+        "residentAfter": 0,
+        "malformedRejections": 5,
+        "restoredPixelSha256": "7cbb7783e3cbcd10b5b9da69829b7197d37221563f319112c796d53995634d64"
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "name": "prepared layer color, recovery, and release",
+      "passed": true,
+      "metrics": {
+        "programs": {
+          "KHR": true,
+          "links": 20,
+          "queries": 20,
+          "completionQueries": 57,
+          "linkBeforeCompletion": 0,
+          "phases": {
+            "ready": 10,
+            "afterPlacement": 10,
+            "restored": 20,
+            "rebuilt": 20
+          }
+        },
+        "lit": {
+          "effectPixels": 20,
+          "unchangedPixels": 20,
+          "uiPixels": 8,
+          "transparentPixels": 336
+        },
+        "moved": {
+          "effectPixels": 20,
+          "unchangedPixels": 20,
+          "uiPixels": 8,
+          "transparentPixels": 336
+        },
+        "residentBefore": 72,
+        "residentAfter": 0,
+        "malformedRejections": 5,
+        "restoredPixelSha256": "7cbb7783e3cbcd10b5b9da69829b7197d37221563f319112c796d53995634d64"
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "name": "resource observations",
+      "passed": true,
+      "metrics": {
+        "pageWrites": [
+          1,
+          1
+        ],
+        "stages": [
+          "ready",
+          "baked",
+          "moved",
+          "restored",
+          "layerDisposed"
+        ]
+      }
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgpu",
+      "name": "resource observations",
+      "passed": true,
+      "metrics": {
+        "pageWrites": [
+          1,
+          1
+        ],
+        "stages": [
+          "ready",
+          "baked",
+          "moved",
+          "restored",
+          "layerDisposed"
+        ]
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "name": "resource observations",
+      "passed": true,
+      "metrics": {
+        "pageWrites": [
+          1,
+          1
+        ],
+        "stages": [
+          "ready",
+          "baked",
+          "moved",
+          "restored",
+          "layerDisposed"
+        ]
+      }
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgpu",
+      "name": "resource observations",
+      "passed": true,
+      "metrics": {
+        "pageWrites": [
+          1,
+          1
+        ],
+        "stages": [
+          "ready",
+          "baked",
+          "moved",
+          "restored",
+          "layerDisposed"
+        ]
+      }
+    }
+  ],
+  "mobileDenseLabels": [
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "functionalPass": true,
+      "drawnReadyLabels": 48,
+      "semanticLabels": 48,
+      "paintedScreenshotCells": 48,
+      "imagePixels": [
+        2292,
+        1001
+      ],
+      "canvasPixelBounds": [
+        0,
+        0,
+        394,
+        853
+      ],
+      "canvasRect": {
+        "x": 0,
+        "y": 0,
+        "width": 150.17262268066406,
+        "height": 325
+      },
+      "tap": 1,
+      "admitted": 64,
+      "retryState": "ready",
+      "released": {
+        "drawing": 0,
+        "queued": 0
+      },
+      "closed": true
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgpu",
+      "functionalPass": true,
+      "drawnReadyLabels": 48,
+      "semanticLabels": 48,
+      "paintedScreenshotCells": 48,
+      "imagePixels": [
+        2292,
+        1001
+      ],
+      "canvasPixelBounds": [
+        0,
+        0,
+        394,
+        853
+      ],
+      "canvasRect": {
+        "x": 0,
+        "y": 0,
+        "width": 150.17262268066406,
+        "height": 325
+      },
+      "tap": 1,
+      "admitted": 64,
+      "retryState": "ready",
+      "released": {
+        "drawing": 0,
+        "queued": 0
+      },
+      "closed": true
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "functionalPass": true,
+      "drawnReadyLabels": 48,
+      "semanticLabels": 48,
+      "paintedScreenshotCells": 48,
+      "imagePixels": [
+        1290,
+        2796
+      ],
+      "canvasPixelBounds": [
+        0,
+        177,
+        1074,
+        2502
+      ],
+      "canvasRect": {
+        "x": 0,
+        "y": 0,
+        "width": 358.109375,
+        "height": 775
+      },
+      "tap": 1,
+      "admitted": 64,
+      "retryState": "ready",
+      "released": {
+        "drawing": 0,
+        "queued": 0
+      },
+      "closed": true
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgpu",
+      "functionalPass": true,
+      "drawnReadyLabels": 48,
+      "semanticLabels": 48,
+      "paintedScreenshotCells": 48,
+      "imagePixels": [
+        1290,
+        2796
+      ],
+      "canvasPixelBounds": [
+        0,
+        177,
+        1074,
+        2502
+      ],
+      "canvasRect": {
+        "x": 0,
+        "y": 0,
+        "width": 358.109375,
+        "height": 775
+      },
+      "tap": 1,
+      "admitted": 64,
+      "retryState": "ready",
+      "released": {
+        "drawing": 0,
+        "queued": 0
+      },
+      "closed": true
+    }
+  ],
+  "mobileImages": [
+    {
+      "device": "Fold7",
+      "backend": "webgl2",
+      "passed": true,
+      "png": [
+        24,
+        16
+      ],
+      "webp": [
+        36,
+        24
+      ],
+      "httpFailure": [
+        "ASSET_LOAD_FAILED",
+        "WEB_PNG_READ_FAILED"
+      ],
+      "retry": [
+        2,
+        48,
+        32
+      ],
+      "beforeRelease": 4,
+      "afterRelease": 5,
+      "loaded": [
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ]
+      ],
+      "errors": [],
+      "closed": true
+    },
+    {
+      "device": "Fold7",
+      "backend": "webgpu",
+      "passed": true,
+      "png": [
+        24,
+        16
+      ],
+      "webp": [
+        36,
+        24
+      ],
+      "httpFailure": [
+        "ASSET_LOAD_FAILED",
+        "WEB_PNG_READ_FAILED"
+      ],
+      "retry": [
+        2,
+        48,
+        32
+      ],
+      "beforeRelease": 4,
+      "afterRelease": 5,
+      "loaded": [
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ]
+      ],
+      "errors": [],
+      "closed": true
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgl2",
+      "passed": true,
+      "png": [
+        24,
+        16
+      ],
+      "webp": [
+        36,
+        24
+      ],
+      "httpFailure": [
+        "ASSET_LOAD_FAILED",
+        "WEB_PNG_READ_FAILED"
+      ],
+      "retry": [
+        2,
+        48,
+        32
+      ],
+      "beforeRelease": 4,
+      "afterRelease": 5,
+      "loaded": [
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ]
+      ],
+      "errors": [],
+      "closed": true
+    },
+    {
+      "device": "iPhone",
+      "backend": "webgpu",
+      "passed": true,
+      "png": [
+        24,
+        16
+      ],
+      "webp": [
+        36,
+        24
+      ],
+      "httpFailure": [
+        "ASSET_LOAD_FAILED",
+        "WEB_PNG_READ_FAILED"
+      ],
+      "retry": [
+        2,
+        48,
+        32
+      ],
+      "beforeRelease": 4,
+      "afterRelease": 5,
+      "loaded": [
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          12,
+          8
+        ]
+      ],
+      "errors": [],
+      "closed": true
+    }
+  ],
+  "meshOriginal": {
+    "authoredPositions": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "pristine": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      1
+    ],
+    "original": [
+      0
+    ],
+    "validAdoption": [
+      0
+    ],
+    "invalid": {
+      "accepted": true,
+      "hits": [],
+      "bounds": [
+        10,
+        10,
+        10,
+        11,
+        11,
+        11
+      ]
+    }
+  },
+  "originalIPhoneProgramQueries": {
+    "KHR": true,
+    "links": 10,
+    "completionQueries": 17,
+    "linkQueries": 10,
+    "linkBeforeCompletion": 2
+  },
+  "rawReports": [
+    {
+      "path": "windows-qualification-summary.json",
+      "sha256": "7d7b885ebfe68113c3b125c713ad74ab46e9e08b208a7b846128ded72e1a04fe",
+      "bytes": 11023
+    },
+    {
+      "path": "windows-input-ui-summary.json",
+      "sha256": "12d4debcf58002c3f4e2c6b9e9f2abb03d5b2353e0f9b12290e21cfa5d104b17",
+      "bytes": 8376
+    },
+    {
+      "path": "windows-input-ui-01/raw.json",
+      "sha256": "b63d8d909ed7f1e74410dadd6f06b13e786453146d88dbe180eb6bf00570ce7e",
+      "bytes": 118904
+    },
+    {
+      "path": "windows-webgpu-layers-01/summary.json",
+      "sha256": "d6dcdeed4b0721ef7da1504504cfccbff2af8451c12ef860bb8819337bd90daa",
+      "bytes": 34709
+    },
+    {
+      "path": "windows-webgpu-layers-02/summary.json",
+      "sha256": "096b9f0fc8b39d6006f55fcfb602946c5c68b196a016c1756b421238a4fd3e90",
+      "bytes": 34444
+    },
+    {
+      "path": "windows-webgl2-layers-01/summary.json",
+      "sha256": "80f381d6bde593d692d71f34a7a6caf1c6b7b0dc5595ea84c27a69ea2a9415e9",
+      "bytes": 33042
+    },
+    {
+      "path": "windows-play-static-webgpu-01/summary.json",
+      "sha256": "475d693deea374677ce4ae722a9c1cab9be6c1e6af5b5681de551cd3c4da1281",
+      "bytes": 4296
+    },
+    {
+      "path": "windows-play-static-webgl2-01/summary.json",
+      "sha256": "9e32867be85a811ba00b8572665b66e507e3302f1c537315adfa683f52005bfe",
+      "bytes": 4296
+    },
+    {
+      "path": "windows-shared-effects-01/summary.json",
+      "sha256": "8fc913468e18b8254c6860a67d8b6109c4040328d2412754a59446658d2f70e0",
+      "bytes": 71659
+    },
+    {
+      "path": "windows-browser-game-01/report.json",
+      "sha256": "b9c15b02593bd45826b225691a781aa785d78aedcd0a24766e422cdc7aee589a",
+      "bytes": 17192
+    },
+    {
+      "path": "windows-browser-game-final/report.json",
+      "sha256": "1a905e5c55e815d03e07b08b120b1c6c9ca1572633170ce1f6b4f6e457adca93",
+      "bytes": 4911
+    },
+    {
+      "path": "mesh-transfer-bounds-observation.json",
+      "sha256": "654baa33d82aa8df8190e6873ae66a4367ff9bd8f42d7f2c96f6a7a322583282",
+      "bytes": 354
+    },
+    {
+      "path": "windows-mesh-worker.json",
+      "sha256": "da656cc75677af2831c860a19fb688044ffe779395aef14964934fd3907c7a91",
+      "bytes": 829
+    },
+    {
+      "path": "windows-mesh-worker-origin.json",
+      "sha256": "e9824ea787f3783ab7c0a824a15e1e23f689edbe889a3724e2fc32dceb55b39b",
+      "bytes": 1008
+    },
+    {
+      "path": "mobile-layer-qualified.json",
+      "sha256": "76dfabe63c7751cd5118f065594ddf71a0d434085d956d82f35680e618454313",
+      "bytes": 11688
+    },
+    {
+      "path": "mobile-suite-summary.json",
+      "sha256": "ebedf11a11eaa6cd934bf49752030b2a4a39fd3b60af9ff588d1b30979d16da2",
+      "bytes": 12252
+    },
+    {
+      "path": "mobile-dense-summary.json",
+      "sha256": "04f22bdf3387f86415b09b11dd7e1d53570b6ccadfbbc676f11027800286b3ef",
+      "bytes": 2325
+    },
+    {
+      "path": "android-layers-V6LWve/raw.json",
+      "sha256": "48b4228f4797610d080734a4a6d1c2d0653b8b4da55bcc7e150cf0cface17224",
+      "bytes": 394466
+    },
+    {
+      "path": "ios-layers-183612.json",
+      "sha256": "961fe8f7e22208c5d3e0a5a34bb1831378065851fabb17d8d58a2a6e035490cd",
+      "bytes": 415951
+    },
+    {
+      "path": "android-input-2ipIsi/raw.json",
+      "sha256": "f4a413deed480bc1aa8c23a25552d1a9acfbc6e198d636386c9b2232e2747dc6",
+      "bytes": 174
+    },
+    {
+      "path": "android-input-UNyxTM/raw.json",
+      "sha256": "004ca2ff1a2a6bceecb954c4ae55afff3bd6d3fa2357fa1e084fbb457bfaef11",
+      "bytes": 135219
+    },
+    {
+      "path": "ios-input-184755.json",
+      "sha256": "f5306cc192379c636ad2accc6652e71237bdd3317549a3654270a8c303753ab0",
+      "bytes": 139145
+    },
+    {
+      "path": "mesh-mobile/android-layers-yIodAw/raw.json",
+      "sha256": "c41f1d45ed18924db4e1744ede700a0b24ed635ea56569a9e99ba0ff6d0bb8e3",
+      "bytes": 935
+    },
+    {
+      "path": "mesh-mobile/ios-layers-184212.json",
+      "sha256": "322b593dbd6f1503edc4dd9be3e21f15537f9beb186500120b7fdf4dac4093f8",
+      "bytes": 1090
+    },
+    {
+      "path": "observations/android-layers-NZioxj/raw.json",
+      "sha256": "aab282528ed5403519580c481d082d5b7fb93a96de445e62a980cc7b6ac0f753",
+      "bytes": 427081
+    },
+    {
+      "path": "observations/ios-layers-183956.json",
+      "sha256": "e3dcdc8300420b3644a865252d78b93325f095d3bb93078069c0c912ca76c133",
+      "bytes": 451093
+    },
+    {
+      "path": "layer-fix-mobile/android-layers-XeQDrr/raw.json",
+      "sha256": "e24ef038c6d7668d1a3854897e8bb7ae8d0fa42829ed21aa3815cb64c43ad9a6",
+      "bytes": 137036
+    },
+    {
+      "path": "layer-fix-mobile/ios-layers-184951.json",
+      "sha256": "a86e1f40c06cb4cddd4d39cbd7a55234f073ba91d44f8e8e28c4c8ea70d3017c",
+      "bytes": 151086
+    },
+    {
+      "path": "android-dense-EPUrvf/raw.json",
+      "sha256": "5a4d6a66ee651980a933db53b972a0cbe3d1b24102496208b77a4c7c00c3ffa0",
+      "bytes": 13641
+    },
+    {
+      "path": "ios-dense-results-185509.json",
+      "sha256": "266d414c28429bcc2666931412e596307682535eff8bd14c335556c7c37e0ac6",
+      "bytes": 14231
+    },
+    {
+      "path": "android-dense-EPUrvf/webgl2.png",
+      "sha256": "6de38423aae303760056d1930c03fd3c819a2eed5976d852b310f3bd21480224",
+      "bytes": 101958
+    },
+    {
+      "path": "android-dense-EPUrvf/webgpu.png",
+      "sha256": "3027982aa04f359e67c9b654f4d5fd6075b415d5e93e825f6b91c696119ec8dd",
+      "bytes": 102048
+    },
+    {
+      "path": "ios-dense-webgl2.png",
+      "sha256": "22da74897d65b021dd926c9e657739db7e7af629088c5f0404d7e18119e14105",
+      "bytes": 1208325
+    },
+    {
+      "path": "ios-dense-webgpu.png",
+      "sha256": "b112b6df27fb8ebb4c6bd61d82a38b8548d0a160074e19d408b3bc6d13459cd3",
+      "bytes": 1208833
+    },
+    {
+      "path": "mobile-bundle-identity.json",
+      "sha256": "36515f86cde89573b68bab64575a785c5baa152798be760e28d8a80afff9d49f",
+      "bytes": 31102
+    },
+    {
+      "path": "portable-input-ui.identity.json",
+      "sha256": "7e7aedf0cc6b8e8e3c448846015e4b61c7f5a097ff1c8303b785aa9643140d4d",
+      "bytes": 69287
+    },
+    {
+      "path": "mesh-worker.identity.json",
+      "sha256": "8bb090a46d7aa88077be1767e85887504fc721a2e8254b11eb85f933a7c99b09",
+      "bytes": 7349
+    },
+    {
+      "path": "observations/mobile-bundle-identity.json",
+      "sha256": "faf5cd57b92334dc40143a5c0625f23bc0e6db52dbb72ac0e20b6d4e51b0b8e2",
+      "bytes": 31288
+    },
+    {
+      "path": "layer-fix-mobile/mobile-bundle-identity.json",
+      "sha256": "a92f4a7f9fe18842dac0a161d0baa45176a7a41d49786a32072e90d82c1fb8a4",
+      "bytes": 15458
+    },
+    {
+      "path": "dense-mobile.identity.json",
+      "sha256": "6879528ec08eaf2fb1adaed608ad41259d88bdd13001beb02ee9ff9f49e60b03",
+      "bytes": 12157
+    },
+    {
+      "path": "textures-mobile/android-layers-y9BDfs/raw.json",
+      "sha256": "21d014795af6dbaa99625504c17ee0a9efab3ca1989e7068a4b795b677801cb0",
+      "bytes": 2180
+    },
+    {
+      "path": "textures-mobile/ios-layers-185931.json",
+      "sha256": "9cd1e57cd79ccd96d3fcf2bfa5e5adf16c1d35c7f31075bdd4f4b87a3392a9d2",
+      "bytes": 2483
+    },
+    {
+      "path": "textures-mobile/mobile-bundle-identity.json",
+      "sha256": "6c0c3c4b3d786196c94b9881f0210d34ca09c92d454ebd2f6fc0714a5b0c3deb",
+      "bytes": 263
+    }
+  ],
+  "remaining": [
+    "Human input, physical mouse, fold/orientation/notch changes, physical gamepad, IME and assistive technology remain separate.",
+    "Broader device/browser profiles, in-flight mobile image cancellation and formal sustained power, frame time and GPU budgets remain separate.",
+    "Tool-only and exact admission/refusal assertions retain their ordinary tests."
+  ]
+}
