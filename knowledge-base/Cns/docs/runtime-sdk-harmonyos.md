@@ -18,4 +18,4 @@
 
 以上打包 bundle 在 Node 中执行，非系统 JSVM；未测量真机帧率、HAP 大小、电池、温控、驱动行为、画面像素或真实触控。真机验收继续开放。存档、资源/网络/音频服务对等、文字输入、3D 和更高 2D 命令版本是独立后续工作。
 
-构建说明、入口 API、上限、来源和确切验证命令见 [HarmonyOS 宿主指南](../../../runtime-sdk/harmonyos/README.zh-CN.md)。华为官方工具链下载需要账号访问，不应以非官方归档 SDK 替代，也不能据此声称厂商验收。
+构建说明、入口 API、上限、来源和确切验证命令见 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。华为官方工具链下载需要账号访问，不应以非官方归档 SDK 替代，也不能据此声称厂商验收。

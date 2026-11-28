@@ -18,4 +18,4 @@ The first Stage host source uses the system JSVM for game logic, ArkTS for the a
 
 The prepared bundle is executed in Node for the evidence above, not in system JSVM; no device frame rate, HAP size, battery, thermal, driver behavior, rendered pixels or real touch has been measured. The hardware qualification remains open. Save, resource/network/audio service parity, text input, 3D and the higher 2D packet versions remain separate work from this initial profile.
 
-The build instructions, entry API, limits, source references and exact verification commands are in the [HarmonyOS host guide](../../../runtime-sdk/harmonyos/README.md). The official Huawei toolchain download requires account access; do not replace it with an unofficial archival SDK or imply vendor acceptance.
+The build instructions, entry API, limits, source references and exact verification commands are in the [HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md). The official Huawei toolchain download requires account access; do not replace it with an unofficial archival SDK or imply vendor acceptance.

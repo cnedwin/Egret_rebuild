@@ -6,7 +6,7 @@
 
 ## 同一份源码
 
-内置的 [Portable Touch Square](../../../runtime-sdk/examples/portable-square/game.mjs) 只实现一次 `openGame(host)`。创建白鹭 Engine 和 Scope，返回 160 × 120 舞台、固定图集数组（本例为空），以及 `capture(tick)`、`input(event)`、`close()`。触屏移动方块，挂起时宿主取消触点，关闭时游戏释放 Scope 和 Engine。
+内置的 [Portable Touch Square](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/portable-square/game.mjs) 只实现一次 `openGame(host)`。创建白鹭 Engine 和 Scope，返回 160 × 120 舞台、固定图集数组（本例为空），以及 `capture(tick)`、`input(event)`、`close()`。触屏移动方块，挂起时宿主取消触点，关闭时游戏释放 Scope 和 Engine。
 
 输入使用正整数触点 ID、`type: 'down' | 'move' | 'up' | 'cancel'` 和逻辑 `x, y, dx, dy` 坐标。舞台内开始的触点可以移出；暂停取消现有触点，过期 move/up 不会创建新触点。支持可选的 `pause()`、`resume()`。该配置接收不透明输出、normal 混合、最近采样的 EGR2 四边形、固定图集槽 1–255 及受限物理裁剪。游戏资源和可选服务取决于对应平台；不能使用的存档或读取操作报告 `NotSupportedError`。
 
@@ -24,11 +24,11 @@ installAndroidPortableProject({width:160,height:120,openGame});
 
 ### iOS
 
-在 macOS 上参照 [iOS 宿主指南](../../../runtime-sdk/ios/README.zh-CN.md)。同一份 `game.mjs` 传给 `node runtime-sdk/ios/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新场景目录>`。用 `build.sh` 构建模拟器或 arm64 设备工程，项目方选用合法签名团队，经过 Xcode 或 `package-device.sh` 导出 IPA。
+在 macOS 上参照 [iOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md)。同一份 `game.mjs` 传给 `node runtime-sdk/ios/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新场景目录>`。用 `build.sh` 构建模拟器或 arm64 设备工程，项目方选用合法签名团队，经过 Xcode 或 `package-device.sh` 导出 IPA。
 
 ### HarmonyOS
 
-按照 [HarmonyOS 宿主指南](../../../runtime-sdk/harmonyos/README.zh-CN.md)。将相同的 `game.mjs` 传给 `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新工程目录> --bundle <已注册包名> --name <应用名>`。先在生成工程用 `build.mjs --native` 构建 arm64 Rust 库，再使用官方 SDK 和 Hvigor 构建 HAP。原生工程采用 JSVM、XComponent/EGL/GLES3，而非 WebView。厂商 SDK 编译及签名真机安装仍依赖官方工具链及设备。
+按照 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。将相同的 `game.mjs` 传给 `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新工程目录> --bundle <已注册包名> --name <应用名>`。先在生成工程用 `build.mjs --native` 构建 arm64 Rust 库，再使用官方 SDK 和 Hvigor 构建 HAP。原生工程采用 JSVM、XComponent/EGL/GLES3，而非 WebView。厂商 SDK 编译及签名真机安装仍依赖官方工具链及设备。
 
 ## 证据与边界
 
@@ -40,7 +40,7 @@ installAndroidPortableProject({width:160,height:120,openGame});
 | 其他原生 3D 与 EGR3–EGR6 | 已支持部分配置，不等同浏览器全能力 | 不在便携配置范围 | 不在便携配置范围 |
 | 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 无项目方签名时设备归档未签名，尚未验证实体安装 | 未执行厂商 HAP 编译、签名、实体安装 |
 
-同一游戏源码分别导出三份脚本，在裸 Node VM 执行。使用相同帧号，三端 tick 7 以及触屏后的 tick 8 的 88 字节 EGR2 数据完全一致，过期触点被拒绝并正确关闭。合并相关测试打包前 44/44 通过。独立 Android 工具包完成 972 个文件和 TypeScript 声明配置验证，启用交付输入检查导出同一外部源码，生成签名 64,299,449 字节 APK，并在 Galaxy Z Fold7 真机安装。触点中心 RGBA 为 (243,160,81,255)，背景为 (18,24,38,255)，上下文重建后方块画布逐字节相同，关闭驻留页零，重开成功。[证据](../../../docs/evidence/native-portable-project-20261129.json)。组合候选再生成三份脚本，Android game.js 和已安装 APK 的输入逐字节一致，帧协议对照精确复现。独立组合源码复审的 58/58 项相关测试通过，包含实际 esbuild 导出与 iOS 包内资源。这不是 iPhone/鸿蒙原生真机或性能验收。
+同一游戏源码分别导出三份脚本，在裸 Node VM 执行。使用相同帧号，三端 tick 7 以及触屏后的 tick 8 的 88 字节 EGR2 数据完全一致，过期触点被拒绝并正确关闭。合并相关测试打包前 44/44 通过。独立 Android 工具包完成 972 个文件和 TypeScript 声明配置验证，启用交付输入检查导出同一外部源码，生成签名 64,299,449 字节 APK，并在 Galaxy Z Fold7 真机安装。触点中心 RGBA 为 (243,160,81,255)，背景为 (18,24,38,255)，上下文重建后方块画布逐字节相同，关闭驻留页零，重开成功。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/native-portable-project-20261129.json)。组合候选再生成三份脚本，Android game.js 和已安装 APK 的输入逐字节一致，帧协议对照精确复现。独立组合源码复审的 58/58 项相关测试通过，包含实际 esbuild 导出与 iOS 包内资源。这不是 iPhone/鸿蒙原生真机或性能验收。
 
 三个示例均已生成后，可复跑帧协议对照：
 
