@@ -187,3 +187,7 @@ The [changelog](../CHANGELOG.md), subsystem evidence and [previous progress page
 ## November 27 device follow-up
 
 November 27 physical follow-up covers selected recent device gaps across screen adaptation, views, touch gestures, labels, text fallbacks and World3D materials/LOD. The 32-PR inventory separates hardware observations, tooling tests, preserved failures and platform limitations. Existing formal performance budgets and human/device qualification remain open. [Device observations and remaining coverage](november-27-claude-hardware.md).
+
+## November 29 device follow-up
+
+The [November 29 physical verification](november-29-claude-hardware.md) inventories 21 recent merged changes on the frozen `fdf5783f` baseline. Windows, Fold7 and iPhone exercise the cached-layer, input/overlay and label consumers on both hardware backends. Worker mesh adoption validates conservative bounds, and opted-in WebGL2 layer programs now participate in startup and restore readiness. The report preserves original failures and tool-only checks; human input and formal sustained performance remain separately qualified.

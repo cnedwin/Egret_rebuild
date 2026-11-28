@@ -111,6 +111,7 @@ import {
   MAX_LAYER_HANDLES,
   sharedLayerBakeRefusal2D,
   createWebGL2LayerProgram,
+  webGL2LayerProgramSources,
   readWebGL2LayerEffect,
   readWebGL2LayerPlacement
 } from './webgl2LayerState.js';
@@ -874,6 +875,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       // The faster UI policy omits this source altogether, including when asynchronous parallel compilation is available.
       if (this.options.pageBatching === 'multi-page')
         sources.push([sharedWebGL2VertexSource, sampledFragmentSource(true, coded)]);
+      // Consumers which request kept layers opt in before the first draw, without expanding ordinary startup.
+      if (this.options.prepareLayerPrograms) {
+        sources.push(webGL2LayerProgramSources(false));
+        if (this.options.enableEffects) sources.push(webGL2LayerProgramSources(true));
+      }
       // Preserve the main branch's shared publication and generation gates. On unsupported browsers,
       // yield between programs; never defer work past host readiness.
       const prepared = native.preparePrograms(sources, () => new Promise<void>(resolve => schedule(resolve, 8)));
@@ -917,6 +923,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         gl.useProgram(null);
       }
       const pagedReady = clock();
+      if (this.options.prepareLayerPrograms) {
+        this.layerProgram = createWebGL2LayerProgram(native, false, await nextProgram());
+        if (this.options.enableEffects)
+          this.layerEffectProgram = createWebGL2LayerProgram(native, true, await nextProgram());
+      }
       this.drawVAO = native.create('VertexArray').value as WebGLVertexArrayObject;
       this.resolveVAO = native.create('VertexArray').value as WebGLVertexArrayObject;
       native.check();

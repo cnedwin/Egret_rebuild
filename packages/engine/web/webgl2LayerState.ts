@@ -73,13 +73,22 @@ export function readWebGL2LayerPlacement(
   return readSharedLayerPlacement2D(revision, x, y, width, height, ratio, light, placementInvalid);
 }
 
+/** Use the same sources for the startup batch and the compatible lazy path. */
+export function webGL2LayerProgramSources(effect: boolean): readonly [string, string] {
+  return [
+    sharedWebGL2LayerVertexSource,
+    effect ? sharedWebGL2LayerEffectFragmentSource : sharedWebGL2LayerFragmentSource
+  ];
+}
+
 /** Build program bindings; the Host owns generation invalidation and cache publication. */
-export function createWebGL2LayerProgram(native: GLNativeSession, effect: boolean): LayerProgram {
+export function createWebGL2LayerProgram(
+  native: GLNativeSession,
+  effect: boolean,
+  prepared?: WebGLProgram
+): LayerProgram {
   const gl = native.gl,
-    program = native.program(
-      sharedWebGL2LayerVertexSource,
-      effect ? sharedWebGL2LayerEffectFragmentSource : sharedWebGL2LayerFragmentSource
-    );
+    program = prepared ?? native.program(...webGL2LayerProgramSources(effect));
   const location = (name: string) => gl.getUniformLocation(program, name);
   const variant: LayerProgram = {
     program,

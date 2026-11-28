@@ -95,6 +95,26 @@ test('WM02 arrays that are not a shape as the constructor lays it out are refuse
   const nan = fresh();
   nan.positions[4] = Number.NaN;
   refused(nan, 'a position that is not finite');
+  // A valid-looking bounding box must cover the points indexed by its leaf.
+  const triangle = () => new TriangleMeshShape3D([0, 0, 0, 1, 0, 0, 0, 0, 1]).exportBuffers();
+  const misplacedLeaf = triangle();
+  misplacedLeaf.nodeBounds.set([10, 10, 10, 11, 11, 11]);
+  refused(misplacedLeaf, 'a leaf whose bounds exclude its triangle');
+  const conservative = triangle();
+  conservative.nodeBounds.set([-1, -1, -1, 2, 2, 2]);
+  assert.equal(TriangleMeshShape3D.fromBuffers(conservative).positions, conservative.positions);
+
+  // A parent with valid numbers still needs to cover both children, or traversal can miss a whole subtree.
+  const points = Array.from({ length: 5 }, (_, i) => {
+    const x = i * 10;
+    return [x, 0, 0, x + 1, 0, 0, x, 0, 1];
+  }).flat();
+  const separated = new TriangleMeshShape3D(points).exportBuffers();
+  const child = separated.nodeLeft[0];
+  assert.ok(child > 0, 'the five separated triangles have an internal root');
+  separated.nodeBounds.set(separated.nodeBounds.subarray(child * 6, child * 6 + 6));
+  refused(separated, 'an internal node whose bounds exclude a child');
+
   const split = fresh();
   split.nodeCount[1] += 1;
   refused(split, "children that do not share their parent's triangles");
