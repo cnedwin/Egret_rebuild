@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gestures of play in a real browser with the mouse: a double click, a long press, a slow drag that moves a card, a
 // fast one that is a swipe, and a gem dragged from where it lies onto a slot. Two fingers are not tried here: a page
-// mouse has one, and the pinch is checked in Node by tests/gestures.test.mjs.
+// mouse has one, and the pinch is checked in Node by tests/input/gestures.test.mjs.
 import assert from 'node:assert/strict';
 
 export async function verifyGestures(page) {

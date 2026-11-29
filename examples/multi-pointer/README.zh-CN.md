@@ -23,6 +23,6 @@
 
 ## 范围与验证
 
-此示例展示首批多指针输入基础能力，不代表可复用摇杆、手势识别器、完整 UI 系统、IME 集成或移动设备认证。`tests/browser-pointer.test.mjs` 中的受控浏览器端口测试使用真实的公开 Engine/Scope/显示对象；原生浏览器与实体触摸、笔输入的验收需要单独证据。
+此示例展示首批多指针输入基础能力，不代表可复用摇杆、手势识别器、完整 UI 系统、IME 集成或移动设备认证。`tests/input/browser-pointer.test.mjs` 中的受控浏览器端口测试使用真实的公开 Engine/Scope/显示对象；原生浏览器与实体触摸、笔输入的验收需要单独证据。
 
 参考：[W3C Pointer Events Level 3](https://www.w3.org/TR/pointerevents3/) 定义了指针捕获、隐式释放、主指针语义和 `touch-action` 的生效时机。实现为独立编写，参考规范不是产品依赖。

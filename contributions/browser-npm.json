@@ -15,7 +15,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/pack-browser-npm.test.mjs",
+      "path": "tests/repository/pack-browser-npm.test.mjs",
       "originRole": "First-party standalone browser distribution packaging and documentation; Apache-2.0.",
       "criticalComment": true
     }

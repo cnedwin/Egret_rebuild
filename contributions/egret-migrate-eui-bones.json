@@ -27,15 +27,15 @@
       "criticalComment": true
     },
     {
-      "path": "tests/egret-migrate-bones.test.mjs",
+      "path": "tests/cli/egret-migrate-bones.test.mjs",
       "originRole": "Independently authored first-party native skeleton converter and playback regression. AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-eui.test.mjs",
+      "path": "tests/cli/egret-migrate-eui.test.mjs",
       "originRole": "Independently authored first-party static EUI runtime regression. AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-exml.test.mjs",
+      "path": "tests/cli/egret-migrate-exml.test.mjs",
       "originRole": "Independently authored first-party EXML parser and theme admission regression. AI-assisted; Apache-2.0."
     },
     {

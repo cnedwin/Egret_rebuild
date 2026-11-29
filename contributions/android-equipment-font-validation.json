@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/paragraph-equipment-fonts.test.mjs",
+      "path": "tests/text/paragraph-equipment-fonts.test.mjs",
       "originRole": "First-party example-unit regression for immutable equipment style fonts; AI-assisted; Apache-2.0.",
       "criticalComment": true
     },

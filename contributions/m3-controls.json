@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-controls.test.mjs",
+      "path": "tests/ui/ui-controls.test.mjs",
       "originRole": "Independently authored first-party control state checks; AI-assisted; Apache-2.0. Uses the existing pointer-input fixture and adds no new test harness.",
       "criticalComment": true
     }

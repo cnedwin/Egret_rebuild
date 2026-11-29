@@ -27,12 +27,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/audio-mixer.test.mjs",
+      "path": "tests/media/audio-mixer.test.mjs",
       "originRole": "First-party Node tests of the sound mixer against a recording backend, and of a scope of a real Engine owning a mixer and a sound; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/browser-audio.test.mjs",
+      "path": "tests/media/browser-audio.test.mjs",
       "originRole": "First-party Node tests of the Web Audio backend against a stand-in page and output, with the strict consumer and the exports of both entries; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

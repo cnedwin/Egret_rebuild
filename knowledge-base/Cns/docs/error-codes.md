@@ -2,7 +2,7 @@
 
 [English](../../en/docs/error-codes.md) | 简体中文
 
-本 SDK 抛出的每个错误都是带 `code` 的 `EgretError`。本页列出每个错误码及其含义。它由 `node tools/error-codes.mjs` 根据源码生成；当本页与源码不一致时 `tests/error-codes.test.mjs` 会失败。
+本 SDK 抛出的每个错误都是带 `code` 的 `EgretError`。本页列出每个错误码及其含义。它由 `node tools/error-codes.mjs` 根据源码生成；当本页与源码不一致时 `tests/core/error-codes.test.mjs` 会失败。
 
 ## 怎样读一个错误
 

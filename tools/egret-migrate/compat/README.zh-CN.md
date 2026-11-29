@@ -104,7 +104,7 @@ egret.callLater(this.relayout, this);
 
 `getQualifiedClassName`、`getQualifiedSuperclassName` 和 `is` 读取原版编译器或 `registerClass` 写入的反射信息。可用 `registerImplementation('eui.IAssetAdapter', adapter)` 登记接口，再用 `getImplementation` 取回当前值。每个游戏单独维护登记项。将特定游戏或渠道提供的对象接到加载流程，仍需在应用侧完成接线。
 
-运行 `node --test tests/egret-migrate-clock.test.mjs`。如需和旧版对照，将 `EGRET_LEGACY_MODULES` 指向受信任的旧 SDK 的 `libs/modules` 路径，其中应有 `egret/egret.js` 和 `game/game.js`。仅在启用对照时执行这两份旧脚本。回归覆盖事件顺序、次数、暂停、取消、回调参数、嵌套延迟和反射查询。线上游戏服务器时序与渠道 SDK 仍需分别验收。
+运行 `node --test tests/cli/egret-migrate-clock.test.mjs`。如需和旧版对照，将 `EGRET_LEGACY_MODULES` 指向受信任的旧 SDK 的 `libs/modules` 路径，其中应有 `egret/egret.js` 和 `game/game.js`。仅在启用对照时执行这两份旧脚本。回归覆盖事件顺序、次数、暂停、取消、回调参数、嵌套延迟和反射查询。线上游戏服务器时序与渠道 SDK 仍需分别验收。
 
 移植后的两个宿主都提供 `egret.getTimer()`、`egret.Tween`、`egret.Ease` 和 `egret.getDefinitionByName()`。计时器返回自绑定初始化以来经过的毫秒数，包含暂停时间。属性缓动复用游戏的既有时钟，跟随它的缩放和单帧步长上限推进，并在作用域关闭时释放。
 
@@ -211,7 +211,7 @@ egret.BitmapData.create('base64', pngBase64, data => {
 
 `BitmapData.create` 支持纯 Base64 字符串和 ArrayBuffer 格式的 PNG。两个宿主的压缩输入上限均为 64 KiB，单边最多 4,096 像素，解码后最多 1,048,576 像素。资源就绪后调用回调。浏览器也支持 `new egret.BitmapData(loadedImage)` 读取已加载、允许读取像素的同源图片或画布。原生游戏可使用包内 PNG 或字节接口。Android 的动态 PNG 页与文字共享现有分配器，使用 224–255 号槽，实际可用数取决于当前占用。编码的 JPEG/GIF、任意 GPU 离屏抓图和跨物理页裁切仍待接入。
 
-运行 `node --test tests/egret-migrate-textures.test.mjs` 可复验资源和回收。自制 4 × 2 PNG 在 Windows Edge 158（RTX 5090 Laptop、WebGL2）以及 Fold7（Android 17、裁剪 V8 15.7.112.19、GLES3）均已验证。两端都显示了 RES 红色裁片和内存解码的绿色裁片。Edge 的四个取样点与原始 RGB 一致，包括已加载的 HTML 图片。Fold7 关闭后两张原生页均已释放。
+运行 `node --test tests/cli/egret-migrate-textures.test.mjs` 可复验资源和回收。自制 4 × 2 PNG 在 Windows Edge 158（RTX 5090 Laptop、WebGL2）以及 Fold7（Android 17、裁剪 V8 15.7.112.19、GLES3）均已验证。两端都显示了 RES 红色裁片和内存解码的绿色裁片。Edge 的四个取样点与原始 RGB 一致，包括已加载的 HTML 图片。Fold7 关闭后两张原生页均已释放。
 
 ### 页签、进度条皮肤与位图计分牌
 
@@ -261,6 +261,6 @@ Egret 5.3.10 的皮肤工厂将 `includeIn` 编译成 `eui.AddItems`，将 `text
 
 从 `hostComponent` 开始的属性路径能跟随 `data` 整体替换和内部字段变化。多项表达式沿用旧版 JavaScript 加法规则组合字面量与字段。视图移出舞台时解除观察，重新进入时读取当前数据。超出范围的属性路径会报告工厂错误。本次覆盖经核对的皮肤工厂，业务直接调用内部 Watcher API 仍须另行验证。
 
-`tests/fixtures/migrate-theme-factories/Dispatch.exml` 与 `dispatch.thm.json` 分别是可编辑的自制样例和原版编译器生成的对应工厂。运行 `node --test --test-name-pattern "5.3 generated state" tests/egret-migrate-eui.test.mjs` 复验。原版 5.3.10 和 Edge 158/WebGL2 的五个观察点一致。打开时，标签进入指定兄弟之前，徽章出现在根容器末尾，关闭再打开顺序保持一致。移出后换数据再进入，标签和数量更新。新版同时验证了观察解除和关闭时隐藏控件的释放。
+`tests/fixtures/migrate-theme-factories/Dispatch.exml` 与 `dispatch.thm.json` 分别是可编辑的自制样例和原版编译器生成的对应工厂。运行 `node --test --test-name-pattern "5.3 generated state" tests/cli/egret-migrate-eui.test.mjs` 复验。原版 5.3.10 和 Edge 158/WebGL2 的五个观察点一致。打开时，标签进入指定兄弟之前，徽章出现在根容器末尾，关闭再打开顺序保持一致。移出后换数据再进入，标签和数量更新。新版同时验证了观察解除和关闭时隐藏控件的释放。
 
 浏览器游戏含可编辑文字时，构建单文件引擎可加 `--with text-input`。如果同一游戏也使用位图字，可加 `--with bitmapfont,text-input`。按模块使用时，从可选入口 `@egret/engine/web/text-input` 取出 `createBrowserTextInput`，和游戏接口一起传给适配器。Android 播放器使用原生输入框。

@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/play3d.test.mjs",
+      "path": "tests/world3d/play3d.test.mjs",
       "originRole": "First-party tests of play3d's refusals, of things as plain numbers and of overlap in three dimensions; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

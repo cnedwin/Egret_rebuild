@@ -205,7 +205,7 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 稳定模式以 `renderer.renderSize` 表示实际场景绘制尺寸，计算摄像机宽高比时不能直接使用画布 backing 的 `canvas.width` / `canvas.height`。普通 World3D 视图和应用会自动处理，其他渲染器可以回退到 `renderer.canvas`。恢复到原始 backing 尺寸会恢复直接绘制。改变宽高比时，内部目标以请求的宽高比绘制，再映射到画布当前的 CSS 区域。使用内部目标时，增加一个 GPU 目标和一个全屏呈现通道；CSS 尺寸变化可能拉伸固定的 backing。若初始 backing 像素数较低，后续画质请求更多像素也不会提高 backing 像素数；自适应场景尺寸亦不会减少原始 backing 的显存。仍需实机测量视觉清晰度、显存和帧耗时。
 
-复现与浏览器检查：构建 SDK 后运行 `node tests/world3d-presentation-resize-browser.mjs <Playwright index.mjs 的绝对路径> <输出目录> webkit`。Windows Playwright WebKit 的 iPhone 15 Pro 浏览器配置（非 iOS 实机）中，将已经呈现的 393 × 659 backing 调整为 235 × 395，GL 中心像素读回仍为 RGB (227, 106, 54)，实际截图却显示页面背景 (19, 71, 90)。稳定呈现改变场景尺寸而不改呈现 backing，随后各尺寸的截图中心像素均与 GL 一致，包括 395 × 235 的横屏场景。此用例也检查后处理、透明、调用者的独立渲染目标、底层直接通道和 World3D 应用自适应尺寸。已修复自身调整尺寸缺陷的浏览器不必复现直接通道故障；受影响宿主可设置 `EGRET_EXPECT_WEBKIT_RESIZE_BLANK=1`。使用已安装的 Microsoft Edge / SwiftShader 进行 Chromium 对照时，直接与稳定通道均通过；同一用例设置 `EGRET_BROWSER_CHANNEL=msedge`，选择 `chromium` 即可复跑。回归用例测量实际绘制与合成像素，并不代表真 iPhone 帧性能。
+复现与浏览器检查：构建 SDK 后运行 `node tests/world3d/world3d-presentation-resize-browser.mjs <Playwright index.mjs 的绝对路径> <输出目录> webkit`。Windows Playwright WebKit 的 iPhone 15 Pro 浏览器配置（非 iOS 实机）中，将已经呈现的 393 × 659 backing 调整为 235 × 395，GL 中心像素读回仍为 RGB (227, 106, 54)，实际截图却显示页面背景 (19, 71, 90)。稳定呈现改变场景尺寸而不改呈现 backing，随后各尺寸的截图中心像素均与 GL 一致，包括 395 × 235 的横屏场景。此用例也检查后处理、透明、调用者的独立渲染目标、底层直接通道和 World3D 应用自适应尺寸。已修复自身调整尺寸缺陷的浏览器不必复现直接通道故障；受影响宿主可设置 `EGRET_EXPECT_WEBKIT_RESIZE_BLANK=1`。使用已安装的 Microsoft Edge / SwiftShader 进行 Chromium 对照时，直接与稳定通道均通过；同一用例设置 `EGRET_BROWSER_CHANNEL=msedge`，选择 `chromium` 即可复跑。回归用例测量实际绘制与合成像素，并不代表真 iPhone 帧性能。
 
 
 ## 压缩资源
@@ -266,7 +266,7 @@ postMessage(buffers, Object.values(buffers).map(view => view.buffer));
 worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { type: 'mesh', mesh: TriangleMeshShape3D.fromBuffers(data) } });
 ```
 
-接过来的形状对每次查询和射线的回答都与原来的形状完全相同：`tests/world3d-mesh-transfer.test.mjs` 用一块 18 432 个三角形的地形，以 `structuredClone` 加转移（与 `postMessage` 的移动方式相同）验证了这一点。
+接过来的形状对每次查询和射线的回答都与原来的形状完全相同：`tests/world3d/world3d-mesh-transfer.test.mjs` 用一块 18 432 个三角形的地形，以 `structuredClone` 加转移（与 `postMessage` 的移动方式相同）验证了这一点。
 
 `world.raycast(origin, direction, maxDistance, mask)` 返回最近的实体刚体及命中点和法线，`world.overlapSphere(center, radius, mask)` 列出一个体积内的实体刚体。`world.shapeCast(shape, origin, direction, maxDistance, mask, quaternion)` 让球、胶囊、盒子、凸包或组合体沿单位方向移动，返回它最先碰到的实体刚体：移动的距离、接触点和朝向该形状的法线。它能发现从中间穿过的射线会漏掉的物体，相机防穿墙、近战挥砍和台阶探测都需要它。路径按不超过形状最薄处一半的步长前进，并在两步之间细化，因此比这个步长更薄的障碍物可能被越过；起点已在物体内部时返回距离零。`createCharacterController3D(world, options)` 是运动学胶囊：`move(dx, dy, dz)` 沿障碍物滑动，并报告 `isGrounded`、`groundNormal` 和 `groundBody`。
 
@@ -496,7 +496,7 @@ await play({
 
 [World3D 示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.zh-CN.md)在任一后端上展示灯光、阴影、实例化、蒙皮、变形、粒子、渲染目标、拾取和轨道控制。
 
-无浏览器测试 `tests/world3d-core.test.mjs`、`tests/world3d-animation-picking.test.mjs`、`tests/world3d-gltf.test.mjs`、`tests/world3d-renderer-lifetime.test.mjs`、`tests/world3d-extended.test.mjs`、`tests/world3d-decoders.test.mjs`、`tests/world3d-navigation.test.mjs`、`tests/world3d-terrain.test.mjs`、`tests/world3d-crowd.test.mjs`、`tests/world3d-effects.test.mjs` 和 `tests/world3d-parity.test.mjs` 通过公共入口覆盖不依赖 DOM 的核心、资源提供者、状态机和物理。
+无浏览器测试 `tests/world3d/world3d-core.test.mjs`、`tests/world3d/world3d-animation-picking.test.mjs`、`tests/world3d/world3d-gltf.test.mjs`、`tests/world3d/world3d-renderer-lifetime.test.mjs`、`tests/world3d/world3d-extended.test.mjs`、`tests/world3d/world3d-decoders.test.mjs`、`tests/world3d/world3d-navigation.test.mjs`、`tests/world3d/world3d-terrain.test.mjs`、`tests/world3d/world3d-crowd.test.mjs`、`tests/world3d/world3d-effects.test.mjs` 和 `tests/world3d/world3d-parity.test.mjs` 通过公共入口覆盖不依赖 DOM 的核心、资源提供者、状态机和物理。
 
 `tools/verify-world3d.mjs --playwright <installed-playwright-module> --output <new-directory> [--channel msedge]` 把二十七个固定场景分别用两个后端绘制到渲染目标并比较图像。较新的场景覆盖级联阴影、后处理、压缩纹理、屏幕层、从保存的文档还原的场景、风格化与自定义材质、点光源阴影、带描边与裁剪的屏幕空间遮蔽，顶点钩子及其阴影，光泽、玻璃、光照贴图、合批与宽线，景深，透过玻璃的折射，文字与变换操纵器，带反射水面、细节层级混合的地形，处于不同片段、带阴影的实例化蒙皮角色，带拖尾和软 GPU 粒子的贴花，带光束的高度雾，受光照的体积雾，以及被压扁、拉长和推歪的果冻形状，旁边是一张经物理模拟落稳、上面停着一个球的组合体桌子，以及一块搭在球上的布料、一条垂挂的绳索和一辆停在射线车轮上的载具。开发期间全部二十七个场景在使用软件渲染的无头 Chromium 中运行。首轮桌面复审在 NVIDIA RTX 5090 Laptop GPU 上执行了前十六个场景。整合复审在 Windows Edge 157 上通过了全部二十二个 WebGL2／WebGPU 图像对比，包括地形与水面、蒙皮人群，未使用强制渲染后端的启动参数。独立的正交反射回读确认，两个后端都保留镜面上方的几何体并裁掉镜面下方的几何体。两个后端的可见示例均开启抗锯齿并正常呈现，释放后停止推进帧。 #159 整合时通过 24 项 Windows Edge 离屏对比。#161 整合时通过 25 项 Windows Edge 固定 WebGL2／WebGPU 离屏对比，以及两个后端的软粒子深度像素检查。 正交反射和软粒子深度保留各自的固定像素检查。
 

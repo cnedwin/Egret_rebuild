@@ -59,7 +59,7 @@ const HEAD = {
 
 English | [简体中文](../../Cns/docs/error-codes.md)
 
-Every error this SDK throws is an \`EgretError\` with a \`code\`. This page lists each code with what it means. It is written by \`node tools/error-codes.mjs\` from the sources, and \`tests/error-codes.test.mjs\` fails when this page no longer matches them.
+Every error this SDK throws is an \`EgretError\` with a \`code\`. This page lists each code with what it means. It is written by \`node tools/error-codes.mjs\` from the sources, and \`tests/core/error-codes.test.mjs\` fails when this page no longer matches them.
 
 ## Reading an error
 
@@ -83,7 +83,7 @@ Sentences that also say what to do were written for the codes a game meets most.
 
 [English](../../en/docs/error-codes.md) | 简体中文
 
-本 SDK 抛出的每个错误都是带 \`code\` 的 \`EgretError\`。本页列出每个错误码及其含义。它由 \`node tools/error-codes.mjs\` 根据源码生成；当本页与源码不一致时 \`tests/error-codes.test.mjs\` 会失败。
+本 SDK 抛出的每个错误都是带 \`code\` 的 \`EgretError\`。本页列出每个错误码及其含义。它由 \`node tools/error-codes.mjs\` 根据源码生成；当本页与源码不一致时 \`tests/core/error-codes.test.mjs\` 会失败。
 
 ## 怎样读一个错误
 

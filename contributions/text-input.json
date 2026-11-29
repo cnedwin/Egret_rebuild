@@ -12,7 +12,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/browser-text-input.test.mjs",
+      "path": "tests/input/browser-text-input.test.mjs",
       "originRole": "First-party unit of the platform text entry against a test-owned stand-in for the page; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

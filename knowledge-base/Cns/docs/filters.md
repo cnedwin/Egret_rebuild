@@ -68,7 +68,7 @@ window.x = 40;                                    // 遮罩移动，下一帧就
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 描述符按 Egret 默认值复制并冻结、逐个拒绝每项超限、每种效果在帧中携带的内容、每组 uniform（矩阵行与偏移、以后备像素计的扩散、线性光照中的颜色、取整后的偏移、16 像素上限），以及两个宿主的着色器源码 | Node，[`tests/filters.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/filters.test.mjs) | 4 个用例 |
+| 描述符按 Egret 默认值复制并冻结、逐个拒绝每项超限、每种效果在帧中携带的内容、每组 uniform（矩阵行与偏移、以后备像素计的扩散、线性光照中的颜色、取整后的偏移、16 像素上限），以及两个宿主的着色器源码 | Node，[`tests/rendering/filters.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/rendering/filters.test.mjs) | 4 个用例 |
 | 仓库中已有的效果测试，使用更大的 uniform | Node | 323 个用例 |
 | 示例：六个方块周围各十六处位置——内部、每一侧、拐角和更远处——与按公式独立算出的值比较，误差不超过 2/255；以及去掉效果后的同样位置 | 无头 Chromium 153，软件 WebGL2 | 2 个场景 |
 | 真机 WebGPU 和 WebGL2，包括多组滤镜与原生设备恢复 | Windows 与 Android 证据 | [共享二维真机结果](shared-2d-hardware-results.md) |

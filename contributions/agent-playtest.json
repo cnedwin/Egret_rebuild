@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/agent-playtest.test.mjs",
+      "path": "tests/repository/agent-playtest.test.mjs",
       "originRole": "Independently authored first-party agent playtest and local preview regression. AI-assisted; Apache-2.0."
     },
     {

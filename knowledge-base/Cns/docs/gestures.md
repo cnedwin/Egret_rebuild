@@ -43,7 +43,7 @@ bag.target(slot, { drop: item => put(slot, item), accepts: item => item.kind ===
 
 ## 检查了什么
 
-`tests/gestures.test.mjs` 在真实的引擎上，像宿主那样把触点交给指针输入。它检查：
+`tests/input/gestures.test.mjs` 在真实的引擎上，像宿主那样把触点交给指针输入。它检查：
 
 - 点击和双击，以及移动过的触点不算点击；
 - 按时钟计时的长按，以及长按之后不算点击；

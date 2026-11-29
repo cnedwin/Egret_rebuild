@@ -108,7 +108,7 @@ An agent turns proposals into cards, using its general experience of game develo
 
 ### 3. Mechanical checks as the merge gate
 
-`tests/guide.test.mjs` runs with the other tests and decides whether a change to the guide may merge. It needs no human to re-read the cards:
+`tests/repository/guide.test.mjs` runs with the other tests and decides whether a change to the guide may merge. It needs no human to re-read the cards:
 
 | Check | Holds |
 | --- | --- |

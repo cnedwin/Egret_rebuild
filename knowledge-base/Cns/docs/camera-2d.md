@@ -66,7 +66,7 @@ function frame(seconds) {
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 在真实显示树上验证相机：世界和图层的放置、带缩放和旋转的双向坐标换算、边界、不同帧率下的跟随、死区、嵌套目标、平移、缩放、震动、像素对齐、销毁、严格 TypeScript 使用方（含六处被拒绝的误用）以及导出 | Node，[`tests/camera-2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/camera-2d.test.mjs) | 17 个用例 |
+| 在真实显示树上验证相机：世界和图层的放置、带缩放和旋转的双向坐标换算、边界、不同帧率下的跟随、死区、嵌套目标、平移、缩放、震动、像素对齐、销毁、严格 TypeScript 使用方（含六处被拒绝的误用）以及导出 | Node，[`tests/display/camera-2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/display/camera-2d.test.mjs) | 17 个用例 |
 | 把构建后模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 175 处改动，163 处被发现。剩下的 12 处中，9 处位于两侧结果相同的边界上（目标恰好在死区边缘、世界恰好与视图一样大、平移或缩放恰好在时间点结束），1 处改变了噪声通道的编号，2 处是另一项检查会拒绝同一个值的选项检查 |
 | 示例：第一帧、每秒六十帧和二十帧的跟随、院墙、按钮和滚轮缩放及图层的比例、视差、震动后复位、看向大门再回来、实时按键，以及手机配置 | 无头 Chromium 153，软件 WebGL2 | 9 个场景 |
 | 硬件 GPU、WebGPU、真实手机 | — | 未运行 |

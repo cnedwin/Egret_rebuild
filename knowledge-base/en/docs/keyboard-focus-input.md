@@ -39,7 +39,7 @@ Run `pnpm example:browser` and choose Two contacts. Pointer selection can transf
 Focused public SDK/type/package checks cover admission, ordering, repeat/cancel, target rebind, stale handles, callback/owner reentry and optional-entry boundaries. The existing browser command adds real default-Edge key/focus scenarios, pointer coexistence, native editor handoff, Tab/default prevention and attribute/listener cleanup:
 
 ```text
-node --test tests/keyboard-input.test.mjs tests/keyboard-package.test.mjs
+node --test tests/input/keyboard-input.test.mjs tests/input/keyboard-package.test.mjs
 node examples/mobile/verify-browser.mjs <playwright-root> <new-output-directory>
 ```
 

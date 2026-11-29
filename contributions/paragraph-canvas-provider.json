@@ -12,12 +12,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/paragraph-canvas.test.mjs",
+      "path": "tests/text/paragraph-canvas.test.mjs",
       "originRole": "First-party focused validation of the canvas paragraph provider and the provider choice through a genuine paragraph cache, with stand-in 2D contexts owned by the test; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/paragraph-choice.test.mjs",
+      "path": "tests/text/paragraph-choice.test.mjs",
       "originRole": "First-party focused validation of the canvas paragraph provider and the provider choice through a genuine paragraph cache, with stand-in 2D contexts owned by the test; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

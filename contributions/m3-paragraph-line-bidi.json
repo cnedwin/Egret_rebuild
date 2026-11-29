@@ -11,7 +11,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/paragraph-line-bidi.test.mjs",
+      "path": "tests/text/paragraph-line-bidi.test.mjs",
       "originRole": "First-party optional native runtime regressions; independently authored with AI assistance; Apache-2.0."
     },
     {

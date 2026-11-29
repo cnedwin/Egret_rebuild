@@ -65,7 +65,7 @@ if (await screens.open(Confirm, { text: '卖掉这把剑？' })) sell();
 
 ## 检查了什么
 
-`tests/ui-screen-stack.test.mjs` 在 Node 里检查这个栈：
+`tests/ui/ui-screen-stack.test.mjs` 在 Node 里检查这个栈：
 
 - 页面被盖住和露出，以及只剩第一个页面时按返回键；
 - 关闭时交回结果，以及 signal 被中止；

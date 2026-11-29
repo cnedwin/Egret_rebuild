@@ -3818,37 +3818,37 @@
       ],
       "testSourcePins": [
         {
-          "path": "tests/browser-png-terminal-retirement.test.mjs",
+          "path": "tests/resources/browser-png-terminal-retirement.test.mjs",
           "bytes": 5630,
           "sha256": "3472bf3e2f43f0c7e75aceb4ac8ebf5b8e351685dac9573b5af44a2d8b984679"
         },
         {
-          "path": "tests/browser-png-fixture.mjs",
+          "path": "tests/resources/browser-png-fixture.mjs",
           "bytes": 8465,
           "sha256": "5ab653c0dda8a0b11cb7c4e4f338fd36f9f4ad63cd899c7c15c3728a20bd46b4"
         },
         {
-          "path": "tests/browser-png.test.mjs",
+          "path": "tests/resources/browser-png.test.mjs",
           "bytes": 19683,
           "sha256": "892ac302146405c1445cd909365476816eb2f74e992ae2c97d287b5d5856f363"
         },
         {
-          "path": "tests/browser-png-lifecycle.test.mjs",
+          "path": "tests/resources/browser-png-lifecycle.test.mjs",
           "bytes": 17413,
           "sha256": "e5d7fb0f255bbbd81c297f0394d70acd500d7e95b36fd28aa4384eb0495d8d25"
         },
         {
-          "path": "tests/browser-png-assets.test.mjs",
+          "path": "tests/resources/browser-png-assets.test.mjs",
           "bytes": 11799,
           "sha256": "cd34503fb2c64f008e81e34e9b8ba12bee53091d2208e54b31b2c21921ab6135"
         },
         {
-          "path": "tests/browser-png-api.test.mjs",
+          "path": "tests/resources/browser-png-api.test.mjs",
           "bytes": 2391,
           "sha256": "73dde147eb894aa75c87b823cef836bd0fb2a8a73255f84ea5b9ac8f15e2bb0e"
         },
         {
-          "path": "tests/browser-png-cold-child.mjs",
+          "path": "tests/resources/browser-png-cold-child.mjs",
           "bytes": 5253,
           "sha256": "10fcb73913dfad2330714175793634d2d8198ff14bd6574ed49346b4cd3c4182"
         }
@@ -4001,7 +4001,7 @@
     "sourceRepair": {
       "status": "INDEPENDENT_SOURCE_ACCEPTED",
       "proposedCurrentCodePin": {
-        "path": "tests/project-boundaries.test.mjs",
+        "path": "tests/project/project-boundaries.test.mjs",
         "bytes": 16334,
         "sha256": "fb8484018a9399912662352498ab1bb5e2687cd34f8279c89a91948fa28800de"
       },
@@ -4016,7 +4016,7 @@
     "adoptedSourceReadback": {
       "status": "CURRENT_RAW_C_MATCH",
       "pin": {
-        "path": "tests/project-boundaries.test.mjs",
+        "path": "tests/project/project-boundaries.test.mjs",
         "bytes": 16334,
         "sha256": "fb8484018a9399912662352498ab1bb5e2687cd34f8279c89a91948fa28800de"
       }
@@ -4615,8 +4615,8 @@
       "sourceDiagnosis": "SYNTHETIC_SINGLETON_RESOLVER_AND_COPIED_TYPE_DRIVER_FIXTURE_INTEGRATION",
       "diagnosisAndRepairActualAcceptance": "SOURCE_SUCCESSORS_AND_CURRENT_CODE_EXECUTION_INDEPENDENTLY_ACCEPTED",
       "repairPaths": [
-        "tests/boundaries.test.mjs",
-        "tests/project-boundaries.test.mjs"
+        "tests/repository/boundaries.test.mjs",
+        "tests/project/project-boundaries.test.mjs"
       ],
       "productGateRefusalRulesChanged": false,
       "failuresAreNotDistinctEngineBugCount": true
@@ -5826,17 +5826,17 @@
           "sha256": "5e7ed7dc3ec77f5b122c4e5e1c690dae14b479b4cfc0687a6c101cb31fcb22e7"
         },
         {
-          "path": "tests/display-container-add-child-at-api.test.mjs",
+          "path": "tests/display/display-container-add-child-at-api.test.mjs",
           "bytes": 3528,
           "sha256": "2a9ad0248df6bfec5ff9c729e00eb9acf919f1fcd9b1e525fa12938fac0698c2"
         },
         {
-          "path": "tests/display-container-add-child-at.test.mjs",
+          "path": "tests/display/display-container-add-child-at.test.mjs",
           "bytes": 29440,
           "sha256": "b24d4584c659965677375eff5b05c8307f97d9fe896d96a528d16f505b3249bb"
         },
         {
-          "path": "tests/project-boundaries.test.mjs",
+          "path": "tests/project/project-boundaries.test.mjs",
           "bytes": 16519,
           "sha256": "3cd137a3fe77f257062bc3da2c818adf3047ad420121446301e8c142af1acdec"
         },
@@ -6069,12 +6069,12 @@
           "sha256": "c679018988f422333d9018be536ad43761c8768a3686f391a2fa151121c06a1f"
         },
         {
-          "path": "tests/display-container-add-child-at-api.test.mjs",
+          "path": "tests/display/display-container-add-child-at-api.test.mjs",
           "bytes": 3528,
           "sha256": "2a9ad0248df6bfec5ff9c729e00eb9acf919f1fcd9b1e525fa12938fac0698c2"
         },
         {
-          "path": "tests/display-container-add-child-at.test.mjs",
+          "path": "tests/display/display-container-add-child-at.test.mjs",
           "bytes": 29440,
           "sha256": "b24d4584c659965677375eff5b05c8307f97d9fe896d96a528d16f505b3249bb"
         },
@@ -6207,17 +6207,17 @@
         "sha256": "5e7ed7dc3ec77f5b122c4e5e1c690dae14b479b4cfc0687a6c101cb31fcb22e7"
       },
       {
-        "path": "tests/display-container-add-child-at-api.test.mjs",
+        "path": "tests/display/display-container-add-child-at-api.test.mjs",
         "bytes": 3528,
         "sha256": "2a9ad0248df6bfec5ff9c729e00eb9acf919f1fcd9b1e525fa12938fac0698c2"
       },
       {
-        "path": "tests/display-container-add-child-at.test.mjs",
+        "path": "tests/display/display-container-add-child-at.test.mjs",
         "bytes": 29440,
         "sha256": "b24d4584c659965677375eff5b05c8307f97d9fe896d96a528d16f505b3249bb"
       },
       {
-        "path": "tests/project-boundaries.test.mjs",
+        "path": "tests/project/project-boundaries.test.mjs",
         "bytes": 16519,
         "sha256": "3cd137a3fe77f257062bc3da2c818adf3047ad420121446301e8c142af1acdec"
       },
@@ -7082,9 +7082,9 @@
         "pass": 3347,
         "fail": 2,
         "fixtureRepairPaths": [
-          "tests/project-boundaries.test.mjs",
-          "tests/spritesheet-fault.test.mjs",
-          "tests/spritesheet-fault-child.mjs"
+          "tests/project/project-boundaries.test.mjs",
+          "tests/animation/spritesheet-fault.test.mjs",
+          "tests/animation/spritesheet-fault-child.mjs"
         ]
       }
     },
@@ -7646,16 +7646,16 @@
             "packages/runtime/src/sequenceClip.ts",
             "packages/runtime/src/spriteSheet.ts",
             "packages/runtime/src/texturedFrameCapture.ts",
-            "tests/atlas-frame-admission.test.mjs",
-            "tests/atlas-frame-bitmap.test.mjs",
+            "tests/animation/atlas-frame-admission.test.mjs",
+            "tests/animation/atlas-frame-bitmap.test.mjs",
             "tests/atlas-frame-capture.test.mjs",
-            "tests/atlas-frame-fixture.mjs",
-            "tests/atlas-frame-heldout.test.mjs",
-            "tests/atlas-frame-oracle-unit.test.mjs",
-            "tests/atlas-frame-playback.test.mjs",
-            "tests/project-boundaries.test.mjs",
-            "tests/spritesheet-fault-child.mjs",
-            "tests/spritesheet-fault.test.mjs",
+            "tests/animation/atlas-frame-fixture.mjs",
+            "tests/animation/atlas-frame-heldout.test.mjs",
+            "tests/animation/atlas-frame-oracle-unit.test.mjs",
+            "tests/animation/atlas-frame-playback.test.mjs",
+            "tests/project/project-boundaries.test.mjs",
+            "tests/animation/spritesheet-fault-child.mjs",
+            "tests/animation/spritesheet-fault.test.mjs",
             "tests/types/atlas-frame-diagnostic-expectations.json",
             "tests/types/atlas-frame-import-negative.ts",
             "tests/types/atlas-frame-negative.ts",
@@ -7722,7 +7722,7 @@
           "subjectPaths": [
             "tools/atlas-frame/oracle.mjs",
             "tools/atlas-frame/author-assets.mjs",
-            "tests/atlas-frame-oracle-unit.test.mjs",
+            "tests/animation/atlas-frame-oracle-unit.test.mjs",
             "examples/trimmed-atlas-playback/assets/atlas.png",
             "examples/trimmed-atlas-playback/assets/provenance.json"
           ],
@@ -7751,7 +7751,7 @@
             "tools/atlas-frame/boundary.mjs",
             "tests/atlas-frame-boundary.test.mjs",
             "tests/atlas-frame-native-source.test.mjs",
-            "tests/atlas-frame-session.test.mjs"
+            "tests/animation/atlas-frame-session.test.mjs"
           ],
           "facts": {
             "tests": 17,
@@ -7797,19 +7797,19 @@
             "packages/runtime/src/sequenceClip.ts",
             "packages/runtime/src/spriteSheet.ts",
             "packages/runtime/src/texturedFrameCapture.ts",
-            "tests/atlas-frame-admission.test.mjs",
-            "tests/atlas-frame-bitmap.test.mjs",
+            "tests/animation/atlas-frame-admission.test.mjs",
+            "tests/animation/atlas-frame-bitmap.test.mjs",
             "tests/atlas-frame-boundary.test.mjs",
             "tests/atlas-frame-capture.test.mjs",
-            "tests/atlas-frame-fixture.mjs",
-            "tests/atlas-frame-heldout.test.mjs",
+            "tests/animation/atlas-frame-fixture.mjs",
+            "tests/animation/atlas-frame-heldout.test.mjs",
             "tests/atlas-frame-native-source.test.mjs",
-            "tests/atlas-frame-oracle-unit.test.mjs",
-            "tests/atlas-frame-playback.test.mjs",
-            "tests/atlas-frame-session.test.mjs",
-            "tests/project-boundaries.test.mjs",
-            "tests/spritesheet-fault-child.mjs",
-            "tests/spritesheet-fault.test.mjs",
+            "tests/animation/atlas-frame-oracle-unit.test.mjs",
+            "tests/animation/atlas-frame-playback.test.mjs",
+            "tests/animation/atlas-frame-session.test.mjs",
+            "tests/project/project-boundaries.test.mjs",
+            "tests/animation/spritesheet-fault-child.mjs",
+            "tests/animation/spritesheet-fault.test.mjs",
             "tests/types/atlas-frame-diagnostic-expectations.json",
             "tests/types/atlas-frame-import-negative.ts",
             "tests/types/atlas-frame-negative.ts",
@@ -8483,27 +8483,27 @@
         "sha256": "e679b9354f6ce86a38b9f196e90a936c119b5bd3082fbaff45ac3e6a418e8d91"
       },
       {
-        "path": "tests/atlas-import.test.mjs",
+        "path": "tests/animation/atlas-import.test.mjs",
         "bytes": 34335,
         "sha256": "abcdbad26d8ccc5a2a828aad38efce17a18b4453a4a2854893fc735bfcf06475"
       },
       {
-        "path": "tests/atlas-import-admission.test.mjs",
+        "path": "tests/animation/atlas-import-admission.test.mjs",
         "bytes": 9046,
         "sha256": "579f58650f4b63e72ebf8e9946a322dcffa1ce4dba7727ad182f3bf207084a35"
       },
       {
-        "path": "tests/atlas-import-heldout.test.mjs",
+        "path": "tests/animation/atlas-import-heldout.test.mjs",
         "bytes": 34895,
         "sha256": "57ac242e837e967ab7d8ab02e1b20bf6c2cbd8d989f49615c334eef87aea8297"
       },
       {
-        "path": "tests/boundaries.test.mjs",
+        "path": "tests/repository/boundaries.test.mjs",
         "bytes": 109925,
         "sha256": "44538865cd79f5df76882461d21622b54216aba6663b43b45bebef065e199b9b"
       },
       {
-        "path": "tests/project-boundaries.test.mjs",
+        "path": "tests/project/project-boundaries.test.mjs",
         "bytes": 16764,
         "sha256": "5348a416b20a1481c280fb98344b61d0b3f1f175cf49dcfa7f8da136f0e2f2c2"
       },
@@ -8588,7 +8588,7 @@
         "sha256": "c013f098d84808d5552e0d31e8b8887ea4c7272ac85fb5e15c3714c8563cd96f"
       },
       {
-        "path": "tests/atlas-import-composition.test.mjs",
+        "path": "tests/animation/atlas-import-composition.test.mjs",
         "bytes": 21132,
         "sha256": "d24c8c56f39edeadab113a827970dc2579920c260f898152e7f3b28cec183053"
       },

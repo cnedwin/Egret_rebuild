@@ -79,7 +79,7 @@ Then run `pnpm install --ignore-scripts`, copy `examples/headless.mjs` into the 
 | Package manager | pnpm 11.25.0 | The tool refuses another version. |
 | Compiler | TypeScript 7.0.2, `module` and `moduleResolution` set to `NodeNext`, `strict` | The `types` row. |
 | Module format | ECMAScript modules only. The packages have no CommonJS entry. | The declared exports. |
-| Operating system | Linux x64 and Windows x64 | The offline route runs in [`tests/clean-consumer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/clean-consumer.test.mjs), which is part of the complete Windows suite of continuous integration. The Linux run was made in the development container. |
+| Operating system | Linux x64 and Windows x64 | The offline route runs in [`tests/repository/clean-consumer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/repository/clean-consumer.test.mjs), which is part of the complete Windows suite of continuous integration. The Linux run was made in the development container. |
 | Browsers | Not established from a consumer | See the open rows. |
 
 Entries by where they can do their work:

@@ -111,7 +111,7 @@ The [GitHub Packages workflow](https://github.com/cnedwin/Egret_rebuild/blob/mai
 
 ## Earlier engineering preview evidence
 
-- `tests/pack-release.test.mjs`: versions and addresses, the manifest, refusals, and the contents of all five archives.
+- `tests/repository/pack-release.test.mjs`: versions and addresses, the manifest, refusals, and the contents of all five archives.
 - On Linux with Node 26.7.0 and npm, the archives of `0.1.0-preview.1` were installed into a clean project outside the repository, and `@egret/engine`, `@egret/engine/web/game`, `@egret/project` and `@egret/spine` were imported there.
 
 A pre-release rehearsal installed the engine from locally addressed archives in a new Windows project. Headless Edge 157 rendered the square, advanced it by 32 stage units on a click, then by 64 on Space after editing and reloading. The archive-install check uses npm. Independent newcomer, display timing and other package managers have separate acceptance. [Handoff status](https://github.com/cnedwin/Egret_rebuild/issues/93)

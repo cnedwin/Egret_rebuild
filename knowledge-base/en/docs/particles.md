@@ -56,8 +56,8 @@ The colour and alpha of a particle are the colour of its vertices, which the ren
 
 | What | Where | Result |
 | --- | --- | --- |
-| Emission by rate across updates, lifetimes, the most alive, motion under gravity and drag at any step, what a particle is born and dies with, the mesh corner by corner, shapes, seeds, durations, disposal, edges of options, a strict TypeScript consumer with five refused misuses, and the exports | Node, [`tests/particles.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/particles.test.mjs) | 13 cases |
-| Batch emission: 48 sites with existing particles and a cap, one synchronous mesh publication with all geometry channels equal, later motion and emission, invalid input and boundaries; two new strict type refusals | Node, `tests/particles.test.mjs` | 3 new cases; 17 particle cases pass in this revision |
+| Emission by rate across updates, lifetimes, the most alive, motion under gravity and drag at any step, what a particle is born and dies with, the mesh corner by corner, shapes, seeds, durations, disposal, edges of options, a strict TypeScript consumer with five refused misuses, and the exports | Node, [`tests/gameplay/particles.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/particles.test.mjs) | 13 cases |
+| Batch emission: 48 sites with existing particles and a cap, one synchronous mesh publication with all geometry channels equal, later motion and emission, invalid input and boundaries; two new strict type refusals | Node, `tests/gameplay/particles.test.mjs` | 3 new cases; 17 particle cases pass in this revision |
 | Every comparison, boolean and logical operator of the built module changed one at a time (earlier implementation, before the batch API) | Node | 122 changes, 122 caught |
 | The example: the first frame, a brazier that burns the same way for the same steps, petals that fall, sparks where a press is, the fire put out and lit again, real time, a tap on a phone profile | Headless Chromium 153, software WebGL2 | 7 scenarios |
 | A hardware GPU, a real phone, the cost of thousands of particles a frame | — | Not run |

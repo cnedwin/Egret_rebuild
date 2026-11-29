@@ -2,7 +2,7 @@
 
 [English](../../en/docs/legacy-res-plan-evidence.md) · [契约](legacy-res-plan-contract.md)
 
-所记录的 `packages/project/src/legacy-res-plan.ts` 源码通过编译，并在 `tests/legacy-res-plan.test.mjs` 中取得 **14/14 组专项测试通过**，没有失败或跳过。保存的固定 Node.js 运行时记录显示退出码为零、直接进程关闭、两个输出流结束，选定源码和测试身份保持一致。独立源码审查也未发现问题；该审查没有执行测试，与实际运行证据分别记录。
+所记录的 `packages/project/src/legacy-res-plan.ts` 源码通过编译，并在 `tests/content/legacy-res-plan.test.mjs` 中取得 **14/14 组专项测试通过**，没有失败或跳过。保存的固定 Node.js 运行时记录显示退出码为零、直接进程关闭、两个输出流结束，选定源码和测试身份保持一致。独立源码审查也未发现问题；该审查没有执行测试，与实际运行证据分别记录。
 
 专项测试覆盖首次出现顺序的文件去重、别名和类型保留、资源与分组顺序及重复引用、已识别的空清单、新鲜深度冻结结果、基础类型输入拒绝、严格 JSON 与路径优先级、嵌套前缀、Unicode 与碰撞规则、不支持的模式与格式、未解析键、警告顺序和末尾无效路径。向 `JSON.parse` 注入同步故障的用例检查 `incomplete` 且无计划的结果，并在用例后恢复解析器。这些测试处理文本与声明，不处理真实资源文件。
 

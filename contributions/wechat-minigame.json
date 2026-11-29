@@ -17,7 +17,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/wechat-minigame.test.mjs",
+      "path": "tests/native/wechat-minigame.test.mjs",
       "originRole": "First-party focused validation of the WeChat mini game adapter and export in a Node context that holds only what a mini game's global holds; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

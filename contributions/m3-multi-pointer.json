@@ -70,15 +70,15 @@
       "criticalComment": true
     },
     {
-      "path": "tests/browser-pointer.test.mjs",
+      "path": "tests/input/browser-pointer.test.mjs",
       "originRole": "First-party multi-contact input implementation, tests, example and documentation, authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/pointer-input.test.mjs",
+      "path": "tests/input/pointer-input.test.mjs",
       "originRole": "First-party multi-contact input implementation, tests, example and documentation, authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/pointer-router.test.mjs",
+      "path": "tests/input/pointer-router.test.mjs",
       "originRole": "First-party multi-contact input implementation, tests, example and documentation, authored with AI assistance; Apache-2.0."
     },
     {

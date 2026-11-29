@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/agent-bench.test.mjs",
+      "path": "tests/repository/agent-bench.test.mjs",
       "originRole": "First-party checks of the agent benchmark: the briefs in both languages, a start identical to egret new, and scores for an untouched starter, common agent mistakes and a game without package.json; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

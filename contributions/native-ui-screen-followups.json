@@ -7,12 +7,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/play-confirm.test.mjs",
+      "path": "tests/web/play-confirm.test.mjs",
       "originRole": "First-party CPU unit tests of the private confirmation layout helper using deterministic font measurements; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/ui-view-tabs.test.mjs",
+      "path": "tests/ui/ui-view-tabs.test.mjs",
       "originRole": "First-party public view-schema and geometry tests of named tablists, selected tabs and variant consistency; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

@@ -1,0 +1,451 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { crc32 } from 'node:zlib';
+import { PNG } from 'pngjs';
+import { runCli } from '../../tools/egret-migrate/cli.mjs';
+import { convertProject } from '../../tools/egret-migrate/convert.mjs';
+import { inspectLegacyProject } from '../../tools/egret-migrate/inspect.mjs';
+import { normalizeLegacyPng } from '../../tools/egret-migrate/legacy-assets.mjs';
+
+test('explicit lobby arguments cannot silently select another project or an unreviewed input list', async () => {
+  const refuseArguments = args => assert.rejects(runCli(args), { code: 'MIGRATE_ARGUMENTS' });
+  await refuseArguments(['inspect', '--source', 'missing', '--profile', 'unknown']);
+  await refuseArguments([
+    'inspect',
+    '--source',
+    'missing',
+    '--profile',
+    'eraser-lobby',
+    '--source-order',
+    'unread.json'
+  ]);
+  await refuseArguments([
+    'convert',
+    '--source',
+    'missing',
+    '--out',
+    'unused',
+    '--engine',
+    'unused',
+    '--engine-version',
+    '7.0.2',
+    '--esbuild',
+    'unused',
+    '--socket-url',
+    'http://127.0.0.1:43676'
+  ]);
+});
+
+test('legacy grayscale PNG normalizes to equivalent RGBA8 while admitted PNG bytes remain untouched', () => {
+  const rgba = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([32, 32, 32, 255, 192, 192, 192, 255]) });
+  const grayscale = PNG.sync.write(PNG.sync.read(rgba), { colorType: 0, inputColorType: 6 });
+  assert.equal(grayscale[25], 0);
+  const result = normalizeLegacyPng(grayscale, 'resource/atlas.png');
+  assert.equal(result[25], 6);
+  assert.deepEqual(PNG.sync.read(result).data, PNG.sync.read(grayscale).data);
+  assert.equal(normalizeLegacyPng(rgba, 'resource/atlas.png'), rgba);
+  const text = Buffer.from('Comment\0original art');
+  const chunk = Buffer.alloc(text.length + 12);
+  chunk.writeUInt32BE(text.length);
+  chunk.write('tEXt', 4);
+  text.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, 8 + text.length)), 8 + text.length);
+  const metadata = Buffer.concat([rgba.subarray(0, 33), chunk, rgba.subarray(33)]);
+  const normalized = normalizeLegacyPng(metadata, 'resource/atlas.png');
+  assert.deepEqual(PNG.sync.read(normalized).data, PNG.sync.read(metadata).data);
+  assert.equal(normalized.includes(Buffer.from('original art')), false);
+});
+
+test('normalizing a tagged source atlas preserves its sRGB intent and produces a directly admissible PNG', () => {
+  const grayscale = PNG.sync.write(
+    { width: 1, height: 1, gamma: 0.45455, data: Buffer.from([32, 32, 32, 255]) },
+    { colorType: 0, inputColorType: 6 }
+  );
+  const intent = Buffer.alloc(13);
+  intent.writeUInt32BE(1);
+  intent.write('sRGB', 4);
+  intent[8] = 2;
+  intent.writeUInt32BE(crc32(intent.subarray(4, 9)), 9);
+  const source = Buffer.concat([grayscale.subarray(0, 33), intent, grayscale.subarray(33)]);
+  const result = normalizeLegacyPng(source, 'effect.png');
+  assert.equal(normalizeLegacyPng(result, 'effect.png'), result);
+  assert.ok(result.includes(intent));
+  assert.deepEqual(PNG.sync.read(result).data, PNG.sync.read(source).data);
+});
+
+function oldProject(t) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const write = (relative, body) => {
+    const destination = path.join(folder, relative);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, typeof body === 'string' ? body : JSON.stringify(body));
+  };
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'game' }, { name: 'assetsmanager' }]
+  });
+  write(
+    'index.html',
+    '<div data-content-width="360" class="egret-player" data-entry-class="Main" data-content-height="600" data-scale-mode="showAll"></div>'
+  );
+  write('manifest.json', {
+    initial: ['libs/modules/egret/egret.js'],
+    game: ['bin-debug/State.js', 'bin-debug/Main.js']
+  });
+  write('src/State.ts', 'class State {}\n');
+  write('src/Main.ts', 'class Main extends egret.Sprite {}\n');
+  write('resource/default.res.json', {
+    resources: [{ name: 'settings', type: 'json', url: 'settings.json' }],
+    groups: [{ name: 'preload', keys: 'settings,settings' }]
+  });
+  write('resource/settings.json', { lives: 3 });
+  return { folder, write };
+}
+
+test('converts declared text, binary and audio files without changing their bytes or RES types', async t => {
+  const { folder, write } = oldProject(t);
+  const entries = [
+    { name: 'dialog', type: 'text', url: 'dialog.txt' },
+    { name: 'terrain', type: 'bin', url: 'terrain.bin' },
+    { name: 'music', type: 'sound', url: 'music.wav' }
+  ];
+  write('resource/default.res.json', { resources: entries, groups: [{ name: 'world', keys: 'dialog,terrain' }] });
+  fs.writeFileSync(path.join(folder, 'resource/music.wav'), Buffer.from('RIFF\\u0000\\u0001\\u0002WAVE', 'latin1'));
+  write('resource/dialog.txt', '渡口\r\nNorth bank\n');
+  fs.writeFileSync(path.join(folder, 'resource/terrain.bin'), Uint8Array.of(0, 255, 13, 10));
+  write('engine.mjs', 'export function createBrowserGame(){}\n');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-data-conversion-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const out = path.join(target, 'content');
+  const esbuild = { transform: async source => ({ code: source }) };
+  await convertProject({
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.0.2',
+    esbuild
+  });
+  for (const item of entries) {
+    assert.deepEqual(
+      fs.readFileSync(path.join(out, 'web/resource', item.url)),
+      fs.readFileSync(path.join(folder, 'resource', item.url))
+    );
+  }
+  assert.deepEqual(
+    inspectLegacyProject(folder).resources.resources.map(item => item.type),
+    ['text', 'bin', 'sound']
+  );
+  write('resource/default.res.json', { resources: [{ name: 'bad', type: 'text', url: 'startup.js' }], groups: [] });
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_RES_UNSUPPORTED' });
+});
+
+test('inspect reuses the RES plan and preserves source and group order from a 5.2 web project', t => {
+  const { folder } = oldProject(t);
+  const project = inspectLegacyProject(folder);
+  assert.equal(project.engineVersion, '5.2.29');
+  assert.deepEqual(project.stage, { entry: 'Main', width: 360, height: 600, fit: 'contain' });
+  assert.deepEqual(
+    project.sources.map(file => file.path),
+    ['src/State.ts', 'src/Main.ts']
+  );
+  assert.deepEqual(project.resources.groups, [{ name: 'preload', resourceIndices: [0, 0] }]);
+  assert.equal(project.resources.files[0].sourcePath, 'resource/settings.json');
+});
+
+// Break caught: a project made for phones with fixedWidth, fixedHeight, fixedNarrow or fixedWide refused, or moved
+// with another fit, so that its stage no longer follows the screen as it did in Egret 5.
+test('inspect keeps the fixed scale modes of Egret 5 and refuses one it cannot keep', t => {
+  const { folder, write } = oldProject(t);
+  for (const mode of ['fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide']) {
+    write(
+      'index.html',
+      '<div class="egret-player" data-entry-class="Main" data-content-width="750" data-content-height="1334" data-scale-mode="' +
+        mode +
+        '"></div>'
+    );
+    assert.deepEqual(inspectLegacyProject(folder).stage, { entry: 'Main', width: 750, height: 1334, fit: mode });
+  }
+  write(
+    'index.html',
+    '<div class="egret-player" data-entry-class="Main" data-content-width="750" data-content-height="1334" data-scale-mode="noScale"></div>'
+  );
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_ENTRY' });
+});
+
+test('5.0.15 Wing admission records exactly the declared SDK and bounds the bundled Promise alias', t => {
+  const { folder, write } = oldProject(t);
+  const properties = {
+    egret_version: '5.0.15',
+    modules: [{ name: 'egret' }, { name: 'tween' }, { name: 'promise', path: './promise' }]
+  };
+  write('egretProperties.json', properties);
+  const inspected = inspectLegacyProject(folder);
+  assert.equal(inspected.engineVersion, '5.0.15');
+  assert.equal(Object.hasOwn(inspected, 'compilerVersion'), false);
+  properties.modules[2].path = '../unrelated';
+  write('egretProperties.json', properties);
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_MODULE_UNSUPPORTED' });
+});
+
+for (const version of ['5.1.7', '5.1.9'])
+  test(`${version} retains both declared versions and refuses a mismatched compiler`, t => {
+    const { folder, write } = oldProject(t);
+    const properties = {
+      engineVersion: version,
+      compilerVersion: version,
+      modules: [{ name: 'egret' }, { name: 'tween' }]
+    };
+    write('egretProperties.json', properties);
+    assert.equal(inspectLegacyProject(folder).profile, `egret-${version}-classic-web-2d`);
+    write('egretProperties.json', { ...properties, compilerVersion: '5.2.29' });
+    assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_VERSION_UNSUPPORTED' });
+  });
+
+test('inspect refuses unsupported modules, ambiguous script paths, and nonlocal RES', t => {
+  const { folder, write } = oldProject(t);
+  write('manifest.json', { initial: [], game: ['../../Main.js'] });
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_SOURCE_ORDER' });
+  write('manifest.json', { initial: [], game: ['bin-debug/Main.js'] });
+  write('resource/default.res.json', {
+    resources: [{ name: 'remote', type: 'image', url: 'https://example.com/remote.png' }],
+    groups: []
+  });
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_RES_UNSUPPORTED' });
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'custom-ui' }]
+  });
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_MODULE_UNSUPPORTED' });
+});
+
+test('inspect admits a declared EUI theme, intact EXML and local atlas subkeys through RES planning', t => {
+  const { folder, write } = oldProject(t);
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'eui' }]
+  });
+  write('resource/default.thm.json', { skins: { Main: 'PanelSkin' }, exmls: ['resource/PanelSkin.exml'] });
+  write(
+    'resource/PanelSkin.exml',
+    '<e:Skin xmlns:e="http://ns.egret.com/eui" class="PanelSkin" width="360" height="600"><e:Group width="100%"><e:Image id="icon" source="star" width="20" height="30"/></e:Group></e:Skin>'
+  );
+  write('resource/default.res.json', {
+    resources: [{ name: 'icons', type: 'sheet', url: 'icons.json', subkeys: 'star' }],
+    groups: [{ name: 'preload', keys: 'star,icons' }]
+  });
+  write('resource/icons.json', {
+    file: 'icons.png',
+    frames: { star: { x: 1, y: 2, w: 10, h: 12, offX: 2, offY: 3, sourceW: 20, sourceH: 30 } }
+  });
+  write('resource/icons.png', 'Fixture page');
+  const result = inspectLegacyProject(folder);
+  assert.equal(result.theme.exmls[0].className, 'PanelSkin');
+  assert.equal(result.theme.exmls[0].root.children[0].children[0].properties.source, 'star');
+  assert.equal(result.sheets[0].frames[0].sourceWidth, 20);
+  assert.equal(
+    result.resources.files.some(file => file.sourcePath === 'resource/icons.png'),
+    true
+  );
+  assert.deepEqual(result.resources.groups[0].resourceIndices, [0, 0]);
+  assert.equal(
+    result.inputs.some(file => file.path === 'resource/PanelSkin.exml'),
+    true
+  );
+  write('resource/icons.json', { file: '../outside.png', frames: { star: { x: 1, y: 2, w: 10, h: 12 } } });
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_RES_UNSUPPORTED' });
+});
+
+test('conversion admits an exact DragonBones image pair and writes only neutral data into the browser resource paths', async t => {
+  const { folder, write } = oldProject(t);
+  const outputs = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-bones-output-'));
+  t.after(() => fs.rmSync(outputs, { recursive: true, force: true }));
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'dragonBones' }]
+  });
+  write('resource/default.res.json', {
+    resources: [
+      { name: 'rig', type: 'json', url: 'rig.json' },
+      { name: 'atlas', type: 'json', url: 'atlas.json' },
+      { name: 'page', type: 'image', url: 'page.png' }
+    ],
+    groups: [{ name: 'preload', keys: 'rig,atlas,page' }]
+  });
+  const skeleton = {
+    name: 'rig',
+    version: '5.5',
+    frameRate: 24,
+    armature: [
+      {
+        name: 'actor',
+        bone: [{ name: 'body' }],
+        slot: [{ name: 'part', parent: 'body' }],
+        skin: [{ slot: [{ name: 'part', display: [{ name: 'body' }] }] }],
+        animation: [{ name: 'idle', duration: 24 }]
+      }
+    ]
+  };
+  const atlas = {
+    name: 'rig',
+    imagePath: 'page.png',
+    width: 2,
+    height: 2,
+    SubTexture: [{ name: 'body', x: 0, y: 0, width: 2, height: 2 }]
+  };
+  write('resource/rig.json', skeleton);
+  write('resource/atlas.json', atlas);
+  fs.writeFileSync(
+    path.join(folder, 'resource/page.png'),
+    PNG.sync.write({ width: 2, height: 2, data: Buffer.alloc(16, 255) })
+  );
+  const bones = [{ skeleton: 'rig', atlas: 'atlas', texture: 'page' }];
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_BONES_MANIFEST' });
+  assert.equal(inspectLegacyProject(folder, { bones }).bones[0].descriptor.schema, 'egret.migrate-bones/1');
+  write('engine.mjs', 'export {};\n');
+  const options = {
+    source: folder,
+    out: path.join(outputs, 'converted'),
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.0.2',
+    bones,
+    esbuild: {
+      async transform(code) {
+        return { code };
+      }
+    }
+  };
+  const result = await convertProject(options);
+  const generated = key => JSON.parse(fs.readFileSync(path.join(options.out, key), 'utf8'));
+  assert.deepEqual(generated('resource/rig.json'), skeleton);
+  assert.deepEqual(generated('resource/atlas.json'), atlas);
+  assert.deepEqual(generated('web/resource/rig.json'), generated('web/resource/atlas.json'));
+  assert.equal(generated('web/resource/rig.json').schema, 'egret.migrate-bones/1');
+  assert.equal(result.browserFiles.includes('legacy-bones.mjs'), true);
+  assert.deepEqual(generated('bones-map.json'), bones);
+  write('resource/atlas.json', { ...atlas, imagePath: 'wrong.png' });
+  assert.throws(() => inspectLegacyProject(folder, { bones }), { code: 'MIGRATE_BONES_MANIFEST' });
+});
+
+test('convert creates a real scoped import receipt in an independent and reproducible output', async t => {
+  const { folder, write } = oldProject(t);
+  const outputs = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-output-'));
+  t.after(() => fs.rmSync(outputs, { recursive: true, force: true }));
+  write('engine.mjs', 'export {};\n');
+  write('LICENSE.txt', 'Fixture notice\r\n');
+  const options = {
+    source: folder,
+    out: path.join(outputs, 'one'),
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.0.2',
+    esbuild: {
+      async transform(code) {
+        return { code };
+      }
+    }
+  };
+  const receipt = await convertProject(options);
+  const second = await convertProject({ ...options, out: path.join(outputs, 'two') });
+  assert.deepEqual(second, receipt);
+  assert.equal(receipt.revision, 1);
+  assert.equal(new Set(receipt.browserFiles).size, receipt.browserFiles.length);
+  for (const module of ['compat/protocol.mjs', 'compat/game-services.mjs', 'compat/movieclip.mjs', 'legacy-eui.mjs']) {
+    assert(
+      receipt.browserFiles.indexOf(module) >= 0 &&
+        receipt.browserFiles.indexOf(module) < receipt.browserFiles.indexOf('legacy-web.mjs')
+    );
+    assert(fs.statSync(path.join(options.out, 'web', module)).isFile());
+  }
+  assert(receipt.browserFiles.includes('compat/scene.mjs'));
+  assert(receipt.browserFiles.includes('compat/theme-factories.mjs'));
+  assert.deepEqual(receipt.receipt.diff.addedFileIds, ['f_resource_0']);
+  const actual = key => fs.readFileSync(path.join(options.out, key), 'utf8');
+  const project = JSON.parse(actual('web/project.json'));
+  assert.equal(project.versions.engineVersion, '7.0.2');
+  assert.deepEqual(project.roots, ['e_client']);
+  assert.equal(actual('src/Main.ts'), 'class Main extends egret.Sprite {}\n');
+  assert.equal(actual('web/resource/settings.json'), '{"lives":3}');
+  assert.equal(actual('LICENSE.txt'), 'Fixture notice\r\n');
+  assert.equal(fs.existsSync(path.join(folder, 'history.json')), false);
+  const previousReport = actual('conversion.json');
+  await assert.rejects(convertProject(options), { code: 'EEXIST' });
+  assert.equal(actual('conversion.json'), previousReport);
+
+  await assert.rejects(convertProject({ ...options, out: path.join(folder, 'invalid') }), {
+    code: 'MIGRATE_OUTPUT_OWNER'
+  });
+  const entity = project.entities[0];
+  entity.data.stage.width = 480;
+  const repair = JSON.stringify({
+    command: 'edit',
+    projectId: project.projectId,
+    transactionId: 't_wider',
+    baseRevision: 1,
+    toolProtocolVersion: '1.0',
+    source: {
+      actorId: 'a_migrate',
+      actorKind: 'agent',
+      intent: 'Adjust width',
+      toolId: 'egret-migrate',
+      toolVersion: '0.1.0'
+    },
+    scope: { entityIds: [entity.id], fileIds: [], metadata: false, roots: false },
+    operations: [{ op: 'putEntity', entity }]
+  });
+  const repaired = await convertProject({ ...options, out: path.join(outputs, 'repair'), transaction: repair });
+  assert.equal(repaired.revision, 2);
+  assert.deepEqual(repaired.repair.diff.changedEntityIds, ['e_client']);
+});
+
+test('conversion carries a legacy JSON bitmap font and its local page once, preserving an ordinary image alias', async t => {
+  const { folder, write } = oldProject(t);
+  const example = new URL('../../runtime-sdk/examples/legacy-bitmap-score/', import.meta.url);
+  write('resource/default.res.json', {
+    resources: [
+      { name: 'score', type: 'font', url: 'type/score.fnt' },
+      { name: 'icon', type: 'image', url: 'type/digits.png' }
+    ],
+    groups: [{ name: 'preload', keys: 'score' }]
+  });
+  fs.mkdirSync(path.join(folder, 'resource/type'), { recursive: true });
+  for (const key of ['score.fnt', 'digits.png'])
+    fs.copyFileSync(new URL(key, example), path.join(folder, 'resource/type', key));
+  write('engine.mjs', 'export function createBrowserGame(){}\n');
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-score-migration-'));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const out = path.join(parent, 'game');
+  await convertProject({
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.0.2',
+    esbuild: { transform: async code => ({ code }) }
+  });
+  for (const key of ['score.fnt', 'digits.png'])
+    assert.deepEqual(fs.readFileSync(path.join(out, 'web/resource/type', key)), fs.readFileSync(new URL(key, example)));
+  assert.deepEqual(
+    inspectLegacyProject(folder).resources.resources.map(r => [r.name, r.type]),
+    [
+      ['score', 'font'],
+      ['icon', 'image']
+    ]
+  );
+  write('resource/default.res.json', {
+    resources: [{ name: 'score', type: 'font', url: 'type/score.fnt' }],
+    groups: [{ name: 'preload', keys: 'score' }]
+  });
+  assert.equal(
+    inspectLegacyProject(folder).resources.files.filter(r => r.sourcePath.endsWith('/digits.png')).length,
+    1
+  );
+  write('resource/type/score.fnt', { file: '../outside.png', frames: { A: { w: 1, h: 1, x: 0, y: 0 } } });
+  assert.throws(() => inspectLegacyProject(folder));
+});

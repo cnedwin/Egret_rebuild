@@ -79,7 +79,7 @@ overrides:
 | 包管理器 | pnpm 11.25.0 | 其他版本会被工具拒绝。 |
 | 编译器 | TypeScript 7.0.2，`module` 和 `moduleResolution` 为 `NodeNext`，开启 `strict` | `types` 行。 |
 | 模块格式 | 仅 ECMAScript 模块。这些包没有 CommonJS 入口。 | 声明的 exports。 |
-| 操作系统 | Linux x64 和 Windows x64 | 离线路线由 [`tests/clean-consumer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/clean-consumer.test.mjs) 运行，它属于持续集成的完整 Windows 测试集。Linux 的运行在开发容器中完成。 |
+| 操作系统 | Linux x64 和 Windows x64 | 离线路线由 [`tests/repository/clean-consumer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/repository/clean-consumer.test.mjs) 运行，它属于持续集成的完整 Windows 测试集。Linux 的运行在开发容器中完成。 |
 | 浏览器 | 尚未从消费者一侧确认 | 见开放项目。 |
 
 按能在哪里工作划分的入口：

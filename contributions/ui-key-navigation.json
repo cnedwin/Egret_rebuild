@@ -28,7 +28,7 @@
       "originRole": "Independently authored first-party key-directed UI reveal fixture, public SDK behavior or scoped evidence; AI-assisted; Apache-2.0. Reuses existing renderer and keyboard ownership, with no new third-party code or assets."
     },
     {
-      "path": "tests/ui-key-navigation.test.mjs",
+      "path": "tests/ui/ui-key-navigation.test.mjs",
       "originRole": "Independently authored first-party key-directed UI reveal fixture, public SDK behavior or scoped evidence; AI-assisted; Apache-2.0. Reuses existing renderer and keyboard ownership, with no new third-party code or assets.",
       "criticalComment": true
     }

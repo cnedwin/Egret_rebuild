@@ -26,7 +26,7 @@ Recorded build/type witnesses use the pinned TypeScript 7.0.2 Windows x64 compil
 
 ## What the accepted CPU and type lanes establish
 
-The API control (`tests/sequence-playback-api.test.mjs`), behavior tests (`tests/sequence-playback.test.mjs`) and lifecycle tests (`tests/sequence-playback-lifecycle.test.mjs`) consume the built public entry. Genuine Engine, Scope, resource lease, Bitmap, clip, existing player and clock controls precede the new factory assertion, and teardown completes. The original expected missing-factory check qualified only that absent Engine instance method before implementation. Module setup or cleanup failure cannot qualify a missing-capability refusal.
+The API control (`tests/animation/sequence-playback-api.test.mjs`), behavior tests (`tests/animation/sequence-playback.test.mjs`) and lifecycle tests (`tests/animation/sequence-playback-lifecycle.test.mjs`) consume the built public entry. Genuine Engine, Scope, resource lease, Bitmap, clip, existing player and clock controls precede the new factory assertion, and teardown completes. The original expected missing-factory check qualified only that absent Engine instance method before implementation. Module setup or cleanup failure cannot qualify a missing-capability refusal.
 
 The CPU cases cover explicit once/loop time, pause gaps, dispatch order, resource identity, capacity, receiver/reentry authority, terminal states and cleanup against an original literal atlas. They do not measure physical GC, GPU retirement or throughput.
 
@@ -34,7 +34,7 @@ The standalone type gate (`tools/sequence-playback-types.mjs`) compares complete
 
 ## Accepted source-policy controls
 
-The named policy (`tools/sequence-playback-boundary.mjs`) checks source/emitted interfaces, erased type JavaScript, private assembly/export exclusions and host/timing/dependency boundaries. Its copy controls (`tests/sequence-playback-boundaries.test.mjs`) use fresh complete genuine four-package snapshots. Before each paired source/emission mutation they require a passing baseline; afterwards they require the assigned private-owner, type-runtime-value, non-Engine-type or automatic-time refusal, whole-file inverse, full snapshot equality and restored baseline. Setup or owned cleanup failure cannot count as that refusal.
+The named policy (`tools/sequence-playback-boundary.mjs`) checks source/emitted interfaces, erased type JavaScript, private assembly/export exclusions and host/timing/dependency boundaries. Its copy controls (`tests/animation/sequence-playback-boundaries.test.mjs`) use fresh complete genuine four-package snapshots. Before each paired source/emission mutation they require a passing baseline; afterwards they require the assigned private-owner, type-runtime-value, non-Engine-type or automatic-time refusal, whole-file inverse, full snapshot equality and restored baseline. Setup or owned cleanup failure cannot count as that refusal.
 
 The complete saved output reports five tests, five passes and zero failures, cancellations, skips or todos. Independent actual review accepts this source/emission policy scope; it confers no internal injected-runtime fault or numerical behavior acceptance. The mandatory verification driver (`tools/verify.mjs`) keeps the old boundary checker and the new policy as separate required stages; complete driver/prepush acceptance remains pending.
 

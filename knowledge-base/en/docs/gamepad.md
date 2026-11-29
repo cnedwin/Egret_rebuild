@@ -75,8 +75,8 @@ The focus goes round from the last stop to the first; `wrap: false` stops at the
 
 | What | Where | Result |
 | --- | --- | --- |
-| The input against looks the test writes, and the keys against a recording keyboard and the genuine keyboard input of an Engine | Node, [`tests/gamepad-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gamepad-input.test.mjs) | 22 cases |
-| The adapter against a stand-in page and its pads; a strict TypeScript consumer of both entries with nine refused misuses; the exports | Node, [`tests/browser-gamepad.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/browser-gamepad.test.mjs) | 11 cases |
+| The input against looks the test writes, and the keys against a recording keyboard and the genuine keyboard input of an Engine | Node, [`tests/input/gamepad-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/gamepad-input.test.mjs) | 22 cases |
+| The adapter against a stand-in page and its pads; a strict TypeScript consumer of both entries with nine refused misuses; the exports | Node, [`tests/input/browser-gamepad.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-gamepad.test.mjs) | 11 cases |
 | Every comparison, boolean and logical operator of the three built modules changed one at a time | Node | 245 changes, 240 caught. The 5 left change nothing that can be observed: a button past the last one, a stick exactly on the edge of its dead zone, and a second disposal |
 | The controls example walked by a scripted pad: the focus, a press held and let go, the group by the cross and the stick, the shoulders, a held direction that repeats, and a pad taken away while it holds a press | Headless Chromium 153 | 1 scenario |
 | A real pad in a real browser; rumble; Safari and Firefox; a phone with a pad | — | Not run |

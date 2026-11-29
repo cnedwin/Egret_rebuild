@@ -119,7 +119,7 @@ The paragraph provider and its fonts are selected by the game. For a browser set
 
 ```text
 node tools/build.mjs
-node --test tests/ui-view.test.mjs
+node --test tests/ui/ui-view.test.mjs
 node examples/play/verify-ui.mjs <absolute Playwright index.mjs> <new absolute output directory> <absolute Chromium executable> rich
 ```
 
@@ -362,7 +362,7 @@ A named noninteractive text part is omitted from the published semantic tree whe
 
 ## What is checked
 
-`tests/ui-view.test.mjs` plans views in Node. It checks:
+`tests/ui/ui-view.test.mjs` plans views in Node. It checks:
 
 - anchors, offsets, shares and fill in a free panel;
 - one view with `portrait` and `tablet` parts in a window resized to 844 × 390, 1024 × 768, 768 × 1024 and 390 × 844 took `root`, `tablet`, `portrait` and `portrait`, and was built three times;
@@ -380,7 +380,7 @@ A named noninteractive text part is omitted from the published semantic tree whe
 - a modal that takes the click meant for the shop and refuses a press by name behind it;
 - after the window turns, the portrait parts with the same bindings, and a click at the button's new place.
 
-`tests/ui-view-parts.test.mjs` checks the parts that draw nothing:
+`tests/ui/ui-view-parts.test.mjs` checks the parts that draw nothing:
 
 - red dots that add up and are told when they change;
 - short numbers in both languages;

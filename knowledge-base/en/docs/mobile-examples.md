@@ -27,7 +27,7 @@ The legacy MouseInput API and all existing fixed example HTML/modules, input sch
 Focused Node checks cover geometry/density policy, owner replacement, initialization races, cancellation, cleanup-on-failure and server access. The browser command uses an external Playwright 1.62.1 installation and an empty output destination outside the repository:
 
 ```text
-node --test tests/mobile-examples.test.mjs tests/publication/m0-foundations.test.mjs
+node --test tests/native/mobile-examples.test.mjs tests/publication/m0-foundations.test.mjs
 node examples/mobile/verify-browser.mjs <playwright-root> <new-output-directory>
 node examples/mobile/verify-device.mjs <new-output-directory> [--adb <adb-prefix>] [--port 9222]
 ```

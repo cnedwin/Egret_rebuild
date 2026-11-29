@@ -140,7 +140,7 @@ input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: na
 - `maxLength` counts characters, as in the browser. With no limit the keyboard is asked for 65,536, as WeChat's own limit is 100.
 - A field opened from `onCommit` keeps its keyboard: the keyboard stays up after the confirm key until the input closes it, and the closing of the keyboard before it, which WeChat tells after the call, is not taken for this one's.
 
-`tests/wechat-text-input.test.mjs` drives a keyboard that behaves as WeChat documents it, passed as `options.keyboard`. `examples/minigame/verify.mjs` types, confirms, closes and cancels through the keyboard of the stand-in of `tools/wechat/check-minigame.mjs`, where the page's field fails. **Not checked: WeChat itself.** No phone and no WeChat DevTools were run, so the order in which WeChat tells of its keyboard and how its input methods behave are as documented, not observed.
+`tests/native/wechat-text-input.test.mjs` drives a keyboard that behaves as WeChat documents it, passed as `options.keyboard`. `examples/minigame/verify.mjs` types, confirms, closes and cancels through the keyboard of the stand-in of `tools/wechat/check-minigame.mjs`, where the page's field fails. **Not checked: WeChat itself.** No phone and no WeChat DevTools were run, so the order in which WeChat tells of its keyboard and how its input methods behave are as documented, not observed.
 
 ## Relation to native text editing in managed UI
 
@@ -148,9 +148,9 @@ input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: na
 
 ## What was checked
 
-- `tests/browser-text-input.test.mjs`: thirteen cases against a stand-in for the page. They state what is added to the page and when, where the field is placed, which events end a session, the length limit, focus, key isolation, errors and disposal, and that a strict TypeScript consumer compiles.
+- `tests/input/browser-text-input.test.mjs`: thirteen cases against a stand-in for the page. They state what is added to the page and when, where the field is placed, which events end a session, the length limit, focus, key isolation, errors and disposal, and that a strict TypeScript consumer compiles.
 - `examples/text-input/verify.mjs`: the example in headless Chromium, with a mouse and with an emulated phone. A composition is driven through the browser's own protocol: provisional pinyin, then the chosen characters.
 
 On a physical iPhone (iOS 27.2.1, Safari 27.2), the first frame of the registration form passed on WebGL2 and WebGPU. At four sample points both backends returned the expected background, panel and field colors. The title region contained 1,312 light pixels on WebGL2 and 1,310 on WebGPU. Safari automation touched the name field, inserted “白鹭” programmatically and committed it with Enter. This covers the visible form and the editing lifecycle. Candidate selection with the system keyboard still needs a person.
 
-The native Canvas text provider accepts an omitted alpha attribute on a newly created sRGB context after reading back a transparent pixel. When the context lacks a language property, it sets the language on its canvas. The regression covers partial native defaults, an opaque or non-sRGB surface and injected contexts. Run `node --test tests/canvas-text-native-defaults.test.mjs` after building. The [example check](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.md) also exercises a failed first draw and its retry.
+The native Canvas text provider accepts an omitted alpha attribute on a newly created sRGB context after reading back a transparent pixel. When the context lacks a language property, it sets the language on its canvas. The regression covers partial native defaults, an opaque or non-sRGB surface and injected contexts. Run `node --test tests/text/canvas-text-native-defaults.test.mjs` after building. The [example check](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.md) also exercises a failed first draw and its retry.

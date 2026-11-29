@@ -14,7 +14,7 @@ node tools/build.mjs
 npm install --prefix ./work/harmony-bundler --no-save --ignore-scripts esbuild@0.28.2
 rustup target add aarch64-unknown-linux-ohos
 node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-game --bundle com.example.mygame --name "My Game" --version-code 1 --version-name 1.0.0
-node --test tests/runtime-sdk-harmony-session.test.mjs
+node --test tests/native/runtime-sdk-harmony-session.test.mjs
 node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-game
 cd ./work/harmony-game
 node build.mjs --doctor

@@ -32,7 +32,7 @@
 
 ## 验证与限制
 
-[公开行为测试](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/sequence-reset.test.mjs) 覆盖独立时钟、相同 ID 的不同代次、静默零时刻标记、畸形/不匹配/外部 Engine 准入、内容失败、取消、取代、迟到完成、过期捕获、调用方命令所有权、共享容量及回收。严格正反类型夹具使用已构建公开入口，默认根入口不导出 RESET 工厂。
+[公开行为测试](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/animation/sequence-reset.test.mjs) 覆盖独立时钟、相同 ID 的不同代次、静默零时刻标记、畸形/不匹配/外部 Engine 准入、内容失败、取消、取代、迟到完成、过期捕获、调用方命令所有权、共享容量及回收。严格正反类型夹具使用已构建公开入口，默认根入口不导出 RESET 工厂。
 
 兼容替换在桌面 Edge 157.0.4341.42 上分别通过 WebGPU 和 WebGL2 的六项像素检查。夹具更新图集颜色并沿用相同的帧时间表。验证覆盖加载期间的旧帧、候选暂存时独立实例的时钟推进、呈现时保留的取帧位置、下一标记沿用的原有事件序号及资源释放。
 

@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/egret-check.test.mjs",
+      "path": "tests/cli/egret-check.test.mjs",
       "originRole": "First-party checks that each rule of egret check finds its mistake and passes its near miss, here and from a game's engine copy; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

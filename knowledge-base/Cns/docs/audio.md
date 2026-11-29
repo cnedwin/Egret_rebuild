@@ -201,8 +201,8 @@ mixer.master.setVolume(0.8);
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 用一个记录请求的后端验证混音器，以及真实引擎的 scope 拥有一个混音器和一个声音 | Node，[`tests/audio-mixer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/audio-mixer.test.mjs) | 37 个用例 |
-| 用替身页面和替身输出验证 Web Audio 适配器，用于流的页面媒体元素，两个入口的严格 TypeScript 使用方（含十一处被拒绝的误用），以及两个入口的导出 | Node，[`tests/browser-audio.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/browser-audio.test.mjs) | 31 个用例 |
+| 用一个记录请求的后端验证混音器，以及真实引擎的 scope 拥有一个混音器和一个声音 | Node，[`tests/media/audio-mixer.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/audio-mixer.test.mjs) | 37 个用例 |
+| 用替身页面和替身输出验证 Web Audio 适配器，用于流的页面媒体元素，两个入口的严格 TypeScript 使用方（含十一处被拒绝的误用），以及两个入口的导出 | Node，[`tests/media/browser-audio.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/browser-audio.test.mjs) | 31 个用例 |
 | 把两个模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 314 处改动，309 处被发现。剩下的 5 处不会改变任何可观察的行为：从未开始的发声位没有什么可以静音的；恰好在音量直线的端点读取时，两种写法得到的值相同 |
 | [示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/audio-mixer/README.zh-CN.md)：第一次点击、按键或轻触之前保持锁定；音效叠加在音乐上；同一个声音只占两个发声位；能听出音量和静音的变化；一首音乐让位给下一首；游戏暂停；以流播放的长音乐以渐变接替、被按住、随游戏暂停而停住并渐出停止；等待第一次点击的流；音量保留到下次访问；手机配置 | 无头 Chromium 153 | 10 个场景 |
 | 提前渲染并逐个样本测量：经过发声位、总线和总音量之后的电平；声像的左右两侧，包括播放中改变；渐入和渐出；循环；两种速率下的音高；从中途开始；一首音乐让位给下一首；总线的静音和渐变；暂停 | 无头 Chromium 153，`OfflineAudioContext` | 1 个场景，57 项检查 |

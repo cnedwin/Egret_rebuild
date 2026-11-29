@@ -90,16 +90,22 @@ test('TS05 the slow list of the runner names existing files once', () => {
   assert.ok(list, 'The slow list is one literal');
   const slow = JSON.parse(list[1]);
   assert.equal(new Set(slow).size, slow.length);
-  const tests = new Set(readdirSync(new URL('../', import.meta.url)).map(name => 'tests/' + name));
+  const tests = new Set(
+    readdirSync(new URL('../', import.meta.url), { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .flatMap(entry =>
+        readdirSync(new URL('../' + entry.name + '/', import.meta.url)).map(name => 'tests/' + entry.name + '/' + name)
+      )
+  );
   for (const file of slow) assert.ok(tests.has(file), file);
 });
 
 test('TS06 the browser PNG controls are dealt to exactly four files', () => {
-  const owner = read('tests/browser-png-boundaries.test.mjs');
+  const owner = read('tests/resources/browser-png-boundaries.test.mjs');
   assert.ok(
     owner.includes("const parts = 4, part = Number(new URL(import.meta.url).searchParams.get('part') ?? '1');")
   );
-  const siblings = readdirSync(new URL('../', import.meta.url))
+  const siblings = readdirSync(new URL('../resources/', import.meta.url))
     .filter(name => /^browser-png-boundaries-[0-9]+\.test\.mjs$/.test(name))
     .sort();
   assert.deepEqual(
@@ -107,7 +113,7 @@ test('TS06 the browser PNG controls are dealt to exactly four files', () => {
     [2, 3, 4].map(part => 'browser-png-boundaries-' + part + '.test.mjs')
   );
   for (const part of [2, 3, 4]) {
-    const lines = read('tests/browser-png-boundaries-' + part + '.test.mjs')
+    const lines = read('tests/resources/browser-png-boundaries-' + part + '.test.mjs')
       .split('\n')
       .filter(line => line && !line.startsWith('//'));
     assert.deepEqual(lines, ["import './browser-png-boundaries.test.mjs?part=" + part + "';"]);

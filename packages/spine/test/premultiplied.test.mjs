@@ -3,7 +3,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createEngine,copyImageData2DPixels} from '@egret/engine';
 import {createSpineContentLoader,createSpineInstance,createSpineDisplay} from '@egret/spine';
-import {host} from '../../../tests/helpers.mjs';import {fixture,ports,atlas,codes} from './fixtures.mjs';
+import {host} from '../../../tests/helpers/engine.mjs';import {fixture,ports,atlas,codes} from './fixtures.mjs';
 
 // Page a.png as a premultiplied image would hold it: half-alpha red, a colour at alpha 200, light at no alpha, and opaque.
 const stored=[128,0,0,128, 100,50,25,200, 10,20,30,0, 9,8,7,255],straight=[255,0,0,128, 128,64,32,200, 0,0,0,0, 9,8,7,255];

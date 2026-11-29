@@ -10,123 +10,123 @@
       "originRole": "First-party headless example of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/atlas-frame-heldout.test.mjs",
+      "path": "tests/animation/atlas-frame-heldout.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-binding-ticket-authority-unit.test.mjs",
+      "path": "tests/resources/bitmap-binding-ticket-authority-unit.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-binding-ticket-heldout.test.mjs",
+      "path": "tests/resources/bitmap-binding-ticket-heldout.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-binding-ticket.test.mjs",
+      "path": "tests/resources/bitmap-binding-ticket.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-button-api.test.mjs",
+      "path": "tests/input/bitmap-button-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-button.test.mjs",
+      "path": "tests/input/bitmap-button.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot-api.test.mjs",
+      "path": "tests/resources/bitmap-resource-slot-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot-authority-unit.test.mjs",
+      "path": "tests/resources/bitmap-resource-slot-authority-unit.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot-behavior.test.mjs",
+      "path": "tests/resources/bitmap-resource-slot-behavior.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot-binding-revocation.test.mjs",
+      "path": "tests/resources/bitmap-resource-slot-binding-revocation.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot-fixtures.mjs",
+      "path": "tests/resources/bitmap-resource-slot-fixtures.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot-lifecycle.test.mjs",
+      "path": "tests/resources/bitmap-resource-slot-lifecycle.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot.test.mjs",
+      "path": "tests/resources/bitmap-resource-slot.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/browser-png-assets.test.mjs",
+      "path": "tests/resources/browser-png-assets.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-anchor-offsets-api.test.mjs",
+      "path": "tests/display/display-anchor-offsets-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-anchor-offsets.test.mjs",
+      "path": "tests/display/display-anchor-offsets.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-container-add-child-at-api.test.mjs",
+      "path": "tests/display/display-container-add-child-at-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-container-add-child-at.test.mjs",
+      "path": "tests/display/display-container-add-child-at.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-container-child-index-api.test.mjs",
+      "path": "tests/display/display-container-child-index-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-container-child-index.test.mjs",
+      "path": "tests/display/display-container-child-index.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-container-remove-children-api.test.mjs",
+      "path": "tests/display/display-container-remove-children-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/display-container-remove-children.test.mjs",
+      "path": "tests/display/display-container-remove-children.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/linear-layout-api.test.mjs",
+      "path": "tests/display/linear-layout-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/nine-slice-bitmap-api.test.mjs",
+      "path": "tests/display/nine-slice-bitmap-api.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/nine-slice-bitmap.test.mjs",
+      "path": "tests/display/nine-slice-bitmap.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/prepared-outfit-coordinator-heldout.test.mjs",
+      "path": "tests/animation/prepared-outfit-coordinator-heldout.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/prepared-outfit-coordinator.test.mjs",
+      "path": "tests/animation/prepared-outfit-coordinator.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/prepared-resource-scene-session.test.mjs",
+      "path": "tests/resources/prepared-resource-scene-session.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/resource-scene-session-heldout.test.mjs",
+      "path": "tests/resources/resource-scene-session-heldout.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/resource-scene-session.test.mjs",
+      "path": "tests/resources/resource-scene-session.test.mjs",
       "originRole": "First-party test of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     }
   ],

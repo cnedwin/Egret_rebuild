@@ -12,11 +12,11 @@
       "criticalComment": true
     },
     {
-      "path": "tests/paragraph-geometry.test.mjs",
+      "path": "tests/text/paragraph-geometry.test.mjs",
       "originRole": "Independently authored first-party paragraph text geometry, ownership, public behavior and example integration; AI-assisted; Apache-2.0. Existing native backend and font notices remain unchanged."
     },
     {
-      "path": "tests/paragraph-geometry-native.test.mjs",
+      "path": "tests/text/paragraph-geometry-native.test.mjs",
       "originRole": "Independently authored first-party paragraph text geometry, ownership, public behavior and example integration; AI-assisted; Apache-2.0. Existing native backend and font notices remain unchanged."
     },
     {
@@ -32,7 +32,7 @@
       "originRole": "Independently authored first-party paragraph text geometry, ownership, public behavior and example integration; AI-assisted; Apache-2.0. Existing native backend and font notices remain unchanged."
     },
     {
-      "path": "tests/paragraph-geometry-types.test.mjs",
+      "path": "tests/text/paragraph-geometry-types.test.mjs",
       "originRole": "Independently authored first-party paragraph geometry contract, public types, scoped browser integration or bilingual example; AI-assisted; Apache-2.0."
     },
     {

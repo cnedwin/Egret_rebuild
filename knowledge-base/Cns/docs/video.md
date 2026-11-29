@@ -55,7 +55,7 @@ function frame() { void intro.update(); engine.renderSharedFrame(frameOptions); 
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 选项、每帧新画面成为 Bitmap 的纹理并释放上一帧及其纹理、其他尺寸的画面、同一画面不重复处理、上一帧仍在处理时读取画面、播放／暂停／跳转和声音设置的转发与检查、被拒绝的播放、每次结束只通知一次、抛出异常的监听器、错误画面、在画面处理途中释放，以及两个入口的严格模式 TypeScript 使用方及五种被拒绝的误用 | Node，[`tests/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/video.test.mjs) | 7 个用例 |
+| 选项、每帧新画面成为 Bitmap 的纹理并释放上一帧及其纹理、其他尺寸的画面、同一画面不重复处理、上一帧仍在处理时读取画面、播放／暂停／跳转和声音设置的转发与检查、被拒绝的播放、每次结束只通知一次、抛出异常的监听器、错误画面、在画面处理途中释放，以及两个入口的严格模式 TypeScript 使用方及五种被拒绝的误用 | Node，[`tests/media/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/video.test.mjs) | 7 个用例 |
 | 示例：从画布读取，确认实时画布流至少跟随了三种颜色；页面录制的四秒 WebM 在播放前显示首帧、暂停后静止、播放到结束只通知一次，然后循环 | 无头 Chromium 153，软件 WebGL2 | 2 个场景 |
 | 其他工具和编码的文件、Safari 和 Firefox、硬件 GPU、手机、大视频的开销 | — | 未运行 |
 

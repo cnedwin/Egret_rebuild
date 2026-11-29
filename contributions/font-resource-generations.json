@@ -49,7 +49,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/font-resources.test.mjs",
+      "path": "tests/text/font-resources.test.mjs",
       "originRole": "First-party independently authored font artifact, ownership, runtime generation, example or verification implementation.",
       "criticalComment": true
     },

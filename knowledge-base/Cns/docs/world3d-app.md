@@ -186,7 +186,7 @@ goal.setVisible(true);          // 下一次更新会摆放它
 - 加入时显示对象必须存活且没有父节点。标记层通过引擎显示容器借用它，保留它自身的变换、子节点、可见状态及清理所有权；`marker.visible` 指标记层的可摆放状态，不代表调用方美术的其他可见性规则。默认标记不接受指针输入，即使美术子节点本来可交互。若 HUD 应绘制在标记上方，请先创建标记层，再创建 HUD。无须另设 DOM 标记层或再算一次投影。
 - 相机或屏幕变化后调用 `update()`，标记层不启动额外时钟。`marker.dispose()` 和 `marks.dispose()` 会摘下借用的美术，不销毁它；关闭叠加层也会自动结束标记层（随后叠加层自己的 scope 会销毁由它持有的显示对象）。改目标和切换显示复用同一容器；调用方收回或销毁显示对象后，下一次更新会把它从标记层移出。原有 HTMLElement 辅助接口及其边距默认值不变。
 
-公开行为测试见 `tests/world3d-native-markers.test.mjs`；实际浏览器测试命令为 `node tests/world3d-native-markers-browser.mjs <Playwright index.mjs 绝对路径> [webgl2|webgpu|both]`。该测试使用真正的叠加层、相机、原生绘制目标、指针派发和实时视口变化，不是 3D GPU 耗时或实体手机验收。
+公开行为测试见 `tests/world3d/world3d-native-markers.test.mjs`；实际浏览器测试命令为 `node tests/world3d/world3d-native-markers-browser.mjs <Playwright index.mjs 绝对路径> [webgl2|webgpu|both]`。该测试使用真正的叠加层、相机、原生绘制目标、指针派发和实时视口变化，不是 3D GPU 耗时或实体手机验收。
 
 
 ### 叠加层与 attached Play 的可交互原生标记
@@ -224,7 +224,7 @@ const hovered = marks.hitTest(stageX, stageY);
 
 如果解析器每帧都会重定向、隐藏或提升标记，可用 `marks.update(resolve, { deferredPlacement: true })` 选择延迟放置。候选的 `rawPoint`、`rect` 表示本帧投影及计划锚点，而 `marker.point`、`marker.visible` 与真实舞台命中仍以已提交的显示状态为准，直到本次调用返回。可行的 `place` 修改计划，不可行时不改变计划；`hide` 和 `toFront` 也只计划最终结果。同步解析器成功返回且动态动作名称通过校验后，才提交最终位置、可见性、命中范围、动作和顺序。相同默认投影每帧被重定向到相同最终落点时，不再无谓地弄脏按需绘制的舞台。解析器抛错时丢弃本次放置计划并传递异常；显式标记生命周期方法仍立即生效：释放、重定目标或改变可见性会使该标记的旧计划失效，下次更新才放置新目标。延迟放置期间不接受嵌套更新，逃逸的候选在解析器返回后不能操作。不传此选项仍为原先的即时模式。其他显示内容也变化时，应实测保留帧与提交帧结果。
 
-实浏览器交互测试 `node tests/world3d-marker-interaction-browser.mjs <Playwright index.mjs 绝对路径>` 验证独立 overlay 和实际 attached Play：触屏命中、语义投影、已有键盘/管理焦点、前景命中、转屏、池化名称及释放。浏览器触屏模拟不是实体手机实测。
+实浏览器交互测试 `node tests/world3d/world3d-marker-interaction-browser.mjs <Playwright index.mjs 绝对路径>` 验证独立 overlay 和实际 attached Play：触屏命中、语义投影、已有键盘/管理焦点、前景命中、转屏、池化名称及释放。浏览器触屏模拟不是实体手机实测。
 
 ## 引擎的 2D 界面叠在场景上
 
@@ -322,4 +322,4 @@ const ui = await createWorld3DOverlay(sceneCanvas, {
 
 亦可直接给 view 设置 `onFrameTiming`，暂停的 view 不报告活动步。底层 `startWorld3DLoop(engine, onError, { onFrameTiming })` 报告实际 RAF 时间戳、CPU 时钟推进和重锚。用同一浏览器时间原点的 `rafTimestampMs` 对齐 2D 与 3D 循环，按 3D 回调的起止包络配对 view CPU 样本；各循环 id 不等于跨循环全局帧编号。3D view 分开更新和绘制调用，绘制返回 false 标为 refused。2D 样本区分保留、提交、拒绝、背压、重试、失败或中断。`measureSharedFrames` 另外启用已有 WebGL2 Host 的有界时序环（将 `ui.game.host` 缩窄到 WebGL2 后读取）。上述区间不是 GPU 栅栏或显示呈现；WebGL2 需要 GPU 时间时可用已有 renderer 的 `measureFrame(draw, { gpuTiming: true })`，随后 `pollFrameTimings()`，只有 ready 样本代表可用 GPU 计时结果。浏览器合成需独立浏览器追踪。
 
-`node tests/world3d-overlay-timing-browser.mjs <Playwright index.mjs 的绝对路径>` 对照固定 3D 场景、保留原生 UI 和变化的固定字形计数器，计时窗口内不截图。比较同屏幕、画质、后端及硬件；不能仅凭 CPU 样本认定长帧原因。
+`node tests/world3d/world3d-overlay-timing-browser.mjs <Playwright index.mjs 的绝对路径>` 对照固定 3D 场景、保留原生 UI 和变化的固定字形计数器，计时窗口内不截图。比较同屏幕、画质、后端及硬件；不能仅凭 CPU 样本认定长帧原因。

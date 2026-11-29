@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/egret-notes.test.mjs",
+      "path": "tests/cli/egret-notes.test.mjs",
       "originRole": "First-party checks of the resolved list's form and of the notes report, from this repository and from a game's engine copy; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

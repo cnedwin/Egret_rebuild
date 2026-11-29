@@ -37,7 +37,7 @@ hole.blendMode = 'erase';             // 按自身 alpha 擦除下方内容
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 读取和设置每种模式、保留着色与过滤、重复设置相同模式不产生变化、之后设置的材质、被拒绝的名称、已释放的对象；容器下每次绘制捕获到的模式及子对象自己的模式；材质合同中的 `erase`、每种模式的 WebGL2 混合因子和 WebGPU 混合状态 | Node，[`tests/blend-modes.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/blend-modes.test.mjs) | 3 个用例 |
+| 读取和设置每种模式、保留着色与过滤、重复设置相同模式不产生变化、之后设置的材质、被拒绝的名称、已释放的对象；容器下每次绘制捕获到的模式及子对象自己的模式；材质合同中的 `erase`、每种模式的 WebGL2 混合因子和 WebGPU 混合状态 | Node，[`tests/rendering/blend-modes.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/rendering/blend-modes.test.mjs) | 3 个用例 |
 | 示例：每种模式叠在同一面板上的结果与公式比较（误差不超过 3/255）、面板本身、`add` 容器下一处、两处、三处重叠的火花，以及切换为 `normal` 后同样的火花 | 无头 Chromium 153，软件 WebGL2 | 2 个场景 |
 | 真机 WebGPU 和 WebGL2，包括混合继承与擦除 | Windows 与 Android 证据 | [共享二维真机结果](shared-2d-hardware-results.md) |
 

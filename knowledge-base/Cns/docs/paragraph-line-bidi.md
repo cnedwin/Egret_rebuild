@@ -42,7 +42,7 @@ Windows 回放补丁时使用 `git -c core.autocrlf=false -c core.eol=lf apply <
 - 实际 Edge 156.0.4314.50、Playwright 1.62.1、Node 26.7.0：WebGL2 和 WebGPU 各通过 14 项集成检查，覆盖同一原生行用例、真实 SDK／UI 换行及高度、密度、静态帧、失败／待决／过期更新、虚拟列表、指针路由及资源清理。没有额外浏览器参数，不声明实体设备通过。
 - 独立源码评审在最终验收前发现并修正了范围哨兵和裁剪尾空格位移问题；修正后的七文件源码再次独立评审通过。
 
-运行 `node --test tests/paragraph-line-bidi.test.mjs tests/paragraph-vendor.test.mjs` 检查有限原生回归及精确资源身份。运行 `node examples/paragraph-panel/verify-browser.mjs <playwright-root> <new-output-directory>` 采集实际浏览器结果；后者记录精确 HTTP 依赖及原始 RGBA 哈希及保存截图。两条命令都不能替代保护分支合并检查。
+运行 `node --test tests/text/paragraph-line-bidi.test.mjs tests/text/paragraph-vendor.test.mjs` 检查有限原生回归及精确资源身份。运行 `node examples/paragraph-panel/verify-browser.mjs <playwright-root> <new-output-directory>` 采集实际浏览器结果；后者记录精确 HTTP 依赖及原始 RGBA 哈希及保存截图。两条命令都不能替代保护分支合并检查。
 
 完整 Unicode 符合性、独立字形／墨迹参考、未列出文字和字体、原生编辑／IME、Android／iPhone 输入、广泛浏览器覆盖、性能、GPU 时间、物理内存及 OOM 恢复继续 OPEN。有限 ZWJ／组合用例不代表支持完整 emoji 或任意文字系统。M1.2 全脏性能目标继续 OPEN。
 

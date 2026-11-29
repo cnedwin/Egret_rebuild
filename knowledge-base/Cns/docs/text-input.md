@@ -140,7 +140,7 @@ input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: na
 - `maxLength` 按字符计数，与网页相同。不设上限时向键盘要 65,536 个字符，因为微信自己的默认上限是 100。
 - 在 `onCommit` 里打开的下一个输入框能保住自己的键盘：确认键按下后键盘保持打开，直到输入对象把它收起；前一个键盘收起的消息由微信在调用之后才送来，不会被当成新键盘的。
 
-`tests/wechat-text-input.test.mjs` 驱动一个按微信文档行为的键盘，通过 `options.keyboard` 传入。`examples/minigame/verify.mjs` 在 `tools/wechat/check-minigame.mjs` 的替身里，通过替身的键盘完成输入、确认、收起和取消；网页的文本框在那里会失败。**没有检查的：微信本身。** 手机和微信开发者工具都没有运行，所以微信告知键盘事件的顺序及其输入法的行为依据文档，没有实际观察。
+`tests/native/wechat-text-input.test.mjs` 驱动一个按微信文档行为的键盘，通过 `options.keyboard` 传入。`examples/minigame/verify.mjs` 在 `tools/wechat/check-minigame.mjs` 的替身里，通过替身的键盘完成输入、确认、收起和取消；网页的文本框在那里会失败。**没有检查的：微信本身。** 手机和微信开发者工具都没有运行，所以微信告知键盘事件的顺序及其输入法的行为依据文档，没有实际观察。
 
 ## 与托管 UI 原生文本编辑的关系
 
@@ -148,9 +148,9 @@ input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: na
 
 ## 已检查的内容
 
-- `tests/browser-text-input.test.mjs`：十三个用例，针对页面的替身运行。它们说明向页面添加了什么、何时添加，文本框放在哪里，哪些事件结束会话，以及长度上限、焦点、按键隔离、错误和释放，并确认严格模式的 TypeScript 使用方可以编译。
+- `tests/input/browser-text-input.test.mjs`：十三个用例，针对页面的替身运行。它们说明向页面添加了什么、何时添加，文本框放在哪里，哪些事件结束会话，以及长度上限、焦点、按键隔离、错误和释放，并确认严格模式的 TypeScript 使用方可以编译。
 - `examples/text-input/verify.mjs`：在无头 Chromium 里运行示例，分别用鼠标和模拟的手机。组字过程通过浏览器自己的协议驱动：先是未确定的拼音，然后是选定的字。
 
 在实体 iPhone（iOS 27.2.1、Safari 27.2）上，WebGL2 和 WebGPU 都绘出了登记表首帧。两个后端的四个取样点均符合背景、面板和输入框的预期颜色。标题区域的亮色像素分别为 1,312 和 1,310 个。Safari 自动化点按姓名栏，通过程序插入“白鹭”，再按回车提交。此次复验覆盖画面和编辑流程，系统键盘的候选字选择仍待真人操作。
 
-新建的 sRGB 画布上下文若省略透明度属性，文字提供器会读取一个像素，确认透明后才使用该画布。上下文缺少语言属性时，会在画布元素上设置文字语言。回归覆盖原生默认属性缺失、不透明或非 sRGB 的画布，以及注入的上下文。构建后运行 `node --test tests/canvas-text-native-defaults.test.mjs`。[示例验证](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.zh-CN.md)还覆盖首次绘制失败及重试。
+新建的 sRGB 画布上下文若省略透明度属性，文字提供器会读取一个像素，确认透明后才使用该画布。上下文缺少语言属性时，会在画布元素上设置文字语言。回归覆盖原生默认属性缺失、不透明或非 sRGB 的画布，以及注入的上下文。构建后运行 `node --test tests/text/canvas-text-native-defaults.test.mjs`。[示例验证](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.zh-CN.md)还覆盖首次绘制失败及重试。

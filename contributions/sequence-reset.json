@@ -12,17 +12,17 @@
       "criticalComment": true
     },
     {
-      "path": "tests/sequence-reset-fixture.mjs",
+      "path": "tests/animation/sequence-reset-fixture.mjs",
       "originRole": "Independently authored first-party bounded sequence RESET replacement, existing content and Scope ownership, public behavior controls, original programmatic example content and bilingual evidence projection; AI-assisted; Apache-2.0. No new dependency.",
       "criticalComment": true
     },
     {
-      "path": "tests/sequence-reset-types.test.mjs",
+      "path": "tests/animation/sequence-reset-types.test.mjs",
       "originRole": "Independently authored first-party bounded sequence RESET replacement, existing content and Scope ownership, public behavior controls, original programmatic example content and bilingual evidence projection; AI-assisted; Apache-2.0. No new dependency.",
       "criticalComment": true
     },
     {
-      "path": "tests/sequence-reset.test.mjs",
+      "path": "tests/animation/sequence-reset.test.mjs",
       "originRole": "Independently authored first-party bounded sequence RESET replacement, existing content and Scope ownership, public behavior controls, original programmatic example content and bilingual evidence projection; AI-assisted; Apache-2.0. No new dependency.",
       "criticalComment": true
     },

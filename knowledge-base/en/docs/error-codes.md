@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/error-codes.md)
 
-Every error this SDK throws is an `EgretError` with a `code`. This page lists each code with what it means. It is written by `node tools/error-codes.mjs` from the sources, and `tests/error-codes.test.mjs` fails when this page no longer matches them.
+Every error this SDK throws is an `EgretError` with a `code`. This page lists each code with what it means. It is written by `node tools/error-codes.mjs` from the sources, and `tests/core/error-codes.test.mjs` fails when this page no longer matches them.
 
 ## Reading an error
 

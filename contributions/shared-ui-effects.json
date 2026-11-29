@@ -17,7 +17,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/shared-effects.test.mjs",
+      "path": "tests/rendering/shared-effects.test.mjs",
       "originRole": "Independently authored first-party shared Alpha masks, bounded box blur, existing UI integration and procedural references; Apache-2.0. Existing attributed font/runtime assets unchanged.",
       "criticalComment": true
     },

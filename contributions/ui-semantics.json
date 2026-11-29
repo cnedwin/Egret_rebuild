@@ -27,12 +27,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-semantics.test.mjs",
+      "path": "tests/ui/ui-semantics.test.mjs",
       "originRole": "First-party behaviour tests of the semantic tree, alone and over the existing controls on a genuine Engine; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/browser-semantics.test.mjs",
+      "path": "tests/web/browser-semantics.test.mjs",
       "originRole": "First-party tests of the browser projection against a test-owned stand-in for the page; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

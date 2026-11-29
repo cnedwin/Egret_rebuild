@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-scroll-control.test.mjs",
+      "path": "tests/ui/ui-scroll-control.test.mjs",
       "originRole": "First-party behaviour tests of the scroll position control on a genuine Engine; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

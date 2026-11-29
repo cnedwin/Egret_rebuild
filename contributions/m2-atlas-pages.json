@@ -7,11 +7,11 @@
       "criticalComment": true
     },
     {
-      "path": "tests/atlas-pages-content.test.mjs",
+      "path": "tests/animation/atlas-pages-content.test.mjs",
       "originRole": "Independently authored first-party multipage content profile, public API, original fixture or documentation; AI-assisted; Apache-2.0. Reuses first-party content build, resource ownership and SpriteSheet; existing pngjs/jsonc-parser dependencies retain their notices."
     },
     {
-      "path": "tests/atlas-pages-types.test.mjs",
+      "path": "tests/animation/atlas-pages-types.test.mjs",
       "originRole": "Independently authored first-party multipage content profile, public API, original fixture or documentation; AI-assisted; Apache-2.0. Reuses first-party content build, resource ownership and SpriteSheet; existing pngjs/jsonc-parser dependencies retain their notices."
     },
     {

@@ -45,8 +45,8 @@ From the repository root, use the recorded pinned toolchain:
 
 ```text
 node tools/verify.mjs
-node --test tests/atlas-frame-admission.test.mjs tests/atlas-frame-bitmap.test.mjs tests/atlas-frame-capture.test.mjs tests/atlas-frame-playback.test.mjs
-node --test tests/atlas-frame-oracle-unit.test.mjs tests/atlas-frame-session.test.mjs tests/atlas-frame-native-source.test.mjs tests/atlas-frame-boundary.test.mjs
+node --test tests/animation/atlas-frame-admission.test.mjs tests/animation/atlas-frame-bitmap.test.mjs tests/atlas-frame-capture.test.mjs tests/animation/atlas-frame-playback.test.mjs
+node --test tests/animation/atlas-frame-oracle-unit.test.mjs tests/animation/atlas-frame-session.test.mjs tests/atlas-frame-native-source.test.mjs tests/atlas-frame-boundary.test.mjs
 node tools/atlas-frame/boundary.mjs
 ```
 

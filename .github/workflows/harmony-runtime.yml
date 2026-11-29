@@ -28,7 +28,7 @@ on:
       - 'runtime-sdk/project/player-project.mjs'
       - 'runtime-sdk/project/host-services.mjs'
       - 'runtime-sdk/project/prepare-portable-glb.mjs'
-      - 'tests/runtime-sdk-harmony-session.test.mjs'
+      - 'tests/native/runtime-sdk-harmony-session.test.mjs'
       - '.github/workflows/harmony-runtime.yml'
   workflow_dispatch:
 permissions:
@@ -50,7 +50,7 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
-          node --test tests/runtime-sdk-harmony-session.test.mjs runtime-sdk/harmonyos/asset-reads.test.mjs runtime-sdk/harmonyos/raster.test.mjs runtime-sdk/harmonyos/public-sdk.test.mjs runtime-sdk/harmonyos/commercial-sdk.test.mjs runtime-sdk/project/portable-engine-project.test.mjs runtime-sdk/harmonyos/advanced-2d.test.mjs runtime-sdk/harmonyos/advanced-world3d.test.mjs runtime-sdk/project/portable-android.test.mjs
+          node --test tests/native/runtime-sdk-harmony-session.test.mjs runtime-sdk/harmonyos/asset-reads.test.mjs runtime-sdk/harmonyos/raster.test.mjs runtime-sdk/harmonyos/public-sdk.test.mjs runtime-sdk/harmonyos/commercial-sdk.test.mjs runtime-sdk/project/portable-engine-project.test.mjs runtime-sdk/harmonyos/advanced-2d.test.mjs runtime-sdk/harmonyos/advanced-world3d.test.mjs runtime-sdk/project/portable-android.test.mjs
           node --test runtime-sdk/harmonyos/editor-mailbox.test.mjs runtime-sdk/harmonyos/network-mailbox.test.mjs runtime-sdk/harmonyos/network/provider.test.mjs runtime-sdk/project/network-profile.test.mjs runtime-sdk/project/network.test.mjs runtime-sdk/examples/snowtemple/prepare-harmony-audio.test.mjs runtime-sdk/examples/lantern-shadows/portable-audio.test.mjs
           node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2

@@ -56,8 +56,8 @@ function frame(seconds) { fire.update(seconds); engine.renderSharedFrame(frameOp
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 跨多次更新的按速率发射、生命周期、存活上限、任意步长下的重力和阻力运动、粒子出生和消亡时的属性、逐个角点比对的网格、形状、种子、持续时间、销毁、选项边界、严格 TypeScript 使用方（含五处被拒绝的误用）以及导出 | Node，[`tests/particles.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/particles.test.mjs) | 13 个用例 |
-| 批量发射：已有粒子且达到上限时的 48 个发射点、同步发布一次且所有几何通道完全一致、后续运动及发射、无效输入和边界；新增两处严格类型拒绝 | Node，`tests/particles.test.mjs` | 新增 3 个用例；本版本粒子测试共 17 个通过 |
+| 跨多次更新的按速率发射、生命周期、存活上限、任意步长下的重力和阻力运动、粒子出生和消亡时的属性、逐个角点比对的网格、形状、种子、持续时间、销毁、选项边界、严格 TypeScript 使用方（含五处被拒绝的误用）以及导出 | Node，[`tests/gameplay/particles.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/particles.test.mjs) | 13 个用例 |
+| 批量发射：已有粒子且达到上限时的 48 个发射点、同步发布一次且所有几何通道完全一致、后续运动及发射、无效输入和边界；新增两处严格类型拒绝 | Node，`tests/gameplay/particles.test.mjs` | 新增 3 个用例；本版本粒子测试共 17 个通过 |
 | 把构建后模块中的每个比较、布尔和逻辑运算符逐个改掉（早期实现，尚无批量 API） | Node | 122 处改动，全部被发现 |
 | 示例：第一帧、同样步进下同样燃烧的火盆、飘落的花瓣、点击处的火花、熄灭后重新点燃的火焰、真实时间、手机配置下的轻触 | 无头 Chromium 153，软件 WebGL2 | 7 个场景 |
 | 硬件 GPU、真实手机、每帧数千个粒子的开销 | — | 未运行 |

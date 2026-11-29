@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-range-control.test.mjs",
+      "path": "tests/ui/ui-range-control.test.mjs",
       "originRole": "First-party behaviour tests of the range control on a genuine Engine with the contact input, the keyboard input and the semantic tree; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

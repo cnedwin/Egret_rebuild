@@ -8,12 +8,12 @@ M3.1 提供可调整尺寸的数据面板，支持变高行、稳定的数据键
 
 | 开发者关心的问题 | 如何核对 |
 | --- | --- |
-| 旧布局 API 还能正常使用吗？ | [线性布局用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/linear-layout.test.mjs)覆盖坐标计算和对齐，输入与 API 用例覆盖 4,096 项边界。托管布局另测内容测量、最小和最大尺寸、循环依赖。 |
-| 行的位置、画面和点击结果一致吗？ | [虚拟列表用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-virtual-list.test.mjs)用简单的逐行扫描计算预期边界。[数据面板示例](https://github.com/cnedwin/Egret_rebuild/tree/main/examples/ui-data-panel)在两个共享后端核对像素和实际鼠标命中。 |
-| 滚动时有哪些行驻留？ | [生命周期用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-lifecycle.test.mjs)滚到五万条记录的末端，统计实际创建的行，并核对返回时保留的行。语义树记录可见行在整张列表中的位置。 |
-| 修改数据后，阅读位置会跳吗？ | [高度索引用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-height-index-unit.test.mjs)覆盖插入、重排、行高变化和删除锚点，也覆盖列表清空。预期偏移由独立数组计算。 |
+| 旧布局 API 还能正常使用吗？ | [线性布局用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/display/linear-layout.test.mjs)覆盖坐标计算和对齐，输入与 API 用例覆盖 4,096 项边界。托管布局另测内容测量、最小和最大尺寸、循环依赖。 |
+| 行的位置、画面和点击结果一致吗？ | [虚拟列表用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-virtual-list.test.mjs)用简单的逐行扫描计算预期边界。[数据面板示例](https://github.com/cnedwin/Egret_rebuild/tree/main/examples/ui-data-panel)在两个共享后端核对像素和实际鼠标命中。 |
+| 滚动时有哪些行驻留？ | [生命周期用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-lifecycle.test.mjs)滚到五万条记录的末端，统计实际创建的行，并核对返回时保留的行。语义树记录可见行在整张列表中的位置。 |
+| 修改数据后，阅读位置会跳吗？ | [高度索引用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-height-index-unit.test.mjs)覆盖插入、重排、行高变化和删除锚点，也覆盖列表清空。预期偏移由独立数组计算。 |
 | 延迟到达的内容会填错行吗？ | 生命周期用例在等待绑定、复用行或清理资源时改动列表，另测销毁一个根节点后另一面板继续使用。检查结果落在哪一代绑定，以及资源由谁释放。 |
-| 静态面板会重复测量或栅格化吗？ | [布局计数](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-layout-unit.test.mjs)统计重新测量的叶节点，[主题](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-theme.test.mjs)和[编辑行用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-editor-row-integration.test.mjs)检查只改绘制属性和准备段落时的工作量。实际帧时另行测量。 |
+| 静态面板会重复测量或栅格化吗？ | [布局计数](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-layout-unit.test.mjs)统计重新测量的叶节点，[主题](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-theme.test.mjs)和[编辑行用例](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-editor-row-integration.test.mjs)检查只改绘制属性和准备段落时的工作量。实际帧时另行测量。 |
 
 在 7.0.3 源码上，25 项旧版布局用例和 94 项托管布局、生命周期、主题、编辑行与语义用例均通过。这些用例核对逻辑几何和操作计数。[对应源码](https://github.com/cnedwin/Egret_rebuild/commit/a1d6bc6215ce1fd9af1e9361286525ae737ad347)
 
@@ -56,7 +56,7 @@ const prepared = await root.prepare();
 if (prepared.status !== 'pending') root.commit(prepared);
 ```
 
-公开 SDK 回归 `tests/ui-responsive-root.test.mjs` 覆盖树扩缩/重排、兼容叶焦点保持、Scope 清理、回调替换、过期/拒绝方案、已提交弹层锚点、提交后错误和虚拟列表身份边界。这些是确定性的受控宿主验证，不等同于真机显示或辅助技术的实测。
+公开 SDK 回归 `tests/ui/ui-responsive-root.test.mjs` 覆盖树扩缩/重排、兼容叶焦点保持、Scope 清理、回调替换、过期/拒绝方案、已提交弹层锚点、提交后错误和虚拟列表身份边界。这些是确定性的受控宿主验证，不等同于真机显示或辅助技术的实测。
 
 ## 数据、准备与复用
 

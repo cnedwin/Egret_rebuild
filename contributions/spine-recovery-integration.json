@@ -29,7 +29,7 @@
       "originRole": "First-party Spine application recovery integration, original controlled tests/native verification and confirmed-loss Host retention ordering repair; independently authored with AI assistance under Apache-2.0; existing Core 4.3.13 separate license retained."
     },
     {
-      "path": "tests/spine-recovery-flow.test.mjs",
+      "path": "tests/spine/spine-recovery-flow.test.mjs",
       "originRole": "First-party Spine application recovery integration, original controlled tests/native verification and confirmed-loss Host retention ordering repair; independently authored with AI assistance under Apache-2.0; existing Core 4.3.13 separate license retained.",
       "criticalComment": true
     }

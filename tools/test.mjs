@@ -10,16 +10,24 @@ const options = process.argv.slice(2);
 const listOnly = options.includes("--list"), shards = options.filter(option => option !== "--list");
 if (options.length - shards.length > 1 || shards.length > 1 || shards.some(option => !option.startsWith("--shard="))) throw new TypeError("Usage: node tools/test.mjs [--shard=<index>/<count>] [--list]");
 // A test file bound to one exact set of product bytes is evidence: tools/evidence.mjs runs it and reports.
-const files = readdirSync(new URL("../tests", import.meta.url)).filter((name) => name.endsWith(".test.mjs")).sort().map((name) => `tests/${name}`).filter((file) => !EVIDENCE_TESTS.includes(file));
+// Test files sit in one folder per area of the engine. helpers/, fixtures/ and types/ hold what tests use, and
+// publication/ holds the repository checks that tools/prepush.mjs runs by name.
+const areas = readdirSync(new URL("../tests", import.meta.url), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !["helpers", "fixtures", "types", "publication"].includes(entry.name))
+  .map((entry) => entry.name);
+const files = areas
+  .flatMap((area) => readdirSync(new URL(`../tests/${area}`, import.meta.url)).filter((name) => name.endsWith(".test.mjs")).map((name) => `tests/${area}/${name}`))
+  .sort()
+  .filter((file) => !EVIDENCE_TESTS.includes(file));
 // The optional SDK stays outside the four-core DAG but participates in normal delivery.
 files.push(...readdirSync(new URL('../packages/spine/test',import.meta.url)).filter(name=>name.endsWith('.test.mjs')).sort().map(name=>'packages/spine/test/'+name));
 // Slowest files as measured on hosted Windows. They are dealt before the rest, one row per round,
 // so each of four shards receives one file from every row.
 const slow = [
-  "tests/boundaries.test.mjs", "tests/project-boundaries.test.mjs", "tests/canvas-text-provider-boundaries.test.mjs", "tests/asset-group-boundaries.test.mjs",
-  "tests/shared-retention-private.test.mjs", "tests/byte-reader-boundaries.test.mjs", "tests/text-field-boundaries.test.mjs", "tests/native-import-lexer.test.mjs",
-  "tests/byte-writer-boundaries.test.mjs", "tests/tween-boundaries.test.mjs", "tests/shared-frame-upload-webgpu.test.mjs", "tests/project-restore.test.mjs",
-  "tests/shared-frame-upload-webgl2.test.mjs", "tests/nine-slice-boundaries.test.mjs"
+  "tests/repository/boundaries.test.mjs", "tests/project/project-boundaries.test.mjs", "tests/text/canvas-text-provider-boundaries.test.mjs", "tests/resources/asset-group-boundaries.test.mjs",
+  "tests/rendering/shared-retention-private.test.mjs", "tests/kit/byte-reader-boundaries.test.mjs", "tests/text/text-field-boundaries.test.mjs", "tests/repository/native-import-lexer.test.mjs",
+  "tests/kit/byte-writer-boundaries.test.mjs", "tests/time/tween-boundaries.test.mjs", "tests/rendering/shared-frame-upload-webgpu.test.mjs", "tests/project/project-restore.test.mjs",
+  "tests/rendering/shared-frame-upload-webgl2.test.mjs", "tests/display/nine-slice-boundaries.test.mjs"
 ];
 let selected = files;
 if (shards.length === 1) {

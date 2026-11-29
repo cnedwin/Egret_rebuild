@@ -65,7 +65,7 @@ A stack holds 32 open or waiting screens unless `maxScreens` (at most 256) says 
 
 ## What is checked
 
-`tests/ui-screen-stack.test.mjs` checks the stack in Node:
+`tests/ui/ui-screen-stack.test.mjs` checks the stack in Node:
 
 - pages covering and revealing, and the back key on the first page;
 - results, and signals that are aborted;

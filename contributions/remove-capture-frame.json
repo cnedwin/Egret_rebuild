@@ -66,11 +66,11 @@
       "originRole": "First-party example of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/anchored-atlas-playback-example.test.mjs",
+      "path": "tests/animation/anchored-atlas-playback-example.test.mjs",
       "originRole": "First-party test or test fixture of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/atlas-frame-session.test.mjs",
+      "path": "tests/animation/atlas-frame-session.test.mjs",
       "originRole": "First-party test or test fixture of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
@@ -82,7 +82,7 @@
       "originRole": "First-party tool of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/byte-reader-boundaries.test.mjs",
+      "path": "tests/kit/byte-reader-boundaries.test.mjs",
       "originRole": "First-party test or test fixture of the Egret SDK, registered here because this change edits it; independently authored with AI assistance; Apache-2.0."
     }
   ],

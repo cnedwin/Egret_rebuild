@@ -2,7 +2,7 @@
 
 [简体中文](../../Cns/docs/legacy-res-plan-evidence.md) · [Contract](legacy-res-plan-contract.md)
 
-The recorded `packages/project/src/legacy-res-plan.ts` source passed a build and **14/14 focused tests**, with zero failures or skips, in `tests/legacy-res-plan.test.mjs`. The saved fixed-runtime Node.js run exited zero, closed its direct process and ended both output streams; selected source/test identities remained stable. An independent source-only review also found no issues; that review did not execute tests and is distinct from the actual run.
+The recorded `packages/project/src/legacy-res-plan.ts` source passed a build and **14/14 focused tests**, with zero failures or skips, in `tests/content/legacy-res-plan.test.mjs`. The saved fixed-runtime Node.js run exited zero, closed its direct process and ended both output streams; selected source/test identities remained stable. An independent source-only review also found no issues; that review did not execute tests and is distinct from the actual run.
 
 The focused tests cover first-occurrence file deduplication, aliases and type preservation, resource/group order and repeated references, a recognized empty manifest, fresh deeply frozen results, primitive input refusal, strict JSON and path precedence, nested prefixes, Unicode/collision rules, unsupported schemas and formats, unresolved keys, warning order and late-invalid paths. A synchronous fault injected into `JSON.parse`, restored afterward, checks an `incomplete` result with no plan. These tests operate on text and declarations, not real asset files.
 

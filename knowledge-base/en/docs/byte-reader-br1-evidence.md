@@ -19,7 +19,7 @@ These scopes overlap and are not summed. Stored hashes identify their exact orig
 
 ## Main integration and reproduction
 
-The Main-compatible candidate adds only ByteReader, two additive root exports, its behavior/type/failure/source controls and necessary publication material. Existing Main checker logic remains the basis; unrelated unpublished work is not selected. The allocation fixture is a byte-exact path projection into `tests/byte-reader-allocation.test.mjs`. Its private script previously ran successfully; execution under Main's default test harness remains pending, and five observations must not be counted as five tests.
+The Main-compatible candidate adds only ByteReader, two additive root exports, its behavior/type/failure/source controls and necessary publication material. Existing Main checker logic remains the basis; unrelated unpublished work is not selected. The allocation fixture is a byte-exact path projection into `tests/kit/byte-reader-allocation.test.mjs`. Its private script previously ran successfully; execution under Main's default test harness remains pending, and five observations must not be counted as five tests.
 
 From the final integrated repository, run the existing pinned workflow:
 

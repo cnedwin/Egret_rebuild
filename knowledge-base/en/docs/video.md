@@ -55,7 +55,7 @@ So each new picture is read back and uploaded whole, on the main thread: about `
 
 | What | Where | Result |
 | --- | --- | --- |
-| Options, each new picture becoming the Bitmap's texture with the one before let go and its texture disposed, pictures of another size, the same picture not made twice, a picture taken while another is still on its way, play, pause, seek and sound passed on and checked, a refused play, the end told once each time, throwing listeners, bad pictures, disposal with a picture still on its way, and a strict TypeScript consumer of both entries with five refused misuses | Node, [`tests/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/video.test.mjs) | 7 cases |
+| Options, each new picture becoming the Bitmap's texture with the one before let go and its texture disposed, pictures of another size, the same picture not made twice, a picture taken while another is still on its way, play, pause, seek and sound passed on and checked, a refused play, the end told once each time, throwing listeners, bad pictures, disposal with a picture still on its way, and a strict TypeScript consumer of both entries with five refused misuses | Node, [`tests/media/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/video.test.mjs) | 7 cases |
 | The example: a live canvas stream followed through at least three of its colours, read from the canvas; four seconds the page recorded as WebM, shown before it plays, paused and still, played to its end and told once, then looping | Headless Chromium 153, software WebGL2 | 2 scenarios |
 | Files from other tools and codecs, Safari and Firefox, a hardware GPU, a phone, the cost of large videos | — | Not run |
 

@@ -27,12 +27,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/hover-input.test.mjs",
+      "path": "tests/input/hover-input.test.mjs",
       "originRole": "First-party behaviour tests of hover and wheel routing on a genuine Engine; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/browser-hover.test.mjs",
+      "path": "tests/input/browser-hover.test.mjs",
       "originRole": "First-party unit of the browser hover and wheel adapter against a test-owned stand-in for the page; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

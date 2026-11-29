@@ -56,11 +56,11 @@ Use the repository's pinned dependencies and stock build before consumers. The f
 
 ```sh
 node tools/build.mjs
-node --test tests/browser-png-terminal-retirement.test.mjs
-node --test tests/browser-png.test.mjs tests/browser-png-lifecycle.test.mjs tests/browser-png-assets.test.mjs tests/browser-png-api.test.mjs
+node --test tests/resources/browser-png-terminal-retirement.test.mjs
+node --test tests/resources/browser-png.test.mjs tests/resources/browser-png-lifecycle.test.mjs tests/resources/browser-png-assets.test.mjs tests/resources/browser-png-api.test.mjs
 node tools/browser-png-types.mjs
 node tools/browser-png-boundary.mjs
-node --test tests/browser-png-boundaries.test.mjs
+node --test tests/resources/browser-png-boundaries.test.mjs
 node --test tests/browser-png-native-observer.test.mjs
 ```
 

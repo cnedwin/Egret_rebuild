@@ -140,15 +140,15 @@
       "criticalComment": true
     },
     {
-      "path": "tests/candidate-shared-frame-fixture.mjs",
+      "path": "tests/rendering/candidate-shared-frame-fixture.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/candidate-shared-frame-host-control.test.mjs",
+      "path": "tests/rendering/candidate-shared-frame-host-control.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/candidate-shared-frame.test.mjs",
+      "path": "tests/rendering/candidate-shared-frame.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
@@ -160,79 +160,79 @@
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/manifest-asset-group-heldout.test.mjs",
+      "path": "tests/resources/manifest-asset-group-heldout.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/manifest-asset-group.test.mjs",
+      "path": "tests/resources/manifest-asset-group.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/manifest-browser-fixtures.mjs",
+      "path": "tests/resources/manifest-browser-fixtures.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/manifest-byte-source.test.mjs",
+      "path": "tests/resources/manifest-byte-source.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/manifest-resource-diagnostics.test.mjs",
+      "path": "tests/resources/manifest-resource-diagnostics.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/manifest-texture-provider.test.mjs",
+      "path": "tests/resources/manifest-texture-provider.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/native-import-lexer.test.mjs",
+      "path": "tests/repository/native-import-lexer.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/prepared-resource-oracle.test.mjs",
+      "path": "tests/resources/prepared-resource-oracle.test.mjs",
       "originRole": "First-party fixed reference and environment refusal regression tests, independently authored with AI assistance under Apache-2.0."
     },
     {
-      "path": "tests/resource-manifest-bounded-admission.test.mjs",
+      "path": "tests/resources/resource-manifest-bounded-admission.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/resource-manifest-builder-io-child.mjs",
+      "path": "tests/resources/resource-manifest-builder-io-child.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/resource-manifest-builder-io-unit.test.mjs",
+      "path": "tests/resources/resource-manifest-builder-io-unit.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/resource-manifest-sha-unit.test.mjs",
+      "path": "tests/resources/resource-manifest-sha-unit.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/resource-manifest.test.mjs",
+      "path": "tests/resources/resource-manifest.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/resource-recovery-window-policy.test.mjs",
+      "path": "tests/repository/resource-recovery-window-policy.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/shared-device-session.test.mjs",
+      "path": "tests/rendering/shared-device-session.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/shared-frame-upload-gl-fixture.mjs",
+      "path": "tests/rendering/shared-frame-upload-gl-fixture.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/shared-frame-upload-webgl2.test.mjs",
+      "path": "tests/rendering/shared-frame-upload-webgl2.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/shared-frame-upload-webgpu.test.mjs",
+      "path": "tests/rendering/shared-frame-upload-webgpu.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {
-      "path": "tests/shared-host-resource-diagnostics.test.mjs",
+      "path": "tests/rendering/shared-host-resource-diagnostics.test.mjs",
       "originRole": "First-party M1.5 resource, staging and recovery behavior or bounded policy controls; independently authored with AI assistance and separate source/result review, Apache-2.0."
     },
     {

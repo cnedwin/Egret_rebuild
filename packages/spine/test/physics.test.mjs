@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEngine, DisplayObjectContainer } from '@egret/engine';
 import { createSpineContentLoader, createSpineDisplay, createSpineInstance, createSpineResetSlot } from '@egret/spine';
-import { host } from '../../../tests/helpers.mjs';
+import { host } from '../../../tests/helpers/engine.mjs';
 import { fixture, ports, atlas } from './fixtures.mjs';
 import { physicsSource } from './physicsFixture.mjs';
 

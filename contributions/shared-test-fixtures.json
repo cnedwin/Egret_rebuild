@@ -14,15 +14,15 @@
       "originRole": "First-party controlled PNG port fixture shared by the two prepared outfit source tests; moved out of the existing first-party tests with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-resource-slot-composition.test.mjs",
+      "path": "tests/resources/bitmap-resource-slot-composition.test.mjs",
       "originRole": "First-party controlled-browser composition tests of the bitmap resource slot; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/prepared-outfit-source.test.mjs",
+      "path": "tests/animation/prepared-outfit-source.test.mjs",
       "originRole": "First-party controlled-port tests of the prepared outfit source over supplied public PNG ports; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/prepared-outfit-source-options.test.mjs",
+      "path": "tests/animation/prepared-outfit-source-options.test.mjs",
       "originRole": "First-party controlled-port tests of the prepared outfit source options; independently authored with AI assistance; Apache-2.0."
     }
   ],

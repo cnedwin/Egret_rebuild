@@ -101,35 +101,35 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-data-panel-example.test.mjs",
+      "path": "tests/ui/ui-data-panel-example.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-display-commit.test.mjs",
+      "path": "tests/ui/ui-display-commit.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-engine-integration.test.mjs",
+      "path": "tests/ui/ui-engine-integration.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-height-index-unit.test.mjs",
+      "path": "tests/ui/ui-height-index-unit.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-layout-unit.test.mjs",
+      "path": "tests/ui/ui-layout-unit.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-layout.test.mjs",
+      "path": "tests/ui/ui-layout.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-lifecycle.test.mjs",
+      "path": "tests/ui/ui-lifecycle.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-virtual-list.test.mjs",
+      "path": "tests/ui/ui-virtual-list.test.mjs",
       "originRole": "First-party managed UI panel implementation, integration, reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
@@ -138,7 +138,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-keyboard-focus.test.mjs",
+      "path": "tests/ui/ui-keyboard-focus.test.mjs",
       "originRole": "First-party managed UI keyboard lifetime integration and public behavior tests, independently authored with AI assistance; Apache-2.0."
     }
   ],

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/ui-layers.test.mjs",
+      "path": "tests/ui/ui-layers.test.mjs",
       "originRole": "Independently authored first-party UI layer integration, bounded verification and bilingual guidance; AI-assisted; Apache-2.0. Existing attributed font/provider assets unchanged.",
       "criticalComment": true
     },

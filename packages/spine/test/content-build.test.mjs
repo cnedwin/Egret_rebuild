@@ -12,7 +12,7 @@ import { createProjectStore } from '@egret/project';
 import { createSpineContentLoader } from '@egret/spine';
 import { buildResourceManifest } from '@egret/contracts/resources';
 import { buildContentProject } from '../../../tools/content/build.mjs';
-import { host } from '../../../tests/helpers.mjs';
+import { host } from '../../../tests/helpers/engine.mjs';
 import { fixture, ports, codes, atlas, source } from './fixtures.mjs';
 import { encodeSkeleton } from './binaryFixture.mjs';
 

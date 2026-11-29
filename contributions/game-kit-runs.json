@@ -12,7 +12,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/game-kit-runs.test.mjs",
+      "path": "tests/kit/game-kit-runs.test.mjs",
       "originRole": "First-party tests of quality variants, headless runs, IndexedDB saves and the bundle cache; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

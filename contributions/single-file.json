@@ -12,12 +12,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/single-file.test.mjs",
+      "path": "tests/repository/single-file.test.mjs",
       "originRole": "First-party tests of the parts of the single-file packer and of the game check that need neither a bundler nor a browser; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/llms.test.mjs",
+      "path": "tests/repository/llms.test.mjs",
       "originRole": "First-party tests that hold every name of llms.txt to the sources and each of its games to the play example; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

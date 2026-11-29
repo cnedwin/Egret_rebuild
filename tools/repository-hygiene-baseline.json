@@ -437,7 +437,7 @@
       ]
     },
     {
-      "path": "tests/boundaries.test.mjs",
+      "path": "tests/repository/boundaries.test.mjs",
       "bytes": 105161,
       "sha256": "b1abbc3d9aa8a5f86b2e1381455835eab3f23c27810dbe0aec3cae4060975a51",
       "violations": [
@@ -477,7 +477,7 @@
       ]
     },
     {
-      "path": "tests/frame.test.mjs",
+      "path": "tests/rendering/frame.test.mjs",
       "bytes": 13574,
       "sha256": "98d19222e951d237e63e82ad465bcd5b7b260f73ad8cb0a6dd46f89f7d7e4cad",
       "violations": [
@@ -485,7 +485,7 @@
       ]
     },
     {
-      "path": "tests/game-clock.test.mjs",
+      "path": "tests/time/game-clock.test.mjs",
       "bytes": 43474,
       "sha256": "96271fc6eaaa872d37f160fb4002d651b334ec9a1511b5ea1ab59aa68207e8bc",
       "violations": [
@@ -501,7 +501,7 @@
       ]
     },
     {
-      "path": "tests/mouse-input-lifecycle.test.mjs",
+      "path": "tests/input/mouse-input-lifecycle.test.mjs",
       "bytes": 35956,
       "sha256": "fcbd141042f6009bc7d109ed711c28242bcff72a42b876c708b64611c91ee7e6",
       "violations": [
@@ -509,7 +509,7 @@
       ]
     },
     {
-      "path": "tests/project-boundaries.test.mjs",
+      "path": "tests/project/project-boundaries.test.mjs",
       "bytes": 13807,
       "sha256": "e3faf9f89381265b5be917abfe1ad91437eeaa6496aed6377104cd26d8d2148e",
       "violations": [

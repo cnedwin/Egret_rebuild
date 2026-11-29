@@ -2,7 +2,7 @@
 // Binary skeletons: read by Core's own reader through a bounded admission, into the same setup the JSON gives.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createEngine} from '@egret/engine';import {createSpineContentLoader} from '@egret/spine';
-import {host,flush} from '../../../tests/helpers.mjs';import {fixture,ports,codes,source} from './fixtures.mjs';
+import {host,flush} from '../../../tests/helpers/engine.mjs';import {fixture,ports,codes,source} from './fixtures.mjs';
 import {encodeSkeleton} from './binaryFixture.mjs';
 async function setup(t,{data=fixture({includeBinary:true}),control={},options}={}){const engine=await createEngine({host:host().adapter});const p=ports(data,control),owner=engine.createScope(),loader=createSpineContentLoader(engine,owner,data.manifest,p.factory,options);t.after(async()=>{loader.dispose();p.resolve();await loader.close();await engine.dispose();});return {engine,loader,p,load:ids=>loader.load(engine.createScope(),ids)};}
 function drained(s){const status=s.loader.getStatus();for(const key of ['groups','activeSourceLoads','liveSourceValues','pendingSetups','liveSetups','setupBytes'])assert.equal(status[key],0,key);assert.ok(s.p.textures.every(t=>t.isDisposed));}

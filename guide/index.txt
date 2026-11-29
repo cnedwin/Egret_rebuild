@@ -31,4 +31,4 @@ Start a game with the cards `first-playable-world` and `choose-entry`, and the r
 
 ## How cards are made
 
-Cards come from games on the engine: `tools/harvest-games.mjs` proposes them, `tests/guide.test.mjs` checks them ([the loop](../knowledge-base/en/docs/agent-guide.md)).
+Cards come from games on the engine: `tools/harvest-games.mjs` proposes them, `tests/repository/guide.test.mjs` checks them ([the loop](../knowledge-base/en/docs/agent-guide.md)).

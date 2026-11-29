@@ -41,7 +41,7 @@ A retained after-run record incorrectly inherited its two output-absence values 
 
 ## Reproduction and ownership
 
-From the repository root, `node tools/verify.mjs` runs the normal SDK sequence. `node --test tests/atlas-import.test.mjs tests/atlas-import-admission.test.mjs tests/atlas-import-heldout.test.mjs` selects the focused planner suite, and `node --test tests/atlas-import-composition.test.mjs` selects the CPU composition. The actual recorded counts above belong to their saved candidate and input identities; running these commands against another tree requires fresh results.
+From the repository root, `node tools/verify.mjs` runs the normal SDK sequence. `node --test tests/animation/atlas-import.test.mjs tests/animation/atlas-import-admission.test.mjs tests/animation/atlas-import-heldout.test.mjs` selects the focused planner suite, and `node --test tests/animation/atlas-import-composition.test.mjs` selects the CPU composition. The actual recorded counts above belong to their saved candidate and input identities; running these commands against another tree requires fresh results.
 
 The planner imports no Engine/Runtime/Host and does not load a PNG or authenticate a lease. The optional entry reuses only the retained private public-root jsonc-parser 3.3.1 foundation; it adds no runtime dependency. The engine factories re-admit normalized frames under `trim-rotation-v1`. A caller supplies and owns the full-atlas lease; the example adopts its created resources into genuine Scopes and keeps completion separate from retirement.
 

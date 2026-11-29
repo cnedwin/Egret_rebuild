@@ -86,7 +86,7 @@ Uploading needs the game's AppID and its upload key, from the WeChat platform (m
 
 ## What is checked
 
-The tests in `tests/wechat-minigame.test.mjs` run the adapter in a Node context. Like a mini game's global, the context holds only `wx`, the console, timers and frames. The tests check:
+The tests in `tests/native/wechat-minigame.test.mjs` run the adapter in a Node context. Like a mini game's global, the context holds only `wx`, the console, timers and frames. The tests check:
 
 - the page's classes and their prototype accessors;
 - the screen canvas and the 2D canvases;

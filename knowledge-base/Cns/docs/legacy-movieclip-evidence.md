@@ -9,9 +9,9 @@
 | 对象 | 字节数 | SHA-256 |
 | --- | ---: | --- |
 | packages/project/src/legacy-movieclip-plan.ts | 17420 | a6cd539126753989fb0f79cdfa0bf674d83d62e8c713ad173c3aca0e8d4117bb |
-| tests/legacy-movieclip-plan.test.mjs | 27671 | 59a695124ce26d051eb4d2d165b7285f2825c1345bcf13cfb3038cd36b717933 |
+| tests/animation/legacy-movieclip-plan.test.mjs | 27671 | 59a695124ce26d051eb4d2d165b7285f2825c1345bcf13cfb3038cd36b717933 |
 
-固定环境使用 Node v24.19.0 和已安装的 TypeScript 7.0.2 编译器链。焦点参数为 `--test --test-isolation=none --test-reporter=tap tests/legacy-movieclip-plan.test.mjs`。
+固定环境使用 Node v24.19.0 和已安装的 TypeScript 7.0.2 编译器链。焦点参数为 `--test --test-isolation=none --test-reporter=tap tests/animation/legacy-movieclip-plan.test.mjs`。
 
 | 阶段 | 既有编译退出 | 焦点退出 | 测试组 | 通过 | 失败 |
 | --- | ---: | ---: | ---: | ---: | ---: |
