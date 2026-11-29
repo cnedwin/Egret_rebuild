@@ -32,6 +32,8 @@ export interface GltfImageRequest3D {
 }
 /** How a glTF file's parts are loaded: its images, its other buffers, and its KTX2, meshopt and Draco data. */
 export interface GltfLoadOptions3D {
+  /** Reject primitives whose joint influences cannot be represented by JOINTS_0 and WEIGHTS_0 alone. */
+  readonly strictFourInfluences?: boolean;
   /** Decode an encoded image into pixels or a host image object. */
   readonly decodeImage?: (request: GltfImageRequest3D) => Promise<TextureSource3D>;
   /** Fetch an external .bin buffer referenced by a .gltf file. */
@@ -647,6 +649,10 @@ class GltfReader {
     const cached = this.geometryCache.get(key);
     if (cached) return cached;
     const attributes: Json = primitive.attributes ?? fail('primitive attributes');
+    if (this.options.strictFourInfluences &&
+        (Object.keys(attributes).some(key => /^(?:JOINTS|WEIGHTS)_[1-9]\d*$/.test(key)) ||
+         (attributes.JOINTS_0 === undefined) !== (attributes.WEIGHTS_0 === undefined)))
+      throw new World3DError('WORLD3D_GLTF_UNSUPPORTED', 'expected one paired set of four joint influences');
     if (attributes.POSITION === undefined) fail('primitive without POSITION');
     const geometry = new Geometry3D();
     geometry.setAttribute('position', new Attribute3D(this.floats(attributes.POSITION), 3));

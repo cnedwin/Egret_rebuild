@@ -1,4 +1,4 @@
-# Packaging a textured static model
+# Packaging textured and skinned models
 
 [中文](../../Cns/docs/native-portable-model.md) · [Portable project](native-portable-project.md)
 
@@ -24,7 +24,27 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }));
 
 Reserve consecutive page slots starting at `firstPage` (1–255). Combine the model's fixed pages with the other pages returned by the game. Keep the scoped model alive through rendering and reconstruction. Closing the game releases the scope. A canceled load returns the abort reason, publishes no pages and can be retried. Native streams request at most 64 KiB at a time. The progress callback reports completed input bytes.
 
-The compiler accepts one internal binary buffer, uncompressed geometry, no glTF extensions and embedded noninterlaced RGB/RGBA8 PNGs within the existing content decoder's color profile. JPEG, external images, skins and advanced material rendering have separate support requirements. Both the input and the prepared container must fit in 8 MiB. Raw pixels replace compressed PNG views, so check the output byte count before packaging. The existing 2 MiB textured draw-packet limit applies independently.
+The compiler accepts one internal binary buffer, uncompressed geometry, no glTF extensions and embedded noninterlaced RGB/RGBA8 PNGs within the existing content decoder's color profile. JPEG, external images and advanced material rendering have separate support requirements. Both the input and the prepared container must fit in 8 MiB. Raw pixels replace compressed PNG views, so check the output byte count before packaging. The existing 2 MiB textured draw-packet limit applies independently.
+
+## Playing a skeletal animation
+
+Package a skinned GLB with the same command. Add its scene to World3D and select the first imported clip. Advance the mixer once per game update using elapsed seconds. The returned view accepts both rigid and skinned meshes.
+
+```js
+import { AnimationMixer3D } from '@egret/engine/world3d';
+
+const mixer = new AnimationMixer3D(model.scene);
+const action = mixer.clipAction(model.animations[0]).play();
+const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true });
+// In the game update: mixer.update(elapsedSeconds).
+// On close: action.stop() and release the model's scope.
+```
+
+Each skeleton supports up to 56 bones with four joint indices and weights per vertex. The portable profile draws opaque base-color materials with repeat wrapping, linear filtering and mipmaps, basic lighting and a transparent EGR2 HUD. Vertex colors, normal or metallic/roughness maps, emissive colors and extended lighting require a different renderer profile. Each E3D5 packet includes geometry, joint palettes and draw order so it can reconstruct the frame after a surface loss. Stable geometry may be reused on the GPU. Full packets still carry that geometry across the host bridge.
+
+`node runtime-sdk/examples/portable-skin/prepare.mjs <new-project-directory>` creates a playable two-bone pennant. A tap raises or lowers the pennant using the original GLB clip. A fixed colored background exposes the pixels previously covered by the moving tip. Run `node --test runtime-sdk/project/portable-skin.test.mjs` to compare the poses on the wire.
+
+## Static model reference
 
 Generate the reference project with the following command. Its original 9,409-vertex, 55,296-index gate uses one embedded PNG. The fixture cancels during opening, loads the same model again, draws a transparent HUD and moves the nearer gate on touch. The platform packagers accept the generated project directory.
 

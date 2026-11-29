@@ -87,6 +87,10 @@ Metal consumes complete E3D1/E3D2 frames with indexed positions and normals, opt
 
 The simulator workflow runs this reference and the 2D fixture on one boot. Its World3D receipt checks a front textured mesh against a later rear mesh, a second color on the same texture, a HUD pixel, the revealed rear mesh after touch, rejection after page release, restored pixels and an actual composited screenshot. A signed iPhone installation and phone frame times require separate device evidence.
 
+Use `createPortableWorld3D(view, {skinning:true})` for opaque textured characters with up to 56 joints and four influences per vertex. Metal reads a complete E3D5 frame and copies up to 3,584 bytes of bone matrices into the command buffer as inline vertex data. Consecutive draws using the same palette reuse the binding. Rigid meshes in the same frame retain their own model transforms. The full frame can restore the mesh, pose and transparent 2D HUD after renderer reconstruction. [Metal buffer bindings](https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/BufferBindings.html)
+
+The `runtime-sdk/examples/portable-skin/prepare.mjs` generator accepts the same output-directory argument as the model generator below. The iOS simulator checks two poses from its authored glTF clip at frame 7, including the stationary root, the moving tip and the rear geometry uncovered by the gesture. The receipt artifact contains both Metal pixel readbacks, the presented screenshot and a second launch. Use the same generated project with the device build and signing steps below for a physical iPhone run.
+
 ## Archive and export a signed IPA
 
 For a larger model with an embedded PNG, prepare the portable project before creating the Apple bundle. The build converts the embedded base-color PNG into RGBA and packages it with the original mesh. The app reads that prepared model through the same named chunk reader used for other game assets.

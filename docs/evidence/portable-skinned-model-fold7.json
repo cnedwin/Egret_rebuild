@@ -1,0 +1,131 @@
+{
+  "scene": "runtime-sdk/examples/portable-skin",
+  "base": "51a99515",
+  "device": {
+    "model": "SM-F966U1",
+    "android": "17"
+  },
+  "host": "arm64-v8a, trimmed V8, GLES3",
+  "release": {
+    "apkBytes": 64366854,
+    "apkSha256": "e0ae96ead6a726691da2961d84f5e3a69103c64a4d52f959c4a62d25715fd7bb",
+    "standaloneAarSha256": "4c7525dc747c00e4573a0da4a8a9770d2c4b1243f8d375ad4cb50b184b43f788",
+    "rustArchiveSha256": "513dd4c6b069dd7b4ad5a179d730b5c023153157d149f0aefdc013b3db113aca",
+    "bundledGameSha256": "e37e5a1cc8bc8cf55ecaf00e56ce1d9d07b3e8c003f4784481747b83d676c7e4",
+    "asset": "pennant.egret-model",
+    "assetBytes": 2468,
+    "assetSha256": "fd1aa46efd3b634d083d9062804703c228a3567475f0b6728c5df186238c1a03"
+  },
+  "capture": {
+    "method": "Screenshots from the active physical display; a shell-injected tap changes the clip pose.",
+    "surfacePixels": [
+      1099,
+      824
+    ],
+    "deviceProbesRGBA": {
+      "neutral": {
+        "root": [
+          225,
+          28,
+          11,
+          255
+        ],
+        "neutralTip": [
+          11,
+          221,
+          34,
+          255
+        ],
+        "bentTip": [
+          19,
+          73,
+          225,
+          255
+        ],
+        "hud": [
+          243,
+          160,
+          81,
+          255
+        ],
+        "bg": [
+          18,
+          24,
+          38,
+          255
+        ]
+      },
+      "bent": {
+        "root": [
+          225,
+          28,
+          11,
+          255
+        ],
+        "neutralTip": [
+          19,
+          73,
+          225,
+          255
+        ],
+        "bentTip": [
+          11,
+          221,
+          34,
+          255
+        ],
+        "hud": [
+          243,
+          160,
+          81,
+          255
+        ],
+        "bg": [
+          18,
+          24,
+          38,
+          255
+        ]
+      }
+    },
+    "androidContexts": [
+      1,
+      2
+    ],
+    "identicalBentSurfaceAfterRecreation": true,
+    "identicalNeutralProbesAfterReopen": true,
+    "gameClose": {
+      "releases": 1,
+      "skinReceipt": {
+        "bones": 2,
+        "clips": 1,
+        "vertices": 6,
+        "indices": 12,
+        "pages": 1,
+        "pose": "bent",
+        "disposed": true
+      },
+      "pagesReleased": 1
+    },
+    "pagesAfterClose": 0
+  },
+  "commandEvidence": {
+    "origin": "Captured from the shared game entry separately at frame 7.",
+    "packets": [
+      {
+        "pose": "neutral",
+        "bytes": 1416,
+        "geometryDefinitions": 2,
+        "sha256": "c4019749c47a394930dfc8635fdfbe0f5e37fde5d6ee51169d0f087b128ec6f8"
+      },
+      {
+        "pose": "bent",
+        "bytes": 1416,
+        "geometryDefinitions": 2,
+        "sha256": "5513c9a64f314ca2c7e6a8c2b9e87d2d248ab2d628cc34383922ea8850559360"
+      }
+    ],
+    "explanation": "Two definitions accompany each full frame. The clip changes the tip matrix. Geometry remains in each complete packet."
+  },
+  "limits": "One authored rig, opaque base color, basic lighting and quad HUD. No comparative frame time or memory measurements."
+}

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { copyFile, lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { preparePortableGlb } from '../../project/prepare-portable-glb.mjs';
+import { writeModelExample } from './write-example.mjs';
 
 // Real positions, normals, UVs and indices occupy the large file. No padding
 // or unrelated image is added merely to cross the whole-read limit.
@@ -55,22 +55,8 @@ export function makeGateGlb() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  if (!process.argv[2]) throw new Error('Usage: prepare.mjs <new-project-directory>');
-  const target = path.resolve(process.argv[2]), parent = path.dirname(target);
-  try { await lstat(target); throw new Error('Output must be a new directory'); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  await mkdir(parent, { recursive: true });
-  const stage = await mkdtemp(path.join(parent, '.egret-model-'));
-  try {
-    for (const file of ['gate-view.mjs','main.mjs','index.html'])
-      await copyFile(new URL('../portable-world3d/' + file, import.meta.url), path.join(stage,file));
-    await copyFile(new URL('./game.mjs',import.meta.url), path.join(stage,'game.mjs'));
-    const bytes = preparePortableGlb(makeGateGlb());
-    await writeFile(path.join(stage,'gate.egret-model'),bytes);
-    const manifest = { name: 'Streamed World3D Gate', width: 160, height: 120, entry: 'index.html',
-      script: 'main.mjs', portableEntry: 'game.mjs', pages: [], assets: ['gate.egret-model'] };
-    await writeFile(path.join(stage,'project.json'),JSON.stringify(manifest,null,2)+'\n');
-    await rename(stage,target);
-    console.log('Prepared gate.egret-model:',bytes.length,'bytes');
-  } finally { await rm(stage,{ recursive: true, force: true }); }
+  const bytes = preparePortableGlb(makeGateGlb());
+  await writeModelExample(process.argv[2],{name:'Streamed World3D Gate',game:new URL('./game.mjs',import.meta.url),
+    asset:'gate.egret-model',bytes,scripts:['gate-view.mjs']});
+  console.log('Prepared gate.egret-model:',bytes.length,'bytes');
 }

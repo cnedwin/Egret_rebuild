@@ -37,10 +37,10 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 此方案的能力边界：
 
 - 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页 16 MiB、合计 64 MiB 上限。重建渲染器后由游戏重新发布固定图集。
-- 2D 支持普通混合、最近邻采样和不透明输出的 EGR2 四边形。3D 支持包含索引网格的完整 E3D1/E3D2 帧、可选基础色贴图、深度和透明 EGR2 界面。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
+- 2D 支持普通混合、最近邻采样和不透明输出的 EGR2 四边形。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
-- 蒙皮、几何驻留和增量命令、扩展光照、通用 EGR3–EGR6 界面、网络、音频、输入法及白鹭 5 兼容均待补齐，帧调度性能待鸿蒙真机验证。
+- 几何驻留和增量命令、顶点色和进阶材质贴图、扩展光照、通用 EGR3–EGR6 界面、网络、音频、输入法及白鹭 5 兼容均待补齐，帧调度性能待鸿蒙真机验证。
 
 ## 打包含贴图的 3D 关卡
 
@@ -50,6 +50,14 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 node runtime-sdk/harmonyos/prepare.mjs --project runtime-sdk/examples/portable-world3d --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-world
 node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world --world3d
 node ./work/harmony-world/build.mjs --native
+```
+
+要播放带蒙皮的 GLB，请向 `createPortableWorld3D` 的第二个参数传入 `{skinning:true}`。每个顶点最多接受四个关节影响，每次绘制的调色板最多 56 个骨骼矩阵。每帧包含几何和姿态，单包上限仍为 2 MiB。[旗帜示例](../examples/portable-skin) 加载预处理后的 GLB，对文件内的动画片段采样，2D 控件绘制在 3D 场景上方。
+
+```sh
+node runtime-sdk/examples/portable-skin/prepare.mjs ./work/pennant
+node runtime-sdk/harmonyos/prepare.mjs --project ./work/pennant --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-skin
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-skin --skin
 ```
 
 `host.assets.readText(name, signal)` 严格读取 UTF-8 文本，`readBytes(name, signal)` 返回调用者拥有的字节。整文件读取上限 256 KiB。更大的文件可用 `for await (const part of host.assets.readChunks(name, signal))`。工具按最多 64 KiB 拆分大资源，ArkTS 通过 ResourceManager 异步按需读取，最多同时保留八个请求。取消后丢弃晚到的结果，重试分配新的请求编号。宿主关闭或替换后，旧会话的读取结果会被丢弃。
@@ -74,6 +82,8 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 三份 C++ 编译单元另使用 [OpenHarmony API 12 官方公开头文件](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522) 通过 ARM64 Clang 语法检查，覆盖 Android 及 Unix EGL window 类型分支。本地 Android NDK 仅提供 C++ 编译器/sysroot；这只是声明签名检查，不是厂商 SDK 链接验收。
 
 使用 OpenHarmony 6.0 Release 公开 SDK（API 20，6.0.0.47）和 `--no-undefined` 完成了生成工程的四份 C++ 编译单元及 Rust 静态库的链接，得到 6,231,536 字节的 AArch64 动态库。Native 组件自身的清单标为 `releaseType: Beta1`。ELF 检查确认了 JSVM、GLES3、EGL、NativeWindow 的导入，Rust World3D 和存档函数的导出，以及文件锁、同步和重命名调用。[构建记录](../measurements/openharmony-native-services-link.json) 包含 SDK 下载校验、实际源码输入、依赖和产物指纹。[OpenHarmony 发布说明](https://github.com/openharmony/docs/blob/master/zh-cn/release-notes/OpenHarmony-v6.0-release.md)。
+
+[蒙皮构建记录](../measurements/openharmony-portable-skin-link.json) 保留了后续 6,232,848 字节 ARM64 动态库的校验值。生成的鸿蒙游戏在裸 JS 环境中产生两帧 1,416 字节的命令。触点将第二个关节的 Y 向位移从 0 改为 0.6，暂停恢复后完整帧和颜色图页一致。原生宿主通过同一套 SDK 链接了共享 Rust 校验与 GLES 蒙皮路径，GPU 像素和帧时仍待真机验证。
 
 复跑原生链接时，将 `OHOS_NATIVE` 指向 SDK 的 `native` 目录，在生成的工程内先运行 `node build.mjs --native`，再执行以下命令。
 

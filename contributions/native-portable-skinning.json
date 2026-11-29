@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "docs/evidence/portable-skinned-model-fold7.json",
+      "originRole": "First-party fold7 native release measurements, palette poses, Android surface restoration and closure. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-model/write-example.mjs",
+      "originRole": "First-party shared game project writer used by the procedurally authored native examples. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-skin/game.mjs",
+      "originRole": "First-party two-bone glTF animation fixture using engine skinning, a rigid mesh and a transparent HUD. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-skin/prepare.mjs",
+      "originRole": "First-party packaged portable example generation for the authored two-bone model. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-skin/source.mjs",
+      "originRole": "First-party original textured two-joint glTF geometry, inverse bind matrices and authored animation clip. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/openharmony-portable-skin-link.json",
+      "originRole": "First-party native OpenHarmony arm64 link receipt and prepared pose checks. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-skin.test.mjs",
+      "originRole": "First-party portable skeletal frame behavior, playback and resource retirement regressions. Independently authored with AI assistance; Apache-2.0."
+    }
+  ]
+}

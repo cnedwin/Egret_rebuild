@@ -87,6 +87,10 @@ Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选
 
 模拟器在一次开机中运行 2D 和 3D 两个示例。3D 验收读取前方贴图模型与后绘制的后方模型的重叠像素、同一贴图的第二种颜色、2D 界面和触控移开模型后露出的背景模型，另检查释放贴图后的拒绝、恢复后的像素和系统实际合成截图。iPhone 签名安装及手机帧时单独验收。
 
+使用 `createPortableWorld3D(view, {skinning:true})` 可以绘制使用不透明基色贴图的骨骼角色。每套骨架最多 56 个关节，每个顶点最多受四个关节影响。Metal 接收完整的 E3D5 帧，将最多 3,584 字节的骨骼矩阵直接写入绘制命令。连续使用同一组矩阵的绘制沿用上一次绑定。同帧刚体沿用各自的模型变换。重建渲染器后，可从完整帧恢复网格、姿态和透明 2D 界面。[Metal 缓冲区绑定](https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/BufferBindings.html)
+
+`runtime-sdk/examples/portable-skin/prepare.mjs` 与下文的模型生成器使用相同的输出目录参数。模拟器从 glTF 自带的动画中取两个姿态，均在第 7 帧验收，核对固定的根部、移动的尖端和触控后露出的后方网格。验收产物保留两份 Metal 像素、系统合成截图和第二次启动的记录。使用同一生成工程，按下文的设备构建与签名步骤即可在实体 iPhone 上复验。
+
 ## 归档及导出签名 IPA
 
 较大的模型可以在 GLB 中嵌入 PNG。构建阶段把基色 PNG 转成 RGBA，与原有网格打入同一个模型文件。应用再通过包内资源的分块读取接口加载它。

@@ -38,7 +38,8 @@ declare module '@egret/native-world3d' {
     encode(hud:Uint8Array,pages:ReadonlyMap<object,number>):Uint8Array;
   }
   /** Composite a native World3D view with the game's transparent EGR2 HUD. */
-  export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D}):PortableWorldView;
+  export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D},
+    options?:Readonly<{skinning?:boolean}>):PortableWorldView;
   /** Keep this owner alive while its fixed pages are in use; dispose it when the view closes. */
   export function loadPortableGlb(assets:PlayerAssets,path:string,options?:Readonly<{
     firstPage?:number;signal?:AbortSignal;onProgress?:(bytesRead:number,totalBytes:number)=>void;

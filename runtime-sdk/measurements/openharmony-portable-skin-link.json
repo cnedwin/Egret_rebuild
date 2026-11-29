@@ -1,0 +1,110 @@
+{
+  "date": "2026-11-29",
+  "scope": "Full E3D5 mixed rigid and skinned draws in the generated portable pennant project",
+  "sdk": {
+    "name": "OpenHarmony 6.0 Release public SDK",
+    "api": 20,
+    "version": "6.0.0.47",
+    "nativeManifestReleaseType": "Beta1",
+    "downloadProvenance": "openharmony-native-services-link.json",
+    "compiler": "Clang 15.0.4",
+    "rust": "1.100.0",
+    "rustTarget": "aarch64-unknown-linux-ohos"
+  },
+  "preparedGame": {
+    "fixture": "runtime-sdk/examples/portable-skin",
+    "host": "Node 26.7.0 bare JavaScript context running the prepared Harmony script",
+    "stage": [
+      160,
+      120
+    ],
+    "modelBytes": 2468,
+    "modelSha256": "fd1aa46efd3b634d083d9062804703c228a3567475f0b6728c5df186238c1a03",
+    "worldPageBytes": 256,
+    "frameBytes": 1416,
+    "draws": 2,
+    "geometry": 2,
+    "joints": 2,
+    "neutralSha256": "c4019749c47a394930dfc8635fdfbe0f5e37fde5d6ee51169d0f087b128ec6f8",
+    "bentSha256": "5513c9a64f314ca2c7e6a8c2b9e87d2d248ab2d628cc34383922ea8850559360",
+    "changedField": "Second matrix translation Y: 0 to float32(0.6). All other frame bytes stayed equal at the same tick.",
+    "resume": "Identical bent frame and republished page.",
+    "closed": true
+  },
+  "nativeLink": {
+    "abi": "arm64-v8a",
+    "configuration": "Release",
+    "noUndefined": true,
+    "cppTranslationUnits": [
+      "JsScene.cpp",
+      "RuntimeHost.cpp",
+      "Napi.cpp",
+      "SaveBindings.cpp"
+    ],
+    "rustArchiveBytes": 25166718,
+    "rustArchiveSha256": "33578bb48487c43bc3a49c5dda5fb3a948be06991cbcb7b921018ecbce5be5db",
+    "elfBytes": 6232848,
+    "elfSha256": "a0518ff074a9d1d667c02ea04bec75d2f1fdc1ef83c3817ac34da27a1c9c7ba5",
+    "elfBuildId": "444824a36e5113e8f00a0d5a10f3fe93f5286836",
+    "elf": "ELF64 AArch64 DYN",
+    "needed": [
+      "libc.so",
+      "libGLESv3.so",
+      "libace_napi.z.so",
+      "libjsvm.so",
+      "libnative_window.so",
+      "libEGL.so",
+      "libc++_shared.so"
+    ],
+    "hostObjectDrawReference": "egret_renderer_draw_portable",
+    "linkedDrawExport": "egret_renderer_draw_portable",
+    "selectedSystemImports": [
+      "OH_JSVM_GetArraybufferInfo",
+      "eglSwapBuffers",
+      "glUniformMatrix4fv",
+      "glDrawElements"
+    ],
+    "preparedFileSha256": {
+      "native-rust/src/world_frame.rs": "f91fb47a2a0905e1d6c1d8e155f2400d287a44f17ae19edcfb0c2483c665b0a4",
+      "native-rust/src/world_gles.rs": "f99b55f08efb15948d18a12d685b959fd2ace7e1f4224293b31ea542814d4bad",
+      "native-rust/src/gles.rs": "5ca60201468658d591607862347dabfe9cd04eca7730dae27a045f87786892f3",
+      "native-rust/src/world_standard.vert": "7d6f43666dc899fa3dc5319a5935289e31de860ec81c24af8dc161ca4678f435",
+      "native-rust/include/egret_runtime.h": "8745e2a0b2c326e447bac176c5780bfa5099a548f35061f5c08626dd674839c4",
+      "entry/src/main/cpp/JsScene.cpp": "f16895252ad3508dab32ecafb4fc1492698c348142b24f82d15ea9828b792f84",
+      "entry/src/main/cpp/RuntimeHost.cpp": "d8858911b4bac3933a0c1dd5b469abc4b19a940686e3bcfcd14b1b52a84d2dc5",
+      "entry/src/main/cpp/CMakeLists.txt": "e6ea0cfb8523ba5764848f14fd5739151a2d51ffa56f182ee4c726effdb5fc5a",
+      "entry/src/main/resources/rawfile/scene.js": "53f896797222f9d8b747c1e1a241b09546968647c57c96194a721ecb8347e0cf"
+    }
+  },
+  "outsideCoverage": [
+    "Commercial HAP assembly and signing",
+    "Installation and execution on a HarmonyOS device",
+    "Physical GPU silhouette, frame time, touch and surface recovery"
+  ],
+  "streamedModelControl": {
+    "fixture": "runtime-sdk/examples/portable-model",
+    "preparedBytes": 413028,
+    "geometryVertices": 9409,
+    "geometryIndices": 55296,
+    "firstRequestBytes": [
+      65536,
+      65536
+    ],
+    "retryRequestBytes": [
+      65536,
+      65536,
+      65536,
+      65536,
+      65536,
+      65536,
+      19812
+    ],
+    "pageBytes": 256,
+    "touchFrameSha256": [
+      "d2c6b708a4436ecdb2f1949da04a9701ce016bd51b5c02b750b1df37a6dd93cb",
+      "0a1225a5d4fa3972028d55ff1e62ee4c0223bbe4e05977d085e4e4abcfbdc223"
+    ],
+    "completedClose": "The prepared Harmony script closed and the rawfile queue was empty.",
+    "interruptedReopen": "In a separate bare JS context, close during the second read reported AbortError, ignored late delivery and left no readable page or queued requests."
+  }
+}

@@ -37,10 +37,10 @@ Use `--entry <local-es-module>` to include a different game. Export `openGame(ho
 At this profile boundary:
 
 - Logical dimensions are 1–16,384, at most 255 unique page slots; straight packed RGBA8 pages have a 16 MiB/page and 64 MiB/set limit. The fixed atlas is re-published from the game after renderer recreation.
-- The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts self-contained E3D1/E3D2 indexed meshes, optional base-color textures, depth and a transparent EGR2 HUD. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
+- The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts full indexed E3D1/E3D2 frames and opt-in E3D5 frames with skinned and rigid draws. Each draw may use a base-color map. Depth and a transparent EGR2 HUD share the frame. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
-- Skinned meshes, resident or delta packets, extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
+- Resident or delta packets, vertex colors and advanced material maps, extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
 
 ## Package a textured 3D level
 
@@ -50,6 +50,14 @@ The [portable World3D example](../examples/portable-world3d) loads an original i
 node runtime-sdk/harmonyos/prepare.mjs --project runtime-sdk/examples/portable-world3d --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-world
 node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world --world3d
 node ./work/harmony-world/build.mjs --native
+```
+
+To play a skinned GLB, pass `{skinning:true}` as the second argument to `createPortableWorld3D`. Each E3D5 draw may supply four joint influences per vertex and a palette of up to 56 matrices. Each frame includes its geometry and pose under the existing 2 MiB packet budget. The [pennant example](../examples/portable-skin) loads a prepared GLB, samples its embedded clip and keeps its 2D control above the 3D scene.
+
+```sh
+node runtime-sdk/examples/portable-skin/prepare.mjs ./work/pennant
+node runtime-sdk/harmonyos/prepare.mjs --project ./work/pennant --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-skin
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-skin --skin
 ```
 
 `host.assets.readText(name, signal)` reads strict UTF-8. `readBytes(name, signal)` returns an owned byte view. Whole-file reads accept up to 256 KiB. Use `for await (const part of host.assets.readChunks(name, signal))` for larger assets. The packager divides large resources into independent 64 KiB rawfiles. ArkTS reads the requested parts using asynchronous ResourceManager calls. Up to eight reads can be outstanding. A cancelled request discards its late result; retries get a fresh ID. A closed or replaced stage ignores outstanding I/O from the retired session.
@@ -74,6 +82,8 @@ The Windows host ran the source test (3 cases), prepared three independent appli
 ARM64 Clang syntax-checks of the three C++ translation units also passed against the original public API 12 [OpenHarmony SDK headers](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522), with both Android and Unix EGL window-type branches. The local Android NDK supplied the C++ compiler/sysroot; this is signature checking, not a vendor SDK link.
 
 The public OpenHarmony 6.0 Release SDK (API 20, 6.0.0.47) linked the generated game's four C++ units and Rust archive into a 6,231,536-byte AArch64 shared library with `--no-undefined`. The Native component manifest records `releaseType: Beta1`. ELF inspection confirmed the actual JSVM, GLES3, EGL and NativeWindow imports, Rust World3D and save exports, and filesystem locking, sync and rename calls. The [build receipt](../measurements/openharmony-native-services-link.json) records the checked SDK download, inputs, dependencies and artifact hashes. [OpenHarmony release notes](https://github.com/openharmony/docs/blob/master/en/release-notes/OpenHarmony-v6.0-release.md).
+
+The [skinning build receipt](../measurements/openharmony-portable-skin-link.json) records the subsequent 6,232,848-byte ARM64 library. The generated Harmony game in a bare JS context produced two 1,416-byte frames. Touch changed the second joint’s Y translation from 0 to 0.6. Pause/resume preserved the second frame and color page. The generated native host linked the shared Rust admission and GLES skinning path against the same SDK. GPU pixels and frame times still require a device.
 
 To repeat the native link, set `OHOS_NATIVE` to the SDK's `native` directory and run in the prepared project after `node build.mjs --native`.
 
