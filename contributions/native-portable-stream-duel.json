@@ -39,6 +39,10 @@
       "originRole": "First-party. Measurements from the desktop GLES renderer and local OpenHarmony Release HAP build. Apache-2.0."
     },
     {
+      "path": "runtime-sdk/measurements/portable-stream-duel-ios.json",
+      "originRole": "First-party Apple simulator observations and unsigned archive identity from the pinned native combat scene. Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/project/portable-stream.test.mjs",
       "originRole": "First-party. Real packet and lifecycle regressions for bounded skinned mesh streaming. Apache-2.0."
     }

@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
-import {PNG} from 'pngjs';
 
 const {positionals:[file,restart],values} = parseArgs({allowPositionals:true,options:{screen:{type:'string'}}});
 const read = async file => JSON.parse(await readFile(file,'utf8'));
 const times = [101,128,162,197,224,258];
 const hp = [84,71,56,30,17,2,0];
+// The last 26-point thrust lands at 2 HP; health is clamped at zero by the original game.
+const damage = [13,15,26,13,15,26];
 const actorBounds = {hero:[394,96,548,280], swordsman:[177,320,431,373]};
 
 function check(receipt) {
@@ -23,7 +24,7 @@ function check(receipt) {
   assert.deepEqual([game.tick,game.phase,game.heroHp,game.bladeHp,game.heroJoints,game.bladeJoints,game.pages,game.released],
     [303,'victory',120,0,47,19,7,true]);
   assert.deepEqual(game.events,times.map((tick,i)=>({
-    tick,type:'hit',attacker:'lin',target:'blade',amount:hp[i]-hp[i+1],before:hp[i],after:hp[i+1]
+    tick,type:'hit',attacker:'lin',target:'blade',amount:damage[i],before:hp[i],after:hp[i+1]
   })));
   assert.ok(reads.deliveredBytes >= 3793552 + 2173584,'Both compiled models must reach the JS host');
   assert.equal(reads.liveRequests,0);
@@ -73,6 +74,7 @@ if (restart) {
   assert.deepEqual(second.streamDuel,first.streamDuel);
 }
 if (values.screen) {
+  const {PNG}=await import('pngjs');
   const screen = PNG.sync.read(await readFile(values.screen));
   const [left,top,width,height] = first.screenViewport;
   function pixel(x,y) {

@@ -92,3 +92,5 @@ Windows 上用 RTX 5090 Laptop 显卡，以 768 × 432 运行鸿蒙共用的 GLE
 在 Galaxy Z Fold7 真机上（Android 17、裁剪 V8、GLES3），按住出枪后林冲在第 303 个逻辑帧以 120 点生命获胜。另开一局只出一枪，遭遇 11 次反击后在第 2,081 帧落败。首帧上传之后，胜局观察的 2,649 次绘制和败局的 2,587 次绘制都没有再上传几何。Android 重建渲染表面前后，1,465 × 824 的胜利画面逐像素一致。两次关闭各释放全部七个原生图页，重新打开后起始画面一致。触控由测试工具注入已安装的应用，本轮测量了桥接流量和像素。[Fold7 真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-stream-duel-fold7.json)
 
 Apple 工作流在 iPhone 16 模拟器上两次启动这场首战，对照 Metal 的完整与增量画面，在最终合成窗口分别核对林冲与刀手，替换渲染器，并读取关闭前后七张原生图页和八个网格的数量。设备构建另行校验 arm64 归档并发布文件摘要。模拟器回执与归档清单分别保留；签名安装到实体 iPhone 的结果仍待验证。[Apple 与各平台 CI 记录](https://github.com/cnedwin/Egret_rebuild/pull/608/checks)
+
+在已记录的 Metal 模拟器运行中，首帧向 GPU 上传 3,541,700 字节网格数据，之后 303 次战斗绘制均复用原有几何。拒绝失效前序帧和替换渲染器两种情况下，胜利画面的像素均与原画面一致。关场后，七张图页和八个网格全部归零，未完成的资源读取为零。最后一枪在刀手只剩 2 点生命时造成 26 点伤害，原作将生命值限制在零。[模拟器测量和设备构建标识](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-stream-duel-ios.json)
