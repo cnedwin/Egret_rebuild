@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-**白鹭引擎 7.0 是面向 2D 动画、复杂 UI 和轻量 3D 游戏的开源 TypeScript 引擎。** 游戏可以通过 WebGPU 或 WebGL2 在浏览器运行，白鹭原生打包方案 Egret Runtime SDK（RSDK）提供 Android 发行播放器、iOS Metal 宿主与签名导出路径，以及原生鸿蒙 Stage 工程和独立的 OpenHarmony API 20 构建目标。
+**白鹭引擎 7.0 是面向 2D 动画、复杂 UI 和轻量 3D 游戏的开源 TypeScript 引擎。** 游戏可以通过 WebGPU 或 WebGL2 在浏览器运行，白鹭原生打包方案 Egret Runtime SDK（RSDK）提供 Android 发行播放器、iOS Metal 宿主与签名导出路径，以及基于原生 JSVM、共享 GLES3 渲染的鸿蒙商用 HAP 播放器和独立的 OpenHarmony API 20 构建目标。
 
 [试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [开始做游戏](#运行示例) · [Android、iOS 与鸿蒙原生打包](knowledge-base/Cns/docs/native-portable-project.md) · [Android 构建工具包](knowledge-base/Cns/docs/android-migration-build-kit.md) · [文档](DOCUMENTATION.zh-CN.md) · [项目看板](https://github.com/users/cnedwin/projects/2)
 
@@ -36,7 +36,7 @@
 - **用 RSDK 构建 Android 应用。** 导出 arm64 Gradle 工程，用裁剪 V8 运行游戏逻辑，由 Rust／GLES3 绘制，生成本地签名的 APK 或 AAB。交接指南覆盖独立重建、两个发行包比对和升级后读回存档。[游戏播放器](knowledge-base/Cns/docs/android-project-player.md) · [打包与交接](knowledge-base/Cns/docs/android-migration-build-kit.md)
 - **维护白鹭 5 老游戏。** 用 Egret Migrate 检查原工程并选路。符合支持范围的工程可迁到白鹭 7 网页版，部分 5.3 游戏也可保留原版引擎模块，用 RSDK 在 Android 上运行。[迁移工具](tools/egret-migrate/README.zh-CN.md) · [兼容实测](knowledge-base/Cns/docs/original5-atlas-verification.md)
 - **用 Agent 做游戏。** 从接口索引出发，先做出一个可玩的循环，再用试玩工具核对首次有效操作和重开。集成可视化创作平台仍在产品规划中。[Agent 创作入口](llms.txt) · [产品需求](knowledge-base/Cns/docs/产品需求说明书.md)
-- **其他宿主。** iOS Metal 与鸿蒙 GLES3 共用贴图模型、四权重骨骼动画和 2D 界面的游戏入口。游戏可以分块加载包内模型、取消读取，并把进度存入应用私有目录。OpenHarmony API 20 已构建出包含可玩蒙皮模型的未签名 arm64 Release HAP。一台搭载 iOS 27.2.1 的 iPhone 15 Pro Max 运行了七个开发签名样例。在移动方块游戏中，系统派发的点按和拖动改变了方块位置，切到主屏幕再返回游戏，以及冷启动后，方块都停在保存的位置。商用鸿蒙签名 HAP 已在 HarmonyOS 7 的 Pura 70 Ultra 上完成便携草料场两场交战、败局、重开和后台恢复。[鸿蒙真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json)。微信导出器已在模拟 wx 宿主运行。[iPhone 实测](knowledge-base/Cns/docs/iphone-safari-device-batches.md) · [原生模型指南](knowledge-base/Cns/docs/native-portable-model.md) · [RSDK 各平台进度](knowledge-base/Cns/docs/runtime-sdk.md) · [微信导出](knowledge-base/Cns/docs/wechat-minigame.md)
+- **其他宿主。** iOS Metal 与鸿蒙 GLES3 共用贴图模型、四权重骨骼动画和 2D 界面的游戏入口。游戏可以分块加载包内模型、取消读取，并把进度存入应用私有目录。OpenHarmony API 20 已构建出包含可玩蒙皮模型的未签名 arm64 Release HAP。一台搭载 iOS 27.2.1 的 iPhone 15 Pro Max 运行了七个开发签名样例。在移动方块游戏中，系统派发的点按和拖动改变了方块位置，切到主屏幕再返回游戏，以及冷启动后，方块都停在保存的位置。商用鸿蒙签名 HAP 已在 HarmonyOS 7 的 Pura 70 Ultra 上完成便携草料场两场交战、败局、重开和后台恢复。[鸿蒙真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json)。鸿蒙也已接通高级 2D、可选带光照与阴影的混合 World3D、有界 HTTPS/WSS、图文栅格和包内 PCM 音频。两个实际游戏适配器进一步扩大了真机验证范围；接口和限制见[鸿蒙指南](runtime-sdk/harmonyos/README.zh-CN.md)。微信导出器已在模拟 wx 宿主运行。[iPhone 实测](knowledge-base/Cns/docs/iphone-safari-device-batches.md) · [原生模型指南](knowledge-base/Cns/docs/native-portable-model.md) · [RSDK 各平台进度](knowledge-base/Cns/docs/runtime-sdk.md) · [微信导出](knowledge-base/Cns/docs/wechat-minigame.md)
 
 ## 开发与社区参与
 

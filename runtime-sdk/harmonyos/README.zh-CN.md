@@ -117,7 +117,7 @@ node build.mjs --hap --sdk /path/to/public-sdk
 - 2D 支持不透明输出的独立 EGR2–EGR6 项目帧。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
-- 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照、混合 World3D 高级界面、音频、输入法及白鹭 5 兼容仍待补齐，网络按上述方式可选启用，帧调度性能待鸿蒙真机验证。
+- 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照与混合 World3D 高级界面通过下文可选通用 GLES 档位启用。网络、包内音频与原生栅格是独立宿主服务。白鹭 5 兼容和真机帧调度性能仍待验收。
 
 ## 独立高级 2D
 
@@ -139,13 +139,13 @@ node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-advanced-
 
 在调用 `createPortableWorld3D` 时，将第二个参数设为 `{skinning: true, residentGeometry: true}`。每次创建 EGL 上下文时，首帧发送完整的 E3D1/2/5 命令。上一帧成功交换缓冲区后，E3D3/4/6 增量帧即可引用其中未变化的几何。移动相机或改变姿态时仍会传送当前视图、变换、骨骼矩阵、绘制顺序和 HUD。修改网格时只重新发送变化的几何定义。若找不到上一帧，宿主会请求同一帧的完整快照。暂停后重建绘图表面会开启新的 EGL 代次。
 
-旗帜示例的首帧传送 1,416 字节，移动相机和改变姿态各传送 644 字节，修改一个网格时传送 952 字节。四帧中的几何定义分别占 776、0、0 和 308 字节。Windows RTX 5090 Laptop 上的共享 Rust GLES 入口与逐帧完整提交的像素一致，拒绝错误帧后保留上一次有效几何，重建 EGL 上下文后也能恢复画面。使用 OpenHarmony API 20 构建的未签名 ARM64 Release HAP 已包含新的 JSVM 宿主和渲染器，鸿蒙真机运行仍待验收。[测量记录及 HAP 校验](../measurements/openharmony-portable-resident.json)
+旗帜示例的首帧传送 1,416 字节，移动相机和改变姿态各传送 644 字节，修改一个网格时传送 952 字节。四帧中的几何定义分别占 776、0、0 和 308 字节。Windows RTX 5090 Laptop 上的共享 Rust GLES 入口与逐帧完整提交的像素一致，拒绝错误帧后保留上一次有效几何，重建 EGL 上下文后也能恢复画面。使用 OpenHarmony API 20 构建的未签名 ARM64 Release HAP 已包含新的 JSVM 宿主和渲染器，该历史构建未做鸿蒙真机验收，之后的商用签名验证另行记录。[测量记录及 HAP 校验](../measurements/openharmony-portable-resident.json)
 
 ### 在交战中接入第二队角色
 
 动态加载纹理的游戏可提供 `currentPages()`。资源持有关系没变化时，返回相同的数组和页对象。资源组入场或退场时返回新数组，替换同一槽位时使用新页对象。宿主先释放退场的页并上传变化，再绘制当前帧。设备恢复时重新发布当前全部页。释放资源组后调用 `world3D.trimResidentGeometry()`，下一次成功呈现时即可清理已不可见的几何。
 
-《风雪山神庙》的两队敌人共用刀手和弓手模型。选定招式后增加盾手的三页图集，重开后释放这三页。Windows GLES3 对照呈现了 2,455 帧，在 13 个阶段与完整重建逐像素一致。公开 OpenHarmony API 20 已构建未签名的 ARM64 HAP，商业签名和鸿蒙真机测试仍待完成。[构建、GPU 测量与设备范围](../measurements/openharmony-portable-yard-chain.json)。
+《风雪山神庙》的两队敌人共用刀手和弓手模型。选定招式后增加盾手的三页图集，重开后释放这三页。Windows GLES3 对照呈现了 2,455 帧，在 13 个阶段与完整重建逐像素一致。公开 OpenHarmony API 20 已构建未签名的 ARM64 HAP，该历史记录不含签名真机，之后的商用签名验证另行记录。[构建、GPU 测量与设备范围](../measurements/openharmony-portable-yard-chain.json)。
 
 使用 `node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs <SnowTemple> <游戏目录> --encounters` 准备固定版本的游戏，然后在上文的 HAP 构建中指定该目录。运行 `node runtime-sdk/harmonyos/check-prepared.mjs --project <生成的Stage工程> --target openharmony-api20 --encounters` 可回放包内 JavaScript 并核对资源持有关系。
 
@@ -187,7 +187,7 @@ const glyphs = host.text.rasterizeGlyphs('A中', 32, 22);
 
 `images.decode(encodedUint8Array, signal)` 接收已有资源读取器获取的完整编码字节，不接收路径或任意 URL。桥接复制选定的字节视图，返回直通 Alpha RGBA 像素；`images.updateRegion` 创建新图页描述，不修改旧图页。解码上限为 16 MiB 编码字节、单边 4096 像素和总计 4 Mi 像素。可移植 PNG 接口读取清单指定的包内文件，编码字节上限 8 MiB、总像素上限 1 Mi；BitmapData Base64 工具的 PNG 上限为 64 KiB。图像输出根据实际 Alpha 方式将预乘颜色还原为直通 Alpha（存在整数舍入误差），拒绝未知 Alpha 类型而不做假设。API 20 及以上使用 PixelMap 当前 Alpha 方式读取接口，不使用旧接口的信息对象默认值。接口拒绝不合法的尺寸，尊重游戏生命周期；异步包内读取支持取消。原生解码和文字绘制本身为同步调用，不打断已经进入的原生调用。
 
-文字输入按单行塑形；多行布局、换行和文字图片缓存由调用方负责。原生绘制测量文字推进宽度，在有界临时位图中计算墨迹边界。可指定系统字体族、字号、字重、斜体和颜色；绘制支持横向宽度限制和可选描边。一次最多 256 个文字段，绘制与墨迹探测总像素上限均为 1 Mi。共享字形图集辅助函数使用测量后的字形单元；`raster.graphemes` 需要 JSVM 支持 `Intl.Segmenter`，不支持时明确报错。不同系统的字体度量、回退字形、图片颜色管理和方向处理可能不同。这里还未提供输入法、按文件路径同步解码内嵌图片或音频能力。
+文字输入按单行塑形；多行布局、换行和文字图片缓存由调用方负责。原生绘制测量文字推进宽度，在有界临时位图中计算墨迹边界。可指定系统字体族、字号、字重、斜体和颜色；绘制支持横向宽度限制和可选描边。一次最多 256 个文字段，绘制与墨迹探测总像素上限均为 1 Mi。共享字形图集辅助函数使用测量后的字形单元；`raster.graphemes` 需要 JSVM 支持 `Intl.Segmenter`，不支持时明确报错。不同系统的字体度量、回退字形、图片颜色管理和方向处理可能不同。本节只涵盖图文栅格接口；包内音频和文字编辑由其他宿主服务负责。按文件路径同步解码内嵌图片仍不支持。
 
 自制栅格示例生成一张 4 × 4 透明 PNG，绘制中英文文字，并发布真实的白鹭 Bitmap。使用前文相同的 esbuild 和 HAP 构建流程：
 

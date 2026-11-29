@@ -30,7 +30,7 @@ for (const file of [
   'check-temple-gate.mjs', 'decode-game-texture.mjs', 'duel.mjs', 'encounters.mjs', 'full-audio-source.json',
   'full-audio.mjs', 'full-controls.mjs', 'full-game-hud.mjs', 'full-game-save.mjs', 'full-game.mjs',
   'full-hud-atlas.mjs', 'full-hud.mjs', 'full-scene.mjs', 'full-source-lock.mjs', 'full-view-foley.mjs',
-  'full-view-geometry.mjs', 'full-view.mjs', 'hero.mjs', 'main.mjs', 'portable-duel.mjs',
+  'full-view-geometry.mjs', 'full-view.mjs', 'hero.mjs', 'lock-full-source.mjs', 'main.mjs', 'portable-duel.mjs',
   'portable-encounters.mjs', 'portable-hud.mjs', 'prepare-full-audio.mjs', 'prepare-portable-duel.mjs',
   'prepare-yard.mjs', 'prepare.mjs', 'read-equipment.mjs', 'solo.mjs', 'source.json', 'temple.mjs',
   'yard-lighting.mjs', 'yard-save.mjs', 'yard.mjs'
@@ -46,6 +46,8 @@ const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package
   'observe-project.mjs'].map(file => 'runtime-sdk/ios/' + file));
 const harmonyos = new Set([
   'runtime-sdk/ios/packaged-assets.mjs', 'runtime-sdk/ios/images.mjs',
+  'runtime-sdk/examples/snowtemple/prepare-harmony-audio.mjs',
+  'knowledge-base/en/docs/harmonyos-snowtemple-audio.md', 'knowledge-base/Cns/docs/harmonyos-snowtemple-audio.md',
   ...['portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'portable-android-text', 'network', 'network-profile']
     .map(file => 'runtime-sdk/project/' + file + '.mjs'),
   ...['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 'portable-raster.mjs', 'portable-lettering.java',
