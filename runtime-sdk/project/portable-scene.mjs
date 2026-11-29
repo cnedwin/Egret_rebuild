@@ -8,22 +8,27 @@ const dimension = value => Number.isInteger(value) && value > 0 && value <= 1638
 function bindGame(game,platform) {
   if (!game || !dimension(game.width) || !dimension(game.height) || !Array.isArray(game.pages)
       || typeof game.capture !== 'function' || typeof game.close !== 'function' ||
+      (game.world3D !== undefined && typeof game.world3D?.encode !== 'function') ||
       ['input', 'pause', 'resume'].some(key => game[key] !== undefined && typeof game[key] !== 'function')) throw Error(`Invalid ${platform} game contract`);
   const bindings = new Map();
+  const worldBindings = new Map();
   const slots = new Set();
   const pages = [];
   let total = 0;
   for (const page of game.pages) {
     if (!page || !Number.isInteger(page.slot) || page.slot < 1 || page.slot > 255 || slots.has(page.slot)
         || !page.source || bindings.has(page.source) || !dimension(page.width) || !dimension(page.height)
-        || page.width * page.height * 4 > 16*1024*1024 || typeof page.pixels !== 'function') throw Error(`Invalid ${platform} atlas page`);
+        || page.width * page.height * 4 > 16*1024*1024 || typeof page.pixels !== 'function'
+        || (page.worldColor !== undefined && typeof page.worldColor !== 'boolean')) throw Error(`Invalid ${platform} atlas page`);
     total += page.width * page.height * 4;
     if (total > 64*1024*1024) throw Error(`${platform} atlas set exceeds 64 MiB`);
-    pages.push({slot:page.slot,width:page.width,height:page.height,pixels:() => page.pixels()});
+    const worldColor = page.worldColor === true;
+    pages.push({slot:page.slot,width:page.width,height:page.height,pixels:() => page.pixels(),worldColor});
     slots.add(page.slot);
     bindings.set(page.source,page.slot);
+    if (worldColor) worldBindings.set(page.source,page.slot);
   }
-  return {bindings,pages,width:game.width,height:game.height};
+  return {bindings,worldBindings,pages,width:game.width,height:game.height};
 }
 
 // The game owns the immutable atlas set for this open. Recoveries fetch its bytes again after GPU loss.
@@ -103,7 +108,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
       const data = page.pixels();
       if (!(data instanceof Uint8Array) || data.byteLength !== page.width*page.height*4) throw Error(`Invalid ${platform} atlas pixels`);
       const owned = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
-      if (!bridge.upload(page.slot,page.width,page.height,owned)) return false;
+      if (!bridge.upload(page.slot,page.width,page.height,owned,page.worldColor)) return false;
     }
     return true;
   }
@@ -127,7 +132,11 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
       const captured = game.capture(index);
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
       const bytes = encoder.encode(captured,index,layout.bindings);
-      if (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true) !== PROJECT_FRAME_MAGIC || bytes[16] !== 255) throw Error(`${platform} requires opaque normal EGR2 quads`);
+      const transparent = game.world3D !== undefined;
+      const expectedAlpha = transparent ? 0 : 255;
+      if (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true) !== PROJECT_FRAME_MAGIC || bytes[16] !== expectedAlpha)
+        throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
+      if (transparent) return game.world3D.encode(bytes,layout.worldBindings).buffer;
       return bytes.buffer;
     },
     close() {

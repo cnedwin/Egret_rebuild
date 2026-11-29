@@ -17,14 +17,14 @@ if(EGRET_QA_RECEIPT)
 endif()
 configure_file(app/Info.plist "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist" @ONLY)
 set(resources)
-foreach(file scene.js bootstrap.js Quad.metal.txt LICENSE NOTICE robust-predicates.LICENSE assets.json)
+foreach(file scene.js bootstrap.js Quad.metal.txt World.metal.txt LICENSE NOTICE robust-predicates.LICENSE assets.json)
   list(APPEND resources "${EGRET_SCENE_DIR}/${file}")
 endforeach()
 file(GLOB asset_resources "${EGRET_SCENE_DIR}/asset-*.data")
 list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m app/AssetReads.m ${resources})
+add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m app/MetalWorld.m app/AssetReads.m ${resources})
 set_target_properties(EgretPlayer PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist"
   XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${EGRET_BUNDLE_ID}"

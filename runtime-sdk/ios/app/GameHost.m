@@ -269,11 +269,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host = owner;
         if (host) [host->_timers removeObjectForKey:@(identifier)];
     };
-    bridge[@"upload"] = ^BOOL(int slot, int width, int height, JSValue *data) {
+    bridge[@"upload"] = ^BOOL(int slot, int width, int height, JSValue *data, BOOL worldColor) {
         GameHost *host = owner;
         NSData *pixels = bufferData(data,16*1024*1024);
         if (!host || !pixels || !host->_frame) return NO;
-        return [host->_frame upload:pixels slot:slot width:width height:height];
+        return [host->_frame upload:pixels slot:slot width:width height:height worldColor:worldColor];
     };
     for (NSString *name in @[@"bootstrap",@"scene"]) {
         NSURL *url = [NSBundle.mainBundle URLForResource:name withExtension:@"js"];
@@ -297,7 +297,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (NSData *)packet:(NSUInteger)index {
     JSValue *frame = [_context[@"EgretIosScene"] invokeMethod:@"frame" withArguments:@[@(index)]];
-    return bufferData(frame,24+4096*(64+24));
+    // The native decoder applies the smaller standalone EGR2 limit after identifying the packet.
+    return bufferData(frame,2 * 1024 * 1024);
 }
 - (BOOL)restoreRenderer {
     NSError *error = nil;
@@ -331,6 +332,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)beginDiagnostics {
     NSData *initial = [self packet:0], *animated = [self packet:7];
     if (!initial || !animated) { [self fail:@"JavaScriptCore did not return two frame packets"]; return; }
+    if (initial.length >= 4 && !memcmp(initial.bytes,"E3D",3)) {
+        if (!_device) { [self fail:@"The World3D pixel check requires a Metal device"]; return; }
+        [self verifyWorld:initial];
+        return;
+    }
     _receipt[@"frame0"] = digest(initial);
     _receipt[@"frame7"] = digest(animated);
     if (!_device) { [self finishDiagnostic:@"metal-unavailable"]; return; }
@@ -338,6 +344,72 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         [self fail:@"Touch routing failed"]; return;
     }
     [self verify:initial animated:animated];
+}
+- (void)verifyWorld:(NSData *)initial {
+    _receipt[@"profile"] = @"portable-world3d";
+    // The reference view has one textured foreground mesh, a later rear mesh, and a HUD.
+    // Retain actual sampled colors; the external verifier checks expected colors and the screenshot.
+    if (!CGSizeEqualToSize(_stageSize,CGSizeMake(160,120))) { [self fail:@"Expected World3D fixture dimensions"]; return; }
+    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:160 height:120 mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    desc.storageMode = MTLStorageModePrivate;
+    id<MTLTexture> target = [_device newTextureWithDescriptor:desc];
+    NSError *error = nil;
+    if (!target || ![_frame draw:initial target:target drawable:nil error:&error]) {
+        [self fail:error.localizedDescription ?: @"World3D render target unavailable"]; return;
+    }
+    NSData *before = [_frame readback:target];
+    NSObject *contact = [NSObject new];
+    CGSize size = _surface.bounds.size;
+    CGPoint center = CGPointMake(size.width/2,size.height/2);
+    if (!before || ![self routeContact:@"down" contact:contact point:center] ||
+        ![self routeContact:@"up" contact:contact point:center]) { [self fail:@"World3D touch failed"]; return; }
+    NSData *moved = [self packet:8];
+    if (!moved || ![_frame draw:moved target:target drawable:nil error:&error]) {
+        [self fail:error.localizedDescription ?: @"World3D draw after touch failed"]; return;
+    }
+    NSData *after = [_frame readback:target];
+    if (!after || [before isEqual:after]) { [self fail:@"Touch did not move the foreground mesh"]; return; }
+    const unsigned points[][2] = {{2,2},{10,10},{80,60},{105,60},{89,47},{80,45}};
+    NSMutableArray *frames = [NSMutableArray new];
+    for (NSData *pixels in @[before,after]) {
+        NSMutableArray *samples = [NSMutableArray new];
+        for (size_t i = 0; i < sizeof(points)/sizeof(points[0]); ++i) {
+            const uint8_t *p = (const uint8_t *)pixels.bytes + 4*(points[i][1]*160 + points[i][0]);
+            [samples addObject:@[@(p[2]),@(p[1]),@(p[0]),@(p[3])]];
+        }
+        [frames addObject:samples];
+    }
+    _receipt[@"worldSamples"] = frames;
+    _receipt[@"pixelsBefore"] = digest(before);
+    _receipt[@"pixelsAfter"] = digest(after);
+    [self pauseInput];
+    const uint8_t pixel[4] = {255,255,255,255};
+    BOOL registered2D = [_frame upload:[NSData dataWithBytes:pixel length:4] slot:1 width:1 height:1 worldColor:NO];
+    if (!registered2D || [_frame draw:moved target:target drawable:nil error:&error] ||
+        ![error.domain isEqual:@"EgretFrame"] || error.code != 2) {
+        [self fail:@"World3D accepted a 2D-only replacement"]; return;
+    }
+    _receipt[@"wrongPageUsageCode"] = @2;
+    error = nil;
+    [_frame releasePages];
+    if ([_frame draw:moved target:target drawable:nil error:&error] ||
+        ![error.domain isEqual:@"EgretFrame"] || error.code != 2) {
+        [self fail:@"World3D draw accepted a released page"]; return;
+    }
+    _frame = nil;
+    if (![self restoreRenderer]) return;
+    [self resumeInput];
+    NSData *resumed = [self packet:9];
+    if (!resumed || ![_frame draw:resumed target:target drawable:nil error:&error] ||
+        ![after isEqual:[_frame readback:target]]) {
+        [self fail:error.localizedDescription ?: @"World3D restoration changed the pixels"]; return;
+    }
+    _receipt[@"missingPageCode"] = @2;
+    _receipt[@"restoredPixelsMatch"] = @YES;
+    _awaitingPresentation = YES;
+    _surface.paused = NO;
 }
 - (void)verify:(NSData *)packet animated:(NSData *)animated {
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB

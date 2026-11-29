@@ -72,6 +72,7 @@ void RuntimeHost::Attach() {
         display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         if (display_ == EGL_NO_DISPLAY || !eglInitialize(display_, nullptr, nullptr) || !eglBindAPI(EGL_OPENGL_ES_API))
             throw std::runtime_error("Cannot initialize EGL");
+        // Rust allocates its offscreen depth attachment only for World3D frames.
         constexpr EGLint configAttributes[] = { EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, ES3_BIT,
             EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE };
         EGLConfig config;
@@ -86,9 +87,11 @@ void RuntimeHost::Attach() {
         eglSwapInterval(display_, 1);
         renderer_ = egret_renderer_create();
         if (!renderer_) throw std::runtime_error("Cannot create Rust renderer");
-        scene_.Publish([&](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes) {
+        scene_.Publish([&](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool worldColor) {
             if (egret_renderer_upload(renderer_, slot, w, h, data, bytes) != 0)
                 throw std::runtime_error("Atlas page upload failed");
+            if (worldColor && egret_renderer_prepare_world_page(renderer_, slot, data, bytes) != 0)
+                throw std::runtime_error("World3D base-color mip chain upload failed");
         });
     } catch (...) { Detach(); throw; }
 }
@@ -147,6 +150,8 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         drawStatus = egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
     });
     if (drawStatus == 3) {
+        // Rust reports a GPU failure, which may also be a failed allocation.
+        // Retire the whole EGL generation without issuing more GL calls on it.
         Detach(true);
         if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony GLES recovery exhausted");
         return true;
@@ -160,6 +165,16 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     recoveryFailures_ = 0;
     ++tick_;
     return true;
+}
+
+std::vector<HarmonyAssetRead> RuntimeHost::ReadRequests(uint32_t capacity) {
+    CheckThread();
+    return scene_.ReadRequests(capacity);
+}
+
+void RuntimeHost::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
+    CheckThread();
+    scene_.ReadResult(id, data, length);
 }
 
 void RuntimeHost::Close() {

@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-This is the first source-level HarmonyOS NEXT 2D game package profile, not a WebView wrapper. The Stage application uses an ArkTS XComponent, NativeWindow, EGL/GLES3 and the system JSVM to execute a bundled customer game. The existing Rust renderer validates and draws bounded EGR2 packets; the same atlas owner and painter-order contract are used as on Android and iOS. The default 320 × 192 touch-square example moves the square on a stage touch.
+The HarmonyOS NEXT Stage application runs a bundled game in the system JSVM and presents it through an ArkTS XComponent, NativeWindow and EGL/GLES3. It uses Android's Rust GLES renderer for EGR2 and portable World3D. The default 320 × 192 example moves a square on touch.
 
 ## Build a HAP project
 
@@ -37,11 +37,26 @@ Use `--entry <local-es-module>` to include a different game. Export `openGame(ho
 At this profile boundary:
 
 - Logical dimensions are 1–16,384, at most 255 unique page slots; straight packed RGBA8 pages have a 16 MiB/page and 64 MiB/set limit. The fixed atlas is re-published from the game after renderer recreation.
-- Only normal nearest-sampled opaque-output EGR2 quads are admitted. Packets have a 2 MiB limit. A local JS bundle has a 16 MiB limit. At close the game must settle during the host microtask checkpoint; a still-pending close is reported before the VM is retired.
+- The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts self-contained E3D1/E3D2 indexed meshes, optional base-color textures, depth and a transparent EGR2 HUD. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
-- Touch is routed to the optional customer entry callback. Native save and asset-source bridge methods are deliberately absent; common service calls reject with NotSupportedError where exposed. Persistent storage, general packaged-resource reads, networking, audio, IME, World3D, EGR3–EGR6 and Egret 5 compatibility are outside this source-level profile. Timer-driven host cadence is not performance-qualified. This is not evidence of parity with Android.
+- On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
+- Skinned meshes, resident or delta packets, extended lighting, general EGR3–EGR6 UI, private saves, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
+
+## Package a textured 3D level
+
+The [portable World3D example](../examples/portable-world3d) loads an original indexed GLB and its color map through `host.assets.readBytes`. Touch moves the front gate to reveal the rear panel. Use `--project` to stage the entry and the exact asset names declared by `project.json`.
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --project runtime-sdk/examples/portable-world3d --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-world
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world --world3d
+node ./work/harmony-world/build.mjs --native
+```
+
+`host.assets.readText(name, signal)` reads strict UTF-8. `readBytes(name, signal)` returns an owned byte view. Whole-file reads accept up to 256 KiB. Use `for await (const part of host.assets.readChunks(name, signal))` for larger assets. The packager divides large resources into independent 64 KiB rawfiles. ArkTS reads the requested parts using asynchronous ResourceManager calls. Up to eight reads can be outstanding. A cancelled request discards its late result; retries get a fresh ID. A closed or replaced stage ignores outstanding I/O from the retired session.
 
 ## Verification boundary
+
+For the 3D example, the shipped JS bundle ran in a bare Node VM. It consumed the 908-byte GLB and 256-byte RGBA image from the prepared rawfiles, generated a full textured frame with one shared geometry and two draws, and retained the HUD. A touch changed the frame. Resume reproduced the post-touch packet and republished the same 256-byte page. Asset tests covered a five-part 262,147-byte file, a multibyte text character across a part boundary, empty files, malformed or truncated data, cancellation, retry and close. These checks cover packet and asset ownership. Native Harmony pixels, signed HAP installation and device timing still need vendor tools and hardware.
 
 The Windows host ran the source test (3 cases), prepared three independent application projects and executed their shipped bundles in a bare Node VM. The touch-square emitted a changed frame after a staged touch; cancellation rejected late movement; close retired the entry. The 40-card textured fixture matched the original 1,024-byte atlas and packets at ticks 0, 7, 59 and 60, including republication. An unchanged 160 × 120 cross-platform portable-square entry prepared alongside this development used the same input contract and also changed its EGR2 capture at a fixed logical tick on input. Application identity readback matched a custom bundle, Chinese display name and version; invalid identities/versions and an existing output directory were rejected. The unmodified native decoder tests passed 32/32. Rust 1.100.0 also built the actual ARM64 OHOS release static archive (25,069,314 bytes). The Node host is not JSVM; these tests do not assert physical pixels on HarmonyOS.
 

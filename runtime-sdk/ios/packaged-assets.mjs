@@ -7,7 +7,7 @@ import {inputFile, relativeName} from '../project/input-files.mjs';
 
 export async function readProject(project) {
   const desc=JSON.parse(await readFile(await inputFile(project,'project.json'),'utf8'));
-  const entryName=relativeName(desc.script??'main.mjs');
+  const entryName=relativeName(desc.portableEntry??desc.script??'main.mjs');
   const entry=await inputFile(project,entryName);
   if (!Array.isArray(desc.assets??[])) throw Error('Expected a project assets array');
   const names=new Set(['project.json',entryName.toLowerCase()]);

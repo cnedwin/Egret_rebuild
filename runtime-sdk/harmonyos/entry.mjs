@@ -3,8 +3,10 @@ import { advanceClock, clearClock } from './clock.mjs';
 import '../android/player/v8/project-bootstrap.js';
 import { createHarmonySession } from './session.mjs';
 import { openGame } from 'egret-harmony:game';
+import manifest from 'egret-harmony:assets';
 
-const session = createHarmonySession(openGame);
+const session = createHarmonySession(openGame, manifest);
+globalThis.EgretHarmonyHasAssets = Object.keys(manifest).length > 0;
 let closed = false;
 const failure = error => { globalThis.EgretHarmonyStatus = { state: 'error', message: String(error) }; };
 globalThis.EgretHarmonyStatus = { state: 'opening' };
@@ -16,6 +18,8 @@ session.ready.then(layout => {
 // until upload or draw has completed. The session owns all underlying game assets.
 globalThis.EgretHarmonyTick = timestamp => advanceClock(timestamp);
 globalThis.EgretHarmonyPages = () => session.pages();
+globalThis.EgretHarmonyReadRequests = capacity => session.readRequests(capacity);
+globalThis.EgretHarmonyReadResult = (id, data) => session.readResult(id, data);
 globalThis.EgretHarmonyFrame = tick => session.frame(tick);
 globalThis.EgretHarmonyPointer = (phase, id, x, y) => session.pointer(phase, id, x, y);
 globalThis.EgretHarmonyCancel = () => session.cancelPointers();

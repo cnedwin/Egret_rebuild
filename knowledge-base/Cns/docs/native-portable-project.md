@@ -2,13 +2,21 @@
 
 [English](../../en/docs/native-portable-project.md) | 简体中文
 
-便携 EGR2 配置是 Android、iOS、HarmonyOS 之间共用的、明确有边界的 2D 游戏入口。三个宿主共享白鹭捕获帧格式、固定图集所有权、逻辑触点坐标、暂停、恢复和关闭契约。这不替代能力更丰富的 Android 工程播放器，也不代表任意浏览器游戏都已能在三端运行。
+Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定范围的 World3D。游戏持有场景、CPU 资源和固定图集直到关闭，宿主管理原生纹理、几何缓冲和渲染表面的重建。
 
 ## 同一份源码
 
 内置的 [Portable Touch Square](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/portable-square/game.mjs) 只实现一次 `openGame(host)`。创建白鹭 Engine 和 Scope，返回 160 × 120 舞台、固定图集数组（本例为空），以及 `capture(tick)`、`input(event)`、`close()`。触屏移动方块，挂起时宿主取消触点，关闭时游戏释放 Scope 和 Engine。
 
 输入使用正整数触点 ID、`type: 'down' | 'move' | 'up' | 'cancel'` 和逻辑 `x, y, dx, dy` 坐标。舞台内开始的触点可以移出；暂停取消现有触点，过期 move/up 不会创建新触点。支持可选的 `pause()`、`resume()`。该配置接收不透明输出、normal 混合、最近采样的 EGR2 四边形、固定图集槽 1–255 及受限物理裁剪。游戏资源和可选服务取决于对应平台；不能使用的存档或读取操作报告 `NotSupportedError`。
+
+### 带索引的 3D 场景与 2D 界面
+
+[三维门板示例](https://github.com/cnedwin/Egret_rebuild/tree/main/runtime-sdk/examples/portable-world3d) 包含自制 GLB、一张 8 × 8 的 RGBA 纹理和一份游戏源码。游戏按清单读取两个资源，导入一次网格，用同一份几何绘制前后两块不透明门板。触摸移开近处门板，可以看见后方门板。3D 深度测试结束后，2D 界面叠加到已绘制的颜色缓冲上。
+
+从打包器提供的 `@egret/native-world3d` 导入 `createPortableWorld3D`，在 `openGame(host)` 的结果中返回 `world3D: createPortableWorld3D(() => ({ scene, camera }))`。捕获 2D 界面时设置 `clearAlpha: 0` 和 `outputAlpha: 'premultiplied'`。将材质纹理绑定到同一来源的页，基础色页声明 `worldColor: true`。渲染表面重建时，宿主可以从保留的像素恢复贴图。导出时将游戏源码、project.json 和两份资源放在同一目录。iOS 和鸿蒙使用 `--project runtime-sdk/examples/portable-world3d`，Android 用已有工程导出器读取同一目录。
+
+E3D1 携带索引、位置和法线，E3D2 增加 UV、基础色贴图页和双面标记。每帧包含相机、不透明标准材质的绘制指令、完整几何和透明的 EGR2 界面。宿主可以复用原生缓冲，但每帧桥接仍包含几何数据。蒙皮、增量几何、其他材质贴图、扩展光照和阴影目前属于 Android 专用播放器的能力。
 
 ### Android
 
@@ -36,9 +44,11 @@ installAndroidPortableProject({width:160,height:120,openGame});
 | --- | --- | --- | --- |
 | 原生构建入口 | AAR、外部签名 APK/AAB | Xcode 模拟器、设备归档、签名 IPA 导出入口 | Stage 工程、arm64 OHOS Rust 库、官方 HAP 构建入口 |
 | 便携同源码 | Fold7 真机通过 | 自定义游戏包生成；参考配置的 JSC/Metal 模拟器验收 | 自定义游戏包生成；JS 帧协议及官方原生头文件核对 |
-| 存档与包内资源 | 现有播放器支持 | 共享有界存档及命名文本/二进制/分块读取 | 首个原生配置显式不支持 |
-| 其他原生 3D 与 EGR3–EGR6 | 已支持部分配置，不等同浏览器全能力 | 不在便携配置范围 | 不在便携配置范围 |
+| 存档与包内资源 | 有界存档与命名资源 | 有界存档及命名文本、二进制和分块读取 | 按清单读取文本、二进制和分块。应用私有存档待实现。 |
+| 原生 3D | 三端完整帧及 Android 专用的驻留、蒙皮配置 | Rust 解码、Metal 绘制完整 E3D1/E3D2，并叠加 EGR2 界面 | 共用的 Rust GLES3 播放器绘制完整 E3D1/E3D2，并叠加 EGR2 界面 |
 | 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 无项目方签名时设备归档未签名，尚未验证实体安装 | 未执行厂商 HAP 编译、签名、实体安装 |
+
+在 Android 17 的 Galaxy Z Fold7 上，本地测试签名的门板 APK 中心显示前方红色网格（225、28、11），后方网格为蓝色（19、73、225）。触摸移开前景后，中心变蓝。切后台再返回，1,099 × 824 的整个游戏画面逐像素一致。关闭释放贴图，存活页数降到零，重开时中心恢复红色。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-world3d-gate.json)
 
 同一游戏源码分别导出三份脚本，在裸 Node VM 执行。使用相同帧号，三端 tick 7 以及触屏后的 tick 8 的 88 字节 EGR2 数据完全一致，过期触点被拒绝并正确关闭。合并相关测试打包前 44/44 通过。独立 Android 工具包完成 972 个文件和 TypeScript 声明配置验证，启用交付输入检查导出同一外部源码，生成签名 64,299,449 字节 APK，并在 Galaxy Z Fold7 真机安装。触点中心 RGBA 为 (243,160,81,255)，背景为 (18,24,38,255)，上下文重建后方块画布逐字节相同，关闭驻留页零，重开成功。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/native-portable-project-20261129.json)。组合候选再生成三份脚本，Android game.js 和已安装 APK 的输入逐字节一致，帧协议对照精确复现。独立组合源码复审的 58/58 项相关测试通过，包含实际 esbuild 导出与 iOS 包内资源。这不是 iPhone/鸿蒙原生真机或性能验收。
 

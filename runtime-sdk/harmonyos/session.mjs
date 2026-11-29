@@ -1,26 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from '../project/portable-scene.mjs';
+import { createHarmonyAssetReads } from './asset-reads.mjs';
 
-// Keep one portable EGR2/game input and lifecycle implementation. The Harmony
-// bridge deliberately supplies no save or file-reader methods; common services refuse those calls.
-export function createHarmonySession(openGame) {
-  let published = [];
+export function createHarmonySession(openGame, manifest = {}) {
+  let published;
   let closing;
   let layout;
+  const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
   const scene = createPortableScene({
-    upload(slot, width, height, data) {
-      published.push({ slot, width, height, data });
+    ...reads.bridge,
+    upload(slot, width, height, data, worldColor = false) {
+      published.push(worldColor ? { slot, width, height, data, worldColor } : { slot, width, height, data });
       return true;
     }
   }, openGame, 'HarmonyOS');
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,
+    readRequests: reads.pull,
+    readResult: reads.deliver,
     pages() {
       if (!layout || closing) throw Error('Harmony session unavailable');
       published = [];
-      if (!scene.publish()) throw Error('Harmony atlas publication failed');
-      return published;
+      try {
+        if (!scene.publish()) throw Error('Harmony atlas publication failed');
+        return published;
+      } finally {
+        // JSVM holds the returned array for this upload. The session keeps no
+        // second copy of freshly generated page bytes while it is suspended.
+        published = undefined;
+      }
     },
     frame(index) {
       if (!layout || closing) throw Error('Harmony session unavailable');
@@ -34,7 +43,7 @@ export function createHarmonySession(openGame) {
     pause() { scene.pause(); },
     resume() { scene.resume(); },
     close() {
-      closing ??= scene.close().finally(() => { published = []; layout = undefined; });
+      closing ??= scene.close().finally(() => { layout = undefined; });
       return closing;
     }
   });

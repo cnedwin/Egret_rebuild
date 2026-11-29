@@ -118,6 +118,7 @@ void JsScene::Open(const uint8_t* source, size_t length) {
         Require(OH_JSVM_CompileScript(env_, String(reinterpret_cast<const char*>(source), length),
                                       nullptr, 0, false, &rejected, &script), "compile packaged scene");
         Require(OH_JSVM_RunScript(env_, script, &result), "run packaged scene");
+        Require(OH_JSVM_GetValueBool(env_, Global("EgretHarmonyHasAssets"), &hasAssets_), "asset manifest flag");
         Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "initial microtasks");
     } catch (...) {
         Dispose();
@@ -151,7 +152,7 @@ bool JsScene::Ready(uint32_t& width, uint32_t& height) {
     return true;
 }
 
-void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t)>& upload) {
+void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool)>& upload) {
     Scope active(*this);
     auto pages = Call("EgretHarmonyPages");
     uint32_t count = 0;
@@ -163,6 +164,10 @@ void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, con
         JSVM_Value page;
         Require(OH_JSVM_GetElement(env_, pages, index, &page), "page");
         const uint32_t slot = Unsigned(Get(page, "slot")), w = Unsigned(Get(page, "width")), h = Unsigned(Get(page, "height"));
+        bool worldColor = false;
+        bool tagged = false;
+        Require(OH_JSVM_HasNamedProperty(env_, page, "worldColor", &tagged), "check page usage");
+        if (tagged) Require(OH_JSVM_GetValueBool(env_, Get(page, "worldColor"), &worldColor), "read page usage");
         void* data = nullptr;
         size_t length = 0;
         Require(OH_JSVM_GetArraybufferInfo(env_, Get(page, "data"), &data, &length), "page bytes");
@@ -171,7 +176,7 @@ void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, con
             length > MAX_ATLAS_BYTES - total) throw std::runtime_error("Invalid Harmony page");
         slots[slot] = true;
         total += length;
-        upload(slot, w, h, static_cast<const uint8_t*>(data), length);
+        upload(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor);
     }
 }
 
@@ -182,9 +187,42 @@ void JsScene::Frame(uint32_t tick, const std::function<void(const uint8_t*, size
     void* data = nullptr;
     size_t length = 0;
     Require(OH_JSVM_GetArraybufferInfo(env_, packet, &data, &length), "frame bytes");
-    if (!data || length < 20 || length > MAX_FRAME_BYTES || std::memcmp(data, "EGR2", 4) != 0)
-        throw std::runtime_error("Harmony accepts only bounded EGR2 frame packets");
+    if (!data || length < 20 || length > MAX_FRAME_BYTES ||
+        (std::memcmp(data, "EGR2", 4) && std::memcmp(data, "E3D1", 4) && std::memcmp(data, "E3D2", 4)))
+        throw std::runtime_error("Unsupported or oversized Harmony frame packet");
     draw(static_cast<const uint8_t*>(data), length);
+}
+
+std::vector<HarmonyAssetRead> JsScene::ReadRequests(uint32_t capacity) {
+    if (capacity > 8) throw std::runtime_error("Invalid Harmony asset capacity");
+    if (!hasAssets_ || capacity == 0) return {};
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(capacity) };
+    auto jobs = Call("EgretHarmonyReadRequests", args, 1);
+    uint32_t count = 0;
+    Require(OH_JSVM_GetArrayLength(env_, jobs, &count), "asset request count");
+    if (count > capacity) throw std::runtime_error("Too many Harmony asset requests");
+    std::vector<HarmonyAssetRead> result;
+    for (uint32_t i = 0; i < count; ++i) {
+        JSVM_Value job;
+        Require(OH_JSVM_GetElement(env_, jobs, i, &job), "asset request");
+        result.push_back({ Unsigned(Get(job, "id")), Text(Get(job, "resource")) });
+    }
+    return result;
+}
+
+void JsScene::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
+    if (length > 65536) throw std::runtime_error("Harmony asset part exceeds 64 KiB");
+    Scope active(*this);
+    JSVM_Value value;
+    if (data) {
+        void* destination = nullptr;
+        Require(OH_JSVM_CreateArraybuffer(env_, length, &destination, &value), "allocate asset part");
+        if (length) std::memcpy(destination, data, length);
+    } else Require(OH_JSVM_GetNull(env_, &value), "asset read error");
+    const JSVM_Value args[] = { Number(id), value };
+    Call("EgretHarmonyReadResult", args, 2);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "asset completion microtasks");
 }
 
 void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {

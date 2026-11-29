@@ -6,13 +6,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { workspaceModules } from '../../tools/pack-single-file.mjs';
+import { readProject } from '../ios/packaged-assets.mjs';
+import { stageRawAssets } from './packaged-assets.mjs';
 
 const { values } = parseArgs({ options: {
-  esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' },
+  esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' },
   bundle: { type: 'string', default: 'com.egret.runtime' }, name: { type: 'string', default: 'Egret Runtime' },
   'version-code': { type: 'string', default: '1' }, 'version-name': { type: 'string', default: '0.1.0' }
 } });
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
+if (values.entry && values.project) throw Error('Supply either --entry or --project');
 const segments = values.bundle.split('.');
 const segment = /^[A-Za-z0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?$/;
 if (values.bundle.length < 7 || values.bundle.length > 128 || segments.length < 3 ||
@@ -24,7 +27,8 @@ if (!/^\d+$/.test(values['version-code']) || !Number.isInteger(versionCode) || v
   throw Error('Invalid application version');
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
-const gameEntry = values.entry ? path.resolve(values.entry) : path.join(root, 'runtime-sdk/harmonyos/examples/touch-square.mjs');
+const project = values.project ? await readProject(path.resolve(values.project)) : undefined;
+const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root, 'runtime-sdk/harmonyos/examples/touch-square.mjs'));
 try { await lstat(target); throw Error("Output must be a new directory"); } catch (error) { if (error.code !== "ENOENT") throw error; }
 await mkdir(path.dirname(target), { recursive: true });
 const stage = await mkdtemp(path.join(path.dirname(target), '.egret-harmony-'));
@@ -35,12 +39,15 @@ try {
   await cp(path.join(root, 'runtime-sdk/harmonyos/project'), stage, { recursive: true });
   const raw = path.join(stage, 'entry/src/main/resources/rawfile');
   await mkdir(raw, { recursive: true });
+  await stageRawAssets(raw, project?.assets);
   await esbuild.build({
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
     outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, target: 'es2022',
     platform: 'neutral', format: 'iife', legalComments: 'eof',
     plugins: [{ name: 'built-egret-modules', setup(builder) {
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
+      builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));
+      builder.onResolve({ filter: /^@egret\/native-world3d$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-world3d.mjs') }));
       builder.onResolve({ filter: /^(@egret\/|#)/ }, args => {
         const found = modules.get(args.path);
         if (!found) throw Error('Unknown workspace export ' + args.path);

@@ -18,6 +18,8 @@ public:
     void CancelPointers();
     void Pointer(const char* phase, int32_t id, double x, double y);
     bool Tick(uint32_t& width, uint32_t& height);
+    std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
+    void ReadResult(uint32_t id, const uint8_t* data, size_t length);
     void Close();
 private:
     JsScene scene_;
