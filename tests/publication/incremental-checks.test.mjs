@@ -1347,7 +1347,7 @@ test('M1.5 maintenance reads six exact source owners and refuses unreviewed post
       'tools/bitmap-resource-slot-policy.json',
       'tools/bitmap-binding-ticket-policy.json',
       'tests/types/atlas-import-diagnostic-expectations.json',
-      'packages/engine/dist/core/Engine.d.ts',
+      'packages/engine/dist/Engine.d.ts',
       'packages/contracts/package.json',
       'packages/engine/package.json',
       'packages/project/package.json'
@@ -1513,7 +1513,7 @@ test('M1.2 hotpath metadata keeps three exact current graph owners beside immuta
     }
     for (const file of [
       'tests/types/atlas-import-diagnostic-expectations.json',
-      'packages/engine/dist/core/Engine.d.ts',
+      'packages/engine/dist/Engine.d.ts',
       'packages/contracts/package.json',
       'packages/engine/package.json',
       'packages/project/package.json'

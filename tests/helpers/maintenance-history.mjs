@@ -3,6 +3,7 @@
 // the functions that rebuild a predecessor from the current bytes. Data only; it registers no case.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { world3dBoundaryPrevious } from '../../tools/prepare-check-maintenance.mjs';
 import { m12FullDirtyCapturePrevious, world3dCompilerFixturePrevious } from '../../tools/prepare-compiler-maintenance.mjs';
@@ -6582,6 +6583,13 @@ export function withoutLaterEntries(raw) {
     assert.deepEqual(mapping, { types: './dist/' + stem + '.d.ts', import: './dist/' + stem + '.js' }, key);
     delete value.exports[key];
   }
+  // Later the private import map named four modules inside their feature folders; these revisions named them at the root.
+  for (const mapping of Object.values(value.imports ?? {}))
+    for (const field of ['types', 'import'])
+      mapping[field] = mapping[field].replace(
+        /^\.\/dist\/(?:input|assets)\/(mouseInput|manifestResourceState|pointerInput|keyboardInput)\./,
+        './dist/$1.'
+      );
   const prior = Buffer.from(JSON.stringify(value, null, 2) + '\n');
   assert.deepEqual(Object.keys(value.exports), ENTRIES_BEFORE_LATER);
   assert.deepEqual(
@@ -6661,8 +6669,110 @@ export function m15DeclarationFixtureInput(raw) {
 }
 
 // Historical metadata fixtures use the exact Engine inputs that accompanied their tools.
+// The engine modules that left the root of packages/engine/src for feature folders on 2026-11-30, by their new
+// path in src (and so in dist). A replay of an earlier revision names a file by its earlier path: it is read at its
+// new place, with the relative imports written back to what they were at the old one.
+const ENGINE_SOURCE_FOLDERS = [
+  'assets/assetBundle',
+  'assets/assetGroup',
+  'assets/assetGroupTypes',
+  'assets/bitmapBindingTicket',
+  'assets/bitmapResourceSlot',
+  'assets/manifestAssetGroup',
+  'assets/manifestResourceState',
+  'assets/manifestResourceTypes',
+  'audio/audioCues',
+  'audio/audioMixer',
+  'audio/audioTypes',
+  'camera/camera2d',
+  'camera/cameraTypes',
+  'content/contentArtifacts',
+  'content/contentAtlasPages',
+  'content/contentLoader',
+  'content/contentTypes',
+  'content/fontContentLoader',
+  'content/fontContentTypes',
+  'core/Engine',
+  'core/closeHost',
+  'core/createEngine',
+  'core/createEngineForProfile',
+  'core/displaySubtreeTicket',
+  'core/startEngine',
+  'core/surfaceOwnership',
+  'input/bitmapButton',
+  'input/bitmapButtonTypes',
+  'input/gamepadInput',
+  'input/gamepadKeys',
+  'input/gamepadTypes',
+  'input/hoverInput',
+  'input/hoverInputTypes',
+  'input/inputActions',
+  'input/keyboardInput',
+  'input/keyboardInputTypes',
+  'input/mouseInput',
+  'input/mouseInputTypes',
+  'input/pointerInput',
+  'input/pointerInputTypes',
+  'kit/gameRun',
+  'kit/random',
+  'kit/saveShape',
+  'kit/saveStore',
+  'kit/textTable',
+  'layout/layoutTypes',
+  'particles/particleEmitter',
+  'particles/particleTypes',
+  'physics2d/physics2dGeometry',
+  'physics2d/physics2dTypes',
+  'physics2d/physics2dWorld',
+  'semantics/semanticList',
+  'semantics/semanticTree',
+  'semantics/semanticTypes',
+  'sequence/sequencePlayback',
+  'sequence/sequencePlaybackTypes',
+  'sequence/sequenceTargetClaims',
+  'text/bitmapFontParse',
+  'text/bitmapFontTypes',
+  'text/bitmapText',
+  'text/textField',
+  'tilemap/tileMapDraw',
+  'tilemap/tiledImport',
+  'tilemap/tilemapTypes',
+  'time/gameClock',
+  'time/gameClockTypes',
+  'time/motion',
+  'time/timer',
+  'time/tween',
+  'time/tweenTypes',
+  'video/videoPlayer',
+  'video/videoTypes'
+];
+const BEFORE_FOLDERS = new Map(
+  ENGINE_SOURCE_FOLDERS.flatMap(moved => {
+    const name = moved.slice(moved.indexOf('/') + 1);
+    return [
+      ['packages/engine/src/' + name, 'packages/engine/src/' + moved],
+      ['packages/engine/dist/' + name, 'packages/engine/dist/' + moved]
+    ];
+  })
+);
+const AFTER_FOLDERS = new Map([...BEFORE_FOLDERS].map(([before, after]) => [after, before]));
+function readBeforeFolders(file) {
+  const stem = file.replace(/(?:\.d\.ts|\.ts|\.js)$/, ''),
+    moved = BEFORE_FOLDERS.get(stem);
+  if (moved === undefined) return fs.readFileSync(new URL('../../' + file, import.meta.url));
+  const text = fs.readFileSync(new URL('../../' + moved + file.slice(stem.length), import.meta.url), 'utf8');
+  return Buffer.from(
+    text.replace(/((?:from|import)\s*\(?\s*)(['"])(\.\.?\/[^'"]+?)\.js\2/g, (all, lead, quote, specifier) => {
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(moved), specifier));
+      let relative = path.posix.relative(path.posix.dirname(stem), AFTER_FOLDERS.get(target) ?? target);
+      if (!relative.startsWith('.')) relative = './' + relative;
+      return lead + quote + relative + '.js' + quote;
+    })
+  );
+}
+
 export function m33BoundaryFixtureInput(file) {
-  let raw = m24SpinePrevious(fs.readFileSync(new URL('../../' + file, import.meta.url)), file);
+  let raw = m24SpinePrevious(readBeforeFolders(file), file);
   if (file === m15DeclarationPin.path) return m15DeclarationFixtureInput(raw);
   if (file !== 'packages/engine/package.json') return raw;
   raw = projectWorld3dPackage(restoreScene3dEntries(raw));
