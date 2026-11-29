@@ -52,7 +52,7 @@ node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world --w
 node ./work/harmony-world/build.mjs --native
 ```
 
-To play a skinned GLB, pass `{skinning:true}` as the second argument to `createPortableWorld3D`. Each E3D5 draw may supply four joint influences per vertex and a palette of up to 56 matrices. Each frame includes its geometry and pose under the existing 2 MiB packet budget. The [pennant example](../examples/portable-skin) loads a prepared GLB, samples its embedded clip and keeps its 2D control above the 3D scene.
+To play a skinned GLB, pass `{skinning:true}` as the second argument to `createPortableWorld3D`. Each E3D5 draw may supply four joint influences per vertex and a palette of up to 56 matrices. Each frame includes its geometry and pose under the existing 2 MiB packet budget. The [pennant example](../examples/portable-skin/prepare.mjs) loads a prepared GLB, samples its embedded clip and keeps its 2D control above the 3D scene.
 
 ```sh
 node runtime-sdk/examples/portable-skin/prepare.mjs ./work/pennant

@@ -52,7 +52,7 @@ node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world --w
 node ./work/harmony-world/build.mjs --native
 ```
 
-要播放带蒙皮的 GLB，请向 `createPortableWorld3D` 的第二个参数传入 `{skinning:true}`。每个顶点最多接受四个关节影响，每次绘制的调色板最多 56 个骨骼矩阵。每帧包含几何和姿态，单包上限仍为 2 MiB。[旗帜示例](../examples/portable-skin) 加载预处理后的 GLB，对文件内的动画片段采样，2D 控件绘制在 3D 场景上方。
+要播放带蒙皮的 GLB，请向 `createPortableWorld3D` 的第二个参数传入 `{skinning:true}`。每个顶点最多接受四个关节影响，每次绘制的调色板最多 56 个骨骼矩阵。每帧包含几何和姿态，单包上限仍为 2 MiB。[旗帜示例](../examples/portable-skin/prepare.mjs) 加载预处理后的 GLB，对文件内的动画片段采样，2D 控件绘制在 3D 场景上方。
 
 ```sh
 node runtime-sdk/examples/portable-skin/prepare.mjs ./work/pennant
