@@ -11,7 +11,7 @@ import type { SemanticNode, UiSemantics } from '@egret/engine/ui/semantics';
 import type { PlayGame } from './BrowserPlay.js';
 import { directViewActivation, viewTapActivation } from './playActivation.js';
 import type { PlayViewActivation } from './playActivation.js';
-import { TABLET_SHORT_SIDE, checkView, planView } from './view.js';
+import { TABLET_SHORT_SIDE, planView } from './view.js';
 import { createPlayDialogs } from './playDialogs.js';
 import type {
   PlayConfirmOptions,
@@ -23,21 +23,18 @@ import type {
 } from './playDialogs.js';
 import type { ViewDescription, ViewPart, ViewPlan, ViewPlannedPart, ViewRect, ViewVariant } from './view.js';
 import {
+  EMPTY,
   READ_CHANGED,
   READ_VISIBILITY,
-  checkBindings,
   checkViewRequest,
-  collectionPanel,
-  compatibleBindings,
   createViewPainter,
+  describeSemanticPart,
   endOf,
+  prepareRowReplacement,
   readBinding,
   richStyle,
-  rowNames,
-  sameDescription,
-  usesParagraph,
-  variantsOf,
-  withChildren
+  semanticParentOf,
+  semanticRoleOf
 } from './playViewParts.js';
 import type { Made, Roll } from './playViewParts.js';
 import { createPlayViewScrolls } from './playViewScroll.js';
@@ -736,83 +733,30 @@ export function createPlayViews(
       for (const planned of first.parts.slice(from, to)) {
         const name = planned.part.name;
         if (name === undefined || planned.part.type === 'space' || !semanticsAllows(made[planned.index]!)) continue;
-        let parent = id;
-        for (let at = planned.parent; at >= 0; at = first.parts[at]!.parent) {
-          const above = first.parts[at]!.part;
-          if (above.name !== undefined) {
-            parent = id + ':' + above.name;
-            break;
-          }
-        }
-        const type = planned.part.type;
-        const role =
-          type === 'panel'
-            ? planned.part.type === 'panel'
-              ? (planned.part.role ?? 'group')
-              : 'group'
-            : type === 'text'
-              ? 'text'
-              : type === 'button'
-                ? planned.part.type === 'button'
-                  ? (planned.part.role ?? 'button')
-                  : 'button'
-                : type === 'bar'
-                  ? 'progressbar'
-                  : type === 'image'
-                    ? 'image'
-                    : 'switch';
+        const parent = semanticParentOf(first.parts, planned, id);
+        const role = semanticRoleOf(planned.part);
         const semantic = semantics.add({
           id: id + ':' + name,
           role,
           parent,
           describe: () => {
             const item = find(name);
-            const label = item.semanticLabel ?? (item.part as { readonly label?: string }).label;
             const rect = stageRect(item),
               hidden =
                 !isShown() ||
                 !visibleOnStage(item.node, game.browser.stage) ||
                 (role !== 'group' && role !== 'tablist' && rect === undefined),
-              enabled = rect !== undefined && hasInput(item),
-              base = {
-                bounds: rect ?? EMPTY,
-                hidden,
-                focused:
-                  enabled && !pointerOnly(item) && allowsInput() && focused?.owner === record && focused.name === name
-              };
-            if (role === 'group')
-              return { ...base, name: label ?? name, disabled: hasAction(item) && !pointerOnly(item) && !enabled };
-            if (role === 'tablist') return { ...base, name: label ?? name };
-            if (role === 'image') {
-              const imageLabel = item.part.type === 'image' ? item.part.label : undefined;
-              const imageName = label ?? imageLabel;
-              return { ...base, name: imageName ?? '', hidden: hidden || !imageName };
-            }
-            if (role === 'progressbar')
-              return { ...base, name: label ?? name, range: { now: Math.round(item.value * 100), min: 0, max: 100 } };
-            if (role === 'switch')
-              return { ...base, name: label ?? item.text, checked: item.checked, disabled: !enabled };
-            if (role === 'button' || role === 'tab') {
-              const selected = role === 'tab' ? { selected: item.selected } : {};
-              if (item.part.type === 'panel') return { ...base, name: label ?? name, disabled: !enabled };
-              if (item.semanticLabel !== undefined)
-                return { ...base, ...selected, name: item.semanticLabel, disabled: !enabled };
-              const detail = item.part.type === 'button' ? item.part.description?.replace(/\s+/gu, ' ').trim() : '';
-              // Preserve the title and keep its optional detail within the semantic name limit.
-              const detailLimit = 1024 - item.text.length - 2;
-              const suffix =
-                detailLimit > 0
-                  ? detail
-                      ?.slice(0, detailLimit)
-                      .replace(/[\uD800-\uDBFF]$/u, '')
-                      .trimEnd()
-                  : '';
-              return { ...base, ...selected, name: suffix ? item.text + '. ' + suffix : item.text, disabled: !enabled };
-            }
-            // Optional noninteractive text has no semantic content while blank.
-            // Retain an explicit accessible label, and keep interactive names strict.
-            const textName = label ?? item.text;
-            return { ...base, name: textName, hidden: hidden || !/\S/u.test(textName) };
+              enabled = rect !== undefined && hasInput(item);
+            return describeSemanticPart(
+              role,
+              name,
+              item,
+              rect,
+              hidden,
+              enabled,
+              enabled && !pointerOnly(item) && allowsInput() && focused?.owner === record && focused.name === name,
+              role === 'group' && hasAction(item) && !pointerOnly(item) && !enabled
+            );
           },
           ...(role === 'button' ||
           role === 'tab' ||
@@ -849,7 +793,7 @@ export function createPlayViews(
       });
       registerParts();
     };
-    const removeRowSemantics = (names: Set<string>): void => {
+    const removeRowSemantics = (names: ReadonlySet<string>): void => {
       for (const name of names) {
         semanticNodes.get(name)?.remove();
         semanticNodes.delete(name);
@@ -893,88 +837,26 @@ export function createPlayViews(
         throw new EgretError('UI_VIEW_BINDING_INVALID', {
           cause: 'replaceChildren needs a live named panel, rows and a binding table'
         });
-      const original = collectionPanel(description.root, name);
-      if (original === undefined)
-        throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: name + ': expected a named panel' });
-      const oldNames = rowNames(original.children ?? []);
-      for (const parts of variantsOf(description).slice(1)) {
-        const other = collectionPanel(parts, name);
-        const otherNames = other === undefined ? undefined : rowNames(other.children ?? []);
-        if (
-          otherNames === undefined ||
-          otherNames.size !== oldNames.size ||
-          [...oldNames].some(key => !otherNames.has(key))
-        )
-          throw new EgretError('UI_VIEW_VARIANT_MISMATCH', {
-            cause: name + ': collection descendants must belong to the same panel in every variant'
-          });
-      }
-      const nextDescription: ViewDescription = {
-        ...description,
-        root: withChildren(description.root, name, children),
-        ...(description.portrait === undefined ? {} : { portrait: withChildren(description.portrait, name, children) }),
-        ...(description.tablet === undefined ? {} : { tablet: withChildren(description.tablet, name, children) }),
-        ...(description.tabletPortrait === undefined
-          ? {}
-          : { tabletPortrait: withChildren(description.tabletPortrait, name, children) })
-      };
-      // Validate shape, size, depth and globally unique names before traversing supplied rows.
-      checkView(nextDescription);
-      const newNames = rowNames(children),
-        nextBind: Record<string, PlayViewBinding<S>> = Object.create(null);
-      for (const [key, binding] of Object.entries(bind))
-        if (!oldNames.has(key) || (replacement === undefined && newNames.has(key))) nextBind[key] = binding;
-      if (replacement !== undefined)
-        for (const [key, binding] of Object.entries(replacement)) {
-          if (!newNames.has(key))
-            throw new EgretError('UI_VIEW_BINDING_UNKNOWN', { cause: key + ' is outside the replacement rows' });
-          nextBind[key] = binding;
-        }
-      checkBindings(nextDescription, nextBind);
-      if (paragraphCache === undefined && variantsOf(nextDescription).some(usesParagraph))
-        throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'paragraph parts need a paragraphCache' });
-      const nextPlan = planView(nextDescription, frame());
+      const next = prepareRowReplacement(
+        { description, bind, plan, made, paragraphCache, frame },
+        name,
+        children,
+        replacement
+      );
+      const { at, oldEnd, nextEnd, oldNames, newNames, reuse } = next;
       const oldPlan = plan,
         oldMade = made,
         oldBind = bind,
         oldDescription = description;
-      const at = oldPlan.names.get(name)!,
-        nextAt = nextPlan.names.get(name)!;
-      if (nextAt !== at || nextPlan.variant !== oldPlan.variant)
-        throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'arrange the view before replacing rows' });
-      const oldEnd = endOf(oldPlan, at),
-        nextEnd = endOf(nextPlan, at);
-      const reuse = new Map<number, Made>();
-      for (let i = 0; i <= at; i++) reuse.set(i, oldMade[i]!);
-      for (let i = nextEnd; i < nextPlan.parts.length; i++) reuse.set(i, oldMade[oldEnd + i - nextEnd]!);
-      for (let i = at + 1; i < nextEnd; ) {
-        const planned = nextPlan.parts[i]!,
-          end = endOf(nextPlan, i);
-        const old = oldPlan.names.get(planned.part.name!);
-        if (
-          old !== undefined &&
-          oldPlan.parts[old]!.parent === at &&
-          endOf(oldPlan, old) - old === end - i &&
-          sameDescription(oldPlan.parts[old]!.part, planned.part)
-        ) {
-          let stable = true;
-          for (let n = i; n < end; n++) {
-            const key = nextPlan.parts[n]!.part.name;
-            if (key !== undefined && !compatibleBindings(oldBind[key], nextBind[key])) stable = false;
-          }
-          if (stable) for (let n = i; n < end; n++) reuse.set(n, oldMade[old + n - i]!);
-        }
-        i = end;
-      }
       const previousFocus = focused?.owner === record ? focused.name : undefined;
       const previousTargets = previousFocus === undefined ? [] : record.targets();
       const previousIndex = previousFocus === undefined ? -1 : previousTargets.indexOf(previousFocus);
       if (previousFocus !== undefined) focus(undefined);
       const created: Made[] = [];
       // Do not release the old resource graph until the new semantic tree is admitted.
-      description = nextDescription;
-      bind = nextBind;
-      plan = nextPlan;
+      description = next.description;
+      bind = next.bind;
+      plan = next.plan;
       made = [];
       let semanticsReplaced = false;
       try {
@@ -1383,8 +1265,6 @@ export function createPlayViews(
     }
   };
 }
-
-const EMPTY: ViewRect = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
 
 function setFocusOutline(item: Made, colour: number): void {
   const g = item.focusMark!.graphics,
