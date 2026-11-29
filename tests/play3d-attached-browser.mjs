@@ -110,11 +110,15 @@ try {
   const {chromium}=await import(pathToFileURL(playwright).href),hardware=process.env.EGRET_BROWSER_HARDWARE==='1';
   browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:[...(hardware?['--enable-gpu','--use-angle=d3d11']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--ignore-gpu-blocklist']});
   const page=await browser.newPage({viewport:{width:320,height:240},deviceScaleFactor:1}),errors=[];
+  const transport=[];
   page.on('pageerror',error=>errors.push(String(error)));
+  page.on('response',r=>{if(r.status()>=400)transport.push([r.status(),new URL(r.url()).pathname]);});
+  page.on('requestfailed',r=>transport.push([r.failure()?.errorText,new URL(r.url()).pathname]));
+  page.on('console',m=>{if(m.type()==='error')transport.push(['console',m.text()]);});
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
   await page.waitForFunction(()=>window.receipt,undefined,{timeout:90000});
   const receipt=await page.evaluate(()=>window.receipt);
-  console.log(JSON.stringify({hardware,receipt,errors}));
+  console.log(JSON.stringify({hardware,receipt,errors,transport}));
   assert.ok(receipt.ok,receipt.stack??receipt.error);assert.deepEqual(errors,[]);
   if(hardware&&backend==='webgl2')assert.ok(!/swiftshader|software/i.test(receipt.value.identity),'Hardware WebGL2 may not silently fall back');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
