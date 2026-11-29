@@ -58,9 +58,11 @@ struct Index {
   @State stageWidth: number = 1;
   @State stageHeight: number = 1;
   @State failure: string = '';
+  @State sceneOpening: boolean = true;
   @StorageProp('egretActive') @Watch('updateActivity') foreground: boolean = false;
 
   aboutToAppear(): void {
+    this.sceneOpening = true;
     this.readGeneration++;
     this.pendingReads = 0;
     this.controller.changed = (id: string): void => {
@@ -147,6 +149,8 @@ struct Index {
           this.readPart(this.readGeneration, read.id, read.resource);
         }
       }
+      // Ready is the JS scene's readiness, not a first-presentation GPU timestamp.
+      if (frame.ready && this.sceneOpening) this.sceneOpening = false;
       if (frame.ready && (frame.width !== this.logicalWidth || frame.height !== this.logicalHeight)) {
         this.logicalWidth = frame.width;
         this.logicalHeight = frame.height;
@@ -300,6 +304,12 @@ struct Index {
         .width(this.stageWidth)
         .height(this.stageHeight)
         .onTouch((event: TouchEvent) => { this.touch(event); })
+      if (this.sceneOpening && this.failure === '' && this.editing === undefined) {
+        Text('Loading game… / 正在加载游戏')
+          .fontSize(18).fontColor(0xf2f4f6).backgroundColor(0x28384b)
+          .borderRadius(12).padding({left:16,right:16,top:12,bottom:12})
+          .hitTestBehavior(HitTestMode.None)
+      }
       if (this.editing !== undefined) { this.editorPanel(this.editing); }
       if (this.failure !== '') {
         Text(this.failure).fontColor(Color.White).backgroundColor(Color.Black).padding(16).width('90%')

@@ -218,6 +218,8 @@ node runtime-sdk/harmonyos/check-save-entry.mjs ./work/harmony-save
 
 The sample lights a lantern on the first tap and removes the save on the next tap. Three independent bare JavaScript sessions checked the shipped game and its save API. Rust tests wrote real files and exited a child process with an incomplete candidate, then reopened the last committed value. A signed HAP must still repeat the tap, force-stop, relaunch and removal on a device.
 
+The native page displays a static loading notice while the JS scene is opening, and hides it on the first ready tick. It does not change the runtime clock, asset concurrency or render cadence. A ready tick is not itself proof of the first EGL presentation, and a synchronous operation on the UI thread can still prevent the loading notice from painting.
+
 ## Verification boundary
 
 For the 3D example, the shipped JS bundle ran in a bare Node VM. It consumed the 908-byte GLB and 256-byte RGBA image from the prepared rawfiles, generated a full textured frame with one shared geometry and two draws, and retained the HUD. A touch changed the frame. Resume reproduced the post-touch packet and republished the same 256-byte page. Asset tests covered a five-part 262,147-byte file, a multibyte text character across a part boundary, empty files, malformed or truncated data, cancellation, retry and close. These checks cover packet and asset ownership. Native Harmony pixels, signed HAP installation and device timing still need vendor tools and hardware.
