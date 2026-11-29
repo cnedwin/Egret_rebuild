@@ -14,7 +14,8 @@
 | 应用私有存档 | Rust 测试实际写入文件，覆盖 UTF-8、并发写入、游戏隔离和留下未提交候选文件后进程退出重开。营灯示例在三个独立的裸 JS 会话中使用测试桥验证界面恢复。 |
 | ARM64 原生链接 | 使用 OpenHarmony 公开 API 20，实际编译生成工程的四份 C++ 源码并链接 Rust 静态库，得到 6,233,344 字节的 ELF64 AArch64 Release 动态库。链接器启用 `--no-undefined`，导入函数已在 SDK 中解析。[构建记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-native-services-link.json)。 |
 | ArkTS 宿主 | 公开 API 20 SDK 检查了生成工程的游戏页与 Ability，结果为零错误及一条原生库导入警告。两份 Ark 字节码分别为 20,804 和 5,652 字节。反汇编确认了游戏页的原生渲染模块导入以及 Ability 的页面加载调用。早期完整帧旗帜用例的 OpenHarmony Stage 构建生成了 3,270,373 字节的 Release 未签名 HAP，含原模型、脚本、资源索引、两份 ARM64 动态库和 17,864 字节的合并 ES 模块。目标为 API 20，最低 API 12。 |
-| 待验收 | 继续扩展签名真机证据，覆盖通用游戏加载、原生图片及文字、混合 World3D 高级界面、真人触控、强停重开存档、整机掉电、更多设备及硬件性能。 |
+| 商用鸿蒙真机 | 2026 年 11 月 30 日，商业 HarmonyOS 26.0.1.120 Beta1 SDK 基于引擎提交 74bb9f5f 构建了 14,988,222 字节的开发签名 arm64 HAP。搭载 HarmonyOS 7.0.0.111（API 26）的 Pura 70 Ultra 实际安装并运行。系统派发触点开始两场交战、选择招式、进入败局、重开并最终通关（林冲血量 104、敌方血量 0）。首次选招时切 Home 四秒后返回，同一进程仍在，893,340 个游戏区域像素完全一致。此轮未测手机 GPU 计时或原生分配计数。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json)。 |
+| 待验收 | 真人触控、更全面的 Surface 及存档恢复、整机掉电、硬件性能及更多设备型号。 |
 
 便携源码验证保留原有 40 卡片 EGR2 夹具、图集重新发布和触点取消结果。原生宿主可接收完整和增量 3D 帧，沿用 Android 的网格编号和骨骼矩阵。可选原生 HTTPS 和二进制 WSS 复用 Android 网络客户端。搭载 HarmonyOS 7 的 Pura 70 Ultra 已通过签名 HAP 的 HTTPS、三个字节精确回显、拒绝未许可源和派发前取消验证。联网导出要求 API 23 或以上；WSS 重定向隔离、进阶网络协议及更多传输验收仍待完成。[网络证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-network-20261130.json)。
 
