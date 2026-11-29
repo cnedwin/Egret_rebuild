@@ -208,18 +208,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/egret-pwsh-archive/PowerShell-7.6.5-win-x64.zip
           key: egret-pwsh-windows-x64-${{ hashFiles('tools/windows-pwsh-lock.json') }}
-      # A stable run-local name also works when only failed consumers are rerun.
-      # 本次运行内的固定名称也支持只重跑失败的消费作业。
-      - name: Share verified PowerShell archive with Windows jobs
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: egret-pwsh-windows-x64-7.6.5
-          path: ${{ runner.temp }}/egret-pwsh-archive/PowerShell-7.6.5-win-x64.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
-          overwrite: true
   windows:
     needs: [route, prepare-windows-toolchain]
     runs-on: windows-latest
@@ -237,16 +225,8 @@ jobs:
         id: pwsh-probe
         shell: pwsh
         run: node tools/windows-pwsh.mjs probe
-      - name: Receive verified PowerShell archive from this run
-        id: pwsh-artifact
+      - name: Restore the pinned PowerShell archive from cache
         if: steps.pwsh-probe.outputs.ready != 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: egret-pwsh-windows-x64-7.6.5
-          path: ${{ runner.temp }}/egret-pwsh-archive
-      - name: Recover PowerShell archive from exact cache if transfer failed
-        if: steps.pwsh-artifact.outcome == 'failure'
         continue-on-error: true
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
@@ -254,7 +234,7 @@ jobs:
           key: egret-pwsh-windows-x64-${{ hashFiles('tools/windows-pwsh-lock.json') }}
       # Transport failure is recoverable; exact archive and version checks are mandatory.
       # 传输失败可恢复；归档身份及实际版本的精确检查不可跳过。
-      - name: Verify shared PowerShell archive or recover from pinned sources
+      - name: Verify cached PowerShell archive or recover from pinned sources
         if: steps.pwsh-probe.outputs.ready != 'true'
         shell: pwsh
         env:
@@ -319,16 +299,8 @@ jobs:
         id: pwsh-probe
         shell: pwsh
         run: node tools/windows-pwsh.mjs probe
-      - name: Receive verified PowerShell archive from this run
-        id: pwsh-artifact
+      - name: Restore the pinned PowerShell archive from cache
         if: steps.pwsh-probe.outputs.ready != 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: egret-pwsh-windows-x64-7.6.5
-          path: ${{ runner.temp }}/egret-pwsh-archive
-      - name: Recover PowerShell archive from exact cache if transfer failed
-        if: steps.pwsh-artifact.outcome == 'failure'
         continue-on-error: true
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
@@ -336,7 +308,7 @@ jobs:
           key: egret-pwsh-windows-x64-${{ hashFiles('tools/windows-pwsh-lock.json') }}
       # Transport failure is recoverable; exact archive and version checks are mandatory.
       # 传输失败可恢复；归档身份及实际版本的精确检查不可跳过。
-      - name: Verify shared PowerShell archive or recover from pinned sources
+      - name: Verify cached PowerShell archive or recover from pinned sources
         if: steps.pwsh-probe.outputs.ready != 'true'
         shell: pwsh
         env:

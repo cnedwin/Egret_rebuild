@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Build Android and iOS games from the RSDK developer preview",
+    "body": "Versioned source kits include a portable Wind Pennant game, a file manifest, archive checksums and packaging instructions. The example combines UI controls, a 2D sequence, a skinned 3D pennant and a saved checkpoint."
+  },
+  "zh": {
+    "title": "从 RSDK 开发者预览套件构建 Android 和 iOS 游戏",
+    "body": "带版本号的两个源码套件提供共用的 Wind Pennant 风旗游戏、文件清单、归档校验值和打包说明。示例将 UI 控件、2D 序列动画、3D 蒙皮风旗和存档放在同一个可操作场景中。"
+  }
+}

@@ -1,0 +1,384 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "version": "0.1.0-preview.1",
+  "source": {
+    "kitProducer": "b55d614fdbf7ffccd9ea70c7242516a9e271137e",
+    "gameRepository": "cnedwin/PortedGamesEgret",
+    "gamePath": "SnowTemple",
+    "gameCommit": "8b7db2a36a58499020aa93fe11bbedb29f96dffe",
+    "gameSourceLock": "1e8ad328ff04ed766073838d2200c130979a883da4c293a03ded53131e03079f",
+    "originalFiles": 65,
+    "namedGameAssets": 58
+  },
+  "kits": {
+    "android": {
+      "archiveSha256": "ba6a09f3333a4a10d68e84280a08f30fc531a0b93b8863f6034b6e8f8da521d3",
+      "contentSha256": "723d155dda882c7aacae6574fc68a30a49c0fd069bf2ada078745e25c077295f",
+      "memberFiles": 754
+    },
+    "ios": {
+      "archiveSha256": "038e3e6c085359ac546720f053fe6dd34de89682c4d17f939bb4012fa38025b8",
+      "contentSha256": "4871592c9568917e3eabb1cae365f5845ab831043512a3a63a09150d9db65a46",
+      "memberFiles": 676
+    }
+  },
+  "receivers": {
+    "cleanDirectories": true,
+    "dependencyInstall": "pnpm 11.25.0 --frozen-lockfile --ignore-scripts",
+    "node": "26.7.0",
+    "bundler": "esbuild 0.28.2",
+    "rust": "1.100.0"
+  },
+  "android": {
+    "jdk": "17",
+    "ndk": "27.2.12479018",
+    "gradle": "8.11.1",
+    "physicalDeviceRun": false,
+    "aar": {
+      "name": "player.aar",
+      "sha256": "d366cc2fe89b32c2b683b06254adfdd67839c1f6aa1716b02ff78057f1e10e36",
+      "bytes": 17620497
+    },
+    "windPennantDebugApk": {
+      "name": "EgretGame-debug.apk",
+      "sha256": "3e894689c0394432279c8b3b5e14c8a05aeb114de811e436a5bf038b6b501c26",
+      "bytes": 64984061
+    },
+    "snowTempleDebugApk": {
+      "name": "EgretGame-debug.apk",
+      "sha256": "73a78a1d3d397ee723361b62ec1b766b870e49e536946f0d394c36c476b69d24",
+      "bytes": 85775310
+    },
+    "verifiedSnowGameFiles": 61,
+    "verifiedWindGameFiles": 4,
+    "signatureV2": true,
+    "alignment16KiB": true
+  },
+  "ios": {
+    "macOS": "27.2.1",
+    "xcode": "27.2 (27B52)",
+    "device": "iPhone 15 Pro Max",
+    "systemVersion": "27.2.1",
+    "windPennant": {
+      "developmentIpaSha256": "ccc386ea638dfeed163230963d8152cb64800a43386586c94f199b0cb4e3ea69",
+      "bytes": 462656,
+      "signatureAndGameFiles": {
+        "displayName": "Wind Pennant",
+        "signedArm64": true,
+        "developmentProfileVerified": true,
+        "preparedFilesVerified": 9,
+        "rustLibraryNoticeSha256": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799",
+        "sceneSha256": "4d2bb2d9ae583d2f71834f1945227798f2a7fa2aacb525dd8dc31b1559557f3b",
+        "assetsManifestSha256": "7398ad5f522de2af13213c2f9a986a6f7527777c965ff3f88b5bea7b779ab0e3"
+      },
+      "screens": [
+        {
+          "label": "preview-01-playing",
+          "sha256": "f342875cbf9b51253adff908e7a837125563bf641f6a9d02e20074df4757b3bb"
+        },
+        {
+          "label": "preview-02-playing",
+          "sha256": "2390116b4d718fd1f7cdafd8cceefb759452e0011f2a98ff60a948baecfe62d5"
+        },
+        {
+          "label": "preview-03-paused",
+          "sha256": "bf87ed7005400ba64011706d199449b089f5571da61b959dc5aab366d5c6a236"
+        },
+        {
+          "label": "preview-04-paused",
+          "sha256": "bf87ed7005400ba64011706d199449b089f5571da61b959dc5aab366d5c6a236"
+        },
+        {
+          "label": "preview-05-resumed",
+          "sha256": "987617305e5ca42750ae9ad8658b6dcbef2f22677ad566a8a20d484a01c8c494"
+        },
+        {
+          "label": "preview-06-seek",
+          "sha256": "866228ebe4dbbd60c45ae8352679211a245d0d8e37aa0fa610d1385805d06180"
+        },
+        {
+          "label": "preview-07-scroll",
+          "sha256": "d0cd7f0c1e2eae04a714c3eab8a896c69778143f137cacd82dff4856bb23cec3"
+        },
+        {
+          "label": "preview-08-home",
+          "sha256": "63745bd60578122621fa233879fcaeb682f7b4c76421a70bfca53888c47c4b32"
+        },
+        {
+          "label": "preview-09-cold",
+          "sha256": "d0cd7f0c1e2eae04a714c3eab8a896c69778143f137cacd82dff4856bb23cec3"
+        }
+      ],
+      "deviceCleanup": {
+        "ownedProcessesExited": true,
+        "temporaryAppAbsent": true,
+        "temporaryRunnerAbsent": true,
+        "originalGamePresent": true,
+        "developerAppInventoryRestored": true,
+        "orientationRestored": "portrait"
+      },
+      "saved": {
+        "playing": false,
+        "position": 1,
+        "offset": 192
+      },
+      "screenChecks": [
+        "Moving skinned pennant in two playing frames",
+        "Paused and resumed via system taps",
+        "Preset pose and third lamp",
+        "Thumb at the right limit and GALE label",
+        "Home and cold launch restored the paused pose and scroll position"
+      ],
+      "changedLogicalPixels": {
+        "playing": 208,
+        "pause": 0,
+        "resume": 1116,
+        "afterDrag": 0,
+        "afterHome": 0,
+        "afterCold": 0
+      }
+    },
+    "snowTemple": {
+      "developmentIpaSha256": "989ca0e1c723efdafbd0fcf101ac672243ef418fc147e7506ebc3379f25d684b",
+      "bytes": 19917189,
+      "signatureAndGameFiles": {
+        "displayName": "风雪山神庙",
+        "signedArm64": true,
+        "developmentProfileVerified": true,
+        "preparedFilesVerified": 66,
+        "rustLibraryNoticeSha256": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799",
+        "sceneSha256": "3799c99d3e9e68f7ef725fc26c26987896ac99d55d16c28c29ef07b7caefe246",
+        "assetsManifestSha256": "1582f0130166d2ab11b7b7b11f802fe2549e3a247a38ea6f9111bfd98b31c0a2"
+      },
+      "screens": [
+        {
+          "label": "01-title",
+          "sha256": "6a088bda6627554ab34c0913100d7e5b9169002ff94c6d1092e4c03d40c2442c"
+        },
+        {
+          "label": "02-road",
+          "sha256": "ad0c5fe04b0e7f2a01122174355c0cc93dea40b89f7864954ef254a865f9928c"
+        },
+        {
+          "label": "03-inventory",
+          "sha256": "74f00f351bc597c9a229fd5520019f0466209848c51bc0fc1165f3d3d81e8ff8"
+        },
+        {
+          "label": "04-pause",
+          "sha256": "90805ce50f6eb61d4ad39793300d1c83e13cf39a990653e2ec84ec040ea46ef0"
+        },
+        {
+          "label": "05-resumed",
+          "sha256": "9d6b6bea868c5a6bff8508fb179ce44fa0f3aea2d705afcb04d6c904835f4e5d"
+        },
+        {
+          "label": "06-cold-title",
+          "sha256": "5719ed007318babeb4d14ff59494ede33d2737d44769ee6d052fbcd43da79837"
+        },
+        {
+          "label": "07-cold-resumed",
+          "sha256": "6be402cfda00713213829273a2d357db2816b39160b9434f1f8ef8d349400912"
+        }
+      ],
+      "deviceCleanup": {
+        "ownedProcessesExited": true,
+        "temporaryAppAbsent": true,
+        "temporaryRunnerAbsent": true,
+        "originalGamePresent": true,
+        "developerAppInventoryRestored": true,
+        "orientationRestored": "portrait"
+      },
+      "systemInteraction": [
+        "Launch and title",
+        "Start chapter",
+        "Drag movement and press attack",
+        "Inventory",
+        "Pause",
+        "Home and return to the road",
+        "Cold launch, select Continue and see the road"
+      ],
+      "savedChapter": {
+        "mode": "chapter",
+        "tier": 1,
+        "stage": "road",
+        "party": 1,
+        "hp": 120,
+        "lessons": [],
+        "sha256": "c41519ebd9334246f211d118c40f63b67ea3bf393051e1e82802a128e0876c4a"
+      },
+      "outputMixer": {
+        "frames": 91200,
+        "audibleFrames": 86909,
+        "peakQ16": 13385
+      }
+    },
+    "snowTempleGameplayDiagnostic": {
+      "entry": "Separate diagnostic target using the original game test player and production logical touch controls",
+      "ipaSha256": "8e44b747c2e64c25aa1b1bd5bb87e8d09cd80047d2e5766b9af92d1e941518e5",
+      "receiptSha256": "17a41a5c29713c318ab28b9504d68667101e6073185a6f30329097ef7100147b",
+      "productionProject": {
+        "productionProjectFileCount": 600,
+        "identical": true,
+        "sha256": "c94ca64acb61d2e5d68782742f506e6ad41d3e30506c04455c055d14ee736335"
+      },
+      "buildComparison": "The diagnostic used a preliminary kit. Only the two reading-edition guides differ from the final iOS kit. All generated production game files were compared with the fresh export from the published demo commit.",
+      "manualContacts": 0,
+      "contacts": {
+        "down": 8686,
+        "move": 11137,
+        "up": 8686,
+        "cancel": 0
+      },
+      "playFrames": 28244,
+      "sceneCaptures": 30469,
+      "milestones": [
+        "tier1-start",
+        "tier1-party2",
+        "tier1-gate",
+        "tier1-boss1",
+        "tier1-boss2",
+        "tier1-clear",
+        "tier2-start",
+        "tier2-party2",
+        "tier2-gate",
+        "tier2-boss1",
+        "tier2-boss2",
+        "tier2-clear",
+        "rematch-start",
+        "rematch-boss1",
+        "rematch-boss2",
+        "rematch-clear",
+        "yard-start",
+        "yard-wave1",
+        "yard-wave2",
+        "yard-wave3",
+        "yard-wave4",
+        "yard-wave5",
+        "yard-wave6",
+        "yard-wave7",
+        "yard-wave8",
+        "yard-wave9",
+        "yard-wave10",
+        "yard-over"
+      ],
+      "savedProgress": {
+        "open": 3,
+        "tier": 2,
+        "marks": {
+          "1": "乙",
+          "2": "甲"
+        },
+        "wave": 10
+      },
+      "outputMixer": {
+        "frames": 27043200,
+        "audibleFrames": 26805695,
+        "peakQ16": 28724
+      },
+      "deviceCleanup": {
+        "ownedProcessesExited": true,
+        "temporaryAppAbsent": true,
+        "temporaryRunnerAbsent": true,
+        "originalGamePresent": true,
+        "developerAppInventoryRestored": true,
+        "orientationRestored": "portrait"
+      }
+    },
+    "secondPartyColdRestore": {
+      "input": "Checkpoint earned by the original diagnostic test player on this iPhone. The unmodified save bytes were copied into a new temporary production app container before its first launch.",
+      "inputSha256": "ad5400be9b74aa454be6657996a69042549623b7389ff022e776bd4ddf821b57",
+      "earnedOnDevice": {
+        "party": 2,
+        "lessons": [
+          "parryWine"
+        ],
+        "hp": 93,
+        "bag": {
+          "coin": 4,
+          "silver": 0,
+          "salve": 0,
+          "tonic": 1,
+          "page": 1
+        }
+      },
+      "systemTest": [
+        "Continue in the production build",
+        "Inspect the inventory and pause",
+        "Home, terminate and cold-launch the production process",
+        "Continue the stored game, attack and reopen the inventory"
+      ],
+      "coldSave": {
+        "mode": "chapter",
+        "tier": 1,
+        "stage": "yard",
+        "party": 2,
+        "hp": 77,
+        "lessons": [
+          "parryWine"
+        ],
+        "sha256": "8cd584d5ce12ca2a2b0cb8f53d8271007c1ed4e336ea77b918c43e52dfa01b84"
+      },
+      "bagAfter": {
+        "coin": 4,
+        "silver": 0,
+        "salve": 0,
+        "tonic": 1,
+        "page": 1
+      },
+      "screens": [
+        {
+          "label": "01-earned-title",
+          "sha256": "5719ed007318babeb4d14ff59494ede33d2737d44769ee6d052fbcd43da79837"
+        },
+        {
+          "label": "02-earned-yard",
+          "sha256": "31530aa03cb5cff49524d4992cbe2cceae6b65e50ae86a51c3a1a60d158ce65e"
+        },
+        {
+          "label": "03-earned-inventory",
+          "sha256": "6eb85e581b906375ce08ce573e0cbe3b362f7ba6afce1ed1d2a820d5e46e9047"
+        },
+        {
+          "label": "04-save-paused",
+          "sha256": "32fe0d312d11e976cfe0dbe0241b7081faebd81d778fa765daf9d02248c6311c"
+        },
+        {
+          "label": "05-cold-title",
+          "sha256": "5719ed007318babeb4d14ff59494ede33d2737d44769ee6d052fbcd43da79837"
+        },
+        {
+          "label": "06-cold-yard",
+          "sha256": "6e087fd3cc7259a4659b5e9053020d49a8ba637b572de3563eb1657a9646e035"
+        },
+        {
+          "label": "07-cold-inventory",
+          "sha256": "af5fbee68785fb7c5687b6acd873cc18f4893da894d7611746b11ddeea5a4f74"
+        }
+      ],
+      "seedCleanup": {
+        "ownedProcessesExited": true,
+        "temporaryAppAbsent": true,
+        "temporaryRunnerAbsent": true,
+        "originalGamePresent": true,
+        "developerAppInventoryRestored": true,
+        "orientationRestored": "portrait"
+      },
+      "productionCleanup": {
+        "ownedProcessesExited": true,
+        "temporaryAppAbsent": true,
+        "temporaryRunnerAbsent": true,
+        "originalGamePresent": true,
+        "developerAppInventoryRestored": true,
+        "orientationRestored": "portrait"
+      }
+    }
+  },
+  "earlierObservations": [
+    "The first phone reservation ended before installation while another test owned the foreground.",
+    "The initial macOS repository baseline stopped at NS1 strict compiler inventory. The native build and phone checks are recorded separately from the Windows gate.",
+    "The Android check initially expected a different aapt2 key; inspection of the generated binary manifest verified minimum API 29 and target API 36.",
+    "The historical SnowTemple QA preparation fixture initially omitted the Android launcher. It was reproduced and repaired, then rerun with the legacy and preview game inputs.",
+    "The first system readback for the second-party restore stopped at title OCR. The run captured the title and completed device cleanup. The repeat recognized the stable title label and retained the original save-identity and gameplay checks."
+  ]
+}

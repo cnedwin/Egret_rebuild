@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+// Select the receiver's build inputs by complete repository-relative names.
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { logicalPath } from '../../tools/lib/file-identity.mjs';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const common = new Set([
+  '.node-version', 'LICENSE', 'NOTICE', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+  'tsconfig.json', 'tsconfig.base.json', 'tools/build.mjs', 'tools/generate-project-format.mjs',
+  'tools/pack-single-file.mjs', 'tools/content/png.mjs', 'tools/lib/file-identity.mjs',
+  'third-party/jsonc-parser-3.3.1.LICENSE', 'third-party/pngjs-7.0.0.LICENSE',
+  'third-party/robust-predicates-3.0.3.LICENSE', 'third-party/spine-core-4.3.13.LICENSE',
+  'packages/contracts/schema/project-format.schema.json',
+  'packages/engine/tsconfig.web.json', 'packages/engine/tsconfig.rendering.json',
+  'knowledge-base/en/docs/rsdk-developer-preview.md', 'knowledge-base/Cns/docs/rsdk-developer-preview.md',
+  'runtime-sdk/examples/portable-skin/source.mjs', 'runtime-sdk/examples/roll3d/hud.mjs', 'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
+  'runtime-sdk/android/player/v8/project-bootstrap.js', 'runtime-sdk/preview/verify.mjs'
+]);
+for (const pkg of ['contracts', 'runtime', 'engine', 'project', 'spine']) {
+  common.add('packages/' + pkg + '/package.json');
+  common.add('packages/' + pkg + '/tsconfig.json');
+}
+for (const file of ['game.mjs', 'main.mjs', 'project.json', 'index.html', 'prepare.mjs',
+  'lettering.mjs', 'preview.test.mjs']) common.add('runtime-sdk/examples/preview-game/' + file);
+// The campaign adapter reads the original game's checkout at build time.
+for (const file of [
+  'DecodeTexture.java', 'actors.mjs', 'bake-yard.mjs', 'browser.html', 'browser.mjs', 'chain.mjs',
+  'check-duel.mjs', 'check-encounters.mjs', 'check-full-project.mjs', 'check-lit-temple.mjs',
+  'check-temple-gate.mjs', 'decode-game-texture.mjs', 'duel.mjs', 'encounters.mjs', 'full-audio-source.json',
+  'full-audio.mjs', 'full-controls.mjs', 'full-game-hud.mjs', 'full-game-save.mjs', 'full-game.mjs',
+  'full-hud-atlas.mjs', 'full-hud.mjs', 'full-scene.mjs', 'full-source-lock.mjs', 'full-view-foley.mjs',
+  'full-view-geometry.mjs', 'full-view.mjs', 'hero.mjs', 'main.mjs', 'portable-duel.mjs',
+  'portable-encounters.mjs', 'portable-hud.mjs', 'prepare-full-audio.mjs', 'prepare-portable-duel.mjs',
+  'prepare-yard.mjs', 'prepare.mjs', 'read-equipment.mjs', 'solo.mjs', 'source.json', 'temple.mjs',
+  'yard-lighting.mjs', 'yard-save.mjs', 'yard.mjs'
+]) common.add('runtime-sdk/examples/snowtemple/' + file);
+for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
+  common.add('runtime-sdk/scene/' + file + '.mjs');
+for (const file of ['glb-container', 'input-files', 'player-storage', 'player-text-assets', 'portable-model',
+  'portable-model-format', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting'])
+  common.add('runtime-sdk/project/' + file + '.mjs');
+
+const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'prepare.mjs', 'entry.mjs',
+  'scene.mjs', 'glyphs.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
+  'observe-project.mjs'].map(file => 'runtime-sdk/ios/' + file));
+const android = new Set(['icu-19dfb44.LICENSE', 'v8-15.8.62.52.NOTICES'].map(file => 'third-party/' + file));
+for (const file of ['v8-dependencies.mjs', 'v8-provenance.json', 'src/chunk_base64.c', 'src/renderer_jni.c',
+  'network/install.mjs', 'network/licenses/Java-WebSocket-1.6.0.LICENSE', 'network/licenses/slf4j-2.0.13.LICENSE',
+  'network/src/org/egret/runtime/network/PlayerNetwork.java']) android.add('runtime-sdk/android/' + file);
+for (const file of ['AndroidManifest.xml', 'app-resources.mjs', 'build-aar.mjs', 'bundle-v8.mjs', 'channel-libraries.mjs',
+  'compare-release-apks.mjs', 'create-app.mjs', 'export-project.mjs', 'proguard.txt', 'stage-revision.mjs',
+  'sync-debug.mjs', 'v8-profile.mjs']) android.add('runtime-sdk/android/player/' + file);
+for (const file of ['legacy-web.mjs', 'legacy-eui.mjs', 'legacy-bones.mjs'])
+  android.add('tools/egret-migrate/' + file);
+
+// Source groups mirror the TS projects and native compilers. Artifact, vendor, test and private trees
+// cannot enter via directory recursion. Only first-party Spine adapter sources travel in the kits.
+const commonGroups = [
+  /^packages\/(?:contracts|runtime|engine|project|spine)\/src\/(?:[\w-]+\/)*[\w.-]+\.ts$/,
+  /^packages\/engine\/(?:rendering|web)\/(?:[\w-]+\/)*[\w.-]+\.ts$/,
+  /^runtime-sdk\/native\/(?:src\/[\w-]+\.(?:rs|vert|frag)|include\/[\w-]+\.h)$/
+];
+const iosApp = /^runtime-sdk\/ios\/app\/[\w-]+\.(?:m|h|plist|metal)$/;
+const androidGroups = [
+  /^runtime-sdk\/android\/player\/(?:v8|src)\/org\/egret\/runtime\/player\/\w+\.java$/,
+  /^runtime-sdk\/android\/player\/consumers\/[\w-]+\.(?:java|gradle)$/,
+  /^runtime-sdk\/project\/[\w-]+\.(?:mjs|d\.ts)$/,
+  /^tools\/egret-migrate\/compat\/[\w-]+\.(?:mjs|d\.mts)$/
+];
+const commit = process.argv[2];
+if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('Expected a full source commit');
+const tree = execFileSync('git', ['ls-tree', '--full-tree', '-rz', commit], {
+  cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
+});
+const inventory = { android: [], ios: [] };
+for (const record of tree.split('\0')) {
+  if (!record) continue;
+  const tab = record.indexOf('\t');
+  const name = record.slice(tab + 1);
+  if (/(^|\/)(?:node_modules|dist|target|work|private|vendor|build|tests?)(\/|$)/i.test(name)) continue;
+  const shared = common.has(name) || commonGroups.some(pattern => pattern.test(name));
+  const inAndroid = shared || android.has(name) || (name !== 'runtime-sdk/project/check-portable-bundles.mjs'
+    && androidGroups.some(pattern => pattern.test(name)));
+  const inIos = shared || ios.has(name) || iosApp.test(name);
+  if (!inAndroid && !inIos) continue;
+  const [mode, type, oid] = record.slice(0, tab).split(' ');
+  if (type !== 'blob' || !['100644', '100755'].includes(mode)) throw Error('Expected regular source: ' + name);
+  const entry = { path: logicalPath(name), mode, oid };
+  if (inAndroid) inventory.android.push(entry);
+  if (inIos) inventory.ios.push(entry);
+}
+for (const [target, required] of [['android', android], ['ios', ios]]) {
+  const names = new Set(inventory[target].map(file => file.path));
+  for (const name of [...common, ...required]) if (!names.has(name)) throw Error('Missing kit source: ' + name);
+}
+process.stdout.write(JSON.stringify(inventory));

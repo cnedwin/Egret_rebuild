@@ -41,6 +41,8 @@ Follow the [project structure](knowledge-base/en/docs/engineering-architecture-a
 
 ## Sources, AI, and public content
 
+Keep native test apps, compiled player libraries and build-kit archives in local build directories. CI may build and verify them in temporary storage. Publish small receipts and checksums for those tests. Fetch full games from their demo repository at a recorded commit.
+
 First-party code and documentation use Apache-2.0. Keep third-party notices and asset attribution. Record implementation materials, dependencies, AI assistance and review using the [origin record](knowledge-base/en/templates/implementation-origin-record.md). Contributors remain responsible for the submitted behavior, source rights and verification.
 
 Public documents describe the project in a coherent, neutral voice: purpose, constraints, reasoning, contracts and results. Cite relevant work without presenting the product as a response to a conversation or a sequence of instructions. Retain substantive decision history and sources in their records. Do not attribute unrecorded thoughts to individuals.

@@ -11,3 +11,14 @@ work/
 /knowledge-base/experiments/spine-f2-core/dist/
 # Written by tools/current-identities.mjs --write; a description of one build, never an input.
 /current-identities.json
+
+# Local native SDK and game packaging outputs.
+*.apk
+*.aab
+*.aar
+*.ipa
+*.hap
+*.xcarchive/
+*.app/
+egret-rsdk-android-*.zip
+egret-rsdk-ios-*.zip

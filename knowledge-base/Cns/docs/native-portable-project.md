@@ -4,6 +4,8 @@
 
 Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定范围的 World3D。游戏持有场景、CPU 资源和图集页描述，宿主管理原生纹理、几何缓冲和渲染表面的重建。
 
+如需使用带版本号的 Android 和 iOS 源码套件，请从 [RSDK 开发者预览版](rsdk-developer-preview.md) 开始。指南提供两端共用的游戏和从干净目录打包的步骤。
+
 ## 同一份源码
 
 内置的 [Portable Touch Square](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/portable-square/game.mjs) 只实现一次 `openGame(host)`。创建白鹭 Engine 和 Scope，返回 160 × 120 舞台、固定图集数组（本例为空），以及 `capture(tick)`、`input(event)`、`close()`。触屏移动方块，挂起时宿主取消触点，关闭时游戏释放 Scope 和 Engine。
