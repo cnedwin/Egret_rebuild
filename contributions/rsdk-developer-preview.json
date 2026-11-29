@@ -60,6 +60,10 @@
       "path": "runtime-sdk/preview/verify.mjs",
       "originRole": "Checks an extracted kit's inventory, content identity and files before dependency installation or use. First-party, AI-assisted, Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "verification/devices/rsdk-developer-preview-ios-20261130.json",
+      "originRole": "De-identified physical iPhone observations from a clean extracted iOS preview kit, local development signature, system input and verified cleanup. First-party, AI-assisted, Apache-2.0."
     }
   ],
   "documents": [
