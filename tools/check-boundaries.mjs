@@ -474,7 +474,7 @@ for (const [name, allowed] of Object.entries(expected)) {
         // The browser projection, and play with its views, read the public tree entry for its types only: a game
         // gives play its own tree, so no page of play needs the entry mapped.
         const relative=path.relative(dir,file).split(path.sep).join('/');
-        if(name!=='engine'||!['web/BrowserSemantics.ts','dist/web/BrowserSemantics.d.ts','web/BrowserPlay.ts','dist/web/BrowserPlay.d.ts','web/playView.ts','dist/web/playView.d.ts','web/world3d/markers3D.ts','dist/web/world3d/markers3D.d.ts'].includes(relative))
+        if(name!=='engine'||!['web/BrowserSemantics.ts','dist/web/BrowserSemantics.d.ts','web/BrowserPlay.ts','dist/web/BrowserPlay.d.ts','web/playView.ts','dist/web/playView.d.ts','web/playViewParts.ts','dist/web/playViewParts.d.ts','web/world3d/markers3D.ts','dist/web/world3d/markers3D.d.ts'].includes(relative))
           throw new Error('Semantics: tree entry imported outside the named browser module: '+relative);
       } else if (imported === '#egret-keyboard-input') {
         const relative=path.relative(dir,file).split(path.sep).join('/');
