@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Rectangle2D } from '@egret/contracts';
 import type { Scope as EngineScope } from '@egret/runtime';
-import type { Engine } from '../Engine.js';
-import type { PointerInput } from '../pointerInputTypes.js';
-import type { KeyboardInput } from '../keyboardInputTypes.js';
+import type { Engine } from '../core/Engine.js';
+import type { PointerInput } from '../input/pointerInputTypes.js';
+import type { KeyboardInput } from '../input/keyboardInputTypes.js';
 import type { UiRoot } from './types.js';
 
 /** What a layer is anchored to: a leaf of the tree, or a row of a list. */

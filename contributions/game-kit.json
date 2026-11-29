@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/inputActions.ts",
+      "path": "packages/engine/src/input/inputActions.ts",
       "originRole": "First-party named input actions over keys, buttons, sticks and touch controls, with rebinding and saved bindings; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/saveStore.ts",
+      "path": "packages/engine/src/kit/saveStore.ts",
       "originRole": "First-party versioned game save with migrations and storage failures reported, never thrown; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/random.ts",
+      "path": "packages/engine/src/kit/random.ts",
       "originRole": "First-party repeatable sfc32 random numbers for game rules, with forks and saved state; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -22,12 +22,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/audioCues.ts",
+      "path": "packages/engine/src/audio/audioCues.ts",
       "originRole": "First-party named sound cues that rotate takes, vary pitch, cool down and cap voices, and a 16-bit WAV encoder for synthesised sounds; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/assetBundle.ts",
+      "path": "packages/engine/src/assets/assetBundle.ts",
       "originRole": "First-party asset bundle format: writer, index reader, checked slices and range planning; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -80,7 +80,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/textTable.ts",
+      "path": "packages/engine/src/kit/textTable.ts",
       "originRole": "First-party table of a game's words in each of its languages, with a current language, a fallback and listeners; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

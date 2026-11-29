@@ -56,10 +56,10 @@ export function isolated(action) {
     assert.deepEqual(readFileSync(path.join(root,resourceEntry)),resourceBytes);
     // Manifest bindings also retain one canonical private owner across the
     // optional Engine and browser resolution copies. No binding is synthesized.
-    const bindingEntry = 'packages/engine/dist/manifestResourceState.js';
+    const bindingEntry = 'packages/engine/dist/assets/manifestResourceState.js';
     const bindingBytes = readFileSync(path.join(root,bindingEntry));
-    assert.deepEqual(readFileSync(path.join(root,'node_modules/@egret/engine/dist/manifestResourceState.js')),bindingBytes);
-    write('node_modules/@egret/engine/dist/manifestResourceState.js',"export * from '../../../../packages/engine/dist/manifestResourceState.js';\n");
+    assert.deepEqual(readFileSync(path.join(root,'node_modules/@egret/engine/dist/assets/manifestResourceState.js')),bindingBytes);
+    write('node_modules/@egret/engine/dist/assets/manifestResourceState.js',"export * from '../../../../../packages/engine/dist/assets/manifestResourceState.js';\n");
     assert.deepEqual(readFileSync(path.join(root,bindingEntry)),bindingBytes);
     // The explicit GL facade shares the original Host factory.
     // Bridge only the resolution copy; source and emitted package bytes stay real.

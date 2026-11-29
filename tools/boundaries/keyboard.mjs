@@ -5,24 +5,38 @@ import { textEntries } from './text.mjs';
 // M3.3 keyboard is an exact opt-in graph sharing the eagerly authenticated
 // Engine/Scope and UI delivery authorities; default entries never load it.
 const keyboardGraph = {
-  'src/keyboardInput.ts': [
-    './internal/mouseInputFactoryState.js',
-    './internal/uiFactoryState.js',
+  'src/input/keyboardInput.ts': [
+    '../internal/mouseInputFactoryState.js',
+    '../internal/uiFactoryState.js',
     './keyboardInputTypes.js',
     './keyboardInputTypes.js',
     './mouseInput.js',
     '@egret/runtime',
     '@egret/runtime'
   ],
-  'src/keyboardInputTypes.ts': ['./Engine.js', '@egret/runtime'],
-  'src/input.ts': ['./keyboardInput.js', './keyboardInputTypes.js', './pointerInput.js', './pointerInputTypes.js'],
+  'src/input/keyboardInputTypes.ts': ['../core/Engine.js', '@egret/runtime'],
+  'src/input.ts': [
+    './input/keyboardInput.js',
+    './input/keyboardInputTypes.js',
+    './input/pointerInput.js',
+    './input/pointerInputTypes.js'
+  ],
   'web/BrowserKeyboardInput.ts': ['#egret-keyboard-input', '#egret-keyboard-input', '@egret/runtime'],
   'web/keyboard.ts': ['#egret-keyboard-input', './BrowserKeyboardInput.js'],
-  'dist/keyboardInput.js': ['./internal/mouseInputFactoryState.js', './internal/uiFactoryState.js', '@egret/runtime'],
-  'dist/keyboardInput.d.ts': ['./keyboardInputTypes.js', './keyboardInputTypes.js'],
-  'dist/keyboardInputTypes.d.ts': ['./Engine.js', '@egret/runtime'],
-  'dist/input.js': ['./keyboardInput.js', './pointerInput.js'],
-  'dist/input.d.ts': ['./keyboardInput.js', './keyboardInputTypes.js', './pointerInput.js', './pointerInputTypes.js'],
+  'dist/input/keyboardInput.js': [
+    '../internal/mouseInputFactoryState.js',
+    '../internal/uiFactoryState.js',
+    '@egret/runtime'
+  ],
+  'dist/input/keyboardInput.d.ts': ['./keyboardInputTypes.js', './keyboardInputTypes.js'],
+  'dist/input/keyboardInputTypes.d.ts': ['../core/Engine.js', '@egret/runtime'],
+  'dist/input.js': ['./input/keyboardInput.js', './input/pointerInput.js'],
+  'dist/input.d.ts': [
+    './input/keyboardInput.js',
+    './input/keyboardInputTypes.js',
+    './input/pointerInput.js',
+    './input/pointerInputTypes.js'
+  ],
   'dist/web/BrowserKeyboardInput.js': ['#egret-keyboard-input', '@egret/runtime'],
   'dist/web/BrowserKeyboardInput.d.ts': ['#egret-keyboard-input'],
   'dist/web/keyboard.js': ['./BrowserKeyboardInput.js'],
@@ -83,10 +97,10 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('M3.3: keyboard leaked to default/other entry: ' + label + '/' + name);
 }
 const keyboardAllowed = {
-  'src/keyboardInput.js': ['src/input.ts'],
-  'dist/keyboardInput.js': ['dist/input.js', 'dist/input.d.ts'],
-  'src/keyboardInputTypes.js': [
-    'src/keyboardInput.ts',
+  'src/input/keyboardInput.js': ['src/input.ts'],
+  'dist/input/keyboardInput.js': ['dist/input.js', 'dist/input.d.ts'],
+  'src/input/keyboardInputTypes.js': [
+    'src/input/keyboardInput.ts',
     'src/input.ts',
     'src/internal/uiFactoryState.ts',
     'src/ui/types.ts',
@@ -97,8 +111,8 @@ const keyboardAllowed = {
     'src/ui/layers.ts',
     'src/ui/controlKeys.ts'
   ],
-  'dist/keyboardInputTypes.js': [
-    'dist/keyboardInput.d.ts',
+  'dist/input/keyboardInputTypes.js': [
+    'dist/input/keyboardInput.d.ts',
     'dist/input.d.ts',
     'dist/internal/uiFactoryState.d.ts',
     'dist/ui/types.d.ts',

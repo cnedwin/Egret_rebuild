@@ -2757,9 +2757,9 @@
       "doc": "en/docs/sequence-playback-contract.md",
       "license": "Apache-2.0",
       "firstPartySourcePaths": [
-        "packages/engine/src/sequencePlaybackTypes.ts",
-        "packages/engine/src/sequencePlayback.ts",
-        "packages/engine/src/Engine.ts",
+        "packages/engine/src/sequence/sequencePlaybackTypes.ts",
+        "packages/engine/src/sequence/sequencePlayback.ts",
+        "packages/engine/src/core/Engine.ts",
         "packages/engine/src/index.ts"
       ],
       "newThirdPartyDependency": false,
@@ -5718,10 +5718,10 @@
       "doc": "en/docs/bitmap-button-contract.md",
       "license": "Apache-2.0",
       "firstPartySourcePaths": [
-        "packages/engine/src/bitmapButton.ts",
-        "packages/engine/src/bitmapButtonTypes.ts",
+        "packages/engine/src/input/bitmapButton.ts",
+        "packages/engine/src/input/bitmapButtonTypes.ts",
         "packages/engine/src/internal/mouseInputFactoryState.ts",
-        "packages/engine/src/mouseInput.ts",
+        "packages/engine/src/input/mouseInput.ts",
         "packages/engine/web/input.ts"
       ],
       "newThirdPartyDependency": false,
@@ -5861,7 +5861,7 @@
       "license": "Apache-2.0",
       "firstPartySourcePaths": [
         "packages/engine/src/layout.ts",
-        "packages/engine/src/layoutTypes.ts",
+        "packages/engine/src/layout/layoutTypes.ts",
         "packages/engine/package.json"
       ],
       "newThirdPartyDependency": false,
@@ -5997,9 +5997,9 @@
       "firstPartySourcePaths": [
         "packages/runtime/src/Bitmap.ts",
         "packages/runtime/src/ownership.ts",
-        "packages/engine/src/Engine.ts",
+        "packages/engine/src/core/Engine.ts",
         "packages/engine/src/index.ts",
-        "packages/engine/src/bitmapResourceSlot.ts"
+        "packages/engine/src/assets/bitmapResourceSlot.ts"
       ],
       "newThirdPartyDependency": false,
       "verification": {
@@ -6323,8 +6323,8 @@
         "examples/prepared-resource-groups/main.mjs",
         "examples/prepared-resource-groups/session.mjs",
         "examples/prepared-resource-groups/source.mjs",
-        "packages/engine/src/bitmapBindingTicket.ts",
-        "packages/engine/src/Engine.ts",
+        "packages/engine/src/assets/bitmapBindingTicket.ts",
+        "packages/engine/src/core/Engine.ts",
         "packages/engine/src/index.ts",
         "packages/runtime/src/Bitmap.ts",
         "packages/runtime/src/ownership.ts",
@@ -8977,7 +8977,7 @@
   },
   "_localization": {
     "canonicalSource": "来源.json",
-    "canonicalSha256": "aec96441f7e58382ca4d0ca835170b109af918c015b352361376f13f695b36f1",
+    "canonicalSha256": "31573a46771db4aece53a252e4e5b9109a94d9ee110dcf33e15626952cce6825",
     "role": "read_only_translation",
     "language": "en"
   },

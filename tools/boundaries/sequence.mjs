@@ -73,8 +73,8 @@ for (const name of sequencePrivate)
   )
     throw new Error('M2.2: private sequence authority leaked: ' + name);
 const sequenceFactoryImporters = new Set([
-  'src/Engine.ts',
-  'dist/Engine.js',
+  'src/core/Engine.ts',
+  'dist/core/Engine.js',
   'src/animation/sequenceController.ts',
   'dist/animation/sequenceController.js',
   'src/animation/sequenceCoordinator.ts',
@@ -85,10 +85,10 @@ const sequenceFactoryImporters = new Set([
   'dist/animation/sequenceResetSlot.js'
 ]);
 const sequenceClaimImporters = new Set([
-  'src/Engine.ts',
-  'dist/Engine.js',
-  'src/sequencePlayback.ts',
-  'dist/sequencePlayback.d.ts',
+  'src/core/Engine.ts',
+  'dist/core/Engine.js',
+  'src/sequence/sequencePlayback.ts',
+  'dist/sequence/sequencePlayback.d.ts',
   'src/internal/sequenceControllerFactoryState.ts',
   'dist/internal/sequenceControllerFactoryState.d.ts'
 ]);
@@ -111,13 +111,13 @@ for (const file of [
         !sequenceFactoryImporters.has(relative)
       )
         throw new Error('M2.2: private sequence factory imported outside named modules: ' + relative);
-      if (/^(?:src|dist)\/sequenceTargetClaims\.js$/.test(resolved) && !sequenceClaimImporters.has(relative))
+      if (/^(?:src|dist)\/sequence\/sequenceTargetClaims\.js$/.test(resolved) && !sequenceClaimImporters.has(relative))
         throw new Error('M2.2: private sequence claims imported outside named modules: ' + relative);
     }
 }
 for (const file of [
-  'packages/engine/src/sequenceTargetClaims.ts',
-  'packages/engine/dist/sequenceTargetClaims.js',
+  'packages/engine/src/sequence/sequenceTargetClaims.ts',
+  'packages/engine/dist/sequence/sequenceTargetClaims.js',
   'packages/engine/src/internal/sequenceControllerFactoryState.ts',
   'packages/engine/dist/internal/sequenceControllerFactoryState.js',
   ...Object.keys({ ...m22SequenceLiteralClosure, ...sequenceResetLiteralClosure }).filter(file =>

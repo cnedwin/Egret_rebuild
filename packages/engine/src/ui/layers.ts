@@ -5,7 +5,7 @@ import type { Rectangle2D } from '@egret/contracts';
 import { requireUiEngine } from '../internal/uiFactoryState.js';
 import { requireUiRoot } from '../internal/uiRootState.js';
 import type { UiRootAccess, UiRootLayerState } from '../internal/uiRootState.js';
-import type { KeyboardTargetRegistration } from '../keyboardInputTypes.js';
+import type { KeyboardTargetRegistration } from '../input/keyboardInputTypes.js';
 import type {
   UiLayerManager,
   UiLayerManagerOptions,

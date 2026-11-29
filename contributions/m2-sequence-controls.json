@@ -113,7 +113,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/sequenceTargetClaims.ts",
+      "path": "packages/engine/src/sequence/sequenceTargetClaims.ts",
       "originRole": "First-party sequence controls, shared lifecycle integration, original programmatic reference fixtures and documentation, independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

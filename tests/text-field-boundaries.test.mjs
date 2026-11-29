@@ -52,7 +52,7 @@ test('TF08 actual four-package TextField baseline passes unchanged production po
   checked(f.check(),0);t.diagnostic('Genuine compiled package baseline; checker '+f.checkerHash);
 }));
 const fieldMutations=[
-  ['default-factory','packages/engine/dist/index.js',raw=>raw+"\nexport {createTextField} from './textField.js';\n",'root: executable textured-frame export surface mismatch'],
+  ['default-factory','packages/engine/dist/index.js',raw=>raw+"\nexport {createTextField} from './text/textField.js';\n",'root: executable textured-frame export surface mismatch'],
   ['default-type','packages/engine/dist/index.d.ts',raw=>raw+'\nexport interface TextField {}\n','root: explicit-only TextField port leaked: TextField'],
   ['private-constructor','packages/engine/dist/text.d.ts',raw=>raw+'\nexport declare function createTextFieldLeaf(): object;\n','engine/text: private text authority leaked: createTextFieldLeaf'],
   ['private-registry-alias','packages/engine/dist/text.d.ts',raw=>raw+"\nexport type {TextFieldEnginePort as EscapedPort} from './internal/textFieldFactoryState.js';\n",'engine/text: private text authority leaked: TextFieldEnginePort'],

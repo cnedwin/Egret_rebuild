@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { DisplayObject, EventType, Scope } from '@egret/runtime';
 import type { PointerCancelReason, PointerContact, PointerEventKind, PointerRouter } from '@egret/runtime/input';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 export type {
   PointerCancelReason,
   PointerContact,

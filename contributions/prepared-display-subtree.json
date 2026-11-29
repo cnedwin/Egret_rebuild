@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/displaySubtreeTicket.ts",
+      "path": "packages/engine/src/core/displaySubtreeTicket.ts",
       "originRole": "First-party authenticated prepared display-subtree implementation, original mixed rendering fixture, checks and bilingual documentation; independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
     },

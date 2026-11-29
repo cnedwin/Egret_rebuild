@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject, EventType } from '@egret/runtime';
-import type { KeyboardCancelPayload, KeyboardKeyPayload } from '../keyboardInputTypes.js';
+import type { KeyboardCancelPayload, KeyboardKeyPayload } from '../input/keyboardInputTypes.js';
 
 /**
  * The usual keys of the controls an application draws itself.

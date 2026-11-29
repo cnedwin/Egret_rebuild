@@ -243,8 +243,8 @@
       "includes": [
         "packages/contracts/src/CancellationSignal.ts",
         "packages/contracts/src/Diagnostic.ts",
-        "packages/engine/src/closeHost.ts",
-        "packages/engine/src/surfaceOwnership.ts",
+        "packages/engine/src/core/closeHost.ts",
+        "packages/engine/src/core/surfaceOwnership.ts",
         "packages/project/src/api.ts",
         "packages/project/src/atlas/types.ts",
         "packages/project/src/canonical.ts",

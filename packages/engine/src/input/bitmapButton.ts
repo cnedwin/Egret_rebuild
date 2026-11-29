@@ -10,8 +10,8 @@ import {
   bitmapButtonOperations as original,
   requireBitmapButtonInput,
   requireMouseInputEngine
-} from './internal/mouseInputFactoryState.js';
-import type { BitmapButtonAssociation, BitmapButtonInputPort } from './internal/mouseInputFactoryState.js';
+} from '../internal/mouseInputFactoryState.js';
+import type { BitmapButtonAssociation, BitmapButtonInputPort } from '../internal/mouseInputFactoryState.js';
 
 type ScopePort = ReturnType<MouseInputEnginePort['scope']>;
 type Skins = Readonly<{ up: TextureRegion2D; pressed: TextureRegion2D; disabled: TextureRegion2D }>;

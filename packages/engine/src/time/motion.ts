@@ -3,7 +3,7 @@
 // step is one tween from 0 to 1 on the Engine's clock; this module only says what that fraction means.
 import { EgretError } from '@egret/runtime';
 import type { Scope } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 import type { Tween } from './tweenTypes.js';
 
 /** How a step runs from its start to its end: a name, or a function from 0–1 to 0–1 (it may pass both on the way). */

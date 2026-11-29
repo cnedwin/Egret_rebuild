@@ -84,7 +84,7 @@ const aliases = {
   '@egret/contracts': '/packages/contracts/dist/index.js',
   '@egret/contracts/resources': '/packages/contracts/dist/resources/index.js',
   '#egret-textured-frame-state': '/packages/engine/dist/internal/texturedFrameState.js',
-  '#egret-manifest-resources': '/packages/engine/dist/manifestResourceState.js',
+  '#egret-manifest-resources': '/packages/engine/dist/assets/manifestResourceState.js',
   'robust-predicates': '/vendor/robust-predicates/index.js'
 };
 const vendor = localPackage(root, path.join(root, 'node_modules/robust-predicates'), 'robust-predicates', '3.0.3');

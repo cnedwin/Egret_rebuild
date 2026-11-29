@@ -2,7 +2,7 @@
 import { EgretError } from '@egret/runtime';
 import type { AssetProvider, AssetType, Scope, SequenceClip, SequenceFrameInput } from '@egret/runtime';
 import type { AdmittedResourceManifest } from '@egret/contracts/resources';
-import type { ManifestAssetGroup, ManifestBinding, ManifestGroupOptions } from '../manifestResourceTypes.js';
+import type { ManifestAssetGroup, ManifestBinding, ManifestGroupOptions } from '../assets/manifestResourceTypes.js';
 
 export interface ContentEngineOperations {
   assertOpen(): void;

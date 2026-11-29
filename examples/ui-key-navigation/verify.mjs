@@ -36,7 +36,7 @@ const aliases = {
     '@egret/contracts': '/packages/contracts/dist/index.js',
     '@egret/contracts/resources': '/packages/contracts/dist/resources/index.js',
     '#egret-textured-frame-state': '/packages/engine/dist/internal/texturedFrameState.js',
-    '#egret-keyboard-input': '/packages/engine/dist/keyboardInput.js',
+    '#egret-keyboard-input': '/packages/engine/dist/input/keyboardInput.js',
     'robust-predicates': '/vendor/robust-predicates/index.js'
   },
   main = 'examples/ui-key-navigation/main.mjs',

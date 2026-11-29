@@ -47,18 +47,18 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Gamepad: leaked to default/other entry: ' + label + '/' + name);
 }
 const gamepadImports = {
-  'src/gamepad.ts': ['./gamepadInput.js', './gamepadKeys.js', './gamepadTypes.js'],
-  'dist/gamepad.js': ['./gamepadInput.js', './gamepadKeys.js'],
-  'dist/gamepad.d.ts': ['./gamepadInput.js', './gamepadKeys.js', './gamepadTypes.js'],
-  'src/gamepadInput.ts': ['@egret/runtime', './gamepadTypes.js'],
-  'dist/gamepadInput.js': ['@egret/runtime'],
-  'dist/gamepadInput.d.ts': ['./gamepadTypes.js'],
-  'src/gamepadKeys.ts': ['@egret/runtime', './gamepadTypes.js'],
-  'dist/gamepadKeys.js': ['@egret/runtime'],
-  'dist/gamepadKeys.d.ts': ['./gamepadTypes.js'],
-  'src/gamepadTypes.ts': [],
-  'dist/gamepadTypes.js': [],
-  'dist/gamepadTypes.d.ts': [],
+  'src/gamepad.ts': ['./input/gamepadInput.js', './input/gamepadKeys.js', './input/gamepadTypes.js'],
+  'dist/gamepad.js': ['./input/gamepadInput.js', './input/gamepadKeys.js'],
+  'dist/gamepad.d.ts': ['./input/gamepadInput.js', './input/gamepadKeys.js', './input/gamepadTypes.js'],
+  'src/input/gamepadInput.ts': ['@egret/runtime', './gamepadTypes.js'],
+  'dist/input/gamepadInput.js': ['@egret/runtime'],
+  'dist/input/gamepadInput.d.ts': ['./gamepadTypes.js'],
+  'src/input/gamepadKeys.ts': ['@egret/runtime', './gamepadTypes.js'],
+  'dist/input/gamepadKeys.js': ['@egret/runtime'],
+  'dist/input/gamepadKeys.d.ts': ['./gamepadTypes.js'],
+  'src/input/gamepadTypes.ts': [],
+  'dist/input/gamepadTypes.js': [],
+  'dist/input/gamepadTypes.d.ts': [],
   'web/gamepad.ts': ['./BrowserGamepadInput.js', './BrowserGamepadInput.js'],
   'dist/web/gamepad.js': ['./BrowserGamepadInput.js'],
   'dist/web/gamepad.d.ts': ['./BrowserGamepadInput.js', './BrowserGamepadInput.js'],
@@ -75,10 +75,10 @@ for (const [file, expected] of Object.entries(gamepadImports)) {
     throw new Error('Gamepad: acquired automatic host work: ' + file);
 }
 const gamepadAllowed = {
-  'src/gamepadInput.js': ['src/gamepad.ts'],
-  'dist/gamepadInput.js': ['dist/gamepad.js', 'dist/gamepad.d.ts'],
-  'src/gamepadKeys.js': ['src/gamepad.ts'],
-  'dist/gamepadKeys.js': ['dist/gamepad.js', 'dist/gamepad.d.ts'],
+  'src/input/gamepadInput.js': ['src/gamepad.ts'],
+  'dist/input/gamepadInput.js': ['dist/gamepad.js', 'dist/gamepad.d.ts'],
+  'src/input/gamepadKeys.js': ['src/gamepad.ts'],
+  'dist/input/gamepadKeys.js': ['dist/gamepad.js', 'dist/gamepad.d.ts'],
   'web/BrowserGamepadInput.js': ['web/gamepad.ts'],
   'dist/web/BrowserGamepadInput.js': ['dist/web/gamepad.js', 'dist/web/gamepad.d.ts']
 };

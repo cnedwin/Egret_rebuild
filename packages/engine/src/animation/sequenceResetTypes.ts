@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Bitmap } from '@egret/runtime';
 import type { SharedFrameOptions2D, SharedRenderFrame2D } from '@egret/contracts';
-import type { ContentLoader } from '../contentTypes.js';
+import type { ContentLoader } from '../content/contentTypes.js';
 import type { SequenceController, SequenceControllerOptions } from './types.js';
 
 /** The sequence a reset slot starts with: its version label, its bitmap and its controller. */

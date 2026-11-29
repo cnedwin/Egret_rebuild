@@ -4,7 +4,7 @@
 // assistive technology reach. Nothing is drawn or clicked by coordinates, so a check written this way runs in Node and
 // says, when it fails, what the screen held instead.
 import { EgretError } from '@egret/runtime';
-import type { SemanticAction, SemanticRole, SemanticSnapshotNode, UiSemantics } from '../semanticTypes.js';
+import type { SemanticAction, SemanticRole, SemanticSnapshotNode, UiSemantics } from '../semantics/semanticTypes.js';
 import type { UiScreenStack } from './screenStack.js';
 
 /** What a tester reads and drives: a semantic tree, how time moves, and the screen stack if there is one. */

@@ -3,8 +3,8 @@ import { CancellationController, EgretError, Scope } from '@egret/runtime';
 import type { Stage, DisplayObjectContainer } from '@egret/runtime';
 import type { CancellationSignal, Diagnostic, ScopeValue } from '@egret/contracts';
 import type { createUiDisplayOperations, UiDisplayOperations } from '@egret/runtime/ui';
-import type { PointerInputEvents, PointerRouterState } from '../pointerInputTypes.js';
-import type { KeyboardInput } from '../keyboardInputTypes.js';
+import type { PointerInputEvents, PointerRouterState } from '../input/pointerInputTypes.js';
+import type { KeyboardInput } from '../input/keyboardInputTypes.js';
 
 export interface UiScopePort {
   readonly scope: Scope;

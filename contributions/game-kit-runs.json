@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/gameRun.ts",
+      "path": "packages/engine/src/kit/gameRun.ts",
       "originRole": "First-party quality variant choice and headless runs of game rules by seed; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

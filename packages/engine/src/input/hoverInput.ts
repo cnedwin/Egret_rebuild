@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { DisplayObject, EgretError, Event, createEventType } from '@egret/runtime';
 import type { MouseInputEnginePort } from './mouseInput.js';
-import { requireMouseInputEngine } from './internal/mouseInputFactoryState.js';
-import { captureUiInputDelivery } from './internal/uiFactoryState.js';
-import { acceptsRoutedInput, createRoutedOperations, runCleanup } from './internal/routedInput.js';
+import { requireMouseInputEngine } from '../internal/mouseInputFactoryState.js';
+import { captureUiInputDelivery } from '../internal/uiFactoryState.js';
+import { acceptsRoutedInput, createRoutedOperations, runCleanup } from '../internal/routedInput.js';
 import type {
   HoverInput,
   HoverInputEvents,

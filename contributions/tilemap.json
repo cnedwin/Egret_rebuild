@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "files": [
     {"path": "packages/engine/src/tilemap.ts", "originRole": "First-party optional entry of tile maps; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/tiledImport.ts", "originRole": "First-party reader of maps saved by Tiled as JSON into frozen data; written from the published description of the format, with no code of Tiled; independently authored with AI assistance; Apache-2.0. No third-party dependency.", "criticalComment": true},
-    {"path": "packages/engine/src/tileMapDraw.ts", "originRole": "First-party tile map drawn as chunks of meshes on the shared renderer, with flips, tall tiles, changes by cell and culling; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/tilemapTypes.ts", "originRole": "First-party types of tile maps; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/tilemap/tiledImport.ts", "originRole": "First-party reader of maps saved by Tiled as JSON into frozen data; written from the published description of the format, with no code of Tiled; independently authored with AI assistance; Apache-2.0. No third-party dependency.", "criticalComment": true},
+    {"path": "packages/engine/src/tilemap/tileMapDraw.ts", "originRole": "First-party tile map drawn as chunks of meshes on the shared renderer, with flips, tall tiles, changes by cell and culling; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/tilemap/tilemapTypes.ts", "originRole": "First-party types of tile maps; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/tilemap.test.mjs", "originRole": "First-party Node tests of the Tiled reader and the drawn tile map on a real Engine; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/types/tilemap.json", "originRole": "First-party compiler configuration of the strict consumer of the tile map entry; independently authored with AI assistance; Apache-2.0."},
     {"path": "tests/types/tilemap.ts", "originRole": "First-party strict TypeScript consumer of the tile map entry, with five refused misuses; independently authored with AI assistance; Apache-2.0."},

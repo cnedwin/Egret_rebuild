@@ -114,7 +114,7 @@ test('SF03 sizes are of the bytes as written and as sent, and a module is counte
   assert.equal(groupOf('/x/packages/runtime/dist/errorHelpZh.js'), 'Sentences of errors');
   assert.equal(groupOf('/x/packages/engine/dist/web/BrowserPlay.js'), 'Play');
   assert.equal(groupOf('/x/packages/runtime/dist/DisplayObject.js'), 'Runtime');
-  assert.equal(groupOf('/x/packages/engine/dist/tween.js'), 'Engine');
+  assert.equal(groupOf('/x/packages/engine/dist/time/tween.js'), 'Engine');
 });
 
 const picture = (width, height, paint) => {

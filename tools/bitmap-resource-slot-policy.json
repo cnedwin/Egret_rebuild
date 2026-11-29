@@ -440,7 +440,7 @@
     }
   ],
   "oldEngineDeclarationPin": {
-    "path": "packages/engine/dist/Engine.d.ts",
+    "path": "packages/engine/dist/core/Engine.d.ts",
     "bytes": 3344,
     "sha256": "75520485dc8925fc40e8bb46ba9496994a6e81edcad45ad4c650c2d620eba467"
   },

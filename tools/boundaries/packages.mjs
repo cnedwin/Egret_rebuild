@@ -76,13 +76,13 @@ for (const [name, allowed] of Object.entries(expected)) {
       types: './dist/internal/texturedFrameState.d.ts',
       import: './dist/internal/texturedFrameState.js'
     },
-    '#egret-mouse-input': { types: './dist/mouseInput.d.ts', import: './dist/mouseInput.js' },
+    '#egret-mouse-input': { types: './dist/input/mouseInput.d.ts', import: './dist/input/mouseInput.js' },
     '#egret-manifest-resources': {
-      types: './dist/manifestResourceState.d.ts',
-      import: './dist/manifestResourceState.js'
+      types: './dist/assets/manifestResourceState.d.ts',
+      import: './dist/assets/manifestResourceState.js'
     },
-    '#egret-pointer-input': { types: './dist/pointerInput.d.ts', import: './dist/pointerInput.js' },
-    '#egret-keyboard-input': { types: './dist/keyboardInput.d.ts', import: './dist/keyboardInput.js' },
+    '#egret-pointer-input': { types: './dist/input/pointerInput.d.ts', import: './dist/input/pointerInput.js' },
+    '#egret-keyboard-input': { types: './dist/input/keyboardInput.d.ts', import: './dist/input/keyboardInput.js' },
     '#egret-text-editor': { types: './dist/ui/textEditor.d.ts', import: './dist/ui/textEditor.js' }
   };
   if (name === 'engine') {
@@ -264,11 +264,11 @@ for (const [name, allowed] of Object.entries(expected)) {
         if (
           name !== 'engine' ||
           ![
-            'src/pointerInput.ts',
-            'src/pointerInputTypes.ts',
-            'dist/pointerInput.js',
-            'dist/pointerInput.d.ts',
-            'dist/pointerInputTypes.d.ts'
+            'src/input/pointerInput.ts',
+            'src/input/pointerInputTypes.ts',
+            'dist/input/pointerInput.js',
+            'dist/input/pointerInput.d.ts',
+            'dist/input/pointerInputTypes.d.ts'
           ].includes(relative)
         )
           throw new Error('M3: pointer runtime import outside the named core modules: ' + relative);

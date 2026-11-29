@@ -62,22 +62,22 @@ test('GC18 genuine four-package baseline passes the exact production checker',t=
 }));
 // Meaningful selected controls, each with a genuine green graph before mutation.
 const mutations=[
-  ['admission-helper','packages/engine/dist/index.d.ts',raw=>raw+"\nexport {admitGameClockOptions} from './gameClock.js';\n",'root: private clock authority leaked: admitGameClockOptions'],
-  ['owner-helper','packages/engine/dist/text.d.ts',raw=>raw+"\nexport {createGameClockOwner} from './gameClock.js';\n",'engine/text: private clock authority leaked: createGameClockOwner'],
+  ['admission-helper','packages/engine/dist/index.d.ts',raw=>raw+"\nexport {admitGameClockOptions} from './time/gameClock.js';\n",'root: private clock authority leaked: admitGameClockOptions'],
+  ['owner-helper','packages/engine/dist/text.d.ts',raw=>raw+"\nexport {createGameClockOwner} from './time/gameClock.js';\n",'engine/text: private clock authority leaked: createGameClockOwner'],
   ['admitted-options','packages/contracts/dist/index.d.ts',raw=>raw+'\nexport interface AdmittedGameClockOptions {}\n','contracts: private clock authority leaked: AdmittedGameClockOptions'],
   ['owner-context','packages/engine/dist/web/resources.d.ts',raw=>raw+'\nexport interface GameClockContext {}\n','engine/web/resources: private clock authority leaked: GameClockContext'],
   ['owner-type','packages/runtime/dist/index.d.ts',raw=>raw+'\nexport interface GameClockOwner {}\n','runtime: private clock authority leaked: GameClockOwner'],
-  ['aliased-private-module','packages/engine/dist/index.d.ts',raw=>raw+"\nexport type * as EscapedClock from './gameClock.js';\n",'root: private clock module leaked'],
+  ['aliased-private-module','packages/engine/dist/index.d.ts',raw=>raw+"\nexport type * as EscapedClock from './time/gameClock.js';\n",'root: private clock module leaked'],
   ['clock-brand-facade','packages/engine/dist/index.d.ts',raw=>raw+'\nexport declare const clockBrand: unique symbol;\n','root: private clock authority leaked: clockBrand'],
   ['subscription-brand-facade','packages/runtime/dist/text/index.d.ts',raw=>raw+'\nexport declare const subscriptionBrand: unique symbol;\n','runtime/text: private clock authority leaked: subscriptionBrand'],
-  ['erased-brand-emission','packages/engine/dist/gameClockTypes.js',raw=>raw+'\nexport const clockBrand = Symbol();\n','engine: clock types emitted runtime values'],
+  ['erased-brand-emission','packages/engine/dist/time/gameClockTypes.js',raw=>raw+'\nexport const clockBrand = Symbol();\n','engine: clock types emitted runtime values'],
   ['missing-root-type','packages/engine/dist/index.d.ts',raw=>raw.replace('GameClockOptions, ','') ,'root: exact clock type-only export surface mismatch'],
-  ['extra-canonical-type','packages/engine/dist/gameClockTypes.d.ts',raw=>raw+'\nexport interface ClockOwnerPort {}\n','engine: canonical clock type inventory mismatch'],
+  ['extra-canonical-type','packages/engine/dist/time/gameClockTypes.d.ts',raw=>raw+'\nexport interface ClockOwnerPort {}\n','engine: canonical clock type inventory mismatch'],
   ['wrong-runtime-entry','packages/runtime/dist/index.d.ts',raw=>raw+'\nexport interface GameClock {}\n','runtime: Engine-only clock type leaked: GameClock'],
-  ['automatic-source-time','packages/engine/src/gameClock.ts',raw=>raw+'\nconst forbiddenClockSample = Date.now();\n','packages/engine/src/gameClock.ts: clock automatic timing dependency'],
-  ['automatic-emitted-timer','packages/engine/dist/gameClock.js',raw=>raw+'\nsetTimeout(() => {}, 1);\n','packages/engine/dist/gameClock.js: clock automatic timing dependency'],
-  ['clock-DOM-reference','packages/engine/src/gameClockTypes.ts',raw=>raw+'\n/// <reference lib="dom" />\n','packages/engine/src/gameClockTypes.ts: host ambient dependency'],
-  ['new-clock-subpath','packages/engine/package.json',raw=>{const p=JSON.parse(raw);p.exports['./gameClock']={types:'./dist/gameClock.d.ts',import:'./dist/gameClock.js'};return JSON.stringify(p);},'engine: text explicit export mapping mismatch'],
+  ['automatic-source-time','packages/engine/src/time/gameClock.ts',raw=>raw+'\nconst forbiddenClockSample = Date.now();\n','packages/engine/src/time/gameClock.ts: clock automatic timing dependency'],
+  ['automatic-emitted-timer','packages/engine/dist/time/gameClock.js',raw=>raw+'\nsetTimeout(() => {}, 1);\n','packages/engine/dist/time/gameClock.js: clock automatic timing dependency'],
+  ['clock-DOM-reference','packages/engine/src/time/gameClockTypes.ts',raw=>raw+'\n/// <reference lib="dom" />\n','packages/engine/src/time/gameClockTypes.ts: host ambient dependency'],
+  ['new-clock-subpath','packages/engine/package.json',raw=>{const p=JSON.parse(raw);p.exports['./gameClock']={types:'./dist/time/gameClock.d.ts',import:'./dist/time/gameClock.js'};return JSON.stringify(p);},'engine: text explicit export mapping mismatch'],
 ];
 for(const [name,file,change,reason]of mutations)test(`GC18 ${name} refuses its assigned reason after a valid actual graph`,()=>isolated(f=>{
   checked(f.check(),0);f.edit(file,change);checked(f.check(),1,reason);

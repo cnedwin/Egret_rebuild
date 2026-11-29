@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Optional gamepad input, free of the DOM; importing it reads no device and starts no work. */
-export { createGamepadInput } from './gamepadInput.js';
-export { bindGamepadKeys } from './gamepadKeys.js';
+export { createGamepadInput } from './input/gamepadInput.js';
+export { bindGamepadKeys } from './input/gamepadKeys.js';
 export type {
   GamepadButtonChange,
   GamepadButtonName,
@@ -17,4 +17,4 @@ export type {
   GamepadSample,
   GamepadStick,
   GamepadStickName
-} from './gamepadTypes.js';
+} from './input/gamepadTypes.js';

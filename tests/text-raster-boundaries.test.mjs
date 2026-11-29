@@ -68,7 +68,7 @@ const mutations=[
   ['default-runtime-text-module','packages/runtime/dist/index.d.ts',raw=>raw+"\nexport type * from './text/index.js';\n",'runtime: explicit-only text module leaked'],
   ['extra-runtime-package-route','packages/runtime/package.json',raw=>{const p=JSON.parse(raw);p.exports['./text/plan']={types:'./dist/text/plan.d.ts',import:'./dist/text/plan.js'};return JSON.stringify(p);},'runtime: text explicit export mapping mismatch'],
   ['wrong-engine-text-route','packages/engine/package.json',raw=>{const p=JSON.parse(raw);p.exports['./text'].import='./dist/web/webgpu.js';return JSON.stringify(p);},'engine: text explicit export mapping mismatch'],
-  ['wrong-parent-runtime-text-import','packages/engine/src/Engine.ts',raw=>raw+"\nimport type {TextRasterRequest} from '@egret/runtime/text';\n",'unapproved/deep package import @egret/runtime/text'],
+  ['wrong-parent-runtime-text-import','packages/engine/src/core/Engine.ts',raw=>raw+"\nimport type {TextRasterRequest} from '@egret/runtime/text';\n",'unapproved/deep package import @egret/runtime/text'],
   ['unsupported-runtime-text-prefix','packages/engine/src/text.ts',raw=>raw+"\nimport type {TextRasterPlan} from '@egret/runtime/text/plan';\n",'unapproved/deep package import @egret/runtime/text/plan'],
   ['core-DOM-ambient','packages/runtime/dist/text/types.d.ts',raw=>raw+'\nexport interface InvalidDOMPort { surface: HTMLCanvasElement; }\n','host ambient dependency'],
   ['core-DOM-reference','packages/runtime/src/text/types.ts',raw=>raw+'\n/// <reference lib="dom" />\n','host ambient dependency'],

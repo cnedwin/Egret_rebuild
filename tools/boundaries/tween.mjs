@@ -27,14 +27,14 @@ for (const [entry, values, emittedEntry] of [
       throw new Error(`${entry}: Engine-only Tween types module leaked`);
   } else {
     const ports = [...declaration.matchAll(/export(\s+type)?\s*\{([^}]+)\}\s*from\s*["']([^"']+)["'];?/g)].filter(
-      match => match[3] === './tweenTypes.js'
+      match => match[3] === './time/tweenTypes.js'
     );
-    const references = [...declaration.matchAll(/["']\.\/tweenTypes\.js["']/g)];
+    const references = [...declaration.matchAll(/["']\.\/time\/tweenTypes\.js["']/g)];
     if (
       ports.length !== 1 ||
       !ports[0][1] ||
       references.length !== 1 ||
-      /["']\.\/tweenTypes\.js["']/.test(emitted) ||
+      /["']\.\/time\/tweenTypes\.js["']/.test(emitted) ||
       JSON.stringify(
         ports[0][2]
           .split(',')
@@ -46,9 +46,9 @@ for (const [entry, values, emittedEntry] of [
       throw new Error('root: exact Tween type-only export surface mismatch');
   }
 }
-const tweenTypesModule = await import(new URL('../../packages/engine/dist/tweenTypes.js', import.meta.url));
+const tweenTypesModule = await import(new URL('../../packages/engine/dist/time/tweenTypes.js', import.meta.url));
 if (Object.keys(tweenTypesModule).length !== 0) throw new Error('engine: Tween types emitted runtime values');
-const tweenTypesDeclaration = readFileSync(path.join(root, 'packages/engine/dist/tweenTypes.d.ts'), 'utf8');
+const tweenTypesDeclaration = readFileSync(path.join(root, 'packages/engine/dist/time/tweenTypes.d.ts'), 'utf8');
 const tweenDeclaredNames = [
   ...tweenTypesDeclaration.matchAll(/\bexport\s+(?:declare\s+)?(?:type|interface|function|const|class|enum)\s+(\w+)/g)
 ]
@@ -69,12 +69,12 @@ if (
 // Only the exact two Tween modules are scanned; existing host deadlines keep
 // their lifecycle scope and every prior source scanner/reason remains intact.
 for (const file of [
-  'packages/engine/src/tween.ts',
-  'packages/engine/src/tweenTypes.ts',
-  'packages/engine/dist/tween.js',
-  'packages/engine/dist/tweenTypes.js',
-  'packages/engine/dist/tween.d.ts',
-  'packages/engine/dist/tweenTypes.d.ts'
+  'packages/engine/src/time/tween.ts',
+  'packages/engine/src/time/tweenTypes.ts',
+  'packages/engine/dist/time/tween.js',
+  'packages/engine/dist/time/tweenTypes.js',
+  'packages/engine/dist/time/tween.d.ts',
+  'packages/engine/dist/time/tweenTypes.d.ts'
 ]) {
   const raw = readFileSync(path.join(root, file), 'utf8');
   const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');

@@ -1,8 +1,8 @@
 import { Bitmap, DisplayObject, EgretError } from '@egret/runtime';
 import type { AssetLease, Texture } from '@egret/runtime';
 import type { Rectangle2D, TextureRegion2D } from '@egret/contracts';
-import type { MouseInputEnginePort } from '../mouseInput.js';
-import type { MouseInputPayload } from '../mouseInputTypes.js';
+import type { MouseInputEnginePort } from '../input/mouseInput.js';
+import type { MouseInputPayload } from '../input/mouseInputTypes.js';
 
 const engines = new WeakMap<object, MouseInputEnginePort>();
 const engineTokens = new WeakMap<object, object>();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { AssetProvider, Scope } from '@egret/runtime';
-import type { ManifestAssetBinding, ManifestGroupOptions } from './manifestResourceTypes.js';
+import type { ManifestAssetBinding, ManifestGroupOptions } from '../assets/manifestResourceTypes.js';
 /** One font a font content loader binds: its id, family and manifest binding. */
 export interface FontContentBinding {
   readonly id: string;

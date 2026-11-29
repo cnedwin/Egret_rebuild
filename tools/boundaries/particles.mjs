@@ -31,15 +31,15 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Particles: leaked to default/other entry: ' + label + '/' + name);
 }
 const particlesImports = {
-  'src/particles.ts': ['./particleEmitter.js', './particleTypes.js'],
-  'dist/particles.js': ['./particleEmitter.js'],
-  'dist/particles.d.ts': ['./particleEmitter.js', './particleTypes.js'],
-  'src/particleEmitter.ts': ['@egret/contracts', '@egret/runtime', '@egret/contracts', './particleTypes.js'],
-  'dist/particleEmitter.js': ['@egret/contracts', '@egret/runtime', '@egret/contracts'],
-  'dist/particleEmitter.d.ts': ['./particleTypes.js'],
-  'src/particleTypes.ts': ['@egret/runtime'],
-  'dist/particleTypes.js': [],
-  'dist/particleTypes.d.ts': ['@egret/runtime']
+  'src/particles.ts': ['./particles/particleEmitter.js', './particles/particleTypes.js'],
+  'dist/particles.js': ['./particles/particleEmitter.js'],
+  'dist/particles.d.ts': ['./particles/particleEmitter.js', './particles/particleTypes.js'],
+  'src/particles/particleEmitter.ts': ['@egret/contracts', '@egret/runtime', '@egret/contracts', './particleTypes.js'],
+  'dist/particles/particleEmitter.js': ['@egret/contracts', '@egret/runtime', '@egret/contracts'],
+  'dist/particles/particleEmitter.d.ts': ['./particleTypes.js'],
+  'src/particles/particleTypes.ts': ['@egret/runtime'],
+  'dist/particles/particleTypes.js': [],
+  'dist/particles/particleTypes.d.ts': ['@egret/runtime']
 };
 for (const [file, expected] of Object.entries(particlesImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -50,8 +50,8 @@ for (const [file, expected] of Object.entries(particlesImports)) {
     throw new Error('Particles: acquired automatic host work: ' + file);
 }
 const particlesAllowed = {
-  'src/particleEmitter.js': ['src/particles.ts'],
-  'dist/particleEmitter.js': ['dist/particles.js', 'dist/particles.d.ts']
+  'src/particles/particleEmitter.js': ['src/particles.ts'],
+  'dist/particles/particleEmitter.js': ['dist/particles.js', 'dist/particles.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

@@ -44,7 +44,7 @@ for (const [entry, values, emittedEntry] of [
       throw new Error(`${entry}: Engine-only clock types module leaked`);
   } else {
     const clockPorts = [...declaration.matchAll(/export(\s+type)?\s*\{([^}]+)\}\s*from\s*["']([^"']+)["'];?/g)].filter(
-      match => match[3] === './gameClockTypes.js'
+      match => match[3] === './time/gameClockTypes.js'
     );
     if (
       clockPorts.length !== 1 ||
@@ -162,7 +162,7 @@ for (const [entry, values, emittedEntry, valueTarget, typeTarget] of [
   );
   if (entry === 'engine/text') {
     const fieldPorts = valuesDeclared.filter(
-      match => match[1].trim() === 'createTextField' && match[2] === './textField.js'
+      match => match[1].trim() === 'createTextField' && match[2] === './text/textField.js'
     );
     const interfaces = [
       ...remainder.matchAll(/export\s+interface\s+(\w+)(?:\s+extends\s+DisplayObject)?\s*\{[^{}]*\}/g)
@@ -218,9 +218,9 @@ for (const file of [
     throw new Error(`${path.relative(root, file)}: host ambient dependency`);
 }
 
-const clockTypesModule = await import(new URL('../../packages/engine/dist/gameClockTypes.js', import.meta.url));
+const clockTypesModule = await import(new URL('../../packages/engine/dist/time/gameClockTypes.js', import.meta.url));
 if (Object.keys(clockTypesModule).length !== 0) throw new Error('engine: clock types emitted runtime values');
-const clockTypesDeclaration = readFileSync(path.join(root, 'packages/engine/dist/gameClockTypes.d.ts'), 'utf8');
+const clockTypesDeclaration = readFileSync(path.join(root, 'packages/engine/dist/time/gameClockTypes.d.ts'), 'utf8');
 const clockDeclaredNames = [
   ...clockTypesDeclaration.matchAll(/\bexport\s+(?:declare\s+)?(?:type|interface|function|const|class|enum)\s+(\w+)/g)
 ]
@@ -230,12 +230,12 @@ if (JSON.stringify(clockDeclaredNames) !== JSON.stringify([...clockPublicTypes].
   throw new Error('engine: canonical clock type inventory mismatch');
 // Existing host timeout code remains outside this exact two-module clock scan.
 for (const file of [
-  'packages/engine/src/gameClock.ts',
-  'packages/engine/src/gameClockTypes.ts',
-  'packages/engine/dist/gameClock.js',
-  'packages/engine/dist/gameClockTypes.js',
-  'packages/engine/dist/gameClock.d.ts',
-  'packages/engine/dist/gameClockTypes.d.ts'
+  'packages/engine/src/time/gameClock.ts',
+  'packages/engine/src/time/gameClockTypes.ts',
+  'packages/engine/dist/time/gameClock.js',
+  'packages/engine/dist/time/gameClockTypes.js',
+  'packages/engine/dist/time/gameClock.d.ts',
+  'packages/engine/dist/time/gameClockTypes.d.ts'
 ]) {
   const raw = readFileSync(path.join(root, file), 'utf8');
   const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');

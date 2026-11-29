@@ -349,7 +349,7 @@
       ]
     },
     {
-      "path": "packages/engine/src/Engine.ts",
+      "path": "packages/engine/src/core/Engine.ts",
       "bytes": 15897,
       "sha256": "a2f92a7e3286d3ae08f76982ab3aad81ffa58a795217ead0f9353c27f42974c2",
       "violations": [
@@ -357,7 +357,7 @@
       ]
     },
     {
-      "path": "packages/engine/src/createEngine.ts",
+      "path": "packages/engine/src/core/createEngine.ts",
       "bytes": 1408,
       "sha256": "626ab89ddf8ecfb248e6ef62e5c088a9439d78657b6e005e23e7da9fedd6b0cc",
       "violations": [

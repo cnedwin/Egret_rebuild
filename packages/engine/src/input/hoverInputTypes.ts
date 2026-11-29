@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { DisplayObject, EventType, Scope } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 
 /** Pointers that can be over the scene without pressing it. A finger cannot. */
 export type HoverPointerType = 'mouse' | 'pen';

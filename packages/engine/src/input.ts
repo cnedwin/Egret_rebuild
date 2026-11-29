@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Optional input: no browser listeners or renderer are loaded by this entry. */
-export { createPointerInput } from './pointerInput.js';
+export { createPointerInput } from './input/pointerInput.js';
 export type {
   PointerInput,
   PointerInputOptions,
@@ -14,7 +14,7 @@ export type {
   PointerType,
   PointerUpdate,
   PointerRouterState
-} from './pointerInputTypes.js';
+} from './input/pointerInputTypes.js';
 
-export { createKeyboardInput } from './keyboardInput.js';
-export type * from './keyboardInputTypes.js';
+export { createKeyboardInput } from './input/keyboardInput.js';
+export type * from './input/keyboardInputTypes.js';

@@ -4,11 +4,11 @@ import { createPointerRouter } from '@egret/runtime/input';
 import type { PointerRouter, PointerContact, PointerUpdate, PointerCancelReason } from '@egret/runtime/input';
 import type { MouseInputEnginePort } from './mouseInput.js';
 import type { Diagnostic } from '@egret/contracts';
-import { requireMouseInputEngine } from './internal/mouseInputFactoryState.js';
-import { captureUiInputDelivery, registerUiPointerInput } from './internal/uiFactoryState.js';
-import { acceptsRoutedInput, createRoutedOperations, runCleanup } from './internal/routedInput.js';
+import { requireMouseInputEngine } from '../internal/mouseInputFactoryState.js';
+import { captureUiInputDelivery, registerUiPointerInput } from '../internal/uiFactoryState.js';
+import { acceptsRoutedInput, createRoutedOperations, runCleanup } from '../internal/routedInput.js';
 // The optional browser screen verifier reads this private input-surface association through the existing alias.
-export { screenControlFor, screenOccludersFor } from './internal/uiControlReportState.js';
+export { screenControlFor, screenOccludersFor } from '../internal/uiControlReportState.js';
 import type {
   PointerInput,
   PointerInputOptions,
