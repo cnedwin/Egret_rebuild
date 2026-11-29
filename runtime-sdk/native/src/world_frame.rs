@@ -248,14 +248,26 @@ impl<'a> WorldFrame<'a> {
         Ok(())
     }
 
-    /// Shared Metal/Harmony admission. The renderer consumes only self-contained
-    /// geometry, one base-color view per draw, and a transparent EGR2 overlay.
-    pub fn supports_portable(&self) -> bool {
-        self.base.is_none() && self.batches.is_none() && !self.lighting.enabled
-            && self.overlay.starts_with(b"EGR2")
+    fn portable_layout(&self) -> bool {
+        self.batches.is_none() && !self.lighting.enabled && self.overlay.starts_with(b"EGR2")
             && self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
                 && d.metal_rough_page == 0 && d.emissive == [0.; 3])
-            && self.valid_palettes(|_| None)
+    }
+
+    /// Keep the original standalone decoder independent of previous packets.
+    pub fn supports_portable(&self) -> bool {
+        self.base.is_none() && self.portable_layout() && self.valid_palettes(|_| None)
+    }
+
+    /// Metal and GLES consult the same predecessor, material, HUD and palette rules.
+    pub fn validate_portable_resident(&self, previous: Option<(u32, u32)>,
+        bytes: impl Fn(u32) -> Option<usize>, joints: impl Fn(u32) -> Option<usize>) -> Result<(), i32> {
+        if !self.portable_layout() { return Err(1); }
+        self.validate_delta(previous, bytes).map_err(|e| match e {
+            DeltaError::MissingBase => 4, DeltaError::OverBudget => 1,
+        })?;
+        if !self.valid_palettes(joints) { return Err(1); }
+        Ok(())
     }
 
     /// A pose-only delta may reference an existing vertex buffer. Check its largest

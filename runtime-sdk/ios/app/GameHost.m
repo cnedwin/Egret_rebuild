@@ -55,6 +55,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (BOOL)routeContact:(NSString *)phase contact:(NSObject *)contact point:(CGPoint)point;
 - (void)cancelContacts;
 - (void)beginDiagnostics;
+- (BOOL)verifyResidentWorld:(id<MTLTexture>)target originalPixels:(NSData *)pixels;
 @end
 @implementation GameHost {
     JSContext *_context;
@@ -69,6 +70,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSMutableDictionary<NSNumber *,NSNumber *> *_timers;
     NSUInteger _timerGeneration;
     uint32_t _tick;
+    uint32_t _rendererEpoch;
     CGSize _stageSize;
     BOOL _ready, _suspended, _closed, _diagnose, _finished, _awaitingPresentation;
 }
@@ -300,8 +302,44 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     // The native decoder applies the smaller standalone EGR2 limit after identifying the packet.
     return bufferData(frame,2 * 1024 * 1024);
 }
+- (NSData *)residentPacket:(uint32_t)index {
+    JSValue *frame = [_context[@"EgretIosScene"] invokeMethod:@"frame"
+        withArguments:@[@(index),@(_rendererEpoch),@(_frame.confirmedFrameId)]];
+    return bufferData(frame,2 * 1024 * 1024);
+}
+- (NSData *)recoveryPacket:(uint32_t)index {
+    JSValue *full = [_context[@"EgretIosScene"] invokeMethod:@"recoverWorldFrame"
+        withArguments:@[@(_rendererEpoch),@(index)]];
+    return bufferData(full,2 * 1024 * 1024);
+}
+- (BOOL)submitPacket:(NSData *)packet target:(id<MTLTexture>)target
+            drawable:(id<CAMetalDrawable>)drawable recovery:(NSData **)recovery error:(NSError **)error {
+    NSError *reason = nil;
+    if (packet && [_frame draw:packet target:target drawable:drawable error:&reason]) return YES;
+    if ([reason.domain isEqual:@"EgretFrame"] && reason.code == 4 && packet.length >= 8) {
+        // Rust refused the predecessor. Recover this capture, without another update or input poll.
+        uint8_t header[8];
+        memcpy(header,packet.bytes,sizeof(header));
+        uint32_t frameId;
+        memcpy(&frameId,header+4,sizeof(frameId));
+        NSData *full = [self recoveryPacket:frameId];
+        const char *expected = header[3] == '3' ? "E3D1" : header[3] == '4' ? "E3D2" : "E3D5";
+        if (full.length < 8 || memcmp(full.bytes,expected,4) ||
+            memcmp((const uint8_t *)full.bytes+4,header+4,sizeof(frameId))) {
+            if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
+                userInfo:@{NSLocalizedDescriptionKey:@"Recovery returned the wrong World3D frame"}];
+            return NO;
+        }
+        if (recovery) *recovery = full;
+        reason = nil;
+        if (full && [_frame draw:full target:target drawable:drawable error:&reason]) return YES;
+    }
+    if (error) *error = reason;
+    return NO;
+}
 - (BOOL)restoreRenderer {
     NSError *error = nil;
+    ++_rendererEpoch;
     _frame = [[MetalFrame alloc] initWithDevice:_device error:&error];
     if (!_frame || ![[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool]) {
         [_frame releasePages];
@@ -432,8 +470,105 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     }
     _receipt[@"missingPageCode"] = @2;
     _receipt[@"restoredPixelsMatch"] = @YES;
+    if (skinned && ![self verifyResidentWorld:target originalPixels:after]) return;
     _awaitingPresentation = YES;
     _surface.paused = NO;
+}
+- (BOOL)tapStageX:(unsigned)x y:(unsigned)y {
+    CGSize size = _surface.bounds.size;
+    CGPoint point = CGPointMake(x*size.width/_stageSize.width,y*size.height/_stageSize.height);
+    NSObject *finger = [NSObject new];
+    return [self routeContact:@"down" contact:finger point:point] &&
+           [self routeContact:@"up" contact:finger point:point];
+}
+- (BOOL)verifyResidentWorld:(id<MTLTexture>)target originalPixels:(NSData *)originalPixels {
+    [_frame releasePages];
+    if (![self restoreRenderer]) return NO;
+    // This second Metal consumer sees only full snapshots, on its own queue and resource registry.
+    NSError *error = nil;
+    MetalFrame *actual = _frame;
+    MetalFrame *reference = [[MetalFrame alloc] initWithDevice:_device error:&error];
+    _frame = reference;
+    BOOL published = reference && [[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool];
+    _frame = actual;
+    if (!published) { [self fail:error.localizedDescription ?: @"Cannot publish the full-frame reference"]; return NO; }
+    NSMutableArray *rows = [NSMutableArray new];
+    for (uint32_t tick = 20; tick <= 25; tick++) {
+        BOOL tapped = YES;
+        if (tick == 21) tapped = [self tapStageX:145 y:10];       // camera only
+        else if (tick == 22) tapped = [self tapStageX:80 y:60];  // pose only
+        else if (tick == 23) tapped = [self tapStageX:145 y:108]; // one rigid mesh edited
+        if (!tapped) { [self fail:@"Resident fixture input was refused"]; return NO; }
+        if (tick == 25) {
+            [_frame releasePages];
+            if (_frame.residentMeshCount || _frame.confirmedFrameId != -1) {
+                [self fail:@"Renderer release kept a mesh or predecessor"]; return NO;
+            }
+            if (![self restoreRenderer]) return NO;
+        }
+        NSData *packet = [self residentPacket:tick];
+        BOOL delta = tick != 20 && tick != 25;
+        if (packet.length < 164 || memcmp(packet.bytes,delta ? "E3D6" : "E3D5",4)) {
+            [self fail:@"Unexpected resident packet format"]; return NO;
+        }
+        NSData *full = delta ? [self recoveryPacket:tick] : packet;
+        if (full.length < 164 || memcmp(full.bytes,"E3D5",4)) { [self fail:@"Missing equivalent full frame"]; return NO; }
+        uint32_t definitions;
+        memcpy(&definitions,(const uint8_t *)packet.bytes + 12,sizeof(definitions));
+        if (tick == 23) {
+            // Reject this replacement, then retry the exact bytes against the prior committed meshes.
+            const uint8_t white[4] = {255,255,255,255};
+            BOOL replaced = [_frame upload:[NSData dataWithBytes:white length:sizeof(white)]
+                slot:1 width:1 height:1 worldColor:NO];
+            if (!replaced || [_frame draw:packet target:target drawable:nil error:&error] ||
+                ![error.domain isEqual:@"EgretFrame"] || error.code != 2 ||
+                _frame.confirmedFrameId != 22 || _frame.residentMeshCount != 2 ||
+                ![[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool]) {
+                [self fail:@"Rejected geometry replacement changed the predecessor"]; return NO;
+            }
+            error = nil;
+            // The replacements now encode successfully. Abandon the entire command before commit.
+            if (![_frame discardPreparedWorld:packet target:target error:&error] ||
+                _frame.confirmedFrameId != 22 || _frame.residentMeshCount != 2 ||
+                _frame.wireGeometryBytes || _frame.uploadedGeometryBytes) {
+                [self fail:error.localizedDescription ?: @"Discarding a prepared command changed its predecessor"]; return NO;
+            }
+        }
+        if (tick == 24) {
+            // Retire native resources after capture to force a stale delta at the production receiver.
+            [_frame releasePages];
+            if (_frame.confirmedFrameId != -1 || _frame.residentMeshCount ||
+                ![[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool]) {
+                [self fail:@"Could not retire and republish pages for the missing-base check"]; return NO;
+            }
+        }
+        NSData *recovery = nil;
+        if (![self submitPacket:packet target:target drawable:nil recovery:&recovery error:&error] ||
+            _frame.confirmedFrameId != tick || _frame.residentMeshCount != 2 ||
+            (tick == 24 ? ![recovery isEqual:full] : recovery != nil)) {
+            [self fail:error.localizedDescription ?: @"Resident submit or same-tick recovery failed"]; return NO;
+        }
+        NSData *captured = [_frame readback:target];
+        if (!captured || ![reference draw:full target:target drawable:nil error:&error] ||
+            ![captured isEqual:[reference readback:target]]) {
+            [self fail:error.localizedDescription ?: @"Resident pixels differ from the full-frame renderer"]; return NO;
+        }
+        const uint8_t *bgra = captured.bytes;
+        const uint8_t *camera = bgra + 4*(80*160 + 125), *geometry = bgra + 4*(78*160 + 113);
+        [rows addObject:@{@"tick":@(tick), @"packetBytes":@(packet.length), @"fullBytes":@(full.length),
+            @"definitions":@(definitions), @"acceptedGeometryBytes":@(_frame.wireGeometryBytes),
+            @"uploadedBytes":@(_frame.uploadedGeometryBytes), @"recoveryBytes":@(recovery.length),
+            @"pixels":digest(captured), @"cameraPixel":@[@(camera[2]),@(camera[1]),@(camera[0]),@(camera[3])],
+            @"geometryPixel":@[@(geometry[2]),@(geometry[1]),@(geometry[0]),@(geometry[3])]}];
+    }
+    [reference releasePages];
+    if (![self tapStageX:145 y:108] || ![self tapStageX:145 y:10] || ![self tapStageX:80 y:60] ||
+        ![self submitPacket:[self residentPacket:26] target:target drawable:nil recovery:NULL error:&error] ||
+        ![originalPixels isEqual:[_frame readback:target]]) {
+        [self fail:error.localizedDescription ?: @"Restoring fixture controls changed the presented pose"]; return NO;
+    }
+    _receipt[@"residentFrames"] = rows;
+    return YES;
 }
 - (void)verify:(NSData *)packet animated:(NSData *)animated {
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
@@ -500,9 +635,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (_closed || _suspended || !_ready) return;
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!drawable) return;
-    NSData *packet = [self packet:_tick++];
+    uint32_t index = _tick++;
+    NSData *packet = [self residentPacket:index];
     NSError *error = nil;
-    if (!packet || ![_frame draw:packet target:drawable.texture drawable:drawable error:&error]) {
+    if (![self submitPacket:packet target:drawable.texture drawable:drawable recovery:NULL error:&error]) {
         [self fail:error.localizedDescription ?: @"Invalid JavaScriptCore frame"];
         return;
     }

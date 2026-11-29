@@ -35,14 +35,29 @@ import { AnimationMixer3D } from '@egret/engine/world3d';
 
 const mixer = new AnimationMixer3D(model.scene);
 const action = mixer.clipAction(model.animations[0]).play();
-const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true });
+const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true, residentGeometry: true });
 // In the game update: mixer.update(elapsedSeconds).
 // On close: action.stop() and release the model's scope.
 ```
 
-Each skeleton supports up to 56 bones with four joint indices and weights per vertex. The portable profile draws opaque base-color materials with repeat wrapping, linear filtering and mipmaps, basic lighting and a transparent EGR2 HUD. Vertex colors, normal or metallic/roughness maps, emissive colors and extended lighting require a different renderer profile. Each E3D5 packet includes geometry, joint palettes and draw order so it can reconstruct the frame after a surface loss. Stable geometry may be reused on the GPU. Full packets still carry that geometry across the host bridge.
+Each skeleton supports up to 56 bones with four joint indices and weights per vertex. The portable profile draws opaque base-color materials with repeat wrapping, linear filtering and mipmaps, basic lighting and a transparent EGR2 HUD. Vertex colors, normal or metallic/roughness maps, emissive colors and extended lighting require a different renderer profile. Each E3D5 packet includes geometry, joint palettes and draw order so it can reconstruct the frame after a surface loss.
+
+With `residentGeometry: true`, the first frame supplies all current meshes. After a successful draw, subsequent frames on that surface reference unchanged meshes by ID. The encoder checks attribute versions when deciding which definitions to send. Moving the camera or posing the skeleton still sends transforms, palettes and draw order. After editing vertices in place, call the attribute’s `touch()` to upload the changed mesh. A missing predecessor requests the complete frame for the same game tick. A new surface republishes its texture pages and starts from a complete frame. Closing releases the mesh buffers and texture pages.
+
+For the two-bone pennant the full packet is 1,416 bytes, with 776 bytes of geometry definitions. Camera-only and pose-only updates each use 644 bytes with zero geometry. Editing the rigid backdrop sends one 308-byte definition in a 952-byte packet. These counts cover frame traffic across the host bridge. Texture publication and frame time are measured separately. [Fold7 full-frame comparison](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) · [Desktop GLES and package evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json)
 
 `node runtime-sdk/examples/portable-skin/prepare.mjs <new-project-directory>` creates a playable two-bone pennant. A tap raises or lowers the pennant using the original GLB clip. A fixed colored background exposes the pixels previously covered by the moving tip. Run `node --test runtime-sdk/project/portable-skin.test.mjs` to compare the poses on the wire.
+
+## Validation of resident geometry
+
+The same 2,468-byte pennant was used at implementation commit `909e97e7`.
+
+| Environment | Observation |
+| --- | --- |
+| Physical Galaxy Z Fold7, trimmed V8 and GLES3 | The full-frame and resident APKs matched pixel for pixel on all six 1,099 × 824 surfaces, including after background recovery and close/reopen. Each close released its page. [Bridge trace and surface hashes](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) |
+| iPhone 16 simulator, iOS 26.2, Metal | Two launches matched the complete-frame renderer at every tested step. Camera and pose changes each uploaded zero mesh bytes to Metal. Editing the backdrop uploaded 296 bytes. A rejected delta recovered from the complete 1,416-byte packet at the same tick. Closing released the page with zero outstanding asset reads. [CI and both receipts](https://github.com/cnedwin/Egret_rebuild/actions/runs/46225244254) |
+| Windows GPU, shared Harmony GLES3 renderer | Five offscreen images matched their complete-frame controls. A new EGL context refused the old delta and restored the image from a complete frame. Removing the world released its 752 bytes of mesh storage. [GPU evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json) |
+| Device builds | The unsigned arm64 pennant `.xcarchive.zip` download is 362,882 bytes. The public OpenHarmony API 20 build produced a 3,274,361-byte unsigned arm64 Release HAP. Signed installation, device GPU performance and OS lifecycle on a physical iPhone and a commercial HarmonyOS handset remain unverified. |
 
 ## Static model reference
 

@@ -3,10 +3,19 @@
 use crate::frame::MAX_DIMENSION;
 use crate::frame_ffi::{decode_quads, EgretDecoded2D, EgretFrame2D};
 use crate::world_frame::{WorldFrame, TEXTURED_LIMIT};
-use std::slice;
+use std::{collections::BTreeMap, slice};
+
+#[derive(Default)]
+struct GeometryReceipt {
+    predecessor: Option<(u32, u32)>,
+    // Only metadata crosses frame boundaries; vertex/index bytes remain GPU-owned.
+    meshes: BTreeMap<u32, (usize, usize)>,
+}
 
 #[derive(Default)]
 pub struct EgretWorld3D {
+    confirmed: GeometryReceipt,
+    pending: Option<GeometryReceipt>,
     geometries: Vec<EgretGeometry3D>,
     draws: Vec<EgretDraw3D>,
     draw_palettes: Vec<Option<usize>>,
@@ -69,7 +78,7 @@ pub unsafe extern "C" fn egret_world3d_decode(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
-    decode(world, pages, packet, length, width, height, out, false)
+    decode(world, pages, packet, length, width, height, out, Profile::Rigid)
 }
 
 #[no_mangle]
@@ -77,7 +86,35 @@ pub unsafe extern "C" fn egret_world3d_decode_portable(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
-    decode(world, pages, packet, length, width, height, out, true)
+    decode(world, pages, packet, length, width, height, out, Profile::Full)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Profile { Rigid, Full, Resident }
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_decode_resident(
+    world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
+    width: u32, height: u32, out: *mut EgretDecoded3D,
+) -> i32 {
+    decode(world, pages, packet, length, width, height, out, Profile::Resident)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_finish_resident(world: *mut EgretWorld3D, accepted: u32) {
+    if let Some(state) = world.as_mut() {
+        if let Some(candidate) = state.pending.take() {
+            if accepted == 1 { state.confirmed = candidate; }
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) {
+    if let Some(state) = world.as_mut() {
+        state.pending = None;
+        state.confirmed = GeometryReceipt::default();
+    }
 }
 
 #[no_mangle]
@@ -95,11 +132,13 @@ pub unsafe extern "C" fn egret_world3d_get_palette(
 
 unsafe fn decode(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
-    width: u32, height: u32, out: *mut EgretDecoded3D, allow_skin: bool,
+    width: u32, height: u32, out: *mut EgretDecoded3D, profile: Profile,
 ) -> i32 {
     // Each call ends the lifetime of the preceding palette, including rejected frames.
     let mut state = world.as_mut();
     if let Some(state) = state.as_deref_mut() {
+        state.pending = None;
+        if profile != Profile::Resident { state.confirmed = GeometryReceipt::default(); }
         state.draw_palettes.clear();
         state.palettes.clear();
     }
@@ -112,9 +151,21 @@ unsafe fn decode(
         return 1;
     }
     let bytes = slice::from_raw_parts(packet, length);
-    if !(matches!(&bytes[..4], b"E3D1" | b"E3D2") || (allow_skin && &bytes[..4] == b"E3D5")) { return 1; }
+    let allowed = match &bytes[..4] {
+        b"E3D1" | b"E3D2" => true,
+        b"E3D5" => profile != Profile::Rigid,
+        b"E3D3" | b"E3D4" | b"E3D6" => profile == Profile::Resident,
+        _ => false,
+    };
+    if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
-    if !frame.supports_portable() { return 1; }
+    if profile == Profile::Resident {
+        let base = &state.confirmed;
+        if let Err(status) = frame.validate_portable_resident(base.predecessor,
+            |id| base.meshes.get(&id).map(|m| m.0), |id| base.meshes.get(&id).map(|m| m.1)) {
+            return status;
+        }
+    } else if !frame.supports_portable() { return 1; }
     if frame.draws.iter().any(|draw| !pages.has_page(draw.page)) { return 2; }
     let mut hud = EgretDecoded2D::default();
     let status = decode_quads(pages, frame.overlay, width, height, 0, &mut hud);
@@ -133,6 +184,16 @@ unsafe fn decode(
         geometry: d.geometry, page: d.page as u32, double_sided: u32::from(d.double_sided),
         world: d.world, albedo: d.albedo, roughness: d.roughness, metallic: d.metallic,
     }));
+    if profile == Profile::Resident {
+        let mut meshes = BTreeMap::new();
+        if frame.base.is_some() {
+            meshes.extend(state.confirmed.meshes.iter()
+                .filter(|(id, _)| frame.live_ids.contains(id)).map(|(&id, &info)| (id, info)));
+        }
+        meshes.extend(frame.geometry.iter().map(|g|
+            (g.id, (g.vertices.len() + g.indices.len(), g.required_joints))));
+        state.pending = Some(GeometryReceipt { predecessor: Some((frame.id, frame.format)), meshes });
+    }
     if !frame.palettes.is_empty() {
         state.draw_palettes.extend(frame.draws.iter().map(|draw| draw.palette));
         state.palettes = frame.palettes;
@@ -247,6 +308,81 @@ mod tests {
             assert_eq!(portable(&packet, &mut out), 0);
             egret_frame2d_destroy(pages);
             egret_world3d_destroy(world);
+        }
+    }
+
+    #[test]
+    fn resident_decoding_requires_ack_and_prunes_only_after_acceptance() {
+        let word = |bytes: &mut [u8], offset: usize, value: u32| {
+            bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        };
+        let frame_id = |packet: &mut [u8], id| {
+            word(packet, 4, id);
+            let hud_id = packet.len() - 24 + 4;
+            word(packet, hud_id, id);
+        };
+        let mut full = mixed_fixture();
+        frame_id(&mut full, 37);
+        let mut delta = crate::world_frame::tests::pose_fixture(true);
+        let draw = delta.len() - 24 - 128;
+        word(&mut delta, draw + 92, 1);
+        delta[draw + 96..draw + 104].fill(0);
+        delta[draw + 116..draw + 128].fill(0);
+        let world = egret_world3d_create();
+        let pages = egret_frame2d_create();
+        let mut out = EgretDecoded3D::default();
+        let decode = |b: &[u8], out: &mut _| unsafe {
+            egret_world3d_decode_resident(world, pages, b.as_ptr(), b.len(), 320, 192, out)
+        };
+        unsafe {
+            egret_frame2d_page(pages, 7, 2, 2);
+            assert_eq!(decode(&delta, &mut out), 4);
+            assert_eq!(decode(&full, &mut out), 0);
+            assert_eq!(decode(&delta, &mut out), 4); // Full candidate never consumed.
+            egret_world3d_finish_resident(world, 1);
+            assert_eq!(decode(&delta, &mut out), 4);
+            assert_eq!(decode(&full, &mut out), 0);
+            egret_world3d_finish_resident(world, 1);
+            assert_eq!(decode(&delta, &mut out), 0);
+            assert_eq!((out.geometry_count, out.draw_count), (0, 1));
+            egret_world3d_finish_resident(world, 0);
+            assert_eq!(decode(&delta, &mut out), 0); // Reject preserved frame 37.
+            egret_world3d_finish_resident(world, 1);
+            assert_eq!(decode(&delta, &mut out), 4);
+            frame_id(&mut delta, 39);
+            word(&mut delta, 160, 38);
+            let mut invalid = delta.clone();
+            word(&mut invalid, draw + 96, 1);
+            assert_eq!(decode(&invalid, &mut out), 1);
+            assert_eq!(decode(&delta, &mut out), 0);
+            egret_world3d_finish_resident(world, 1);
+            let mut empty = delta[..168].to_vec();
+            word(&mut empty, 16, 0);
+            word(&mut empty, 160, 39);
+            word(&mut empty, 164, 0);
+            empty.extend(&delta[delta.len()-24..]);
+            frame_id(&mut empty, 40);
+            assert_eq!(decode(&empty, &mut out), 0);
+            egret_world3d_finish_resident(world, 1);
+            frame_id(&mut delta, 41);
+            word(&mut delta, 160, 40);
+            assert_eq!(decode(&delta, &mut out), 4); // Live draw list retired mesh 17.
+            frame_id(&mut full, 40);
+            // A zero-weight lane still indexes joint 1. Publish the two-joint
+            // full frame, then refuse a delta that only supplies one matrix.
+            full[160 + 4 + 12 + 35] = 1;
+            let pose = full.len() - 24 - 256 - 68;
+            let bone = full[pose+4..pose+68].to_vec();
+            full.splice(pose+68..pose+68, bone);
+            word(&mut full, 160, 132);
+            word(&mut full, pose, 2);
+            assert_eq!(decode(&full, &mut out), 0);
+            egret_world3d_finish_resident(world, 1);
+            assert_eq!(decode(&delta, &mut out), 1);
+            egret_world3d_reset_resident(world);
+            assert_eq!(decode(&delta, &mut out), 4);
+            egret_world3d_destroy(world);
+            egret_frame2d_destroy(pages);
         }
     }
 

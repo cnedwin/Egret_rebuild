@@ -69,11 +69,15 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       });
       return opening;
     },
-    frame() {
+    frame(_elapsedMs, epoch, previousFrameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
-      const packet = scene.frame(tick);
+      const packet = scene.frame(tick,epoch,previousFrameId);
       tick = (tick + 1) >>> 0;
       return packet;
+    },
+    recoverWorldFrame(epoch, frameId) {
+      if (!ready || stopped) throw new Error('Android portable project unavailable');
+      return scene.recoverWorldFrame(epoch,frameId);
     },
     input(event) {
       // Android MotionEvent uses IDs starting at zero. The portable project owns

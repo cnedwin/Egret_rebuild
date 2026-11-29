@@ -5,6 +5,15 @@ import {createPlayerAssets} from './player-text-assets.mjs';
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
+// Native hosts consume an entire ArrayBuffer. Do not expose other packets or
+// image data from the same backing store when the game returns a subarray.
+function bridgeBuffer(bytes) {
+  if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected native bridge bytes');
+  if (bytes.buffer instanceof ArrayBuffer && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength)
+    return bytes.buffer;
+  return new Uint8Array(bytes).buffer;
+}
+
 function bindGame(game,platform) {
   if (!game || !dimension(game.width) || !dimension(game.height) || !Array.isArray(game.pages)
       || typeof game.capture !== 'function' || typeof game.close !== 'function' ||
@@ -107,8 +116,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
     for (const page of layout.pages) {
       const data = page.pixels();
       if (!(data instanceof Uint8Array) || data.byteLength !== page.width*page.height*4) throw Error(`Invalid ${platform} atlas pixels`);
-      const owned = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
-      if (!bridge.upload(page.slot,page.width,page.height,owned,page.worldColor)) return false;
+      if (!bridge.upload(page.slot,page.width,page.height,bridgeBuffer(data),page.worldColor)) return false;
     }
     return true;
   }
@@ -127,7 +135,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
       game?.resume?.();
       paused = false;
     },
-    frame(index) {
+    frame(index, epoch, previousFrameId) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
       const captured = game.capture(index);
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
@@ -136,8 +144,15 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
       const expectedAlpha = transparent ? 0 : 255;
       if (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true) !== PROJECT_FRAME_MAGIC || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
-      if (transparent) return game.world3D.encode(bytes,layout.worldBindings).buffer;
-      return bytes.buffer;
+      if (transparent) return bridgeBuffer(game.world3D.encode(bytes,layout.worldBindings,epoch,previousFrameId));
+      return bridgeBuffer(bytes);
+    },
+    recoverWorldFrame(epoch, frameId) {
+      if (!game || paused || closing || typeof game.world3D?.recover !== 'function')
+        throw new Error(`${platform} recovery frame unavailable`);
+      // The encoder retains immutable definitions and draws for the rejected
+      // tick. Retrying must not advance animation or dispatch input again.
+      return bridgeBuffer(game.world3D.recover(epoch, frameId));
     },
     close() {
       if (!closing) lifetime.abort();

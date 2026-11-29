@@ -33,6 +33,8 @@ static vector_float4 direction(const float value[3]) {
     id<MTLBuffer> _rigidPalette;
     id<MTLTexture> _depth;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
+    NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
+    NSUInteger _pendingWireBytes, _pendingUploadBytes;
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
@@ -67,7 +69,16 @@ static vector_float4 direction(const float value[3]) {
     return self;
 }
 
-- (BOOL)encode:(const EgretDecoded3D *)world decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
+- (NSUInteger)meshCount { return _meshes.count; }
+- (void)finishSubmission:(BOOL)accepted {
+    if (accepted) {
+        _meshes = _pendingMeshes;
+        _wireGeometryBytes = _pendingWireBytes;
+        _uploadedGeometryBytes = _pendingUploadBytes;
+    }
+    _pendingMeshes = nil;
+}
+- (BOOL)encode:(const EgretDecoded3D *)world delta:(BOOL)delta decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages
          clear:(MTLClearColor)clear error:(NSError **)error {
     if (!_depth || _depth.width != target.width || _depth.height != target.height) {
@@ -78,11 +89,12 @@ static vector_float4 direction(const float value[3]) {
         _depth = [_device newTextureWithDescriptor:desc];
         if (!_depth) { if (error) *error = worldError(@"Cannot allocate World3D depth target"); return NO; }
     }
-    // Full packets allow recovery without a predecessor. Repeated unchanged definitions use
-    // the existing Metal buffers. A geometry id alone does not establish immutable content.
+    // Prepare replacements separately. A later HUD allocation or submission can still fail.
     NSMutableDictionary<NSNumber *, EgretMetalMesh *> *next = [NSMutableDictionary dictionaryWithCapacity:world->geometry_count];
+    NSUInteger wireBytes = 0, uploadBytes = 0;
     for (size_t i = 0; i < world->geometry_count; i++) {
         const EgretGeometry3D *g = &world->geometries[i];
+        wireBytes += 12 + g->vertex_bytes + g->index_bytes;
         NSNumber *key = @(g->id);
         EgretMetalMesh *mesh = _meshes[key];
         if (!mesh || mesh.stride != g->stride || mesh.vertices.length != g->vertex_bytes ||
@@ -92,6 +104,7 @@ static vector_float4 direction(const float value[3]) {
             mesh.stride = g->stride;
             mesh.vertices = [_device newBufferWithBytes:g->vertices length:g->vertex_bytes options:MTLResourceStorageModeShared];
             mesh.indices = [_device newBufferWithBytes:g->indices length:g->index_bytes options:MTLResourceStorageModeShared];
+            uploadBytes += g->vertex_bytes + g->index_bytes;
             if (!mesh.vertices || !mesh.indices) {
                 if (error) *error = worldError(@"Cannot allocate World3D indexed mesh");
                 return NO;
@@ -101,7 +114,9 @@ static vector_float4 direction(const float value[3]) {
     }
     for (size_t i = 0; i < world->draw_count; i++) {
         const EgretDraw3D *draw = &world->draws[i];
-        if (!next[@(draw->geometry)]) {
+        NSNumber *key = @(draw->geometry);
+        if (!next[key] && delta) next[key] = _meshes[key];
+        if (!next[key]) {
             if (error) *error = worldError(@"Missing World3D geometry");
             return NO;
         }
@@ -167,7 +182,9 @@ static vector_float4 direction(const float value[3]) {
                              indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0];
     }
     [encoder endEncoding];
-    _meshes = next;
+    _pendingMeshes = next;
+    _pendingWireBytes = wireBytes;
+    _pendingUploadBytes = uploadBytes;
     return YES;
 }
 @end

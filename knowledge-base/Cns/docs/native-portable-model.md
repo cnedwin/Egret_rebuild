@@ -35,14 +35,29 @@ import { AnimationMixer3D } from '@egret/engine/world3d';
 
 const mixer = new AnimationMixer3D(model.scene);
 const action = mixer.clipAction(model.animations[0]).play();
-const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true });
+const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true, residentGeometry: true });
 // 游戏更新时调用 mixer.update(elapsedSeconds)。
 // 关闭时调用 action.stop() 并释放持有模型的资源作用域。
 ```
 
-每套骨架支持最多 56 根骨骼，每个顶点含四个关节索引及权重。可移植路径支持不透明基础颜色材质、重复寻址、线性过滤和 mipmap，并可叠加基础光照和透明 EGR2 界面。顶点色、法线或金属度／粗糙度贴图、自发光颜色和扩展灯光需要其他渲染配置。每个 E3D5 包完整携带几何、骨骼矩阵及绘制顺序，可在渲染表面丢失后重建画面。GPU 可以复用未变的几何，宿主之间仍传输完整几何。
+每套骨架支持最多 56 根骨骼，每个顶点含四个关节索引及权重。可移植路径支持不透明基础颜色材质、重复寻址、线性过滤和 mipmap，并可叠加基础光照和透明 EGR2 界面。顶点色、法线或金属度／粗糙度贴图、自发光颜色和扩展灯光需要其他渲染配置。每个 E3D5 包完整携带几何、骨骼矩阵及绘制顺序，可在渲染表面丢失后重建画面。
+
+启用 `residentGeometry: true` 后，第一帧发送全部当前网格。渲染成功后，同一表面上的后续帧按编号引用未变的网格，编码器根据属性版本决定哪些定义需要重发。移动镜头或改变骨骼姿态时仍提交变换、骨骼矩阵和绘制顺序。原地修改顶点后，调用属性的 `touch()` 以重新上传该网格。如果找不到前一帧的几何，宿主会请求同一游戏时刻的完整帧。重建表面后重新发布图页、提交完整帧；关闭游戏时释放网格缓冲和图页。
+
+带贴图的双骨骼旗帜完整帧为 1,416 字节，其中网格定义占 776 字节。单独移动镜头或改变姿态时，每帧为 644 字节，几何传输为零。只修改刚性背景时，952 字节的帧中包含一份 308 字节的网格定义。这些数字计量穿过宿主桥接的帧命令，纹理页发布和帧时另行测量。[Fold7 完整帧对照](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) · [桌面 GLES 和构建证据](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json)
 
 `node runtime-sdk/examples/portable-skin/prepare.mjs <新工程目录>` 生成一面有两根骨骼的小旗。点按可通过 GLB 中的原始动画升起或放下旗面，移动后的旗尖会露出背景颜色。运行 `node --test runtime-sdk/project/portable-skin.test.mjs` 可核对两个姿态的绘制数据。
+
+## 几何驻留的验收结果
+
+以下验收使用实现提交 `909e97e7` 和同一份 2,468 字节的旗帜模型。
+
+| 环境 | 实测结果 |
+| --- | --- |
+| Galaxy Z Fold7 真机，裁剪 V8 与 GLES3 | 完整帧和驻留版 APK 的六组 1,099 × 824 画面逐像素一致，覆盖切后台恢复和关闭重开。每次关闭均释放了图页。[桥接记录及画面摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) |
+| iPhone 16 模拟器，iOS 26.2 与 Metal | 两次启动时，各步骤画面都与完整帧渲染一致。移动镜头、改变骨骼姿态时，Metal 的网格上传均为零。修改背景仅上传 296 字节。拒绝增量帧后，宿主用同一时刻的 1,416 字节完整帧恢复画面。关闭释放图页后，未完成的资源读取为零。[CI 和两次运行记录](https://github.com/cnedwin/Egret_rebuild/actions/runs/46225244254) |
+| Windows 显卡，运行鸿蒙共用的 GLES3 渲染器 | 五张离屏画面均与完整帧逐像素一致。新 EGL 上下文拒绝了旧增量帧，从完整帧恢复画面。移除 3D 场景后，原有的 752 字节网格缓冲全部释放。[硬件结果](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json) |
+| 面向真机的构建 | 未签名 arm64 旗帜归档 `.xcarchive.zip` 的压缩下载大小为 362,882 字节。公开 OpenHarmony API 20 生成了 3,274,361 字节的未签名 arm64 Release HAP。实体 iPhone 和商用鸿蒙手机上的签名安装、GPU 性能及系统生命周期仍待验证。 |
 
 ## 静态模型参考工程
 
