@@ -140,7 +140,7 @@ export function createFullGame({storage=createMemorySaveStorage(),seed}={}) {
     return events;
   }
   return {get game(){return activeGame();},get screen(){return screen;},get progress(){return progress;},get summary(){return summary;},
-    model,advance,input(e){ if (!suspended) controls.pointer(e,model(),menu); },
+    model,advance,touches:controls.touches,input(e){ if (!suspended) controls.pointer(e,model(),menu); },
     drainUi(){const result=notifications;notifications=[];return result;},
     pause(){ if (!suspended) { controls.clear(); checkpoint(); suspended=true; } },
     resume(){ suspended=false; }

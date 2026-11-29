@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { PNG } from 'pngjs';
 import { writeAppResources } from './app-resources.mjs';
+
+const run = promisify(execFile);
 
 async function workspace(t) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'egret-release-resources-'));
@@ -50,4 +55,39 @@ test('Android export rejects invalid version codes, XML text and malformed launc
   await assert.rejects(writeIcon(), /square PNG/);
   await writeFile(icon, PNG.sync.write(new PNG({width: 4, height: 4})).subarray(0, 30));
   await assert.rejects(writeIcon());
+});
+
+// create-app stages the actual consumer layouts without needing an installed Android SDK.
+test('Android app generation respects explicit project orientation and keeps the system default', {
+  skip: !process.env.EGRET_PLAYER_ESBUILD
+}, async t => {
+  const dir = await workspace(t);
+  const project = path.join(dir, 'game');
+  const aar = path.join(dir, 'stub.aar');
+  await mkdir(project);
+  await writeFile(aar, '');
+  await writeFile(path.join(project, 'main.mjs'), 'globalThis.started = true;\n');
+  await writeFile(path.join(project, 'index.html'), '<script src="./game.js"></script>\n');
+  const create = (layout, out) => run(process.execPath, [fileURLToPath(new URL('./create-app.mjs', import.meta.url)),
+    '--project', project, '--aar', aar, '--esbuild', process.env.EGRET_PLAYER_ESBUILD,
+    '--id', 'org.example.game', '--layout', layout, '--out', out]);
+  const describe = orientation => writeFile(path.join(project, 'project.json'), JSON.stringify({
+    width: 864, height: 540, entry: 'index.html', pages: [], orientation
+  }));
+  for (const [layout, orientation, expected] of [
+    ['standalone', 'landscape', 'sensorLandscape'],
+    ['embedded', 'portrait', 'portrait'],
+    ['standalone', undefined, undefined]
+  ]) {
+    const output = path.join(dir, 'app-' + orientation);
+    await describe(orientation);
+    await create(layout, output);
+    const manifest = await readFile(path.join(output, 'src/main/AndroidManifest.xml'), 'utf8');
+    assert.equal(manifest.match(/android:screenOrientation="([^"]+)"/)?.[1], expected);
+    assert.equal(manifest.includes('android:appCategory="game"'), expected !== undefined);
+  }
+  await describe('horizontal');
+  const rejected = path.join(dir, 'unpublished-app');
+  await assert.rejects(create('standalone', rejected), /Project orientation must be landscape or portrait/);
+  await assert.rejects(access(rejected), {code: 'ENOENT'});
 });

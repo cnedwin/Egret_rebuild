@@ -52,8 +52,8 @@ export async function openFullScene(host,campaign,audio) {
     const pages=Object.freeze([...hud.pages,...view.pages]);
     syncAudio(campaign.model(),[]);audio.start();
     return {width:768,height:432,pages,world3D,
-      input(event){if(!paused&&!closed){hud.pointer(event,campaign.model());campaign.input(event);}},
-      pause(){if(!paused&&!closed){paused=true;hud.clearTouches();campaign.pause();audio.setPaused(true);quiet=true;}},
+      input(event){if(!paused&&!closed)campaign.input(event);},
+      pause(){if(!paused&&!closed){paused=true;campaign.pause();audio.setPaused(true);quiet=true;}},
       resume(){if(paused&&!closed){paused=false;previousFrame=undefined;campaign.resume();syncAudio(campaign.model(),[]);}},
       capture(frame) {
         const events=previousFrame!==undefined&&previousFrame!==frame&&!paused?campaign.advance():[];
@@ -62,7 +62,7 @@ export async function openFullScene(host,campaign,audio) {
         if(lastGame!==game||lastTime!==game?.time||events.length) {
           view.update(game,events); lastGame=game;lastTime=game?.time;
         }
-        hud.paint(model,game);syncAudio(model,events);
+        hud.paint(model,game,campaign.touches());syncAudio(model,events);
         return engine.captureSharedFrame({width:768,height:432,clearAlpha:0,outputAlpha:'premultiplied'});
       },
       close};

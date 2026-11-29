@@ -53,6 +53,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private final ProjectMusic music = new ProjectMusic();
     private final ProjectBack back;
     private final PlayerAudio audio = new PlayerAudio(this);
+    final ProjectPortableAudio portableAudio = new ProjectPortableAudio(ui);
     private final Choreographer.FrameCallback tick = this::tick;
     private final Runnable startupTimeout = () -> fail("Project did not submit its first native frame within 30 seconds");
     private final Runnable closeTimeout = () -> { if (scripts != null) scripts.timeoutClose(); };
@@ -191,6 +192,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         back.setForeground(true);
         music.setForeground(true);
+        portableAudio.setForeground(true);
         scripts.resumeVm();
         if (scriptReady) scripts.invoke("EgretPlayerProject.resume()");
         if (!ready) ui.postDelayed(startupTimeout, 30000);
@@ -201,6 +203,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         if (!foreground) return;
         back.setForeground(false);
         music.setForeground(false);
+        portableAudio.setForeground(false);
         controls.stop();
         audio.stop();
         elapsedNs += SystemClock.elapsedRealtimeNanos() - foregroundStartNs;
@@ -367,6 +370,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         back.clear();
         hostServices.close();
         music.stop();
+        portableAudio.close();
         wanted = false;
         if (saves == null) { closeScripts(); return; }
         // Retire admission immediately. A save that already entered may finish
@@ -432,7 +436,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             return new JSONObject().put("ready", ready).put("foreground", foreground).put("closed", closed)
                 .put("benchmark", benchmark == null ? null : benchmark.diagnostics())
                 .put("lastError", lastError).put("scriptHost", benchmark != null && benchmark.replays() ? "native-replay" : BundledScripts.PROFILE).put("vmVersion", vmVersion).put("intl", vmIntl).put("codeCache", codeCacheStats)
-                .put("music", music.snapshot()).put("timing", timing.snapshot()).put("frames", frames).put("lastFrameId", lastFrameId).put("contexts", graphics == null ? 0 : graphics.contexts)
+                .put("music", music.snapshot()).put("portableAudio", portableAudio.snapshot()).put("timing", timing.snapshot()).put("frames", frames).put("lastFrameId", lastFrameId).put("contexts", graphics == null ? 0 : graphics.contexts)
                 .put("uploads", graphics == null ? 0 : graphics.uploads).put("releases", graphics == null ? 0 : graphics.releases)
                 .put("replacedPages", graphics == null ? 0 : graphics.replacedPages)
                 .put("residentPages", graphics == null ? 0 : graphics.residentPages)

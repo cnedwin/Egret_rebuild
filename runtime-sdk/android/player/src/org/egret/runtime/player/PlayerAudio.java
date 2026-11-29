@@ -24,16 +24,7 @@ final class PlayerAudio {
         try {
             sound.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            sound.setDataSource(new MediaDataSource() {
-                @Override public long getSize() { return asset.length; }
-                @Override public int readAt(long position, byte[] buffer, int offset, int size) {
-                    if (position < 0 || position >= asset.length) return -1;
-                    int count = Math.min(size, asset.length - (int) position);
-                    System.arraycopy(asset, (int) position, buffer, offset, count);
-                    return count;
-                }
-                @Override public void close() {}
-            });
+            sound.setDataSource(memorySource(asset));
             sound.setOnCompletionListener(this::release);
             sound.setOnErrorListener((player, what, extra) -> {
                 release(player);
@@ -51,6 +42,19 @@ final class PlayerAudio {
             release(sound);
             owner.reportFailure("Cannot play project sound: " + e);
         }
+    }
+
+    static MediaDataSource memorySource(byte[] asset) {
+        return new MediaDataSource() {
+            @Override public long getSize() { return asset.length; }
+            @Override public int readAt(long position, byte[] buffer, int offset, int size) {
+                if (position < 0 || position >= asset.length) return -1;
+                int count = Math.min(size, asset.length - (int)position);
+                System.arraycopy(asset, (int)position, buffer, offset, count);
+                return count;
+            }
+            @Override public void close() {}
+        };
     }
 
     int active() { return sounds.size(); }

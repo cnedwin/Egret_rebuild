@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {createPointerRouter} from '@egret/runtime/input';
 import {quiet} from './original/rules/game.mjs';
 
 export const movePad = {x:85,y:348,radius:55};
@@ -23,49 +24,66 @@ function axes(contact,pad) {
   return [x/scale,z/scale];
 }
 
-// One contact owns each stick or button until UIKit ends/cancels it. A fast
-// tap survives its up event so a drawable arriving later still sees the press.
+// The Egret router owns touch sessions and capture. The chapter only maps them to
+// its actions and retains momentary presses until the next simulation step.
 export function createFullControls() {
-  const owners=new Map(), directions=new Map(), pressed=new Set();
-  let lesson=-1;
-  function clear() { owners.clear(); directions.clear(); pressed.clear(); lesson=-1; }
-  function pointer(e,model,menu) {
-    const {id,x,y,type}=e;
-    if (type==='move') {
-      const owner=owners.get(id);
-      if (owner==='move' || owner==='aim') directions.set(owner,{x,y});
-      return;
-    }
-    if (type==='up' || type==='cancel') {
-      const owner=owners.get(id);
-      if (!owner) return;
-      owners.delete(id);
-      directions.delete(owner);
-      if (type==='cancel') pressed.delete(owner);
-      if (type==='up' && !combat.has(owner) && owner!=='move' && owner!=='aim') {
-        const b=model.buttons.find(item=>item.id===owner);
-        if (b && hit(b,x,y)) menu(owner);
+  const contacts=new Map(), pressed=new Set();
+  let lesson=-1, model, menu, timestamp=0;
+  const stick=id=>id==='move'||id==='aim';
+  const router=createPointerRouter({
+    capacity:32,
+    pick(x,y) {
+      const id=model.buttons.find(b=>hit(b,x,y))?.id ??
+        (model.stick&&inside(model.stick,x,y)?'move':model.aimStick&&inside(model.aimStick,x,y)?'aim':undefined);
+      if (id&&!held(id)) return {id};
+    },
+    eligible:()=>true,
+    dispatch(kind,{session,globalX:x,globalY:y},target) {
+      const id=target?.id, pointerId=session.pointerId;
+      if (!id) return;
+      if (kind==='begin') {
+        contacts.set(pointerId,{id,session,x,y});
+        if (combat.has(id)) pressed.add(id);
+      } else if (kind==='move') {
+        if (stick(id)) Object.assign(contacts.get(pointerId),{x,y});
+      } else {
+        contacts.delete(pointerId);
+        if (kind==='cancel') pressed.delete(id);
+        else if (!combat.has(id)&&!stick(id)&&model.buttons.some(button=>button.id===id&&hit(button,x,y))) menu(id);
       }
-      return;
     }
-    if (type!=='down' || owners.has(id)) return;
-    const action=model.buttons.find(b=>hit(b,x,y))?.id ??
-      (model.stick && inside(model.stick,x,y) ? 'move' : model.aimStick && inside(model.aimStick,x,y) ? 'aim' : null);
-    if (!action || [...owners.values()].includes(action)) return;
-    owners.set(id,action);
-    if (action==='move' || action==='aim') directions.set(action,{x,y});
-    else if (combat.has(action)) pressed.add(action);
+  });
+  const held=id=>[...contacts.values()].find(contact=>contact.id===id);
+  function clear() {
+    router.cancelAll('owner');
+    pressed.clear();
+    lesson=-1;
+  }
+  function pointer(e,current,activate) {
+    const {id,x,y,type}=e, contact=contacts.get(id);
+    model=current;
+    menu=activate;
+    const sample={globalX:x,globalY:y,buttons:type==='up'||type==='cancel'?0:1,timestamp:++timestamp};
+    if (type==='down'&&!contact) {
+      const session=router.begin({...sample,pointerType:'touch',pointerId:id});
+      // Empty or already-owned controls leave no contact in the game.
+      if (session&&!contacts.has(id)) router.cancel(session,'owner');
+    } else if (contact) {
+      if (type==='move') router.move(contact.session,sample);
+      if (type==='up') router.end(contact.session,sample);
+      if (type==='cancel') router.cancel(contact.session,'pointercancel');
+    }
   }
   function sample() {
-    const record=quiet();
-    [record.mx,record.mz]=axes(directions.get('move'),movePad);
-    [record.ax,record.az]=directions.has('aim') ? axes(directions.get('aim'),aimPad) : [record.mx,record.mz];
-    const held=new Set(owners.values());
-    for (const deed of combat) record[deed]=deed==='guard' || deed==='glide' ? held.has(deed) : pressed.has(deed);
-    record.charge=held.has('attack');
+    const record=quiet(), move=held('move'), aim=held('aim');
+    [record.mx,record.mz]=axes(move,movePad);
+    [record.ax,record.az]=aim?axes(aim,aimPad):[record.mx,record.mz];
+    for (const deed of combat) record[deed]=deed==='guard'||deed==='glide'?Boolean(held(deed)):pressed.has(deed);
+    record.charge=Boolean(held('attack'));
     record.pick=lesson;
     pressed.clear(); lesson=-1;
     return record;
   }
-  return {clear,pointer,sample,pick(index){ lesson=index; }};
+  return {clear,pointer,sample,pick(index){lesson=index;},
+    touches:()=>[...contacts.values()].map(({id,x,y})=>({id,x,y}))};
 }

@@ -119,9 +119,11 @@ node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs ./work/fodder
 
 在 iPhone 16 模拟器（iOS 26.2）上，第二场交战时将系统设置切到前台，再返回原游戏进程。游戏恢复到第 1272 步，画面逐像素一致，系统合成画面中可见盾兵。原生图页及网格数在开局为 10/5、第二队为 13/19、后台为 0/0、回到前台为 13/19、重开为 10/5、关闭后为 0/0。此轮有 1443 次绘制没有新增网格上传。未签名的设备归档保留可玩工程，模拟器观察代码只进入验收版本。[模拟器结果与设备归档标识](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-yard-chain-ios.json)
 
-## 在 iOS 上玩完整的《风雪山神庙》章节
+## 在安卓和 iOS 上玩完整的《风雪山神庙》章节
 
-在标题页点**开始上山**。左摇杆移动，右摇杆瞄准，松开右摇杆时沿移动方向出招。轻点**出枪**可连击，按住可蓄力。看准敌人出手时机举起**格挡**可弹反。**闪避**用来躲招，**踏雪**用来滑行，**寒星**发射暗器，蓄满枪意可以施放**枪雨**，点**饮酒**可用葫芦。靠近掉落物即可拾取，拾到枪谱后要先选一招才继续战斗。**行囊**查看物品，**暂停**打开菜单。这个游戏工程面向 iOS 宿主，使用固定版本的原作章节规则，并通过 iOS 系统字体服务绘制横屏原生界面。[原作介绍与操作](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/README.md)
+下面的 SDK 参考命令使用保留的示例源码。构建当前《风雪山神庙》时，为 `prepare-portable-duel.mjs` 指定 `--full --source-lock` 并传入审阅过的 `native/source-lock.json`。使用 JDK 17 准备纹理。产出的工程可交给[安卓应用生成器](android-project-player.md)并使用匹配的 V8 AAR，或交给 [iOS 打包工具](../../../runtime-sdk/ios/README.zh-CN.md#游玩完整的风雪山神庙章节)。
+
+在标题页点**开始上山**。左摇杆移动，右摇杆瞄准，松开右摇杆时沿移动方向出招。轻点**出枪**可连击，按住可蓄力。看准敌人出手时机举起**格挡**可弹反。**闪避**用来躲招，**踏雪**用来滑行，**寒星**发射暗器，蓄满枪意可以施放**枪雨**，点**饮酒**可用葫芦。靠近掉落物即可拾取，拾到枪谱后要先选一招才继续战斗。**行囊**查看物品，**暂停**打开菜单。同一个准备好的工程可用安卓 V8 播放器和 iOS 播放器运行，使用已锁定的章节规则和宿主的系统字体绘制横屏 HUD。[原作介绍与操作](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/README.md)
 
 | 模式 | 玩法与结果 |
 | --- | --- |

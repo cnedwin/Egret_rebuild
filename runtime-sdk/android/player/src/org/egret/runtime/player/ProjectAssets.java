@@ -81,10 +81,11 @@ final class ProjectAssets {
         return name;
     }
 
+    boolean declares(String name) { return declaredAssets.contains(relative(name)); }
+
     InputStream openDeclared(String name) throws IOException {
-        String path = relative(name);
-        if (!declaredAssets.contains(path)) throw new FileNotFoundException("Undeclared project asset");
-        return openPackaged(path);
+        if (!declares(name)) throw new FileNotFoundException("Undeclared project asset");
+        return openPackaged(name);
     }
 
     android.content.res.AssetFileDescriptor openSoundtrack(String name) throws IOException {
@@ -99,7 +100,15 @@ final class ProjectAssets {
     }
 
     byte[] read(String name, int limit) throws IOException {
-        try (InputStream input = openPackaged(name)) {
+        return readBounded(openPackaged(name), limit, name);
+    }
+
+    byte[] readDeclared(String name, int limit) throws IOException {
+        return readBounded(openDeclared(name), limit, name);
+    }
+
+    private static byte[] readBounded(InputStream stream, int limit, String name) throws IOException {
+        try (InputStream input = stream) {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             byte[] block = new byte[8192];
             for (int n; (n = input.read(block)) != -1;) {

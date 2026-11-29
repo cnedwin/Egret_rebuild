@@ -91,3 +91,51 @@ test('a transient refusal retries only the missing score part and bounds further
   assert.deepEqual(attempts,['audio/road.wav','audio/wind.wav','audio/wind.wav']);
   audio.close();
 });
+
+async function trackedAudio(t, mood) {
+  let time=1000;
+  t.mock.method(performance,'now',()=>time);
+  const attempts=[], alive=new Set();
+  const transport={
+    play(path,{loop}) { attempts.push({path,loop}); alive.add(attempts.length); return attempts.length; },
+    alive:id=>alive.has(id), stop:id=>alive.delete(id), gain:()=>true, master:()=>true
+  };
+  const audio=await createFullAudio({audio:transport,assets:{readText:async()=>'{"cues":{}}'}},palette);
+  audio.setMood(mood); audio.start();
+  t.after(()=>audio.close());
+  return {audio,attempts,retire:id=>alive.delete(id),advance:ms=>{time+=ms;audio.update();}};
+}
+
+test('an asynchronously retired score loop retries after a delay and waits for foreground',async t=>{
+  const {audio,attempts,retire,advance}=await trackedAudio(t,'road');
+  const paths=()=>attempts.map(({path})=>path);
+  assert.deepEqual(paths(),['audio/road.wav','audio/wind.wav']);
+  retire(1);
+  audio.update();
+  advance(499);
+  assert.deepEqual(paths(),['audio/road.wav','audio/wind.wav']);
+  advance(1);
+  assert.deepEqual(paths(),['audio/road.wav','audio/wind.wav','audio/road.wav']);
+
+  retire(3);
+  audio.update();
+  audio.setPaused(true);
+  advance(1500);
+  assert.equal(attempts.length,3);
+  audio.setPaused(false);
+  audio.update();
+  assert.deepEqual(paths(),['audio/road.wav','audio/wind.wav','audio/road.wav','audio/road.wav']);
+});
+
+test('the completed ending cue stays spent when its ambience loop retries',async t=>{
+  const {audio,attempts,retire,advance}=await trackedAudio(t,'end');
+  retire(1);
+  retire(2);
+  audio.update();
+  advance(500);
+  audio.setMood('end');
+  advance(1500);
+  assert.deepEqual(attempts,[
+    {path:'audio/end.wav',loop:false},{path:'audio/temple.wav',loop:true},{path:'audio/temple.wav',loop:true}
+  ]);
+});

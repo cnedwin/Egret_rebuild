@@ -124,3 +124,45 @@ test('retirement is published before an asset abort can reenter the Android play
   assert.strictEqual(again,closing);
   await Promise.all([closing,cancelled]);
 });
+
+test('the Android portable host forms native Unicode glyph pages within the existing raster limits', async () => {
+  const calls = [];
+  const characters = '风雪山神庙𠮷' + 'A'.repeat(294);
+  let atlas, text;
+  const player = createAndroidPortableProject({ width: 32, height: 32, openGame(host) {
+    text = host.text;
+    atlas = text.rasterizeGlyphs(characters, 32, 24);
+    return { width: 32, height: 32, pages: [], capture() {}, close() {} };
+  } }, {
+    raster(encoded) {
+      const request = JSON.parse(encoded);
+      calls.push(request);
+      assert.ok(request.runs.length <= 256);
+      if (request.op === 'measure') return JSON.stringify({
+        widths: request.runs.map(run => run.text === 'A' ? 13.2 : 24.7)
+      });
+      assert.equal(request.op, 'text');
+      assert.ok(request.width * request.height <= 1024 * 1024);
+      const pixels = Buffer.alloc(request.width * request.height * 4);
+      for (const { x, y } of request.runs) pixels[(y * request.width + x) * 4 + 3] = 173;
+      return JSON.stringify({ pixels: pixels.toString('base64') });
+    }
+  });
+  try {
+    await player.start();
+    assert.equal(atlas.advances.length, 300);
+    assert.deepEqual([...atlas.advances.slice(0, 7)], [25, 25, 25, 25, 25, 25, 13]);
+    assert.equal(atlas.width, 32 * atlas.columns);
+    assert.equal(atlas.height, 32 * Math.ceil(300 / atlas.columns));
+    assert.equal(atlas.alpha.length, atlas.width * atlas.height);
+    assert.equal(atlas.alpha.filter(value => value === 173).length, 300);
+    assert.deepEqual(calls.filter(job => job.op === 'measure').flatMap(job => job.runs.map(run => run.text)), [...characters]);
+    assert.ok(calls.filter(job => job.op === 'text').length > 1);
+    const callCount = calls.length;
+    assert.throws(() => text.rasterizeGlyphs(String.fromCharCode(0xd800), 32, 24), RangeError);
+    assert.equal(calls.length, callCount);
+  } finally {
+    await player.close();
+  }
+  assert.throws(() => text.rasterizeGlyphs('山', 32, 24), { name: 'AbortError' });
+});
