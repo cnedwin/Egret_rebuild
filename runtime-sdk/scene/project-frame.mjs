@@ -11,6 +11,8 @@ const MATERIAL_FRAME_MAGIC = 0x35524745;
 // The low two bits retain the EGR4 record kind. EGR5 adds only the fields an
 // actual draw uses, leaving earlier neutral packets byte-for-byte unchanged.
 const MULTIPLY = 4, ADD = 8, LINEAR = 16, VERTEX_LIGHT = 32, SOLID_PAGE = 64;
+const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC]);
+export const isAdvancedProjectFrame = magic => advancedFormats.has(magic);
 const HEADER = 24, QUAD = 64, MAX_QUADS = 4096;
 const MAX_FRAME_BYTES = HEADER + MAX_QUADS * (QUAD + 24);
 const INDEXED_HEADER = 52, INDEXED_VERTEX = 16, INLINE_MAPPING = 20;

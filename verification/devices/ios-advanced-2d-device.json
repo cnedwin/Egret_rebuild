@@ -1,0 +1,516 @@
+{
+  "scope": "Standalone, opaque Egret 7 portable 2D on the iOS JavaScriptCore and Metal host. Draw admission, runtime decoding, texture revisions and composited pixels.",
+  "recordedLocalDate": "2026-11-29",
+  "testedSources": [
+    {
+      "path": ".github/workflows/ios-runtime.yml",
+      "bytes": 17873,
+      "sha256": "6609620101c476d966023961eae33ac39f7e772f30b6a2f115b5cb01826868ba"
+    },
+    {
+      "path": "runtime-sdk/ios/CMakeLists.txt",
+      "bytes": 3966,
+      "sha256": "fbfc59b9688c8cedd5d9605820a66934f1aaf9e9027927c19f32bd4c93129c37"
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameHost.m",
+      "bytes": 49404,
+      "sha256": "39bf498bdbda8c697a8eb63291e1c218aef92e816f036d69cfb7f22d8b5a15e3"
+    },
+    {
+      "path": "runtime-sdk/ios/app/ImageDecoder.h",
+      "bytes": 356,
+      "sha256": "8f2e81998fe47fe10b73ae9d747e0ec21fbc07ffd5e58763388a7ec48101dadf"
+    },
+    {
+      "path": "runtime-sdk/ios/app/ImageDecoder.m",
+      "bytes": 5324,
+      "sha256": "7537dfb02ba9339cf68ce8748d33860e0019feab51be30a5f2ad940491382555"
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalFrame.m",
+      "bytes": 19071,
+      "sha256": "ec3a1abae84aa512e6c846a37b8e2512b7fe4e097c5732c44b188e98cf0ffe7b"
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalProject2D.h",
+      "bytes": 564,
+      "sha256": "481fecbda49e58bf3a35580370c874e05050a623aa25bfbf6a3c145ff4c12ead"
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalProject2D.m",
+      "bytes": 11667,
+      "sha256": "a7ff6a0b2fee9484cc19f4f93c80dfeb80e20fa458f54fbad99879d0cdedef7f"
+    },
+    {
+      "path": "runtime-sdk/ios/app/Quad.metal",
+      "bytes": 7090,
+      "sha256": "0f54d7847b29cf25f55280e46161558490501b4be714db63a906945941ce3b2c"
+    },
+    {
+      "path": "runtime-sdk/ios/check-metal-project.mjs",
+      "bytes": 11477,
+      "sha256": "6ce70c6d7f1c6d517dd112f3df017c03c8180218c7bc0de8f447f0f8ed5ed551"
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/board.mjs",
+      "bytes": 5711,
+      "sha256": "143a895a3b7b94eb74d2eb17d93ec2b5eaad5eee98e55800adf1255587214a1f"
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/board.test.mjs",
+      "bytes": 2865,
+      "sha256": "ca359c737f1464c651ed76af221759d1f23ca6c4fd2298ec236069def66c1d12"
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/check-screen.mjs",
+      "bytes": 4279,
+      "sha256": "7bafafe04c77fb178c4af0252f01fa0bc48f84a0d1389c9d90efbc98ea35285f"
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/prepare.mjs",
+      "bytes": 1777,
+      "sha256": "3451cb098caf02a9a9b7e1b9d3a4a7bb707577da41956f0c575943e45cd1fba7"
+    },
+    {
+      "path": "runtime-sdk/ios/images.mjs",
+      "bytes": 2484,
+      "sha256": "f7571a83a022e3baac0ac9919918ef39e0a5785b7e9e6caa3c8150918b71ef5b"
+    },
+    {
+      "path": "runtime-sdk/ios/images.test.mjs",
+      "bytes": 5404,
+      "sha256": "a1aca5571bb0e4a886c0fd9b956c0e5e92ce986d997d8934bb361a14b47f12ab"
+    },
+    {
+      "path": "runtime-sdk/ios/project-2d.test.mjs",
+      "bytes": 2557,
+      "sha256": "e5c59f2b5fc38a63f899379308f27d01d91c1f548796dc0c6250f1ee05dc5695"
+    },
+    {
+      "path": "runtime-sdk/ios/scene.mjs",
+      "bytes": 637,
+      "sha256": "bd7774eff1cbcc6c5ffd5db52c06a3743d40cb750a2fa14bd2d0bf49e242832f"
+    },
+    {
+      "path": "runtime-sdk/ios/test-image-decoder.m",
+      "bytes": 4212,
+      "sha256": "dbeb29da8575d83df3d567385331bdee5b163eab8c4c3093c7b8561e0bbf729b"
+    },
+    {
+      "path": "runtime-sdk/ios/test-metal-project.m",
+      "bytes": 3266,
+      "sha256": "3b94d1f01c280609a5871f256218e0e76f03e2c4992a413145457da6205e27bd"
+    },
+    {
+      "path": "runtime-sdk/ios/verify-simulator.py",
+      "bytes": 20647,
+      "sha256": "e0c1cb2288894731a730eeeaec03b45c715eb087b88bffe00bbdf95d56ddc495"
+    },
+    {
+      "path": "runtime-sdk/native/Cargo.toml",
+      "bytes": 333,
+      "sha256": "b5b5b60932c5cc893a0a634a1913ae541cd68267f330a9db5aacd909451af2f8"
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_frame2d.h",
+      "bytes": 3830,
+      "sha256": "a695cc8ba0c90d5b8f0b9f236c82a7d703827f873a41a98b98d6d7d85d3637bb"
+    },
+    {
+      "path": "runtime-sdk/native/src/frame.rs",
+      "bytes": 28977,
+      "sha256": "e1429f2616a20ef85ccca7576ad2e08278ba104c3dfa1d991130b3a09248f11f"
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_ffi.rs",
+      "bytes": 5514,
+      "sha256": "b17a2b6801638f4beaf6b70c0d47df5c935ce9c41aef126634173b33b20e0f3e"
+    },
+    {
+      "path": "runtime-sdk/native/src/lib.rs",
+      "bytes": 1368,
+      "sha256": "75042c3cff47e44ae29eee46e4826a462fa9453184fd6ebea5f2c7b96b209207"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_color.rs",
+      "bytes": 1907,
+      "sha256": "31b30d73b136b6b34a6ce33878ec2b7843b57a9f8af0c2cc7a27315642436afa"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_effects.rs",
+      "bytes": 8642,
+      "sha256": "661c9a8920b5c68f0b07edb8abe1d9d47db9acf95493ea2ac4ea1eae4e604b30"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_frame_ffi.rs",
+      "bytes": 5735,
+      "sha256": "be76f5c9fe3c0a4d9b1792d9328df435572d9176c7eed421907cea3e0e2f0f81"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_frame_ffi_tests.rs",
+      "bytes": 7509,
+      "sha256": "111938a2f92b16725b7aae1ebf998b63973669f14820f2ed9301d58bf23e023d"
+    },
+    {
+      "path": "runtime-sdk/project/android-player-portable.d.ts",
+      "bytes": 5342,
+      "sha256": "02a276f1796baaabcd5cb0d80a34ba58c802bafb64c64263b6b78dfe4394a6a7"
+    },
+    {
+      "path": "runtime-sdk/project/portable-scene.mjs",
+      "bytes": 11740,
+      "sha256": "e8aa56ebc7a6870e86975241118880c06c48b782835d2a3dcbf49d7fa2b95603"
+    },
+    {
+      "path": "runtime-sdk/scene/project-frame.mjs",
+      "bytes": 20398,
+      "sha256": "2a4129d65cb4128ee56fd1a4220ba890cbd2c28307ff1ab850558335444e8521"
+    }
+  ],
+  "signedBuilds": {
+    "interactive": {
+      "ipaSha256": "c29907382d387c1c87c2853ec0ff44c9ad824e8abae531f6687b6d84cc7d711e",
+      "ipaBytes": 343751,
+      "displayName": "Egret Runtime",
+      "signedArm64": true,
+      "developmentProfileVerified": true,
+      "preparedFilesVerified": 11,
+      "sceneSha256": "3be9ce11c33955c6be3e77eb8690ca4a6b8ac646132dc6707436181f565b0376",
+      "assetsManifestSha256": "b0edcb5463a0fea94a17b4983c6f5d30d649ad58146bf1bdbeae0db20acdcbdc",
+      "arm64InstructionsSha256": "2faddd6cdc75109c99709072ac6d502e737f714e6611eb7454c9f91d94d3ad86",
+      "boardModuleSha256": "143a895a3b7b94eb74d2eb17d93ec2b5eaad5eee98e55800adf1255587214a1f",
+      "packagedInputs": [
+        {
+          "file": "patch.png",
+          "sha256": "4c8599c353b0245369ac9bbad8ff0c744d2c53078c98d57a1286d99e4794a1b3"
+        },
+        {
+          "file": "tiles.png",
+          "sha256": "4da564ac312d3e0a6c5363e4ece607dd8e9ef2270e293f68800baa5b32d4d036"
+        },
+        {
+          "file": "wide.jpg",
+          "sha256": "30436f0b3e12cbdbf6dbb1cb68be47e7158aee67e96d3d92a044426dc02ce3f9"
+        }
+      ]
+    },
+    "sameProcessTest": {
+      "ipaSha256": "465e775d9a0fe6d5e4c98c3175dc135eda87cd06efe8e29929f19e959ddc1bc9",
+      "ipaBytes": 343885,
+      "displayName": "Egret Runtime",
+      "signedArm64": true,
+      "developmentProfileVerified": true,
+      "preparedFilesVerified": 11,
+      "sceneSha256": "d8ab48e156974c6745723cfccfa7653ef83d1f477c3f7f6795d8296cc93f354e",
+      "assetsManifestSha256": "b0edcb5463a0fea94a17b4983c6f5d30d649ad58146bf1bdbeae0db20acdcbdc",
+      "arm64InstructionsSha256": "2faddd6cdc75109c99709072ac6d502e737f714e6611eb7454c9f91d94d3ad86",
+      "boardModuleSha256": "143a895a3b7b94eb74d2eb17d93ec2b5eaad5eee98e55800adf1255587214a1f",
+      "packagedInputs": [
+        {
+          "file": "patch.png",
+          "sha256": "4c8599c353b0245369ac9bbad8ff0c744d2c53078c98d57a1286d99e4794a1b3"
+        },
+        {
+          "file": "tiles.png",
+          "sha256": "4da564ac312d3e0a6c5363e4ece607dd8e9ef2270e293f68800baa5b32d4d036"
+        },
+        {
+          "file": "wide.jpg",
+          "sha256": "30436f0b3e12cbdbf6dbb1cb68be47e7158aee67e96d3d92a044426dc02ce3f9"
+        }
+      ],
+      "input": "Separate private game entry delegates to the unchanged board. A request in its own app storage selects a panel by calling board.input(down/up) from capture. The native host instructions, board and input image files match the interactive build."
+    }
+  },
+  "physical": {
+    "model": "iPhone 15 Pro Max",
+    "system": "iOS 27.2.1",
+    "connection": "USB",
+    "capture": "CoreDevice screenshot of the system-composited app. Device profile, exported development signature, arm64 and packaged bytes verified before installation.",
+    "interactiveGame": {
+      "selection": "Cold launches of the ordinary signed game. Each selection used its app-private saved panel; a repeated atlas closed the cycle.",
+      "screens": [
+        {
+          "tag": "usb-panel-0-atlas",
+          "sha256": "95483b23133f0fd3ecf6731832fb8437b5931b300950597869deed8d1a75b448",
+          "panel": "atlas",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        },
+        {
+          "tag": "usb-panel-1-mesh",
+          "sha256": "c2d871938fe5515ec75539452f27c4d6fdac333e7b86773aca882904cb42e370",
+          "panel": "mesh",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 5,
+          "stepProbes": 7
+        },
+        {
+          "tag": "usb-panel-2-material",
+          "sha256": "88d4138ba3e0660b93c26b06dcfbd985d365af92301f5db8e34d00adbc36751e",
+          "panel": "material",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        },
+        {
+          "tag": "usb-panel-3-effects",
+          "sha256": "d7c5896bf8c9343376b234843d50fc34932277bd3baf333e63ba10192cec919b",
+          "panel": "effects",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "usb-panel-4-png",
+          "sha256": "ffcf80681b7e75a596fef2f69499040eeebea024ac1d067f3b4f938f83f06b56",
+          "panel": "png",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "usb-panel-5-patch",
+          "sha256": "4872dd4de6007fc0c79fdc6595a57ebe140d3a247b3e66bb3a9d3981ac664f33",
+          "panel": "patch",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "usb-panel-6-jpeg",
+          "sha256": "56a12ee8686cb4718348f42b6c853f8aaf0af4118fffb37601c1e7991445ee35",
+          "panel": "jpeg",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        },
+        {
+          "tag": "usb-panel-7-atlas",
+          "sha256": "9726b7705a18735fc68b8c97afcf9069a21eb95b10fed9eafaa8cf2f3a9620f1",
+          "panel": "atlas",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        }
+      ]
+    },
+    "liveGame": {
+      "selection": "All seven panels changed within one observed process. The test submitted contact pairs to the board through its game interface. Each screen and the game-written panel save were independently checked. Control commands were disabled for lifecycle reads.",
+      "sameProcessThroughSeven": true,
+      "explicitColdRestartChangedProcess": true,
+      "returnedFromSecondAppInSameProcess": false,
+      "screens": [
+        {
+          "tag": "continuous-atlas",
+          "sha256": "7720c3bbe7391260c0f32908f5cc3975b6e19f08660a83afa377d0da3a341304",
+          "panel": "atlas",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-mesh",
+          "sha256": "89de0b509300f61e969223fc13788feff66d24e55b02fc0ad656d13ff68b9a68",
+          "panel": "mesh",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 5,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-material",
+          "sha256": "a2f2394404f46f00c986c91e1fa119944966e3e94fae893fbca290c896103b42",
+          "panel": "material",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-effects",
+          "sha256": "9c9df3b42b9d6a34e46e1fb0ce4f9ebead1cdae5174aa9750de17d47ffe8a1d5",
+          "panel": "effects",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-png",
+          "sha256": "5c4bb827efcb90cc97137ca24870fbe35ca85925dd1a8dbc6b2a0c7ce6af0de4",
+          "panel": "png",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-patch",
+          "sha256": "a56a2427480ac8a1f96c5656bbe038ec4bd2a61281e99ef55d5c76c9d357fa6e",
+          "panel": "patch",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-jpeg",
+          "sha256": "e576c29ec019460e9b5cf2cc0fa688b1de5626aa9393ab669029c70188647034",
+          "panel": "jpeg",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-jpeg-cold",
+          "sha256": "20bdac6dbf7d0624e20f0d2aa462bcefbb17e9c7a0b955926f1502fb86b4f735",
+          "panel": "jpeg",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-patch-second",
+          "sha256": "a463f4b7daab7525d3a967cd65e208c697763e0b29752827f02e358758911f99",
+          "panel": "patch",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-patch-return",
+          "sha256": "bc849d428ed25433b09fadefb713dbdf18ffda41b50f8bce22ac26547784ec4c",
+          "panel": "patch",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 7,
+          "stepProbes": 7
+        },
+        {
+          "tag": "continuous-atlas-cycle",
+          "sha256": "f845b21782a33b67925d8d103023b69c98e73948ddf3d931157fc27a19f2080b",
+          "panel": "atlas",
+          "width": 2796,
+          "height": 1290,
+          "artworkProbes": 6,
+          "stepProbes": 7
+        }
+      ]
+    },
+    "pixelOracle": "Four colored stage anchors locate the game in a potentially rotated system screenshot. Each distinct run checks 44 artwork landmarks and 49 panel-selection landmarks over seven panels. RGB tolerance 6 in normalized sRGB and alpha 255. Presenting the original PNG panel as patched failed at stage (55,41), expected [210,48,179], observed [255,0,0].",
+    "systemTouch": {
+      "accepted": false,
+      "priorAttempts": 3,
+      "observed": "XCTest runner timed out while enabling automation mode, prior to entering the test; the device requested owner authentication. Device screenshot and app-local test input were verified independently."
+    },
+    "restoration": "Original signed SnowTemple game and test runner restored. The previous campaign save matched its original raw bytes."
+  },
+  "simulator": {
+    "model": "iPhone 17e",
+    "system": "iOS 27.2 (24B8117)",
+    "verification": "Cold launches through the same seven-panel system-screenshot helper called by CI. The unpatched screenshot was also rejected as patched.",
+    "executableSha256": "822fc91c4ceabb51ef2c3b464ee403cabed696c95cfaff6e90fb511b7a8ec143",
+    "results": [
+      {
+        "panel": "atlas",
+        "width": 2532,
+        "height": 1170,
+        "artworkProbes": 6,
+        "stepProbes": 7,
+        "sha256": "df448d7cb2a995548404b5d81e3cb06ac0b700a4abbb6ab3e1aed6e4d5a64fdc"
+      },
+      {
+        "panel": "mesh",
+        "width": 2532,
+        "height": 1170,
+        "artworkProbes": 5,
+        "stepProbes": 7,
+        "sha256": "29cf5564c47dbad46ca1223c655c2f2e091366e56ef010b79b0ef7532e3d4b91"
+      },
+      {
+        "panel": "material",
+        "width": 2532,
+        "height": 1170,
+        "artworkProbes": 6,
+        "stepProbes": 7,
+        "sha256": "3d5fd6c572c63ec85a6a548fcd44a2f87c0d34ad19ae5459a088c6e6c35e631d"
+      },
+      {
+        "panel": "effects",
+        "width": 2532,
+        "height": 1170,
+        "artworkProbes": 7,
+        "stepProbes": 7,
+        "sha256": "3c86d02475f9e8d455e5201fbc351787aaf0a92e0adb072fee511af43380e5be"
+      },
+      {
+        "panel": "png",
+        "width": 2532,
+        "height": 1170,
+        "artworkProbes": 7,
+        "stepProbes": 7,
+        "sha256": "3367b31927e27d7421ceb89cf491129d08c49ef393eb627c3a2d9e5374abec7a"
+      },
+      {
+        "panel": "patch",
+        "width": 2532,
+        "height": 1170,
+        "artworkProbes": 7,
+        "stepProbes": 7,
+        "sha256": "e77c1e1b2b40eb959ef0852c68235fa3ad55557e0c1145f146b2e3e3a66b7f3b"
+      },
+      {
+        "panel": "jpeg",
+        "width": 2532,
+        "height": 1170,
+        "artworkProbes": 6,
+        "stepProbes": 7,
+        "sha256": "fd6745c338c95189a203cd462e178386f0f73390e28dc8d9fa77291a5dcef806"
+      }
+    ],
+    "wrongPanelExit": 1
+  },
+  "nativeControls": {
+    "environment": "Apple M4 Pro, Metal API Validation and Metal GPU Validation enabled",
+    "frames": 22,
+    "pixelProbes": 4196,
+    "covers": [
+      "Quarter-turned/trimmed atlas and mesh UVs, per-vertex colors, materials and nearest/linear sampling.",
+      "Nested isolated groups with color matrices, blur up to 16 physical pixels, glow and outline with inner/outer and knockout cases.",
+      "4,096-channel-pair sampling ramp for all 256 sRGB code values at 16 alphas. The low-alpha counterexample previously produced red 214 instead of black and returned black after using the shared color table.",
+      "At the 64 MiB atlas ceiling a refused same-slot resize retained the previous red image. Freeing a slot admitted the new green image. Retiring the page invalidated the old packet and a fresh renderer could restore green."
+    ]
+  },
+  "focusedExecution": {
+    "node": "26.7.0",
+    "jsPassedWithGcExposed": 145,
+    "rustPassedLockedOffline": 51,
+    "pythonPassed": 13,
+    "originalRefusals": [
+      "The previous portable iOS path rejected a genuine EGR6 capture with its EGR2-only error.",
+      "The previous same-slot refusal removed the old page before replacement. Retained value was 0 instead of 1.",
+      "The original native MetalFrame rejected the quarter-turn atlas EGR3 packet."
+    ]
+  },
+  "boundaries": [
+    "EGR3 through EGR6 extend standalone 2D. The transparent 3D overlay retains its EGR2 contract.",
+    "PNG/JPEG are single-frame, full, bounded inputs. The decoder is synchronous. A patched CPU image revision uploads as a full texture page.",
+    "Device screenshots sample specific artwork under one screen configuration. Unlisted effects, arbitrary shaders, browser-wide feature parity, sustained frame rate and device memory consumption were not evaluated.",
+    "This record is local execution. GitHub review, CI, merge and release publication have independent histories."
+  ]
+}

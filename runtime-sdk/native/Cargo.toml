@@ -5,6 +5,10 @@ edition = "2021"
 license = "Apache-2.0"
 publish = false
 
+[features]
+# Expose the iOS decoder ABI to an opt-in macOS Metal verification executable.
+metal-host-tests = []
+
 [lib]
 crate-type = ["staticlib", "rlib"]
 

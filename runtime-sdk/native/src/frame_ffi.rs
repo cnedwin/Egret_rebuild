@@ -3,11 +3,15 @@
 use crate::frame::{self, Batch, Vertex, MAX_DIMENSION, MAX_FRAME_BYTES, PAGE_SLOTS};
 use std::slice;
 
+#[path = "project_frame_ffi.rs"]
+mod project;
+
 pub struct EgretFrame2D {
     pages: [[u32; 2]; PAGE_SLOTS],
     vertices: Vec<Vertex>,
     batches: Vec<Batch>,
     draws: Vec<EgretDraw2D>,
+    project: project::ProjectBuffers,
 }
 
 #[repr(C)]
@@ -38,6 +42,7 @@ pub extern "C" fn egret_frame2d_create() -> *mut EgretFrame2D {
         vertices: Vec::new(),
         batches: Vec::new(),
         draws: Vec::new(),
+        project: project::ProjectBuffers::default(),
     }))
 }
 

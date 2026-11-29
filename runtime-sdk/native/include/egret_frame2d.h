@@ -9,9 +9,8 @@
 extern "C" {
 #endif
 
-/* Backend-neutral decode boundary. A single render thread owns the decoder.
- * Decode output borrows the decoder's storage until its next decode or destroy.
- * Decode accepts opaque-output EGR2 normal/nearest quads and never calls a GPU. */
+/* A single render thread owns the backend-neutral decoder. Both decode functions
+ * borrow its storage until the next decode (including World3D HUD) or destroy. */
 typedef struct EgretFrame2D EgretFrame2D;
 typedef struct { float position[2], uv[2]; uint8_t color[4]; } EgretVertex2D;
 typedef struct {
@@ -31,10 +30,52 @@ EgretFrame2D *egret_frame2d_create(void);
 void egret_frame2d_destroy(EgretFrame2D *decoder);
 /* Slots 1..255 reflect textures admitted by the owning GPU host. A 0x0 size releases a slot. */
 int32_t egret_frame2d_page(EgretFrame2D *decoder, uint32_t slot, uint32_t width, uint32_t height);
-/* Returns 0 on success, 1 for invalid/unsupported input, 2 for a missing page.
+/* Baseline standalone EGR2 normal/nearest quads with an opaque clear.
+ * Returns 0 on success, 1 for invalid/unsupported input, 2 for a missing page.
  * On failure out contains no borrowed pointers. Supply a valid readable packet and writable out. */
 int32_t egret_frame2d_decode(EgretFrame2D *decoder, const uint8_t *packet, size_t length,
                              uint32_t width, uint32_t height, EgretDecoded2D *out);
+
+enum {
+    EGRET_2D_ARRAYS = 0, EGRET_2D_INDEXED = 1, EGRET_2D_ENTER = 2, EGRET_2D_EXIT = 3,
+    EGRET_2D_MULTIPLY = 4, EGRET_2D_ADD = 8, EGRET_2D_LINEAR = 16
+};
+typedef struct {
+    uint32_t kind, page, first, count, policy;
+    float opacity, region[4];        /* Normalized texture crop (left, top, right, bottom). */
+    uint32_t scissor[4];             /* Physical left, top, width, height. */
+    int32_t logical_trim[4], turn;   /* Logical size and trim offset in texels. -1 = unmapped. */
+} EgretCommand2D;
+typedef struct {
+    uint32_t scissor[4];
+    int32_t blur_radius[2], spread_radius[2], shift[2]; /* Physical pixels, +y down. */
+    uint32_t has_matrix, has_glow, inner, knockout, outline, glow_rgb;
+    float strength, alpha, matrix[20]; /* Row-major 4 x 5, biases in byte units. */
+} EgretEffect2D;
+typedef struct {
+    float logical_size[2];
+    uint8_t clear_rgba[4];
+    uint32_t auxiliary_count;        /* Peak full-size RGBA8 group and scratch planes. */
+    const EgretVertex2D *vertices;
+    const float (*lights)[4];        /* Linear RGBA per vertex, or NULL for all ones. */
+    const uint32_t *indices;         /* Absolute vertex indices, in triangles. */
+    const EgretCommand2D *commands;
+    const EgretEffect2D *effects;
+    size_t vertex_count, index_count, command_count, effect_count;
+} EgretProjectFrame2D;
+
+/* Process-lifetime 256 x 256 table. Index by alpha * 256 + straight sRGB code
+ * to obtain the encoded premultiplied linear channel used by the Native project renderer. */
+const uint8_t *egret_frame2d_premultiplied_codes(void);
+
+/* Standalone opaque-clear project frames EGR2 through EGR6. Commands retain painter
+ * order. For arrays/indexed draws first and count are element offsets and lengths.
+ * Enter/exit first identifies the matched effect. glow_rgb is packed 0xRRGGBB in sRGB.
+ * Returns the same status codes as the baseline decoder. The physical root and
+ * auxiliary planes must fit the shared 64 MiB limit. Failure clears the output.
+ * Packet and output must be valid, disjoint, and separate from decoder storage. */
+int32_t egret_frame2d_decode_project(EgretFrame2D *decoder, const uint8_t *packet, size_t length,
+                                    uint32_t width, uint32_t height, EgretProjectFrame2D *out);
 
 #ifdef __cplusplus
 }

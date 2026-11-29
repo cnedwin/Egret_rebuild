@@ -26,3 +26,120 @@ fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float,access::
     float a = draw.opacity * in.color.a * sample.a;
     return float4(sample.rgb * linearRGB(in.color.rgb) * a, a);
 }
+
+struct ProjectVertexOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; };
+struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter; };
+
+vertex ProjectVertexOut projectVertex(uint id [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
+                                      constant float2 &size [[buffer(1)]], const device float4 *lights [[buffer(2)]],
+                                      constant uint &lit [[buffer(3)]]) {
+    QuadVertex v = vertices[id];
+    float2 p = float2(v.position) / size;
+    return {float4(2*p.x-1, 1-2*p.y, 0, 1), float2(v.uv), float4(v.color)/255, lights[lit ? id : 0]};
+}
+
+float3 displayRGB(float3 linear) {
+    return select(12.92*linear,1.055*pow(linear,float3(1.0/2.4))-0.055,linear>0.0031308);
+}
+
+float4 projectTap(texture2d<float,access::read> page, int2 at, int2 lo, int2 end, constant ProjectDraw &d,
+                  const device uchar *codes) {
+    if (d.turn >= 0) {
+        int2 local = clamp(at, int2(0), d.logicalTrim.xy-1) - d.logicalTrim.zw;
+        int2 packedSize = end-lo;
+        int2 extent = (d.turn & 1) ? packedSize.yx : packedSize;
+        if (any(local < 0) || any(local >= extent)) return 0;
+        if (d.turn == 1) at = int2(extent.y-1-local.y, local.x);
+        else if (d.turn == 2) at = extent-1-local;
+        else if (d.turn == 3) at = int2(local.y, extent.x-1-local.x);
+        else at = local;
+        at += lo;
+    } else {
+        at = clamp(at, lo, end-1);
+    }
+    // Pages also feed the baseline quad and World pipelines, which require straight sRGB.
+    // Apply the shared Android canonical byte table before blending or mixing translucent taps.
+    float4 sample = page.read(uint2(at));
+    if (sample.a == 1) return sample;
+    if (sample.a == 0) return 0;
+    uint3 straight = uint3(round(saturate(displayRGB(sample.rgb))*255));
+    uint row = uint(round(sample.a*255))*256;
+    float3 premultiplied = float3(codes[row+straight.r],codes[row+straight.g],codes[row+straight.b])/255;
+    return float4(linearRGB(premultiplied),sample.a);
+}
+
+fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
+                                constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]]) {
+    float2 size = float2(page.get_width(),page.get_height());
+    int2 lo = int2(round(draw.region.xy*size)), end = int2(round(draw.region.zw*size));
+    float2 q = in.uv * (draw.turn >= 0 ? float2(draw.logicalTrim.xy) : size);
+    float4 c;
+    if (draw.linearFilter) {
+        float2 p = q-0.5, w = fract(p);
+        int2 at = int2(floor(p));
+        c = mix(mix(projectTap(page,at,lo,end,draw,codes),projectTap(page,at+int2(1,0),lo,end,draw,codes),w.x),
+                mix(projectTap(page,at+int2(0,1),lo,end,draw,codes),projectTap(page,at+1,lo,end,draw,codes),w.x), w.y);
+    } else {
+        c = projectTap(page,int2(floor(q)),lo,end,draw,codes);
+    }
+    return float4(c.rgb*linearRGB(in.tint.rgb)*in.light.rgb,c.a) * (draw.opacity*in.tint.a*in.light.a);
+}
+
+vertex float4 filterVertex(uint id [[vertex_id]]) {
+    float2 p = id == 0 ? float2(-1,-1) : (id == 1 ? float2(3,-1) : float2(-1,3));
+    return float4(p,0,1);
+}
+
+// The scalar layout mirrors FilterParams in MetalProject2D.m.
+struct FilterParams {
+    int operation, radius, dx, dy;
+    uint hasMatrix, hasGlow, inner, knockout, outline, glowRGB;
+    float strength, alpha, matrix[20];
+};
+float4 readOrZero(texture2d<float,access::read> page, int2 at) {
+    if (any(at < 0) || any(at >= int2(page.get_width(),page.get_height()))) return 0;
+    return page.read(uint2(at));
+}
+float spreadAlpha(texture2d<float,access::read> page, int2 at, int2 axis, constant FilterParams &p) {
+    float sum = 0;
+    for (int i=-p.radius; i<=p.radius; ++i) {
+        float a = readOrZero(page,at+i*axis).a;
+        sum = p.outline ? max(sum,a) : sum+a;
+    }
+    return p.outline ? sum : sum/float(2*p.radius+1);
+}
+fragment float4 filterFragment(float4 position [[position]], texture2d<float,access::read> content [[texture(0)]],
+                               texture2d<float,access::read> spread [[texture(1)]], constant FilterParams &p [[buffer(0)]]) {
+    int2 at = int2(position.xy);
+    if (p.operation < 2) {
+        int2 axis = p.operation == 0 ? int2(1,0) : int2(0,1);
+        float4 sum = 0;
+        for (int i=-p.radius; i<=p.radius; ++i) sum += readOrZero(content,at+i*axis);
+        return sum/float(2*p.radius+1);
+    }
+    if (p.operation == 2)
+        return float4(0,0,0,spreadAlpha(content,at-int2(p.dx,p.dy),int2(1,0),p));
+    float4 c = content.read(uint2(at));
+    if (p.hasMatrix) {
+        float4 straight = float4(c.a>0 ? displayRGB(saturate(c.rgb/c.a)) : float3(0),c.a);
+        float4 result;
+        for (int row=0; row<4; ++row) {
+            constant float *m = &p.matrix[row*5];
+            result[row] = saturate(dot(float4(m[0],m[1],m[2],m[3]),straight)+m[4]/255);
+        }
+        c = float4(linearRGB(result.rgb)*result.a,result.a);
+    }
+    if (p.hasGlow) {
+        float halo = spreadAlpha(spread,at,int2(0,1),p);
+        float3 glow = linearRGB(float3((p.glowRGB>>16)&255,(p.glowRGB>>8)&255,p.glowRGB&255)/255);
+        if (p.inner) {
+            float k = saturate((1-halo)*p.strength)*p.alpha;
+            c = p.knockout ? float4(glow,1)*k*c.a : float4(mix(c.rgb,glow*c.a,k),c.a);
+        } else {
+            float k = (p.outline ? halo : saturate(halo*p.strength))*p.alpha;
+            float4 edge = float4(glow,1)*k*(1-c.a);
+            c = p.knockout ? edge : c+edge;
+        }
+    }
+    return c;
+}

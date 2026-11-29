@@ -78,6 +78,34 @@ def wait_receipt(report, timeout=90):
     return report.read_text(encoding="utf-8")
 
 
+def verify_effects_board(udid, app, out):
+    """Use saved panel selection on CI; each screenshot comes from the actual app surface."""
+    bundle = "org.egret.runtime.ios.effects"
+    sim("install", udid, str(app.resolve()))
+    data = Path(sim("get_app_container", udid, bundle, "data"))
+    key = hashlib.sha256(b"advanced-2d-panel").hexdigest() + ".save"
+    save = data / "Library/Application Support/egret-project-saves-v1" / key
+    oracle = Path(__file__).parent / "examples/advanced-2d/check-screen.mjs"
+    out.mkdir()
+    for panel in ("atlas", "mesh", "material", "effects", "png", "patch", "jpeg"):
+        if panel != "atlas":
+            save.parent.mkdir(exist_ok=True, parents=True)
+            save.write_bytes(panel.encode("ascii"))
+        sim("launch", udid, bundle)
+        screen = out / (panel + ".png")
+        deadline = time.monotonic() + 35
+        while True:
+            sim("io", udid, "screenshot", str(screen))
+            check = subprocess.run(["node", str(oracle), panel, str(screen)], capture_output=True, text=True)
+            if check.returncode == 0:
+                print(check.stdout, flush=True)
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"{panel} composited screen differed from its reference. {check.stderr}")
+            time.sleep(0.5)
+        sim("terminate", udid, bundle)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", type=Path, required=True)
@@ -87,6 +115,7 @@ def main():
     parser.add_argument("--model-app", type=Path, help="Also install the chunked model reference on this same boot")
     parser.add_argument("--skin-app", type=Path, help="Verify the authored two-bone animation on this same boot")
     parser.add_argument("--duel-app", type=Path, help="Run the pinned streamed duel on this same boot")
+    parser.add_argument("--effects-app", type=Path, help="Verify seven native 2D panels using actual simulator screenshots")
     parser.add_argument("--full-app", type=Path, help="Play into the second yard party in the full native game")
     parser.add_argument("--yard-app", type=Path, help="Run the original two-party yard transition on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
@@ -306,6 +335,9 @@ def main():
             else:
                 raise RuntimeError("Full game did not reach the second party")
             sim("terminate", udid, bundle_id)
+        if args.effects_app:
+            stage = "advanced-2d-screenshots"
+            verify_effects_board(udid, args.effects_app, args.out / "advanced-2d")
     except Exception as error:
         failure = error
         diagnostic = {"stage": stage, "runtime": runtime, "deviceType": device, "udid": udid,

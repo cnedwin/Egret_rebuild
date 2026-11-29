@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+#import "MetalProject2D.h"
+#import <simd/simd.h>
+#include <math.h>
+#include <string.h>
+
+typedef struct {
+    vector_float4 region;
+    vector_int4 logicalTrim;
+    float opacity;
+    int32_t turn;
+    uint32_t linearFilter;
+} ProjectDraw;
+
+typedef struct {
+    int32_t operation, radius, dx, dy;
+    uint32_t hasMatrix, hasGlow, inner, knockout, outline, glowRGB;
+    float strength, alpha, matrix[20];
+} FilterParams;
+
+enum { Normal, Add, Multiply, Replace };
+enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
+
+static BOOL fail(NSError **error, NSString *reason) {
+    if (error) *error = [NSError errorWithDomain:@"EgretMetal2D" code:1 userInfo:@{NSLocalizedDescriptionKey:reason}];
+    return NO;
+}
+
+static double linear(uint8_t code) {
+    double c = code / 255.0;
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+static MTLScissorRect scissor(const uint32_t s[4]) {
+    return (MTLScissorRect){s[0],s[1],s[2],s[3]};
+}
+
+static id<MTLRenderCommandEncoder> begin(id<MTLCommandBuffer> command, id<MTLTexture> target,
+                                          MTLLoadAction load, MTLClearColor clear) {
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].loadAction = load;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    pass.colorAttachments[0].clearColor = clear;
+    return [command renderCommandEncoderWithDescriptor:pass];
+}
+
+static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> lib,
+                                           NSString *vertex, NSString *fragment, int blend, NSError **error) {
+    MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
+    desc.vertexFunction = [lib newFunctionWithName:vertex];
+    desc.fragmentFunction = [lib newFunctionWithName:fragment];
+    if (!desc.vertexFunction || !desc.fragmentFunction) { fail(error,@"Missing project shader function"); return nil; }
+    MTLRenderPipelineColorAttachmentDescriptor *color = desc.colorAttachments[0];
+    color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+    color.blendingEnabled = blend != Replace;
+    color.sourceRGBBlendFactor = blend == Multiply ? MTLBlendFactorDestinationColor : MTLBlendFactorOne;
+    color.sourceAlphaBlendFactor = MTLBlendFactorOne;
+    color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor =
+        blend == Add ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
+    return [device newRenderPipelineStateWithDescriptor:desc error:error];
+}
+
+@implementation MetalProject2D {
+    id<MTLDevice> _device;
+    id<MTLBuffer> _premultipliedCodes;
+    id<MTLRenderPipelineState> _draw[3], _filter, _composite;
+    NSMutableArray<id<MTLTexture>> *_planes;
+}
+
+- (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library error:(NSError **)error {
+    if (!(self = [super init])) return nil;
+    _device = device;
+    _premultipliedCodes = [device newBufferWithBytes:egret_frame2d_premultiplied_codes() length:256*256
+                                             options:MTLResourceStorageModeShared];
+    if (!_premultipliedCodes) { fail(error,@"Cannot allocate the project color table"); return nil; }
+    for (int blend=Normal; blend<=Multiply; ++blend) {
+        _draw[blend] = pipeline(device,library,@"projectVertex",@"projectFragment",blend,error);
+        if (!_draw[blend]) return nil;
+    }
+    _filter = pipeline(device,library,@"filterVertex",@"filterFragment",Replace,error);
+    if (!_filter) return nil;
+    _composite = pipeline(device,library,@"filterVertex",@"filterFragment",Normal,error);
+    if (!_composite) return nil;
+    _planes = [NSMutableArray new];
+    return self;
+}
+
+- (void)releaseTargets { [_planes removeAllObjects]; }
+
+- (BOOL)preparePlanes:(NSUInteger)count target:(id<MTLTexture>)target error:(NSError **)error {
+    // The Rust admission budget covers the drawable, all simultaneous groups and filter scratch.
+    // Commands retain referenced attachments; a later frame may reuse them on this ordered queue.
+    id<MTLTexture> first = _planes.firstObject;
+    if (first && (first.width != target.width || first.height != target.height)) [self releaseTargets];
+    while (_planes.count > count) [_planes removeLastObject];
+    if (_planes.count == count) return YES;
+    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:target.width height:target.height mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    desc.storageMode = MTLStorageModePrivate;
+    while (_planes.count < count) {
+        id<MTLTexture> plane = [_device newTextureWithDescriptor:desc];
+        if (!plane) { [self releaseTargets]; return fail(error,@"Cannot allocate isolated effect targets"); }
+        [_planes addObject:plane];
+    }
+    return YES;
+}
+
+- (void)filter:(FilterParams *)p radius:(int)radius operation:(int)op source:(id<MTLTexture>)source
+        spread:(id<MTLTexture>)spread encoder:(id<MTLRenderCommandEncoder>)encoder {
+    p->radius = radius;
+    p->operation = op;
+    [encoder setRenderPipelineState:op == Composite ? _composite : _filter];
+    [encoder setFragmentTexture:source atIndex:0];
+    [encoder setFragmentTexture:spread atIndex:1];
+    [encoder setFragmentBytes:p length:sizeof(*p) atIndex:0];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+}
+
+- (BOOL)apply:(int)op params:(FilterParams *)p radius:(int)radius from:(id<MTLTexture>)source
+           to:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command {
+    id<MTLRenderCommandEncoder> encoder = begin(command,target,MTLLoadActionDontCare,(MTLClearColor){0});
+    if (!encoder) return NO;
+    [self filter:p radius:radius operation:op source:source spread:source encoder:encoder];
+    [encoder endEncoding];
+    return YES;
+}
+
+- (id<MTLRenderCommandEncoder>)exitGroup:(const EgretEffect2D *)effect depth:(NSUInteger)depth
+                                  parent:(id<MTLTexture>)parent command:(id<MTLCommandBuffer>)command {
+    // After exit, the next deeper slot is free. Reuse it for each complete scratch pass.
+    if (!effect->scissor[2] || !effect->scissor[3])
+        return begin(command,parent,MTLLoadActionLoad,(MTLClearColor){0});
+    FilterParams p = {.dx=effect->shift[0], .dy=effect->shift[1], .hasMatrix=effect->has_matrix,
+        .hasGlow=effect->has_glow, .inner=effect->inner, .knockout=effect->knockout, .outline=effect->outline,
+        .glowRGB=effect->glow_rgb, .strength=effect->strength, .alpha=effect->alpha};
+    memcpy(p.matrix,effect->matrix,sizeof(p.matrix));
+    id<MTLTexture> source = _planes[depth], spread = source;
+    if (effect->blur_radius[0] || effect->blur_radius[1]) {
+        id<MTLTexture> scratch = _planes[depth+1];
+        if (![self apply:BlurHorizontal params:&p radius:effect->blur_radius[0] from:source to:scratch command:command] ||
+            ![self apply:BlurVertical params:&p radius:effect->blur_radius[1] from:scratch to:source command:command])
+            return nil;
+    }
+    if (effect->has_glow) {
+        spread = _planes[depth+1];
+        if (![self apply:SpreadHorizontal params:&p radius:effect->spread_radius[0] from:source to:spread command:command])
+            return nil;
+    }
+    id<MTLRenderCommandEncoder> encoder = begin(command,parent,MTLLoadActionLoad,(MTLClearColor){0});
+    if (encoder) {
+        [encoder setScissorRect:scissor(effect->scissor)];
+        [self filter:&p radius:effect->spread_radius[1] operation:Composite source:source spread:spread encoder:encoder];
+    }
+    return encoder;
+}
+
+- (BOOL)encode:(const EgretProjectFrame2D *)scene target:(id<MTLTexture>)target
+       command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
+    if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
+    id<MTLBuffer> vertices = nil, indices = nil, lights = nil;
+    if (scene->vertex_count) vertices = [_device newBufferWithBytes:scene->vertices
+        length:scene->vertex_count*sizeof(*scene->vertices) options:MTLResourceStorageModeShared];
+    if (scene->index_count) indices = [_device newBufferWithBytes:scene->indices
+        length:scene->index_count*sizeof(*scene->indices) options:MTLResourceStorageModeShared];
+    if (scene->lights) lights = [_device newBufferWithBytes:scene->lights
+        length:scene->vertex_count*sizeof(*scene->lights) options:MTLResourceStorageModeShared];
+    if ((scene->vertex_count && !vertices) || (scene->index_count && !indices) || (scene->lights && !lights))
+        return fail(error,@"Cannot allocate project geometry");
+    MTLClearColor clear = MTLClearColorMake(linear(scene->clear_rgba[0]),linear(scene->clear_rgba[1]),
+                                            linear(scene->clear_rgba[2]),1);
+    id<MTLRenderCommandEncoder> encoder = begin(command,target,MTLLoadActionClear,clear);
+    NSUInteger depth = 0;
+    BOOL bindGeometry = YES;
+    for (size_t i=0; encoder && i<scene->command_count; ++i) {
+        const EgretCommand2D *draw = &scene->commands[i];
+        if (draw->kind == EGRET_2D_ENTER || draw->kind == EGRET_2D_EXIT) {
+            [encoder endEncoding];
+            if (draw->kind == EGRET_2D_ENTER) {
+                encoder = begin(command,_planes[depth++],MTLLoadActionClear,(MTLClearColor){0});
+            } else {
+                --depth;
+                id<MTLTexture> parent = depth ? _planes[depth-1] : target;
+                encoder = [self exitGroup:&scene->effects[draw->first] depth:depth parent:parent command:command];
+            }
+            bindGeometry = YES;
+            continue;
+        }
+        if (!draw->scissor[2] || !draw->scissor[3]) continue;
+        if (bindGeometry) {
+            uint32_t lit = lights != nil;
+            [encoder setVertexBuffer:vertices offset:0 atIndex:0];
+            [encoder setVertexBytes:scene->logical_size length:sizeof(scene->logical_size) atIndex:1];
+            if (lights) [encoder setVertexBuffer:lights offset:0 atIndex:2];
+            else {
+                vector_float4 white = {1,1,1,1};
+                [encoder setVertexBytes:&white length:sizeof(white) atIndex:2];
+            }
+            [encoder setVertexBytes:&lit length:sizeof(lit) atIndex:3];
+            [encoder setFragmentBuffer:_premultipliedCodes offset:0 atIndex:1];
+            bindGeometry = NO;
+        }
+        int blend = draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal);
+        [encoder setRenderPipelineState:_draw[blend]];
+        [encoder setScissorRect:scissor(draw->scissor)];
+        ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR};
+        memcpy(&p.region,draw->region,sizeof(p.region));
+        memcpy(&p.logicalTrim,draw->logical_trim,sizeof(p.logicalTrim));
+        [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
+        [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
+        if (draw->kind == EGRET_2D_INDEXED)
+            [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:draw->count indexType:MTLIndexTypeUInt32
+                             indexBuffer:indices indexBufferOffset:draw->first*sizeof(uint32_t)];
+        else [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
+    }
+    if (!encoder) return fail(error,@"Cannot encode project render pass");
+    [encoder endEncoding];
+    return YES;
+}
+@end

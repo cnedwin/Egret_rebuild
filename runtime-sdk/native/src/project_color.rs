@@ -11,11 +11,10 @@ fn encode_srgb(x: f64) -> f64 {
     if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1. / 2.4) - 0.055 }
 }
 
-/// Owned canonical bytes for a translucent page; opaque input is already canonical.
-pub(crate) fn canonical_page(rgba: &[u8]) -> Option<Vec<u8>> {
-    if rgba.chunks_exact(4).all(|p| p[3] == 255) { return None; }
+/// For each alpha and straight sRGB byte, return the encoded, capped linear-PMA byte.
+pub(crate) fn premultiplied_codes() -> &'static [u8] {
     static TABLE: OnceLock<Vec<u8>> = OnceLock::new();
-    let table = TABLE.get_or_init(|| {
+    TABLE.get_or_init(|| {
         let linear: [f64; 256] = std::array::from_fn(|i| decode_srgb(i as u8));
         let mut lut = Vec::with_capacity(256*256);
         for alpha in 0..=255 {
@@ -26,7 +25,14 @@ pub(crate) fn canonical_page(rgba: &[u8]) -> Option<Vec<u8>> {
             }
         }
         lut
-    });
+    })
+}
+
+/// Owned canonical bytes for a translucent page; opaque input is already canonical.
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+pub(crate) fn canonical_page(rgba: &[u8]) -> Option<Vec<u8>> {
+    if rgba.chunks_exact(4).all(|p| p[3] == 255) { return None; }
+    let table = premultiplied_codes();
     let mut result = rgba.to_vec();
     for pixel in result.chunks_exact_mut(4) {
         let row = usize::from(pixel[3]) << 8;

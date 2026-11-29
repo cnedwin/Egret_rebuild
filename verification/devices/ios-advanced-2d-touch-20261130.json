@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "recordedLocalDate": "2026-11-30",
+  "scope": "System-delivered coordinate taps and lifecycle checks on the ordinary signed seven-panel iOS game.",
+  "supplements": {
+    "path": "verification/devices/ios-advanced-2d-device.json",
+    "bytes": 19492,
+    "sha256": "3483d300fb608ba076d09a438afcac98ac4a575dd48f715d5d9205edebc95114",
+    "observation": "The November 29 run recorded three timeouts while enabling XCTest automation. The subsequent device run reached the test and passed."
+  },
+  "device": {
+    "model": "iPhone 15 Pro Max",
+    "system": "iOS 27.2.1",
+    "build": "24B156",
+    "connection": "USB"
+  },
+  "testedGame": {
+    "build": "interactive",
+    "ipaBytes": 343751,
+    "ipaSha256": "c29907382d387c1c87c2853ec0ff44c9ad824e8abae531f6687b6d84cc7d711e",
+    "identity": "The installed app came from the same development IPA recorded under signedBuilds.interactive in the earlier record. The IPA digest and the extracted app signature were checked before installation."
+  },
+  "systemInput": {
+    "driver": "XCTest / XCUITest",
+    "passedTests": 1,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "testDurationSeconds": 30.212,
+    "normalizedTapPosition": [
+      0.5,
+      0.5
+    ],
+    "osDeliveredTaps": 7,
+    "panelsAfterEachTap": [
+      "mesh",
+      "material",
+      "effects",
+      "png",
+      "patch",
+      "jpeg",
+      "atlas"
+    ],
+    "initialPanel": "atlas"
+  },
+  "lifecycle": [
+    {
+      "action": "Press Home on the patch panel and activate the app.",
+      "observation": "The XCUIScreen capture after activation matched the patch panel and had the same PNG digest as the one captured before Home."
+    },
+    {
+      "action": "Terminate the app on the JPEG panel and launch it again.",
+      "observation": "The cold launch restored the saved JPEG panel. Its PNG matched the capture before termination. A final tap returned to the atlas panel and reproduced its initial capture."
+    }
+  ],
+  "pixelChecks": {
+    "source": "Original full-display XCUIScreen PNG attachments exported from the successful XCTest result, ordered by capture time.",
+    "checker": "runtime-sdk/ios/examples/advanced-2d/check-screen.mjs",
+    "width": 1290,
+    "height": 2796,
+    "artworkProbes": 63,
+    "panelSelectionProbes": 70,
+    "comparison": "The checker located the four authored stage corners, checked each selected artwork and panel marker in normalized sRGB with an RGB tolerance of 6, and required alpha 255. Digests cover the original exported PNG bytes.",
+    "screens": [
+      {
+        "capture": "atlas",
+        "panel": "atlas",
+        "pngBytes": 55115,
+        "sha256": "1c0ebbd9fbcb524795bdb30ebd7c5cecb7bf28198e99acddd7642da55d305f6f",
+        "artworkProbes": 6,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "mesh",
+        "panel": "mesh",
+        "pngBytes": 57554,
+        "sha256": "9d791c3c48e4050f519d7b6f424c560860b48d4afb793525006f407b848b5d6c",
+        "artworkProbes": 5,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "material",
+        "panel": "material",
+        "pngBytes": 55363,
+        "sha256": "eb8c05fa9919005dbe84ac12d2f63d80961f09a953ee74f9c26159104d652feb",
+        "artworkProbes": 6,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "effects",
+        "panel": "effects",
+        "pngBytes": 61041,
+        "sha256": "ca19972ef879e28d3faa7513a0ef4b454ad313c6804ab9debc96b676986fbc23",
+        "artworkProbes": 7,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "png",
+        "panel": "png",
+        "pngBytes": 54876,
+        "sha256": "71d8f6571512afa884ada0d4dff03cdfd57e90c5245966382da98952bda35979",
+        "artworkProbes": 7,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "patch",
+        "panel": "patch",
+        "pngBytes": 55169,
+        "sha256": "acb2be21f510a63561b130822a8615e85040ebf5d50c0af08bd13ae40215a176",
+        "artworkProbes": 7,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "patch-home",
+        "panel": "patch",
+        "pngBytes": 55169,
+        "sha256": "acb2be21f510a63561b130822a8615e85040ebf5d50c0af08bd13ae40215a176",
+        "artworkProbes": 7,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "jpeg",
+        "panel": "jpeg",
+        "pngBytes": 54664,
+        "sha256": "b771f7d3abd68c76bb445659f7ce0aa3fb7e64ffd6f5c09eb29473da307843ee",
+        "artworkProbes": 6,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "jpeg-cold",
+        "panel": "jpeg",
+        "pngBytes": 54664,
+        "sha256": "b771f7d3abd68c76bb445659f7ce0aa3fb7e64ffd6f5c09eb29473da307843ee",
+        "artworkProbes": 6,
+        "panelSelectionProbes": 7
+      },
+      {
+        "capture": "atlas-cycle",
+        "panel": "atlas",
+        "pngBytes": 55115,
+        "sha256": "1c0ebbd9fbcb524795bdb30ebd7c5cecb7bf28198e99acddd7642da55d305f6f",
+        "artworkProbes": 6,
+        "panelSelectionProbes": 7
+      }
+    ]
+  },
+  "restoration": {
+    "player": "The original signed SnowTemple player and its test runner were reinstalled. The player was launched after the test.",
+    "save": "A byte-for-byte comparison of the restored app-private campaign save against its pre-test copy passed."
+  }
+}

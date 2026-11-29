@@ -224,23 +224,19 @@ impl Effects {
         glBindVertexArray(fullscreen_vao);
         glDisable(SCISSOR_TEST);
         glDisable(BLEND);
-        let scale = [
-            physical[0] as f32 / logical[0],
-            physical[1] as f32 / logical[1],
-        ];
-        let radius = |v: f32, axis: usize| (v * scale[axis]).ceil().min(16.) as i32;
+        let kernel = group.kernel(logical, physical);
         if group.blur > 0. {
             let scratch = self.targets[depth + 1];
             p.pass(
                 0,
-                radius(group.blur, 0),
+                kernel.blur[0],
                 scratch.framebuffer,
                 source,
                 source,
             );
             p.pass(
                 1,
-                radius(group.blur, 1),
+                kernel.blur[1],
                 self.targets[depth].framebuffer,
                 scratch.texture,
                 scratch.texture,
@@ -250,20 +246,12 @@ impl Effects {
         let mut vertical_radius = 0;
         glUniform1i(p.has_glow, i32::from(group.glow.is_some()));
         if let Some(glow) = &group.glow {
-            let spread = |axis: usize| {
-                if glow.outline {
-                    (glow.spread * scale[axis] + 0.5_f32).floor().clamp(1., 16.) as i32
-                } else {
-                    radius(glow.spread, axis)
-                }
-            };
             let scratch = self.targets[depth + 1];
             glUniform1i(p.outline, i32::from(glow.outline));
-            let shift = |axis: usize| (glow.offset[axis] * scale[axis] + 0.5).floor() as i32;
-            glUniform2i(p.shift, shift(0), -shift(1));
-            p.pass(2, spread(0), scratch.framebuffer, source, source);
+            glUniform2i(p.shift, kernel.shift[0], -kernel.shift[1]);
+            p.pass(2, kernel.spread[0], scratch.framebuffer, source, source);
             alpha_texture = scratch.texture;
-            vertical_radius = spread(1);
+            vertical_radius = kernel.spread[1];
             let channel = |at: u32| decode_srgb((glow.color >> at) as u8) as f32;
             glUniform4f(
                 p.glow_color,

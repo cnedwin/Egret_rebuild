@@ -41,8 +41,9 @@ bash runtime-sdk/ios/build.sh device "$OUT/custom-build" "$OUT/custom-scene"
 | 成员 | 约定 |
 | --- | --- |
 | `width`、`height` | 舞台逻辑宽高，范围为 1 到 16,384 的整数。UIKit 在安全区域中等比适配。 |
-| `pages` | 固定数组，每项为 `{slot,source,width,height,pixels}`。1–255 的槽位号和数据对象均须唯一。`source` 是引擎捕获中的图像数据对象。`pixels()` 同步返回直通 RGBA8 的 `Uint8Array`，GPU 重建时须能再次取得。每页至多 16 MiB，合计至多 64 MiB。纯色场景可传空数组。 |
-| `capture(tick)` | 同步返回指定尺寸的 `engine.captureSharedFrame(...)`。帧号从 0 开始，每取得一次可绘制表面递增。此配置支持普通四边形、最近邻采样及不透明底色。 |
+| `pages` | 初始数组，每项为 `{slot,source,width,height,pixels}`。1–255 的槽位号和数据对象均须唯一。`source` 是引擎捕获中的图像数据对象。`pixels()` 同步返回包含非预乘 RGBA8 像素的 `Uint8Array`，GPU 重建时须能再次取得。每页至多 16 MiB，合计至多 64 MiB。纯色场景可传空数组。 |
+| `currentPages()` | 可选。页集成员或某页的版本发生变化时返回新的不可变数组。继续使用的页保留原描述对象。 |
+| `capture(tick)` | 同步返回指定尺寸的 `engine.captureSharedFrame(...)`。帧号从 0 开始，每取得一次可绘制表面递增。独立 2D 使用不透明底色，接收 EGR2 至 EGR6。World3D 上的 HUD 使用透明 EGR2 四边形。 |
 | `close()` | 释放游戏 scope、引擎及资源。宿主等待返回的 Promise，包括打开过程中场景断开的情形。 |
 | `input(event)` | 可选同步回调，接收 `{type,id,x,y,dx,dy}`，沿用 Android PlayerInput 类型。UIKit 各触点拥有独立身份，类型为 down、move、up、cancel；坐标及偏移为逻辑舞台单位，按住后允许移动到舞台外。 |
 | `pause()`、`resume()` | 可选同步生命周期回调。失去活动状态前取消触点并暂停；重新进入活动状态后重建渲染器并恢复操作。安全区域位置或大小变化时先取消旧坐标映射。 |
@@ -217,7 +218,8 @@ Apple 开发／发行团队、证书及匹配设备的描述文件由签名方�
 托管 macOS 15 ARM64 门禁显式匹配 Xcode 26.2、iOS SDK 和 26.2 模拟器，而不采用执行机旧版默认 Xcode。验证器可指定精确的 `--runtime-version` 及 `--device-name`，防止环境静默变化。安装前检查 SpringBoard 已运行；只有新增的有界就绪查询允许重复。每次应用安装和启动仍只尝试一次；原有合成屏幕等待以及回执、画面检查均保留原有界限。失败时保留 `simulator-failure.json` 及系统服务诊断。[执行机工具链清单](https://github.com/actions/runner-images/blob/macos-15-arm64/20261123.0558/images/macos/macos-15-arm64-Readme.md)。
 
 ```bash
-node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs
+node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/ios/images.test.mjs runtime-sdk/ios/project-2d.test.mjs
+node runtime-sdk/ios/check-metal-project.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 python3 runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" --out "$OUT/evidence"
 node runtime-sdk/ios/check-receipt.mjs "$OUT/evidence/receipt.json" "$OUT/evidence/restart-receipt.json"
@@ -229,12 +231,26 @@ Apple CI 在 `b8652115` 编译了模拟器应用及未签名 arm64 真机应用�
 
 PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样，验证七条受控触点事件，并在另一进程读回中文及 emoji 存档。首轮在 simctl launch 超时，同提交重跑通过。[运行记录](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/job/141088843724) · [回执及截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15277177398) · [未签名 arm64 归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15276974566)。模拟器使用受控原生触点对象，不是实际手指操作；签名和真机安装仍待验收。
 
+## 独立 2D 场景的效果与运行时图片
+
+便携游戏可绘制经过裁边和旋转的图集区域（EGR3）、带索引的三角网格（EGR4），以及具有线性采样、相加或相乘混合、逐顶点 RGBA 着色的 EGR5 材质。EGR6 支持对子树单独合成颜色矩阵、模糊、发光和描边，各层按绘制顺序与合成裁剪区域叠加。原生帧协议每帧最多允许八个效果组、四级嵌套，逻辑模糊半径最大为八。按实际像素尺寸计算，屏幕绘制目标、隔离效果组的颜色目标和滤镜中间缓冲合计限额为 64 MiB。World3D 上叠加的界面仍使用透明 EGR2。
+
+从浏览器版移植游戏时，应核对遮罩、裁剪和材质。位图和形状遮罩、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、滤色和擦除混合，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
+
+iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG 和 JPEG 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，总像素数至多 4,194,304。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
+
+`host.images.page(slot, image)` 生成可交给 `currentPages()` 的图页，显示对象使用该页的 `source` 建立纹理绑定。`host.images.updateRegion(page, x, y, patchImage)` 生成相同槽位和尺寸的新页。如需改变尺寸，使用 `page(slot, anotherImage)`。为新图像绑定纹理租约，并在 `currentPages()` 返回的新数组中发布新页。局部更新会创建新的不可变 CPU 图像，上传修改后的整页。在独立 2D 场景中，同槽替换期间新旧纹理同时计入 Metal 的 64 MiB 图集预算。上传被拒绝时，该槽的原纹理仍然有效。再次请求同一帧号会复用先前的捕获。重建渲染器时，宿主根据当前页描述从 CPU 图像重新上传。
+
+[七个场景的测试游戏](examples/advanced-2d/board.mjs) 通过引擎正常的显示对象使用这些接口。在 Mac 上运行 `node runtime-sdk/ios/examples/advanced-2d/prepare.mjs <新的工程目录>`，再按上文开发签名 IPA 命令打包。点击舞台切换场景，当前场景会自动存档。用 `node runtime-sdk/ios/examples/advanced-2d/check-screen.mjs <场景名> <系统截图.png>` 核对画面参考色。场景名依次是 `atlas`、`mesh`、`material`、`effects`、`png`、`patch` 和 `jpeg`。[真机验证记录](../../verification/devices/ios-advanced-2d-device.json)
+
+2026 年 11 月 30 日，在 iPhone 15 Pro Max 上，XCTest 经系统派发七次点按，依次切换画面并回到首个场景。在局部更新画面按下主屏幕键，再激活游戏，截图与切换前相同。在 JPEG 画面终止应用并冷启动，截图也与终止前相同。[系统点按与生命周期验证](../../verification/devices/ios-advanced-2d-touch-20261130.json)
+
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
 设置 `residentGeometry: true` 后，Metal 可以在已确认的前序帧上绘制 E3D3/E3D4/E3D6。前序几何缺失时，宿主从同一游戏时刻的完整帧恢复。重建渲染器后重新建立网格缓冲。
 
-纯 2D 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的字形图集与具名音频资源播放。高级灯光与阴影、EGR3–EGR6 的 2D 效果、含输入法的文字编辑、平台图片解码及动态贴图仍待接入。宿主提供触摸、应用私有存档和固定资源的前后台重建。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+基础 EGR2 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的字形图集与具名音频资源播放。高级灯光与阴影、含输入法的文字编辑和超出 EGR6 的效果仍需另行接入。宿主提供触摸、应用私有存档，并在从后台返回时重建当前使用的纹理页。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。
