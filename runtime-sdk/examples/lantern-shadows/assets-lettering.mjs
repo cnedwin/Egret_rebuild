@@ -9,6 +9,23 @@ import {
   isTexture
 } from '@egret/engine';
 
+export function lanternLetteringPlan(known) {
+  const chars = Array.from(new Set([
+    ...Array.from({length:95}, (_, i) => String.fromCharCode(i + 32)),
+    ...known,
+    ...'灯影闹天宫南天门蟠桃园兜率宫开锣戏单已存记录暂停继续回戏单再演下一幕左右跳棍云变背景计时桃毫毛一二三风雪分无最佳分秒地图首领：·／×↔◀▶✓○'
+  ]));
+  const cell = 32, size = 22, perPage = 180, cols = 16, pages = [];
+  for (let start = 0; start < chars.length; start += perPage) {
+    const rows = chars.slice(start, start + perPage).map((text, i) => ({
+      text, size, weight: 600, color: '#f8dfaa', x: (i % cols) * cell + 1,
+      y: Math.floor(i / cols) * cell + 1, maxWidth: cell - 2
+    }));
+    pages.push({start, rows, width:cell * cols, height:cell * Math.ceil(rows.length / cols)});
+  }
+  return {cell, size, pages};
+}
+
 export async function makeLanternLettering({ engine, scope, signal, assets, raster, publishPage }) {
   const published = new WeakMap(),
     sources = new Map(),
@@ -40,30 +57,11 @@ export async function makeLanternLettering({ engine, scope, signal, assets, rast
     return scope.use(await engine.assets.acquire(createAssetRef(type, id), { signal }));
   }
   const known = await assets.readText('assets/lantern-lettering.txt', signal);
-  const chars = Array.from(
-    new Set([
-      ...Array.from({ length: 95 }, (_, i) => String.fromCharCode(i + 32)),
-      ...known,
-      ...'灯影闹天宫南天门蟠桃园兜率宫开锣戏单已存记录暂停继续回戏单再演下一幕左右跳棍云变背景计时桃毫毛一二三风雪分无最佳分秒地图首领：·／×↔◀▶✓○'
-    ])
-  );
-  const cell = 32,
-    size = 22,
-    perPage = 180,
-    cols = 16;
-  for (let start = 0; start < chars.length; start += perPage) {
-    const rows = chars.slice(start, start + perPage).map((text, i) => ({
-      text,
-      size,
-      weight: 600,
-      color: '#f8dfaa',
-      x: (i % cols) * cell + 1,
-      y: Math.floor(i / cols) * cell + 1,
-      maxWidth: cell - 2
-    }));
+  const {cell,size,pages} = lanternLetteringPlan(known);
+  for (const {start,rows,width,height} of pages) {
     const widths = raster.measureText(rows);
-    const lease = await acquire('font-' + start, 129 + start / perPage, () =>
-      raster.drawText(cell * cols, cell * Math.ceil(rows.length / cols), rows)
+    const lease = await acquire('font-' + start, 129 + start / 180, () =>
+      raster.drawText(width,height,rows)
     );
     rows.forEach((row, i) =>
       glyphs.set(row.text, {

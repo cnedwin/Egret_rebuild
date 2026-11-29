@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "Original native PNG and shaped text sample",
+  "environment": {
+    "device": "Huawei Pura 70 Ultra",
+    "os": "HarmonyOS 7",
+    "commercialSdk": 26,
+    "minimumNativeContract": 12,
+    "abi": "arm64-v8a",
+    "runtime": "System JSVM / Rust GLES3",
+    "input": "System-delivered touch (not human acceptance)"
+  },
+  "source": {
+    "base": "74bb9f5f94f59b08c5c7a1c40959e44c7deecaa3",
+    "sourceIdentities": [
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RasterBindings.h",
+        "sha256": "69ac590dc3a21c7b54d499ed06aaa78f303641672d942107229f2754ec2bd69f"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RasterBindings.cpp",
+        "sha256": "024d54d7bbc8a2005907728ece47eb24cc16f457891884b375ae382759d53abf"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/CMakeLists.txt",
+        "sha256": "785c7c3cc9fcf66f2d0edb62d88ed28c5f49755888e96759d9d9d48f67bbca8e"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.cpp",
+        "sha256": "57d98b87d6f4a1c8a274c8e7ff5b2ca50d41b2de7c8dddd1a0361fd466bdb49c"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.h",
+        "sha256": "72c287099291abf1b94250b904fb60585ce83a8ec15208bbe02fe11c20adad57"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/raster.mjs",
+        "sha256": "c3587618a1d5cc1bee36157b2f2190d60cf2934a84d0c3de0bda0cbd2f483f80"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/session.mjs",
+        "sha256": "6738c17c948a217e6a069bbab9288b8de106681b2b55da91e26c3b4b219d9954"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/examples/raster-panel.mjs",
+        "sha256": "88a8447cede76ef8e01a790162036a88b01b36aa4f3ea619ae94de731eab3add"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/examples/prepare-raster-panel.mjs",
+        "sha256": "7d5d991cb7a269542be51398e168eb7ad2ebcf50e90591fbf6d58ef2ee31f5b4"
+      },
+      {
+        "path": "runtime-sdk/ios/images.mjs",
+        "sha256": "352ef5ff67591ee7bfcf940be423ecdd50b97038c1bedd90173bbb25570898b2"
+      },
+      {
+        "path": "runtime-sdk/project/portable-android-text.mjs",
+        "sha256": "4fc0ff6bde60176e41c0c7dcbaa1566559a45a527accebac9f287c00da30a64a"
+      }
+    ],
+    "authoredPng": {
+      "bytes": 94,
+      "sha256": "88763a626ae0e1fcce26d642a439894b791dea9939a49f6835a7ca8b206c9cd5"
+    }
+  },
+  "builds": {
+    "initial": {
+      "versionCode": 4,
+      "signedHap": {
+        "bytes": 3306419,
+        "sha256": "0715fdbb91dfa968c51104e436b0752741663ec6cdbf078bb5b8363965422a9c"
+      },
+      "result": "Refused unexpected decoded pixel format at launch"
+    },
+    "diagnostic": {
+      "versionCode": 6,
+      "result": {
+        "pixelFormat": 3,
+        "reportedLegacyAlphaType": 0,
+        "rowBytes": 16,
+        "width": 4,
+        "height": 4
+      },
+      "resultType": "Rejected before publishing pixels"
+    },
+    "corrected": {
+      "versionCode": 7,
+      "unsignedHap": {
+        "bytes": 3229135,
+        "sha256": "2809a7c29c6ccaffaf5ef0730eeb1b522fe99b31803dd0ff834f16671af84e3b"
+      },
+      "signedHap": {
+        "bytes": 3304816,
+        "sha256": "adbb788ce13fdd0adb82f0b3981d86038334f7f6792894f484fb52c2e00d1aeb"
+      },
+      "result": "Launch and touch passed"
+    }
+  },
+  "correction": "On API 20 and newer use the actual PixelMap image alpha-mode query, not the default info-object alpha type. Retain failure for an unknown mode or unexpected pixel format.",
+  "originalScreenshots": [
+    {
+      "name": "raster-init.png",
+      "role": "initial rejected unknown alpha mode",
+      "sha256": "bdb5aaea0de92353ad74eda93b161d32e3d4985399c831e67c189e048a8b8604"
+    },
+    {
+      "name": "raster-v6.png",
+      "role": "diagnostic default alpha mode zero",
+      "sha256": "f53e17f3f32a3392ac57a706d008043ee206b6300dd133080873c40f0090c5db"
+    },
+    {
+      "name": "raster-v7.png",
+      "role": "corrected start",
+      "sha256": "ed96bb86658176eb5b28e8ad60e88e369c8b468f9e505701c746ff242501c20d"
+    },
+    {
+      "name": "raster-moved.png",
+      "role": "system touch moved tile",
+      "sha256": "25ead336164a73b54c8f97f0c5ceba50f8889b6b711994b98241af5e11354a09"
+    },
+    {
+      "name": "raster-resumed.png",
+      "role": "same-process foreground restoration",
+      "sha256": "32a7267b7886c8313e34023b64be374082eae5fbf188c2f66274c2926cda6dd3"
+    },
+    {
+      "name": "raster-return.png",
+      "role": "second system touch restored original tile",
+      "sha256": "d31c2a40c8540a4ec516902689b0291e337c548ed996b8539a3a826a89b124a2"
+    }
+  ],
+  "screenshotOracle": {
+    "dimensions": [
+      1260,
+      2844
+    ],
+    "stagePhysicalRect": [
+      0,
+      1085,
+      1260,
+      1794
+    ],
+    "stagePixelCount": 893340,
+    "stageHashes": {
+      "initial": "8771b80464117d0a7756248125ae9151a35e26edec720dbb4679fcb2ccf7497a",
+      "moved": "438149d478d1656f25b72cd9cb6f6fd65785f145f696cb67c1e0d91fb8370a27",
+      "restored": "438149d478d1656f25b72cd9cb6f6fd65785f145f696cb67c1e0d91fb8370a27",
+      "returned": "8771b80464117d0a7756248125ae9151a35e26edec720dbb4679fcb2ccf7497a"
+    },
+    "sampledStageRGBA": {
+      "opaqueRed": [
+        255,
+        0,
+        0,
+        255
+      ],
+      "translucentGreenOverPanel": [
+        26,
+        190,
+        52,
+        255
+      ],
+      "opaqueBlue": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "opaqueYellow": [
+        255,
+        255,
+        0,
+        255
+      ],
+      "panel": [
+        40,
+        53,
+        75,
+        255
+      ]
+    },
+    "visibleGlyphPixels": {
+      "letterA": 3692,
+      "letterZhong": 7031,
+      "outlinedLabel": 12550,
+      "labelChineseRegion": 6440,
+      "rule": "R>180, G>180, B>150 in mapped logical regions"
+    },
+    "pixelDifferences": {
+      "initialVsMoved": 55932,
+      "movedVsForegroundRestored": 0,
+      "initialVsReturned": 0
+    }
+  },
+  "lifecycle": {
+    "sameProcess": true,
+    "backgroundSeconds": 4,
+    "systemTouchMovedTile": true,
+    "secondSystemTouchRestoredTile": true
+  },
+  "observed": [
+    "Both packaged binary and manifest PNG reads produced identical 4x4 RGBA pixels; the fixture checks alpha 128 prior to publishing pages.",
+    "Actual text content visibly renders A, Chinese 中 and styled Egret 你好; native width, nonempty ink bounds and each glyph cell are self-checked by the fixture.",
+    "The composed image and glyphs remain unchanged after four seconds in background."
+  ],
+  "notMeasured": [
+    "JPEG, WebP, EXIF rotation, wide gamut, older API12/API19 and additional devices",
+    "Arbitrary rich text, bidi and IME, asynchronous native decode interruption",
+    "GPU execution time, throughput, memory, human touch, device loss beyond observed background/foreground transition",
+    "Complete runtime parity or release distribution certification"
+  ]
+}

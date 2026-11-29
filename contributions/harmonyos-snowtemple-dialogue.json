@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-harmony-audio.mjs",
+      "originRole": "First-party, AI-assisted offline conversion of eight caller-owned source-locked SnowTemple dialogue clips through the local Chromium Web Audio API; Apache-2.0. No codec source or external game media is copied into the engine.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-harmony-audio.test.mjs",
+      "originRole": "First-party, AI-assisted synthetic regression for bounded PCM wave output, exact input fingerprints, output ownership, catalog selection and compatibility; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/harmonyos-snowtemple-dialogue-preparation.json",
+      "originRole": "First-party de-identified preparation receipt for the authenticated original game dialogue, derived WAV metadata and Node path checks. Contains no external media."
+    },
+    {
+      "path": "knowledge-base/en/docs/harmonyos-snowtemple-audio.md",
+      "originRole": "First-party, AI-assisted English instructions and evidence boundaries for the game-specific offline dialogue preparation."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/harmonyos-snowtemple-audio.md",
+      "originRole": "First-party, AI-assisted Chinese localization of the offline dialogue preparation guide."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/harmonyos-snowtemple-audio.md",
+      "zh": "knowledge-base/Cns/docs/harmonyos-snowtemple-audio.md"
+    }
+  ]
+}

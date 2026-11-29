@@ -7,7 +7,11 @@ const cellsPerRaster = 128;
 
 export function createAndroidPortableText(native, signal) {
   const raster = createPlayerRaster(native, signal);
-  if (!raster) return undefined;
+  return raster ? createPortableRasterGlyphs(raster,signal) : undefined;
+}
+
+// The same measured glyph cells are consumed by portable hosts with a compatible raster service.
+export function createPortableRasterGlyphs(raster, signal) {
   return Object.freeze({ rasterizeGlyphs(characters, cellSize, fontSize) {
     if (signal.aborted) throw signal.reason;
     if (typeof characters !== 'string' || !characters.length || characters.length > 2048 ||

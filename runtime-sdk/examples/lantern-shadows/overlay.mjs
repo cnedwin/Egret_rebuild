@@ -17,7 +17,7 @@ const clamp = (n, max) => Math.max(0, Math.min(max, n));
 
 /** The logical landscape stage and all input commands belong to the game model.
  * Only the browser's DOM playbill and HUD are replaced here. */
-export async function createLanternOverlay(services, model) {
+export async function createLanternOverlay(services, model, {audio=false}={}) {
   const { engine, scope } = services;
   const { label, flag } = await makeLanternLettering(services);
   const sprite = (parent, x = 0, y = 0) => {
@@ -101,6 +101,13 @@ export async function createLanternOverlay(services, model) {
   const again = button(results, 276, 363, 124, 54, text('again'));
   const next = button(results, 419, 363, 124, 54, text('next'));
   const back = button(results, 555, 363, 136, 54, text('playbill-back'));
+  // Preserve the original playbill's separate sound and score preferences.
+  // The muted Android control profile has neither overlay nor hit region.
+  const audioPanel=audio?sprite(root):undefined;
+  const audioButtons=audio?[
+    ['mute',button(audioPanel,0,0,84,46,text('mute'))],
+    ['music',button(audioPanel,92,0,84,46,text('music'))]
+  ]:[];
 
   let mode,
     offset = 0,
@@ -132,6 +139,15 @@ export async function createLanternOverlay(services, model) {
     results.visible = mode === 'result';
     hud.visible = mode === 'play' || mode === 'pause';
     pause.visible = mode === 'pause';
+    if(audioPanel){
+      audioPanel.x=mode==='menu'?752:665;
+      audioPanel.y=mode==='menu'?479:18;
+      for(const [id,box] of audioButtons){
+        const muted=model.node(id)?.attributes.get('aria-pressed')==='true';
+        box.write(text(id)+(muted?' ×':' ✓'));
+        box.node.alpha=muted?0.55:1;
+      }
+    }
     if (menu.visible) {
       records(visible('show-records') ? text('show-records') : '');
       return;
@@ -167,6 +183,8 @@ export async function createLanternOverlay(services, model) {
     }
   }
   function hit(x, y) {
+    if(audioPanel)for(const [id,box] of audioButtons)
+      if(contains(box,x-audioPanel.x,y-audioPanel.y))return {id};
     if (mode === 'menu') {
       if (contains(begin, x, y)) return { id: 'start' };
       if (contains(book, x, y)) {

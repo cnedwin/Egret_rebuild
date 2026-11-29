@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/harmony-release-games-20261130.json",
+      "originRole": "Original de-identified engineering evidence of two separately installed commercial ARM64 Release HAPs, checked screenshot-region comparisons and exact package fingerprints. Contains no private screenshots or signing inputs."
+    },
+    {
+      "criticalComment": true,
+      "path": "runtime-sdk/examples/lantern-shadows/qa-audio-probe.mjs",
+      "originRole": "Original AI-assisted developer-only diagnostic wrapper of prepared campaign. Calls existing native statistics and adds four observed feedback markers; does not change production entry or game state."
+    }
+  ],
+  "documents": []
+}

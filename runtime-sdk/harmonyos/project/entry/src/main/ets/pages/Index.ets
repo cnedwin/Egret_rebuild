@@ -1,6 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import egret from 'libegret_runtime.so';
 import type { TickResult } from '../../cpp/types/libegret_runtime/index';
+import { NetworkProvider } from './NetworkProvider';
+
+interface EditorOptions {
+  text: string;
+  multiline: boolean;
+  digitsOnly: boolean;
+  maxLength: number;
+  inputMode: string;
+  editorId: number;
+}
+interface EditorJob {
+  id: number;
+  cancel?: boolean;
+  options?: EditorOptions;
+}
+interface ActiveEditor {
+  id: number;
+  generation: number;
+  options: EditorOptions;
+}
 
 class EgretSurfaceController extends XComponentController {
   surfaceId: string = '';
@@ -23,6 +43,11 @@ struct Index {
   private controller: EgretSurfaceController = new EgretSurfaceController();
   private timer: number = -1;
   private hostOpen: boolean = false;
+  private network: NetworkProvider | undefined = undefined;
+  private singleLine: TextInputController = new TextInputController();
+  private multiLine: TextAreaController = new TextAreaController();
+  @State editing: ActiveEditor | undefined = undefined;
+  @State editorText: string = '';
   private readGeneration: number = 0;
   private pendingReads: number = 0;
   private pageShown: boolean = false;
@@ -33,9 +58,11 @@ struct Index {
   @State stageWidth: number = 1;
   @State stageHeight: number = 1;
   @State failure: string = '';
+  @State sceneOpening: boolean = true;
   @StorageProp('egretActive') @Watch('updateActivity') foreground: boolean = false;
 
   aboutToAppear(): void {
+    this.sceneOpening = true;
     this.readGeneration++;
     this.pendingReads = 0;
     this.controller.changed = (id: string): void => {
@@ -52,8 +79,12 @@ struct Index {
       const context = this.getUIContext().getHostContext();
       if (context === undefined) throw new Error('Egret game page has no host context');
       const script = context.resourceManager.getRawFileContentSync('scene.js');
-      egret.open(script, context.filesDir);
+      egret.open(script, context.filesDir, context.resourceManager);
       this.hostOpen = true;
+      this.network = new NetworkProvider((id, ok, text) => {
+        if (!this.hostOpen) return;
+        try { egret.networkResult(id, ok, text); } catch (error) { this.fail(String(error)); }
+      });
       if (this.controller.surfaceId !== '') egret.surface(this.controller.surfaceId);
       this.updateActivity();
     } catch (error) { this.fail(String(error)); }
@@ -63,6 +94,9 @@ struct Index {
   aboutToDisappear(): void {
     this.pageShown = false;
     this.stopTimer();
+    this.clearEditor();
+    this.network?.close();
+    this.network = undefined;
     this.controller.changed = () => {};
     this.controller.destroyed = () => {};
     if (this.hostOpen) {
@@ -77,6 +111,9 @@ struct Index {
   private fail(message: string): void {
     this.failure = message;
     this.stopTimer();
+    this.clearEditor();
+    this.network?.close();
+    this.network = undefined;
     if (this.hostOpen) {
       this.hostOpen = false;
       try { egret.close(); } catch (error) { this.failure += '; ' + String(error); }
@@ -87,6 +124,7 @@ struct Index {
     if (!this.hostOpen) return;
     const active = this.foreground && this.pageShown;
     try {
+      if (!active) this.clearEditor();
       egret.active(active);
       if (active) this.timer = setInterval(() => { this.draw(); }, 16);
     } catch (error) { this.fail(String(error)); }
@@ -103,12 +141,16 @@ struct Index {
   private draw(): void {
     try {
       const frame: TickResult = egret.tick(8 - this.pendingReads);
+      if (frame.networkJobs) this.network?.dispatch(frame.networkJobs);
+      if (frame.editorJobs) this.dispatchEditors(frame.editorJobs);
       if (frame.reads) {
         for (const read of frame.reads) {
           this.pendingReads++;
           this.readPart(this.readGeneration, read.id, read.resource);
         }
       }
+      // Ready is the JS scene's readiness, not a first-presentation GPU timestamp.
+      if (frame.ready && this.sceneOpening) this.sceneOpening = false;
       if (frame.ready && (frame.width !== this.logicalWidth || frame.height !== this.logicalHeight)) {
         this.logicalWidth = frame.width;
         this.logicalHeight = frame.height;
@@ -132,7 +174,7 @@ struct Index {
     try { egret.readResult(id, bytes); } catch (error) { this.fail(String(error)); }
   }
   private touch(event: TouchEvent): void {
-    if (!this.hostOpen || !this.foreground || !this.pageShown) return;
+    if (!this.hostOpen || !this.foreground || !this.pageShown || this.editing !== undefined) return;
     let phase = '';
     if (event.type === TouchType.Down) phase = 'down';
     else if (event.type === TouchType.Move) phase = 'move';
@@ -145,12 +187,130 @@ struct Index {
       }
     } catch (error) { this.fail(String(error)); }
   }
+  private dispatchEditors(json: string): void {
+    const jobs: EditorJob[] = JSON.parse(json) as EditorJob[];
+    for (const job of jobs) {
+      if (job.cancel === true) {
+        if (this.editing?.id === job.id) this.clearEditor();
+        continue;
+      }
+      if (job.options === undefined || !this.hostOpen || !this.foreground || !this.pageShown) continue;
+      this.clearEditor();
+      egret.cancelPointers();
+      this.singleLine = new TextInputController();
+      this.multiLine = new TextAreaController();
+      this.editorText = job.options.text;
+      this.editing = {id:job.id,generation:this.readGeneration,options:job.options};
+    }
+  }
+  private clearEditor(): void {
+    const editor = this.editing;
+    if (editor === undefined) return;
+    // Retire identity before framework callbacks from stopEditing or removal run.
+    this.editing = undefined;
+    try {
+      if (editor.options.multiline) this.multiLine.stopEditing();
+      else this.singleLine.stopEditing();
+    } catch { /* A removed editor no longer owns a keyboard. */ }
+    this.editorText = '';
+  }
+  private finishEditor(id: number, confirmed: boolean, generation: number = this.readGeneration): void {
+    if (this.editing?.id !== id || this.editing.generation !== generation) return;
+    const text = this.editorText;
+    this.clearEditor();
+    if (!this.hostOpen || !this.foreground || !this.pageShown) return;
+    try { egret.editorResult(id, confirmed, confirmed ? text : ''); }
+    catch (error) { this.fail(String(error)); }
+  }
+  private editorChanged(id: number, value: string, generation: number): void {
+    const editor = this.editing;
+    if (editor === undefined || editor.id !== id || editor.generation !== generation) return;
+    let text = editor.options.digitsOnly ? value.replace(/[^0-9]/g, '') :
+      editor.options.multiline ? value : value.replace(/\r\n?|\n/g, ' ');
+    if (text.length > editor.options.maxLength) {
+      text = text.slice(0, editor.options.maxLength);
+      const last = text.charCodeAt(text.length - 1);
+      if (last >= 0xd800 && last <= 0xdbff) text = text.slice(0, -1);
+    }
+    if (this.editorText === text) return;
+    this.editorText = text;
+    this.reportEditor(id, 'change', text, generation);
+  }
+  private reportEditor(id: number, type: 'focus' | 'change', text: string, generation: number): void {
+    if (this.editing?.id !== id || this.editing.generation !== generation || !this.hostOpen || !this.foreground || !this.pageShown) return;
+    try { egret.editorEvent(id, type, text); }
+    catch (error) { this.fail(String(error)); }
+  }
+  private focusEditor(id: number, generation: number): void {
+    // Wait for the conditional ArkUI text field to attach to the focus tree.
+    setTimeout(() => {
+      if (this.editing?.id !== id || this.editing.generation !== generation || !this.hostOpen || !this.foreground || !this.pageShown) return;
+      try { this.getUIContext().getFocusController().requestFocus('egret-editor-' + generation.toString() + '-' + id.toString()); }
+      catch { /* The user can still focus the attached editor with a touch. */ }
+    }, 50);
+  }
+  onBackPress(): boolean {
+    if (this.editing !== undefined) {
+      this.finishEditor(this.editing.id, false);
+      return true;
+    }
+    return false;
+  }
+  @Builder editorPanel(editor: ActiveEditor) {
+    Stack({alignContent: Alignment.Center}) {
+      Column()
+        .width('100%').height('100%').backgroundColor(0x99000000)
+        .hitTestBehavior(HitTestMode.Block)
+      Column({space:12}) {
+        Text(editor.options.multiline ? 'Edit text / 编辑多行文字' : 'Edit text / 编辑文字')
+          .fontSize(19).fontWeight(FontWeight.Medium).fontColor(0x152332)
+        if (editor.options.multiline) {
+          TextArea({text:this.editorText,placeholder:'Enter text',controller:this.multiLine})
+            .id('egret-editor-' + editor.generation.toString() + '-' + editor.id.toString())
+            .type(editor.options.digitsOnly ? TextAreaType.NUMBER :
+              editor.options.inputMode === 'tel' ? TextAreaType.PHONE_NUMBER : TextAreaType.NORMAL)
+            .maxLength(editor.options.maxLength)
+            .height(104).width('100%').fontSize(18).defaultFocus(true).enableKeyboardOnFocus(true)
+            .onAppear(() => { this.focusEditor(editor.id, editor.generation); })
+            .onFocus(() => { this.reportEditor(editor.id, 'focus', '', editor.generation); })
+            .onChange((value:string) => { this.editorChanged(editor.id, value, editor.generation); })
+        } else {
+          TextInput({text:this.editorText,placeholder:'Enter text',controller:this.singleLine})
+            .id('egret-editor-' + editor.generation.toString() + '-' + editor.id.toString())
+            .type(editor.options.digitsOnly ? InputType.Number :
+              editor.options.inputMode === 'tel' ? InputType.PhoneNumber : InputType.Normal)
+            .maxLength(editor.options.maxLength).height(48).width('100%').fontSize(18)
+            .defaultFocus(true).enableKeyboardOnFocus(true).enterKeyType(EnterKeyType.Done)
+            .onAppear(() => { this.focusEditor(editor.id, editor.generation); })
+            .onFocus(() => { this.reportEditor(editor.id, 'focus', '', editor.generation); })
+            .onChange((value:string) => { this.editorChanged(editor.id, value, editor.generation); })
+            .onSubmit(() => { this.finishEditor(editor.id, true, editor.generation); })
+        }
+        Row({space:12}) {
+          Button('Cancel / 取消').layoutWeight(1)
+            .onClick(() => { this.finishEditor(editor.id, false, editor.generation); })
+          Button('OK / 确定').layoutWeight(1)
+            .onClick(() => { this.finishEditor(editor.id, true, editor.generation); })
+        }.width('100%').height(48)
+      }.width('88%').constraintSize({maxWidth:520})
+        .backgroundColor(0xf5f7fa).borderRadius(20).padding(18)
+    // Default hit testing keeps the modal buttons and text field reachable.
+    // The backdrop and explicit game-touch guard prevent editing gestures reaching GLES.
+    }.width('100%').height('100%').hitTestBehavior(HitTestMode.Default)
+  }
   build() {
     Stack({ alignContent: Alignment.Center }) {
       XComponent({ id: 'egretSurface', type: XComponentType.SURFACE, controller: this.controller })
         .width(this.stageWidth)
         .height(this.stageHeight)
         .onTouch((event: TouchEvent) => { this.touch(event); })
+      if (this.sceneOpening && this.failure === '' && this.editing === undefined) {
+        Text('Loading game… / 正在加载游戏')
+          .fontSize(18).fontColor(0xf2f4f6).backgroundColor(0x28384b)
+          .borderRadius(12).padding({left:16,right:16,top:12,bottom:12})
+          .hitTestBehavior(HitTestMode.None)
+      }
+      if (this.editing !== undefined) { this.editorPanel(this.editing); }
       if (this.failure !== '') {
         Text(this.failure).fontColor(Color.White).backgroundColor(Color.Black).padding(16).width('90%')
       }

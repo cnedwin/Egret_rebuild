@@ -1,12 +1,12 @@
-# Android and iOS RSDK developer preview
+# Android, iOS and HarmonyOS RSDK developer preview
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **0.1.0-preview.1** ships as two source kits. Use the Android kit to build an arm64 player AAR and Gradle game, or the iOS kit to build a Metal app and export a development-signed IPA. Both kits include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine version.
+RSDK **0.1.0-preview.1** can be assembled as three source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine version.
 
-## Assemble the two local source kits
+## Assemble the local source kits
 
-With Git, Python 3 and Node 26.7.0 installed, run the following Bash commands in the engine checkout at the revision you intend to test. The packager reads committed files and requires a new output directory. It writes two platform ZIPs and `SHA256SUMS` locally. For a CI-tested revision, compare the ZIP digests to the **RSDK developer preview** job summary. The native CI jobs keep only their checksums and test results online. [Workflow runs](https://github.com/cnedwin/Egret_rebuild/actions/workflows/rsdk-preview.yml)
+With Git, Python 3 and Node 26.7.0 installed, run the following Bash commands in the engine checkout at the revision you intend to test. The packager reads committed files and requires a new output directory. It writes three platform ZIPs and `SHA256SUMS` locally. For a CI-tested revision, compare the ZIP digests to the **RSDK developer preview** job summary. The native CI jobs keep only their checksums and test results online. [Workflow runs](https://github.com/cnedwin/Egret_rebuild/actions/workflows/rsdk-preview.yml)
 
 ```bash
 python3 runtime-sdk/preview/pack.py --revision HEAD --out ../rsdk-preview-delivery
@@ -15,7 +15,7 @@ cd ../rsdk-preview-delivery
 
 ## Verify and open the kit
 
-A recipient can start here from the directory containing both ZIPs and their checksum file. Set `PLATFORM=android` or `PLATFORM=ios` in the commands below. Keep the same shell open for the platform steps. First-time installation requires access to the package registries.
+A recipient can start here from the directory containing the ZIPs and their checksum file. Set `PLATFORM=android`, `PLATFORM=ios` or `PLATFORM=harmonyos` in the commands below. Keep the same shell open for the platform steps. First-time installation requires access to the package registries.
 
 ```bash
 shasum -a 256 -c SHA256SUMS
@@ -30,14 +30,16 @@ pnpm install --frozen-lockfile --ignore-scripts
 node tools/build.mjs
 npm install --prefix "$OUT/bundler" --no-save --ignore-scripts esbuild@0.28.2
 BUNDLER="$OUT/bundler/node_modules/esbuild"
-RSDK_PREVIEW_PLATFORM="$PLATFORM" node --test runtime-sdk/examples/preview-game/preview.test.mjs
+if [[ "$PLATFORM" != harmonyos ]]; then
+  RSDK_PREVIEW_PLATFORM="$PLATFORM" node --test runtime-sdk/examples/preview-game/preview.test.mjs
+fi
 GAME="$OUT/preview-game"
 GAME_NAME="Wind Pennant"
 ANDROID_ID=org.egret.example.preview
 node runtime-sdk/examples/preview-game/prepare.mjs "$GAME"
 ```
 
-The source verifier checks the extracted files against `kit.json` before installing dependencies. The example preparer generates the skinned model locally and writes the playable project into `$GAME`. To package another game, point `GAME` at its directory containing `project.json`, the game module and its declared assets. The two hosts can share an `openGame(host)` implementation and game assets. The Android entry installs that implementation into its player. [Portable game contract](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/native-portable-project.md)
+The source verifier checks the extracted files against `kit.json` before installing dependencies. The example preparer generates the skinned model locally and writes the playable project into `$GAME`. To package another game, point `GAME` at its directory containing `project.json`, the game module and its declared assets. The three hosts share an `openGame(host)` implementation and game assets within the capabilities of their native profiles. The Android entry installs that implementation into its player. [Portable game contract](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/native-portable-project.md)
 
 ## Prepare the full SnowTemple campaign
 
@@ -59,7 +61,7 @@ node "$DEMO/SnowTemple/tools/prepare-native.mjs" "$PWD" "$GAME"
 node runtime-sdk/examples/snowtemple/check-full-project.mjs "$GAME" "$DEMO/SnowTemple"
 ```
 
-Continue with either platform below using the new `GAME`. For a campaign playtest, start the chapter, enter wave two after choosing a lesson, background and reopen the app, then cold-launch it. Verify the saved wave, lessons and character state. Fight through both boss phases and try the post-clear challenge. The original game rules and assets run through the RSDK native input, rendering and audio interfaces.
+Continue with the Android or iOS platform below using the new `GAME`. For a campaign playtest, start the chapter, enter wave two after choosing a lesson, background and reopen the app, then cold-launch it. Verify the saved wave, lessons and character state. Fight through both boss phases and try the post-clear challenge. The original game rules and assets run through the RSDK native input, rendering and audio interfaces. HarmonyOS campaign support follows the [separate host capability guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md).
 
 ## Build the Android APK
 
@@ -110,13 +112,35 @@ xcrun devicectl device process launch --device "$DEVICE" "$EGRET_BUNDLE_ID"
 
 Keep `$OUT/device/package-receipt.json` with the tested IPA. The packager verifies the archive and exported app, development grants, signer, arm64 executable and staged game resources. It records the IPA digest. The iOS distribution scope for this preview is local development installation on registered devices. TestFlight and App Store distribution require a separate signing and upload workflow.
 
-## Exercise the same game on either phone
+## Build a commercial HarmonyOS HAP
+
+On Windows, install DevEco Studio with the HarmonyOS SDK and allow USB debugging on a HarmonyOS NEXT phone. The source kit contains the Stage, JSVM and shared Rust build inputs. Configure a development-only application identity and keep signing material local. Set DEVECO to your installed DevEco Studio directory before running the following commands.
+
+```bash
+DEVECO="/path/to/DevEco Studio"
+HARMONY_ID=org.egret.example.pennant
+export RUSTUP_TOOLCHAIN=1.100.0
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-ohos
+node runtime-sdk/harmonyos/prepare.mjs --project "$GAME" --verify-delivery-inputs --bundle "$HARMONY_ID" \
+  --name "$GAME_NAME" --esbuild "$BUNDLER" --out "$OUT/harmony"
+cd "$OUT/harmony"
+node build.mjs --hap --deveco "$DEVECO"
+```
+
+The resulting unsigned package is a build check. To install on a commercial device, register the device in your development team and use DevEco Studio's automatic signing in this generated project. Select the local configuration name explicitly when building, for example `node build.mjs --hap --deveco "$DEVECO" --signing-config default`. The resulting signed HAP is in `entry/build/default/outputs/default/entry-default-signed.hap`. Install it via DevEco Studio or the SDK's HDC tool. Keep the selected bundle ID and .sign material for that project's future editions.
+
+The HarmonyOS kit CI prepares the actual game and cross-builds the Rust ARM64 library. Commercial HAP linking, signing and installation require the vendor SDK and a device; that workflow does not count as physical-device acceptance. [HarmonyOS host build and capability boundaries](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md)
+
+For a larger 2D example, the source kit also includes the pinned Lantern Shadows game preparer and shares its campaign adapter with Android. The local development-signed HarmonyOS 7 HAP ran the first-act opening on a physical Pura 70 Ultra, including touch movement, Spine poses, an impact against the training dummy, pause and same-process foreground recovery. This is not complete campaign, audio, cold-launch record or performance acceptance. Prepare the external game revision and caller-licensed font using the [game-specific steps and device receipt](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md#prepare-the-lantern-shadows-2d-game).
+
+## Exercise the same game on each phone
 
 1. Launch Wind Pennant in landscape. Find the moving two-bone pennant, the Chinese bitmap label 风向, the cycling amber lamps and the bottom row of controls. A fresh installation opens at CALM.
 2. Tap the left control to pause, then tap it again to resume. Tap the middle control to seek to a fixed raised pose and pause. Check that PLAY appears and the third lamp stays lit.
 3. Drag the right-hand scroll thumb to the far right until GALE is visible. Record the resulting view. Press Home and reopen the game, then terminate just the game and launch it again under the same application ID. Check that GALE, PLAY, the third lamp and the raised pose survive the cold launch. Tap the left control to continue playing.
 4. Save the observations or screenshots before cleanup, including after a failure or interruption. On Android stop the temporary game with `adb -s "$DEVICE" shell am force-stop "$ANDROID_ID"`, confirm `adb -s "$DEVICE" shell pidof "$ANDROID_ID"` returns no PID, then use `adb -s "$DEVICE" uninstall "$ANDROID_ID"`. Check that the exact ID is absent in `adb -s "$DEVICE" shell pm list packages`. Repeat for any temporary test runner installed for this run.
 5. On iOS use `xcrun devicectl device info processes --device "$DEVICE"` to find the temporary game and runner processes. Terminate each live PID with `xcrun devicectl device process terminate --device "$DEVICE" --pid "$PID"` and list the processes again. For each temporary bundle ID installed for the run, use `xcrun devicectl device uninstall app --device "$DEVICE" "$BUNDLE_ID"`, then verify that each ID is absent in `xcrun devicectl device info apps --device "$DEVICE"`. Restore any device orientation changed for testing. These steps apply to both sample games.
+6. On HarmonyOS, use `hdc list targets` to identify the test device. After checking the intended temporary app is installed, terminate it with `hdc -t "$DEVICE" shell aa force-stop "$HARMONY_ID"`. Reopen the installed app to verify the saved checkpoint before deciding whether to uninstall the explicitly temporary identity.
 
 The sample exercises baked Chinese labels, UI action and scroll routing, 2D sequence control and a prepared skinned model behind a transparent quad HUD. System text editing and IME, general Spine playback on iOS, advanced effects over a 3D HUD, and Android's extended world lighting fall outside this cross-platform acceptance sample.
 

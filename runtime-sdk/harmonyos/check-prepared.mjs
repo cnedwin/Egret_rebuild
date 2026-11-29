@@ -11,8 +11,8 @@ import { createHash } from 'node:crypto';
 import { createScene, PAGE } from '../scene/scene.mjs';
 import { encodeProjectFrame } from '../scene/project-frame.mjs';
 
-const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' }, duel: { type: 'boolean' }, encounters: { type: 'boolean' } } });
-if (!values.project || [values.atlas,values.world3d,values.skin,values.model,values.duel,values.encounters].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model | --duel | --encounters]');
+const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' }, duel: { type: 'boolean' }, encounters: { type: 'boolean' }, 'advanced-2d': { type: 'boolean' }, 'advanced-world3d': { type: 'boolean' } } });
+if (!values.project || [values.atlas,values.world3d,values.skin,values.model,values.duel,values.encounters,values['advanced-2d'],values['advanced-world3d']].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model | --duel | --encounters | --advanced-2d | --advanced-world3d]');
 if (values.target) {
   assert.ok(['harmonyos', 'openharmony-api20'].includes(values.target), 'Unknown package target');
   const projectRequire = createRequire(path.resolve(values.project, 'package.json'));
@@ -61,9 +61,50 @@ for (let tick = 0; tick < (values.duel || values.encounters ? 512 : 20) && conte
 assert.equal(context.EgretHarmonyStatus.state, 'ready', context.EgretHarmonyStatus.message);
 const frames = [];
 let pageBytes = 0;
-let resident;
+let resident, advanced2D;
 const hash = value => createHash('sha256').update(Buffer.from(value)).digest('hex');
-if (values.encounters) {
+if (values['advanced-world3d']) {
+  assert.match(await readFile(path.resolve(values.project,'entry/src/main/cpp/RuntimeProfile.h'),'utf8'),
+    /^#define EGRET_HARMONY_ADVANCED_WORLD3D 1$/m);
+  const pages = context.EgretHarmonyPages();
+  assert.deepEqual(Array.from(pages,p=>[p.slot,!!p.worldColor,!!p.worldData]),
+    [[1,true,false],[2,false,true],[3,false,true]]);
+  pageBytes=Array.from(pages).reduce((total,page)=>total+page.data.byteLength,0);
+  const submit=(tick,epoch,previous)=>{
+    const packet=Buffer.from(context.EgretHarmonyFrame(tick,epoch,previous));
+    assert.equal(packet.toString('ascii',0,4),'E3D7');
+    assert.ok(packet.length<=2*1024*1024);
+    assert.ok(packet.readUInt32LE(16)>>>16);
+    const hud=packet.subarray(-packet.readUInt32LE(8));
+    assert.equal(hud.toString('ascii',0,4),'EGR6');
+    assert.equal(hud[16],0);
+    return packet;
+  };
+  const first=submit(0,1,-1);
+  const sizes=Array.from({length:first.readUInt32LE(168)},(_,ordinal)=>{
+    const batch=Buffer.from(context.EgretHarmonyWorldGeometryBatch(1,0,ordinal));
+    assert.deepEqual([batch.toString('ascii',0,4),batch.readUInt32LE(4),batch.readUInt32LE(8),batch.readUInt32LE(12)],
+      ['E3G1',0,ordinal,first.readUInt32LE(168)]);
+    assert.ok(batch.length<=2*1024*1024);
+    return batch.length;
+  });
+  assert.ok(sizes.length);
+  assert.equal(context.EgretHarmonyPointer('down',1,90,80),true);
+  assert.equal(context.EgretHarmonyPointer('up',1,90,80),true);
+  const moved=submit(1,1,0);
+  assert.equal(moved.readUInt32LE(168),0);
+  assert.notDeepEqual(moved.subarray(24,88),first.subarray(24,88));
+  const recover=Buffer.from(context.EgretHarmonyRecoverWorldFrame(1,1));
+  assert.equal(recover.readUInt32LE(160)&1,1);
+  assert.equal(recover.readUInt32LE(168),sizes.length);
+  assert.deepEqual(recover.subarray(176),moved.subarray(176));
+  context.EgretHarmonyPause();
+  context.EgretHarmonyResume();
+  assert.deepEqual(submit(1,2,-1),recover);
+  frames.push(hash(first),hash(moved),hash(recover));
+  resident={frames:3,geometryBatchBytes:sizes,cameraMoveGeometryBytes:0,
+    frameBytes:[first.length,moved.length,recover.length]};
+} else if (values.encounters) {
   const stage = context.EgretHarmonyPages();
   assert.deepEqual(Array.from(stage, p => p.slot),[1,200,201,202,208,209,210,216,217,218]);
   pageBytes = Array.from(stage).reduce((sum, p) => sum + p.data.byteLength, 0);
@@ -233,6 +274,52 @@ if (values.encounters) {
     assert.deepEqual(sizes,[1416,644,644,952]);
     resident = {packetBytes:sizes, geometryDefinitions:packets.map(p=>p.readUInt32LE(12)), recoveryBytes:recovery.length};
   }
+} else if (values['advanced-2d']) {
+  const initial = context.EgretHarmonyPages();
+  assert.equal(initial.length,1);
+  assert.equal(initial[0].slot,1);
+  const originalBytes = Buffer.from(initial[0].data);
+  const versions = ['EGR3','EGR4','EGR5','EGR6','EGR2'];
+  const ticks = [0,1,26,27,28];
+  const expectedChanges = [[],[-1,1],[-1],[],[1]];
+  const packetBytes = [];
+  const changes = [];
+  function frame(index, epoch, previous) {
+    return context.EgretHarmonyFrame(index,epoch,previous);
+  }
+  function tap(id) {
+    assert.equal(context.EgretHarmonyPointer('down',id,60,40),true);
+    assert.equal(context.EgretHarmonyPointer('up',id,60,40),true);
+  }
+  for (const [i,tick] of ticks.entries()) {
+    if (i) tap(i);
+    const output = frame(tick,1,tick-1);
+    const packet = Buffer.from(output.packet ?? output);
+    assert.equal(packet.toString('ascii',0,4),versions[i]);
+    assert.equal(packet[16],255);
+    assert.ok(packet.length <= 2*1024*1024);
+    const operations = Array.from(output.pages ?? [],p=>p.release ? -p.slot : p.slot);
+    assert.deepEqual(operations,expectedChanges[i]);
+    changes.push(operations);
+    packetBytes.push(packet.length);
+    frames.push(hash(packet));
+    if (i === 1) {
+      const animated = Buffer.from(frame(25,1,24));
+      assert.notDeepEqual(animated.subarray(8),packet.subarray(8));
+      assert.equal(context.EgretHarmonyPointer('down',6,60,40),true);
+      context.EgretHarmonyPause();
+      assert.throws(()=>frame(25,1,24),/unavailable/);
+      context.EgretHarmonyResume();
+      assert.equal(context.EgretHarmonyPointer('up',6,60,40),false);
+      const restored = context.EgretHarmonyPages();
+      assert.equal(restored.length,1);
+      assert.notDeepEqual(Buffer.from(restored[0].data),originalBytes);
+      assert.deepEqual(Buffer.from(frame(25,2,-1)),animated);
+    }
+  }
+  assert.deepEqual(Buffer.from(context.EgretHarmonyPages()[0].data),originalBytes);
+  pageBytes = originalBytes.length;
+  advanced2D = {versions,packetBytes,changes};
 } else if (values.atlas) {
   const scene = await createScene();
   try {
@@ -309,4 +396,4 @@ if (values.model) {
   assert.equal(interrupted.EgretHarmonyReadRequests(8).length,0);
   assert.throws(() => interrupted.EgretHarmonyPages(),/unavailable/);
 }
-console.log(JSON.stringify({ host: 'Node bare JS context', dimensions, files, pageBytes, frames, resident, closed: true }, null, 2));
+console.log(JSON.stringify({ host: 'Node bare JS context', dimensions, files, pageBytes, frames, resident, advanced2D, closed: true }, null, 2));

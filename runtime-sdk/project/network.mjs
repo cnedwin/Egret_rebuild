@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { base64 } from '../scene/commands.mjs';
+import { decodeBytes } from './player-text-assets.mjs';
 
 const limit = 32 * 1024;
 let nextSocket = 0;
@@ -10,7 +11,7 @@ function encode(bytes) {
 }
 
 function decode(text) {
-  return typeof Uint8Array.fromBase64 === 'function' ? Uint8Array.fromBase64(text) : Uint8Array.from(atob(text), value => value.charCodeAt(0));
+  return decodeBytes(text, limit);
 }
 
 /** Opt-in network client. Each operation uses the authority and lifetime of the supplied project host. */

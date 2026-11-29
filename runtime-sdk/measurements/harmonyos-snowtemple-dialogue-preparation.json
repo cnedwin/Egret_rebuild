@@ -1,0 +1,139 @@
+{
+  "date": "2026-11-30",
+  "game": "SnowTemple",
+  "source": "https://github.com/cnedwin/PortedGamesEgret/tree/main/SnowTemple",
+  "base": "74bb9f5f94f59b08c5c7a1c40959e44c7deecaa3",
+  "scope": "Local preparation and Node adapter path selection only. Not physical audio execution.",
+  "receiptSha256": "876206b43c0451e072179af21bdebe9be0b7d60ecef2bdfb98f04159bcb724cd",
+  "normalAndDiagnosticDerivedIdentical": true,
+  "originalWavBanks": {
+    "count": 11,
+    "rate": 22050,
+    "channels": 1,
+    "bits": 16,
+    "format": "PCM",
+    "sampleOffsetsRetained": true
+  },
+  "addedWaveBytes": 945536,
+  "converter": {
+    "schema": 1,
+    "algorithm": "Chromium OfflineAudioContext 24 kHz mono decode; quantize to signed PCM16 RIFF",
+    "browserVersion": "157.0.8103.6",
+    "sourceLockSha256": "1e8ad328ff04ed766073838d2200c130979a883da4c293a03ded53131e03079f",
+    "originalAssetsRetained": true,
+    "derived": [
+      {
+        "id": "lin-opening",
+        "original": "dialogue/lin-opening.mp3",
+        "originalBytes": 29324,
+        "originalSha256": "ff48b04903c6c97eaa15dd03e755bcc005afb448fb57f66b795aedcfad3fc40f",
+        "output": "dialogue/lin-opening.wav",
+        "outputBytes": 136756,
+        "outputSha256": "9ac3d8ba4ea39f66f14cba9b1d0f4f22a7ea6cafe62c04c495d05a2ea2b92642",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 68356,
+        "maxSample": 26728
+      },
+      {
+        "id": "lin-yard",
+        "original": "dialogue/lin-yard.mp3",
+        "originalBytes": 22604,
+        "originalSha256": "173ffae434eb0fc7c08dc0842a06f739f8b735306694313ede5fa3bf94aca75e",
+        "output": "dialogue/lin-yard.wav",
+        "outputBytes": 104108,
+        "outputSha256": "acd2e3aea846fa8b119eefd30d7252d5a36226af2f5c4a445cd6e9daf5931bdf",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 52032,
+        "maxSample": 27193
+      },
+      {
+        "id": "lin-wave",
+        "original": "dialogue/lin-wave.mp3",
+        "originalBytes": 26444,
+        "originalSha256": "7f09df9fc7e7c47de3d9f54d0bed219fc89669c043cdb65159c349b07dfd9f2b",
+        "output": "dialogue/lin-wave.wav",
+        "outputBytes": 122924,
+        "outputSha256": "fee4580b94823e4af89003d011f24c5a37cefd209dde4cea9ba65c6e90ed1450",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 61440,
+        "maxSample": 27177
+      },
+      {
+        "id": "lin-gate",
+        "original": "dialogue/lin-gate.mp3",
+        "originalBytes": 29564,
+        "originalSha256": "2cd352357a40b8b7f486e1094b3af9206fe714d1ddeb047415cd4fd8fceb5834",
+        "output": "dialogue/lin-gate.wav",
+        "outputBytes": 137852,
+        "outputSha256": "34b63bdb42abce22aac77e4de3e2e6eb746592173acd3228b168a5d6ecafe63f",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 68904,
+        "maxSample": 26918
+      },
+      {
+        "id": "lu-meet",
+        "original": "dialogue/lu-meet.mp3",
+        "originalBytes": 29564,
+        "originalSha256": "9255287c4f6bbe44b68d5a51740e64d355f0ba6f13013a9dd95e554e3c7e8ab7",
+        "output": "dialogue/lu-meet.wav",
+        "outputBytes": 137908,
+        "outputSha256": "44149884855e34be1161769e74f32abc4d9faffd7bd1131ab9a032d137ace08d",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 68932,
+        "maxSample": 23861
+      },
+      {
+        "id": "lu-demand",
+        "original": "dialogue/lu-demand.mp3",
+        "originalBytes": 22604,
+        "originalSha256": "db40e14b4a65b944b58597309847cc4ee5be10b4ae0cd8669b0feb4d75f94340",
+        "output": "dialogue/lu-demand.wav",
+        "outputBytes": 104108,
+        "outputSha256": "29b3d226ff667a8ab6db883cd20f7b4a982ac4657538b6ec6e0150764b36dd5c",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 52032,
+        "maxSample": 26463
+      },
+      {
+        "id": "lu-rage",
+        "original": "dialogue/lu-rage.mp3",
+        "originalBytes": 13244,
+        "originalSha256": "e3b75eb73a64adb3bed1604f7d1db9e2d04ff94f7d7a0d9c69f06c65180a0597",
+        "output": "dialogue/lu-rage.wav",
+        "outputBytes": 59756,
+        "outputSha256": "7c4325a2b89a701c9db127570dd012be938434bca05a30585aca2ac6542f6f75",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 29856,
+        "maxSample": 26676
+      },
+      {
+        "id": "lu-end",
+        "original": "dialogue/lu-end.mp3",
+        "originalBytes": 30524,
+        "originalSha256": "984400a76e1f9fe5cd8ed45bab9f0465ccf6a7822e4decb6ade32b03dcc6ead3",
+        "output": "dialogue/lu-end.wav",
+        "outputBytes": 142124,
+        "outputSha256": "5faa073e62c29270d0ff84e74524085332ad827fc88462e742eb28b5e3026232",
+        "sampleRate": 24000,
+        "channels": 1,
+        "frames": 71040,
+        "maxSample": 20978
+      }
+    ]
+  },
+  "tests": {
+    "syntheticUnitTestsPassed": 4,
+    "actualPreparedDialogueSelection": 8
+  },
+  "limits": [
+    "No original or derived audio data stored in the engine repository.",
+    "The converter is game-specific; no general MP3 decoder, audio fidelity, speaker or latency claim."
+  ]
+}

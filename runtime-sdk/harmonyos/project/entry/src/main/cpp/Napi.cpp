@@ -51,8 +51,8 @@ napi_value Invoke(napi_env env, Callback callback) noexcept {
 }
 napi_value Open(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
-        napi_value args[2];
-        ReadArgs(env, info, 2, args);
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
         if (host) throw std::runtime_error("Harmony game already active");
         const auto filesDirectory = ReadText(env, args[1], 4096);
         size_t length = 0, offset = 0;
@@ -62,7 +62,9 @@ napi_value Open(napi_env env, napi_callback_info info) {
         Require(napi_get_typedarray_info(env, args[0], &type, &length, &data, &buffer, &offset));
         if (type != napi_uint8_array) throw std::runtime_error("Harmony expects packaged UTF-8 bytes");
         auto candidate = std::make_unique<RuntimeHost>();
-        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory);
+        HarmonyResources resources(OH_ResourceManager_InitNativeResourceManager(env, args[2]),
+            OH_ResourceManager_ReleaseNativeResourceManager);
+        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources));
         host = std::move(candidate);
         return Undefined(env);
     });
@@ -144,6 +146,16 @@ napi_value Tick(napi_env env, napi_callback_info info) {
             Require(napi_set_element(env, pending, i, job));
         }
         if (pending) Require(napi_set_named_property(env, result, "reads", pending));
+        const auto jobs = Host().NetworkRequests();
+        if (!jobs.empty() && jobs != "[]") {
+            Require(napi_create_string_utf8(env, jobs.data(), jobs.size(), &value));
+            Require(napi_set_named_property(env, result, "networkJobs", value));
+        }
+        const auto editors = Host().EditorRequests();
+        if (!editors.empty() && editors != "[]") {
+            Require(napi_create_string_utf8(env, editors.data(), editors.size(), &value));
+            Require(napi_set_named_property(env, result, "editorJobs", value));
+        }
         return result;
     });
 }
@@ -178,6 +190,42 @@ napi_value Close(napi_env env, napi_callback_info info) {
         return Undefined(env);
     });
 }
+napi_value NetworkResult(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id;
+        bool ok;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Require(napi_get_value_bool(env, args[1], &ok));
+        Host().NetworkResult(id, ok, ReadText(env, args[2], 65536));
+        return Undefined(env);
+    });
+}
+napi_value EditorResult(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id;
+        bool confirmed;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Require(napi_get_value_bool(env, args[1], &confirmed));
+        Host().EditorResult(id, confirmed, ReadText(env, args[2], 65536));
+        return Undefined(env);
+    });
+}
+
+napi_value EditorEvent(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Host().EditorEvent(id, ReadText(env, args[1]), ReadText(env, args[2], 65536));
+        return Undefined(env);
+    });
+}
+
 void Cleanup(void*) {
     if (!host) return;
     auto retired = std::move(host);
@@ -193,6 +241,9 @@ napi_value Init(napi_env env, napi_value exports) {
         { "pointer", nullptr, Pointer, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "tick", nullptr, Tick, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "readResult", nullptr, ReadResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "editorResult", nullptr, EditorResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "editorEvent", nullptr, EditorEvent, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "networkResult", nullptr, NetworkResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     return Invoke(env, [&] {

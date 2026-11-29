@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/measurements/harmonyos-snowtemple-v13.json",
+      "originRole": "First-party redacted physical-device evidence, verified installed HAP and game asset receipt fingerprints, and independently decoded gameplay viewport comparison. No game source bytes, signing data or unrelated device content included."
+    },
+    {
+      "path": "knowledge-base/en/docs/harmonyos-snowtemple-device.md",
+      "originRole": "First-party English production-entry device verification and explicit acceptance boundaries."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/harmonyos-snowtemple-device.md",
+      "originRole": "First-party Chinese localization of physical-device verification and scope."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/harmonyos-snowtemple-device.md",
+      "zh": "knowledge-base/Cns/docs/harmonyos-snowtemple-device.md"
+    }
+  ]
+}

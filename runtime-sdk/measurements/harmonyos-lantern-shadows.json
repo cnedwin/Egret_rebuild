@@ -1,0 +1,137 @@
+{
+  "date": "2026-11-30",
+  "game": "Lantern Shadows (灯影·闹天宫) – Act I, the South Gate",
+  "source": "https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows",
+  "engineBase": "74bb9f5f94f59b08c5c7a1c40959e44c7deecaa3",
+  "candidate": {
+    "scope": "Commercial HAP assembled from the game-packaging candidate plus the shared Harmony EGR3–EGR6 native admission candidate on this engine base. Later host changes are not covered by this receipt.",
+    "sourceSha256": {
+      "runtime-sdk/harmonyos/session.mjs": "f9fb73405650be44b402f9bef35be6f52e58388aa4c4d1ac36218de5b13cb39e",
+      "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp": "f255ee11d5fb0b392b302559d2f5cbf1b2090c96d39ab01bb76a5f2afc6c8e20",
+      "runtime-sdk/examples/lantern-shadows/portable.mjs": "48d9db170eb80e838077f3832118c76d698c4f01e1296b01b12515ee5956ef34",
+      "runtime-sdk/examples/lantern-shadows/campaign.mjs": "2032f6104d2ec11fed9266d80a1ca7ccc83d5166e6559f8730bdf8acccc8b3f0",
+      "runtime-sdk/examples/lantern-shadows/portable-raster.mjs": "4321643b89ffeb7f812b96846321d8bc355c34ab06da2d5ee8a293884744796a",
+      "runtime-sdk/project/portable-engine-project.mjs": "173996e925e9d9fb51373825ec4e60f8ec3ecaf4419c94209c9f2a73ec412a61",
+      "runtime-sdk/project/player-project.mjs": "4bb5f5c5f11b9713750d6b39a152e7d8b61790aee19cc3b03976db2e0f5add85"
+    },
+    "font": {
+      "family": "Noto Sans SC",
+      "source": "https://github.com/google/fonts/tree/main/ofl/notosanssc",
+      "license": "OFL-1.1",
+      "inputFontSha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+      "licenseSha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+    }
+  },
+  "build": {
+    "devecoStudio": "26.0.1.290",
+    "sdk": "26.0.1.120 Beta1 (API 26)",
+    "rust": "1.100.0",
+    "mode": "debug",
+    "backend": "GLES3",
+    "abi": "arm64-v8a",
+    "vm": "system JSVM",
+    "tasks": 34,
+    "artifacts": {
+      "publicUnsigned": {
+        "bytes": 35098760,
+        "sha256": "2f6143ed47f759752658e5adf9881d34095f27c1c768763e75fbf5bf0a263747"
+      },
+      "deviceUnsigned": {
+        "bytes": 35098628,
+        "sha256": "f4f595b65b841fb58b28b68ca26b777fd2643f4bd93f1f8ae92baaf5b2857b3a",
+        "versionCode": 5
+      },
+      "deviceDevelopmentSigned": {
+        "bytes": 35190168,
+        "sha256": "6835010fe09f48f640602a5af8b3cf774faff7faf6be0ade653dcde0de121e04",
+        "versionCode": 5
+      },
+      "gameBundle": {
+        "bytes": 669293,
+        "sha256": "851ee4e9e0407d06383a6c0ed6ae160794559d450f41be0dcf79fbbebfd5fd91"
+      }
+    }
+  },
+  "device": {
+    "model": "HUAWEI Pura 70 Ultra",
+    "os": "HarmonyOS 7.0.0.111",
+    "sdkApi": 26,
+    "physical": true,
+    "deviceCount": 1,
+    "orientation": "landscape",
+    "capturePixels": [
+      2844,
+      1260
+    ]
+  },
+  "input": {
+    "method": "On physical device through HDC system touch input, not writes to game state.",
+    "route": [
+      "Title menu",
+      "Enter Act I",
+      "Hold right to reach training dummy",
+      "Staff strike",
+      "Pause",
+      "Home for four seconds",
+      "Return to paused game",
+      "Continue and jump"
+    ]
+  },
+  "outcomes": {
+    "titleVisible": true,
+    "act1Opened": true,
+    "holdRightMovedToDummy": true,
+    "staffStrikeImpactAndHairMeter": true,
+    "pauseOverlayVisible": true,
+    "backgroundSeconds": 4,
+    "sameProcessAfterReturn": true,
+    "pauseRetained": true,
+    "jumpAfterContinue": true,
+    "continuedClock": true,
+    "gameplayScope": "Visible opening gameplay, not clear, boss fight, cold launch or save qualification."
+  },
+  "visual": {
+    "method": "Independently inspect seven HDC captures and compare the decoded RGBA game area before and after background. Remove letterboxing and the system navigation area; the rectangle is fixed for both captures. No resize or tolerance is used in the raw comparison.",
+    "stage": {
+      "x": 386,
+      "y": 0,
+      "width": 2074,
+      "height": 1167
+    },
+    "totalPixels": 2420358,
+    "pauseToReturn": {
+      "differentPixels": 372239,
+      "differentChannels": 405939,
+      "maxAbsoluteChannelDelta": 1
+    },
+    "stageRgbaSha256": {
+      "title": "d14e4f686dc74f7849d43b14b317ca643bdc51d6d9ff9fb7a51c551cb2bde946",
+      "level": "e951fead3f335d9dad3c2e61f151ec4437beaa29de1653ba4902616a9b1d8a18",
+      "move": "5d365089f5c52d10644a867d2c968f7f9f1aabf2adb98be1ea80a0087cd628bf",
+      "attack": "bf01aaf7d36e8b623ec67f0a4ff22a86e3f02bdd80b358a1ef045cb58eb47c2a",
+      "pause": "03628b37790a94ae669f53eb699631c78c1ab589ab9f584fbc5c62df1afdd9f3",
+      "resumed": "01d253d3779a96507aad6810fcbd8b7eb0d4d7b4e67a7bff40ef83cf1c1eb72a",
+      "continue": "100b165bf5d3e222aa9b6d7944498dec296a5da253b6391ab5a3ae617e8aa236"
+    }
+  },
+  "packagedProtocol": {
+    "scope": "Separate bare Node VM check of actual prepared JavaScript bundle. Not physical frame timing or GPU execution.",
+    "frameCount": 184,
+    "formats": [
+      "EGR5"
+    ],
+    "maxFrameBytes": 57200,
+    "partReads": 526,
+    "assetBytesRead": 31385110,
+    "publishedPages": 39,
+    "publishedTextureBytes": 30976808,
+    "pausedFrameSha256": "34bd4ac3049d1ef29ec5e12cfa6230ef2c5bf274ae92f96c91201a5a3bd5cfd2",
+    "closed": true
+  },
+  "limits": [
+    "No complete Act I, later acts, victory, save recovery after process death or physical forced GPU loss tested in this HarmonyOS application. Same-process foreground recovery does not prove physical context loss.",
+    "No runtime audio for this adaptation. Fixed prepared glyph and RGBA catalog is not a general runtime decoding or font-shaping test.",
+    "The Android report is separate historical evidence; no new Android/browser pixel parity, native frame timing, power or memory comparison was made.",
+    "One physical device; no compatibility claim for all HarmonyOS devices or for the public OpenHarmony HAP. This is a local development signature, not release distribution approval."
+  ]
+}
