@@ -1,0 +1,1571 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "repository": "cnedwin/Egret_rebuild",
+  "sourceCommit": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+  "scope": "Local development-signed iPhone builds and process relaunches. Screens were captured from the physical primary display after the test app launched.",
+  "device": {
+    "model": "iPhone 15 Pro Max",
+    "os": "iOS 27.2.1",
+    "gpu": "Apple A17 Pro GPU"
+  },
+  "environment": {
+    "xcode": "27.2 (27B52)",
+    "iphoneosSDK": "27.2",
+    "architecture": "arm64",
+    "rust": "1.100.0",
+    "rustTarget": "aarch64-apple-ios",
+    "cmake": "4.2.3",
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "duelTextureDecoderJDK": "Temurin 17.0.21.1+2"
+  },
+  "signing": {
+    "kind": "Apple Development",
+    "targets": 7,
+    "verification": "Each app passed codesign --verify --strict. The embedded development profile matched the selected team and app identifier and admitted a registered device. The initial device check showed the new private QA identifier was available."
+  },
+  "method": "The same app identity was reused across fixtures. For 2D, World3D, model, skin and duel, each attempt collected a fresh JSON receipt on each of two launches and one composed-display PNG after the first launch. Each receipt replaced a per-launch sentinel or started with no receipt. The moving-square and packaged-assets entries each produced two composed-display PNGs, one per launch. Skin also exported neutral and bent 160 × 120 BGRA frames from each launch. The repository checker converted the two first-launch BGRA files to PNG for inspection. SHA-256 values identify the original files before projection.",
+  "runs": [
+    {
+      "fixture": "runtime-sdk/ios/fixture-game.mjs",
+      "signedSceneSha256": "680a98592c652f70262b97f9bac871d365fc01f40f56beb3f59d284ea0a82a10",
+      "appExecutableSha256": "af3d247f83825d23af55dec27eed35241fbeee1b349601b2dbd4340224e85fff",
+      "launchCount": 2,
+      "composedDisplayPngCount": 1,
+      "status": "passed",
+      "checker": "runtime-sdk/ios/check-receipt.mjs",
+      "checkerOptions": [],
+      "receiptSha256": [
+        "05665dcc3acc6ab92472600d6b1797e94177ab1612aa7ba38688cd62abb08d00",
+        "6b7f3604cc285291db9b7f09188be1263209a8ccf6d5b128752cc7cffde88697"
+      ],
+      "receiptStatus": [
+        "passed",
+        "passed"
+      ],
+      "submittedDrawable": [
+        true,
+        true
+      ],
+      "releasedAtlases": [
+        1,
+        1
+      ],
+      "screen": {
+        "size": [
+          1290,
+          2796
+        ],
+        "sha256": "48053abb461be440228ed1685769687532608abc9ad50448ea26a0dd863052d2",
+        "composedChannelTolerance": 4,
+        "samples": [
+          {
+            "point": [
+              2,
+              2
+            ],
+            "observedRGBA": [
+              71,
+              71,
+              99,
+              255
+            ],
+            "referenceRGBA": [
+              71,
+              71,
+              99,
+              255
+            ]
+          },
+          {
+            "point": [
+              10,
+              10
+            ],
+            "observedRGBA": [
+              99,
+              99,
+              137,
+              255
+            ],
+            "referenceRGBA": [
+              99,
+              99,
+              137,
+              255
+            ]
+          },
+          {
+            "point": [
+              20,
+              17
+            ],
+            "observedRGBA": [
+              137,
+              137,
+              188,
+              255
+            ],
+            "referenceRGBA": [
+              137,
+              137,
+              188,
+              255
+            ]
+          },
+          {
+            "point": [
+              20,
+              44
+            ],
+            "observedRGBA": [
+              99,
+              188,
+              188,
+              255
+            ],
+            "referenceRGBA": [
+              99,
+              188,
+              188,
+              255
+            ]
+          }
+        ]
+      },
+      "nativeReadCounters": {
+        "deliveredBytes": 327683,
+        "deliveredParts": 6,
+        "lateResults": 2,
+        "liveRequests": 0,
+        "chunkStreams": 3,
+        "workerOperations": 0,
+        "canceledPulls": 2
+      },
+      "frameHashes": [
+        "f90d03448941e1f2a5f062314022621ef9b0aa20062bcfb4aeeb22aaa57a6d0d",
+        "66db6844ef3e94e91607e281730392c8246f4ca747863494a1032902427c2bf8"
+      ],
+      "sharedReferenceTicks": [
+        0,
+        7
+      ],
+      "readbackSha256": [
+        "bb54fd66ef72573501a789d08423e266b578ed79699c9972a8545835b68d776a",
+        "9d45649312449d64e19a4312a2511c6b02dad007d92c263b25613ade4494362b"
+      ],
+      "restoredPixelsMatch": true,
+      "missingPageError": 2,
+      "storageByLaunch": [
+        "created",
+        "reopened-and-cleared"
+      ],
+      "assetChecks": {
+        "chunks": 5,
+        "retried": true,
+        "missing": true,
+        "bytes": 262147,
+        "label": "白鹭😀",
+        "oversize": true,
+        "canceled": true,
+        "interrupted": true
+      },
+      "controlledInput": {
+        "source": "controlled-native-bridge",
+        "events": 7,
+        "stageCoordinateMaxAbsoluteErrorExclusive": 0.0001,
+        "pauses": 1,
+        "resumes": 1
+      }
+    },
+    {
+      "fixture": "runtime-sdk/examples/portable-world3d",
+      "signedSceneSha256": "1a3616abcaa404cbf4cd26e05d2b6f362ff7f6f81be837c93477d427819f8b52",
+      "appExecutableSha256": "ef52b0cb344979af992acb37f3475acbd33a3bbf167be52bc3c1901d36128c57",
+      "launchCount": 2,
+      "composedDisplayPngCount": 1,
+      "status": "passed",
+      "checker": "runtime-sdk/ios/check-world-receipt.mjs",
+      "checkerOptions": [],
+      "receiptSha256": [
+        "61fca67362430a62af95f6079d8ef060560a60c852b58bc526dc9e0aafe3c415",
+        "61fca67362430a62af95f6079d8ef060560a60c852b58bc526dc9e0aafe3c415"
+      ],
+      "receiptStatus": [
+        "passed",
+        "passed"
+      ],
+      "submittedDrawable": [
+        true,
+        true
+      ],
+      "releasedAtlases": [
+        1,
+        1
+      ],
+      "screen": {
+        "size": [
+          1290,
+          2796
+        ],
+        "sha256": "7f489dbe7e586c8d164a3250a7ee344f9ffaee6af7c90b4602b7dcdcd38d3d16",
+        "composedChannelTolerance": 5,
+        "samples": [
+          {
+            "point": [
+              2,
+              2
+            ],
+            "observedRGBA": [
+              18,
+              24,
+              38,
+              255
+            ],
+            "referenceRGBA": [
+              18,
+              24,
+              38,
+              255
+            ]
+          },
+          {
+            "point": [
+              10,
+              10
+            ],
+            "observedRGBA": [
+              243,
+              160,
+              82,
+              255
+            ],
+            "referenceRGBA": [
+              243,
+              160,
+              81,
+              255
+            ]
+          },
+          {
+            "point": [
+              80,
+              60
+            ],
+            "observedRGBA": [
+              18,
+              73,
+              225,
+              255
+            ],
+            "referenceRGBA": [
+              19,
+              73,
+              225,
+              255
+            ]
+          }
+        ]
+      },
+      "nativeReadCounters": {
+        "deliveredBytes": 0,
+        "deliveredParts": 0,
+        "lateResults": 0,
+        "liveRequests": 0,
+        "chunkStreams": 0,
+        "workerOperations": 0,
+        "canceledPulls": 0
+      },
+      "offscreen": {
+        "backgroundAndHUDChannelTolerance": 2,
+        "principalChannelMinimumExclusive": 100,
+        "dominanceMinimum": 50,
+        "restoredPixelsMatch": true,
+        "pixelSha256": [
+          "aa3a089e383f62635575d84904c71a15673662c0a4e4c6d3f8cbc2c79ea56f9c",
+          "72175e7350f6e1ce232035b1c5b50aab0d2e506c70c6d3967de6af9c66a0a249"
+        ],
+        "sampledRGBA": [
+          [
+            [
+              18,
+              24,
+              38,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ],
+            [
+              225,
+              28,
+              10,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ],
+            [
+              10,
+              221,
+              34,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ]
+          ],
+          [
+            [
+              18,
+              24,
+              38,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ],
+            [
+              225,
+              28,
+              10,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ]
+          ]
+        ]
+      },
+      "missingPageError": 2,
+      "wrongUsageError": 2
+    },
+    {
+      "fixture": "runtime-sdk/examples/portable-model",
+      "signedSceneSha256": "75121a76accb333c398e95d9f37a09fdda754b668e614580e5cfdd41e9f89da8",
+      "appExecutableSha256": "bc9a8b6e76cfbd8aca8612ebc312d05764797a2c926189f0aa74ef317786a339",
+      "launchCount": 2,
+      "composedDisplayPngCount": 1,
+      "status": "passed",
+      "checker": "runtime-sdk/ios/check-world-receipt.mjs",
+      "checkerOptions": [
+        "--model-manifest"
+      ],
+      "receiptSha256": [
+        "a4b5baf3bd848cf0f97ea7757f2e4c73d73f4df3452ed2276a6f16e51c5e3132",
+        "a4b5baf3bd848cf0f97ea7757f2e4c73d73f4df3452ed2276a6f16e51c5e3132"
+      ],
+      "receiptStatus": [
+        "passed",
+        "passed"
+      ],
+      "submittedDrawable": [
+        true,
+        true
+      ],
+      "releasedAtlases": [
+        1,
+        1
+      ],
+      "screen": {
+        "size": [
+          1290,
+          2796
+        ],
+        "sha256": "7477a8065559fe458cf1d3da00b92b5ce4ab5e04876d582783740997a52d47f8",
+        "composedChannelTolerance": 5,
+        "samples": [
+          {
+            "point": [
+              2,
+              2
+            ],
+            "observedRGBA": [
+              18,
+              24,
+              38,
+              255
+            ],
+            "referenceRGBA": [
+              18,
+              24,
+              38,
+              255
+            ]
+          },
+          {
+            "point": [
+              10,
+              10
+            ],
+            "observedRGBA": [
+              243,
+              160,
+              82,
+              255
+            ],
+            "referenceRGBA": [
+              243,
+              160,
+              81,
+              255
+            ]
+          },
+          {
+            "point": [
+              80,
+              60
+            ],
+            "observedRGBA": [
+              18,
+              73,
+              225,
+              255
+            ],
+            "referenceRGBA": [
+              19,
+              73,
+              225,
+              255
+            ]
+          }
+        ]
+      },
+      "nativeReadCounters": {
+        "deliveredBytes": 544100,
+        "deliveredParts": 9,
+        "lateResults": 1,
+        "liveRequests": 0,
+        "chunkStreams": 2,
+        "workerOperations": 0,
+        "canceledPulls": 1
+      },
+      "offscreen": {
+        "backgroundAndHUDChannelTolerance": 2,
+        "principalChannelMinimumExclusive": 100,
+        "dominanceMinimum": 50,
+        "restoredPixelsMatch": true,
+        "pixelSha256": [
+          "aa3a089e383f62635575d84904c71a15673662c0a4e4c6d3f8cbc2c79ea56f9c",
+          "ea1f7b0e4bb2d20f1c716a694ac8ab86aaf0a88254b8dec64d73c04dd72d0f5c"
+        ],
+        "sampledRGBA": [
+          [
+            [
+              18,
+              24,
+              38,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ],
+            [
+              225,
+              28,
+              10,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ],
+            [
+              10,
+              221,
+              34,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ]
+          ],
+          [
+            [
+              18,
+              24,
+              38,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ],
+            [
+              225,
+              28,
+              10,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ]
+          ]
+        ]
+      },
+      "missingPageError": 2,
+      "wrongUsageError": 2,
+      "packagedModel": {
+        "chunks": 7,
+        "pages": 1,
+        "disposed": true,
+        "model": "gate.egret-model",
+        "vertices": 9409,
+        "bytes": 413028,
+        "indices": 55296,
+        "canceledAt": 131072
+      }
+    },
+    {
+      "fixture": "runtime-sdk/examples/portable-skin",
+      "signedSceneSha256": "156952c6295841aa79da14d69b3614b316220be21a3f011851901a2c2e257476",
+      "appExecutableSha256": "05ec50ed26dfb7787bbe0af08b7547bb89a0a64973d1a7ca3f704d4e08e3a03b",
+      "launchCount": 2,
+      "composedDisplayPngCount": 1,
+      "status": "passed",
+      "checker": "runtime-sdk/ios/check-world-receipt.mjs",
+      "checkerOptions": [
+        "--skin-manifest"
+      ],
+      "receiptSha256": [
+        "1c8a6f2a71ef1c8fb774e85a0ca73ec3896c4005998f69568dc7065ccd5b35fd",
+        "1c8a6f2a71ef1c8fb774e85a0ca73ec3896c4005998f69568dc7065ccd5b35fd"
+      ],
+      "receiptStatus": [
+        "passed",
+        "passed"
+      ],
+      "submittedDrawable": [
+        true,
+        true
+      ],
+      "releasedAtlases": [
+        1,
+        1
+      ],
+      "screen": {
+        "size": [
+          1290,
+          2796
+        ],
+        "sha256": "e240dcd12e83ff216fc1752d8400db139142a41e020a5e4638ed4c1abaf4d8ac",
+        "composedChannelTolerance": 5,
+        "samples": [
+          {
+            "point": [
+              2,
+              2
+            ],
+            "observedRGBA": [
+              18,
+              24,
+              38,
+              255
+            ],
+            "referenceRGBA": [
+              18,
+              24,
+              38,
+              255
+            ]
+          },
+          {
+            "point": [
+              10,
+              10
+            ],
+            "observedRGBA": [
+              243,
+              160,
+              82,
+              255
+            ],
+            "referenceRGBA": [
+              243,
+              160,
+              81,
+              255
+            ]
+          },
+          {
+            "point": [
+              66,
+              67
+            ],
+            "observedRGBA": [
+              225,
+              29,
+              11,
+              255
+            ],
+            "referenceRGBA": [
+              225,
+              28,
+              10,
+              255
+            ]
+          },
+          {
+            "point": [
+              102,
+              67
+            ],
+            "observedRGBA": [
+              18,
+              73,
+              225,
+              255
+            ],
+            "referenceRGBA": [
+              19,
+              73,
+              225,
+              255
+            ]
+          },
+          {
+            "point": [
+              102,
+              43
+            ],
+            "observedRGBA": [
+              6,
+              221,
+              34,
+              255
+            ],
+            "referenceRGBA": [
+              10,
+              221,
+              34,
+              255
+            ]
+          }
+        ]
+      },
+      "nativeReadCounters": {
+        "deliveredBytes": 2468,
+        "deliveredParts": 1,
+        "lateResults": 0,
+        "liveRequests": 0,
+        "chunkStreams": 1,
+        "workerOperations": 0,
+        "canceledPulls": 0
+      },
+      "offscreen": {
+        "backgroundAndHUDChannelTolerance": 2,
+        "principalChannelMinimumExclusive": 100,
+        "dominanceMinimum": 50,
+        "restoredPixelsMatch": true,
+        "pixelSha256": [
+          "20c05b2c33d93e81ec62b5a9cd444e3791f62ed356d81c0b0283887ae809b3cf",
+          "f6afd0e400d61dfaa3d5738f1ea143a6e100f8e68d5091889e83d4eaefaf9f8c"
+        ],
+        "sampledRGBA": [
+          [
+            [
+              18,
+              24,
+              38,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ],
+            [
+              225,
+              28,
+              10,
+              255
+            ],
+            [
+              10,
+              221,
+              34,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ]
+          ],
+          [
+            [
+              18,
+              24,
+              38,
+              255
+            ],
+            [
+              243,
+              160,
+              81,
+              255
+            ],
+            [
+              225,
+              28,
+              10,
+              255
+            ],
+            [
+              19,
+              73,
+              225,
+              255
+            ],
+            [
+              10,
+              221,
+              34,
+              255
+            ]
+          ]
+        ]
+      },
+      "missingPageError": 2,
+      "wrongUsageError": 2,
+      "skinnedMesh": {
+        "disposed": true,
+        "pages": 1,
+        "clips": 1,
+        "vertices": 6,
+        "pose": "bent",
+        "indices": 12,
+        "bones": 2
+      },
+      "residentFrames": [
+        {
+          "tick": 20,
+          "definitions": 2,
+          "acceptedGeometryBytes": 776,
+          "uploadedBytes": 752,
+          "recoveryBytes": 0,
+          "fullBytes": 1416,
+          "packetBytes": 1416
+        },
+        {
+          "tick": 21,
+          "definitions": 0,
+          "acceptedGeometryBytes": 0,
+          "uploadedBytes": 0,
+          "recoveryBytes": 0,
+          "fullBytes": 1416,
+          "packetBytes": 644
+        },
+        {
+          "tick": 22,
+          "definitions": 0,
+          "acceptedGeometryBytes": 0,
+          "uploadedBytes": 0,
+          "recoveryBytes": 0,
+          "fullBytes": 1416,
+          "packetBytes": 644
+        },
+        {
+          "tick": 23,
+          "definitions": 1,
+          "acceptedGeometryBytes": 308,
+          "uploadedBytes": 296,
+          "recoveryBytes": 0,
+          "fullBytes": 1416,
+          "packetBytes": 952
+        },
+        {
+          "tick": 24,
+          "definitions": 0,
+          "acceptedGeometryBytes": 776,
+          "uploadedBytes": 752,
+          "recoveryBytes": 1416,
+          "fullBytes": 1416,
+          "packetBytes": 644
+        },
+        {
+          "tick": 25,
+          "definitions": 2,
+          "acceptedGeometryBytes": 776,
+          "uploadedBytes": 752,
+          "recoveryBytes": 0,
+          "fullBytes": 1416,
+          "packetBytes": 1416
+        }
+      ],
+      "poseFiles": [
+        {
+          "pose": "neutral",
+          "bytes": 76800,
+          "sha256": "20c05b2c33d93e81ec62b5a9cd444e3791f62ed356d81c0b0283887ae809b3cf"
+        },
+        {
+          "pose": "bent",
+          "bytes": 76800,
+          "sha256": "f6afd0e400d61dfaa3d5738f1ea143a6e100f8e68d5091889e83d4eaefaf9f8c"
+        },
+        {
+          "pose": "restart-neutral",
+          "bytes": 76800,
+          "sha256": "20c05b2c33d93e81ec62b5a9cd444e3791f62ed356d81c0b0283887ae809b3cf"
+        },
+        {
+          "pose": "restart-bent",
+          "bytes": 76800,
+          "sha256": "f6afd0e400d61dfaa3d5738f1ea143a6e100f8e68d5091889e83d4eaefaf9f8c"
+        }
+      ]
+    },
+    {
+      "fixture": "runtime-sdk/examples/snowtemple",
+      "signedSceneSha256": "a5bf8620f239dafe399745e3f3b4ebf46e5b5caaf05b7c9ebbbf8c6582c07f9f",
+      "appExecutableSha256": "c36d3cadf2b50bb7102adb18860b6bcb4bb9936a9a553311ba709ba08ac9fdaa",
+      "launchCount": 2,
+      "composedDisplayPngCount": 1,
+      "status": "passed",
+      "checker": "runtime-sdk/ios/check-duel-receipt.mjs",
+      "checkerOptions": [
+        "--screen"
+      ],
+      "receiptSha256": [
+        "c303b198953ad38683118f4371c5f28d3358a399e82edc70f7bc8f4a5a977ecf",
+        "c303b198953ad38683118f4371c5f28d3358a399e82edc70f7bc8f4a5a977ecf"
+      ],
+      "receiptStatus": [
+        "passed",
+        "passed"
+      ],
+      "submittedDrawable": [
+        true,
+        true
+      ],
+      "releasedAtlases": [
+        1,
+        1
+      ],
+      "screen": {
+        "size": [
+          1290,
+          2796
+        ],
+        "sha256": "c38b1d6f59d2b995c954d608f0760b29f419efc4a6b931122407a7002f013e16",
+        "composedChannelTolerance": 5,
+        "samples": [
+          {
+            "point": [
+              16,
+              72
+            ],
+            "observedRGBA": [
+              57,
+              70,
+              81,
+              255
+            ],
+            "referenceRGBA": [
+              58,
+              70,
+              81,
+              255
+            ]
+          },
+          {
+            "point": [
+              145,
+              411
+            ],
+            "observedRGBA": [
+              34,
+              51,
+              66,
+              255
+            ],
+            "referenceRGBA": [
+              34,
+              51,
+              66,
+              255
+            ]
+          },
+          {
+            "point": [
+              525,
+              411
+            ],
+            "observedRGBA": [
+              34,
+              51,
+              66,
+              255
+            ],
+            "referenceRGBA": [
+              34,
+              51,
+              66,
+              255
+            ]
+          }
+        ]
+      },
+      "nativeReadCounters": {
+        "deliveredBytes": 5967136,
+        "deliveredParts": 92,
+        "lateResults": 0,
+        "liveRequests": 0,
+        "chunkStreams": 2,
+        "workerOperations": 0,
+        "canceledPulls": 0
+      },
+      "pinnedGameSource": "4172514ea4369fd9aaf433403423340e8db072ee",
+      "game": {
+        "tick": 303,
+        "outcome": "victory",
+        "heroHP": 120,
+        "opponentHP": 0,
+        "hitTicks": [
+          101,
+          128,
+          162,
+          197,
+          224,
+          258
+        ],
+        "damage": [
+          13,
+          15,
+          26,
+          13,
+          15,
+          26
+        ],
+        "joints": [
+          47,
+          19
+        ]
+      },
+      "stream": {
+        "steadyFrames": 303,
+        "largestBatch": 2001236,
+        "largestBatchRangeBytes": {
+          "exclusiveMinimum": 1048576,
+          "inclusiveMaximum": 2097152
+        },
+        "channelPixelDifferences": {
+          "metalRough": 8471,
+          "vertexTint": 1790,
+          "emissive": 27936,
+          "normal": 2486,
+          "baseColor": 8471
+        },
+        "frames": [
+          {
+            "tick": 0,
+            "batches": 2,
+            "batchBytes": 3541844,
+            "definitionBytes": 3541796,
+            "gpuUploadBytes": 3541700,
+            "drawBytes": 9296,
+            "meshes": 8
+          },
+          {
+            "tick": 101,
+            "batches": 0,
+            "batchBytes": 0,
+            "definitionBytes": 0,
+            "gpuUploadBytes": 0,
+            "drawBytes": 9488,
+            "meshes": 8
+          },
+          {
+            "tick": 258,
+            "batches": 0,
+            "batchBytes": 0,
+            "definitionBytes": 0,
+            "gpuUploadBytes": 0,
+            "drawBytes": 9360,
+            "meshes": 8
+          },
+          {
+            "tick": 303,
+            "batches": 0,
+            "batchBytes": 0,
+            "definitionBytes": 0,
+            "gpuUploadBytes": 0,
+            "drawBytes": 9360,
+            "meshes": 8
+          },
+          {
+            "tick": 304,
+            "batches": 2,
+            "batchBytes": 3541844,
+            "definitionBytes": 3541796,
+            "gpuUploadBytes": 3541700,
+            "drawBytes": 9360,
+            "meshes": 8
+          },
+          {
+            "tick": 305,
+            "batches": 2,
+            "batchBytes": 3541844,
+            "definitionBytes": 3541796,
+            "gpuUploadBytes": 3541700,
+            "drawBytes": 9360,
+            "meshes": 8
+          }
+        ],
+        "nativeResources": {
+          "after": {
+            "linear": 0,
+            "pages": 0,
+            "meshes": 0,
+            "color": 0
+          },
+          "before": {
+            "linear": 4,
+            "pages": 7,
+            "meshes": 8,
+            "color": 2
+          }
+        }
+      }
+    },
+    {
+      "fixture": "runtime-sdk/ios/examples/moving-square.mjs",
+      "signedSceneSha256": "c53a63f297f6522358e64ed7f57faaa63714941b8dfff4ce311b021447ac8630",
+      "appExecutableSha256": "fa44f1383ed376e3f9e418f8232c8890c3070e1963d878f9f22d93f5c33bf845",
+      "launchCount": 2,
+      "composedDisplayPngCount": 2,
+      "status": "passed-visual-smoke",
+      "preparationChecker": "runtime-sdk/ios/check-custom-entry.mjs",
+      "deviceReceiptSchema": "No built-in acceptance receipt for this fixture. The reference recovery oracle is specific to its reference scene.",
+      "deviceChecks": {
+        "expectedStageSize": [
+          160,
+          120
+        ],
+        "expectedSpriteSize": [
+          16,
+          16
+        ],
+        "expectedSpriteY": 40,
+        "expectedFillRGB": [
+          250,
+          145,
+          60
+        ],
+        "figureChannelTolerance": 2,
+        "backgroundChannelTolerance": 1,
+        "backgroundRGB": [
+          18,
+          24,
+          38
+        ],
+        "backgroundStageCoverageMinimum": 0.9,
+        "figureBoxCoverageMinimum": 0.99,
+        "stageAspectTolerance": 0.01,
+        "boxDimensionAndRowTolerancePixels": 2,
+        "frames": [
+          {
+            "launch": 1,
+            "screenshotSHA256": "f82d5ee325eb86a89c83c9be850f1db8364a1128a7794ff9bc1b17fac15d990b",
+            "width": 1290,
+            "height": 2796,
+            "spriteBounds": [
+              508,
+              1275,
+              636,
+              1402
+            ],
+            "matchedSpritePixels": 16512
+          },
+          {
+            "launch": 2,
+            "screenshotSHA256": "749ea2ca87b973de69dd7090de6dec354cae7758d19f29f5c37a626f5872a42e",
+            "width": 1290,
+            "height": 2796,
+            "spriteBounds": [
+              516,
+              1275,
+              644,
+              1402
+            ],
+            "matchedSpritePixels": 16512
+          }
+        ]
+      },
+      "localVisualCheckSha256": "e83096fd7ecc9cbb71149b2109f856721990a5a77c3747e2ea31b54dd7794b7c",
+      "visualReceiptSha256": "37f6830eafb668eaab78d111d4de2058f4c9d77e3ae1b2d7da20376e4b8005a8"
+    },
+    {
+      "fixture": "runtime-sdk/ios/examples/packaged-assets.mjs",
+      "signedSceneSha256": "5a9acc395ed6e75b3b901a5e160ea0f68e113b26f06c1ce8fabcdad318336c68",
+      "appExecutableSha256": "098a1e6d0c0b752a7d8369259202e8111eaa7bac828a8d53c736b17ffb00cbad",
+      "launchCount": 2,
+      "composedDisplayPngCount": 2,
+      "status": "passed-visual-smoke",
+      "preparationChecker": "runtime-sdk/ios/check-asset-entry.mjs",
+      "deviceReceiptSchema": "No built-in acceptance receipt for this fixture. The reference recovery oracle is specific to its reference scene.",
+      "deviceChecks": {
+        "expectedStageSize": [
+          160,
+          120
+        ],
+        "expectedSpriteSize": [
+          16,
+          16
+        ],
+        "expectedSpriteY": 40,
+        "expectedFillRGB": [
+          49,
+          172,
+          146
+        ],
+        "figureChannelTolerance": 2,
+        "backgroundChannelTolerance": 1,
+        "backgroundRGB": [
+          18,
+          24,
+          38
+        ],
+        "backgroundStageCoverageMinimum": 0.9,
+        "figureBoxCoverageMinimum": 0.99,
+        "stageAspectTolerance": 0.01,
+        "boxDimensionAndRowTolerancePixels": 2,
+        "frames": [
+          {
+            "launch": 1,
+            "screenshotSHA256": "185b99fc7e73d7656c39afab354a460df090934163ff2ba36fa1420f522de63a",
+            "width": 1290,
+            "height": 2796,
+            "spriteBounds": [
+              693,
+              1275,
+              821,
+              1402
+            ],
+            "matchedSpritePixels": 16512
+          },
+          {
+            "launch": 2,
+            "screenshotSHA256": "185b99fc7e73d7656c39afab354a460df090934163ff2ba36fa1420f522de63a",
+            "width": 1290,
+            "height": 2796,
+            "spriteBounds": [
+              693,
+              1275,
+              821,
+              1402
+            ],
+            "matchedSpritePixels": 16512
+          }
+        ]
+      },
+      "localVisualCheckSha256": "e83096fd7ecc9cbb71149b2109f856721990a5a77c3747e2ea31b54dd7794b7c",
+      "visualReceiptSha256": "bc481b71b02c2ab0c843d277812d4ed2f11d194611a7bea1f4e9ac8582573238"
+    }
+  ],
+  "earlierAttempts": [
+    {
+      "stage": "Streamed-duel input staging",
+      "result": "Preparation stopped before build because the initial sparse export omitted SnowTemple/assets/models-low.json.",
+      "resolution": "Restored the pinned cone ancestor files from commit 4172514ea4369fd9aaf433403423340e8db072ee and reran the original preparer."
+    },
+    {
+      "stage": "First portable-model pair",
+      "status": "failed",
+      "deviceReceiptStatus": [
+        "passed",
+        "passed"
+      ],
+      "receiptSha256": [
+        "a4b5baf3bd848cf0f97ea7757f2e4c73d73f4df3452ed2276a6f16e51c5e3132",
+        "a4b5baf3bd848cf0f97ea7757f2e4c73d73f4df3452ed2276a6f16e51c5e3132"
+      ],
+      "screen": {
+        "size": [
+          1290,
+          2796
+        ],
+        "sha256": "12f0aac3d7ecef3f13574e785a3762b31b119bc7bafb368d29aed55feb909643",
+        "composedChannelTolerance": 5,
+        "samples": [
+          {
+            "point": [
+              2,
+              2
+            ],
+            "observedRGBA": [
+              34,
+              39,
+              52,
+              255
+            ],
+            "referenceRGBA": [
+              18,
+              24,
+              38,
+              255
+            ]
+          },
+          {
+            "point": [
+              10,
+              10
+            ],
+            "observedRGBA": [
+              244,
+              167,
+              92,
+              255
+            ],
+            "referenceRGBA": [
+              243,
+              160,
+              81,
+              255
+            ]
+          },
+          {
+            "point": [
+              80,
+              60
+            ],
+            "observedRGBA": [
+              34,
+              85,
+              227,
+              255
+            ],
+            "referenceRGBA": [
+              19,
+              73,
+              225,
+              255
+            ]
+          }
+        ]
+      },
+      "checker": "runtime-sdk/ios/check-world-receipt.mjs",
+      "resolution": "Reran both launches from the identical signed binary and waited 1.5 seconds after the first fresh receipt before taking the composed screenshot."
+    }
+  ],
+  "limits": [
+    "The 2D reference touch and lifecycle diagnostics use controlled native contacts and callbacks. The seven-fixture batch does not measure physical finger input or app-switch timing.",
+    "No frame-time, thermal, memory, distribution-signing or App Store assertion was made."
+  ],
+  "osInputAndLifecycle": {
+    "fixture": "runtime-sdk/ios/examples/moving-square.mjs",
+    "method": "Apple XCTest on the signed moving-square app used a system tap, press-and-drag, Home, activation, termination and cold launch. Only foreground frames of the test app enter the pixel checks. The app persists square-position on touch up and loads it at startup.",
+    "firstAttempt": {
+      "passedTests": 0,
+      "failedTests": 1,
+      "summarySha256": "dcb90f5affd8af5e8bb0fa066ea606c67a9d84d5b3687e07a6f09231083314e5",
+      "stages": [
+        {
+          "stage": "after-tap",
+          "screenSHA256": "644fc1779556ef52f386de8bc1990a7d195b072dd27622f391354b6087616a8b",
+          "screenSize": [
+            1290,
+            2796
+          ],
+          "stageBounds": [
+            0,
+            952,
+            1289,
+            1918
+          ],
+          "spriteBounds": [
+            219,
+            1124,
+            347,
+            1251
+          ],
+          "matchedPixels": 16512,
+          "logicalOrigin": [
+            27.162790697674417,
+            21.344364012409514
+          ],
+          "expectedNormalizedCenter": [
+            0.22,
+            0.425
+          ],
+          "actualNormalizedCenter": [
+            0.21976744186046512,
+            0.4248927038626609
+          ]
+        },
+        {
+          "stage": "after-drag",
+          "screenSHA256": "c5938a8924bcfa31d5c8e3be2ffca579faba305c2c26c9647d58bb6d5e865a6a",
+          "screenSize": [
+            1290,
+            2796
+          ],
+          "stageBounds": [
+            0,
+            952,
+            1289,
+            1918
+          ],
+          "spriteBounds": [
+            890,
+            1530,
+            1018,
+            1657
+          ],
+          "matchedPixels": 16512,
+          "logicalOrigin": [
+            110.3875968992248,
+            71.72699069286453
+          ],
+          "expectedNormalizedCenter": [
+            0.74,
+            0.57
+          ],
+          "actualNormalizedCenter": [
+            0.7399224806201551,
+            0.5701001430615165
+          ]
+        }
+      ],
+      "observation": "The tap and drag pixels matched both target positions. The XCTest thread polled the cached application state with blocking sleeps and did not observe a background state in eight seconds.",
+      "resolution": "Rebuilt the test harness with the XCTest state-wait API, retained the same app executable and reran both gestures, Home, activation, termination and cold launch."
+    },
+    "retry": {
+      "sourceCommit": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "fixture": "runtime-sdk/ios/examples/moving-square.mjs",
+      "testResult": {
+        "passed": 1,
+        "failed": 0
+      },
+      "stages": [
+        {
+          "stage": "after-tap",
+          "screenSHA256": "9a6e0042d1e91885ecc903724de6613ba2285b6ed2cb2ba5f4f5adf99ea58d49",
+          "screenSize": [
+            1290,
+            2796
+          ],
+          "stageBounds": [
+            0,
+            952,
+            1289,
+            1918
+          ],
+          "spriteBounds": [
+            219,
+            1124,
+            347,
+            1251
+          ],
+          "matchedPixels": 16512,
+          "logicalOrigin": [
+            27.162790697674417,
+            21.344364012409514
+          ],
+          "expectedNormalizedCenter": [
+            0.22,
+            0.425
+          ],
+          "actualNormalizedCenter": [
+            0.21976744186046512,
+            0.4248927038626609
+          ]
+        },
+        {
+          "stage": "after-drag",
+          "screenSHA256": "4e3b9bc7afc64b9e01e861b827402a127647288fe3b7fc1a8455511a7f05ead9",
+          "screenSize": [
+            1290,
+            2796
+          ],
+          "stageBounds": [
+            0,
+            952,
+            1289,
+            1918
+          ],
+          "spriteBounds": [
+            890,
+            1530,
+            1018,
+            1657
+          ],
+          "matchedPixels": 16512,
+          "logicalOrigin": [
+            110.3875968992248,
+            71.72699069286453
+          ],
+          "expectedNormalizedCenter": [
+            0.74,
+            0.57
+          ],
+          "actualNormalizedCenter": [
+            0.7399224806201551,
+            0.5701001430615165
+          ]
+        },
+        {
+          "stage": "after-activate",
+          "screenSHA256": "f62f8920367a0d791b67980386bc54ac7252ef14656bfa0e75b3570dacc88a1a",
+          "screenSize": [
+            1290,
+            2796
+          ],
+          "stageBounds": [
+            0,
+            952,
+            1289,
+            1918
+          ],
+          "spriteBounds": [
+            890,
+            1530,
+            1018,
+            1657
+          ],
+          "matchedPixels": 16512,
+          "logicalOrigin": [
+            110.3875968992248,
+            71.72699069286453
+          ],
+          "expectedNormalizedCenter": [
+            0.74,
+            0.57
+          ],
+          "actualNormalizedCenter": [
+            0.7399224806201551,
+            0.5701001430615165
+          ]
+        },
+        {
+          "stage": "after-cold-launch",
+          "screenSHA256": "f263640b0f77a33f485e6ad5fb8d5ddfbd8581272d663ea5d3263651e7b69ce1",
+          "screenSize": [
+            1290,
+            2796
+          ],
+          "stageBounds": [
+            0,
+            952,
+            1289,
+            1918
+          ],
+          "spriteBounds": [
+            890,
+            1530,
+            1018,
+            1657
+          ],
+          "matchedPixels": 16512,
+          "logicalOrigin": [
+            110.3875968992248,
+            71.72699069286453
+          ],
+          "expectedNormalizedCenter": [
+            0.74,
+            0.57
+          ],
+          "actualNormalizedCenter": [
+            0.7399224806201551,
+            0.5701001430615165
+          ]
+        }
+      ],
+      "storedPoint": {
+        "x": 110.44961240310077,
+        "y": 71.65891472868213
+      },
+      "storedBytesSHA256": "539fa2741b7bc94cf036b1ed5e920745a28e668c8a518cdcbc979ff86d13712d",
+      "oracle": {
+        "normalizedCenterTolerance": 0.012,
+        "logicalSizeTolerance": 0.35,
+        "logicalStorageTolerance": 0.3,
+        "colorTarget": [
+          250,
+          145,
+          60
+        ],
+        "colorTolerance": 2,
+        "fillFractionMinimum": 0.99,
+        "stageColor": [
+          18,
+          24,
+          38
+        ],
+        "stageColorTolerance": 1,
+        "stageFractionMinimum": 0.9,
+        "stageAspectTolerance": 0.01,
+        "expectedResumeAndColdBounds": "exact drag bounds"
+      },
+      "summarySha256": "fce87e4b5191b5dcef11ff3d49f5b9480bd82ad98dde729d11769f8e103e7404",
+      "observedStateAfterHome": {
+        "value": 3,
+        "name": "XCUIApplicationStateRunningBackground"
+      },
+      "states": [
+        "running foreground",
+        "observed running background",
+        "activated and running foreground",
+        "terminated and observed not running",
+        "cold launched and running foreground"
+      ]
+    },
+    "limits": "The contacts were delivered by XCTest through iOS. The observations cover one application, one device and one completed lifecycle sequence."
+  }
+}

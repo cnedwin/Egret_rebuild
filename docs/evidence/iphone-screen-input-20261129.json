@@ -1,0 +1,4581 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "sourceCommit": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+  "device": {
+    "model": "iPhone 15 Pro Max",
+    "os": "iOS 27.2.1",
+    "browser": "Safari 27.2",
+    "gpu": "Apple A17 Pro GPU"
+  },
+  "scope": "Supplementary screen and input checks in physical Safari. The W3C lane used a private HTTPS fixture, and the native XCTest lane opened a private HTTP fixture in Safari. Standalone RSDK input and Home observations have a separate record.",
+  "references": [
+    "examples/play/verify-screen-fit.mjs",
+    "examples/screen-check/index.html",
+    "examples/screen-check/main.mjs",
+    "examples/mobile/pointers.mjs",
+    "examples/text-input/main.mjs",
+    "examples/play/semantic-letterbox.mjs"
+  ],
+  "fixedFit": {
+    "method": "Private test code created a Play game through the built public entry. Each backend rendered against the same parent and authored design. WebGL2 was checked against the canvas context and WebGPU against its configured device. The controller sent one tap at the measured canvas center for each case.",
+    "geometryExpected": {
+      "fixedWidth": [
+        200,
+        120
+      ],
+      "fixedHeight": [
+        166,
+        100
+      ],
+      "fixedNarrow": [
+        200,
+        120
+      ],
+      "fixedWide": [
+        166,
+        100
+      ]
+    },
+    "geometryChecks": 8,
+    "geometryPassed": 8,
+    "buttonActivationPassed": 0,
+    "rows": [
+      {
+        "backend": "webgl2",
+        "mode": "fixedWidth",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          200,
+          120
+        ],
+        "canvasCss": [
+          300,
+          180
+        ],
+        "canvasBacking": [
+          200,
+          120
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      },
+      {
+        "backend": "webgl2",
+        "mode": "fixedHeight",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          166,
+          100
+        ],
+        "canvasCss": [
+          298.796875,
+          180
+        ],
+        "canvasBacking": [
+          166,
+          100
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      },
+      {
+        "backend": "webgl2",
+        "mode": "fixedNarrow",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          200,
+          120
+        ],
+        "canvasCss": [
+          300,
+          180
+        ],
+        "canvasBacking": [
+          200,
+          120
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      },
+      {
+        "backend": "webgl2",
+        "mode": "fixedWide",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          166,
+          100
+        ],
+        "canvasCss": [
+          298.796875,
+          180
+        ],
+        "canvasBacking": [
+          166,
+          100
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      },
+      {
+        "backend": "webgpu",
+        "mode": "fixedWidth",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          200,
+          120
+        ],
+        "canvasCss": [
+          300,
+          180
+        ],
+        "canvasBacking": [
+          200,
+          120
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      },
+      {
+        "backend": "webgpu",
+        "mode": "fixedHeight",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          166,
+          100
+        ],
+        "canvasCss": [
+          298.796875,
+          180
+        ],
+        "canvasBacking": [
+          166,
+          100
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      },
+      {
+        "backend": "webgpu",
+        "mode": "fixedNarrow",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          200,
+          120
+        ],
+        "canvasCss": [
+          300,
+          180
+        ],
+        "canvasBacking": [
+          200,
+          120
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      },
+      {
+        "backend": "webgpu",
+        "mode": "fixedWide",
+        "design": [
+          200,
+          100
+        ],
+        "parentCss": [
+          300,
+          180
+        ],
+        "logicalStage": [
+          166,
+          100
+        ],
+        "canvasCss": [
+          298.796875,
+          180
+        ],
+        "canvasBacking": [
+          166,
+          100
+        ],
+        "nativeContextOrConfiguredDevice": true,
+        "observedButtonActivations": 0,
+        "expectedButtonActivations": 1,
+        "checks": {
+          "logical": true,
+          "native": true,
+          "tapped": false
+        }
+      }
+    ]
+  },
+  "safeArea": {
+    "source": "examples/screen-check/index.html?fixed=1",
+    "deviceInputs": "Viewport meta viewport-fit=cover and browser-provided env(safe-area-inset-*). The fixture supplied no substitute inset values.",
+    "portrait": {
+      "viewport": [
+        430,
+        775
+      ],
+      "visual": [
+        430,
+        775,
+        0,
+        0,
+        1
+      ],
+      "dpr": 3,
+      "angle": 0,
+      "insets": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "controls": [
+        {
+          "y": 7.213493497109827,
+          "width": 107.5,
+          "height": 57.332947976878614,
+          "name": "Pause",
+          "x": 315.33333333333337
+        },
+        {
+          "y": 434.97103504335263,
+          "width": 57.333333333333336,
+          "height": 57.332947976878614,
+          "name": "?",
+          "x": 365.5
+        },
+        {
+          "y": 426.0127619219653,
+          "width": 107.5,
+          "height": 57.332947976878614,
+          "name": "Jump",
+          "x": 80.625
+        },
+        {
+          "y": 426.0127619219653,
+          "width": 107.5,
+          "height": 57.332947976878614,
+          "name": "Fire",
+          "x": 215
+        }
+      ],
+      "canvas": [
+        0,
+        0.046875,
+        430,
+        774.890625
+      ],
+      "screenPlan": {
+        "canvas": {
+          "y": 0.046875,
+          "x": 0,
+          "width": 430,
+          "height": 774.890625
+        },
+        "safe": {
+          "y": 0.046875,
+          "x": 0,
+          "width": 430,
+          "height": 774.890625
+        }
+      }
+    },
+    "expectedEdgesCss": [
+      0,
+      0.046875,
+      430,
+      774.9375
+    ],
+    "observedEdgesCss": [
+      0,
+      0.046875,
+      430,
+      774.9375
+    ],
+    "edgeToleranceCssPx": 2,
+    "pauseControlInsideSafeArea": true,
+    "viewportIntersectionMatched": true,
+    "nonzeroInsetObserved": false,
+    "composedScreenshotSha256": "19149a5d9359e980019a76b09d2af27bbf528ba2b0ba98739e9d1f67ad4f9642"
+  },
+  "orientation": {
+    "method": "CoreDevice read the initial orientation, requested landscapeLeft and then restored its recorded portrait orientation.",
+    "receipt": {
+      "initial": {
+        "deviceIsOrientationLocked": false,
+        "deviceOrientation": "portrait",
+        "deviceOrientationNonFlat": "portrait",
+        "rawSha256": "863846467e898587b3bcaf3051606c268538cec096771d88779d78e9c8d76c8c"
+      },
+      "request": {
+        "deviceIsOrientationLocked": false,
+        "deviceOrientation": "portrait",
+        "deviceOrientationNonFlat": "portrait",
+        "rawSha256": "787bf07192c0beb191e08243fd18daa902d7f75a596ccb6b180dab18b22dc0db"
+      },
+      "restored": {
+        "deviceIsOrientationLocked": false,
+        "deviceOrientation": "portrait",
+        "deviceOrientationNonFlat": "portrait",
+        "rawSha256": "146e5031ffd60350b3d25d0756f023fc621ec589c8279aaa96ef98f929cf4445"
+      }
+    },
+    "beforeCss": [
+      430,
+      775
+    ],
+    "afterRequestCss": [
+      430,
+      775
+    ],
+    "afterRestorationCss": [
+      430,
+      775
+    ],
+    "landscapeObserved": false
+  },
+  "controllerCutoffs": [
+    {
+      "case": "Two W3C touch sources on the WebGL2 mobile pointer example",
+      "status": "controller-timeout",
+      "evidence": "The simultaneous two-source action exceeded the 60 second command limit. The follow-up read of the product pointer trace did not complete before the stranded controller was stopped.",
+      "rawControllerReply": "TimeoutError: The operation was aborted due to timeout",
+      "observedContacts": null
+    },
+    {
+      "case": "Two sources on WebGPU, Play pinch and rotation, and Safari app-to-app return",
+      "status": "not-executed",
+      "evidence": "The previous W3C controller stopped before these operations could run. A new connection reported that the previous session was still paired."
+    }
+  ],
+  "nativeSafariAttempts": [
+    {
+      "case": "First native Safari runner launch",
+      "result": "failed",
+      "reason": "SpringBoard rejected the test runner while Safari automation still held Guided Access. The runner did not execute.",
+      "xcodebuildExit": 65,
+      "passedTests": 0,
+      "failedTests": 1,
+      "summarySha256": "97bf0477e51a23ee11a9f97effed07ac467f06060c3c615fade680bae6f3d5e1",
+      "driverLogSha256": "b47b5a09a11c3b255dd11a342f5936a81ed8ccdee0d5f08825bb1855a6db6b6c"
+    },
+    {
+      "case": "One retry after retiring the stranded Safari process",
+      "result": "failed",
+      "reason": "The runner opened Safari and verified the private fixture landing page. The product page did not expose the expected Place workshop control to the XCTest query within 18 seconds. The guarded test stopped before Home, native text entry, native pinch, VoiceOver or the second orientation command.",
+      "xcodebuildExit": 65,
+      "passedTests": 0,
+      "failedTests": 1,
+      "summarySha256": "7c0801658a747c05a5f3726a25a7d6f0748d86a39014a5e4bc948ad5275a5834",
+      "driverLogSha256": "99c193bfca641d4e4ca4e5d13879a1e585041dd747681bb4a4e96255ca5f5dec"
+    }
+  ],
+  "rawBrowserReceiptSha256": "063a2ce2fc697f4913cae993e910e41017261fab954c53dbda9d352a6cf48d8a",
+  "limits": [
+    "Eight geometry matches and a portrait zero-inset observation cover this configuration. The requested fixture taps did not advance their button counters.",
+    "The independent retry publishes each method and its required browser or native evidence separately. A native request alone cannot establish concurrent product contacts, application state, text commit or VoiceOver speech.",
+    "Human hand arrangements, human IME choices, physical rotation, sustained performance and assistive-technology usability remain outside these measurements."
+  ],
+  "independentNativeSafariRetry": {
+    "method": "Independent XCTest methods used size-limited Safari reports from an authenticated private HTTP origin. Each fixed Outfit Studio lane used a separate loopback server in the on-device test bundle to preserve the secure context. Each native product test opened its own fixture. The on-device settings check and the separate revision comparison are outside the frozen product rows. A read-only observer in the top-level document monitored the served product inside a same-origin iframe. Only registered test routes were served.",
+    "desktopPreparation": "An independent desktop-only preflight observed all initial pages, single-line and multiline commit, Web Audio meter and stop, and the full workload counts on both Outfit Studio backends.",
+    "xcodebuildSummarySha256": "7a6998e846e4952c3a5937a75b47b906244e2be18624cb7ed855caaae858c785",
+    "nativeLogSha256": "ab29a15fa9d81c0e152aef836f4dea05b21013b8f8d053961204ef8451a82288",
+    "xctestMethodCounts": {
+      "scope": "Whole private runner invocation. It also contains separate signed-pointer comparisons and a device-settings check when selected. The per-row acceptance below uses the frozen reference and direct native/browser observations.",
+      "passed": 10,
+      "failed": 3,
+      "skipped": 0
+    },
+    "rows": {
+      "audio": {
+        "acceptance": "incomplete",
+        "xctestMethod": "testAudio",
+        "checks": {
+          "trustedProductGateTouch": true,
+          "observedRunning": true,
+          "runningMusicSamples": 15,
+          "runningMusicClockRangeSeconds": [
+            0.11733333333333333,
+            5.325333333333333
+          ],
+          "maximumRms": 0,
+          "requiredRmsExclusive": 0.01,
+          "audioContextClockAdvanced": true,
+          "stoppedOrLeftPage": true
+        },
+        "nativeAttachment": {
+          "sha256": "ad2918d9dec5d54b154d104e1bbf3e499fedc8bcec6bce03e5c1d6150d180742",
+          "observation": {
+            "productReady": true,
+            "namedGateButton": true,
+            "tapTarget": "product button",
+            "pageReportedRunningWithLevel": false,
+            "stopRequested": true,
+            "pageReportedMusicStopped": true
+          }
+        },
+        "browserReceiptSha256": "8b4afa66479f5e87cb87d1951229524a792d673edbb008a066ca68ad3be949f4",
+        "browserObservationCount": 37,
+        "browserObservations": [
+          {
+            "kind": "audio-sample",
+            "ms": 868,
+            "state": "locked",
+            "output": "interrupted",
+            "history": [
+              "locked"
+            ],
+            "time": 0,
+            "level": 0,
+            "voices": 1,
+            "started": 1,
+            "music": "gate"
+          },
+          {
+            "kind": "gate-event",
+            "ms": 3261,
+            "event": "pointerdown",
+            "trusted": true,
+            "source": "touch"
+          },
+          {
+            "kind": "audio-sample",
+            "ms": 3524,
+            "state": "running",
+            "output": "running",
+            "history": [
+              "locked",
+              "input",
+              "running"
+            ],
+            "time": 0.11733333333333333,
+            "level": 0,
+            "voices": 1,
+            "started": 1,
+            "music": "gate"
+          },
+          {
+            "kind": "stop-event",
+            "ms": 8796,
+            "event": "pointerdown",
+            "trusted": true
+          },
+          {
+            "kind": "stop-event",
+            "ms": 8862,
+            "event": "click",
+            "trusted": true
+          },
+          {
+            "kind": "audio-sample",
+            "ms": 9104,
+            "state": "running",
+            "output": "running",
+            "history": [
+              "locked",
+              "input",
+              "running",
+              "input"
+            ],
+            "time": 5.698666666666667,
+            "level": 0,
+            "voices": 0,
+            "started": 1,
+            "music": null
+          },
+          {
+            "kind": "audio-sample",
+            "ms": 10629,
+            "state": "suspended",
+            "output": "running",
+            "history": [
+              "locked",
+              "input",
+              "running",
+              "input",
+              "suspended"
+            ],
+            "time": 6.952,
+            "level": 0,
+            "voices": 0,
+            "started": 1,
+            "music": null
+          },
+          {
+            "kind": "audio-sample",
+            "ms": 11630,
+            "state": "suspended",
+            "output": "suspended",
+            "history": [
+              "locked",
+              "input",
+              "running",
+              "input",
+              "suspended"
+            ],
+            "time": 6.952,
+            "level": 0,
+            "voices": 0,
+            "started": 1,
+            "music": null
+          },
+          {
+            "kind": "audio-sample",
+            "ms": 13723,
+            "state": "suspended",
+            "output": "suspended",
+            "history": [
+              "locked",
+              "input",
+              "running",
+              "input",
+              "suspended"
+            ],
+            "time": 6.952,
+            "level": 0,
+            "voices": 0,
+            "started": 1,
+            "music": null
+          }
+        ]
+      },
+      "home": {
+        "acceptance": "passed",
+        "xctestMethod": "testHome",
+        "checks": {
+          "browserHiddenThenVisible": true,
+          "nativeBackground": true,
+          "nativeForegroundAndTestPage": true
+        },
+        "nativeAttachment": {
+          "sha256": "fdd20dc65502f4da25fae3c714f42da932bd604b97d1418d045442d4ba0ddc96",
+          "observation": {
+            "background": true,
+            "stateAfterHome": 3,
+            "foreground": true,
+            "testPageBeforeAndAfter": true
+          }
+        },
+        "browserReceiptSha256": "501dc984d5985936193c990a678fed458ef127d39303be273d62f96b56fa3af6",
+        "browserObservationCount": 5,
+        "browserObservations": [
+          {
+            "kind": "lifecycle",
+            "type": "pageshow",
+            "ms": 16,
+            "visibility": "visible",
+            "viewport": [
+              430,
+              775
+            ],
+            "visual": [
+              430,
+              775,
+              1
+            ],
+            "angle": 0,
+            "safeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "trusted": true
+          },
+          {
+            "kind": "lifecycle",
+            "type": "visibilitychange",
+            "ms": 4062,
+            "visibility": "hidden",
+            "viewport": [
+              430,
+              775
+            ],
+            "visual": [
+              430,
+              775,
+              1
+            ],
+            "angle": 0,
+            "safeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "trusted": true
+          },
+          {
+            "kind": "lifecycle",
+            "type": "visibilitychange",
+            "ms": 4075,
+            "visibility": "visible",
+            "viewport": [
+              430,
+              775
+            ],
+            "visual": [
+              430,
+              775,
+              1
+            ],
+            "angle": 0,
+            "safeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "trusted": true
+          },
+          {
+            "kind": "lifecycle",
+            "type": "visibilitychange",
+            "ms": 5334,
+            "visibility": "hidden",
+            "viewport": [
+              430,
+              775
+            ],
+            "visual": [
+              430,
+              775,
+              1
+            ],
+            "angle": 0,
+            "safeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "trusted": true
+          }
+        ]
+      },
+      "contact": {
+        "acceptance": "incomplete",
+        "xctestMethod": "testNativeContact",
+        "checks": {
+          "maximumSimultaneousDomContacts": 0,
+          "trustedIDs": [],
+          "endedIDs": [],
+          "productMaximumContacts": 0,
+          "finalActive": 0,
+          "engineBeginIds": [],
+          "engineTerminalIds": []
+        },
+        "nativeAttachment": {
+          "sha256": "2aeaa7e78727c58c25eea6940131d0fa0bc8335a94b2bca48cee719725d29940",
+          "observation": {
+            "productReady": true,
+            "namedProductCanvas": true,
+            "pinchSent": true,
+            "nativeGestureReference": "product canvas"
+          }
+        },
+        "browserReceiptSha256": "e2d13b888cb3a9ef59b5e4b46d54bd2949b9be9621e2b71648e59e4f706b6df8",
+        "browserObservationCount": 5,
+        "browserObservations": [
+          {
+            "kind": "engine-0-0-0",
+            "ms": 888,
+            "maximumContacts": 0,
+            "active": 0,
+            "markers": 0,
+            "edges": [],
+            "trustedIds": []
+          }
+        ]
+      },
+      "text": {
+        "acceptance": "passed",
+        "xctestMethod": "testNativeText",
+        "checks": {
+          "ownFieldFocused": true,
+          "nativeKeyboardObserved": true,
+          "trustedExpectedInput": true,
+          "publishedCommit": true
+        },
+        "nativeAttachment": {
+          "sha256": "a144d2de21130a75a41fe4842148acb5db1bf70b668dcfa317226dedd4274139",
+          "observation": {
+            "productReady": true,
+            "ownFieldGeometry": 1,
+            "browserConfirmedProductFocus": true,
+            "nativeKeyboardVisible": true,
+            "namedFieldInAccessibilityTree": true,
+            "sentSentinel": true,
+            "productConfirmedCommit": true
+          }
+        },
+        "browserReceiptSha256": "92ef8e9ec067f1b6b29ea617f87e1c6d81175c4db250ca03681e99e05ed0b131",
+        "browserObservationCount": 22,
+        "browserObservations": [
+          {
+            "kind": "field",
+            "ms": 4742,
+            "event": "focusin",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field-focused",
+            "ms": 4828,
+            "tag": "INPUT",
+            "field": "name"
+          },
+          {
+            "kind": "field",
+            "ms": 7633,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7631,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7632,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7634,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7638,
+            "event": "input",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7639,
+            "event": "input",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7642,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7639,
+            "event": "input",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7641,
+            "event": "input",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7643,
+            "event": "input",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7643,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7644,
+            "event": "input",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7653,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": false,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 7654,
+            "event": "input",
+            "trusted": true,
+            "inputHasExpectedText": true,
+            "enter": false
+          },
+          {
+            "kind": "field",
+            "ms": 8493,
+            "event": "keydown",
+            "trusted": true,
+            "inputHasExpectedText": true,
+            "enter": true
+          },
+          {
+            "kind": "committed",
+            "ms": 8549,
+            "expected": "Egret72"
+          }
+        ]
+      },
+      "rotate": {
+        "acceptance": "incomplete",
+        "xctestMethod": "testNativeRotation",
+        "checks": {
+          "nativeSafariTransition": null,
+          "originalSettingRestored": null,
+          "bothSafariDocumentOrientations": false,
+          "actualCssInsets": [
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "productSafeMappingPortrait": true,
+          "productSafeMappingLandscape": false
+        },
+        "nativeAttachment": {
+          "sha256": "091058f4d10fda461fab73c9c56a37a8f54924d244e1ed09c87b5f04fd0687b9",
+          "observation": {
+            "productReady": true
+          }
+        },
+        "browserReceiptSha256": "3d477f5b54d2aa76d8678804f1d2e52d080cece7e94dd2627fe46d455547e881",
+        "browserObservationCount": 5,
+        "browserObservations": [
+          {
+            "kind": "lifecycle",
+            "type": "pageshow",
+            "ms": 14,
+            "visibility": "visible",
+            "viewport": [
+              430,
+              775
+            ],
+            "visual": [
+              430,
+              775,
+              1
+            ],
+            "angle": 0,
+            "safeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "trusted": true
+          },
+          {
+            "kind": "product-screen",
+            "ms": 764,
+            "viewport": [
+              430,
+              775
+            ],
+            "childSafeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "parentSafeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "expectedSafeEdges": [
+              0,
+              0.05,
+              430,
+              774.94
+            ],
+            "observedSafeEdges": [
+              0,
+              0.05,
+              430,
+              774.94
+            ],
+            "edgeTolerance": 2,
+            "matched": true,
+            "pauseInside": true
+          },
+          {
+            "kind": "lifecycle",
+            "type": "visibilitychange",
+            "ms": 3162,
+            "visibility": "hidden",
+            "viewport": [
+              430,
+              775
+            ],
+            "visual": [
+              430,
+              775,
+              1
+            ],
+            "angle": 0,
+            "safeArea": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "trusted": true
+          }
+        ]
+      },
+      "voice": {
+        "acceptance": "passed",
+        "xctestMethod": "testVoiceOver",
+        "checks": {
+          "serviceEnabled": true,
+          "productButtonInSpeech": true,
+          "productCountInSpeech": true,
+          "originalSettingRestored": 1
+        },
+        "nativeAttachment": {
+          "sha256": "37cd190a606f770a31992aa683f7cf2063d7c79456672f4f43d9c0000b7c3b75",
+          "observation": {
+            "productReady": true,
+            "enableSucceeded": true,
+            "enabledAfterRequest": true,
+            "matchedProductButton": true,
+            "matchedProductCount": true,
+            "matchedKnownOutput": [
+              {
+                "label": "Egret QA reference",
+                "navigationStep": 0,
+                "announcedButtonRole": 1
+              },
+              {
+                "label": "Egret QA voice",
+                "navigationStep": 1,
+                "announcedButtonRole": 0
+              },
+              {
+                "label": "Workshop plan",
+                "navigationStep": 2,
+                "announcedButtonRole": 0
+              },
+              {
+                "label": "Place workshop",
+                "navigationStep": 4,
+                "announcedButtonRole": 1
+              },
+              {
+                "label": "Placed: 0",
+                "navigationStep": 5,
+                "announcedButtonRole": 0
+              }
+            ],
+            "restoredToOriginalState": 1
+          }
+        },
+        "browserReceiptSha256": "bd0dbdb0c973c28adcbbc56b32548878f24d0c7ebd541f6980f2048d1a7c9655",
+        "browserObservationCount": 4,
+        "browserObservations": []
+      },
+      "studio-webgl2": {
+        "acceptance": "passed",
+        "requestedRounds": 1,
+        "nativeAttachmentSha256": "c51468b45a32113a72b6710561fb7b7b8e0b5cf7fa254750c02b18995bad46f6",
+        "rounds": [
+          {
+            "round": 1,
+            "checks": {
+              "freshDocumentObserved": true,
+              "resourcesReleased": true,
+              "secureContext": true,
+              "subtleCrypto": true,
+              "chosenHardwareApi": true,
+              "profile": true,
+              "counts": true,
+              "realIOSState": true,
+              "sameProductHiddenThenVisible": true,
+              "advancedAfterReturn": true,
+              "noHeldOrNewActions": true,
+              "closed": true
+            },
+            "productDocumentTimeline": [
+              {
+                "document": "product",
+                "visibility": "hidden",
+                "ms": 2007,
+                "trusted": true
+              },
+              {
+                "document": "product",
+                "visibility": "visible",
+                "ms": 2017,
+                "trusted": true
+              }
+            ],
+            "nativeBackgroundState": 3,
+            "observationsInServerArrivalOrder": [
+              {
+                "kind": "context",
+                "index": 1,
+                "backend": "webgl2",
+                "secure": true,
+                "subtle": true,
+                "adapter": true,
+                "webgl2": true
+              },
+              {
+                "kind": "ready",
+                "index": 1,
+                "backend": "webgl2",
+                "before": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgl2",
+                  "frames": 1,
+                  "presented": null,
+                  "submitted": 1,
+                  "completed": 1,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                }
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgl2",
+                "document": "wrapper",
+                "visibility": "hidden",
+                "trusted": true,
+                "ms": 2006
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgl2",
+                "document": "wrapper",
+                "visibility": "visible",
+                "trusted": true,
+                "ms": 2017
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgl2",
+                "document": "product",
+                "visibility": "visible",
+                "trusted": true,
+                "ms": 2017
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgl2",
+                "document": "product",
+                "visibility": "hidden",
+                "trusted": true,
+                "ms": 2007
+              },
+              {
+                "kind": "complete",
+                "index": 1,
+                "backend": "webgl2",
+                "before": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgl2",
+                  "frames": 1,
+                  "presented": null,
+                  "submitted": 1,
+                  "completed": 1,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                },
+                "atReturn": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgl2",
+                  "frames": 57,
+                  "presented": null,
+                  "submitted": 58,
+                  "completed": 57,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                },
+                "after": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgl2",
+                  "frames": 63,
+                  "presented": null,
+                  "submitted": 64,
+                  "completed": 63,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                },
+                "cleanup": {
+                  "state": "closed",
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed",
+                  "failures": 0,
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "fonts": {
+                    "closed": true,
+                    "pendingJobs": 0,
+                    "fontBytes": 0,
+                    "sets": 0,
+                    "editorLeases": 0
+                  },
+                  "cache": {
+                    "closed": true,
+                    "pendingJobs": 0,
+                    "geometryBytes": 0,
+                    "callerLeases": 0,
+                    "imageBytes": 0,
+                    "entries": 0
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "studio-webgpu": {
+        "acceptance": "passed",
+        "requestedRounds": 1,
+        "nativeAttachmentSha256": "7337678a6de05e1a6966f7ab40216cf96042999d44d6e86ab7537f0d2b2d5040",
+        "rounds": [
+          {
+            "round": 1,
+            "checks": {
+              "freshDocumentObserved": true,
+              "resourcesReleased": true,
+              "secureContext": true,
+              "subtleCrypto": true,
+              "chosenHardwareApi": true,
+              "profile": true,
+              "counts": true,
+              "realIOSState": true,
+              "sameProductHiddenThenVisible": true,
+              "advancedAfterReturn": true,
+              "noHeldOrNewActions": true,
+              "closed": true
+            },
+            "productDocumentTimeline": [
+              {
+                "document": "product",
+                "visibility": "hidden",
+                "ms": 1992,
+                "trusted": true
+              },
+              {
+                "document": "product",
+                "visibility": "visible",
+                "ms": 2028,
+                "trusted": true
+              }
+            ],
+            "nativeBackgroundState": 3,
+            "observationsInServerArrivalOrder": [
+              {
+                "kind": "context",
+                "index": 1,
+                "backend": "webgpu",
+                "secure": true,
+                "subtle": true,
+                "adapter": true,
+                "webgl2": true
+              },
+              {
+                "kind": "ready",
+                "index": 1,
+                "backend": "webgpu",
+                "before": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgpu",
+                  "frames": 1,
+                  "presented": null,
+                  "submitted": 1,
+                  "completed": 1,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                }
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgpu",
+                "document": "wrapper",
+                "visibility": "hidden",
+                "trusted": true,
+                "ms": 1992
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgpu",
+                "document": "product",
+                "visibility": "hidden",
+                "trusted": true,
+                "ms": 1992
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgpu",
+                "document": "wrapper",
+                "visibility": "visible",
+                "trusted": true,
+                "ms": 2027
+              },
+              {
+                "kind": "visibility",
+                "index": 1,
+                "backend": "webgpu",
+                "document": "product",
+                "visibility": "visible",
+                "trusted": true,
+                "ms": 2028
+              },
+              {
+                "kind": "complete",
+                "index": 1,
+                "backend": "webgpu",
+                "before": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgpu",
+                  "frames": 1,
+                  "presented": null,
+                  "submitted": 1,
+                  "completed": 1,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                },
+                "atReturn": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgpu",
+                  "frames": 62,
+                  "presented": null,
+                  "submitted": 63,
+                  "completed": 62,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                },
+                "after": {
+                  "state": "ready",
+                  "profile": "X-MTouch/2",
+                  "backend": "webgpu",
+                  "frames": 70,
+                  "presented": null,
+                  "submitted": 71,
+                  "completed": 70,
+                  "lastFrame": true,
+                  "errors": 0,
+                  "counts": {
+                    "authored": 6000,
+                    "visible": 600,
+                    "actors": 8,
+                    "sequences": 80,
+                    "records": 50000,
+                    "rows": 8,
+                    "shells": 10
+                  },
+                  "touch": {
+                    "active": 0,
+                    "coreContacts": 0,
+                    "moving": false,
+                    "actions": 0
+                  }
+                },
+                "cleanup": {
+                  "state": "closed",
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed",
+                  "failures": 0,
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "fonts": {
+                    "closed": true,
+                    "pendingJobs": 0,
+                    "fontBytes": 0,
+                    "sets": 0,
+                    "editorLeases": 0
+                  },
+                  "cache": {
+                    "closed": true,
+                    "pendingJobs": 0,
+                    "geometryBytes": 0,
+                    "callerLeases": 0,
+                    "imageBytes": 0,
+                    "entries": 0
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "multilineText": {
+        "acceptance": "passed",
+        "checks": {
+          "nativeKeyboardVisible": true,
+          "identifiedTextarea": true,
+          "trustedExpectedInput": true,
+          "displayedCommit": true
+        },
+        "nativeAttachmentSha256": "745f67a4e195abf6f3e51bb526babf5a6505f66ce78d4d2f3faa1d6e2c1ba808",
+        "browserReceiptSha256": "5bf5dfa99581b0d4eedf8398bded27f9deb8df0c7dad6bfdaab2d41d4126ca2f"
+      }
+    }
+  },
+  "ordinarySafariPointerAndRepeatedHome": {
+    "revisions": {
+      "initial": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "signedPointerFix": "af03b682886e407a87964d663ba1aec5f21f50b3"
+    },
+    "source": "The ordinary Safari pointer fixture served each revision on a separate phone-local secure origin. The browser checked five SHA-256 values against the reviewed product and emitted modules. A simultaneous touch pass requires both browser contacts to overlap and terminate, both Engine sessions to overlap and terminate with the same identifiers, zero active contacts and product closure.",
+    "pointerAttempts": [
+      {
+        "attempt": 1,
+        "xcodeSummarySha256": "7a6998e846e4952c3a5937a75b47b906244e2be18624cb7ed855caaae858c785",
+        "xcodeLogSha256": "ab29a15fa9d81c0e152aef836f4dea05b21013b8f8d053961204ef8451a82288",
+        "wholeRunXCTestMethodsPassing": 10,
+        "wholeRunXCTestMethodsFailing": 3,
+        "pointerMethodsInWholeRun": [
+          "testPointerBaselineGL",
+          "testPointerBaselineGPU",
+          "testPointerCandidateGL",
+          "testPointerCandidateGPU"
+        ],
+        "rows": [
+          {
+            "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+            "variant": "baseline",
+            "backend": "webgl2",
+            "rawNativeReceiptSha256": "6ba95f29d6c530c2291cdfa3a5d5cd48c6005f104140198b604c77766d1d7e2b",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": true,
+            "xctestPinchRequested": true,
+            "xctestTwoFingerTapRequested": false,
+            "rawKindsObserved": [
+              "context",
+              "ready",
+              "complete"
+            ],
+            "trustedCanvasPointerDownIds": [
+              -843568629,
+              -843568628,
+              -843568627
+            ],
+            "trustedCanvasTerminalIds": [
+              -843568629,
+              -843568628,
+              -843568627
+            ],
+            "maximumSimultaneousDomContacts": 2,
+            "maximumSimultaneousEngineContacts": 0,
+            "engineBeginIds": [],
+            "engineTerminalIds": [],
+            "finalDomContacts": 0,
+            "finalEngineContacts": 0,
+            "closed": true,
+            "observedNegativeRouting": "none-routed",
+            "twoContacts": "incomplete",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": [
+              {
+                "id": -843568629,
+                "local": [
+                  103,
+                  120
+                ]
+              },
+              {
+                "id": -843568628,
+                "local": [
+                  197,
+                  117
+                ]
+              },
+              {
+                "id": -843568627,
+                "local": [
+                  201,
+                  123
+                ]
+              }
+            ]
+          },
+          {
+            "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+            "variant": "baseline",
+            "backend": "webgpu",
+            "rawNativeReceiptSha256": "e443db16affe786b24407f1f2a983764873852118c26121323b9d0aa01e220ba",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": true,
+            "xctestPinchRequested": true,
+            "xctestTwoFingerTapRequested": false,
+            "rawKindsObserved": [
+              "context",
+              "ready",
+              "complete"
+            ],
+            "trustedCanvasPointerDownIds": [
+              -843568625,
+              -843568624,
+              -843568623
+            ],
+            "trustedCanvasTerminalIds": [
+              -843568625,
+              -843568624,
+              -843568623
+            ],
+            "maximumSimultaneousDomContacts": 2,
+            "maximumSimultaneousEngineContacts": 0,
+            "engineBeginIds": [],
+            "engineTerminalIds": [],
+            "finalDomContacts": 0,
+            "finalEngineContacts": 0,
+            "closed": true,
+            "observedNegativeRouting": "none-routed",
+            "twoContacts": "incomplete",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": [
+              {
+                "id": -843568625,
+                "local": [
+                  103,
+                  120
+                ]
+              },
+              {
+                "id": -843568624,
+                "local": [
+                  197,
+                  117
+                ]
+              },
+              {
+                "id": -843568623,
+                "local": [
+                  201,
+                  123
+                ]
+              }
+            ]
+          },
+          {
+            "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+            "variant": "candidate",
+            "backend": "webgl2",
+            "rawNativeReceiptSha256": "2aa038f8562afea01472ed556ae6a0982ddc01be299dd10d123826bc251143d2",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": true,
+            "xctestPinchRequested": true,
+            "xctestTwoFingerTapRequested": false,
+            "rawKindsObserved": [
+              "context",
+              "ready",
+              "complete"
+            ],
+            "trustedCanvasPointerDownIds": [],
+            "trustedCanvasTerminalIds": [],
+            "maximumSimultaneousDomContacts": 0,
+            "maximumSimultaneousEngineContacts": 0,
+            "engineBeginIds": [],
+            "engineTerminalIds": [],
+            "finalDomContacts": 0,
+            "finalEngineContacts": 0,
+            "closed": true,
+            "observedNegativeRouting": "no-negative-contact-observed",
+            "twoContacts": "incomplete",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": []
+          },
+          {
+            "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+            "variant": "candidate",
+            "backend": "webgpu",
+            "rawNativeReceiptSha256": "5ba9e115f09c38d7498c66c134da8f7627df7d041e2862c305e1df51014577ca",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": true,
+            "xctestPinchRequested": true,
+            "xctestTwoFingerTapRequested": false,
+            "rawKindsObserved": [
+              "context",
+              "ready",
+              "complete"
+            ],
+            "trustedCanvasPointerDownIds": [],
+            "trustedCanvasTerminalIds": [],
+            "maximumSimultaneousDomContacts": 0,
+            "maximumSimultaneousEngineContacts": 0,
+            "engineBeginIds": [],
+            "engineTerminalIds": [],
+            "finalDomContacts": 0,
+            "finalEngineContacts": 0,
+            "closed": true,
+            "observedNegativeRouting": "no-negative-contact-observed",
+            "twoContacts": "incomplete",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": []
+          }
+        ],
+        "observedControllerCutoffs": []
+      },
+      {
+        "attempt": 2,
+        "xcodeSummarySha256": "2eadc93e5d75e37108a1c9c13d829930c5615b94d901aab233b41070f20d6615",
+        "xcodeLogSha256": "5e776d280e9af2ed1292a550c85829dcccf2823e4d2385dc618cb70d6fe5285a",
+        "wholeRunXCTestMethodsPassing": 0,
+        "wholeRunXCTestMethodsFailing": 2,
+        "pointerMethodsInWholeRun": [
+          "testPointerCandidateGL",
+          "testPointerCandidateGPU"
+        ],
+        "rows": [
+          {
+            "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+            "variant": "candidate",
+            "backend": "webgl2",
+            "rawNativeReceiptSha256": "1cc4433818152a52ad8c43fb535d4272cbcff2769c90a4a808aa0e6a051f6851",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": false,
+            "xctestPinchRequested": false,
+            "xctestTwoFingerTapRequested": false,
+            "rawKindsObserved": [
+              "context",
+              "ready"
+            ],
+            "browserTapHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "browserCenterHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "trustedCanvasPointerDownIds": [],
+            "trustedCanvasTerminalIds": [],
+            "engineBeginIds": [],
+            "engineTerminalIds": [],
+            "closed": false,
+            "observedNegativeRouting": "no-negative-contact-observed",
+            "twoContacts": "incomplete",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": []
+          },
+          {
+            "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+            "variant": "candidate",
+            "backend": "webgpu",
+            "rawNativeReceiptSha256": "66a39d30d131d6ff9f36f86de132d41425e4d602415cc8f1f067afe090b9dd77",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": false,
+            "xctestPinchRequested": false,
+            "xctestTwoFingerTapRequested": false,
+            "rawKindsObserved": [
+              "context",
+              "ready"
+            ],
+            "browserTapHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "browserCenterHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "trustedCanvasPointerDownIds": [],
+            "trustedCanvasTerminalIds": [],
+            "engineBeginIds": [],
+            "engineTerminalIds": [],
+            "closed": false,
+            "observedNegativeRouting": "no-negative-contact-observed",
+            "twoContacts": "incomplete",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": []
+          }
+        ],
+        "observedControllerCutoffs": [
+          "Apple XCTest timed out waiting for Safari accessibility during the targeted page opening."
+        ]
+      },
+      {
+        "attempt": 3,
+        "xcodeSummarySha256": "2cbcf3f0141d3a72751f90dd362f57a24bba8e3f20192b512f435b9fb634b18b",
+        "xcodeLogSha256": "e1350b41d975c0336515816544a37e797228b1900e37e2b0ad87de790ff3267a",
+        "wholeRunXCTestMethodsPassing": 2,
+        "wholeRunXCTestMethodsFailing": 0,
+        "scopedCoreDeviceCommands": {
+          "open": 2,
+          "returnWithoutUrl": 0,
+          "succeeded": 2,
+          "failures": [],
+          "sameProcessReturnsReported": 0,
+          "differentProcessReturnsReported": 0,
+          "rawSha256": "c36059cea694ceeb1147ab1e41a56a4b7f925dbb6fa69a9a9a231bd6bc98434b"
+        },
+        "pointerMethodsInWholeRun": [
+          "testPointerCandidateGL",
+          "testPointerCandidateGPU"
+        ],
+        "rows": [
+          {
+            "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+            "variant": "candidate",
+            "backend": "webgl2",
+            "rawNativeReceiptSha256": "3194bcec452fa09889fdb8dd4658c8a4494823d7a29d8eb774b0f876f2daa3cf",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": true,
+            "xctestPinchRequested": true,
+            "xctestTwoFingerTapRequested": true,
+            "pinchSurface": "named product canvas",
+            "calibratedNativeCanvas": [
+              16,
+              346,
+              398,
+              240
+            ],
+            "rawKindsObserved": [
+              "context",
+              "ready",
+              "complete"
+            ],
+            "browserTapHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "browserCenterHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "nativeSafariStateAtReady": 4,
+            "nativeSafariForeground": true,
+            "trustedCanvasPointerDownIds": [
+              -18334201,
+              -18334200,
+              -18334199,
+              -18334198,
+              -18334197,
+              -18334196
+            ],
+            "trustedCanvasTerminalIds": [
+              -18334201,
+              -18334200,
+              -18334199,
+              -18334198,
+              -18334197,
+              -18334196
+            ],
+            "maximumSimultaneousDomContacts": 2,
+            "maximumSimultaneousEngineContacts": 2,
+            "engineBeginIds": [
+              -18334201,
+              -18334200,
+              -18334199,
+              -18334198,
+              -18334197,
+              -18334196
+            ],
+            "engineTerminalIds": [
+              -18334201,
+              -18334200,
+              -18334199,
+              -18334198,
+              -18334197,
+              -18334196
+            ],
+            "finalDomContacts": 0,
+            "finalEngineContacts": 0,
+            "closed": true,
+            "observedNegativeRouting": "all-routed",
+            "twoContacts": "passed",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": [
+              {
+                "id": -18334201,
+                "local": [
+                  103,
+                  120
+                ]
+              },
+              {
+                "id": -18334200,
+                "local": [
+                  103,
+                  120
+                ]
+              },
+              {
+                "id": -18334199,
+                "local": [
+                  197,
+                  117
+                ]
+              },
+              {
+                "id": -18334198,
+                "local": [
+                  201,
+                  123
+                ]
+              },
+              {
+                "id": -18334197,
+                "local": [
+                  393,
+                  120
+                ]
+              },
+              {
+                "id": -18334196,
+                "local": [
+                  5,
+                  120
+                ]
+              }
+            ]
+          },
+          {
+            "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+            "variant": "candidate",
+            "backend": "webgpu",
+            "rawNativeReceiptSha256": "ade2add7e49ba841a8fe508ba11d96cec6cd0c5c4d1cac1e17dbd853dfcf49fe",
+            "sourceIdentityMatched": true,
+            "confirmedRealRenderer": true,
+            "confirmedSecureOrigin": true,
+            "xctestTapRequested": true,
+            "xctestPinchRequested": true,
+            "xctestTwoFingerTapRequested": true,
+            "pinchSurface": "named product canvas",
+            "calibratedNativeCanvas": [
+              16,
+              346,
+              398,
+              240
+            ],
+            "rawKindsObserved": [
+              "context",
+              "ready",
+              "complete"
+            ],
+            "browserTapHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "browserCenterHitTest": [
+              "owned product iframe",
+              "canvas"
+            ],
+            "nativeSafariStateAtReady": 4,
+            "nativeSafariForeground": true,
+            "trustedCanvasPointerDownIds": [
+              -18334194,
+              -18334193,
+              -18334192,
+              -18334191,
+              -18334190,
+              -18334189
+            ],
+            "trustedCanvasTerminalIds": [
+              -18334194,
+              -18334193,
+              -18334192,
+              -18334191,
+              -18334190,
+              -18334189
+            ],
+            "maximumSimultaneousDomContacts": 2,
+            "maximumSimultaneousEngineContacts": 2,
+            "engineBeginIds": [
+              -18334194,
+              -18334193,
+              -18334192,
+              -18334191,
+              -18334190,
+              -18334189
+            ],
+            "engineTerminalIds": [
+              -18334194,
+              -18334193,
+              -18334192,
+              -18334191,
+              -18334190,
+              -18334189
+            ],
+            "finalDomContacts": 0,
+            "finalEngineContacts": 0,
+            "closed": true,
+            "observedNegativeRouting": "all-routed",
+            "twoContacts": "passed",
+            "partialTrustedDowns": [],
+            "diagnostics": [],
+            "trustedDownLocationsInCanvasCssPixels": [
+              {
+                "id": -18334194,
+                "local": [
+                  103,
+                  120
+                ]
+              },
+              {
+                "id": -18334193,
+                "local": [
+                  103,
+                  120
+                ]
+              },
+              {
+                "id": -18334192,
+                "local": [
+                  201,
+                  123
+                ]
+              },
+              {
+                "id": -18334191,
+                "local": [
+                  197,
+                  117
+                ]
+              },
+              {
+                "id": -18334190,
+                "local": [
+                  5,
+                  120
+                ]
+              },
+              {
+                "id": -18334189,
+                "local": [
+                  393,
+                  120
+                ]
+              }
+            ]
+          }
+        ],
+        "observedControllerCutoffs": []
+      }
+    ],
+    "studioSource": "Each independent X-MTouch/2 document uses the initial revision. The lifecycle check requires the actual OS Home transition, same-document trusted hidden and visible events, a new completed composite after return and complete release.",
+    "repeatedHomeAttempts": [
+      {
+        "attempt": 1,
+        "xcodeSummarySha256": "12eb989095e125fa1766f2ef9f4e88024b3a165284cdfd44e58a0f57fa075401",
+        "xcodeLogSha256": "139265fde439cabea72b45ce8eb9102bdb48b22b63f628082a3f60a6bca851ac",
+        "wholeRunXCTestMethodsPassing": 2,
+        "wholeRunXCTestMethodsFailing": 0,
+        "scopedCoreDeviceCommands": {
+          "open": 2,
+          "returnWithoutUrl": 50,
+          "succeeded": 52,
+          "failures": [],
+          "sameProcessReturnsReported": 50,
+          "differentProcessReturnsReported": 0,
+          "rawSha256": "2190237ed9c505f0ba2c3a44129d07f9aaa791a1df7455b0982780f575a801f6"
+        },
+        "requestedPerBackend": 25,
+        "selectedMethods": [
+          "testStudioWebGL2",
+          "testStudioWebGPU"
+        ],
+        "backends": {
+          "webgl2": {
+            "requested": 25,
+            "returnedFreshDocuments": 25,
+            "roundsPassing": 25,
+            "allRequestedPassed": true,
+            "rawNativeAttachmentSha256": "ab423b6e17f5f624aeb1b302755216ba0458fc812bd7e657a3380b2b629929d2",
+            "rounds": [
+              {
+                "round": 1,
+                "uniqueDocumentStartOffsetMs": 0,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1851,
+                "productVisibleAtMs": 2054,
+                "frameAtReturn": 55,
+                "nextFrame": 62,
+                "compositesAtReturn": 55,
+                "nextComposite": 62,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 2,
+                "uniqueDocumentStartOffsetMs": 2423,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1716,
+                "productVisibleAtMs": 1985,
+                "frameAtReturn": 51,
+                "nextFrame": 57,
+                "compositesAtReturn": 51,
+                "nextComposite": 57,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 3,
+                "uniqueDocumentStartOffsetMs": 4761,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1727,
+                "productVisibleAtMs": 2004,
+                "frameAtReturn": 49,
+                "nextFrame": 55,
+                "compositesAtReturn": 49,
+                "nextComposite": 55,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 4,
+                "uniqueDocumentStartOffsetMs": 7090,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1766,
+                "productVisibleAtMs": 2024,
+                "frameAtReturn": 50,
+                "nextFrame": 56,
+                "compositesAtReturn": 50,
+                "nextComposite": 56,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 5,
+                "uniqueDocumentStartOffsetMs": 9336,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1775,
+                "productVisibleAtMs": 2002,
+                "frameAtReturn": 48,
+                "nextFrame": 54,
+                "compositesAtReturn": 48,
+                "nextComposite": 54,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 6,
+                "uniqueDocumentStartOffsetMs": 11608,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1835,
+                "productVisibleAtMs": 2089,
+                "frameAtReturn": 55,
+                "nextFrame": 62,
+                "compositesAtReturn": 55,
+                "nextComposite": 62,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 7,
+                "uniqueDocumentStartOffsetMs": 14031,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1758,
+                "productVisibleAtMs": 2007,
+                "frameAtReturn": 46,
+                "nextFrame": 52,
+                "compositesAtReturn": 46,
+                "nextComposite": 52,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 8,
+                "uniqueDocumentStartOffsetMs": 16402,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1771,
+                "productVisibleAtMs": 2063,
+                "frameAtReturn": 45,
+                "nextFrame": 51,
+                "compositesAtReturn": 45,
+                "nextComposite": 51,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 9,
+                "uniqueDocumentStartOffsetMs": 18772,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1793,
+                "productVisibleAtMs": 2086,
+                "frameAtReturn": 51,
+                "nextFrame": 57,
+                "compositesAtReturn": 51,
+                "nextComposite": 57,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 10,
+                "uniqueDocumentStartOffsetMs": 21150,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1819,
+                "productVisibleAtMs": 2044,
+                "frameAtReturn": 45,
+                "nextFrame": 49,
+                "compositesAtReturn": 45,
+                "nextComposite": 49,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 11,
+                "uniqueDocumentStartOffsetMs": 23463,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2078,
+                "productVisibleAtMs": 2281,
+                "frameAtReturn": 56,
+                "nextFrame": 62,
+                "compositesAtReturn": 56,
+                "nextComposite": 62,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 12,
+                "uniqueDocumentStartOffsetMs": 26032,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1803,
+                "productVisibleAtMs": 2028,
+                "frameAtReturn": 41,
+                "nextFrame": 47,
+                "compositesAtReturn": 41,
+                "nextComposite": 47,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 13,
+                "uniqueDocumentStartOffsetMs": 28328,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1843,
+                "productVisibleAtMs": 2063,
+                "frameAtReturn": 51,
+                "nextFrame": 57,
+                "compositesAtReturn": 51,
+                "nextComposite": 57,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 14,
+                "uniqueDocumentStartOffsetMs": 30751,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1880,
+                "productVisibleAtMs": 2131,
+                "frameAtReturn": 35,
+                "nextFrame": 39,
+                "compositesAtReturn": 35,
+                "nextComposite": 39,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 15,
+                "uniqueDocumentStartOffsetMs": 33233,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1882,
+                "productVisibleAtMs": 2124,
+                "frameAtReturn": 33,
+                "nextFrame": 38,
+                "compositesAtReturn": 33,
+                "nextComposite": 38,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 16,
+                "uniqueDocumentStartOffsetMs": 35692,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1871,
+                "productVisibleAtMs": 2136,
+                "frameAtReturn": 33,
+                "nextFrame": 38,
+                "compositesAtReturn": 33,
+                "nextComposite": 38,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 17,
+                "uniqueDocumentStartOffsetMs": 38150,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1884,
+                "productVisibleAtMs": 2142,
+                "frameAtReturn": 34,
+                "nextFrame": 39,
+                "compositesAtReturn": 34,
+                "nextComposite": 39,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 18,
+                "uniqueDocumentStartOffsetMs": 40610,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1805,
+                "productVisibleAtMs": 2054,
+                "frameAtReturn": 31,
+                "nextFrame": 35,
+                "compositesAtReturn": 31,
+                "nextComposite": 35,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 19,
+                "uniqueDocumentStartOffsetMs": 42949,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1936,
+                "productVisibleAtMs": 2187,
+                "frameAtReturn": 36,
+                "nextFrame": 41,
+                "compositesAtReturn": 36,
+                "nextComposite": 41,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 20,
+                "uniqueDocumentStartOffsetMs": 45502,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1930,
+                "productVisibleAtMs": 2206,
+                "frameAtReturn": 33,
+                "nextFrame": 37,
+                "compositesAtReturn": 33,
+                "nextComposite": 37,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 21,
+                "uniqueDocumentStartOffsetMs": 47991,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1920,
+                "productVisibleAtMs": 2165,
+                "frameAtReturn": 34,
+                "nextFrame": 39,
+                "compositesAtReturn": 34,
+                "nextComposite": 39,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 22,
+                "uniqueDocumentStartOffsetMs": 50513,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1993,
+                "productVisibleAtMs": 2211,
+                "frameAtReturn": 36,
+                "nextFrame": 41,
+                "compositesAtReturn": 36,
+                "nextComposite": 41,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 23,
+                "uniqueDocumentStartOffsetMs": 53060,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1962,
+                "productVisibleAtMs": 2192,
+                "frameAtReturn": 34,
+                "nextFrame": 39,
+                "compositesAtReturn": 34,
+                "nextComposite": 39,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 24,
+                "uniqueDocumentStartOffsetMs": 55667,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 1964,
+                "productVisibleAtMs": 2179,
+                "frameAtReturn": 32,
+                "nextFrame": 37,
+                "compositesAtReturn": 32,
+                "nextComposite": 37,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 25,
+                "uniqueDocumentStartOffsetMs": 58192,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2028,
+                "productVisibleAtMs": 2191,
+                "frameAtReturn": 31,
+                "nextFrame": 35,
+                "compositesAtReturn": 31,
+                "nextComposite": 35,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              }
+            ]
+          },
+          "webgpu": {
+            "requested": 25,
+            "returnedFreshDocuments": 25,
+            "roundsPassing": 25,
+            "allRequestedPassed": true,
+            "rawNativeAttachmentSha256": "c24843e1e8c6ec03f00192d7e4d87a746d9008b6702beb59805aa373aa45a46e",
+            "rounds": [
+              {
+                "round": 1,
+                "uniqueDocumentStartOffsetMs": 0,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2209,
+                "productVisibleAtMs": 2358,
+                "frameAtReturn": 53,
+                "nextFrame": 62,
+                "compositesAtReturn": 53,
+                "nextComposite": 62,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 2,
+                "uniqueDocumentStartOffsetMs": 2779,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2367,
+                "productVisibleAtMs": 2460,
+                "frameAtReturn": 56,
+                "nextFrame": 64,
+                "compositesAtReturn": 56,
+                "nextComposite": 64,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 3,
+                "uniqueDocumentStartOffsetMs": 5657,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2259,
+                "productVisibleAtMs": 2458,
+                "frameAtReturn": 49,
+                "nextFrame": 59,
+                "compositesAtReturn": 49,
+                "nextComposite": 59,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 4,
+                "uniqueDocumentStartOffsetMs": 8466,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2218,
+                "productVisibleAtMs": 2384,
+                "frameAtReturn": 55,
+                "nextFrame": 64,
+                "compositesAtReturn": 55,
+                "nextComposite": 64,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 5,
+                "uniqueDocumentStartOffsetMs": 11259,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2268,
+                "productVisibleAtMs": 2458,
+                "frameAtReturn": 51,
+                "nextFrame": 60,
+                "compositesAtReturn": 51,
+                "nextComposite": 60,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 6,
+                "uniqueDocumentStartOffsetMs": 14111,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2250,
+                "productVisibleAtMs": 2429,
+                "frameAtReturn": 54,
+                "nextFrame": 62,
+                "compositesAtReturn": 54,
+                "nextComposite": 62,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 7,
+                "uniqueDocumentStartOffsetMs": 16926,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2254,
+                "productVisibleAtMs": 2416,
+                "frameAtReturn": 55,
+                "nextFrame": 64,
+                "compositesAtReturn": 55,
+                "nextComposite": 64,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 8,
+                "uniqueDocumentStartOffsetMs": 19757,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2256,
+                "productVisibleAtMs": 2458,
+                "frameAtReturn": 50,
+                "nextFrame": 59,
+                "compositesAtReturn": 50,
+                "nextComposite": 59,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 9,
+                "uniqueDocumentStartOffsetMs": 22566,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2239,
+                "productVisibleAtMs": 2431,
+                "frameAtReturn": 51,
+                "nextFrame": 60,
+                "compositesAtReturn": 51,
+                "nextComposite": 60,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 10,
+                "uniqueDocumentStartOffsetMs": 25360,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2207,
+                "productVisibleAtMs": 2403,
+                "frameAtReturn": 51,
+                "nextFrame": 60,
+                "compositesAtReturn": 51,
+                "nextComposite": 60,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 11,
+                "uniqueDocumentStartOffsetMs": 28185,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2225,
+                "productVisibleAtMs": 2422,
+                "frameAtReturn": 51,
+                "nextFrame": 60,
+                "compositesAtReturn": 51,
+                "nextComposite": 60,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 12,
+                "uniqueDocumentStartOffsetMs": 30996,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2293,
+                "productVisibleAtMs": 2410,
+                "frameAtReturn": 48,
+                "nextFrame": 55,
+                "compositesAtReturn": 48,
+                "nextComposite": 55,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 13,
+                "uniqueDocumentStartOffsetMs": 33706,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2215,
+                "productVisibleAtMs": 2391,
+                "frameAtReturn": 50,
+                "nextFrame": 57,
+                "compositesAtReturn": 50,
+                "nextComposite": 57,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 14,
+                "uniqueDocumentStartOffsetMs": 36516,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2298,
+                "productVisibleAtMs": 2470,
+                "frameAtReturn": 54,
+                "nextFrame": 63,
+                "compositesAtReturn": 54,
+                "nextComposite": 63,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 15,
+                "uniqueDocumentStartOffsetMs": 39378,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2203,
+                "productVisibleAtMs": 2374,
+                "frameAtReturn": 53,
+                "nextFrame": 60,
+                "compositesAtReturn": 53,
+                "nextComposite": 60,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 16,
+                "uniqueDocumentStartOffsetMs": 42129,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2286,
+                "productVisibleAtMs": 2445,
+                "frameAtReturn": 54,
+                "nextFrame": 62,
+                "compositesAtReturn": 54,
+                "nextComposite": 62,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 17,
+                "uniqueDocumentStartOffsetMs": 44979,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2248,
+                "productVisibleAtMs": 2421,
+                "frameAtReturn": 55,
+                "nextFrame": 64,
+                "compositesAtReturn": 55,
+                "nextComposite": 64,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 18,
+                "uniqueDocumentStartOffsetMs": 47809,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2256,
+                "productVisibleAtMs": 2427,
+                "frameAtReturn": 46,
+                "nextFrame": 54,
+                "compositesAtReturn": 46,
+                "nextComposite": 54,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 19,
+                "uniqueDocumentStartOffsetMs": 50527,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2291,
+                "productVisibleAtMs": 2482,
+                "frameAtReturn": 51,
+                "nextFrame": 59,
+                "compositesAtReturn": 51,
+                "nextComposite": 59,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 20,
+                "uniqueDocumentStartOffsetMs": 53353,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2320,
+                "productVisibleAtMs": 2460,
+                "frameAtReturn": 51,
+                "nextFrame": 60,
+                "compositesAtReturn": 51,
+                "nextComposite": 60,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 21,
+                "uniqueDocumentStartOffsetMs": 56206,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2267,
+                "productVisibleAtMs": 2467,
+                "frameAtReturn": 51,
+                "nextFrame": 60,
+                "compositesAtReturn": 51,
+                "nextComposite": 60,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 22,
+                "uniqueDocumentStartOffsetMs": 59055,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2302,
+                "productVisibleAtMs": 2496,
+                "frameAtReturn": 52,
+                "nextFrame": 59,
+                "compositesAtReturn": 52,
+                "nextComposite": 59,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 23,
+                "uniqueDocumentStartOffsetMs": 61899,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2299,
+                "productVisibleAtMs": 2426,
+                "frameAtReturn": 47,
+                "nextFrame": 53,
+                "compositesAtReturn": 47,
+                "nextComposite": 53,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 24,
+                "uniqueDocumentStartOffsetMs": 64614,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2387,
+                "productVisibleAtMs": 2461,
+                "frameAtReturn": 47,
+                "nextFrame": 55,
+                "compositesAtReturn": 47,
+                "nextComposite": 55,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              },
+              {
+                "round": 25,
+                "uniqueDocumentStartOffsetMs": 67438,
+                "nativeStateAfterHome": 3,
+                "productHiddenAtMs": 2280,
+                "productVisibleAtMs": 2449,
+                "frameAtReturn": 45,
+                "nextFrame": 53,
+                "compositesAtReturn": 45,
+                "nextComposite": 53,
+                "beforeCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "afterCounts": {
+                  "actors": 8,
+                  "shells": 10,
+                  "visible": 600,
+                  "sequences": 80,
+                  "rows": 8,
+                  "authored": 6000,
+                  "records": 50000
+                },
+                "cleanup": {
+                  "closedActors": 8,
+                  "totalActors": 8,
+                  "failures": 0,
+                  "scope": "closed",
+                  "view": "closed",
+                  "host": "closed"
+                },
+                "checks": {
+                  "freshDocument": true,
+                  "secure": true,
+                  "nativeBackend": true,
+                  "genuineHomeAndReturn": true,
+                  "workload": true,
+                  "newRenderedFrame": true,
+                  "noHeldTouchesOrNewActions": true,
+                  "cleanup": true
+                },
+                "passed": true
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "separateWebDriverEvidence": "docs/evidence/iphone-safari-pointer-retest-20261129.json",
+    "subsequentSafariSettingsChecks": [
+      {
+        "xcodeSummarySha256": "bdf646218d69c67ace6e568341fc43bd6061719cdb3b45b4e318de105bd47910",
+        "xcodeLogSha256": "5f8c05e6e2e3ef720e1f3f4e6943873700046824e2cc099efbfe88332971d156",
+        "settingsOpeningDeniedBecauseLocked": false,
+        "rawReceiptSha256": "b5a42c234be15ec875171ad481f95c3f9136433e32f92e7317f91ff31b6ddae8",
+        "safariAdvancedConfirmed": false,
+        "switches": {}
+      }
+    ]
+  }
+}

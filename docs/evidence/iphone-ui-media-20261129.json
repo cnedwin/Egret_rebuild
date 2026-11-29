@@ -1,0 +1,1264 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "sourceCommit": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+  "device": {
+    "model": "iPhone 15 Pro Max",
+    "os": "iOS 27.2.1",
+    "browser": "Safari 27.2"
+  },
+  "method": {
+    "navigation": "USB SafariDriver running on a physical iPhone. One private HTTPS origin served only the selected checkout pages, compiled SDK and fixture resources. Each page loaded in its own document. The session accepted the temporary test certificate.",
+    "probes": "Open examples/<example>/index.html with the selected backend. Wait for the example’s published readSnapshot API. Check the fixture-specific values, read the canvas dimensions, inspect GL context loss or the configured GPU device, and read projected DOM roles for the UI examples. Web Audio uses an input-specific sound probe.",
+    "input": "A W3C touch at the single-line field opened the real input. Direct WebDriver typing and a subsequent keyboard-actions retry both left its value empty. The browser events and viewport measurements are separate from the startup row. For audio, the initial button action and a fresh touch retry produced the recorded context states.",
+    "source": "Original project pages and emitted SDK at the frozen revision. First-party automation and normalized readings were produced with AI assistance.",
+    "sourceSha256": "Each example row identifies the exact bytes of examples/<example>/main.mjs at sourceCommit."
+  },
+  "totals": {
+    "examples": 18,
+    "primaryChecks": 35,
+    "primaryPassed": 34,
+    "primaryFailed": 1,
+    "additionalTextCommitChecks": 2,
+    "additionalTextCommitsObserved": 0
+  },
+  "rawReportSha256": {
+    "firstSession": "6c2afa7881b35072c3bf35ddca7c6228bc1c7b526fd7d141129353023d97d7ac",
+    "focusedRetry": "a35ec24c489b27ad5c5203ad02648156af44e8afde70c06ab98ea0dae28b304e"
+  },
+  "earlierAttempts": [
+    {
+      "example": "ui-controls",
+      "backends": [
+        "webgl2",
+        "webgpu"
+      ],
+      "reason": "The first probe expected an unchecked sound control. The authored initial state sets checked to true. Both backends passed the corrected probe."
+    },
+    {
+      "example": "ui-text-field",
+      "backends": [
+        "webgl2",
+        "webgpu"
+      ],
+      "reason": "The first probe treated the array of semantic node IDs as a numeric count. The stable result uses its length and independently counts role-bearing DOM elements."
+    },
+    {
+      "example": "text-input",
+      "backends": [
+        "webgl2",
+        "webgpu"
+      ],
+      "reason": "Both the first send-keys sequence and the focused retry activated the real input without delivering the requested text."
+    },
+    {
+      "example": "audio-mixer",
+      "reason": "The button command left the context suspended. The touch retry ended with the context interrupted and without the required transition to running."
+    }
+  ],
+  "rows": [
+    {
+      "example": "ui-controls",
+      "backend": "webgl2",
+      "assertion": "sound enabled and initially checked, normal difficulty",
+      "sourceSha256": "b2a29dbeff07d4edb7d5489b484ce139ca640e76ac8eb0b1f9e93d6750f86e56",
+      "observed": {
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "revision": 1,
+          "projection": "active",
+          "focused": null,
+          "nodes": 7
+        },
+        "level": "normal",
+        "sound": {
+          "checked": true,
+          "pressed": false,
+          "held": false,
+          "enabled": true
+        }
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 8,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-controls",
+      "backend": "webgpu",
+      "assertion": "sound enabled and initially checked, normal difficulty",
+      "sourceSha256": "b2a29dbeff07d4edb7d5489b484ce139ca640e76ac8eb0b1f9e93d6750f86e56",
+      "observed": {
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "revision": 1,
+          "projection": "active",
+          "focused": null,
+          "nodes": 7
+        },
+        "level": "normal",
+        "sound": {
+          "checked": true,
+          "pressed": false,
+          "held": false,
+          "enabled": true
+        }
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 8,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-settings",
+      "backend": "webgl2",
+      "assertion": "current theme matches requested theme and no mixed frames",
+      "sourceSha256": "56884accb5721f274dd6134f508978a3ab7eb34b092f34271496a0bbdebb84c7",
+      "observed": {
+        "theme": "dark",
+        "wanted": "dark",
+        "mixedFrames": 0,
+        "failure": null,
+        "renders": 8,
+        "semantics": {
+          "focused": null,
+          "nodes": 21,
+          "projection": "active"
+        },
+        "visibleRows": 10
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 22,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-settings",
+      "backend": "webgpu",
+      "assertion": "current theme matches requested theme and no mixed frames",
+      "sourceSha256": "56884accb5721f274dd6134f508978a3ab7eb34b092f34271496a0bbdebb84c7",
+      "observed": {
+        "theme": "dark",
+        "wanted": "dark",
+        "mixedFrames": 0,
+        "failure": null,
+        "renders": 8,
+        "semantics": {
+          "focused": null,
+          "nodes": 21,
+          "projection": "active"
+        },
+        "visibleRows": 10
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 22,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-dropdown",
+      "backend": "webgl2",
+      "assertion": "closed menu, beginning of nonempty roster",
+      "sourceSha256": "5b183c313923edfda028b39f0c85ab5c88399662c402b62a4936f22d78b35f22",
+      "observed": {
+        "open": false,
+        "failure": null,
+        "renders": 4,
+        "semantics": {
+          "focused": null,
+          "nodes": 10,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-dropdown",
+      "backend": "webgpu",
+      "assertion": "closed menu, beginning of nonempty roster",
+      "sourceSha256": "5b183c313923edfda028b39f0c85ab5c88399662c402b62a4936f22d78b35f22",
+      "observed": {
+        "open": false,
+        "failure": null,
+        "renders": 4,
+        "semantics": {
+          "focused": null,
+          "nodes": 10,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-roster-table",
+      "backend": "webgl2",
+      "assertion": "initial ascending name sort with visible rows",
+      "sourceSha256": "149baaa3f6fbf271fd4fa8daeb38cc26e32d060dda2805a1803c824dd8b9855d",
+      "observed": {
+        "sorted": {
+          "way": "ascending",
+          "column": "name"
+        },
+        "selected": null,
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "focused": null,
+          "nodes": 43,
+          "projection": "active"
+        },
+        "visibleRows": 7
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 44,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-roster-table",
+      "backend": "webgpu",
+      "assertion": "initial ascending name sort with visible rows",
+      "sourceSha256": "149baaa3f6fbf271fd4fa8daeb38cc26e32d060dda2805a1803c824dd8b9855d",
+      "observed": {
+        "sorted": {
+          "way": "ascending",
+          "column": "name"
+        },
+        "selected": null,
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "focused": null,
+          "nodes": 43,
+          "projection": "active"
+        },
+        "visibleRows": 7
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 44,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-tree",
+      "backend": "webgl2",
+      "assertion": "exact initial expansion and visible rows",
+      "sourceSha256": "7f4734351c12f236c0e325191c45a126887e88db90c2c59348231499285877b6",
+      "observed": {
+        "open": [
+          "h0",
+          "h0s0"
+        ],
+        "selected": null,
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "focused": null,
+          "nodes": 11,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-tree",
+      "backend": "webgpu",
+      "assertion": "exact initial expansion and visible rows",
+      "sourceSha256": "7f4734351c12f236c0e325191c45a126887e88db90c2c59348231499285877b6",
+      "observed": {
+        "open": [
+          "h0",
+          "h0s0"
+        ],
+        "selected": null,
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "focused": null,
+          "nodes": 11,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-stepper",
+      "backend": "webgl2",
+      "assertion": "100 unspent, all initial allocations zero",
+      "sourceSha256": "cc9e59a2eed8b1cdc9da2783c71c5b19d2a187c2dc442e4c0c5f2937223f0974",
+      "observed": {
+        "left": 100,
+        "fault": "",
+        "failure": null,
+        "renders": 23,
+        "semantics": {
+          "focused": null,
+          "nodes": 16,
+          "projection": "active"
+        },
+        "amounts": {
+          "yard": 0,
+          "alchemy": 0,
+          "forge": 0,
+          "library": 0
+        }
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 7,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-stepper",
+      "backend": "webgpu",
+      "assertion": "100 unspent, all initial allocations zero",
+      "sourceSha256": "cc9e59a2eed8b1cdc9da2783c71c5b19d2a187c2dc442e4c0c5f2937223f0974",
+      "observed": {
+        "left": 100,
+        "fault": "",
+        "failure": null,
+        "renders": 23,
+        "semantics": {
+          "focused": null,
+          "nodes": 16,
+          "projection": "active"
+        },
+        "amounts": {
+          "yard": 0,
+          "alchemy": 0,
+          "forge": 0,
+          "library": 0
+        }
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 7,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-tabs",
+      "backend": "webgl2",
+      "assertion": "members panel selected",
+      "sourceSha256": "9b11a854a4e62bbfc0480cb965b4aa58bc57298ce02d524060084a9e5d8ebbf4",
+      "observed": {
+        "selected": "members",
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "focused": null,
+          "nodes": 8,
+          "projection": "active"
+        }
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 7,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-tabs",
+      "backend": "webgpu",
+      "assertion": "members panel selected",
+      "sourceSha256": "9b11a854a4e62bbfc0480cb965b4aa58bc57298ce02d524060084a9e5d8ebbf4",
+      "observed": {
+        "selected": "members",
+        "failure": null,
+        "renders": 1,
+        "semantics": {
+          "focused": null,
+          "nodes": 8,
+          "projection": "active"
+        }
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 7,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-multi-select",
+      "backend": "webgl2",
+      "assertion": "initial selection empty, visible roster",
+      "sourceSha256": "7ca88704544a6636f354cb9f1f941f3d5bcbc523345b29d6d13732d8cf422eb5",
+      "observed": {
+        "failure": null,
+        "renders": 2,
+        "semantics": {
+          "focused": null,
+          "nodes": 14,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-multi-select",
+      "backend": "webgpu",
+      "assertion": "initial selection empty, visible roster",
+      "sourceSha256": "7ca88704544a6636f354cb9f1f941f3d5bcbc523345b29d6d13732d8cf422eb5",
+      "observed": {
+        "failure": null,
+        "renders": 2,
+        "semantics": {
+          "focused": null,
+          "nodes": 14,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-inventory",
+      "backend": "webgl2",
+      "assertion": "24 slots, initial cursor and first item quantity",
+      "sourceSha256": "c8da9082830071349680dcd70184bac166ab3db128a57bf235fa6db0bc1e3d80",
+      "observed": {
+        "cursor": 0,
+        "failure": null,
+        "renders": 57,
+        "semantics": {
+          "focused": null,
+          "nodes": 37,
+          "projection": "active"
+        },
+        "slots": 24,
+        "firstSlot": "herb 12"
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 32,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-inventory",
+      "backend": "webgpu",
+      "assertion": "24 slots, initial cursor and first item quantity",
+      "sourceSha256": "c8da9082830071349680dcd70184bac166ab3db128a57bf235fa6db0bc1e3d80",
+      "observed": {
+        "cursor": 0,
+        "failure": null,
+        "renders": 57,
+        "semantics": {
+          "focused": null,
+          "nodes": 37,
+          "projection": "active"
+        },
+        "slots": 24,
+        "firstSlot": "herb 12"
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 32,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-list-semantics",
+      "backend": "webgl2",
+      "assertion": "visible rows with distinct keys",
+      "sourceSha256": "7e0257fbe80eca7c65920fc86fb9c6b076b2d72d37e2fdf22eb3fa5292ff8990",
+      "observed": {
+        "selected": "k2",
+        "failure": null,
+        "renders": 4,
+        "semantics": {
+          "revision": 1,
+          "projection": "active",
+          "layoutRevision": 1,
+          "held": 12,
+          "focused": null,
+          "nodes": 9
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 11,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-list-semantics",
+      "backend": "webgpu",
+      "assertion": "visible rows with distinct keys",
+      "sourceSha256": "7e0257fbe80eca7c65920fc86fb9c6b076b2d72d37e2fdf22eb3fa5292ff8990",
+      "observed": {
+        "selected": "k2",
+        "failure": null,
+        "renders": 4,
+        "semantics": {
+          "revision": 1,
+          "projection": "active",
+          "layoutRevision": 1,
+          "held": 12,
+          "focused": null,
+          "nodes": 9
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 11,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-context-menu",
+      "backend": "webgl2",
+      "assertion": "closed menu, no applied actions, visible roster",
+      "sourceSha256": "db8f9ffb46307082f8461790fc810257a0aed99907e29072c56d4b4875acf772",
+      "observed": {
+        "open": false,
+        "selected": null,
+        "failure": null,
+        "renders": 4,
+        "semantics": {
+          "focused": null,
+          "nodes": 11,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-context-menu",
+      "backend": "webgpu",
+      "assertion": "closed menu, no applied actions, visible roster",
+      "sourceSha256": "db8f9ffb46307082f8461790fc810257a0aed99907e29072c56d4b4875acf772",
+      "observed": {
+        "open": false,
+        "selected": null,
+        "failure": null,
+        "renders": 4,
+        "semantics": {
+          "focused": null,
+          "nodes": 11,
+          "projection": "active"
+        },
+        "visibleRows": 8
+      },
+      "surface": {
+        "width": 720,
+        "height": 480,
+        "active": true
+      },
+      "projectedRoleCount": 12,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-text-field",
+      "backend": "webgl2",
+      "assertion": "two editable bindings initially closed and zero saves",
+      "sourceSha256": "8bffc62432d4e7651625667decac4b0bf5f39305656fe7ebf3dae80b3c59bbb0",
+      "observed": {
+        "status": "Ready. Press a field. / 已就绪，请点击输入框。",
+        "failure": null,
+        "semantics": {
+          "focused": null,
+          "nodes": [
+            "form",
+            "name",
+            "motto",
+            "save"
+          ],
+          "projection": "active"
+        },
+        "bindings": [
+          "name",
+          "motto"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 5,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "ui-text-field",
+      "backend": "webgpu",
+      "assertion": "two editable bindings initially closed and zero saves",
+      "sourceSha256": "8bffc62432d4e7651625667decac4b0bf5f39305656fe7ebf3dae80b3c59bbb0",
+      "observed": {
+        "status": "Ready. Press a field. / 已就绪，请点击输入框。",
+        "failure": null,
+        "semantics": {
+          "focused": null,
+          "nodes": [
+            "form",
+            "name",
+            "motto",
+            "save"
+          ],
+          "projection": "active"
+        },
+        "bindings": [
+          "name",
+          "motto"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 5,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true,
+        "projectedSemantics": true
+      },
+      "pass": true
+    },
+    {
+      "example": "text-input",
+      "backend": "webgl2",
+      "assertion": "mounted adapter with two empty application fields",
+      "sourceSha256": "d21de232a9aaf69be4a90ce5728edf6018f2402ae8e7d50a9264508553649a08",
+      "observed": {
+        "status": "Ready. Press a field. / 已就绪，请点击输入框。",
+        "fieldNames": [
+          "name",
+          "motto"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 2,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "editor": {
+        "beforeHeight": 775,
+        "activeTag": "INPUT",
+        "focusedHeight": 775,
+        "focusEvents": [
+          {
+            "type": "pointerdown",
+            "trusted": true,
+            "tag": "CANVAS"
+          },
+          {
+            "type": "focusin",
+            "trusted": true,
+            "tag": "INPUT"
+          }
+        ],
+        "liveValue": "",
+        "committedValue": "",
+        "events": [
+          {
+            "type": "pointerdown",
+            "trusted": true,
+            "tag": "CANVAS"
+          },
+          {
+            "type": "focusin",
+            "trusted": true,
+            "tag": "INPUT"
+          }
+        ],
+        "returnedHeight": 775,
+        "pass": false
+      },
+      "pass": true
+    },
+    {
+      "example": "text-input",
+      "backend": "webgpu",
+      "assertion": "mounted adapter with two empty application fields",
+      "sourceSha256": "d21de232a9aaf69be4a90ce5728edf6018f2402ae8e7d50a9264508553649a08",
+      "observed": {
+        "status": "Ready. Press a field. / 已就绪，请点击输入框。",
+        "fieldNames": [
+          "name",
+          "motto"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 2,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "editor": {
+        "beforeHeight": 775,
+        "activeTag": "INPUT",
+        "focusedHeight": 775,
+        "focusEvents": [
+          {
+            "type": "pointerdown",
+            "trusted": true,
+            "tag": "CANVAS"
+          },
+          {
+            "type": "focusin",
+            "trusted": true,
+            "tag": "INPUT"
+          }
+        ],
+        "liveValue": "",
+        "committedValue": "",
+        "events": [
+          {
+            "type": "pointerdown",
+            "trusted": true,
+            "tag": "CANVAS"
+          },
+          {
+            "type": "focusin",
+            "trusted": true,
+            "tag": "INPUT"
+          }
+        ],
+        "returnedHeight": 775,
+        "pass": false
+      },
+      "pass": true
+    },
+    {
+      "example": "pointer-hover",
+      "backend": "webgl2",
+      "assertion": "three clear pointer targets",
+      "sourceSha256": "c5eac4137fe9cb3aa311ae842d81e0a3cf2394a4d6fa7821f420bca2f9c214cc",
+      "observed": {
+        "left": 0,
+        "failure": null,
+        "renders": 1,
+        "buttons": [
+          "north",
+          "east",
+          "south"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 2,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "pointer-hover",
+      "backend": "webgpu",
+      "assertion": "three clear pointer targets",
+      "sourceSha256": "c5eac4137fe9cb3aa311ae842d81e0a3cf2394a4d6fa7821f420bca2f9c214cc",
+      "observed": {
+        "left": 0,
+        "failure": null,
+        "renders": 1,
+        "buttons": [
+          "north",
+          "east",
+          "south"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 450,
+        "active": true
+      },
+      "projectedRoleCount": 2,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "bitmap-font",
+      "backend": "webgl2",
+      "assertion": "source font formats, glyph count and mesh count",
+      "sourceSha256": "bf3297030c1d3e59f5cb1f492044880cc85e20f398a2c6c7571653e5df2d4eb9",
+      "observed": {
+        "formats": [
+          "xml",
+          "egret"
+        ],
+        "glyphs": 45,
+        "meshes": 3,
+        "failure": null
+      },
+      "surface": {
+        "width": 720,
+        "height": 405,
+        "active": true
+      },
+      "projectedRoleCount": 0,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "bitmap-font",
+      "backend": "webgpu",
+      "assertion": "source font formats, glyph count and mesh count",
+      "sourceSha256": "bf3297030c1d3e59f5cb1f492044880cc85e20f398a2c6c7571653e5df2d4eb9",
+      "observed": {
+        "formats": [
+          "xml",
+          "egret"
+        ],
+        "glyphs": 45,
+        "meshes": 3,
+        "failure": null
+      },
+      "surface": {
+        "width": 720,
+        "height": 405,
+        "active": true
+      },
+      "projectedRoleCount": 0,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "blend-modes",
+      "backend": "webgl2",
+      "assertion": "five authored compositing modes",
+      "sourceSha256": "bf96bb0ff3f0dffc42d6530d9fc3e6cfe879fdcd0c519ad2e3df972133a3957c",
+      "observed": {
+        "failure": null,
+        "modes": [
+          "normal",
+          "add",
+          "multiply",
+          "screen",
+          "erase"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 405,
+        "active": true
+      },
+      "projectedRoleCount": 0,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "blend-modes",
+      "backend": "webgpu",
+      "assertion": "five authored compositing modes",
+      "sourceSha256": "bf96bb0ff3f0dffc42d6530d9fc3e6cfe879fdcd0c519ad2e3df972133a3957c",
+      "observed": {
+        "failure": null,
+        "modes": [
+          "normal",
+          "add",
+          "multiply",
+          "screen",
+          "erase"
+        ]
+      },
+      "surface": {
+        "width": 720,
+        "height": 405,
+        "active": true
+      },
+      "projectedRoleCount": 0,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "video",
+      "backend": "webgl2",
+      "assertion": "playing live fixture sized 160 by 90",
+      "sourceSha256": "8e603c88628e19e574b5811922f93ee1bdfd42a399dbeb2ad11a0583814f1ebc",
+      "observed": {
+        "live": {
+          "height": 90,
+          "frames": 12,
+          "currentTime": 0.40103245833324763,
+          "width": 160,
+          "skipped": 0,
+          "loop": false,
+          "state": "playing",
+          "shownTime": 0
+        },
+        "failure": null
+      },
+      "surface": {
+        "width": 480,
+        "height": 270,
+        "active": true
+      },
+      "projectedRoleCount": 0,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "video",
+      "backend": "webgpu",
+      "assertion": "playing live fixture sized 160 by 90",
+      "sourceSha256": "8e603c88628e19e574b5811922f93ee1bdfd42a399dbeb2ad11a0583814f1ebc",
+      "observed": {
+        "live": {
+          "height": 90,
+          "frames": 1,
+          "currentTime": 0.01790920833354903,
+          "width": 160,
+          "skipped": 0,
+          "loop": false,
+          "state": "playing",
+          "shownTime": 0
+        },
+        "failure": null
+      },
+      "surface": {
+        "width": 480,
+        "height": 270,
+        "active": true
+      },
+      "projectedRoleCount": 0,
+      "checks": {
+        "secureOrigin": true,
+        "product": true,
+        "applicationErrorFree": true,
+        "surface": true
+      },
+      "pass": true
+    },
+    {
+      "example": "audio-mixer",
+      "backend": "webaudio",
+      "assertion": "first user gesture unlocks Web Audio and starts a voice",
+      "sourceSha256": "aa477b3f6a288f6b9d031c4f4a8467d54632e5a72bcae93b0e3e324d88373112",
+      "observed": {
+        "output": "interrupted",
+        "voices": 1,
+        "started": 1,
+        "history": [
+          "locked"
+        ],
+        "music": "gate",
+        "status": "还没有声音：点一下或按任意键 / No sound yet: press anywhere, or any key",
+        "failure": null
+      },
+      "surface": null,
+      "projectedRoleCount": 1,
+      "checks": {
+        "secureOrigin": true,
+        "product": false,
+        "applicationErrorFree": true
+      },
+      "beforeGesture": {
+        "output": "interrupted",
+        "voices": 1,
+        "started": 1,
+        "history": [
+          "locked"
+        ],
+        "music": "gate",
+        "status": "还没有声音：点一下或按任意键 / No sound yet: press anywhere, or any key",
+        "failure": null
+      },
+      "pass": false
+    }
+  ],
+  "limits": [
+    "The rendering checks observe initialization and the stated page-specific values. They do not cover the complete interactive desktop suite for every control.",
+    "DOM roles are distinct from assistive-technology navigation or speech. The editor check did not qualify human IME input.",
+    "The measured video state belongs to the example’s generated stream. Captions, cameras, native screen recording and human judgments of audio or video are outside these readings."
+  ]
+}

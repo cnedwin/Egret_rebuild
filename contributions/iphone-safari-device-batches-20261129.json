@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/iphone-safari-device-batches.md",
+      "zh": "knowledge-base/Cns/docs/iphone-safari-device-batches.md"
+    }
+  ],
+  "files": [
+    {
+      "path": "knowledge-base/en/docs/iphone-safari-device-batches.md",
+      "originRole": "First-party device verification report, authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/iphone-safari-device-batches.md",
+      "originRole": "First-party Chinese counterpart of the device verification report, authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "docs/evidence/iphone-runtime-device-20261129.json",
+      "originRole": "First-party normalized signed iPhone test observations and receipt identities collected with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "docs/evidence/iphone-safari-browser-20261129.json",
+      "originRole": "First-party physical Safari observations, source identities and verification limits collected with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "docs/evidence/iphone-ui-media-20261129.json",
+      "originRole": "First-party physical Safari UI and media checks and supporting source identities, recorded with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "docs/evidence/iphone-screen-input-20261129.json",
+      "originRole": "First-party physical Safari screen-fit, input and lifecycle checks and supporting source identities, recorded with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "docs/evidence/macos-safari-browser-20261129.json",
+      "originRole": "First-party macOS WebKit measurements and desktop Safari session status and supporting source identities, recorded with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "docs/evidence/iphone-safari-pointer-retest-20261129.json",
+      "originRole": "First-party physical Safari before-and-after touch results, with original browser identifiers, fixture identities and scoped failures recorded with AI assistance; Apache-2.0."
+    }
+  ]
+}
