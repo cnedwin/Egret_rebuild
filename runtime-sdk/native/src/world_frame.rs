@@ -248,6 +248,16 @@ impl<'a> WorldFrame<'a> {
         Ok(())
     }
 
+    /// Shared Metal/Harmony admission. The renderer consumes only self-contained
+    /// geometry, one base-color view per draw, and a transparent EGR2 overlay.
+    pub fn supports_portable(&self) -> bool {
+        self.base.is_none() && self.batches.is_none() && !self.lighting.enabled
+            && self.overlay.starts_with(b"EGR2")
+            && self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
+                && d.metal_rough_page == 0 && d.emissive == [0.; 3])
+            && self.valid_palettes(|_| None)
+    }
+
     /// A pose-only delta may reference an existing vertex buffer. Check its largest
     /// joint before drawing, even when the skeleton has changed since the last frame.
     pub fn valid_palettes(&self, resident_joints: impl Fn(u32) -> Option<usize>) -> bool {
@@ -454,7 +464,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn pose_fixture(delta: bool) -> Vec<u8> {
+    pub(crate) fn pose_fixture(delta: bool) -> Vec<u8> {
         let source = fixture();
         let mut bytes = source[..FRAME_HEADER].to_vec();
         set(&mut bytes, 0, if delta { SKIN_DELTA_MAGIC } else { SKIN_MAGIC });

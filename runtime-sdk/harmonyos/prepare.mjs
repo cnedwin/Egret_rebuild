@@ -11,10 +11,12 @@ import { stageRawAssets } from './packaged-assets.mjs';
 
 const { values } = parseArgs({ options: {
   esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' },
+  target: { type: 'string', default: 'harmonyos' },
   bundle: { type: 'string', default: 'com.egret.runtime' }, name: { type: 'string', default: 'Egret Runtime' },
   'version-code': { type: 'string', default: '1' }, 'version-name': { type: 'string', default: '0.1.0' }
 } });
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
+if (!['harmonyos', 'openharmony-api20'].includes(values.target)) throw Error('Unknown --target. Use harmonyos or openharmony-api20.');
 if (values.entry && values.project) throw Error('Supply either --entry or --project');
 const segments = values.bundle.split('.');
 const segment = /^[A-Za-z0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?$/;
@@ -37,6 +39,20 @@ try {
   if (esbuild.version !== '0.28.2') throw Error('Prepare requires esbuild 0.28.2.');
   const modules = workspaceModules(root);
   await cp(path.join(root, 'runtime-sdk/harmonyos/project'), stage, { recursive: true });
+  if (values.target === 'openharmony-api20') {
+    const profileFile = path.join(stage, 'build-profile.json5');
+    const profile = JSON.parse(await readFile(profileFile, 'utf8'));
+    Object.assign(profile.app.products[0], { runtimeOS: 'OpenHarmony', compileSdkVersion: 20, compatibleSdkVersion: 12 });
+    await writeFile(profileFile, JSON.stringify(profile, null, 2) + '\n');
+    const moduleFile = path.join(stage, 'entry/src/main/module.json5');
+    const module = JSON.parse(await readFile(moduleFile, 'utf8'));
+    // The public SDK publishes the handheld system capabilities as "default".
+    module.module.deviceTypes = ['default'];
+    await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
+    const dependencies = { '@ohos/hvigor': '5.8.9', '@ohos/hvigor-ohos-plugin': '5.8.9', json5: '2.2.3' };
+    await writeFile(path.join(stage, 'package.json'), JSON.stringify({ private: true, devDependencies: dependencies }, null, 2) + '\n');
+    await writeFile(path.join(stage, '.npmrc'), '@ohos:registry=https://repo.harmonyos.com/npm/\n');
+  }
   const raw = path.join(stage, 'entry/src/main/resources/rawfile');
   await mkdir(raw, { recursive: true });
   await stageRawAssets(raw, project?.assets);

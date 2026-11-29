@@ -32,6 +32,19 @@ function unpack(input) {
       doc.bufferViews.some(view => view.extensions !== undefined) ||
       doc.meshes.some(mesh => mesh.primitives?.some(p => p.extensions !== undefined)))
     invalid('glTF extensions are outside the portable preparation profile');
+  // Dropping an additional influence changes the mesh's deformation.
+  for (const mesh of doc.meshes) {
+    for (const primitive of mesh.primitives ?? []) {
+      const attrs = primitive.attributes ?? {};
+      if (Object.keys(attrs).some(key => /^(?:JOINTS|WEIGHTS)_[1-9]\d*$/.test(key)) ||
+          (attrs.JOINTS_0 === undefined) !== (attrs.WEIGHTS_0 === undefined))
+        invalid('expected one paired set of four joint influences');
+    }
+  }
+  for (const skin of doc.skins ?? []) {
+    if (!Array.isArray(skin.joints) || skin.joints.length < 1 || skin.joints.length > 56)
+      invalid('portable skin requires 1–56 joints');
+  }
   // Native color pages have one sampler: repeat, linear and trilinear mipmaps.
   for (const texture of doc.textures ?? []) {
     if (texture.sampler === undefined) continue;

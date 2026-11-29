@@ -5,8 +5,12 @@ import { window } from '@kit.ArkUI';
 export default class EntryAbility extends UIAbility {
   onCreate(): void { AppStorage.setOrCreate('egretActive', false); }
 
-  onWindowStageCreate(stage: window.WindowStage): void {
-    stage.loadContent('pages/Index');
+  async onWindowStageCreate(stage: window.WindowStage): Promise<void> {
+    try {
+      await stage.loadContent('pages/Index');
+    } catch (error) {
+      console.error('Egret failed to load its game page: ' + String(error));
+    }
   }
 
   onForeground(): void { AppStorage.setOrCreate('egretActive', true); }

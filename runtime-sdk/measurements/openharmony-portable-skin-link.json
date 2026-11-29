@@ -1,0 +1,247 @@
+{
+  "date": "2026-11-29",
+  "scope": "Full E3D5 mixed rigid and skinned draws in the generated portable pennant project",
+  "sdk": {
+    "name": "OpenHarmony 6.0 Release public SDK",
+    "api": 20,
+    "version": "6.0.0.47",
+    "nativeManifestReleaseType": "Beta1",
+    "downloadProvenance": "openharmony-native-services-link.json",
+    "compiler": "Clang 15.0.4",
+    "rust": "1.100.0",
+    "rustTarget": "aarch64-unknown-linux-ohos"
+  },
+  "preparedGame": {
+    "fixture": "runtime-sdk/examples/portable-skin",
+    "host": "Node 26.7.0 bare JavaScript context running the prepared Harmony script",
+    "stage": [
+      160,
+      120
+    ],
+    "modelBytes": 2468,
+    "modelSha256": "fd1aa46efd3b634d083d9062804703c228a3567475f0b6728c5df186238c1a03",
+    "worldPageBytes": 256,
+    "frameBytes": 1416,
+    "draws": 2,
+    "geometry": 2,
+    "joints": 2,
+    "neutralSha256": "c4019749c47a394930dfc8635fdfbe0f5e37fde5d6ee51169d0f087b128ec6f8",
+    "bentSha256": "5513c9a64f314ca2c7e6a8c2b9e87d2d248ab2d628cc34383922ea8850559360",
+    "changedField": "Second matrix translation Y: 0 to float32(0.6). All other frame bytes stayed equal at the same tick.",
+    "resume": "Identical bent frame and republished page.",
+    "closed": true
+  },
+  "nativeLink": {
+    "abi": "arm64-v8a",
+    "configuration": "Release",
+    "noUndefined": true,
+    "cppTranslationUnits": [
+      "JsScene.cpp",
+      "RuntimeHost.cpp",
+      "Napi.cpp",
+      "SaveBindings.cpp"
+    ],
+    "rustArchiveBytes": 25173870,
+    "rustArchiveSha256": "9c2ef9b411c59bfe9ff685cefad8d4f124f76569d0ec2c36dbaa4dec1431fa71",
+    "elfBytes": 6234672,
+    "elfSha256": "12be98968803c15fedc031bc332e5d55773a5b3f10fb0d19cab91b4c881affd5",
+    "elfBuildId": "1399c474f91ed104cfb389b740e68287cdf99eb1",
+    "elf": "ELF64 AArch64 DYN",
+    "needed": [
+      "libc.so",
+      "libGLESv3.so",
+      "libace_napi.z.so",
+      "libjsvm.so",
+      "libnative_window.so",
+      "libEGL.so",
+      "libc++_shared.so"
+    ],
+    "hostObjectDrawReference": "egret_renderer_draw_portable",
+    "linkedDrawExport": "egret_renderer_draw_portable",
+    "selectedSystemImports": [
+      "OH_JSVM_GetArraybufferInfo",
+      "eglSwapBuffers",
+      "glUniformMatrix4fv",
+      "glDrawElements"
+    ],
+    "preparedFileSha256": {
+      "native-rust/src/world_frame.rs": "f91fb47a2a0905e1d6c1d8e155f2400d287a44f17ae19edcfb0c2483c665b0a4",
+      "native-rust/src/world_gles.rs": "f99b55f08efb15948d18a12d685b959fd2ace7e1f4224293b31ea542814d4bad",
+      "native-rust/src/gles.rs": "5ca60201468658d591607862347dabfe9cd04eca7730dae27a045f87786892f3",
+      "native-rust/src/world_standard.vert": "7d6f43666dc899fa3dc5319a5935289e31de860ec81c24af8dc161ca4678f435",
+      "native-rust/include/egret_runtime.h": "8745e2a0b2c326e447bac176c5780bfa5099a548f35061f5c08626dd674839c4",
+      "entry/src/main/cpp/JsScene.cpp": "f16895252ad3508dab32ecafb4fc1492698c348142b24f82d15ea9828b792f84",
+      "entry/src/main/cpp/RuntimeHost.cpp": "d8858911b4bac3933a0c1dd5b469abc4b19a940686e3bcfcd14b1b52a84d2dc5",
+      "entry/src/main/cpp/CMakeLists.txt": "e6ea0cfb8523ba5764848f14fd5739151a2d51ffa56f182ee4c726effdb5fc5a",
+      "entry/src/main/resources/rawfile/scene.js": "66b837fe1ce16b8774a85da96abf21065adea0391edad4e6bc01c7c6803fc91f",
+      "native-rust/src/save_store.rs": "aa7b78530faf9c703be0df7153af0fe7d467ba55e0fc77a17c16b54835b1c3ae"
+    }
+  },
+  "outsideCoverage": [
+    "Commercial HAP assembly and signing",
+    "Installation and execution on a HarmonyOS device",
+    "Physical GPU silhouette, frame time, touch and surface recovery"
+  ],
+  "streamedModelControl": {
+    "fixture": "runtime-sdk/examples/portable-model",
+    "preparedBytes": 413028,
+    "geometryVertices": 9409,
+    "geometryIndices": 55296,
+    "firstRequestBytes": [
+      65536,
+      65536
+    ],
+    "retryRequestBytes": [
+      65536,
+      65536,
+      65536,
+      65536,
+      65536,
+      65536,
+      19812
+    ],
+    "pageBytes": 256,
+    "touchFrameSha256": [
+      "d2c6b708a4436ecdb2f1949da04a9701ce016bd51b5c02b750b1df37a6dd93cb",
+      "0a1225a5d4fa3972028d55ff1e62ee4c0223bbe4e05977d085e4e4abcfbdc223"
+    ],
+    "completedClose": "The prepared Harmony script closed and the rawfile queue was empty.",
+    "interruptedReopen": "In a separate bare JS context, close during the second read reported AbortError, ignored late delivery and left no readable page or queued requests."
+  },
+  "previousLink": {
+    "scope": "Before fixed-length app-private save-key addressing",
+    "elfBytes": 6232848,
+    "elfSha256": "a0518ff074a9d1d667c02ea04bec75d2f1fdc1ef83c3817ac34da27a1c9c7ba5",
+    "elfBuildId": "444824a36e5113e8f00a0d5a10f3fe93f5286836",
+    "rustArchiveSha256": "33578bb48487c43bc3a49c5dda5fb3a948be06991cbcb7b921018ecbce5be5db"
+  },
+  "stageArkTS": {
+    "sdk": "Public OpenHarmony 6.0 API 20, 6.0.0.47 (Beta1 components), Windows x64",
+    "componentSha256": {
+      "ets": "17d5890b1d67ebfebf812e3a5209c3199515e8f0e4d33b053805c39b8f2ac770",
+      "toolchains": "57835bb3b1e235ee5c5c1ff2939a6a685df18ee6774839cc0571e6210f943677"
+    },
+    "source": "Actual entry/src/main/ets from the prepared portable-skin project",
+    "typecheck": {
+      "compiler": "SDK ETS-enabled TypeScript 4.9.5, native ScriptKind.ETS, SDK tsconfig.esm and ArkUI/api/kit declarations",
+      "sourceAndDeclarationFiles": 508,
+      "baselineErrors": [
+        "TS2416: two stage-size fields shadow ArkUI component methods",
+        "TS28040: unhandled WindowStage.loadContent error"
+      ],
+      "finalErrors": 0,
+      "remainingWarning": "TS28014: SDK does not check imports from native .so modules. The app declares the tick result in its native interface and the native host has separate link evidence."
+    },
+    "compile": {
+      "driver": "SDK ets-loader package webpack.config.js with buildMode=debug, compilerType=ark, runtimeOS=OpenHarmony, minPlatformVersion=12, using the generated module.json5 and resources/base/profile",
+      "node": "26.7.0",
+      "mode": "jsbundle, per-entry es2abc output",
+      "result": "SUCCESS, one ArkTS warning (TS28014)",
+      "inspection": "Both outputs start with the Ark PANDA magic. The public SDK ark_disasm successfully decoded each file.",
+      "bytecode": [
+        {
+          "entry": "pages/Index",
+          "sourceSha256": "493926067272be5545164cfa1440e0743117a18e9e67055890366c725b1d2fb5",
+          "bytes": 20804,
+          "sha256": "2389bcdc3323bf601f879a622f71119448c71aa127928a46572f0c451e8d547f",
+          "instructionsReferTo": [
+            "requireNapi",
+            "egret_runtime",
+            "getHostContext",
+            "tick",
+            "readResult"
+          ]
+        },
+        {
+          "entry": "entryability/EntryAbility",
+          "sourceSha256": "085270209a92eeaa815578b9aa527b93fb4d3c2c731750e992f00f26caee7064",
+          "bytes": 5652,
+          "sha256": "f8d59048ac472ce41e814c49cd353ecfb34c3c288fdfc8b9823d4164cb828119",
+          "instructionsReferTo": [
+            "loadContent",
+            "pages/Index"
+          ]
+        }
+      ]
+    },
+    "packageBoundary": "The commercial product retained its HarmonyOS 5.0.0(12) configuration. With the official build driver and plugin installed it stopped before assembly with a missing DEVECO_SDK_HOME. The OpenHarmony-only build is recorded separately below.",
+    "packageTools": {
+      "resourceCompiler": "restool.exe",
+      "moduleBytecode": "es2abc.exe supports --module and --merge-abc. merge_abc.exe takes compiler proto inputs.",
+      "resourceAttempt": "Compiling AppScope and entry together without a built module manifest returned 11211002. Supplying the unprocessed module.json5 returned 11203003.",
+      "hapPacker": "app_packing_tool.jar --mode hap requires the Stage-generated module.json and returned 10011001 on the project's module.json5.",
+      "missingInput": "Direct packing from source JSON5 lacks the official build-generated Stage manifest. Running the official Stage driver for the separate OpenHarmony target generated that manifest and resource index."
+    }
+  },
+  "openHarmonyReleaseHap": {
+    "target": "openharmony-api20",
+    "build": "Fresh portable-skin project generated by the shipping prepare CLI, private npm project installed with scripts disabled, then node build.mjs --hap --sdk <public SDK root>. Rust Release build and Hvigor assembleHap in release mode.",
+    "runtimeOS": "OpenHarmony",
+    "host": "Windows x64, Node 26.7.0, JDK 17, Rust 1.100.0",
+    "sdk": "Public OpenHarmony 6.0 Release, actual API 20 components version 6.0.0.47, releaseType Beta1",
+    "officialRegistry": "https://repo.harmonyos.com/npm/",
+    "officialTools": [
+      {
+        "package": "@ohos/hvigor",
+        "version": "5.8.9",
+        "integrity": "sha512-ma+qQWewil4NWAoOfOBRagEGZ30JKoNX8C1Io5K1RmUnDX9uwGJjTzm9Xb1nYY+kZMxmkuXLjd/jATbZ93Xb6w=="
+      },
+      {
+        "package": "@ohos/hvigor-ohos-plugin",
+        "version": "5.8.9",
+        "integrity": "sha512-QZAfuPyYIKWfD6iqZqJLwuw4/mNcK74yzCtkwIpS2sObPeIR4c5XHzo2iedEjwlMTdPOajW1Rr/KbnIr91lmvA=="
+      }
+    ],
+    "artifact": "entry-default-unsigned.hap",
+    "bytes": 3270373,
+    "sha256": "952638a3a3f6213e5466d3fde3a451c06e8c021f6e439aa37c0136fa00e3d0c9",
+    "deviceType": "default",
+    "entry": "EntryAbility",
+    "minApi": 12,
+    "targetApi": 20,
+    "compileMode": "esmodule",
+    "packagedFiles": [
+      {
+        "path": "ets/modules.abc",
+        "bytes": 17864,
+        "sha256": "fe571029c87ad01cfd29c81aae86a05c6735aa9d71eea9b94e18c9194dc739bf"
+      },
+      {
+        "path": "resources.index",
+        "bytes": 478,
+        "sha256": "7076d39d2fda0feb565cb55561ba6f45656775fd408145059d8f7b5e3f2a2328"
+      },
+      {
+        "path": "libs/arm64-v8a/libegret_runtime.so",
+        "bytes": 1447136,
+        "sha256": "efc0710e0f4ec34605d26d4b0bde3409332468271c0abcff29cb803a2c92a7e0"
+      },
+      {
+        "path": "libs/arm64-v8a/libc++_shared.so",
+        "bytes": 1262248,
+        "sha256": "b0455e6756bc102afa17b6bbfc934d941bbfb7db4d7d5e74ef453fb770274230"
+      },
+      {
+        "path": "resources/rawfile/scene.js",
+        "bytes": 461707,
+        "sha256": "66b837fe1ce16b8774a85da96abf21065adea0391edad4e6bc01c7c6803fc91f"
+      },
+      {
+        "path": "resources/rawfile/asset-97fcc30970d0e47b96359059f9ae3183c73c2e2a51a5389382f0f7625bda30b9.data",
+        "bytes": 2468,
+        "sha256": "fd1aa46efd3b634d083d9062804703c228a3567475f0b6728c5df186238c1a03"
+      }
+    ],
+    "elfBuildId": "1399c474f91ed104cfb389b740e68287cdf99eb1",
+    "checks": [
+      "Public restool dump config read the packaged base resource configuration.",
+      "Disassembly of packaged ets/modules.abc found the ability page load and native renderer request, tick and rawfile completion.",
+      "The packaged runtime is ELF64 AArch64. readelf found egret_renderer_draw_portable, OH_JSVM_GetArraybufferInfo, eglSwapBuffers, glDrawElements and glUniformMatrix4fv.",
+      "The packaged model and scene.js matched the prepared portable-skin game by SHA-256.",
+      "The official signing verifier reported No Hap Signing Block before ZIP Central Directory on this intentionally unsigned output."
+    ],
+    "deviceExecution": false,
+    "earlierReleaseSha256": "3f4c5915a8b8b4be0c866bc02866adfe59e9327e5ab95a456f9e81460de44a78",
+    "configurationRegression": "The final shipping driver accepted an editable JSON5 profile with comments, a trailing comma, a separate commercial flavor before default and a local.properties sdk.dir pointing to the same SDK. A conflicting SDK root failed before build. The six inspected package payloads were identical to the first release build."
+  }
+}

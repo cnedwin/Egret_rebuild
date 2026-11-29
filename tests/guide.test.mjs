@@ -601,3 +601,32 @@ test('GD12 the harvest reads a games repository at a commit and proposes what th
     'export const input = 2;\nexport const touch = true;\n'
   );
 });
+
+// A consumer's Windows checkout may use CRLF even though the engine's authored cards remain LF.
+// The parser should understand both, keeping the exact original text available for byte-sensitive callers.
+test('GD13 CRLF cards preserve parsed metadata, multiline bodies and validation without altering original text', () => {
+  const actual = cards.find(card => card.id === 'sequence-markers');
+  assert.ok(actual, 'the real failing card exists');
+  for (const card of [actual, ...cards.filter(card => card !== actual)]) {
+    const lf = card.text.replace(/\r\n/g, '\n');
+    const crlf = lf.replace(/\n/g, '\r\n');
+    const unix = parseCard(lf, card.file);
+    const windows = parseCard(crlf, card.file);
+    assert.equal(windows.text, crlf, card.id + ' original bytes');
+    assert.deepEqual({ ...windows, text: lf }, unix, card.id + ' parsed card');
+    assert.equal(render(windows), render(unix), card.id + ' rendered card');
+  }
+  const malformed = [
+    [['--- ', 'id: fake', '---'], 'bad-card: a card starts with a front matter line ---'],
+    [['---', 'id: fake', '--- '], 'bad-card: the front matter is not closed'],
+    [['---', 'id: fake', 'id: other', '---'], 'bad-card:3: id is given twice'],
+    [['---', '  - item', '---'], 'bad-card:2: a list item outside a list'],
+    [['---', 'applies: [', '---'], 'bad-card:2: a list is not closed'],
+    [['---', 'Invalid field', '---'], 'bad-card:2: not a key and value']
+  ];
+  for (const eol of ['\n', '\r\n']) {
+    for (const [lines, message] of malformed) {
+      assert.throws(() => parseCard(lines.join(eol) + eol, 'bad-card'), { message });
+    }
+  }
+});

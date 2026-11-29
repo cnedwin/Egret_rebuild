@@ -87,5 +87,14 @@
     "residentPagesAfterClose": 0,
     "geometryAndTextureDisposed": true
   },
-  "limits": "This test exercises a self-authored static textured mesh, HUD and Android surface recreation. It does not measure frame times, memory peaks, physical finger input, iPhone or HarmonyOS performance."
+  "limits": "This test exercises a self-authored static textured mesh, HUD and Android surface recreation. It does not measure frame times, memory peaks, physical finger input, iPhone or HarmonyOS performance.",
+  "androidRebuild": {
+    "change": "aa7b7853",
+    "gameJsSha256": "6b53bfd0623855272fb33a5fb616b6ff9b351fd527035af92f1e19bf6852bec2",
+    "nativeLibrarySha256": {
+      "libegret_player.so": "b7dead80b90139941e799d2af3c98e9205036cda576c440f3f2f74984c30d94a",
+      "libjavet-v8-android.v.6.0.4.so": "4fc524cd48e21b64eafd31f8bb8332f6a7d59cfd8ba5edfe7012a9b27d086310"
+    },
+    "comparison": "The rebuilt Android arm64 libraries and freshly exported game.js matched the installed test APK byte for byte. The Fold7 results above apply to these inputs."
+  }
 }

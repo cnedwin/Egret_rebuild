@@ -11,7 +11,7 @@ typedef struct {
     matrix_float4x4 viewProjection, model;
     vector_float4 eye, toSun, sun, sky, ground, ambient, albedoRoughness;
     float metallic;
-    uint32_t stride;
+    uint32_t stride, skinned;
 } WorldParams;
 
 static vector_float4 direction(const float value[3]) {
@@ -30,6 +30,7 @@ static vector_float4 direction(const float value[3]) {
     id<MTLDevice> _device;
     id<MTLRenderPipelineState> _pipeline;
     id<MTLDepthStencilState> _depthState;
+    id<MTLBuffer> _rigidPalette;
     id<MTLTexture> _depth;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
 }
@@ -37,6 +38,9 @@ static vector_float4 direction(const float value[3]) {
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
     if (!(self = [super init])) return nil;
     _device = device;
+    matrix_float4x4 identity = matrix_identity_float4x4;
+    _rigidPalette = [device newBufferWithBytes:&identity length:sizeof(identity) options:MTLResourceStorageModeShared];
+    if (!_rigidPalette) { if (error) *error = worldError(@"Cannot allocate rigid palette binding"); return nil; }
     NSURL *url = [NSBundle.mainBundle URLForResource:@"World" withExtension:@"metal.txt"];
     NSString *source = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:error] : nil;
     if (!source) {
@@ -63,7 +67,7 @@ static vector_float4 direction(const float value[3]) {
     return self;
 }
 
-- (BOOL)encode:(const EgretDecoded3D *)world target:(id<MTLTexture>)target
+- (BOOL)encode:(const EgretDecoded3D *)world decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages
          clear:(MTLClearColor)clear error:(NSError **)error {
     if (!_depth || _depth.width != target.width || _depth.height != target.height) {
@@ -123,6 +127,9 @@ static vector_float4 direction(const float value[3]) {
     params.sky = direction(world->sky);
     params.ground = direction(world->ground);
     params.ambient = direction(world->ambient);
+    BOOL paletteBound = NO;
+    const float *lastPose = NULL;
+    size_t lastCount = 0;
     for (size_t i = 0; i < world->draw_count; i++) {
         const EgretDraw3D *draw = &world->draws[i];
         EgretMetalMesh *mesh = next[@(draw->geometry)];
@@ -131,8 +138,26 @@ static vector_float4 direction(const float value[3]) {
         params.albedoRoughness.w = draw->roughness;
         params.metallic = draw->metallic;
         params.stride = mesh.stride / sizeof(float);
+        size_t jointCount = 0;
+        const float *pose = mesh.stride == 68 ? egret_world3d_get_palette(decoder, i, &jointCount) : NULL;
+        if (pose && (!jointCount || jointCount > 56)) {
+            [encoder endEncoding];
+            if (error) *error = worldError(@"Invalid World3D skeleton size");
+            return NO;
+        }
+        params.skinned = (pose != NULL);
+        // At most 3,584 bytes. Metal copies the inline data for this command buffer.
+        // Rust keeps the pointer stable for this decode, so adjacent draws can share the binding.
+        if (!paletteBound || pose != lastPose || jointCount != lastCount) {
+            if (pose) [encoder setVertexBytes:pose length:jointCount*sizeof(matrix_float4x4) atIndex:2];
+            else [encoder setVertexBuffer:_rigidPalette offset:0 atIndex:2];
+            paletteBound = YES;
+            lastPose = pose;
+            lastCount = jointCount;
+        }
         matrix_float3x3 basis = {params.model.columns[0].xyz,params.model.columns[1].xyz,params.model.columns[2].xyz};
-        [encoder setFrontFacingWinding:simd_determinant(basis) < 0 ? MTLWindingClockwise : MTLWindingCounterClockwise];
+        [encoder setFrontFacingWinding:(!params.skinned && simd_determinant(basis) < 0) ?
+                MTLWindingClockwise : MTLWindingCounterClockwise];
         [encoder setCullMode:draw->double_sided ? MTLCullModeNone : MTLCullModeBack];
         [encoder setVertexBuffer:mesh.vertices offset:0 atIndex:0];
         [encoder setVertexBytes:&params length:sizeof(params) atIndex:1];

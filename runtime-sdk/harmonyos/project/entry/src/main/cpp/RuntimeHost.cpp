@@ -147,7 +147,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     if (physicalWidth <= 0 || physicalHeight <= 0) return true;
     int32_t drawStatus = 0;
     scene_.Frame(tick_, [&](const uint8_t* bytes, size_t length) {
-        drawStatus = egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
+        drawStatus = egret_renderer_draw_portable(renderer_, bytes, length, physicalWidth, physicalHeight);
     });
     if (drawStatus == 3) {
         // Rust reports a GPU failure, which may also be a failed allocation.
