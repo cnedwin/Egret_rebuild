@@ -71,9 +71,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         write('node_modules/@egret/engine/web-image.js', "export * from '../../../packages/engine/dist/web/image.js';\n");
         // The optional layout namespace is inert here, like the image route above;
         // synthetic boundary controls establish policy, without running a planner.
-        for (const file of ['packages/engine/src/layout.ts', 'packages/engine/src/layoutTypes.ts',
+        for (const file of ['packages/engine/src/layout.ts', 'packages/engine/src/layout/layoutTypes.ts',
           'packages/engine/dist/layout.js', 'packages/engine/dist/layout.d.ts',
-          'packages/engine/dist/layoutTypes.js', 'packages/engine/dist/layoutTypes.d.ts'])
+          'packages/engine/dist/layout/layoutTypes.js', 'packages/engine/dist/layout/layoutTypes.d.ts'])
           write(file, 'export {};\n');
         write('node_modules/@egret/engine/layout.js', "export * from '../../../packages/engine/dist/layout.js';\n");
       }
@@ -103,7 +103,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write('packages/runtime/dist/index.d.ts',missingMesh === 'runtime' ? '' : "export {Mesh2D} from './Mesh2D.js';\n");
     // Profile Task 5: complete valid executable/declaration surfaces first.
     const engineFixturePackage = JSON.parse(readFileSync(path.join(root,'packages/engine/package.json'),'utf8'));
-    write('packages/engine/package.json', {...engineFixturePackage, imports:{'#egret-textured-frame-state':{types:'./dist/internal/texturedFrameState.d.ts',import:'./dist/internal/texturedFrameState.js'},'#egret-mouse-input':{types:'./dist/mouseInput.d.ts',import:'./dist/mouseInput.js'},'#egret-manifest-resources':{types:'./dist/manifestResourceState.d.ts',import:'./dist/manifestResourceState.js'},'#egret-pointer-input':{types:'./dist/pointerInput.d.ts',import:'./dist/pointerInput.js'},'#egret-keyboard-input':{types:'./dist/keyboardInput.d.ts',import:'./dist/keyboardInput.js'}}});
+    write('packages/engine/package.json', {...engineFixturePackage, imports:{'#egret-textured-frame-state':{types:'./dist/internal/texturedFrameState.d.ts',import:'./dist/internal/texturedFrameState.js'},'#egret-mouse-input':{types:'./dist/input/mouseInput.d.ts',import:'./dist/input/mouseInput.js'},'#egret-manifest-resources':{types:'./dist/assets/manifestResourceState.d.ts',import:'./dist/assets/manifestResourceState.js'},'#egret-pointer-input':{types:'./dist/input/pointerInput.d.ts',import:'./dist/input/pointerInput.js'},'#egret-keyboard-input':{types:'./dist/input/keyboardInput.d.ts',import:'./dist/input/keyboardInput.js'}}});
     const profileRootValues = ['Engine','createEngine','createEngineForProfile', 'animate','CancellationController','EgretError','describeErrorCode','setErrorLanguage','getErrorLanguage','Event','createEventType','EventDispatcher','DisplayObject','DisplayObjectContainer','Scope','Stage','AssetManager','AssetLease','createAssetType','createAssetRef','Sprite','Graphics','Texture','createTexture','isTexture','Bitmap','createSequenceClip','SequencePlayer'];
     const profileRootFile = 'node_modules/@egret/engine/index.js';
     write(profileRootFile, readFileSync(path.join(root, profileRootFile), 'utf8') + profileRootValues.map(name => `export function ${name}() {}\n`).join(''));
@@ -139,9 +139,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // TF1 inventory baseline only: inert named interfaces/factory, never leaf behavior.
     const textFieldTypes = 'export interface TextFieldStatus {}\nexport interface TextField {}\n';
     for (const file of ['packages/engine/src/text.ts','packages/engine/dist/text.d.ts'])
-      write(file, readFileSync(path.join(root,file),'utf8') + "export {createTextField} from './textField.js';\n" + textFieldTypes);
-    write('packages/engine/dist/textField.js', 'export function createTextField() {}\n');
-    write('packages/engine/dist/text.js', readFileSync(path.join(root,'packages/engine/dist/text.js'),'utf8') + "export {createTextField} from './textField.js';\n");
+      write(file, readFileSync(path.join(root,file),'utf8') + "export {createTextField} from './text/textField.js';\n" + textFieldTypes);
+    write('packages/engine/dist/text/textField.js', 'export function createTextField() {}\n');
+    write('packages/engine/dist/text.js', readFileSync(path.join(root,'packages/engine/dist/text.js'),'utf8') + "export {createTextField} from './text/textField.js';\n");
     write('node_modules/@egret/engine/text.js', "export {createTextField,createTextRasterCache} from '../../../packages/engine/dist/text.js';\n");
     // BR1 baseline only: inert policy values share one synthetic identity;
     // erased declaration names keep old witnesses reachable, not byte behavior.
@@ -227,13 +227,13 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     for (const file of ['packages/runtime/src/index.ts', 'packages/runtime/dist/index.js', 'packages/runtime/dist/index.d.ts'])
       write(file, readFileSync(path.join(root, file), 'utf8') + "export {Point,Rectangle,Matrix,Shape} from './geometry.js';\n" + (file.endsWith('.js') ? '' : "export type {RectangleLike,MatrixLike} from './geometry.js';\n"));
     const timerFixtureTypes = 'export interface Timer {}\nexport interface Delayed {}\nexport declare function createTimer(): Timer;\nexport declare function after(): Delayed;\n';
-    write('packages/engine/src/timer.ts', timerFixtureTypes);
-    write('packages/engine/dist/timer.d.ts', timerFixtureTypes);
-    write('packages/engine/dist/timer.js', 'export function createTimer() {}\nexport function after() {}\n');
+    write('packages/engine/src/time/timer.ts', timerFixtureTypes);
+    write('packages/engine/dist/time/timer.d.ts', timerFixtureTypes);
+    write('packages/engine/dist/time/timer.js', 'export function createTimer() {}\nexport function after() {}\n');
     for (const file of ['packages/engine/src/index.ts', 'packages/engine/dist/index.js', 'packages/engine/dist/index.d.ts'])
-      write(file, readFileSync(path.join(root, file), 'utf8') + "export {Point,Rectangle,Matrix,Shape} from '@egret/runtime';\nexport {createTimer,after} from './timer.js';\n" + (file.endsWith('.js') ? '' : "export type {RectangleLike,MatrixLike} from '@egret/runtime';\nexport type {Timer,Delayed} from './timer.js';\n"));
+      write(file, readFileSync(path.join(root, file), 'utf8') + "export {Point,Rectangle,Matrix,Shape} from '@egret/runtime';\nexport {createTimer,after} from './time/timer.js';\n" + (file.endsWith('.js') ? '' : "export type {RectangleLike,MatrixLike} from '@egret/runtime';\nexport type {Timer,Delayed} from './time/timer.js';\n"));
     write('node_modules/@egret/runtime/index.js', readFileSync(path.join(root, 'node_modules/@egret/runtime/index.js'), 'utf8') + "export {Point,Rectangle,Matrix,Shape} from '../../../packages/runtime/dist/geometry.js';\n");
-    write('node_modules/@egret/engine/index.js', readFileSync(path.join(root, 'node_modules/@egret/engine/index.js'), 'utf8') + "export {Point,Rectangle,Matrix,Shape} from '../../../packages/runtime/dist/geometry.js';\nexport {createTimer,after} from '../../../packages/engine/dist/timer.js';\n");
+    write('node_modules/@egret/engine/index.js', readFileSync(path.join(root, 'node_modules/@egret/engine/index.js'), 'utf8') + "export {Point,Rectangle,Matrix,Shape} from '../../../packages/runtime/dist/geometry.js';\nexport {createTimer,after} from '../../../packages/engine/dist/time/timer.js';\n");
     // WC1 baseline only: exact opt-in surfaces let retained policy mutants run.
     // The inert synthetic factory reports Node unavailability; it provides no
     // native Canvas, genuine resource, font, TextField or rendering evidence.
@@ -280,20 +280,20 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // public type names and erased emission. No owner or behavior shim is added.
     const clockTypes = ['GameClockOptions','GameClockState','GameClockTick','GameClockHandler','GameClock','GameClockSubscription'];
     const clockTypeScaffold = clockTypes.map(name => `export type ${name} = unknown;\n`).join('');
-    write('packages/engine/src/gameClockTypes.ts', clockTypeScaffold);
-    write('packages/engine/dist/gameClockTypes.d.ts', clockTypeScaffold);
-    write('packages/engine/dist/gameClockTypes.js', 'export {};\n');
-    for (const file of ['packages/engine/src/gameClock.ts','packages/engine/dist/gameClock.d.ts','packages/engine/dist/gameClock.js']) write(file, 'export {};\n');
-    write('packages/engine/dist/index.d.ts', readFileSync(path.join(root,'packages/engine/dist/index.d.ts'),'utf8') + `export type {${clockTypes.join(',')}} from './gameClockTypes.js';\n`);
+    write('packages/engine/src/time/gameClockTypes.ts', clockTypeScaffold);
+    write('packages/engine/dist/time/gameClockTypes.d.ts', clockTypeScaffold);
+    write('packages/engine/dist/time/gameClockTypes.js', 'export {};\n');
+    for (const file of ['packages/engine/src/time/gameClock.ts','packages/engine/dist/time/gameClock.d.ts','packages/engine/dist/time/gameClock.js']) write(file, 'export {};\n');
+    write('packages/engine/dist/index.d.ts', readFileSync(path.join(root,'packages/engine/dist/index.d.ts'),'utf8') + `export type {${clockTypes.join(',')}} from './time/gameClockTypes.js';\n`);
     // Tween baseline only: inert canonical names and erased module emission.
     // No behavior/owner shim or private-import exemption is introduced.
     const tweenTypes = ['Tween','TweenState','TweenOptions','TweenEasing'];
     const tweenTypeScaffold = tweenTypes.map(name => `export type ${name} = unknown;\n`).join('');
-    write('packages/engine/src/tweenTypes.ts', tweenTypeScaffold);
-    write('packages/engine/dist/tweenTypes.d.ts', tweenTypeScaffold);
-    write('packages/engine/dist/tweenTypes.js', 'export {};\n');
-    for (const file of ['packages/engine/src/tween.ts','packages/engine/dist/tween.d.ts','packages/engine/dist/tween.js']) write(file, 'export {};\n');
-    write('packages/engine/dist/index.d.ts', readFileSync(path.join(root,'packages/engine/dist/index.d.ts'),'utf8') + `export type {${tweenTypes.join(',')}} from './tweenTypes.js';\n`);
+    write('packages/engine/src/time/tweenTypes.ts', tweenTypeScaffold);
+    write('packages/engine/dist/time/tweenTypes.d.ts', tweenTypeScaffold);
+    write('packages/engine/dist/time/tweenTypes.js', 'export {};\n');
+    for (const file of ['packages/engine/src/time/tween.ts','packages/engine/dist/time/tween.d.ts','packages/engine/dist/time/tween.js']) write(file, 'export {};\n');
+    write('packages/engine/dist/index.d.ts', readFileSync(path.join(root,'packages/engine/dist/index.d.ts'),'utf8') + `export type {${tweenTypes.join(',')}} from './time/tweenTypes.js';\n`);
     // RG1 baseline only: exact inert declarations and one instance descriptor let
     // retained policy controls reach their assigned guard. No group, owner,
     // acquisition, cleanup or product module is executed by this scaffold.
@@ -305,11 +305,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       'export interface AssetGroupOptions { readonly concurrency?: number; }',
       'export interface AssetGroup<T> { readonly [assetGroupBrand]: true; readonly state: AssetGroupState; readonly ready: Promise<readonly AssetLease<T>[]>; dispose(): void; }',
     ].join('\n') + '\n';
-    for (const file of ['packages/engine/src/assetGroupTypes.ts','packages/engine/dist/assetGroupTypes.d.ts']) write(file, assetGroupTypeScaffold);
-    write('packages/engine/dist/assetGroupTypes.js', 'export {};\n');
-    for (const file of ['packages/engine/src/assetGroup.ts','packages/engine/dist/assetGroup.d.ts','packages/engine/dist/assetGroup.js']) write(file, 'export {};\n');
+    for (const file of ['packages/engine/src/assets/assetGroupTypes.ts','packages/engine/dist/assets/assetGroupTypes.d.ts']) write(file, assetGroupTypeScaffold);
+    write('packages/engine/dist/assets/assetGroupTypes.js', 'export {};\n');
+    for (const file of ['packages/engine/src/assets/assetGroup.ts','packages/engine/dist/assets/assetGroup.d.ts','packages/engine/dist/assets/assetGroup.js']) write(file, 'export {};\n');
     for (const file of ['packages/engine/src/index.ts','packages/engine/dist/index.d.ts'])
-      write(file, readFileSync(path.join(root,file),'utf8') + `export type {${assetGroupTypes.join(',')}} from './assetGroupTypes.js';\n`);
+      write(file, readFileSync(path.join(root,file),'utf8') + `export type {${assetGroupTypes.join(',')}} from './assets/assetGroupTypes.js';\n`);
     const assetGroupOperationsScaffold = [
       "import type {AssetAcquireOptions} from './AssetManager.js';",
       "import type {AssetLease} from './AssetLease.js';",
@@ -328,9 +328,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     const assetGroupContextScaffold = "import type {AssetGroupOperations} from './assetManagerOwnerState.js';\nexport interface EngineContext { readonly registerAssetGroupOperations?: (operations: AssetGroupOperations) => void; }\n";
     for (const file of ['packages/runtime/src/ownership.ts','packages/runtime/dist/ownership.d.ts']) write(file, assetGroupContextScaffold);
     const assetGroupMethod = 'createAssetGroup<T>(scope: Scope, refs: readonly AssetRef<T>[], options?: AssetGroupOptions): AssetGroup<T>';
-    const assetGroupEngineImports = "import type {Scope,AssetRef} from '@egret/runtime';\nimport type {AssetGroup,AssetGroupOptions} from './assetGroupTypes.js';\n";
-    write('packages/engine/src/Engine.ts', assetGroupEngineImports + `export class Engine { ${assetGroupMethod} { throw new Error('Synthetic policy fixture only'); } }\n`);
-    write('packages/engine/dist/Engine.d.ts', assetGroupEngineImports + `export declare class Engine { ${assetGroupMethod}; }\n`);
+    const assetGroupEngineImports = "import type {Scope,AssetRef} from '@egret/runtime';\nimport type {AssetGroup,AssetGroupOptions} from './assets/assetGroupTypes.js';\n";
+    write('packages/engine/src/core/Engine.ts', assetGroupEngineImports + `export class Engine { ${assetGroupMethod} { throw new Error('Synthetic policy fixture only'); } }\n`);
+    write('packages/engine/dist/core/Engine.d.ts', assetGroupEngineImports + `export declare class Engine { ${assetGroupMethod}; }\n`);
     write(profileRootFile, readFileSync(path.join(root,profileRootFile),'utf8') + "Object.defineProperty(Engine.prototype,'createAssetGroup',{value:function createAssetGroup() {},configurable:true,writable:true});\n");
     write('packages/engine/web/webgpu.ts', "export type {WebGPUHostState,WebGPUHostErrorCode,WebGPUHostFailure,WebGPUHostDiagnostic,WebGPUHostOptions,WebGPUReadback,WebGPUHostStatus} from './WebGPUHost.js';\n");
     write('packages/engine/src/internal/texturedFrameState.ts', 'export function registerSharedFrame(): void {}\nexport function readOwnedSharedFrame(): undefined {return undefined;}\nexport function registerDetachedGraphicsCapture(): void {}\nexport function readDetachedGraphicsCapture(): undefined {return undefined;}\n');
@@ -437,24 +437,24 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "packages/project/src/resources/manifest.ts": [["static","../api.js"],["static","../diagnostics.js"],["static","../limits.js"],["static","../public.js"],["static","../text-input.js"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/contracts/resources"]],
       "packages/project/dist/resources/manifest.js": [["static","../api.js"],["static","../diagnostics.js"],["static","../limits.js"],["static","../text-input.js"],["static","@egret/contracts/resources"]],
       "packages/project/dist/resources/manifest.d.ts": [["static","../public.js"],["static","@egret/contracts"],["static","@egret/contracts/resources"]],
-      "packages/engine/src/resources.ts": [["static","./manifestResourceState.js"],["static","./manifestResourceTypes.js"]],
-      "packages/engine/dist/resources.js": [["static","./manifestResourceState.js"]],
-      "packages/engine/dist/resources.d.ts": [["static","./manifestResourceState.js"],["static","./manifestResourceTypes.js"]],
-      "packages/engine/src/manifestResourceTypes.ts": [["static","@egret/runtime"]],
-      "packages/engine/dist/manifestResourceTypes.js": [],
-      "packages/engine/dist/manifestResourceTypes.d.ts": [["static","@egret/runtime"]],
-      "packages/engine/src/manifestResourceState.ts": [["static","./manifestResourceTypes.js"],["static","./manifestResourceTypes.js"],["static","@egret/contracts/resources"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/dist/manifestResourceState.js": [["static","@egret/contracts/resources"],["static","@egret/runtime"]],
-      "packages/engine/dist/manifestResourceState.d.ts": [["static","./manifestResourceTypes.js"],["static","./manifestResourceTypes.js"],["static","@egret/contracts/resources"],["static","@egret/runtime"]],
-      "packages/engine/src/manifestAssetGroup.ts": [["static","./assetGroup.js"],["static","./manifestResourceState.js"],["static","./manifestResourceState.js"],["static","./manifestResourceTypes.js"],["static","@egret/contracts/resources"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/dist/manifestAssetGroup.js": [["static","./manifestResourceState.js"],["static","@egret/contracts/resources"],["static","@egret/runtime"]],
-      "packages/engine/dist/manifestAssetGroup.d.ts": [["static","./assetGroup.js"],["static","./manifestResourceTypes.js"],["static","@egret/runtime"]],
-      "packages/engine/src/Engine.ts": [["static","./assetGroup.js"],["static","./assetGroup.js"],["static","./assetGroupTypes.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapResourceSlot.js"],["static","./bitmapResourceSlot.js"],["static","./closeHost.js"],["static","./gameClock.js"],["static","./gameClock.js"],["static","./gameClockTypes.js"],["static","./internal/textFieldFactoryState.js"],["static","./internal/texturedFrameState.js"],["static","./manifestAssetGroup.js"],["static","./manifestAssetGroup.js"],["static","./manifestResourceTypes.js"],["static","./mouseInput.js"],["static","./mouseInput.js"],["static","./sequencePlayback.js"],["static","./sequencePlayback.js"],["static","./sequencePlaybackTypes.js"],["static","./tween.js"],["static","./tween.js"],["static","./tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/dist/Engine.js": [["static","./assetGroup.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapResourceSlot.js"],["static","./closeHost.js"],["static","./gameClock.js"],["static","./internal/textFieldFactoryState.js"],["static","./internal/texturedFrameState.js"],["static","./manifestAssetGroup.js"],["static","./mouseInput.js"],["static","./sequencePlayback.js"],["static","./tween.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/dist/Engine.d.ts": [["static","./assetGroupTypes.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapResourceSlot.js"],["static","./gameClock.js"],["static","./gameClockTypes.js"],["static","./manifestResourceTypes.js"],["static","./sequencePlaybackTypes.js"],["static","./tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/src/bitmapBindingTicket.ts": [["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/dist/bitmapBindingTicket.js": [["static","@egret/runtime"]],
-      "packages/engine/dist/bitmapBindingTicket.d.ts": [["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/src/resources.ts": [["static","./assets/manifestResourceState.js"],["static","./assets/manifestResourceTypes.js"]],
+      "packages/engine/dist/resources.js": [["static","./assets/manifestResourceState.js"]],
+      "packages/engine/dist/resources.d.ts": [["static","./assets/manifestResourceState.js"],["static","./assets/manifestResourceTypes.js"]],
+      "packages/engine/src/assets/manifestResourceTypes.ts": [["static","@egret/runtime"]],
+      "packages/engine/dist/assets/manifestResourceTypes.js": [],
+      "packages/engine/dist/assets/manifestResourceTypes.d.ts": [["static","@egret/runtime"]],
+      "packages/engine/src/assets/manifestResourceState.ts": [["static","./manifestResourceTypes.js"],["static","./manifestResourceTypes.js"],["static","@egret/contracts/resources"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/dist/assets/manifestResourceState.js": [["static","@egret/contracts/resources"],["static","@egret/runtime"]],
+      "packages/engine/dist/assets/manifestResourceState.d.ts": [["static","./manifestResourceTypes.js"],["static","./manifestResourceTypes.js"],["static","@egret/contracts/resources"],["static","@egret/runtime"]],
+      "packages/engine/src/assets/manifestAssetGroup.ts": [["static","./assetGroup.js"],["static","./manifestResourceState.js"],["static","./manifestResourceState.js"],["static","./manifestResourceTypes.js"],["static","@egret/contracts/resources"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/dist/assets/manifestAssetGroup.js": [["static","./manifestResourceState.js"],["static","@egret/contracts/resources"],["static","@egret/runtime"]],
+      "packages/engine/dist/assets/manifestAssetGroup.d.ts": [["static","./assetGroup.js"],["static","./manifestResourceTypes.js"],["static","@egret/runtime"]],
+      "packages/engine/src/core/Engine.ts": [["static","../assets/assetGroup.js"],["static","../assets/assetGroup.js"],["static","../assets/assetGroupTypes.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapResourceSlot.js"],["static","../assets/bitmapResourceSlot.js"],["static","./closeHost.js"],["static","../time/gameClock.js"],["static","../time/gameClock.js"],["static","../time/gameClockTypes.js"],["static","../internal/textFieldFactoryState.js"],["static","../internal/texturedFrameState.js"],["static","../assets/manifestAssetGroup.js"],["static","../assets/manifestAssetGroup.js"],["static","../assets/manifestResourceTypes.js"],["static","../input/mouseInput.js"],["static","../input/mouseInput.js"],["static","../sequence/sequencePlayback.js"],["static","../sequence/sequencePlayback.js"],["static","../sequence/sequencePlaybackTypes.js"],["static","../time/tween.js"],["static","../time/tween.js"],["static","../time/tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/dist/core/Engine.js": [["static","../assets/assetGroup.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapResourceSlot.js"],["static","./closeHost.js"],["static","../time/gameClock.js"],["static","../internal/textFieldFactoryState.js"],["static","../internal/texturedFrameState.js"],["static","../assets/manifestAssetGroup.js"],["static","../input/mouseInput.js"],["static","../sequence/sequencePlayback.js"],["static","../time/tween.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/dist/core/Engine.d.ts": [["static","../assets/assetGroupTypes.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapResourceSlot.js"],["static","../time/gameClock.js"],["static","../time/gameClockTypes.js"],["static","../assets/manifestResourceTypes.js"],["static","../sequence/sequencePlaybackTypes.js"],["static","../time/tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/src/assets/bitmapBindingTicket.ts": [["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/dist/assets/bitmapBindingTicket.js": [["static","@egret/runtime"]],
+      "packages/engine/dist/assets/bitmapBindingTicket.d.ts": [["static","@egret/runtime"],["static","@egret/runtime"]],
       "packages/engine/web/resources.ts": [["static","./BrowserTextureProvider.js"],["static","./BrowserTextureProvider.js"],["static","./BrowserTextureProvider.js"],["static","./ManifestByteSource.js"],["static","./ManifestByteSource.js"],["static","./ManifestByteSource.js"],["static","./ManifestByteSource.js"],["static","@egret/runtime"]],
       "packages/engine/dist/web/resources.js": [["static","./BrowserTextureProvider.js"],["static","./ManifestByteSource.js"],["static","./ManifestByteSource.js"],["static","@egret/runtime"]],
       "packages/engine/dist/web/resources.d.ts": [["static","./BrowserTextureProvider.js"],["static","./BrowserTextureProvider.js"],["static","./ManifestByteSource.js"],["static","./ManifestByteSource.js"],["static","./ManifestByteSource.js"]],
@@ -608,21 +608,21 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     const resolverFile='node_modules/@egret/engine/package.json',resolver=JSON.parse(readFileSync(path.join(root,resolverFile),'utf8'));
     write(resolverFile,{...resolver,exports:{...resolver.exports,'./web/input':'./mouse-input.js'}});
     const mouseTypeScaffold=mouseTypes.map(name=>'export type '+name+' = unknown;\n').join('');
-    write('packages/engine/src/mouseInputTypes.ts',mouseTypeScaffold);write('packages/engine/dist/mouseInputTypes.d.ts',mouseTypeScaffold);write('packages/engine/dist/mouseInputTypes.js','export {};\n');
+    write('packages/engine/src/input/mouseInputTypes.ts',mouseTypeScaffold);write('packages/engine/dist/input/mouseInputTypes.d.ts',mouseTypeScaffold);write('packages/engine/dist/input/mouseInputTypes.js','export {};\n');
     const buttonTypeScaffold=buttonTypes.map(name=>'export type '+name+' = unknown;\n').join('');
-    write('packages/engine/src/bitmapButtonTypes.ts',buttonTypeScaffold);write('packages/engine/dist/bitmapButtonTypes.d.ts',buttonTypeScaffold);write('packages/engine/dist/bitmapButtonTypes.js','export {};\n');
-    write('packages/engine/src/bitmapButton.ts','export function createBitmapButton(options) {}\n');write('packages/engine/dist/bitmapButton.js','export function createBitmapButton(options) {}\n');
+    write('packages/engine/src/input/bitmapButtonTypes.ts',buttonTypeScaffold);write('packages/engine/dist/input/bitmapButtonTypes.d.ts',buttonTypeScaffold);write('packages/engine/dist/input/bitmapButtonTypes.js','export {};\n');
+    write('packages/engine/src/input/bitmapButton.ts','export function createBitmapButton(options) {}\n');write('packages/engine/dist/input/bitmapButton.js','export function createBitmapButton(options) {}\n');
     const browserInput="import {createMouseInputWithNative} from '#egret-mouse-input';\nexport function createMouseInput(options) { return createMouseInputWithNative(options); }\n";
     write('packages/engine/web/MouseInput.ts',browserInput);write('packages/engine/dist/web/MouseInput.js',browserInput);
     write('packages/engine/dist/web/MouseInput.d.ts',"import type {MouseInputOptions,MouseInput} from '#egret-mouse-input';\nexport declare function createMouseInput(options:MouseInputOptions):MouseInput;\n");
-    const ownerSource="import {CancellationController,EgretError} from '@egret/runtime';\nexport function createMouseInputOwner(engine, assembly) {\nconst sample = new CancellationController().signal;\nconst originalSignals = new WeakMap();\nlet started=false;\nif (!started) throw new EgretError('MOUSE_INPUT_INVALID');\n}\nexport function createMouseInputWithNative(options) {}\nexport type {"+mouseTypes.join(',')+"} from './mouseInputTypes.js';\n";
-    write('packages/engine/src/mouseInput.ts',ownerSource);write('packages/engine/dist/mouseInput.js',"export function createMouseInputWithNative(options) {}\nexport {createBitmapButton} from './bitmapButton.js';\n");
-    write('packages/engine/dist/mouseInput.d.ts','export declare function createMouseInputWithNative(options:unknown):unknown;\nexport type {'+mouseTypes.join(',')+"} from './mouseInputTypes.js';\n");
+    const ownerSource="import {CancellationController,EgretError} from '@egret/runtime';\nexport function createMouseInputOwner(engine, assembly) {\nconst sample = new CancellationController().signal;\nconst originalSignals = new WeakMap();\nlet started=false;\nif (!started) throw new EgretError('MOUSE_INPUT_INVALID');\n}\nexport function createMouseInputWithNative(options) {}\nexport type {"+mouseTypes.join(',')+"} from './input/mouseInputTypes.js';\n";
+    write('packages/engine/src/input/mouseInput.ts',ownerSource);write('packages/engine/dist/input/mouseInput.js',"export function createMouseInputWithNative(options) {}\nexport {createBitmapButton} from './bitmapButton.js';\n");
+    write('packages/engine/dist/input/mouseInput.d.ts','export declare function createMouseInputWithNative(options:unknown):unknown;\nexport type {'+mouseTypes.join(',')+"} from './mouseInputTypes.js';\n");
     for(const file of ['packages/engine/src/internal/mouseInputFactoryState.ts','packages/engine/dist/internal/mouseInputFactoryState.js'])write(file,'export function markMouseInputEngineStarted(engine) {}\n');
-    write('packages/engine/src/startEngine.ts',"import {markMouseInputEngineStarted} from './internal/mouseInputFactoryState.js';\nexport async function startEngine(host,engine) { await host.start?.(); markMouseInputEngineStarted(engine); return engine; }\n");
-    const engineSourceFile='packages/engine/src/Engine.ts',engineOriginal=readFileSync(path.join(root,engineSourceFile),'utf8');
+    write('packages/engine/src/core/startEngine.ts',"import {markMouseInputEngineStarted} from '../internal/mouseInputFactoryState.js';\nexport async function startEngine(host,engine) { await host.start?.(); markMouseInputEngineStarted(engine); return engine; }\n");
+    const engineSourceFile='packages/engine/src/core/Engine.ts',engineOriginal=readFileSync(path.join(root,engineSourceFile),'utf8');
     const mouseEngineBody=' #currentState="open"; #mouseInputOwner; #assetGroupOwner; constructor() { const stage={}; this.#mouseInputOwner=createMouseInputOwner(this,{operations:createDisplayInputOperations(stage)}); } createScope() { const scope={}; this.#mouseInputOwner.registerScope(scope); return scope; } dispose() { this.#currentState = \'closing\'; this.#mouseInputOwner.close(); this.#assetGroupOwner.close(); } ';
-    write(engineSourceFile,"import {createDisplayInputOperations} from '@egret/runtime';\nimport {createMouseInputOwner} from './mouseInput.js';\n"+engineOriginal.replace('export class Engine {','export class Engine {'+mouseEngineBody));
+    write(engineSourceFile,"import {createDisplayInputOperations} from '@egret/runtime';\nimport {createMouseInputOwner} from './input/mouseInput.js';\n"+engineOriginal.replace('export class Engine {','export class Engine {'+mouseEngineBody));
     write('packages/runtime/dist/EventDispatcher.js','export function dispatchDisplayInputEvent(target,event,route) {}\n');
     const operationSource="import {queryDisplayHit} from './displayHitTest.js';\nimport {dispatchDisplayInputEvent} from './EventDispatcher.js';\nexport function createDisplayInputOperations(stage) { return {pick(x,y,maxNodes) { return queryDisplayHit(stage,x,y,{maxNodes}); },dispatch(target,event,maxNodes) { return dispatchDisplayInputEvent(target,event,[]); }}; }\n";
     write('packages/runtime/src/displayInputOperations.ts',operationSource);write('packages/runtime/dist/displayInputOperations.js',operationSource);
@@ -642,15 +642,15 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write("packages/project/src/resources/content.ts", "import type {AdmittedResourceManifest,ResourceBuildPlanDescription,ResourceBuildSourceEntry,ResourceManifestResult} from '@egret/contracts/resources';\nimport {buildResourceManifest,evaluateResourceBuildKeys,validateResourceBuildPlanDescription} from '@egret/contracts/resources';\nexport function describeContentRecipes() {}\nexport function bindContentArtifacts() {}\nexport function createContentAdoption() {}\nexport type ContentProducer = unknown;\nexport type ContentOutputFile = unknown;\nexport type ContentOutput = unknown;\nexport type ContentBoundOutput = unknown;\nexport type ContentArtifactBinding = unknown;\nexport type ContentAdoptionOptions = unknown;\n");
     write("packages/project/dist/resources/content.js", "import {buildResourceManifest,evaluateResourceBuildKeys,validateResourceBuildPlanDescription} from '@egret/contracts/resources';\nexport function describeContentRecipes() {}\nexport function bindContentArtifacts() {}\nexport function createContentAdoption() {}\n");
     write("packages/project/dist/resources/content.d.ts", "import type {AdmittedResourceManifest,ResourceBuildPlanDescription} from '@egret/contracts/resources';\nexport declare function describeContentRecipes(): void;\nexport declare function bindContentArtifacts(): void;\nexport declare function createContentAdoption(): void;\nexport type ContentProducer = unknown;\nexport type ContentOutputFile = unknown;\nexport type ContentOutput = unknown;\nexport type ContentBoundOutput = unknown;\nexport type ContentArtifactBinding = unknown;\nexport type ContentAdoptionOptions = unknown;\n");
-    write("packages/engine/src/resources.ts", "export {createManifestAssetBinding} from './manifestResourceState.js';\nexport type {ManifestBinding,ManifestAssetBinding,ManifestAssetGroup,ManifestGroupOptions} from './manifestResourceTypes.js';\n");
-    write("packages/engine/dist/resources.js", "export {createManifestAssetBinding} from './manifestResourceState.js';\n");
-    write("packages/engine/dist/resources.d.ts", "export {createManifestAssetBinding} from './manifestResourceState.js';\nexport type {ManifestBinding,ManifestAssetBinding,ManifestAssetGroup,ManifestGroupOptions} from './manifestResourceTypes.js';\n");
+    write("packages/engine/src/resources.ts", "export {createManifestAssetBinding} from './assets/manifestResourceState.js';\nexport type {ManifestBinding,ManifestAssetBinding,ManifestAssetGroup,ManifestGroupOptions} from './assets/manifestResourceTypes.js';\n");
+    write("packages/engine/dist/resources.js", "export {createManifestAssetBinding} from './assets/manifestResourceState.js';\n");
+    write("packages/engine/dist/resources.d.ts", "export {createManifestAssetBinding} from './assets/manifestResourceState.js';\nexport type {ManifestBinding,ManifestAssetBinding,ManifestAssetGroup,ManifestGroupOptions} from './assets/manifestResourceTypes.js';\n");
     write("packages/contracts/src/ResourceManifest.ts", "export type ResourceBuildSourceEntry = unknown;\nexport type ResourceBuildPlanDescription = unknown;\nexport type ResourceBuildKeyEntry = unknown;\nexport type ResourceBuildKeyPlan = unknown;\nexport type ResourceBuildEntry = unknown;\nexport type ResourceBuildDescription = unknown;\nexport type ResourceManifestEntry = unknown;\nexport type AdmittedResourceManifest = unknown;\nexport type ResourceManifestDiagnosticCode = unknown;\nexport type ResourceManifestDiagnostic = unknown;\nexport type ResourceManifestResult = unknown;\nexport type ResourceManifestIdentityInputs = unknown;\n");
     write("packages/contracts/dist/ResourceManifest.d.ts", "export type ResourceBuildSourceEntry = unknown;\nexport type ResourceBuildPlanDescription = unknown;\nexport type ResourceBuildKeyEntry = unknown;\nexport type ResourceBuildKeyPlan = unknown;\nexport type ResourceBuildEntry = unknown;\nexport type ResourceBuildDescription = unknown;\nexport type ResourceManifestEntry = unknown;\nexport type AdmittedResourceManifest = unknown;\nexport type ResourceManifestDiagnosticCode = unknown;\nexport type ResourceManifestDiagnostic = unknown;\nexport type ResourceManifestResult = unknown;\nexport type ResourceManifestIdentityInputs = unknown;\n");
     write("packages/contracts/dist/ResourceManifest.js", "export {};\n");
-    write("packages/engine/src/manifestResourceTypes.ts", "export type ManifestBinding = unknown;\nexport type ManifestAssetBinding = unknown;\nexport type ManifestAssetGroup = unknown;\nexport type ManifestGroupOptions = unknown;\n");
-    write("packages/engine/dist/manifestResourceTypes.d.ts", "export type ManifestBinding = unknown;\nexport type ManifestAssetBinding = unknown;\nexport type ManifestAssetGroup = unknown;\nexport type ManifestGroupOptions = unknown;\n");
-    write("packages/engine/dist/manifestResourceTypes.js", "export {};\n");
+    write("packages/engine/src/assets/manifestResourceTypes.ts", "export type ManifestBinding = unknown;\nexport type ManifestAssetBinding = unknown;\nexport type ManifestAssetGroup = unknown;\nexport type ManifestGroupOptions = unknown;\n");
+    write("packages/engine/dist/assets/manifestResourceTypes.d.ts", "export type ManifestBinding = unknown;\nexport type ManifestAssetBinding = unknown;\nexport type ManifestAssetGroup = unknown;\nexport type ManifestGroupOptions = unknown;\n");
+    write("packages/engine/dist/assets/manifestResourceTypes.js", "export {};\n");
     write("packages/engine/web/sharedDeviceSession.ts", "export type SharedDeviceSessionState = unknown;\nexport type SharedDeviceSessionStatus = unknown;\nexport type SharedHostResourceStatus = unknown;\n");
     write("packages/engine/dist/web/sharedDeviceSession.d.ts", "export type SharedDeviceSessionState = unknown;\nexport type SharedDeviceSessionStatus = unknown;\nexport type SharedHostResourceStatus = unknown;\n");
     write("packages/engine/dist/web/sharedDeviceSession.js", "export {};\n");
@@ -660,11 +660,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write("packages/contracts/src/resources/manifestAdmission.ts", "export function validateResourceBuildPlanDescription() {}\nexport function evaluateResourceBuildKeys() {}\nexport function validateResourceBuildDescription() {}\nexport function admitResourceManifest() {}\nexport function buildResourceManifest() {}\nexport function serializeResourceManifest() {}\nexport function isAdmittedResourceManifest() {}\nexport function getResourceManifestIdentityInputs() {}\n");
     write("packages/contracts/dist/resources/manifestAdmission.js", "export function validateResourceBuildPlanDescription() {}\nexport function evaluateResourceBuildKeys() {}\nexport function validateResourceBuildDescription() {}\nexport function admitResourceManifest() {}\nexport function buildResourceManifest() {}\nexport function serializeResourceManifest() {}\nexport function isAdmittedResourceManifest() {}\nexport function getResourceManifestIdentityInputs() {}\n");
     write("packages/contracts/dist/resources/manifestAdmission.d.ts", "export declare function validateResourceBuildPlanDescription(): void;\nexport declare function evaluateResourceBuildKeys(): void;\nexport declare function validateResourceBuildDescription(): void;\nexport declare function admitResourceManifest(): void;\nexport declare function buildResourceManifest(): void;\nexport declare function serializeResourceManifest(): void;\nexport declare function isAdmittedResourceManifest(): void;\nexport declare function getResourceManifestIdentityInputs(): void;\n");
-    write("packages/engine/src/manifestResourceState.ts", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nimport type {AdmittedResourceManifest,ResourceManifestEntry} from '@egret/contracts/resources';\nexport function createManifestAssetBinding() {}\nexport function requireManifestBinding() {}\nexport function requireManifestAssetRef() {}\n");
-    write("packages/engine/dist/manifestResourceState.js", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nexport function createManifestAssetBinding() {}\nexport function requireManifestBinding() {}\nexport function requireManifestAssetRef() {}\n");
-    write("packages/engine/dist/manifestResourceState.d.ts", "import type {AdmittedResourceManifest,ResourceManifestEntry} from '@egret/contracts/resources';\nexport declare function createManifestAssetBinding(): void;\nexport declare function requireManifestBinding(): void;\nexport declare function requireManifestAssetRef(): void;\n");
-    write("packages/engine/src/manifestAssetGroup.ts", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nimport type {AdmittedResourceManifest,ResourceManifestEntry} from '@egret/contracts/resources';\nexport function createManifestGroupOwner() {}\n");
-    write("packages/engine/dist/manifestAssetGroup.js", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nexport function createManifestGroupOwner() {}\n");
+    write("packages/engine/src/assets/manifestResourceState.ts", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nimport type {AdmittedResourceManifest,ResourceManifestEntry} from '@egret/contracts/resources';\nexport function createManifestAssetBinding() {}\nexport function requireManifestBinding() {}\nexport function requireManifestAssetRef() {}\n");
+    write("packages/engine/dist/assets/manifestResourceState.js", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nexport function createManifestAssetBinding() {}\nexport function requireManifestBinding() {}\nexport function requireManifestAssetRef() {}\n");
+    write("packages/engine/dist/assets/manifestResourceState.d.ts", "import type {AdmittedResourceManifest,ResourceManifestEntry} from '@egret/contracts/resources';\nexport declare function createManifestAssetBinding(): void;\nexport declare function requireManifestBinding(): void;\nexport declare function requireManifestAssetRef(): void;\n");
+    write("packages/engine/src/assets/manifestAssetGroup.ts", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nimport type {AdmittedResourceManifest,ResourceManifestEntry} from '@egret/contracts/resources';\nexport function createManifestGroupOwner() {}\n");
+    write("packages/engine/dist/assets/manifestAssetGroup.js", "import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nexport function createManifestGroupOwner() {}\n");
     write("packages/project/src/resources/manifest.ts", "import type {AdmittedResourceManifest,ResourceBuildDescription,ResourceBuildEntry,ResourceManifestResult} from '@egret/contracts/resources';\nimport {admitResourceManifest,serializeResourceManifest as encodeManifest,validateResourceBuildDescription} from '@egret/contracts/resources';\nexport function describeResourceBuild() {}\nexport function parseResourceManifest() {}\nexport function serializeResourceManifest() {}\n");
     write("packages/project/dist/resources/manifest.js", "import {admitResourceManifest,serializeResourceManifest as encodeManifest,validateResourceBuildDescription} from '@egret/contracts/resources';\nexport function describeResourceBuild() {}\nexport function parseResourceManifest() {}\nexport function serializeResourceManifest() {}\n");
     write("packages/project/dist/resources/manifest.d.ts", "import type {AdmittedResourceManifest,ResourceBuildDescription} from '@egret/contracts/resources';\nexport declare function describeResourceBuild(): void;\nexport declare function parseResourceManifest(): void;\nexport declare function serializeResourceManifest(): void;\n");
@@ -701,10 +701,10 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       write(facade,current.replace(optionsAnchor,'SharedWebGL2HostOptions, SharedWebGL2PageBatching }'));
       append('packages/engine/'+directory+'/sharedWebGL2Options'+suffix,"export type SharedWebGL2PageBatching = 'auto' | 'single';\n");
     }
-    const m15EngineImports="import type {AdmittedResourceManifest} from '@egret/contracts/resources';\nimport type {ManifestAssetGroup,ManifestBinding,ManifestGroupOptions} from './manifestResourceTypes.js';\n";
+    const m15EngineImports="import type {AdmittedResourceManifest} from '@egret/contracts/resources';\nimport type {ManifestAssetGroup,ManifestBinding,ManifestGroupOptions} from './assets/manifestResourceTypes.js';\n";
     const m15Methods=['capturePreparedSharedFrame(ticket: BitmapBindingTicket, options: SharedFrameOptions2D): SharedRenderFrame2D',
       'createManifestGroup(scope: Scope, manifest: AdmittedResourceManifest, roots: readonly string[], bindings: readonly ManifestBinding[], options?: ManifestGroupOptions): ManifestAssetGroup'];
-    for(const [file,declaration]of [['packages/engine/src/Engine.ts',false],['packages/engine/dist/Engine.d.ts',true]]) {
+    for(const [file,declaration]of [['packages/engine/src/core/Engine.ts',false],['packages/engine/dist/core/Engine.d.ts',true]]) {
       const original=readFileSync(path.join(root,file),'utf8'),anchor=declaration?'export declare class Engine {':'export class Engine {';
       assert.equal(original.split(anchor).length,2,'one retained inert Engine class');
       const methods=m15Methods.map(method=>method+(declaration?';':" { throw new Error('Synthetic policy fixture only'); }")).join('\n');
@@ -717,8 +717,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       'packages/project/dist/api.js','packages/project/dist/diagnostics.js','packages/project/dist/limits.js','packages/project/dist/text-input.js',
       'packages/project/dist/live-input.js','packages/project/dist/paths.js',
       'packages/runtime/dist/AssetLease.js','packages/runtime/dist/atlasFrameLayout.js',
-      'packages/engine/dist/closeHost.js','packages/engine/dist/bitmapResourceSlot.js',
-      'packages/engine/dist/internal/textFieldFactoryState.js','packages/engine/dist/sequencePlayback.js',
+      'packages/engine/dist/core/closeHost.js','packages/engine/dist/assets/bitmapResourceSlot.js',
+      'packages/engine/dist/internal/textFieldFactoryState.js','packages/engine/dist/sequence/sequencePlayback.js',
     ]) if(!existsSync(path.join(root,file)))write(file,'export {};\n');
     // Preserve named clauses and all existing mutant additions. Complete only
     // the fixed missing literal edges; this never consults the checker source.
@@ -799,9 +799,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
 
     // M3.1 fixed independent inert UI surfaces and literal scaffold. No product execution.
     const m31FixtureGraph = {
-      "packages/engine/src/Engine.ts": [["static","./assetGroup.js"],["static","./assetGroup.js"],["static","./assetGroupTypes.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapResourceSlot.js"],["static","./bitmapResourceSlot.js"],["static","./closeHost.js"],["static","./gameClock.js"],["static","./gameClock.js"],["static","./gameClockTypes.js"],["static","./internal/textFieldFactoryState.js"],["static","./internal/texturedFrameState.js"],["static","./internal/uiFactoryState.js"],["static","./internal/uiFactoryState.js"],["static","./manifestAssetGroup.js"],["static","./manifestAssetGroup.js"],["static","./manifestResourceTypes.js"],["static","./mouseInput.js"],["static","./mouseInput.js"],["static","./sequencePlayback.js"],["static","./sequencePlayback.js"],["static","./sequencePlaybackTypes.js"],["static","./tween.js"],["static","./tween.js"],["static","./tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/dist/Engine.js": [["static","./assetGroup.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapResourceSlot.js"],["static","./closeHost.js"],["static","./gameClock.js"],["static","./internal/textFieldFactoryState.js"],["static","./internal/texturedFrameState.js"],["static","./internal/uiFactoryState.js"],["static","./manifestAssetGroup.js"],["static","./mouseInput.js"],["static","./sequencePlayback.js"],["static","./tween.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"]],
-      "packages/engine/dist/Engine.d.ts": [["static","./assetGroupTypes.js"],["static","./bitmapBindingTicket.js"],["static","./bitmapResourceSlot.js"],["static","./gameClock.js"],["static","./gameClockTypes.js"],["static","./manifestResourceTypes.js"],["static","./sequencePlaybackTypes.js"],["static","./tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/src/core/Engine.ts": [["static","../assets/assetGroup.js"],["static","../assets/assetGroup.js"],["static","../assets/assetGroupTypes.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapResourceSlot.js"],["static","../assets/bitmapResourceSlot.js"],["static","./closeHost.js"],["static","../time/gameClock.js"],["static","../time/gameClock.js"],["static","../time/gameClockTypes.js"],["static","../internal/textFieldFactoryState.js"],["static","../internal/texturedFrameState.js"],["static","../internal/uiFactoryState.js"],["static","../internal/uiFactoryState.js"],["static","../assets/manifestAssetGroup.js"],["static","../assets/manifestAssetGroup.js"],["static","../assets/manifestResourceTypes.js"],["static","../input/mouseInput.js"],["static","../input/mouseInput.js"],["static","../sequence/sequencePlayback.js"],["static","../sequence/sequencePlayback.js"],["static","../sequence/sequencePlaybackTypes.js"],["static","../time/tween.js"],["static","../time/tween.js"],["static","../time/tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/dist/core/Engine.js": [["static","../assets/assetGroup.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapResourceSlot.js"],["static","./closeHost.js"],["static","../time/gameClock.js"],["static","../internal/textFieldFactoryState.js"],["static","../internal/texturedFrameState.js"],["static","../internal/uiFactoryState.js"],["static","../assets/manifestAssetGroup.js"],["static","../input/mouseInput.js"],["static","../sequence/sequencePlayback.js"],["static","../time/tween.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/dist/core/Engine.d.ts": [["static","../assets/assetGroupTypes.js"],["static","../assets/bitmapBindingTicket.js"],["static","../assets/bitmapResourceSlot.js"],["static","../time/gameClock.js"],["static","../time/gameClockTypes.js"],["static","../assets/manifestResourceTypes.js"],["static","../sequence/sequencePlaybackTypes.js"],["static","../time/tweenTypes.js"],["static","@egret/contracts"],["static","@egret/contracts"],["static","@egret/contracts/resources"],["static","@egret/runtime"],["static","@egret/runtime"]],
       "packages/runtime/src/DisplayObject.ts": [["static","./displayBounds.js"],["static","./displayBounds.js"],["static","./displayCoordinates.js"],["static","./displayCoordinates.js"],["static","./displayHitState.js"],["static","./DisplayObjectContainer.js"],["static","./displayTreeState.js"],["static","./displayVisualState.js"],["static","./EgretError.js"],["static","./EventDispatcher.js"],["static","./ownership.js"],["static","./ui/managedState.js"],["static","@egret/contracts"],["static","@egret/contracts"]],
       "packages/runtime/dist/DisplayObject.js": [["static","./displayBounds.js"],["static","./displayCoordinates.js"],["static","./displayHitState.js"],["static","./displayTreeState.js"],["static","./displayVisualState.js"],["static","./EgretError.js"],["static","./EventDispatcher.js"],["static","./ownership.js"],["static","./ui/managedState.js"],["static","@egret/contracts"]],
       "packages/runtime/dist/DisplayObject.d.ts": [["static","./displayBounds.js"],["static","./displayCoordinates.js"],["static","./DisplayObjectContainer.js"],["static","./EventDispatcher.js"],["static","./ownership.js"],["static","@egret/contracts"]],
@@ -820,12 +820,12 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "packages/runtime/src/displayVisualState.ts": [["static","./DisplayObject.js"],["static","./displayTreeState.js"],["static","./EgretError.js"],["static","./graphicsShape.js"],["static","./ownership.js"],["static","./renderEffect.js"],["static","./ui/managedState.js"],["static","@egret/contracts"]],
       "packages/runtime/dist/displayVisualState.js": [["static","./displayTreeState.js"],["static","./EgretError.js"],["static","./ownership.js"],["static","./ui/managedState.js"]],
       "packages/runtime/dist/displayVisualState.d.ts": [["static","./DisplayObject.js"],["static","./graphicsShape.js"],["static","./renderEffect.js"],["static","@egret/contracts"]],
-      "packages/engine/src/pointerInput.ts": [["static","./internal/uiControlReportState.js"],["static","./internal/mouseInputFactoryState.js"],["static","./internal/uiFactoryState.js"],["static","./mouseInput.js"],["static","./pointerInputTypes.js"],["static","./pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime/input"],["static","@egret/runtime/input"]],
-      "packages/engine/dist/pointerInput.js": [["static","./internal/uiControlReportState.js"],["static","./internal/mouseInputFactoryState.js"],["static","./internal/uiFactoryState.js"],["static","@egret/runtime"],["static","@egret/runtime/input"]],
-      "packages/engine/dist/pointerInput.d.ts": [["static","./internal/uiControlReportState.js"],["static","./pointerInputTypes.js"],["static","./pointerInputTypes.js"]],
-      "packages/engine/src/internal/uiFactoryState.ts": [["static","../keyboardInputTypes.js"],["static","../pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
+      "packages/engine/src/input/pointerInput.ts": [["static","../internal/uiControlReportState.js"],["static","../internal/mouseInputFactoryState.js"],["static","../internal/uiFactoryState.js"],["static","./mouseInput.js"],["static","./pointerInputTypes.js"],["static","./pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime/input"],["static","@egret/runtime/input"]],
+      "packages/engine/dist/input/pointerInput.js": [["static","../internal/uiControlReportState.js"],["static","../internal/mouseInputFactoryState.js"],["static","../internal/uiFactoryState.js"],["static","@egret/runtime"],["static","@egret/runtime/input"]],
+      "packages/engine/dist/input/pointerInput.d.ts": [["static","../internal/uiControlReportState.js"],["static","./pointerInputTypes.js"],["static","./pointerInputTypes.js"]],
+      "packages/engine/src/internal/uiFactoryState.ts": [["static","../input/keyboardInputTypes.js"],["static","../input/pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
       "packages/engine/dist/internal/uiFactoryState.js": [["static","@egret/runtime"]],
-      "packages/engine/dist/internal/uiFactoryState.d.ts": [["static","../keyboardInputTypes.js"],["static","../pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
+      "packages/engine/dist/internal/uiFactoryState.d.ts": [["static","../input/keyboardInputTypes.js"],["static","../input/pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
       "packages/runtime/src/ui/index.ts": [["static","./displayCommit.js"],["static","./displayCommit.js"],["static","./heightIndex.js"],["static","./layout.js"],["static","./types.js"]],
       "packages/runtime/dist/ui/index.js": [["static","./displayCommit.js"],["static","./heightIndex.js"],["static","./layout.js"]],
       "packages/runtime/dist/ui/index.d.ts": [["static","./displayCommit.js"],["static","./displayCommit.js"],["static","./heightIndex.js"],["static","./layout.js"],["static","./types.js"]],
@@ -847,18 +847,18 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "packages/engine/src/ui/index.ts": [["static","./types.js"],["static","./uiRoot.js"]],
       "packages/engine/dist/ui/index.js": [["static","./uiRoot.js"]],
       "packages/engine/dist/ui/index.d.ts": [["static","./types.js"],["static","./uiRoot.js"]],
-      "packages/engine/src/ui/types.ts": [["static","../Engine.js"],["static","../keyboardInputTypes.js"],["static","../pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
+      "packages/engine/src/ui/types.ts": [["static","../core/Engine.js"],["static","../input/keyboardInputTypes.js"],["static","../input/pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
       "packages/engine/dist/ui/types.js": [],
-      "packages/engine/dist/ui/types.d.ts": [["static","../Engine.js"],["static","../keyboardInputTypes.js"],["static","../pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
-      "packages/engine/src/ui/uiRoot.ts": [["static","../internal/uiFactoryState.js"],["static","../keyboardInputTypes.js"],["static","../pointerInputTypes.js"],["static","./keyboardFocus.js"],["static","./keyboardFocus.js"],["static","./leafContent.js"],["static","./leafContent.js"],["static","./types.js"],["static","./virtualList.js"],["static","./virtualList.js"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime/ui"],["static","@egret/runtime/ui"]],
+      "packages/engine/dist/ui/types.d.ts": [["static","../core/Engine.js"],["static","../input/keyboardInputTypes.js"],["static","../input/pointerInputTypes.js"],["static","@egret/contracts"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
+      "packages/engine/src/ui/uiRoot.ts": [["static","../internal/uiFactoryState.js"],["static","../input/keyboardInputTypes.js"],["static","../input/pointerInputTypes.js"],["static","./keyboardFocus.js"],["static","./keyboardFocus.js"],["static","./leafContent.js"],["static","./leafContent.js"],["static","./types.js"],["static","./virtualList.js"],["static","./virtualList.js"],["static","@egret/runtime"],["static","@egret/runtime"],["static","@egret/runtime/ui"],["static","@egret/runtime/ui"]],
       "packages/engine/dist/ui/uiRoot.js": [["static","../internal/uiFactoryState.js"],["static","./keyboardFocus.js"],["static","./leafContent.js"],["static","./virtualList.js"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
       "packages/engine/dist/ui/uiRoot.d.ts": [["static","./types.js"]],
       "packages/engine/src/ui/virtualList.ts": [["static","./types.js"],["static","@egret/runtime"],["static","@egret/runtime/ui"]],
       "packages/engine/dist/ui/virtualList.js": [["static","@egret/runtime"]],
       "packages/engine/dist/ui/virtualList.d.ts": [["static","./types.js"],["static","@egret/runtime/ui"]],
-      "packages/engine/src/ui/keyboardFocus.ts": [["static","../keyboardInputTypes.js"],["static","@egret/runtime"],["static","@egret/runtime"]],
+      "packages/engine/src/ui/keyboardFocus.ts": [["static","../input/keyboardInputTypes.js"],["static","@egret/runtime"],["static","@egret/runtime"]],
       "packages/engine/dist/ui/keyboardFocus.js": [["static","@egret/runtime"]],
-      "packages/engine/dist/ui/keyboardFocus.d.ts": [["static","../keyboardInputTypes.js"],["static","@egret/runtime"]],
+      "packages/engine/dist/ui/keyboardFocus.d.ts": [["static","../input/keyboardInputTypes.js"],["static","@egret/runtime"]],
     };
     const m31UiSeeds = {
   // Preserve the exact erased height-view port without evaluating layout logic.
@@ -899,7 +899,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // The screen stack's module keeps its one literal edge; the fixture's runtime has no cancellation to run it with.
     write('packages/engine/dist/ui/screenStack.js',"import { EgretError } from '@egret/runtime';\nexport function createUiScreenStack() { void EgretError; }\n");
     // Pointer and hover input share their target admission and operation wrapper through one private module, which imports only the runtime.
-    for(const file of ['packages/engine/src/pointerInput.ts','packages/engine/dist/pointerInput.js'])m31FixtureGraph[file]=[...m31FixtureGraph[file],["static","./internal/routedInput.js"]];
+    for(const file of ['packages/engine/src/input/pointerInput.ts','packages/engine/dist/input/pointerInput.js'])m31FixtureGraph[file]=[...m31FixtureGraph[file],["static","./internal/routedInput.js"]];
     for(const file of ['packages/engine/src/internal/routedInput.ts','packages/engine/dist/internal/routedInput.js','packages/engine/dist/internal/routedInput.d.ts'])m31FixtureGraph[file]=[["static","@egret/runtime"]];
     for(const file of ['packages/runtime/src/displayTreeState.ts','packages/runtime/dist/displayTreeState.js'])reviseFixtureEdges(m31FixtureGraph,file,['./displayNodeState.js','./displayNodeState.js','./engineAffinity.js'],['./ownership.js']);
     reviseFixtureEdges(m31FixtureGraph,'packages/runtime/src/displayTreeState.ts',[],['./Stage.js']);
@@ -923,34 +923,34 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     }
     // Synthetic exact sequence facades and literal edges establish policy only.
     const m22FixtureGraph = {
-  "packages/engine/src/Engine.ts": [
+  "packages/engine/src/core/Engine.ts": [
     [
       "static",
-      "./assetGroup.js"
+      "../assets/assetGroup.js"
     ],
     [
       "static",
-      "./assetGroup.js"
+      "../assets/assetGroup.js"
     ],
     [
       "static",
-      "./assetGroupTypes.js"
+      "../assets/assetGroupTypes.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
@@ -958,87 +958,87 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
-      "./internal/sequenceControllerFactoryState.js"
+      "../internal/sequenceControllerFactoryState.js"
     ],
     [
       "static",
-      "./internal/sequenceControllerFactoryState.js"
+      "../internal/sequenceControllerFactoryState.js"
     ],
     [
       "static",
-      "./internal/textFieldFactoryState.js"
+      "../internal/textFieldFactoryState.js"
     ],
     [
       "static",
-      "./internal/texturedFrameState.js"
+      "../internal/texturedFrameState.js"
     ],
     [
       "static",
-      "./internal/uiFactoryState.js"
+      "../internal/uiFactoryState.js"
     ],
     [
       "static",
-      "./internal/uiFactoryState.js"
+      "../internal/uiFactoryState.js"
     ],
     [
       "static",
-      "./manifestAssetGroup.js"
+      "../assets/manifestAssetGroup.js"
     ],
     [
       "static",
-      "./manifestAssetGroup.js"
+      "../assets/manifestAssetGroup.js"
     ],
     [
       "static",
-      "./manifestResourceTypes.js"
+      "../assets/manifestResourceTypes.js"
     ],
     [
       "static",
-      "./mouseInput.js"
+      "../input/mouseInput.js"
     ],
     [
       "static",
-      "./mouseInput.js"
+      "../input/mouseInput.js"
     ],
     [
       "static",
-      "./sequencePlayback.js"
+      "../sequence/sequencePlayback.js"
     ],
     [
       "static",
-      "./sequencePlayback.js"
+      "../sequence/sequencePlayback.js"
     ],
     [
       "static",
-      "./sequencePlaybackTypes.js"
+      "../sequence/sequencePlaybackTypes.js"
     ],
     [
       "static",
-      "./sequenceTargetClaims.js"
+      "../sequence/sequenceTargetClaims.js"
     ],
     [
       "static",
-      "./tween.js"
+      "../time/tween.js"
     ],
     [
       "static",
-      "./tween.js"
+      "../time/tween.js"
     ],
     [
       "static",
-      "./tweenTypes.js"
+      "../time/tweenTypes.js"
     ],
     [
       "static",
@@ -1077,18 +1077,18 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/Engine.js": [
+  "packages/engine/dist/core/Engine.js": [
     [
       "static",
-      "./assetGroup.js"
+      "../assets/assetGroup.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
@@ -1096,43 +1096,43 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./internal/sequenceControllerFactoryState.js"
+      "../internal/sequenceControllerFactoryState.js"
     ],
     [
       "static",
-      "./internal/textFieldFactoryState.js"
+      "../internal/textFieldFactoryState.js"
     ],
     [
       "static",
-      "./internal/texturedFrameState.js"
+      "../internal/texturedFrameState.js"
     ],
     [
       "static",
-      "./internal/uiFactoryState.js"
+      "../internal/uiFactoryState.js"
     ],
     [
       "static",
-      "./manifestAssetGroup.js"
+      "../assets/manifestAssetGroup.js"
     ],
     [
       "static",
-      "./mouseInput.js"
+      "../input/mouseInput.js"
     ],
     [
       "static",
-      "./sequencePlayback.js"
+      "../sequence/sequencePlayback.js"
     ],
     [
       "static",
-      "./sequenceTargetClaims.js"
+      "../sequence/sequenceTargetClaims.js"
     ],
     [
       "static",
-      "./tween.js"
+      "../time/tween.js"
     ],
     [
       "static",
@@ -1147,38 +1147,38 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/Engine.d.ts": [
+  "packages/engine/dist/core/Engine.d.ts": [
     [
       "static",
-      "./assetGroupTypes.js"
+      "../assets/assetGroupTypes.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
-      "./manifestResourceTypes.js"
+      "../assets/manifestResourceTypes.js"
     ],
     [
       "static",
-      "./sequencePlaybackTypes.js"
+      "../sequence/sequencePlaybackTypes.js"
     ],
     [
       "static",
-      "./tweenTypes.js"
+      "../time/tweenTypes.js"
     ],
     [
       "static",
@@ -1201,10 +1201,10 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/src/sequencePlayback.ts": [
+  "packages/engine/src/sequence/sequencePlayback.ts": [
     [
       "static",
-      "./gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
@@ -1223,16 +1223,16 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/sequencePlayback.js": [
+  "packages/engine/dist/sequence/sequencePlayback.js": [
     [
       "static",
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/sequencePlayback.d.ts": [
+  "packages/engine/dist/sequence/sequencePlayback.d.ts": [
     [
       "static",
-      "./gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
@@ -1251,7 +1251,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/src/sequenceTargetClaims.ts": [
+  "packages/engine/src/sequence/sequenceTargetClaims.ts": [
     [
       "static",
       "@egret/runtime"
@@ -1261,13 +1261,13 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/sequenceTargetClaims.js": [
+  "packages/engine/dist/sequence/sequenceTargetClaims.js": [
     [
       "static",
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/sequenceTargetClaims.d.ts": [
+  "packages/engine/dist/sequence/sequenceTargetClaims.d.ts": [
     [
       "static",
       "@egret/runtime"
@@ -1276,11 +1276,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
   "packages/engine/src/internal/sequenceControllerFactoryState.ts": [
     [
       "static",
-      "../gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
-      "../sequenceTargetClaims.js"
+      "../sequence/sequenceTargetClaims.js"
     ],
     [
       "static",
@@ -1300,11 +1300,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
   "packages/engine/dist/internal/sequenceControllerFactoryState.d.ts": [
     [
       "static",
-      "../gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
-      "../sequenceTargetClaims.js"
+      "../sequence/sequenceTargetClaims.js"
     ],
     [
       "static",
@@ -1325,19 +1325,19 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // Current content closure is copied only for policy/resolution inspection.
     // The fixture remains inert: no loader, parser, assets or native work is run.
     for (const file of [
-      'packages/engine/src/contentTypes.ts','packages/engine/dist/contentTypes.js','packages/engine/dist/contentTypes.d.ts',
-      'packages/engine/src/contentArtifacts.ts','packages/engine/dist/contentArtifacts.js','packages/engine/dist/contentArtifacts.d.ts',
-      'packages/engine/src/contentAtlasPages.ts','packages/engine/dist/contentAtlasPages.js','packages/engine/dist/contentAtlasPages.d.ts',
-      'packages/engine/src/contentLoader.ts','packages/engine/dist/contentLoader.js','packages/engine/dist/contentLoader.d.ts',
+      'packages/engine/src/content/contentTypes.ts','packages/engine/dist/content/contentTypes.js','packages/engine/dist/content/contentTypes.d.ts',
+      'packages/engine/src/content/contentArtifacts.ts','packages/engine/dist/content/contentArtifacts.js','packages/engine/dist/content/contentArtifacts.d.ts',
+      'packages/engine/src/content/contentAtlasPages.ts','packages/engine/dist/content/contentAtlasPages.js','packages/engine/dist/content/contentAtlasPages.d.ts',
+      'packages/engine/src/content/contentLoader.ts','packages/engine/dist/content/contentLoader.js','packages/engine/dist/content/contentLoader.d.ts',
       'packages/engine/src/internal/contentFactoryState.ts','packages/engine/dist/internal/contentFactoryState.js','packages/engine/dist/internal/contentFactoryState.d.ts',
       'packages/engine/src/resources.ts','packages/engine/dist/resources.js','packages/engine/dist/resources.d.ts',
       'packages/engine/web/resources.ts','packages/engine/dist/web/resources.js','packages/engine/dist/web/resources.d.ts',
     ]) write(file,readFileSync(path.join(repository,file)));
     // Keep the executable facade inert while preserving every admitted edge and
     // the exact resource clause. Genuine loader/Scope behavior is tested apart.
-    write('packages/engine/dist/contentLoader.js',"import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nimport '@egret/runtime';\nimport {createManifestAssetBinding} from './manifestResourceState.js';\nimport {requireContentEngine} from './internal/contentFactoryState.js';\nimport {contentFault,parseAtlasArtifact,parseSequenceArtifact} from './contentArtifacts.js';\nimport {parseAtlasPagesArtifact} from './contentAtlasPages.js';\nexport function createContentLoader() {}\n");
-    for (const file of ['packages/engine/src/Engine.ts','packages/engine/dist/Engine.js'])
-      append(file,"import {registerContentEngine} from './internal/contentFactoryState.js';\n");
+    write('packages/engine/dist/content/contentLoader.js',"import {isAdmittedResourceManifest} from '@egret/contracts/resources';\nimport '@egret/runtime';\nimport {createManifestAssetBinding} from '../assets/manifestResourceState.js';\nimport {requireContentEngine} from '../internal/contentFactoryState.js';\nimport {contentFault,parseAtlasArtifact,parseSequenceArtifact} from './contentArtifacts.js';\nimport {parseAtlasPagesArtifact} from './contentAtlasPages.js';\nexport function createContentLoader() {}\n");
+    for (const file of ['packages/engine/src/core/Engine.ts','packages/engine/dist/core/Engine.js'])
+      append(file,"import {registerContentEngine} from '../internal/contentFactoryState.js';\n");
     // M3.2 source/declaration inspection with inert executable edges. These
     // fixtures establish retained policy resolution only, never paragraph/UI behavior.
     // M3.4 extends the same finite inert fixture, never executes a theme or UI owner.
@@ -1385,9 +1385,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
   "packages/runtime/src/paragraph/index.ts",
   "packages/runtime/src/paragraph/request.ts",
   "packages/runtime/src/paragraph/types.ts",
-  "packages/engine/src/fontContentLoader.ts",
-  "packages/engine/dist/fontContentLoader.js",
-  "packages/engine/dist/fontContentLoader.d.ts",
+  "packages/engine/src/content/fontContentLoader.ts",
+  "packages/engine/dist/content/fontContentLoader.js",
+  "packages/engine/dist/content/fontContentLoader.d.ts",
   "packages/engine/web/ManifestFontContentLoader.ts",
   "packages/engine/dist/web/ManifestFontContentLoader.js",
   "packages/engine/dist/web/ManifestFontContentLoader.d.ts",
@@ -1400,9 +1400,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
   "packages/engine/web/ParagraphProviderChoice.ts",
   "packages/engine/dist/web/ParagraphProviderChoice.js",
   "packages/engine/dist/web/ParagraphProviderChoice.d.ts",
-  "packages/engine/src/fontContentTypes.ts",
-  "packages/engine/dist/fontContentTypes.js",
-  "packages/engine/dist/fontContentTypes.d.ts",
+  "packages/engine/src/content/fontContentTypes.ts",
+  "packages/engine/dist/content/fontContentTypes.js",
+  "packages/engine/dist/content/fontContentTypes.d.ts",
   "packages/contracts/src/resources/index.ts",
   "packages/contracts/dist/resources/index.js",
   "packages/contracts/dist/resources/index.d.ts",
@@ -1426,41 +1426,41 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write('node_modules/@egret/engine/web-paragraph.js',"export * from '../../../packages/engine/dist/web/paragraph.js';\n");
     // M3.3 policy fixtures remain inert while retaining the exact optional graph.
     const keyboardGraphFiles=[
-      'src/keyboardInput.ts','src/keyboardInputTypes.ts','src/input.ts',
+      'src/input/keyboardInput.ts','src/input/keyboardInputTypes.ts','src/input.ts',
       'web/BrowserKeyboardInput.ts','web/keyboard.ts','src/internal/mouseInputFactoryState.ts',
-      'dist/keyboardInput.js','dist/keyboardInput.d.ts','dist/keyboardInputTypes.js','dist/keyboardInputTypes.d.ts',
+      'dist/input/keyboardInput.js','dist/input/keyboardInput.d.ts','dist/input/keyboardInputTypes.js','dist/input/keyboardInputTypes.d.ts',
       'dist/input.js','dist/input.d.ts','dist/web/BrowserKeyboardInput.js','dist/web/BrowserKeyboardInput.d.ts','dist/web/keyboard.js','dist/web/keyboard.d.ts',
     ];
     // Text input: the same inert copies of its modules and of the WeChat keyboard input, so that their exact graph is checked.
     const textInputGraphFiles=['web/BrowserTextInput.ts','web/textInput.ts','dist/web/BrowserTextInput.js','dist/web/BrowserTextInput.d.ts','dist/web/textInput.js','dist/web/textInput.d.ts','web/WechatKeyboardTextInput.ts','web/wechatTextInput.ts','dist/web/WechatKeyboardTextInput.js','dist/web/WechatKeyboardTextInput.d.ts','dist/web/wechatTextInput.js','dist/web/wechatTextInput.d.ts'];
     // Hover and wheel: inert copies of its five modules and their build output, for the same reason.
-    const hoverGraphFiles=['src/hover.ts','src/hoverInput.ts','src/hoverInputTypes.ts','web/hover.ts','web/BrowserHoverInput.ts',
-      'dist/hover.js','dist/hover.d.ts','dist/hoverInput.js','dist/hoverInput.d.ts','dist/hoverInputTypes.js','dist/hoverInputTypes.d.ts',
+    const hoverGraphFiles=['src/hover.ts','src/input/hoverInput.ts','src/input/hoverInputTypes.ts','web/hover.ts','web/BrowserHoverInput.ts',
+      'dist/hover.js','dist/hover.d.ts','dist/input/hoverInput.js','dist/input/hoverInput.d.ts','dist/input/hoverInputTypes.js','dist/input/hoverInputTypes.d.ts',
       'dist/web/hover.js','dist/web/hover.d.ts','dist/web/BrowserHoverInput.js','dist/web/BrowserHoverInput.d.ts'];
     // Semantics: inert copies of its five modules and their build output, for the same reason.
-    const semanticGraphFiles=['src/semantics.ts','src/semanticTree.ts','src/semanticList.ts','src/semanticTypes.ts','web/semantics.ts','web/BrowserSemantics.ts',
-      'dist/semantics.js','dist/semantics.d.ts','dist/semanticTree.js','dist/semanticTree.d.ts','dist/semanticList.js','dist/semanticList.d.ts','dist/semanticTypes.js','dist/semanticTypes.d.ts',
+    const semanticGraphFiles=['src/semantics.ts','src/semantics/semanticTree.ts','src/semantics/semanticList.ts','src/semantics/semanticTypes.ts','web/semantics.ts','web/BrowserSemantics.ts',
+      'dist/semantics.js','dist/semantics.d.ts','dist/semantics/semanticTree.js','dist/semantics/semanticTree.d.ts','dist/semantics/semanticList.js','dist/semantics/semanticList.d.ts','dist/semantics/semanticTypes.js','dist/semantics/semanticTypes.d.ts',
       'dist/web/semantics.js','dist/web/semantics.d.ts','dist/web/BrowserSemantics.js','dist/web/BrowserSemantics.d.ts','web/screenControlReportState.ts','dist/web/screenControlReportState.js','dist/web/screenControlReportState.d.ts'];
     // Sound: inert copies of its five modules and their build output, for the same reason.
-    const audioGraphFiles=['src/audio.ts','src/audioMixer.ts','src/audioTypes.ts','web/audio.ts','web/BrowserAudio.ts',
-      'dist/audio.js','dist/audio.d.ts','dist/audioMixer.js','dist/audioMixer.d.ts','dist/audioTypes.js','dist/audioTypes.d.ts',
+    const audioGraphFiles=['src/audio.ts','src/audio/audioMixer.ts','src/audio/audioTypes.ts','web/audio.ts','web/BrowserAudio.ts',
+      'dist/audio.js','dist/audio.d.ts','dist/audio/audioMixer.js','dist/audio/audioMixer.d.ts','dist/audio/audioTypes.js','dist/audio/audioTypes.d.ts',
       'dist/web/audio.js','dist/web/audio.d.ts','dist/web/BrowserAudio.js','dist/web/BrowserAudio.d.ts'];
     // Gamepad: inert copies of its six modules and their build output, for the same reason.
-    const gamepadGraphFiles=['src/gamepad.ts','src/gamepadInput.ts','src/gamepadKeys.ts','src/gamepadTypes.ts','web/gamepad.ts','web/BrowserGamepadInput.ts',
-      'dist/gamepad.js','dist/gamepad.d.ts','dist/gamepadInput.js','dist/gamepadInput.d.ts','dist/gamepadKeys.js','dist/gamepadKeys.d.ts','dist/gamepadTypes.js','dist/gamepadTypes.d.ts',
+    const gamepadGraphFiles=['src/gamepad.ts','src/input/gamepadInput.ts','src/input/gamepadKeys.ts','src/input/gamepadTypes.ts','web/gamepad.ts','web/BrowserGamepadInput.ts',
+      'dist/gamepad.js','dist/gamepad.d.ts','dist/input/gamepadInput.js','dist/input/gamepadInput.d.ts','dist/input/gamepadKeys.js','dist/input/gamepadKeys.d.ts','dist/input/gamepadTypes.js','dist/input/gamepadTypes.d.ts',
       'dist/web/gamepad.js','dist/web/gamepad.d.ts','dist/web/BrowserGamepadInput.js','dist/web/BrowserGamepadInput.d.ts'];
     // Camera: inert copies of its modules and their build output, for the same reason.
-    const cameraGraphFiles=["src/camera.ts", "src/camera2d.ts", "src/cameraTypes.ts", "dist/camera.js", "dist/camera.d.ts", "dist/camera2d.js", "dist/camera2d.d.ts", "dist/cameraTypes.js", "dist/cameraTypes.d.ts"];
+    const cameraGraphFiles=["src/camera.ts", "src/camera/camera2d.ts", "src/camera/cameraTypes.ts", "dist/camera.js", "dist/camera.d.ts", "dist/camera/camera2d.js", "dist/camera/camera2d.d.ts", "dist/camera/cameraTypes.js", "dist/camera/cameraTypes.d.ts"];
     // Tilemap: inert copies of its modules and their build output, for the same reason.
-    const tilemapGraphFiles=["src/tilemap.ts", "src/tiledImport.ts", "src/tileMapDraw.ts", "src/tilemapTypes.ts", "dist/tilemap.js", "dist/tilemap.d.ts", "dist/tiledImport.js", "dist/tiledImport.d.ts", "dist/tileMapDraw.js", "dist/tileMapDraw.d.ts", "dist/tilemapTypes.js", "dist/tilemapTypes.d.ts"];
+    const tilemapGraphFiles=["src/tilemap.ts", "src/tilemap/tiledImport.ts", "src/tilemap/tileMapDraw.ts", "src/tilemap/tilemapTypes.ts", "dist/tilemap.js", "dist/tilemap.d.ts", "dist/tilemap/tiledImport.js", "dist/tilemap/tiledImport.d.ts", "dist/tilemap/tileMapDraw.js", "dist/tilemap/tileMapDraw.d.ts", "dist/tilemap/tilemapTypes.js", "dist/tilemap/tilemapTypes.d.ts"];
     // Particles: inert copies of its modules and their build output, for the same reason.
-    const particlesGraphFiles=["src/particles.ts", "src/particleEmitter.ts", "src/particleTypes.ts", "dist/particles.js", "dist/particles.d.ts", "dist/particleEmitter.js", "dist/particleEmitter.d.ts", "dist/particleTypes.js", "dist/particleTypes.d.ts"];
+    const particlesGraphFiles=["src/particles.ts", "src/particles/particleEmitter.ts", "src/particles/particleTypes.ts", "dist/particles.js", "dist/particles.d.ts", "dist/particles/particleEmitter.js", "dist/particles/particleEmitter.d.ts", "dist/particles/particleTypes.js", "dist/particles/particleTypes.d.ts"];
     // Physics2d: inert copies of its modules and their build output, for the same reason.
-    const physics2dGraphFiles=["src/physics2d.ts", "src/physics2dWorld.ts", "src/physics2dGeometry.ts", "src/physics2dTypes.ts", "dist/physics2d.js", "dist/physics2d.d.ts", "dist/physics2dWorld.js", "dist/physics2dWorld.d.ts", "dist/physics2dGeometry.js", "dist/physics2dGeometry.d.ts", "dist/physics2dTypes.js", "dist/physics2dTypes.d.ts"];
+    const physics2dGraphFiles=["src/physics2d.ts", "src/physics2d/physics2dWorld.ts", "src/physics2d/physics2dGeometry.ts", "src/physics2d/physics2dTypes.ts", "dist/physics2d.js", "dist/physics2d.d.ts", "dist/physics2d/physics2dWorld.js", "dist/physics2d/physics2dWorld.d.ts", "dist/physics2d/physics2dGeometry.js", "dist/physics2d/physics2dGeometry.d.ts", "dist/physics2d/physics2dTypes.js", "dist/physics2d/physics2dTypes.d.ts"];
     // Bitmapfont: inert copies of its modules and their build output, for the same reason.
-    const bitmapfontGraphFiles=["src/bitmapfont.ts", "src/bitmapFontParse.ts", "src/bitmapText.ts", "src/bitmapFontTypes.ts", "dist/bitmapfont.js", "dist/bitmapfont.d.ts", "dist/bitmapFontParse.js", "dist/bitmapFontParse.d.ts", "dist/bitmapText.js", "dist/bitmapText.d.ts", "dist/bitmapFontTypes.js", "dist/bitmapFontTypes.d.ts"];
+    const bitmapfontGraphFiles=["src/bitmapfont.ts", "src/text/bitmapFontParse.ts", "src/text/bitmapText.ts", "src/text/bitmapFontTypes.ts", "dist/bitmapfont.js", "dist/bitmapfont.d.ts", "dist/text/bitmapFontParse.js", "dist/text/bitmapFontParse.d.ts", "dist/text/bitmapText.js", "dist/text/bitmapText.d.ts", "dist/text/bitmapFontTypes.js", "dist/text/bitmapFontTypes.d.ts"];
     // Video: inert copies of its modules and their build output, for the same reason.
-    const videoGraphFiles=["src/video.ts", "src/videoPlayer.ts", "src/videoTypes.ts", "dist/video.js", "dist/video.d.ts", "dist/videoPlayer.js", "dist/videoPlayer.d.ts", "dist/videoTypes.js", "dist/videoTypes.d.ts", "web/video.ts", "web/BrowserVideo.ts", "dist/web/video.js", "dist/web/video.d.ts", "dist/web/BrowserVideo.js", "dist/web/BrowserVideo.d.ts"];
+    const videoGraphFiles=["src/video.ts", "src/video/videoPlayer.ts", "src/video/videoTypes.ts", "dist/video.js", "dist/video.d.ts", "dist/video/videoPlayer.js", "dist/video/videoPlayer.d.ts", "dist/video/videoTypes.js", "dist/video/videoTypes.d.ts", "web/video.ts", "web/BrowserVideo.ts", "dist/web/video.js", "dist/web/video.d.ts", "dist/web/BrowserVideo.js", "dist/web/BrowserVideo.d.ts"];
     // Frame loop: inert copies of its modules and their build output, for the same reason.
     const loopGraphFiles=['web/loop.ts','web/BrowserFrameLoop.ts','dist/web/loop.js','dist/web/loop.d.ts','dist/web/BrowserFrameLoop.js','dist/web/BrowserFrameLoop.d.ts'];
     // Browser game: inert copies of its modules and their build output, for the same reason.
@@ -1588,7 +1588,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       if(name==='engine')write('node_modules/@egret/engine/web-editing.js','export function createBrowserEditorFontProvider() {}\nexport function createBrowserTextEditor() {}\n');
     }
     // Layer policy uses complete current clauses and inert function bodies, not behavioral substitutes.
-    const uiLayerPolicyFiles=["packages/runtime/src/ui/displayCommit.ts","packages/runtime/dist/ui/displayCommit.js","packages/runtime/dist/ui/displayCommit.d.ts","packages/engine/src/internal/uiFactoryState.ts","packages/engine/dist/internal/uiFactoryState.js","packages/engine/dist/internal/uiFactoryState.d.ts","packages/engine/src/keyboardInput.ts","packages/engine/dist/keyboardInput.js","packages/engine/src/internal/uiRootState.ts","packages/engine/dist/internal/uiRootState.js","packages/engine/dist/internal/uiRootState.d.ts","packages/engine/src/ui/uiRoot.ts","packages/engine/dist/ui/uiRoot.js","packages/engine/web/BrowserTextEditor.ts","packages/engine/dist/web/BrowserTextEditor.js","packages/engine/src/ui/types.ts","packages/engine/dist/ui/types.d.ts","packages/engine/src/ui/index.ts","packages/engine/dist/ui/index.js","packages/engine/dist/ui/index.d.ts","packages/engine/src/ui/layerTypes.ts","packages/engine/dist/ui/layerTypes.js","packages/engine/dist/ui/layerTypes.d.ts","packages/engine/src/ui/layers.ts","packages/engine/dist/ui/layers.js","packages/engine/dist/ui/layers.d.ts"];
+    const uiLayerPolicyFiles=["packages/runtime/src/ui/displayCommit.ts","packages/runtime/dist/ui/displayCommit.js","packages/runtime/dist/ui/displayCommit.d.ts","packages/engine/src/internal/uiFactoryState.ts","packages/engine/dist/internal/uiFactoryState.js","packages/engine/dist/internal/uiFactoryState.d.ts","packages/engine/src/input/keyboardInput.ts","packages/engine/dist/input/keyboardInput.js","packages/engine/src/internal/uiRootState.ts","packages/engine/dist/internal/uiRootState.js","packages/engine/dist/internal/uiRootState.d.ts","packages/engine/src/ui/uiRoot.ts","packages/engine/dist/ui/uiRoot.js","packages/engine/web/BrowserTextEditor.ts","packages/engine/dist/web/BrowserTextEditor.js","packages/engine/src/ui/types.ts","packages/engine/dist/ui/types.d.ts","packages/engine/src/ui/index.ts","packages/engine/dist/ui/index.js","packages/engine/dist/ui/index.d.ts","packages/engine/src/ui/layerTypes.ts","packages/engine/dist/ui/layerTypes.js","packages/engine/dist/ui/layerTypes.d.ts","packages/engine/src/ui/layers.ts","packages/engine/dist/ui/layers.js","packages/engine/dist/ui/layers.d.ts"];
     for(const name of ['uiRootDisplay','uiRootModel','uiRootBindings','uiRootPreparation','uiRootCommit','uiRootList'])uiLayerPolicyFiles.push(
       'packages/engine/src/ui/'+name+'.ts','packages/engine/dist/ui/'+name+'.js','packages/engine/dist/ui/'+name+'.d.ts');
     for(const file of uiLayerPolicyFiles){
@@ -1601,34 +1601,34 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     }
     // M2.4 synthetic literal closure; genuine publication behavior is tested separately.
     const preparedSubtreeFixtureGraph = {
-  "packages/engine/src/Engine.ts": [
+  "packages/engine/src/core/Engine.ts": [
     [
       "static",
-      "./assetGroup.js"
+      "../assets/assetGroup.js"
     ],
     [
       "static",
-      "./assetGroup.js"
+      "../assets/assetGroup.js"
     ],
     [
       "static",
-      "./assetGroupTypes.js"
+      "../assets/assetGroupTypes.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
@@ -1644,91 +1644,91 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
-      "./internal/contentFactoryState.js"
+      "../internal/contentFactoryState.js"
     ],
     [
       "static",
-      "./internal/sequenceControllerFactoryState.js"
+      "../internal/sequenceControllerFactoryState.js"
     ],
     [
       "static",
-      "./internal/sequenceControllerFactoryState.js"
+      "../internal/sequenceControllerFactoryState.js"
     ],
     [
       "static",
-      "./internal/textFieldFactoryState.js"
+      "../internal/textFieldFactoryState.js"
     ],
     [
       "static",
-      "./internal/texturedFrameState.js"
+      "../internal/texturedFrameState.js"
     ],
     [
       "static",
-      "./internal/uiFactoryState.js"
+      "../internal/uiFactoryState.js"
     ],
     [
       "static",
-      "./internal/uiFactoryState.js"
+      "../internal/uiFactoryState.js"
     ],
     [
       "static",
-      "./manifestAssetGroup.js"
+      "../assets/manifestAssetGroup.js"
     ],
     [
       "static",
-      "./manifestAssetGroup.js"
+      "../assets/manifestAssetGroup.js"
     ],
     [
       "static",
-      "./manifestResourceTypes.js"
+      "../assets/manifestResourceTypes.js"
     ],
     [
       "static",
-      "./mouseInput.js"
+      "../input/mouseInput.js"
     ],
     [
       "static",
-      "./mouseInput.js"
+      "../input/mouseInput.js"
     ],
     [
       "static",
-      "./sequencePlayback.js"
+      "../sequence/sequencePlayback.js"
     ],
     [
       "static",
-      "./sequencePlayback.js"
+      "../sequence/sequencePlayback.js"
     ],
     [
       "static",
-      "./sequencePlaybackTypes.js"
+      "../sequence/sequencePlaybackTypes.js"
     ],
     [
       "static",
-      "./sequenceTargetClaims.js"
+      "../sequence/sequenceTargetClaims.js"
     ],
     [
       "static",
-      "./tween.js"
+      "../time/tween.js"
     ],
     [
       "static",
-      "./tween.js"
+      "../time/tween.js"
     ],
     [
       "static",
-      "./tweenTypes.js"
+      "../time/tweenTypes.js"
     ],
     [
       "static",
@@ -1771,18 +1771,18 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/Engine.js": [
+  "packages/engine/dist/core/Engine.js": [
     [
       "static",
-      "./assetGroup.js"
+      "../assets/assetGroup.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
@@ -1794,47 +1794,47 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./internal/contentFactoryState.js"
+      "../internal/contentFactoryState.js"
     ],
     [
       "static",
-      "./internal/sequenceControllerFactoryState.js"
+      "../internal/sequenceControllerFactoryState.js"
     ],
     [
       "static",
-      "./internal/textFieldFactoryState.js"
+      "../internal/textFieldFactoryState.js"
     ],
     [
       "static",
-      "./internal/texturedFrameState.js"
+      "../internal/texturedFrameState.js"
     ],
     [
       "static",
-      "./internal/uiFactoryState.js"
+      "../internal/uiFactoryState.js"
     ],
     [
       "static",
-      "./manifestAssetGroup.js"
+      "../assets/manifestAssetGroup.js"
     ],
     [
       "static",
-      "./mouseInput.js"
+      "../input/mouseInput.js"
     ],
     [
       "static",
-      "./sequencePlayback.js"
+      "../sequence/sequencePlayback.js"
     ],
     [
       "static",
-      "./sequenceTargetClaims.js"
+      "../sequence/sequenceTargetClaims.js"
     ],
     [
       "static",
-      "./tween.js"
+      "../time/tween.js"
     ],
     [
       "static",
@@ -1849,18 +1849,18 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/Engine.d.ts": [
+  "packages/engine/dist/core/Engine.d.ts": [
     [
       "static",
-      "./assetGroupTypes.js"
+      "../assets/assetGroupTypes.js"
     ],
     [
       "static",
-      "./bitmapBindingTicket.js"
+      "../assets/bitmapBindingTicket.js"
     ],
     [
       "static",
-      "./bitmapResourceSlot.js"
+      "../assets/bitmapResourceSlot.js"
     ],
     [
       "static",
@@ -1868,23 +1868,23 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     ],
     [
       "static",
-      "./gameClock.js"
+      "../time/gameClock.js"
     ],
     [
       "static",
-      "./gameClockTypes.js"
+      "../time/gameClockTypes.js"
     ],
     [
       "static",
-      "./manifestResourceTypes.js"
+      "../assets/manifestResourceTypes.js"
     ],
     [
       "static",
-      "./sequencePlaybackTypes.js"
+      "../sequence/sequencePlaybackTypes.js"
     ],
     [
       "static",
-      "./tweenTypes.js"
+      "../time/tweenTypes.js"
     ],
     [
       "static",
@@ -1911,7 +1911,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/src/displaySubtreeTicket.ts": [
+  "packages/engine/src/core/displaySubtreeTicket.ts": [
     [
       "static",
       "@egret/runtime"
@@ -1921,13 +1921,13 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/displaySubtreeTicket.js": [
+  "packages/engine/dist/core/displaySubtreeTicket.js": [
     [
       "static",
       "@egret/runtime"
     ]
   ],
-  "packages/engine/dist/displaySubtreeTicket.d.ts": [
+  "packages/engine/dist/core/displaySubtreeTicket.d.ts": [
     [
       "dynamic",
       "@egret/runtime"
@@ -2220,7 +2220,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       const name=entry.name.slice(0,-3);
       for(const file of ['packages/engine/src/animation/'+name+'.ts','packages/engine/dist/animation/'+name+'.js','packages/engine/dist/animation/'+name+'.d.ts'])currentSequencePolicyOwner(file);
     }
-    for(const name of ['contentLoader','internal/contentFactoryState'])for(const file of ['packages/engine/src/'+name+'.ts','packages/engine/dist/'+name+'.js','packages/engine/dist/'+name+'.d.ts'])currentSequencePolicyOwner(file);
+    for(const name of ['content/contentLoader','internal/contentFactoryState'])for(const file of ['packages/engine/src/'+name+'.ts','packages/engine/dist/'+name+'.js','packages/engine/dist/'+name+'.d.ts'])currentSequencePolicyOwner(file);
     write('node_modules/@egret/engine/animation.js',"export * from '../../../packages/engine/dist/animation/index.js';\n");
     if(sequenceMutation){
       const baseline=spawnSync(process.execPath,['tools/check-boundaries.mjs'],{cwd:root,encoding:'utf8'});
@@ -2232,7 +2232,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         'root-type':['packages/engine/dist/index.d.ts','export interface SequenceController {}\n'],
         'root-edge':['packages/engine/src/ProbeSequence.ts',"import './animation/sequenceController.js';\n"],
         'factory-edge':['packages/engine/src/ProbeSequence.ts',"import './internal/sequenceControllerFactoryState.js';\n"],
-        'claims-edge':['packages/engine/src/ProbeSequence.ts',"import './sequenceTargetClaims.js';\n"],
+        'claims-edge':['packages/engine/src/ProbeSequence.ts',"import './sequence/sequenceTargetClaims.js';\n"],
         'host-timer':['packages/engine/src/animation/sequenceController.ts','const badSequenceTimer=setTimeout(()=>{},1);\n'],
       };
       const [file,addition]=edits[sequenceMutation];write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+addition);
@@ -2257,7 +2257,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         'runtime-dynamic-import':['packages/runtime/dist/displayNodeState.js','',"const later=()=>import('./EgretError.js');\n"],
         // Engine layer rules: a browser import of a core source, an unlisted lazy import, and a value cycle.
         'engine-layer-cross':['packages/engine/web/ProbeLayer.ts','',"import '../src/Engine.js';\n"],
-        'engine-lazy-import':['packages/engine/src/startEngine.ts','',"const lazyClock=()=>import('./gameClock.js');\n"],
+        'engine-lazy-import':['packages/engine/src/core/startEngine.ts','',"const lazyClock=()=>import('../time/gameClock.js');\n"],
         'engine-value-cycle':['packages/engine/dist/ProbeCycle.js','',"import './ProbeCycle.js';\n"],
       };
       const edit=edits[sharedMutation];assert.ok(edit,'finite M1.3 mutation');const[file,before,after]=edit,original=existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'';
@@ -2374,10 +2374,10 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       assert.equal(baseline.status,0,'MI1 mutation requires canonical baseline first: '+baseline.stdout+baseline.stderr);assert.match(baseline.stdout,/Boundary check PASS/);
       const edits={
         'button-root-type-leak':['packages/engine/dist/index.d.ts','','export interface BitmapButton {}\n'],
-        'button-types-runtime':['packages/engine/dist/bitmapButtonTypes.js','','export const ButtonTypeRuntime=1;\n'],
-        'button-private-target':['packages/engine/src/ProbeButton.ts','',"import type {BitmapButton} from './bitmapButtonTypes.js';\n"],
-        'button-core-dom':['packages/engine/src/bitmapButton.ts','','const element=document;\n'],
-        'button-core-clock':['packages/engine/src/bitmapButton.ts','','const clock=Date;\n'],
+        'button-types-runtime':['packages/engine/dist/input/bitmapButtonTypes.js','','export const ButtonTypeRuntime=1;\n'],
+        'button-private-target':['packages/engine/src/ProbeButton.ts','',"import type {BitmapButton} from './input/bitmapButtonTypes.js';\n"],
+        'button-core-dom':['packages/engine/src/input/bitmapButton.ts','','const element=document;\n'],
+        'button-core-clock':['packages/engine/src/input/bitmapButton.ts','','const clock=Date;\n'],
         'button-wrong-forward':['packages/engine/web/input.ts',"export {createBitmapButton} from '#egret-mouse-input';","export {createBitmapButton} from './MouseInput.js';"],
         'extra-runtime':['packages/engine/dist/web/input.js','','export function extraMouseInput() {}\n'],
         'extra-type':['packages/engine/dist/web/input.d.ts','','export interface ExtraMouseInput {}\n'],
@@ -2387,12 +2387,12 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         'root-type-leak':['packages/engine/dist/index.d.ts','','export interface MouseInputPayload {}\n'],
         'gpu-type-leak':['packages/engine/dist/web/webgpu.d.ts','','export interface MouseInputState {}\n'],
         'engine-assembly-type':['packages/engine/dist/index.d.ts','','export interface DisplayInputOperations {}\n'],
-        'types-runtime':['packages/engine/dist/mouseInputTypes.js','','export const MouseInputTypeRuntime=1;\n'],
+        'types-runtime':['packages/engine/dist/input/mouseInputTypes.js','','export const MouseInputTypeRuntime=1;\n'],
         'browser-extra-import':['packages/engine/web/MouseInput.ts','',"import {Scope} from '@egret/runtime';\n"],
         'browser-dynamic-import':['packages/engine/web/MouseInput.ts','',"const lazyInput=()=>import('./MouseInput.js');\n"],
         'browser-emitted-src':['packages/engine/web/MouseInput.ts',"from '#egret-mouse-input'","from '../src/mouseInput.js'"],
-        'startup-ready':['packages/engine/src/startEngine.ts','await host.start?.(); markMouseInputEngineStarted(engine);','markMouseInputEngineStarted(engine); await host.start?.();'],
-        'private-type-target':['packages/engine/src/ProbeMouse.ts','',"import type {MouseInput} from './mouseInputTypes.js';\n"],
+        'startup-ready':['packages/engine/src/core/startEngine.ts','await host.start?.(); markMouseInputEngineStarted(engine);','markMouseInputEngineStarted(engine); await host.start?.();'],
+        'private-type-target':['packages/engine/src/ProbeMouse.ts','',"import type {MouseInput} from './input/mouseInputTypes.js';\n"],
         'private-alias-importer':['packages/engine/web/ProbeMouse.ts','',"import type {MouseInput} from '#egret-mouse-input';\n"],
       };
       const edit=edits[mouseInputMutation];assert.ok(edit,'finite MI1 assigned mutation');const [file,before,after]=edit;
@@ -2420,12 +2420,12 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     if(hoverMutation){
       const edits={
         'escaped-browser-module':['packages/engine/web/ProbeHover.ts',"import {createBrowserHoverInput} from './BrowserHoverInput.js';\nvoid createBrowserHoverInput;\n"],
-        'escaped-core-module':['packages/engine/src/probeHover.ts',"import {createHoverInput} from './hoverInput.js';\nvoid createHoverInput;\n"],
+        'escaped-core-module':['packages/engine/src/probeHover.ts',"import {createHoverInput} from './input/hoverInput.js';\nvoid createHoverInput;\n"],
         'logical-entry-elsewhere':['packages/engine/web/ProbeHoverEntry.ts',"import {createHoverInput} from '@egret/engine/input/hover';\nvoid createHoverInput;\n"],
         'extra-export':['packages/engine/web/hover.ts','export const extra=1;\n'],
         'extra-core-export':['packages/engine/src/hover.ts','export const extra=1;\n'],
         'private-import':['packages/engine/web/BrowserHoverInput.ts',"import './pointer.js';\n"],
-        'timer':['packages/engine/src/hoverInput.ts','setTimeout(()=>{},0);\n'],
+        'timer':['packages/engine/src/input/hoverInput.ts','setTimeout(()=>{},0);\n'],
       };
       const edit=edits[hoverMutation];assert.ok(edit,'finite hover assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
@@ -2433,15 +2433,15 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     if(semanticsMutation){
       const edits={
         'escaped-browser-module':['packages/engine/web/ProbeSemantics.ts',"import {createBrowserSemantics} from './BrowserSemantics.js';\nvoid createBrowserSemantics;\n"],
-        'escaped-core-module':['packages/engine/src/probeSemantics.ts',"import {createUiSemantics} from './semanticTree.js';\nvoid createUiSemantics;\n"],
-        'escaped-list-module':['packages/engine/src/probeSemanticList.ts',"import {createUiListSemantics} from './semanticList.js';\nvoid createUiListSemantics;\n"],
-        'timer-in-list':['packages/engine/src/semanticList.ts','void setTimeout;\n'],
+        'escaped-core-module':['packages/engine/src/probeSemantics.ts',"import {createUiSemantics} from './semantics/semanticTree.js';\nvoid createUiSemantics;\n"],
+        'escaped-list-module':['packages/engine/src/probeSemanticList.ts',"import {createUiListSemantics} from './semantics/semanticList.js';\nvoid createUiListSemantics;\n"],
+        'timer-in-list':['packages/engine/src/semantics/semanticList.ts','void setTimeout;\n'],
         'tree-entry-elsewhere':['packages/engine/web/ProbeSemanticsEntry.ts',"import type {UiSemantics} from '@egret/engine/ui/semantics';\nexport type Probe=UiSemantics;\n"],
         'extra-export':['packages/engine/web/semantics.ts','export const extra=1;\n'],
         'extra-core-export':['packages/engine/src/semantics.ts','export const extra=1;\n'],
         'private-import':['packages/engine/web/BrowserSemantics.ts',"import './pointer.js';\n"],
         'timer':['packages/engine/web/BrowserSemantics.ts','setTimeout(()=>{},0);\n'],
-        'page-in-tree':['packages/engine/src/semanticTree.ts','void globalThis.document;\n'],
+        'page-in-tree':['packages/engine/src/semantics/semanticTree.ts','void globalThis.document;\n'],
       };
       const edit=edits[semanticsMutation];assert.ok(edit,'finite semantics assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
@@ -2449,14 +2449,14 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     if(audioMutation){
       const edits={
         'escaped-browser-module':['packages/engine/web/ProbeAudio.ts',"import {createBrowserAudio} from './BrowserAudio.js';\nvoid createBrowserAudio;\n"],
-        'escaped-core-module':['packages/engine/src/probeAudio.ts',"import {createAudioMixer} from './audioMixer.js';\nvoid createAudioMixer;\n"],
+        'escaped-core-module':['packages/engine/src/probeAudio.ts',"import {createAudioMixer} from './audio/audioMixer.js';\nvoid createAudioMixer;\n"],
         'mixer-entry-elsewhere':['packages/engine/web/ProbeAudioEntry.ts',"import type {AudioMixer} from '@egret/engine/audio';\nexport type Probe=AudioMixer;\n"],
         'extra-export':['packages/engine/web/audio.ts','export const extra=1;\n'],
         'extra-core-export':['packages/engine/src/audio.ts','export const extra=1;\n'],
         'private-import':['packages/engine/web/BrowserAudio.ts',"import './pointer.js';\n"],
-        'timer':['packages/engine/src/audioMixer.ts','setTimeout(()=>{},0);\n'],
+        'timer':['packages/engine/src/audio/audioMixer.ts','setTimeout(()=>{},0);\n'],
         'request':['packages/engine/web/BrowserAudio.ts','void fetch;\n'],
-        'page-in-mixer':['packages/engine/src/audioMixer.ts','void globalThis.document;\n'],
+        'page-in-mixer':['packages/engine/src/audio/audioMixer.ts','void globalThis.document;\n'],
       };
       const edit=edits[audioMutation];assert.ok(edit,'finite sound assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
@@ -2464,81 +2464,81 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     if(gamepadMutation){
       const edits={
         'escaped-browser-module':['packages/engine/web/ProbeGamepad.ts',"import {createBrowserGamepadInput} from './BrowserGamepadInput.js';\nvoid createBrowserGamepadInput;\n"],
-        'escaped-core-module':['packages/engine/src/probeGamepad.ts',"import {createGamepadInput} from './gamepadInput.js';\nvoid createGamepadInput;\n"],
-        'escaped-keys-module':['packages/engine/src/probeGamepadKeys.ts',"import {bindGamepadKeys} from './gamepadKeys.js';\nvoid bindGamepadKeys;\n"],
+        'escaped-core-module':['packages/engine/src/probeGamepad.ts',"import {createGamepadInput} from './input/gamepadInput.js';\nvoid createGamepadInput;\n"],
+        'escaped-keys-module':['packages/engine/src/probeGamepadKeys.ts',"import {bindGamepadKeys} from './input/gamepadKeys.js';\nvoid bindGamepadKeys;\n"],
         'logical-entry-elsewhere':['packages/engine/web/ProbeGamepadEntry.ts',"import type {GamepadInput} from '@egret/engine/input/gamepad';\nexport type Probe=GamepadInput;\n"],
         'extra-export':['packages/engine/web/gamepad.ts','export const extra=1;\n'],
         'extra-core-export':['packages/engine/src/gamepad.ts','export const extra=1;\n'],
         'private-import':['packages/engine/web/BrowserGamepadInput.ts',"import './keyboard.js';\n"],
-        'timer':['packages/engine/src/gamepadKeys.ts','setTimeout(()=>{},0);\n'],
+        'timer':['packages/engine/src/input/gamepadKeys.ts','setTimeout(()=>{},0);\n'],
         'frame':['packages/engine/web/BrowserGamepadInput.ts','void requestAnimationFrame;\n'],
-        'page-in-input':['packages/engine/src/gamepadInput.ts','void globalThis.document;\n'],
+        'page-in-input':['packages/engine/src/input/gamepadInput.ts','void globalThis.document;\n'],
       };
       const edit=edits[gamepadMutation];assert.ok(edit,'finite gamepad assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
     }
     if(videoMutation){
       const edits={
-        'escaped-core-module':['packages/engine/src/probeVideo.ts',"import {createVideo} from './videoPlayer.js';\nvoid createVideo;\n"],
+        'escaped-core-module':['packages/engine/src/probeVideo.ts',"import {createVideo} from './video/videoPlayer.js';\nvoid createVideo;\n"],
         'extra-core-export':['packages/engine/src/video.ts',"export const extra=1;\n"],
-        'private-import':['packages/engine/src/videoPlayer.ts',"import './pointerInput.js';\n"],
-        'timer':['packages/engine/src/videoPlayer.ts',"setTimeout(()=>{},0);\n"],
-        'page-in-core':['packages/engine/src/videoPlayer.ts',"void globalThis.document;\n"],
+        'private-import':['packages/engine/src/video/videoPlayer.ts',"import './input/pointerInput.js';\n"],
+        'timer':['packages/engine/src/video/videoPlayer.ts',"setTimeout(()=>{},0);\n"],
+        'page-in-core':['packages/engine/src/video/videoPlayer.ts',"void globalThis.document;\n"],
       };
       const edit=edits[videoMutation];assert.ok(edit,'finite video assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
     }
     if(bitmapfontMutation){
       const edits={
-        'escaped-core-module':['packages/engine/src/probeBitmapfont.ts',"import {parseBitmapFont} from './bitmapFontParse.js';\nvoid parseBitmapFont;\n"],
+        'escaped-core-module':['packages/engine/src/probeBitmapfont.ts',"import {parseBitmapFont} from './text/bitmapFontParse.js';\nvoid parseBitmapFont;\n"],
         'extra-core-export':['packages/engine/src/bitmapfont.ts',"export const extra=1;\n"],
-        'private-import':['packages/engine/src/bitmapFontParse.ts',"import './pointerInput.js';\n"],
-        'timer':['packages/engine/src/bitmapFontParse.ts',"setTimeout(()=>{},0);\n"],
-        'page-in-core':['packages/engine/src/bitmapFontParse.ts',"void globalThis.document;\n"],
+        'private-import':['packages/engine/src/text/bitmapFontParse.ts',"import './input/pointerInput.js';\n"],
+        'timer':['packages/engine/src/text/bitmapFontParse.ts',"setTimeout(()=>{},0);\n"],
+        'page-in-core':['packages/engine/src/text/bitmapFontParse.ts',"void globalThis.document;\n"],
       };
       const edit=edits[bitmapfontMutation];assert.ok(edit,'finite bitmapfont assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
     }
     if(physics2dMutation){
       const edits={
-        'escaped-core-module':['packages/engine/src/probePhysics2d.ts',"import {createPhysicsWorld} from './physics2dWorld.js';\nvoid createPhysicsWorld;\n"],
+        'escaped-core-module':['packages/engine/src/probePhysics2d.ts',"import {createPhysicsWorld} from './physics2d/physics2dWorld.js';\nvoid createPhysicsWorld;\n"],
         'extra-core-export':['packages/engine/src/physics2d.ts',"export const extra=1;\n"],
-        'private-import':['packages/engine/src/physics2dWorld.ts',"import './pointerInput.js';\n"],
-        'timer':['packages/engine/src/physics2dWorld.ts',"setTimeout(()=>{},0);\n"],
-        'page-in-core':['packages/engine/src/physics2dWorld.ts',"void globalThis.document;\n"],
+        'private-import':['packages/engine/src/physics2d/physics2dWorld.ts',"import './input/pointerInput.js';\n"],
+        'timer':['packages/engine/src/physics2d/physics2dWorld.ts',"setTimeout(()=>{},0);\n"],
+        'page-in-core':['packages/engine/src/physics2d/physics2dWorld.ts',"void globalThis.document;\n"],
       };
       const edit=edits[physics2dMutation];assert.ok(edit,'finite physics2d assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
     }
     if(particlesMutation){
       const edits={
-        'escaped-core-module':['packages/engine/src/probeParticles.ts',"import {createParticleEmitter} from './particleEmitter.js';\nvoid createParticleEmitter;\n"],
+        'escaped-core-module':['packages/engine/src/probeParticles.ts',"import {createParticleEmitter} from './particles/particleEmitter.js';\nvoid createParticleEmitter;\n"],
         'extra-core-export':['packages/engine/src/particles.ts',"export const extra=1;\n"],
-        'private-import':['packages/engine/src/particleEmitter.ts',"import './pointerInput.js';\n"],
-        'timer':['packages/engine/src/particleEmitter.ts',"setTimeout(()=>{},0);\n"],
-        'page-in-core':['packages/engine/src/particleEmitter.ts',"void globalThis.document;\n"],
+        'private-import':['packages/engine/src/particles/particleEmitter.ts',"import './input/pointerInput.js';\n"],
+        'timer':['packages/engine/src/particles/particleEmitter.ts',"setTimeout(()=>{},0);\n"],
+        'page-in-core':['packages/engine/src/particles/particleEmitter.ts',"void globalThis.document;\n"],
       };
       const edit=edits[particlesMutation];assert.ok(edit,'finite particles assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
     }
     if(tilemapMutation){
       const edits={
-        'escaped-core-module':['packages/engine/src/probeTilemap.ts',"import {importTiledMap} from './tiledImport.js';\nvoid importTiledMap;\n"],
+        'escaped-core-module':['packages/engine/src/probeTilemap.ts',"import {importTiledMap} from './tilemap/tiledImport.js';\nvoid importTiledMap;\n"],
         'extra-core-export':['packages/engine/src/tilemap.ts',"export const extra=1;\n"],
-        'private-import':['packages/engine/src/tiledImport.ts',"import './pointerInput.js';\n"],
-        'timer':['packages/engine/src/tiledImport.ts',"setTimeout(()=>{},0);\n"],
-        'page-in-core':['packages/engine/src/tiledImport.ts',"void globalThis.document;\n"],
+        'private-import':['packages/engine/src/tilemap/tiledImport.ts',"import './input/pointerInput.js';\n"],
+        'timer':['packages/engine/src/tilemap/tiledImport.ts',"setTimeout(()=>{},0);\n"],
+        'page-in-core':['packages/engine/src/tilemap/tiledImport.ts',"void globalThis.document;\n"],
       };
       const edit=edits[tilemapMutation];assert.ok(edit,'finite tilemap assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
     }
     if(cameraMutation){
       const edits={
-        'escaped-core-module':['packages/engine/src/probeCamera.ts',"import {createCamera2D} from './camera2d.js';\nvoid createCamera2D;\n"],
+        'escaped-core-module':['packages/engine/src/probeCamera.ts',"import {createCamera2D} from './camera/camera2d.js';\nvoid createCamera2D;\n"],
         'extra-core-export':['packages/engine/src/camera.ts',"export const extra=1;\n"],
-        'private-import':['packages/engine/src/camera2d.ts',"import './pointerInput.js';\n"],
-        'timer':['packages/engine/src/camera2d.ts',"setTimeout(()=>{},0);\n"],
-        'page-in-core':['packages/engine/src/camera2d.ts',"void globalThis.document;\n"],
+        'private-import':['packages/engine/src/camera/camera2d.ts',"import './input/pointerInput.js';\n"],
+        'timer':['packages/engine/src/camera/camera2d.ts',"setTimeout(()=>{},0);\n"],
+        'page-in-core':['packages/engine/src/camera/camera2d.ts',"void globalThis.document;\n"],
       };
       const edit=edits[cameraMutation];assert.ok(edit,'finite camera assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
@@ -3055,7 +3055,7 @@ for(const [name,reason]of [
   ['runtime-layer-cross','Runtime layers: import leaves its layer: packages/runtime/src/displayNodeState.ts ../dist/EgretError.js'],
   ['runtime-dynamic-import','Runtime layers: dynamic import: packages/runtime/dist/displayNodeState.js'],
   ['engine-layer-cross','Engine layers: import leaves its layer: packages/engine/web/ProbeLayer.ts ../src/Engine.js'],
-  ['engine-lazy-import','Engine layers: lazy import outside the reviewed list: packages/engine/src/startEngine.ts -> ./gameClock.js'],
+  ['engine-lazy-import','Engine layers: lazy import outside the reviewed list: packages/engine/src/core/startEngine.ts -> ../time/gameClock.js'],
   ['engine-value-cycle','Engine layers: value import cycle: packages/engine/dist/ProbeCycle.js -> packages/engine/dist/ProbeCycle.js'],
 ])test('Layer policy '+name+' requires healthy baseline and assigned refusal',()=>{
   fixture({imported:'robust-predicates',sharedMutation:name},result=>{

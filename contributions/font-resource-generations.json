@@ -29,12 +29,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/fontContentLoader.ts",
+      "path": "packages/engine/src/content/fontContentLoader.ts",
       "originRole": "First-party independently authored font artifact, ownership, runtime generation, example or verification implementation.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/fontContentTypes.ts",
+      "path": "packages/engine/src/content/fontContentTypes.ts",
       "originRole": "First-party independently authored font artifact, ownership, runtime generation, example or verification implementation.",
       "criticalComment": true
     },

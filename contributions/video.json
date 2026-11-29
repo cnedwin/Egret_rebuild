@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "files": [
     {"path": "packages/engine/src/video.ts", "originRole": "First-party optional entry of video as a display object; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/videoPlayer.ts", "originRole": "First-party video player that leases each new picture of a source as the texture of one Bitmap; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/videoTypes.ts", "originRole": "First-party types of video and its sources; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/video/videoPlayer.ts", "originRole": "First-party video player that leases each new picture of a source as the texture of one Bitmap; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/video/videoTypes.ts", "originRole": "First-party types of video and its sources; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "packages/engine/web/video.ts", "originRole": "First-party optional browser entry of video; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "packages/engine/web/BrowserVideo.ts", "originRole": "First-party video source over a video element of the page, reading back each presented picture; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/video.test.mjs", "originRole": "First-party Node tests of the video player with a driven source; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},

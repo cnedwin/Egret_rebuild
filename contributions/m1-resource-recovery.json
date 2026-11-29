@@ -81,22 +81,22 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/bitmapBindingTicket.ts",
+      "path": "packages/engine/src/assets/bitmapBindingTicket.ts",
       "originRole": "First-party existing bitmap binding or browser image provider extended for M1.5 staged resource ownership and bounded loading diagnostics; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/manifestAssetGroup.ts",
+      "path": "packages/engine/src/assets/manifestAssetGroup.ts",
       "originRole": "First-party M1.5 resource identity, loading, staged upload and device recovery implementation, verification or bilingual documentation; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/manifestResourceState.ts",
+      "path": "packages/engine/src/assets/manifestResourceState.ts",
       "originRole": "First-party M1.5 resource identity, loading, staged upload and device recovery implementation, verification or bilingual documentation; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/manifestResourceTypes.ts",
+      "path": "packages/engine/src/assets/manifestResourceTypes.ts",
       "originRole": "First-party M1.5 resource identity, loading, staged upload and device recovery implementation, verification or bilingual documentation; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },

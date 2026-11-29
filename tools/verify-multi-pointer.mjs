@@ -38,7 +38,7 @@ const pwEntry=fingerprintFile(pw,'index.mjs');
 const html='examples/multi-pointer/index.html',main='examples/multi-pointer/main.mjs';
 const aliases={
  '#egret-textured-frame-state':'/packages/engine/dist/internal/texturedFrameState.js',
- '#egret-pointer-input':'/packages/engine/dist/pointerInput.js',
+ '#egret-pointer-input':'/packages/engine/dist/input/pointerInput.js',
  '@egret/engine':'/packages/engine/dist/index.js',
  '@egret/engine/input':'/packages/engine/dist/input.js',
  '@egret/engine/web':'/packages/engine/dist/web/index.js',

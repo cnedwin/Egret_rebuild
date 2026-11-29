@@ -97,7 +97,7 @@ export function literalImports(text){const lexical=tokens(text),result=[];
   return result;
 }
 const HOSTS=['packages/engine/dist/web/CanvasHost.js','packages/engine/dist/web/WebGPUHost.js'];
-const ENGINE='packages/engine/dist/Engine.js';
+const ENGINE='packages/engine/dist/core/Engine.js';
 export function sourceCounterpart(relative){const match=/^packages\/(contracts|runtime|engine)\/dist\/(.+)\.js$/.exec(relative);
   if(!match)return null;const [,name,tail]=match;return `packages/${name}/${name==='engine'&&/^(web|rendering)\//.test(tail)?'':'src/'}${tail}.ts`;}
 export function aliases(){return {[ALIAS]:'/'+REGISTRY,'@egret/engine':'/'+ENTRIES[0],'@egret/engine/webgpu':'/'+ENTRIES[1],

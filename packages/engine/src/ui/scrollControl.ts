@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
-import type { HoverInput, WheelPoint } from '../hoverInputTypes.js';
-import type { PointerContact, PointerInput } from '../pointerInputTypes.js';
+import type { HoverInput, WheelPoint } from '../input/hoverInputTypes.js';
+import type { PointerContact, PointerInput } from '../input/pointerInputTypes.js';
 import { trackScreenControl } from '../internal/uiControlReportState.js';
 
 /**

@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/hoverInputTypes.ts",
+      "path": "packages/engine/src/input/hoverInputTypes.ts",
       "originRole": "First-party public types of hover and wheel routing; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/hoverInput.ts",
+      "path": "packages/engine/src/input/hoverInput.ts",
       "originRole": "First-party hover and wheel routing over the display tree of a started Engine, as a logical stream; independently authored with AI assistance; Apache-2.0. No third-party dependency or asset.",
       "criticalComment": true
     },

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
-import type { HoverInput } from '../hoverInputTypes.js';
-import type { PointerInput } from '../pointerInputTypes.js';
+import type { HoverInput } from '../input/hoverInputTypes.js';
+import type { PointerInput } from '../input/pointerInputTypes.js';
 import { createActionControl, createSelectionItemAction } from './controls.js';
 import type { ActionControl, ActionControlOptions } from './controls.js';
 

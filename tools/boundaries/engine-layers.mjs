@@ -46,10 +46,10 @@ const engineLazyImports = new Set([
   ...['rendering/world3d/Object3D.ts', 'dist/rendering/world3d/Object3D.d.ts'].flatMap(file =>
     ['./Texture3D.js', './Material3D.js'].map(target => file + ' -> ' + target)
   ),
-  'dist/displaySubtreeTicket.d.ts -> @egret/runtime'
+  'dist/core/displaySubtreeTicket.d.ts -> @egret/runtime'
 ]);
 // The save store has a method named import; it is not a module load.
-const engineImportMethods = new Set(['src/saveStore.ts', 'dist/saveStore.js', 'dist/saveStore.d.ts']);
+const engineImportMethods = new Set(['src/kit/saveStore.ts', 'dist/kit/saveStore.js', 'dist/kit/saveStore.d.ts']);
 const engineValueGraph = new Map();
 for (const area of ['src', 'web', 'rendering', 'dist']) {
   for (const file of files(path.join(engineRoot, area))) {

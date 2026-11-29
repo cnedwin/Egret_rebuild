@@ -25,7 +25,7 @@ const job = {
 };
 const sourceLog = [
   '2026-11-06T00:00:00Z VERIFY spritesheet-boundary',
-  '2026-11-06T00:00:01Z SS1_BOUNDARY_SOURCE_OWNER: M3 pointer whole-group raw identity differs: packages/engine/dist/pointerInput.js',
+  '2026-11-06T00:00:01Z SS1_BOUNDARY_SOURCE_OWNER: M3 pointer whole-group raw identity differs: packages/engine/dist/input/pointerInput.js',
   '2026-11-06T00:00:02Z ##[error]Process completed with exit code 1.'
 ].join('\n');
 function summarize(value = job, log = sourceLog, expected = head) {

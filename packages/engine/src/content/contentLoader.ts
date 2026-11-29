@@ -3,7 +3,7 @@ import { isAdmittedResourceManifest } from '@egret/contracts/resources';
 import type { AdmittedResourceManifest, ResourceManifestEntry } from '@egret/contracts/resources';
 import { createAssetType, createSequenceClip, createSpriteSheet, isTexture, Scope, EgretError } from '@egret/runtime';
 import type { AssetLease, AssetProvider, SequenceClip, SpriteSheet, Texture } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 import type {
   ContentBinding,
   ContentGroup,
@@ -11,13 +11,13 @@ import type {
   ContentProviderFactory,
   ContentProviders
 } from './contentTypes.js';
-import type { ManifestAssetBinding, ManifestBinding, ManifestGroupOptions } from './manifestResourceTypes.js';
-import { createManifestAssetBinding } from './manifestResourceState.js';
+import type { ManifestAssetBinding, ManifestBinding, ManifestGroupOptions } from '../assets/manifestResourceTypes.js';
+import { createManifestAssetBinding } from '../assets/manifestResourceState.js';
 import {
   registerContentLoader,
   registerSequenceTimeline,
   requireContentEngine
-} from './internal/contentFactoryState.js';
+} from '../internal/contentFactoryState.js';
 import { contentFault, parseAtlasArtifact, parseSequenceArtifact } from './contentArtifacts.js';
 import type { AtlasArtifact } from './contentArtifacts.js';
 import { parseAtlasPagesArtifact } from './contentAtlasPages.js';

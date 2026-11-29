@@ -121,27 +121,27 @@ const m13SharedRenderingLiteralClosure = {
 // M15 semantic successor: named source/emission/declaration import multisets only.
 // Historical S3D1/M13/M14 tables above remain byte-identical; no raw whole-graph pin is renewed.
 const m15ResourceRecoveryLiteralClosure = {
-  'packages/engine/src/contentTypes.ts': [
-    ['static', './manifestResourceTypes.js'],
+  'packages/engine/src/content/contentTypes.ts': [
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/contentTypes.js': [],
-  'packages/engine/dist/contentTypes.d.ts': [
-    ['static', './manifestResourceTypes.js'],
+  'packages/engine/dist/content/contentTypes.js': [],
+  'packages/engine/dist/content/contentTypes.d.ts': [
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/src/contentAtlasPages.ts': [
+  'packages/engine/src/content/contentAtlasPages.ts': [
     ['static', './contentArtifacts.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/contentAtlasPages.js': [['static', './contentArtifacts.js']],
-  'packages/engine/dist/contentAtlasPages.d.ts': [['static', '@egret/runtime']],
-  'packages/engine/src/contentArtifacts.ts': [
+  'packages/engine/dist/content/contentAtlasPages.js': [['static', './contentArtifacts.js']],
+  'packages/engine/dist/content/contentAtlasPages.d.ts': [['static', '@egret/runtime']],
+  'packages/engine/src/content/contentArtifacts.ts': [
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/contentArtifacts.js': [['static', '@egret/runtime']],
-  'packages/engine/dist/contentArtifacts.d.ts': [
+  'packages/engine/dist/content/contentArtifacts.js': [['static', '@egret/runtime']],
+  'packages/engine/dist/content/contentArtifacts.d.ts': [
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
@@ -222,10 +222,10 @@ const m15ResourceRecoveryLiteralClosure = {
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts/resources']
   ],
-  'packages/engine/src/manifestResourceTypes.ts': [['static', '@egret/runtime']],
-  'packages/engine/dist/manifestResourceTypes.js': [],
-  'packages/engine/dist/manifestResourceTypes.d.ts': [['static', '@egret/runtime']],
-  'packages/engine/src/manifestResourceState.ts': [
+  'packages/engine/src/assets/manifestResourceTypes.ts': [['static', '@egret/runtime']],
+  'packages/engine/dist/assets/manifestResourceTypes.js': [],
+  'packages/engine/dist/assets/manifestResourceTypes.d.ts': [['static', '@egret/runtime']],
+  'packages/engine/src/assets/manifestResourceState.ts': [
     ['static', './manifestResourceTypes.js'],
     ['static', './manifestResourceTypes.js'],
     ['static', '@egret/contracts/resources'],
@@ -233,17 +233,17 @@ const m15ResourceRecoveryLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/manifestResourceState.js': [
+  'packages/engine/dist/assets/manifestResourceState.js': [
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/manifestResourceState.d.ts': [
+  'packages/engine/dist/assets/manifestResourceState.d.ts': [
     ['static', './manifestResourceTypes.js'],
     ['static', './manifestResourceTypes.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/src/manifestAssetGroup.ts': [
+  'packages/engine/src/assets/manifestAssetGroup.ts': [
     ['static', './assetGroup.js'],
     ['static', './manifestResourceState.js'],
     ['static', './manifestResourceState.js'],
@@ -253,22 +253,22 @@ const m15ResourceRecoveryLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/manifestAssetGroup.js': [
+  'packages/engine/dist/assets/manifestAssetGroup.js': [
     ['static', './manifestResourceState.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/manifestAssetGroup.d.ts': [
+  'packages/engine/dist/assets/manifestAssetGroup.d.ts': [
     ['static', './assetGroup.js'],
     ['static', './manifestResourceTypes.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/src/bitmapBindingTicket.ts': [
+  'packages/engine/src/assets/bitmapBindingTicket.ts': [
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/bitmapBindingTicket.js': [['static', '@egret/runtime']],
-  'packages/engine/dist/bitmapBindingTicket.d.ts': [
+  'packages/engine/dist/assets/bitmapBindingTicket.js': [['static', '@egret/runtime']],
+  'packages/engine/dist/assets/bitmapBindingTicket.d.ts': [
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
@@ -591,9 +591,9 @@ const m31UiLiteralClosure = {
     ['static', './DisplayObjectContainer.js'],
     ['static', './Stage.js']
   ],
-  'packages/engine/src/pointerInput.ts': [
-    ['static', './internal/mouseInputFactoryState.js'],
-    ['static', './internal/uiFactoryState.js'],
+  'packages/engine/src/input/pointerInput.ts': [
+    ['static', '../internal/mouseInputFactoryState.js'],
+    ['static', '../internal/uiFactoryState.js'],
     ['static', './mouseInput.js'],
     ['static', './pointerInputTypes.js'],
     ['static', './pointerInputTypes.js'],
@@ -602,13 +602,13 @@ const m31UiLiteralClosure = {
     ['static', '@egret/runtime/input'],
     ['static', '@egret/runtime/input']
   ],
-  'packages/engine/dist/pointerInput.js': [
-    ['static', './internal/mouseInputFactoryState.js'],
-    ['static', './internal/uiFactoryState.js'],
+  'packages/engine/dist/input/pointerInput.js': [
+    ['static', '../internal/mouseInputFactoryState.js'],
+    ['static', '../internal/uiFactoryState.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime/input']
   ],
-  'packages/engine/dist/pointerInput.d.ts': [
+  'packages/engine/dist/input/pointerInput.d.ts': [
     ['static', './pointerInputTypes.js'],
     ['static', './pointerInputTypes.js']
   ],
@@ -670,48 +670,48 @@ const m31UiLiteralClosure = {
 
 // Exact reviewed sequence edges override only their current cooperating owners.
 const m22SequenceLiteralClosure = {
-  'packages/engine/src/sequencePlayback.ts': [
-    ['static', './gameClockTypes.js'],
+  'packages/engine/src/sequence/sequencePlayback.ts': [
+    ['static', '../time/gameClockTypes.js'],
     ['static', './sequencePlaybackTypes.js'],
     ['static', './sequenceTargetClaims.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/sequencePlayback.js': [['static', '@egret/runtime']],
-  'packages/engine/dist/sequencePlayback.d.ts': [
-    ['static', './gameClockTypes.js'],
+  'packages/engine/dist/sequence/sequencePlayback.js': [['static', '@egret/runtime']],
+  'packages/engine/dist/sequence/sequencePlayback.d.ts': [
+    ['static', '../time/gameClockTypes.js'],
     ['static', './sequencePlaybackTypes.js'],
     ['static', './sequenceTargetClaims.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/src/sequenceTargetClaims.ts': [
+  'packages/engine/src/sequence/sequenceTargetClaims.ts': [
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/sequenceTargetClaims.js': [['static', '@egret/runtime']],
-  'packages/engine/dist/sequenceTargetClaims.d.ts': [['static', '@egret/runtime']],
+  'packages/engine/dist/sequence/sequenceTargetClaims.js': [['static', '@egret/runtime']],
+  'packages/engine/dist/sequence/sequenceTargetClaims.d.ts': [['static', '@egret/runtime']],
   'packages/engine/src/internal/sequenceControllerFactoryState.ts': [
-    ['static', '../gameClockTypes.js'],
-    ['static', '../sequenceTargetClaims.js'],
+    ['static', '../time/gameClockTypes.js'],
+    ['static', '../sequence/sequenceTargetClaims.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/internal/sequenceControllerFactoryState.js': [['static', '@egret/runtime']],
   'packages/engine/dist/internal/sequenceControllerFactoryState.d.ts': [
-    ['static', '../gameClockTypes.js'],
-    ['static', '../sequenceTargetClaims.js'],
+    ['static', '../time/gameClockTypes.js'],
+    ['static', '../sequence/sequenceTargetClaims.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/src/animation/sequenceCoordinator.ts': [
-    ['static', '../gameClockTypes.js'],
+    ['static', '../time/gameClockTypes.js'],
     ['static', '../internal/sequenceControllerFactoryState.js'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/animation/sequenceCoordinator.js': [['static', '@egret/runtime']],
   'packages/engine/dist/animation/sequenceCoordinator.d.ts': [
-    ['static', '../gameClockTypes.js'],
+    ['static', '../time/gameClockTypes.js'],
     ['static', '../internal/sequenceControllerFactoryState.js']
   ],
   'packages/engine/src/animation/sequenceMath.ts': [['static', '@egret/runtime']],
@@ -725,7 +725,7 @@ const m22SequenceLiteralClosure = {
 // M3.2: reviewed optional paragraph/UI owners; predecessor maps remain unchanged.
 const m32ParagraphLiteralClosure = {
   'packages/engine/dist/paragraph.d.ts': [
-    ['static', './Engine.js'],
+    ['static', './core/Engine.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime/paragraph'],
     ['static', '@egret/runtime/paragraph'],
@@ -745,7 +745,7 @@ const m32ParagraphLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/src/paragraph.ts': [
-    ['static', './Engine.js'],
+    ['static', './core/Engine.js'],
     ['static', './internal/textFieldFactoryState.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime/paragraph'],
@@ -876,39 +876,39 @@ const m32ParagraphLiteralClosure = {
 
 // Prepared subtree assembly adds exact literal edges, without public private-module access.
 const preparedSubtreeLiteralClosure = {
-  'packages/engine/src/Engine.ts': [
-    ['static', './assetGroup.js'],
-    ['static', './assetGroup.js'],
-    ['static', './assetGroupTypes.js'],
-    ['static', './bitmapBindingTicket.js'],
-    ['static', './bitmapBindingTicket.js'],
-    ['static', './bitmapResourceSlot.js'],
-    ['static', './bitmapResourceSlot.js'],
+  'packages/engine/src/core/Engine.ts': [
+    ['static', '../assets/assetGroup.js'],
+    ['static', '../assets/assetGroup.js'],
+    ['static', '../assets/assetGroupTypes.js'],
+    ['static', '../assets/bitmapBindingTicket.js'],
+    ['static', '../assets/bitmapBindingTicket.js'],
+    ['static', '../assets/bitmapResourceSlot.js'],
+    ['static', '../assets/bitmapResourceSlot.js'],
     ['static', './closeHost.js'],
     ['static', './displaySubtreeTicket.js'],
     ['static', './displaySubtreeTicket.js'],
-    ['static', './gameClock.js'],
-    ['static', './gameClock.js'],
-    ['static', './gameClockTypes.js'],
-    ['static', './internal/contentFactoryState.js'],
-    ['static', './internal/sequenceControllerFactoryState.js'],
-    ['static', './internal/sequenceControllerFactoryState.js'],
-    ['static', './internal/textFieldFactoryState.js'],
-    ['static', './internal/texturedFrameState.js'],
-    ['static', './internal/uiFactoryState.js'],
-    ['static', './internal/uiFactoryState.js'],
-    ['static', './manifestAssetGroup.js'],
-    ['static', './manifestAssetGroup.js'],
-    ['static', './manifestResourceTypes.js'],
-    ['static', './mouseInput.js'],
-    ['static', './mouseInput.js'],
-    ['static', './sequencePlayback.js'],
-    ['static', './sequencePlayback.js'],
-    ['static', './sequencePlaybackTypes.js'],
-    ['static', './sequenceTargetClaims.js'],
-    ['static', './tween.js'],
-    ['static', './tween.js'],
-    ['static', './tweenTypes.js'],
+    ['static', '../time/gameClock.js'],
+    ['static', '../time/gameClock.js'],
+    ['static', '../time/gameClockTypes.js'],
+    ['static', '../internal/contentFactoryState.js'],
+    ['static', '../internal/sequenceControllerFactoryState.js'],
+    ['static', '../internal/sequenceControllerFactoryState.js'],
+    ['static', '../internal/textFieldFactoryState.js'],
+    ['static', '../internal/texturedFrameState.js'],
+    ['static', '../internal/uiFactoryState.js'],
+    ['static', '../internal/uiFactoryState.js'],
+    ['static', '../assets/manifestAssetGroup.js'],
+    ['static', '../assets/manifestAssetGroup.js'],
+    ['static', '../assets/manifestResourceTypes.js'],
+    ['static', '../input/mouseInput.js'],
+    ['static', '../input/mouseInput.js'],
+    ['static', '../sequence/sequencePlayback.js'],
+    ['static', '../sequence/sequencePlayback.js'],
+    ['static', '../sequence/sequencePlaybackTypes.js'],
+    ['static', '../sequence/sequenceTargetClaims.js'],
+    ['static', '../time/tween.js'],
+    ['static', '../time/tween.js'],
+    ['static', '../time/tweenTypes.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts'],
@@ -920,37 +920,37 @@ const preparedSubtreeLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/Engine.js': [
-    ['static', './assetGroup.js'],
-    ['static', './bitmapBindingTicket.js'],
-    ['static', './bitmapResourceSlot.js'],
+  'packages/engine/dist/core/Engine.js': [
+    ['static', '../assets/assetGroup.js'],
+    ['static', '../assets/bitmapBindingTicket.js'],
+    ['static', '../assets/bitmapResourceSlot.js'],
     ['static', './closeHost.js'],
     ['static', './displaySubtreeTicket.js'],
-    ['static', './gameClock.js'],
-    ['static', './internal/contentFactoryState.js'],
-    ['static', './internal/sequenceControllerFactoryState.js'],
-    ['static', './internal/textFieldFactoryState.js'],
-    ['static', './internal/texturedFrameState.js'],
-    ['static', './internal/uiFactoryState.js'],
-    ['static', './manifestAssetGroup.js'],
-    ['static', './mouseInput.js'],
-    ['static', './sequencePlayback.js'],
-    ['static', './sequenceTargetClaims.js'],
-    ['static', './tween.js'],
+    ['static', '../time/gameClock.js'],
+    ['static', '../internal/contentFactoryState.js'],
+    ['static', '../internal/sequenceControllerFactoryState.js'],
+    ['static', '../internal/textFieldFactoryState.js'],
+    ['static', '../internal/texturedFrameState.js'],
+    ['static', '../internal/uiFactoryState.js'],
+    ['static', '../assets/manifestAssetGroup.js'],
+    ['static', '../input/mouseInput.js'],
+    ['static', '../sequence/sequencePlayback.js'],
+    ['static', '../sequence/sequenceTargetClaims.js'],
+    ['static', '../time/tween.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/Engine.d.ts': [
-    ['static', './assetGroupTypes.js'],
-    ['static', './bitmapBindingTicket.js'],
-    ['static', './bitmapResourceSlot.js'],
+  'packages/engine/dist/core/Engine.d.ts': [
+    ['static', '../assets/assetGroupTypes.js'],
+    ['static', '../assets/bitmapBindingTicket.js'],
+    ['static', '../assets/bitmapResourceSlot.js'],
     ['static', './displaySubtreeTicket.js'],
-    ['static', './gameClock.js'],
-    ['static', './gameClockTypes.js'],
-    ['static', './manifestResourceTypes.js'],
-    ['static', './sequencePlaybackTypes.js'],
-    ['static', './tweenTypes.js'],
+    ['static', '../time/gameClock.js'],
+    ['static', '../time/gameClockTypes.js'],
+    ['static', '../assets/manifestResourceTypes.js'],
+    ['static', '../sequence/sequencePlaybackTypes.js'],
+    ['static', '../time/tweenTypes.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts/resources'],
@@ -958,12 +958,12 @@ const preparedSubtreeLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/src/displaySubtreeTicket.ts': [
+  'packages/engine/src/core/displaySubtreeTicket.ts': [
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/displaySubtreeTicket.js': [['static', '@egret/runtime']],
-  'packages/engine/dist/displaySubtreeTicket.d.ts': [
+  'packages/engine/dist/core/displaySubtreeTicket.js': [['static', '@egret/runtime']],
+  'packages/engine/dist/core/displaySubtreeTicket.d.ts': [
     ['dynamic', '@egret/runtime'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
@@ -1380,25 +1380,25 @@ const m34EffectLiteralClosure = {
 };
 
 const fontResourceLiteralClosure = {
-  'packages/engine/src/fontContentLoader.ts': [
-    ['static', './Engine.js'],
+  'packages/engine/src/content/fontContentLoader.ts': [
+    ['static', '../core/Engine.js'],
     ['static', './fontContentTypes.js'],
-    ['static', './internal/contentFactoryState.js'],
-    ['static', './manifestResourceState.js'],
-    ['static', './manifestResourceTypes.js'],
+    ['static', '../internal/contentFactoryState.js'],
+    ['static', '../assets/manifestResourceState.js'],
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/fontContentLoader.js': [
-    ['static', './internal/contentFactoryState.js'],
-    ['static', './manifestResourceState.js'],
+  'packages/engine/dist/content/fontContentLoader.js': [
+    ['static', '../internal/contentFactoryState.js'],
+    ['static', '../assets/manifestResourceState.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/fontContentLoader.d.ts': [
-    ['static', './Engine.js'],
+  'packages/engine/dist/content/fontContentLoader.d.ts': [
+    ['static', '../core/Engine.js'],
     ['static', './fontContentTypes.js'],
     ['static', '@egret/contracts/resources']
   ],
@@ -1440,25 +1440,25 @@ const fontResourceLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/src/resources.ts': [
-    ['static', './contentLoader.js'],
-    ['static', './contentTypes.js'],
-    ['static', './fontContentLoader.js'],
-    ['static', './fontContentTypes.js'],
-    ['static', './manifestResourceState.js'],
-    ['static', './manifestResourceTypes.js']
+    ['static', './content/contentLoader.js'],
+    ['static', './content/contentTypes.js'],
+    ['static', './content/fontContentLoader.js'],
+    ['static', './content/fontContentTypes.js'],
+    ['static', './assets/manifestResourceState.js'],
+    ['static', './assets/manifestResourceTypes.js']
   ],
   'packages/engine/dist/resources.js': [
-    ['static', './contentLoader.js'],
-    ['static', './fontContentLoader.js'],
-    ['static', './manifestResourceState.js']
+    ['static', './content/contentLoader.js'],
+    ['static', './content/fontContentLoader.js'],
+    ['static', './assets/manifestResourceState.js']
   ],
   'packages/engine/dist/resources.d.ts': [
-    ['static', './contentLoader.js'],
-    ['static', './contentTypes.js'],
-    ['static', './fontContentLoader.js'],
-    ['static', './fontContentTypes.js'],
-    ['static', './manifestResourceState.js'],
-    ['static', './manifestResourceTypes.js']
+    ['static', './content/contentLoader.js'],
+    ['static', './content/contentTypes.js'],
+    ['static', './content/fontContentLoader.js'],
+    ['static', './content/fontContentTypes.js'],
+    ['static', './assets/manifestResourceState.js'],
+    ['static', './assets/manifestResourceTypes.js']
   ],
   'packages/engine/web/resources.ts': [
     ['static', './BrowserTextureProvider.js'],
@@ -1503,13 +1503,13 @@ const fontResourceLiteralClosure = {
     ['static', '@egret/engine'],
     ['static', '@egret/engine/resources']
   ],
-  'packages/engine/src/fontContentTypes.ts': [
-    ['static', './manifestResourceTypes.js'],
+  'packages/engine/src/content/fontContentTypes.ts': [
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/fontContentTypes.js': [],
-  'packages/engine/dist/fontContentTypes.d.ts': [
-    ['static', './manifestResourceTypes.js'],
+  'packages/engine/dist/content/fontContentTypes.js': [],
+  'packages/engine/dist/content/fontContentTypes.d.ts': [
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/web/paragraph.ts': [
@@ -1565,8 +1565,8 @@ const sequenceResetLiteralClosure = {
     ['static', './types.js']
   ],
   'packages/engine/src/animation/sequenceController.ts': [
-    ['static', '../Engine.js'],
-    ['static', '../gameClockTypes.js'],
+    ['static', '../core/Engine.js'],
+    ['static', '../time/gameClockTypes.js'],
     ['static', '../internal/sequenceControllerFactoryState.js'],
     ['static', '../internal/sequenceControllerFactoryState.js'],
     ['static', './sequenceCoordinator.js'],
@@ -1587,7 +1587,7 @@ const sequenceResetLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/animation/sequenceController.d.ts': [
-    ['static', '../Engine.js'],
+    ['static', '../core/Engine.js'],
     ['static', '../internal/sequenceControllerFactoryState.js'],
     ['static', './types.js'],
     ['static', '@egret/runtime']
@@ -1602,49 +1602,49 @@ const sequenceResetLiteralClosure = {
     ['static', './sequenceMath.js'],
     ['static', './types.js']
   ],
-  'packages/engine/src/contentLoader.ts': [
+  'packages/engine/src/content/contentLoader.ts': [
     ['static', './contentArtifacts.js'],
     ['static', './contentArtifacts.js'],
     ['static', './contentAtlasPages.js'],
     ['static', './contentTypes.js'],
-    ['static', './Engine.js'],
-    ['static', './internal/contentFactoryState.js'],
-    ['static', './manifestResourceState.js'],
-    ['static', './manifestResourceTypes.js'],
+    ['static', '../core/Engine.js'],
+    ['static', '../internal/contentFactoryState.js'],
+    ['static', '../assets/manifestResourceState.js'],
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/contentLoader.js': [
+  'packages/engine/dist/content/contentLoader.js': [
     ['static', './contentArtifacts.js'],
     ['static', './contentAtlasPages.js'],
-    ['static', './internal/contentFactoryState.js'],
-    ['static', './manifestResourceState.js'],
+    ['static', '../internal/contentFactoryState.js'],
+    ['static', '../assets/manifestResourceState.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/contentLoader.d.ts': [
+  'packages/engine/dist/content/contentLoader.d.ts': [
     ['static', './contentTypes.js'],
-    ['static', './Engine.js'],
+    ['static', '../core/Engine.js'],
     ['static', '@egret/contracts/resources']
   ],
   'packages/engine/src/internal/contentFactoryState.ts': [
-    ['static', '../manifestResourceTypes.js'],
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/internal/contentFactoryState.js': [['static', '@egret/runtime']],
   'packages/engine/dist/internal/contentFactoryState.d.ts': [
-    ['static', '../manifestResourceTypes.js'],
+    ['static', '../assets/manifestResourceTypes.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/src/animation/sequenceResetSlot.ts': [
-    ['static', '../contentTypes.js'],
-    ['static', '../displaySubtreeTicket.js'],
-    ['static', '../Engine.js'],
+    ['static', '../content/contentTypes.js'],
+    ['static', '../core/displaySubtreeTicket.js'],
+    ['static', '../core/Engine.js'],
     ['static', '../internal/contentFactoryState.js'],
     ['static', '../internal/sequenceControllerFactoryState.js'],
     ['static', '../internal/sequenceControllerFactoryState.js'],
@@ -1657,7 +1657,7 @@ const sequenceResetLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/animation/sequenceResetSlot.js': [
-    ['static', '../Engine.js'],
+    ['static', '../core/Engine.js'],
     ['static', '../internal/contentFactoryState.js'],
     ['static', '../internal/sequenceControllerFactoryState.js'],
     ['static', './sequenceController.js'],
@@ -1666,20 +1666,20 @@ const sequenceResetLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/animation/sequenceResetSlot.d.ts': [
-    ['static', '../Engine.js'],
+    ['static', '../core/Engine.js'],
     ['static', './sequenceResetTypes.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/src/animation/sequenceResetTypes.ts': [
-    ['static', '../contentTypes.js'],
+    ['static', '../content/contentTypes.js'],
     ['static', './types.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/animation/sequenceResetTypes.js': [],
   'packages/engine/dist/animation/sequenceResetTypes.d.ts': [
-    ['static', '../contentTypes.js'],
+    ['static', '../content/contentTypes.js'],
     ['static', './types.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
@@ -1720,13 +1720,13 @@ const m34ThemeLiteralClosure = {
 // Current controls edges overlay the retained UI and theme closure records.
 const uiControlsLiteralClosure = {
   'packages/engine/src/ui/controls.ts': [
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/ui/controls.js': [['static', '@egret/runtime']],
   'packages/engine/dist/ui/controls.d.ts': [
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime']
   ]
 };
@@ -1772,7 +1772,7 @@ const nativeEditingLiteralClosure = {
     ['static', '@egret/runtime/ui/editing']
   ],
   'packages/engine/src/ui/textEditorTypes.ts': [
-    ['static', '../Engine.js'],
+    ['static', '../core/Engine.js'],
     ['static', './types.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime/paragraph'],
@@ -1781,7 +1781,7 @@ const nativeEditingLiteralClosure = {
   ],
   'packages/engine/dist/ui/textEditorTypes.js': [],
   'packages/engine/dist/ui/textEditorTypes.d.ts': [
-    ['static', '../Engine.js'],
+    ['static', '../core/Engine.js'],
     ['static', './types.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime/paragraph'],
@@ -1874,8 +1874,8 @@ const uiLayerLiteralClosure = {
     ['static', '@egret/contracts']
   ],
   'packages/engine/src/internal/uiFactoryState.ts': [
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime'],
@@ -1883,42 +1883,42 @@ const uiLayerLiteralClosure = {
   ],
   'packages/engine/dist/internal/uiFactoryState.js': [['static', '@egret/runtime']],
   'packages/engine/dist/internal/uiFactoryState.d.ts': [
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime/ui']
   ],
-  'packages/engine/src/keyboardInput.ts': [
-    ['static', './internal/mouseInputFactoryState.js'],
-    ['static', './internal/uiFactoryState.js'],
+  'packages/engine/src/input/keyboardInput.ts': [
+    ['static', '../internal/mouseInputFactoryState.js'],
+    ['static', '../internal/uiFactoryState.js'],
     ['static', './keyboardInputTypes.js'],
     ['static', './keyboardInputTypes.js'],
     ['static', './mouseInput.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/keyboardInput.js': [
-    ['static', './internal/mouseInputFactoryState.js'],
-    ['static', './internal/uiFactoryState.js'],
+  'packages/engine/dist/input/keyboardInput.js': [
+    ['static', '../internal/mouseInputFactoryState.js'],
+    ['static', '../internal/uiFactoryState.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/keyboardInput.d.ts': [
+  'packages/engine/dist/input/keyboardInput.d.ts': [
     ['static', './keyboardInputTypes.js'],
     ['static', './keyboardInputTypes.js']
   ],
   'packages/engine/src/internal/uiRootState.ts': [
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '../ui/types.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/internal/uiRootState.js': [['static', '@egret/runtime']],
   'packages/engine/dist/internal/uiRootState.d.ts': [
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '../ui/types.js'],
     ['static', '@egret/runtime']
   ],
@@ -1926,8 +1926,8 @@ const uiLayerLiteralClosure = {
     ['static', '../internal/uiFactoryState.js'],
     ['static', '../internal/uiRootState.js'],
     ['static', '../internal/uiRootState.js'],
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', './keyboardFocus.js'],
     ['static', './keyboardFocus.js'],
     ['static', './leafContent.js'],
@@ -1975,9 +1975,9 @@ const uiLayerLiteralClosure = {
     ['static', '@egret/engine/web/keyboard']
   ],
   'packages/engine/src/ui/types.ts': [
-    ['static', '../Engine.js'],
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../core/Engine.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', './theme.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime'],
@@ -1985,27 +1985,27 @@ const uiLayerLiteralClosure = {
   ],
   'packages/engine/dist/ui/types.js': [],
   'packages/engine/dist/ui/types.d.ts': [
-    ['static', '../Engine.js'],
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../core/Engine.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', './theme.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime/ui']
   ],
   'packages/engine/src/ui/layerTypes.ts': [
-    ['static', '../Engine.js'],
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../core/Engine.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', './types.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/ui/layerTypes.js': [],
   'packages/engine/dist/ui/layerTypes.d.ts': [
-    ['static', '../Engine.js'],
-    ['static', '../keyboardInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../core/Engine.js'],
+    ['static', '../input/keyboardInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', './types.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
@@ -2014,7 +2014,7 @@ const uiLayerLiteralClosure = {
     ['static', '../internal/uiFactoryState.js'],
     ['static', '../internal/uiRootState.js'],
     ['static', '../internal/uiRootState.js'],
-    ['static', '../keyboardInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
     ['static', './layerTypes.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime'],
@@ -2087,8 +2087,8 @@ const uiStateControlsLiteralClosure = {
     ['static', './uiRoot.js']
   ],
   'packages/engine/src/ui/stateControls.ts': [
-    ['static', '../hoverInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/hoverInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', './controls.js'],
     ['static', './controls.js'],
     ['static', '@egret/runtime'],
@@ -2099,8 +2099,8 @@ const uiStateControlsLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/ui/stateControls.d.ts': [
-    ['static', '../hoverInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/hoverInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime']
   ]
 };
@@ -2143,15 +2143,15 @@ const uiScrollControlLiteralClosure = {
     ['static', './uiRoot.js']
   ],
   'packages/engine/src/ui/scrollControl.ts': [
-    ['static', '../hoverInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/hoverInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/ui/scrollControl.js': [['static', '@egret/runtime']],
   'packages/engine/dist/ui/scrollControl.d.ts': [
-    ['static', '../hoverInputTypes.js'],
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/hoverInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime']
   ]
 };
@@ -2199,7 +2199,7 @@ const uiTextFieldLiteralClosure = {
     ['static', './uiRoot.js']
   ],
   'packages/engine/src/ui/textFieldControl.ts': [
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', './controls.js'],
     ['static', './controls.js'],
     ['static', '@egret/runtime'],
@@ -2210,7 +2210,7 @@ const uiTextFieldLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/ui/textFieldControl.d.ts': [
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime']
   ]
 };
@@ -2262,13 +2262,13 @@ const uiControlKeysLiteralClosure = {
     ['static', './uiRoot.js']
   ],
   'packages/engine/src/ui/controlKeys.ts': [
-    ['static', '../keyboardInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/ui/controlKeys.js': [['static', '@egret/runtime']],
   'packages/engine/dist/ui/controlKeys.d.ts': [
-    ['static', '../keyboardInputTypes.js'],
+    ['static', '../input/keyboardInputTypes.js'],
     ['static', '@egret/runtime']
   ]
 };
@@ -2325,13 +2325,13 @@ const uiRangeControlLiteralClosure = {
     ['static', './uiRoot.js']
   ],
   'packages/engine/src/ui/rangeControl.ts': [
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/ui/rangeControl.js': [['static', '@egret/runtime']],
   'packages/engine/dist/ui/rangeControl.d.ts': [
-    ['static', '../pointerInputTypes.js'],
+    ['static', '../input/pointerInputTypes.js'],
     ['static', '@egret/runtime']
   ]
 };

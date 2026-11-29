@@ -51,8 +51,8 @@ const aliases={
  '@egret/engine/resources':'../../packages/engine/dist/resources.js','@egret/engine/web/resources':'../../packages/engine/dist/web/resources.js',
  '@egret/runtime':'../../packages/runtime/dist/index.js','@egret/runtime/text':'../../packages/runtime/dist/text/index.js',
  '@egret/contracts':'../../packages/contracts/dist/index.js','@egret/contracts/resources':'../../packages/contracts/dist/resources/index.js',
- '#egret-mouse-input':'../../packages/engine/dist/mouseInput.js','#egret-textured-frame-state':'../../packages/engine/dist/internal/texturedFrameState.js',
- '#egret-manifest-resources':'../../packages/engine/dist/manifestResourceState.js','robust-predicates':'../../packages/engine/node_modules/robust-predicates/index.js'
+ '#egret-mouse-input':'../../packages/engine/dist/input/mouseInput.js','#egret-textured-frame-state':'../../packages/engine/dist/internal/texturedFrameState.js',
+ '#egret-manifest-resources':'../../packages/engine/dist/assets/manifestResourceState.js','robust-predicates':'../../packages/engine/node_modules/robust-predicates/index.js'
 };
 const inputs=new Map(),files=new Map(),sources=new Map(),routes=new Map();let totalBytes=0;
 function pin(owner,file){

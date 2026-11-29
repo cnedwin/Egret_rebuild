@@ -3,7 +3,7 @@ import type { SharedFrameProfile2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
 import type { CapturedEngineFramePorts, Engine, EngineOptions } from './Engine.js';
 import { startEngine } from './startEngine.js';
-import { admitGameClockOptions } from './gameClock.js';
+import { admitGameClockOptions } from '../time/gameClock.js';
 
 /** Exact negotiation completes all successful port reads before semantics. */
 export async function createEngineForProfile(options: EngineOptions, profile: SharedFrameProfile2D): Promise<Engine> {

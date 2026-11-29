@@ -1,5 +1,5 @@
 import { EgretError, Scope } from '@egret/runtime';
-import { observeRejectedResult } from './internal/observeRejection.js';
+import { observeRejectedResult } from '../internal/observeRejection.js';
 import type { GameClock, GameClockHandler, GameClockSubscription, GameClockTick } from './gameClockTypes.js';
 import type { Tween, TweenEasing, TweenOptions, TweenState } from './tweenTypes.js';
 

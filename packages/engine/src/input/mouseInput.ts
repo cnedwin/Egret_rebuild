@@ -14,8 +14,8 @@ import {
   registerMouseInputInstance,
   registerMouseInputScope,
   requireMouseInputEngine
-} from './internal/mouseInputFactoryState.js';
-import type { BitmapButtonAssociation, BitmapButtonInputPort } from './internal/mouseInputFactoryState.js';
+} from '../internal/mouseInputFactoryState.js';
+import type { BitmapButtonAssociation, BitmapButtonInputPort } from '../internal/mouseInputFactoryState.js';
 export type {
   MouseInputOptions,
   MouseInput,

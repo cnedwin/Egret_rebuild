@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Scope } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from './core/Engine.js';
 import type { Paragraph, ParagraphCache } from '@egret/runtime/paragraph';
 import { requireTextFieldEngine } from './internal/textFieldFactoryState.js';
 export { createParagraphCache } from '@egret/runtime/paragraph';

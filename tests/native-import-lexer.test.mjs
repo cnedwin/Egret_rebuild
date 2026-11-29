@@ -116,8 +116,8 @@ test('textured 132/133 source boundary rejects an actual extra module and restor
     put('packages/engine/' + (name.startsWith('web/') ? '' : 'src/') + name + '.ts', body);
   };
   fs.mkdirSync(path.join(root, 'packages/engine/node_modules/robust-predicates'), { recursive: true });
-  module('index', "export * from './Engine.js';\n");
-  module('Engine', "import './internal/texturedFrameState.js';\nimport './r0.js';\n");
+  module('index', "export * from './core/Engine.js';\n");
+  module('core/Engine', "import '../internal/texturedFrameState.js';\nimport '../r0.js';\n");
   module('internal/texturedFrameState', 'export const registry = {};\n');
   module('web/webgpu', "export * from './WebGPUHost.js';\n");
   module('web/WebGPUHost', "import '#egret-textured-frame-state';\n");
@@ -184,8 +184,8 @@ test('textured 134/135 UI successor source boundary rejects an actual extra modu
     put('packages/engine/' + (name.startsWith('web/') ? '' : 'src/') + name + '.ts', body);
   };
   fs.mkdirSync(path.join(root, 'packages/engine/node_modules/robust-predicates'), { recursive: true });
-  module('index', "export * from './Engine.js';\n");
-  module('Engine', "import './internal/texturedFrameState.js';\nimport './r0.js';\n");
+  module('index', "export * from './core/Engine.js';\n");
+  module('core/Engine', "import '../internal/texturedFrameState.js';\nimport '../r0.js';\n");
   module('internal/texturedFrameState', 'export const registry = {};\n');
   module('web/webgpu', "export * from './WebGPUHost.js';\n");
   module('web/WebGPUHost', "import '#egret-textured-frame-state';\n");
@@ -252,8 +252,8 @@ test('textured 137/138 sequence successor source boundary rejects an actual extr
     put('packages/engine/' + (name.startsWith('web/') ? '' : 'src/') + name + '.ts', body);
   };
   fs.mkdirSync(path.join(root, 'packages/engine/node_modules/robust-predicates'), { recursive: true });
-  module('index', "export * from './Engine.js';\n");
-  module('Engine', "import './internal/texturedFrameState.js';\nimport './r0.js';\n");
+  module('index', "export * from './core/Engine.js';\n");
+  module('core/Engine', "import '../internal/texturedFrameState.js';\nimport '../r0.js';\n");
   module('internal/texturedFrameState', 'export const registry = {};\n');
   module('web/webgpu', "export * from './WebGPUHost.js';\n");
   module('web/WebGPUHost', "import '#egret-textured-frame-state';\n");

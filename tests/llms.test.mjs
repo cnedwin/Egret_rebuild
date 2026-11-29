@@ -82,7 +82,7 @@ test('LL03 the sounds, the drawing calls and the options the page lists are the 
   const calls = [...drawing.matchAll(/`([A-Za-z]+)\(/g)].map(match => match[1]);
   assert.ok(calls.length >= 10);
   for (const call of calls) assert.ok(graphics.includes(call), 'graphics.' + call);
-  const motion = read('packages/engine/src/motion.ts');
+  const motion = read('packages/engine/src/time/motion.ts');
   for (const [, easing] of page.match(/Easings: ([^\n]+)/)[1].matchAll(/`([A-Za-z]+)`/g))
     assert.ok(motion.includes("| '" + easing + "'"), 'easing ' + easing);
   const options = members('PlayOptions');

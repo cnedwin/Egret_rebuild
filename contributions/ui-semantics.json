@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/semanticTypes.ts",
+      "path": "packages/engine/src/semantics/semanticTypes.ts",
       "originRole": "First-party public types of the semantic tree of a drawn UI; independently authored with AI assistance; Apache-2.0. Role names follow WAI-ARIA 1.2 vocabulary; no specification text is copied.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/semanticTree.ts",
+      "path": "packages/engine/src/semantics/semanticTree.ts",
       "originRole": "First-party DOM-free semantic tree: roles, names, bounds and state read from the drawn controls at each publication, with their actions; independently authored with AI assistance; Apache-2.0. No third-party dependency or asset.",
       "criticalComment": true
     },

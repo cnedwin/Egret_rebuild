@@ -2,9 +2,9 @@
 import { Bitmap, DisplayObject, DisplayObjectContainer, EgretError } from '@egret/runtime';
 import type { Scope } from '@egret/runtime';
 import type { SharedFrameOptions2D, SharedRenderFrame2D } from '@egret/contracts';
-import { Engine } from '../Engine.js';
-import type { DisplaySubtreeTicket } from '../displaySubtreeTicket.js';
-import type { ContentLoader } from '../contentTypes.js';
+import { Engine } from '../core/Engine.js';
+import type { DisplaySubtreeTicket } from '../core/displaySubtreeTicket.js';
+import type { ContentLoader } from '../content/contentTypes.js';
 import {
   authenticateContentLoader,
   hasMatchingSequenceTimeline,

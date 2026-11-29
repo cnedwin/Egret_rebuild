@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError, Scope, SequencePlayer } from '@egret/runtime';
 import type { Bitmap, SequenceClip, SequencePlaybackMode, SequenceSample } from '@egret/runtime';
-import type { GameClock, GameClockHandler, GameClockSubscription, GameClockTick } from './gameClockTypes.js';
+import type { GameClock, GameClockHandler, GameClockSubscription, GameClockTick } from '../time/gameClockTypes.js';
 import type { SequencePlayback, SequencePlaybackState } from './sequencePlaybackTypes.js';
 import type { SequenceTargetClaims } from './sequenceTargetClaims.js';
 

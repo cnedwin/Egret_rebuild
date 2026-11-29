@@ -248,7 +248,7 @@ const m15DeepClauses = {
   'packages/engine/dist/web/BrowserStatsPanel.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
   ],
-  'packages/engine/src/fontContentLoader.ts': [
+  'packages/engine/src/content/fontContentLoader.ts': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -262,7 +262,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/fontContentLoader.js': [
+  'packages/engine/dist/content/fontContentLoader.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -270,7 +270,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/fontContentLoader.d.ts': [
+  'packages/engine/dist/content/fontContentLoader.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -324,7 +324,7 @@ const m15DeepClauses = {
     { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' }
   ],
   // M2.1: bounded content assembly and public, explicit browser composition only.
-  'packages/engine/src/contentLoader.ts': [
+  'packages/engine/src/content/contentLoader.ts': [
     {
       operation: 'import',
       kind: 'value',
@@ -338,7 +338,7 @@ const m15DeepClauses = {
       target: '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/contentLoader.js': [
+  'packages/engine/dist/content/contentLoader.js': [
     {
       operation: 'import',
       kind: 'value',
@@ -346,7 +346,7 @@ const m15DeepClauses = {
       target: '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/contentLoader.d.ts': [
+  'packages/engine/dist/content/contentLoader.d.ts': [
     { operation: 'import', kind: 'type', members: ['AdmittedResourceManifest'], target: '@egret/contracts/resources' }
   ],
   'packages/engine/src/internal/contentFactoryState.ts': [
@@ -577,7 +577,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/Engine.d.ts': [
+  'packages/engine/dist/core/Engine.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -585,7 +585,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/manifestAssetGroup.js': [
+  'packages/engine/dist/assets/manifestAssetGroup.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -593,7 +593,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/manifestResourceState.d.ts': [
+  'packages/engine/dist/assets/manifestResourceState.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -601,7 +601,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/manifestResourceState.js': [
+  'packages/engine/dist/assets/manifestResourceState.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -632,7 +632,7 @@ const m15DeepClauses = {
       'target': '#egret-manifest-resources'
     }
   ],
-  'packages/engine/src/Engine.ts': [
+  'packages/engine/src/core/Engine.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -640,7 +640,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/src/manifestAssetGroup.ts': [
+  'packages/engine/src/assets/manifestAssetGroup.ts': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -654,7 +654,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/src/manifestResourceState.ts': [
+  'packages/engine/src/assets/manifestResourceState.ts': [
     {
       'operation': 'import',
       'kind': 'value',

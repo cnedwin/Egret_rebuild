@@ -149,8 +149,8 @@ const m15ResourceSurfaces = [
       'ContentLoader'
     ],
     {
-      './fontContentLoader.js': { value: ['createFontContentLoader'] },
-      './fontContentTypes.js': {
+      './content/fontContentLoader.js': { value: ['createFontContentLoader'] },
+      './content/fontContentTypes.js': {
         type: [
           'FontContentBinding',
           'FontContentAsset',
@@ -159,12 +159,12 @@ const m15ResourceSurfaces = [
           'FontContentProviderFactory'
         ]
       },
-      './manifestResourceState.js': { value: ['createManifestAssetBinding'] },
-      './contentLoader.js': { value: ['createContentLoader'] },
-      './contentTypes.js': {
+      './assets/manifestResourceState.js': { value: ['createManifestAssetBinding'] },
+      './content/contentLoader.js': { value: ['createContentLoader'] },
+      './content/contentTypes.js': {
         type: ['ContentBinding', 'ContentProviders', 'ContentProviderFactory', 'ContentGroup', 'ContentLoader']
       },
-      './manifestResourceTypes.js': {
+      './assets/manifestResourceTypes.js': {
         type: ['ManifestBinding', 'ManifestAssetBinding', 'ManifestAssetGroup', 'ManifestGroupOptions']
       }
     }
@@ -281,13 +281,13 @@ for (const file of Object.keys(m15ResourceRecoveryLiteralClosure).filter(
 const m15ErasedLeaves = [
   ['packages/contracts/src/ResourceManifest.ts', 'packages/contracts/dist/ResourceManifest', m15ResourceSurfaces[0][4]],
   [
-    'packages/engine/src/manifestResourceTypes.ts',
-    'packages/engine/dist/manifestResourceTypes',
+    'packages/engine/src/assets/manifestResourceTypes.ts',
+    'packages/engine/dist/assets/manifestResourceTypes',
     ['ManifestBinding', 'ManifestAssetBinding', 'ManifestAssetGroup', 'ManifestGroupOptions']
   ],
   [
-    'packages/engine/src/contentTypes.ts',
-    'packages/engine/dist/contentTypes',
+    'packages/engine/src/content/contentTypes.ts',
+    'packages/engine/dist/content/contentTypes',
     ['ContentBinding', 'ContentProviders', 'ContentProviderFactory', 'ContentGroup', 'ContentLoader']
   ],
   ['packages/engine/web/sharedDeviceSession.ts', 'packages/engine/dist/web/sharedDeviceSession', m15SessionTypes],
@@ -429,7 +429,7 @@ if (
   )
 )
   throw new Error('M15: ordinary PNG runtime acquired manifest source dependency');
-const m15EngineDeclaration = sceneRead('packages/engine/dist/Engine.d.ts').replace(/\s+/g, '');
+const m15EngineDeclaration = sceneRead('packages/engine/dist/core/Engine.d.ts').replace(/\s+/g, '');
 for (const signature of [
   'capturePreparedSharedFrame(ticket:BitmapBindingTicket,options:SharedFrameOptions2D):SharedRenderFrame2D;',
   'createManifestGroup(scope:Scope,manifest:AdmittedResourceManifest,roots:readonlystring[],bindings:readonlyManifestBinding[],options?:ManifestGroupOptions):ManifestAssetGroup;'

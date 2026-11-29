@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** DOM-free parts a game builds on: named input actions, versioned saves, repeatable random numbers, sound cues, asset bundles and a table of words in each language. */
-export { createInputActions, describeInputBinding } from './inputActions.js';
+export { createInputActions, describeInputBinding } from './input/inputActions.js';
 export type {
   InputActionDefinition,
   InputActionKind,
@@ -10,15 +10,15 @@ export type {
   InputBindingSlot,
   InputBindingsSave,
   InputVector
-} from './inputActions.js';
-export { createMemorySaveStorage, createSaveStore } from './saveStore.js';
-export type { SaveProblem, SaveProblemKind, SaveStorage, SaveStore, SaveStoreOptions } from './saveStore.js';
-export { shapeOf } from './saveShape.js';
-export type { SaveRule, SaveShape } from './saveShape.js';
-export { createRandom, hashSeed } from './random.js';
-export type { Random, RandomState } from './random.js';
-export { createAudioCues, encodeWav } from './audioCues.js';
-export type { AudioCueDefinition, AudioCuePlayOptions, AudioCues, AudioCuesOptions } from './audioCues.js';
+} from './input/inputActions.js';
+export { createMemorySaveStorage, createSaveStore } from './kit/saveStore.js';
+export type { SaveProblem, SaveProblemKind, SaveStorage, SaveStore, SaveStoreOptions } from './kit/saveStore.js';
+export { shapeOf } from './kit/saveShape.js';
+export type { SaveRule, SaveShape } from './kit/saveShape.js';
+export { createRandom, hashSeed } from './kit/random.js';
+export type { Random, RandomState } from './kit/random.js';
+export { createAudioCues, encodeWav } from './audio/audioCues.js';
+export type { AudioCueDefinition, AudioCuePlayOptions, AudioCues, AudioCuesOptions } from './audio/audioCues.js';
 export {
   ASSET_BUNDLE_HEADER_BYTES,
   assetBundleCheck,
@@ -27,9 +27,9 @@ export {
   readAssetBundleIndex,
   sliceAssetBundle,
   writeAssetBundle
-} from './assetBundle.js';
-export type { AssetBundleEntry, AssetBundleIndex, AssetBundleInput } from './assetBundle.js';
-export { QUALITY_TIERS, pickQualityFiles, pickQualityVariant, runHeadless } from './gameRun.js';
-export type { HeadlessGame, HeadlessRunOptions, HeadlessRunResult, QualityTier } from './gameRun.js';
-export { createTextTable, pickLanguage } from './textTable.js';
-export type { TextTable, TextTableOptions, TextTableWords } from './textTable.js';
+} from './assets/assetBundle.js';
+export type { AssetBundleEntry, AssetBundleIndex, AssetBundleInput } from './assets/assetBundle.js';
+export { QUALITY_TIERS, pickQualityFiles, pickQualityVariant, runHeadless } from './kit/gameRun.js';
+export type { HeadlessGame, HeadlessRunOptions, HeadlessRunResult, QualityTier } from './kit/gameRun.js';
+export { createTextTable, pickLanguage } from './kit/textTable.js';
+export type { TextTable, TextTableOptions, TextTableWords } from './kit/textTable.js';

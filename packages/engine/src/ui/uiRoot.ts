@@ -8,7 +8,7 @@ import type { UiHeightIndex, UiLayoutTree, UiLayoutPlan } from '@egret/runtime/u
 import { requireUiEngine } from '../internal/uiFactoryState.js';
 import { registerUiRoot } from '../internal/uiRootState.js';
 import type { UiRootLayerPresentation, UiRootTarget } from '../internal/uiRootState.js';
-import type { PointerInput } from '../pointerInputTypes.js';
+import type { PointerInput } from '../input/pointerInputTypes.js';
 import { captureSource } from './virtualList.js';
 import { createUiKeyboardFocus } from './keyboardFocus.js';
 import type { CapturedSource, RevealIntent } from './virtualList.js';

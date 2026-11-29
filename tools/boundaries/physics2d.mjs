@@ -38,23 +38,23 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Physics2d: leaked to default/other entry: ' + label + '/' + name);
 }
 const physics2dImports = {
-  'src/physics2d.ts': ['./physics2dWorld.js', './physics2dTypes.js'],
-  'dist/physics2d.js': ['./physics2dWorld.js'],
-  'dist/physics2d.d.ts': ['./physics2dWorld.js', './physics2dTypes.js'],
-  'src/physics2dWorld.ts': [
+  'src/physics2d.ts': ['./physics2d/physics2dWorld.js', './physics2d/physics2dTypes.js'],
+  'dist/physics2d.js': ['./physics2d/physics2dWorld.js'],
+  'dist/physics2d.d.ts': ['./physics2d/physics2dWorld.js', './physics2d/physics2dTypes.js'],
+  'src/physics2d/physics2dWorld.ts': [
     '@egret/runtime',
     './physics2dGeometry.js',
     './physics2dGeometry.js',
     './physics2dTypes.js'
   ],
-  'dist/physics2dWorld.js': ['@egret/runtime', './physics2dGeometry.js'],
-  'dist/physics2dWorld.d.ts': ['./physics2dTypes.js'],
-  'src/physics2dGeometry.ts': ['./physics2dTypes.js'],
-  'dist/physics2dGeometry.js': [],
-  'dist/physics2dGeometry.d.ts': ['./physics2dTypes.js'],
-  'src/physics2dTypes.ts': ['@egret/runtime'],
-  'dist/physics2dTypes.js': [],
-  'dist/physics2dTypes.d.ts': ['@egret/runtime']
+  'dist/physics2d/physics2dWorld.js': ['@egret/runtime', './physics2dGeometry.js'],
+  'dist/physics2d/physics2dWorld.d.ts': ['./physics2dTypes.js'],
+  'src/physics2d/physics2dGeometry.ts': ['./physics2dTypes.js'],
+  'dist/physics2d/physics2dGeometry.js': [],
+  'dist/physics2d/physics2dGeometry.d.ts': ['./physics2dTypes.js'],
+  'src/physics2d/physics2dTypes.ts': ['@egret/runtime'],
+  'dist/physics2d/physics2dTypes.js': [],
+  'dist/physics2d/physics2dTypes.d.ts': ['@egret/runtime']
 };
 for (const [file, expected] of Object.entries(physics2dImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -65,10 +65,10 @@ for (const [file, expected] of Object.entries(physics2dImports)) {
     throw new Error('Physics2d: acquired automatic host work: ' + file);
 }
 const physics2dAllowed = {
-  'src/physics2dWorld.js': ['src/physics2d.ts'],
-  'dist/physics2dWorld.js': ['dist/physics2d.js', 'dist/physics2d.d.ts'],
-  'src/physics2dGeometry.js': ['src/physics2dWorld.ts'],
-  'dist/physics2dGeometry.js': ['dist/physics2dWorld.js', 'dist/physics2dWorld.d.ts']
+  'src/physics2d/physics2dWorld.js': ['src/physics2d.ts'],
+  'dist/physics2d/physics2dWorld.js': ['dist/physics2d.js', 'dist/physics2d.d.ts'],
+  'src/physics2d/physics2dGeometry.js': ['src/physics2d/physics2dWorld.ts'],
+  'dist/physics2d/physics2dGeometry.js': ['dist/physics2d/physics2dWorld.js', 'dist/physics2d/physics2dWorld.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

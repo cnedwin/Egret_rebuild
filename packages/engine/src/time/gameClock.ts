@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@egret/contracts';
 import { EgretError, Scope } from '@egret/runtime';
-import { observeRejectedResult } from './internal/observeRejection.js';
+import { observeRejectedResult } from '../internal/observeRejection.js';
 import type {
   GameClock,
   GameClockHandler,

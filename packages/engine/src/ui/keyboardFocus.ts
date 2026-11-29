@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import type { DisplayObjectContainer } from '@egret/runtime';
-import type { KeyboardInput, KeyboardTargetRegistration, KeyboardFocusOptions } from '../keyboardInputTypes.js';
+import type { KeyboardInput, KeyboardTargetRegistration, KeyboardFocusOptions } from '../input/keyboardInputTypes.js';
 export interface KeyboardRow {
   readonly key: string;
   readonly content: DisplayObjectContainer;

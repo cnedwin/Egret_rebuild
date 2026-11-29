@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
-import type { PointerInput } from '../pointerInputTypes.js';
+import type { PointerInput } from '../input/pointerInputTypes.js';
 import { createActionControl } from './controls.js';
 import type { ActionControl } from './controls.js';
 

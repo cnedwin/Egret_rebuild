@@ -60,15 +60,15 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Audio: leaked to default/other entry: ' + label + '/' + name);
 }
 const audioImports = {
-  'src/audio.ts': ['./audioMixer.js', './audioTypes.js'],
-  'dist/audio.js': ['./audioMixer.js'],
-  'dist/audio.d.ts': ['./audioMixer.js', './audioTypes.js'],
-  'src/audioMixer.ts': ['@egret/runtime', './audioTypes.js'],
-  'dist/audioMixer.js': ['@egret/runtime'],
-  'dist/audioMixer.d.ts': ['./audioTypes.js'],
-  'src/audioTypes.ts': [],
-  'dist/audioTypes.js': [],
-  'dist/audioTypes.d.ts': [],
+  'src/audio.ts': ['./audio/audioMixer.js', './audio/audioTypes.js'],
+  'dist/audio.js': ['./audio/audioMixer.js'],
+  'dist/audio.d.ts': ['./audio/audioMixer.js', './audio/audioTypes.js'],
+  'src/audio/audioMixer.ts': ['@egret/runtime', './audioTypes.js'],
+  'dist/audio/audioMixer.js': ['@egret/runtime'],
+  'dist/audio/audioMixer.d.ts': ['./audioTypes.js'],
+  'src/audio/audioTypes.ts': [],
+  'dist/audio/audioTypes.js': [],
+  'dist/audio/audioTypes.d.ts': [],
   'web/audio.ts': ['./BrowserAudio.js', './BrowserAudio.js'],
   'dist/web/audio.js': ['./BrowserAudio.js'],
   'dist/web/audio.d.ts': ['./BrowserAudio.js', './BrowserAudio.js'],
@@ -85,8 +85,8 @@ for (const [file, expected] of Object.entries(audioImports)) {
     throw new Error('Audio: acquired automatic host work: ' + file);
 }
 const audioAllowed = {
-  'src/audioMixer.js': ['src/audio.ts'],
-  'dist/audioMixer.js': ['dist/audio.js', 'dist/audio.d.ts'],
+  'src/audio/audioMixer.js': ['src/audio.ts'],
+  'dist/audio/audioMixer.js': ['dist/audio.js', 'dist/audio.d.ts'],
   'web/BrowserAudio.js': ['web/audio.ts'],
   'dist/web/BrowserAudio.js': ['dist/web/audio.js', 'dist/web/audio.d.ts']
 };

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { AssetLease, AssetProvider, Scope, SequenceClip, SpriteSheet, Texture } from '@egret/runtime';
-import type { ManifestBinding, ManifestGroupOptions } from './manifestResourceTypes.js';
+import type { ManifestBinding, ManifestGroupOptions } from '../assets/manifestResourceTypes.js';
 
 /** One resource a content loader binds: its id, its kind and its manifest binding. */
 export interface ContentBinding {

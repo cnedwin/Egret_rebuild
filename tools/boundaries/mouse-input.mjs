@@ -122,30 +122,36 @@ for (const [label, values, entry] of mouseEntryFiles) {
   if (/(?:mouseInput|MouseInput|bitmapButton|BitmapButton|web\/input|#egret-mouse-input)/.test(declared))
     throw new Error('MI1: private input declaration edge leaks outside optional entry: ' + label);
 }
-for (const file of ['packages/engine/src/mouseInputTypes.ts', 'packages/engine/dist/mouseInputTypes.d.ts']) {
+for (const file of [
+  'packages/engine/src/input/mouseInputTypes.ts',
+  'packages/engine/dist/input/mouseInputTypes.d.ts'
+]) {
   const surface = mouseExports(mouseRead(file), file);
   if (surface.values.length || !mouseSame(surface.types, mousePublicTypes))
     throw new Error('MI1: canonical six erased input types mismatch: ' + file);
 }
-for (const file of ['packages/engine/src/bitmapButtonTypes.ts', 'packages/engine/dist/bitmapButtonTypes.d.ts']) {
+for (const file of [
+  'packages/engine/src/input/bitmapButtonTypes.ts',
+  'packages/engine/dist/input/bitmapButtonTypes.d.ts'
+]) {
   const surface = mouseExports(mouseRead(file), file);
   if (surface.values.length || !mouseSame(surface.types, buttonPublicTypes))
     throw new Error('BITMAP_BUTTON: canonical three erased types mismatch: ' + file);
 }
-if (Object.keys(await import(new URL('../../packages/engine/dist/bitmapButtonTypes.js', import.meta.url))).length)
+if (Object.keys(await import(new URL('../../packages/engine/dist/input/bitmapButtonTypes.js', import.meta.url))).length)
   throw new Error('BITMAP_BUTTON: types emitted runtime values');
-if (Object.keys(await import(new URL('../../packages/engine/dist/mouseInputTypes.js', import.meta.url))).length)
+if (Object.keys(await import(new URL('../../packages/engine/dist/input/mouseInputTypes.js', import.meta.url))).length)
   throw new Error('MI1: input types emitted runtime values');
 for (const file of [
-  'packages/engine/src/bitmapButton.ts',
-  'packages/engine/src/bitmapButtonTypes.ts',
-  'packages/engine/dist/bitmapButton.js',
-  'packages/engine/dist/bitmapButtonTypes.js',
-  'packages/engine/src/mouseInput.ts',
-  'packages/engine/src/mouseInputTypes.ts',
+  'packages/engine/src/input/bitmapButton.ts',
+  'packages/engine/src/input/bitmapButtonTypes.ts',
+  'packages/engine/dist/input/bitmapButton.js',
+  'packages/engine/dist/input/bitmapButtonTypes.js',
+  'packages/engine/src/input/mouseInput.ts',
+  'packages/engine/src/input/mouseInputTypes.ts',
   'packages/engine/src/internal/mouseInputFactoryState.ts',
-  'packages/engine/dist/mouseInput.js',
-  'packages/engine/dist/mouseInputTypes.js',
+  'packages/engine/dist/input/mouseInput.js',
+  'packages/engine/dist/input/mouseInputTypes.js',
   'packages/engine/dist/internal/mouseInputFactoryState.js',
   'packages/runtime/src/displayInputOperations.ts',
   'packages/runtime/dist/displayInputOperations.js'
@@ -207,8 +213,8 @@ for (const file of [
 // tests/mouse-input-lifecycle.test.mjs (signal observation) and tests/pointer-input.test.mjs (close
 // order). Startup readiness has no public observer, because no caller holds an Engine before its
 // Host has started, so it stays a source check.
-const mouseStart = mouseRead('packages/engine/src/startEngine.ts'),
-  mouseOwner = mouseRead('packages/engine/src/mouseInput.ts');
+const mouseStart = mouseRead('packages/engine/src/core/startEngine.ts'),
+  mouseOwner = mouseRead('packages/engine/src/input/mouseInput.ts');
 if (
   !/await\s+host\.start\?\.\(\)\s*;\s*markMouseInputEngineStarted\(engine\)\s*;\s*return\s+engine/.test(mouseStart) ||
   !/if\s*\(!started\)\s*throw\s+new\s+EgretError\(['"]MOUSE_INPUT_INVALID['"]\)/.test(mouseOwner)
@@ -217,56 +223,56 @@ if (
 // Exact new target ownership; unrelated files never acquire input authority by
 // importing a dormant value, an erased type, or a dynamic relative edge.
 const mouseApprovedTargets = {
-  'src/mouseInput.js': [
-    'src/Engine.ts',
+  'src/input/mouseInput.js': [
+    'src/core/Engine.ts',
     'src/internal/mouseInputFactoryState.ts',
-    'src/bitmapButton.ts',
-    'src/pointerInput.ts',
-    'src/keyboardInput.ts',
-    'src/hoverInput.ts'
+    'src/input/bitmapButton.ts',
+    'src/input/pointerInput.ts',
+    'src/input/keyboardInput.ts',
+    'src/input/hoverInput.ts'
   ],
-  'dist/mouseInput.js': [
-    'dist/Engine.js',
-    'dist/Engine.d.ts',
+  'dist/input/mouseInput.js': [
+    'dist/core/Engine.js',
+    'dist/core/Engine.d.ts',
     'dist/internal/mouseInputFactoryState.js',
     'dist/internal/mouseInputFactoryState.d.ts',
-    'dist/bitmapButton.js',
-    'dist/bitmapButton.d.ts'
+    'dist/input/bitmapButton.js',
+    'dist/input/bitmapButton.d.ts'
   ],
-  'src/mouseInputTypes.js': [
-    'src/mouseInput.ts',
-    'src/bitmapButton.ts',
-    'src/bitmapButtonTypes.ts',
+  'src/input/mouseInputTypes.js': [
+    'src/input/mouseInput.ts',
+    'src/input/bitmapButton.ts',
+    'src/input/bitmapButtonTypes.ts',
     'src/internal/mouseInputFactoryState.ts'
   ],
-  'dist/mouseInputTypes.js': [
-    'dist/mouseInput.js',
-    'dist/mouseInput.d.ts',
-    'dist/bitmapButton.js',
-    'dist/bitmapButton.d.ts',
-    'dist/bitmapButtonTypes.d.ts',
+  'dist/input/mouseInputTypes.js': [
+    'dist/input/mouseInput.js',
+    'dist/input/mouseInput.d.ts',
+    'dist/input/bitmapButton.js',
+    'dist/input/bitmapButton.d.ts',
+    'dist/input/bitmapButtonTypes.d.ts',
     'dist/internal/mouseInputFactoryState.d.ts'
   ],
-  'src/bitmapButton.js': ['src/mouseInput.ts'],
-  'dist/bitmapButton.js': ['dist/mouseInput.js', 'dist/mouseInput.d.ts'],
-  'src/bitmapButtonTypes.js': ['src/mouseInput.ts', 'src/bitmapButton.ts'],
-  'dist/bitmapButtonTypes.js': ['dist/mouseInput.d.ts', 'dist/bitmapButton.d.ts'],
+  'src/input/bitmapButton.js': ['src/input/mouseInput.ts'],
+  'dist/input/bitmapButton.js': ['dist/input/mouseInput.js', 'dist/input/mouseInput.d.ts'],
+  'src/input/bitmapButtonTypes.js': ['src/input/mouseInput.ts', 'src/input/bitmapButton.ts'],
+  'dist/input/bitmapButtonTypes.js': ['dist/input/mouseInput.d.ts', 'dist/input/bitmapButton.d.ts'],
   'src/internal/mouseInputFactoryState.js': [
-    'src/mouseInput.ts',
-    'src/startEngine.ts',
-    'src/bitmapButton.ts',
-    'src/pointerInput.ts',
-    'src/keyboardInput.ts',
-    'src/hoverInput.ts'
+    'src/input/mouseInput.ts',
+    'src/core/startEngine.ts',
+    'src/input/bitmapButton.ts',
+    'src/input/pointerInput.ts',
+    'src/input/keyboardInput.ts',
+    'src/input/hoverInput.ts'
   ],
   'dist/internal/mouseInputFactoryState.js': [
-    'dist/mouseInput.js',
-    'dist/mouseInput.d.ts',
-    'dist/startEngine.js',
-    'dist/bitmapButton.js',
-    'dist/pointerInput.js',
-    'dist/keyboardInput.js',
-    'dist/hoverInput.js'
+    'dist/input/mouseInput.js',
+    'dist/input/mouseInput.d.ts',
+    'dist/core/startEngine.js',
+    'dist/input/bitmapButton.js',
+    'dist/input/pointerInput.js',
+    'dist/input/keyboardInput.js',
+    'dist/input/hoverInput.js'
   ]
 };
 for (const file of [

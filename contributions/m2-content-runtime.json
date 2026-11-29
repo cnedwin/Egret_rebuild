@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/contentTypes.ts",
+      "path": "packages/engine/src/content/contentTypes.ts",
       "originRole": "First-party finite content artifact admission, public runtime assembly and original behavior tests, independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/contentArtifacts.ts",
+      "path": "packages/engine/src/content/contentArtifacts.ts",
       "originRole": "First-party finite content artifact admission, public runtime assembly and original behavior tests, independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/contentLoader.ts",
+      "path": "packages/engine/src/content/contentLoader.ts",
       "originRole": "First-party finite content artifact admission, public runtime assembly and original behavior tests, independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

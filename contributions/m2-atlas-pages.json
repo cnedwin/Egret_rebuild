@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/contentAtlasPages.ts",
+      "path": "packages/engine/src/content/contentAtlasPages.ts",
       "originRole": "Independently authored first-party multipage content profile, public API, original fixture or documentation; AI-assisted; Apache-2.0. Reuses first-party content build, resource ownership and SpriteSheet; existing pngjs/jsonc-parser dependencies retain their notices.",
       "criticalComment": true
     },

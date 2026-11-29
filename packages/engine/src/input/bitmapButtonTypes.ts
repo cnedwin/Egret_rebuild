@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { TextureRegion2D } from '@egret/contracts';
 import type { AssetLease, Bitmap, Scope, Texture } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 import type { MouseInput, MouseInputPayload } from './mouseInputTypes.js';
 
 declare const BITMAP_BUTTON_BRAND: unique symbol;
