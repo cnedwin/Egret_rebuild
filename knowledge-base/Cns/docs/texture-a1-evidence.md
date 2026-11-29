@@ -46,8 +46,8 @@ FAIL：tools/test.mjs首次完整调用产生413测试、411通过、2失败。b
 | packages/engine/rendering/prepareRectangles2D.ts | 10452 | 1a0c093f6168042d4316ab89b22c229d9a0ac1086dd099591355b3419ffd2da0 |
 | packages/engine/web/webgpuPass.ts | 5107 | 26f9cff856de0e868a945cbe55379013877eb3046bc16f41d86776905278fcf5 |
 | packages/engine/rendering/packedPosition2D.ts | 725 | 089777bcf9cb4dde92354091db7bea205f6dd616ee26a16d3b4a40ff2087fd26 |
-| tests/boundaries.test.mjs | 8005 | 8671d2e417bc090fc0e595ad9451d2784fc4b250c9b4e19f858df740a5a64d23 |
-| tests/project-boundaries.test.mjs | 12122 | 6972c3474605678f8d1d5cf48a6ea0316b87439bcb1928c7223d13b4e7bcaffa |
+| tests/repository/boundaries.test.mjs | 8005 | 8671d2e417bc090fc0e595ad9451d2784fc4b250c9b4e19f858df740a5a64d23 |
+| tests/project/project-boundaries.test.mjs | 12122 | 6972c3474605678f8d1d5cf48a6ea0316b87439bcb1928c7223d13b4e7bcaffa |
 
 ### 实现前fixture身份
 
@@ -65,8 +65,8 @@ FAIL：tools/test.mjs首次完整调用产生413测试、411通过、2失败。b
 
 | Receipt subject | Command (node executable; repository root cwd) | UTC start / end | Exit / result | SHA256 |
 | --- | --- | --- | --- | --- |
-| boundary-fixtures-green | `node --test tests/boundaries.test.mjs tests/project-boundaries.test.mjs` | 2026-10-09T04:37:49.362Z / 2026-10-09T04:38:32.532Z | 0; 36 tests, 0 fail | 4eae8fdf6bc5db4e4715981478e2a6fbfe491a06428f6b6b4b04942d3b9267ac |
-| final-affected | `node --test tests/image-geometry-2d.test.mjs tests/texture-a1-integration.test.mjs tests/image-data-2d.test.mjs tests/texture-bitmap.test.mjs tests/texture-capture.test.mjs tests/texture-frame-types.test.mjs tests/mixed-frame-2d.test.mjs tests/geometry-webgpu.test.mjs tests/geometry-webgpu-numeric.test.mjs tests/webgpu-pass.test.mjs tests/canvas-host.test.mjs tests/webgpu-host.test.mjs` | 2026-10-09T04:30:46.856Z / 2026-10-09T04:30:47.467Z | 0; 157 tests, 0 fail | 33f3b3ee3ab7c8c1abe0120b666a727e5935b1edb65ca631bafe61785bb3cab8 |
+| boundary-fixtures-green | `node --test tests/repository/boundaries.test.mjs tests/project/project-boundaries.test.mjs` | 2026-10-09T04:37:49.362Z / 2026-10-09T04:38:32.532Z | 0; 36 tests, 0 fail | 4eae8fdf6bc5db4e4715981478e2a6fbfe491a06428f6b6b4b04942d3b9267ac |
+| final-affected | `node --test tests/image-geometry-2d.test.mjs tests/texture-a1-integration.test.mjs tests/rendering/image-data-2d.test.mjs tests/rendering/texture-bitmap.test.mjs tests/rendering/texture-capture.test.mjs tests/texture-frame-types.test.mjs tests/mixed-frame-2d.test.mjs tests/geometry-webgpu.test.mjs tests/geometry-webgpu-numeric.test.mjs tests/webgpu-pass.test.mjs tests/canvas-host.test.mjs tests/webgpu-host.test.mjs` | 2026-10-09T04:30:46.856Z / 2026-10-09T04:30:47.467Z | 0; 157 tests, 0 fail | 33f3b3ee3ab7c8c1abe0120b666a727e5935b1edb65ca631bafe61785bb3cab8 |
 | final-boundaries | `node tools/check-boundaries.mjs` | 2026-10-09T04:31:40.738Z / 2026-10-09T04:31:41.290Z | 0; - tests, - fail | d5997bc90ab7e1e435c8476340ea245125f51f2a77efcd20b157b90e077c3243 |
 | final-build | `node tools/build.mjs` | 2026-10-09T04:30:46.363Z / 2026-10-09T04:30:46.798Z | 0; - tests, - fail | aea2d9005eed696df8337a07da986d76895ee29ba99b9f22af162cd6f76b68fb |
 | final-eof-affected | `node --test tests/image-geometry-2d.test.mjs tests/texture-a1-integration.test.mjs` | 2026-10-09T04:41:22.834Z / 2026-10-09T04:41:23.016Z | 0; 8 tests, 0 fail | 82dd3a3bb580b86ff318247ac522949b399688eb3a85ad433f933699dfb508ec |
@@ -92,8 +92,8 @@ PASS：聚焦修正fixture36/36。新增adapter修正后的必要完整重跑415
 
 | 文件 | 字节 | SHA256 |
 | --- | ---: | --- |
-| tests/boundaries.test.mjs | 6757 | 2814620db64516ff9890afd142f863c6444e6ffac9d5e9021d9f62c2b284370c |
-| tests/project-boundaries.test.mjs | 11327 | 19bc9edfd1e62f033876d2321543a4ee2ef774985af194c8375938091c01f4f6 |
+| tests/repository/boundaries.test.mjs | 6757 | 2814620db64516ff9890afd142f863c6444e6ffac9d5e9021d9f62c2b284370c |
+| tests/project/project-boundaries.test.mjs | 11327 | 19bc9edfd1e62f033876d2321543a4ee2ef774985af194c8375938091c01f4f6 |
 
 两个新测试和两个API文档仅规范EOF空白，原字节保留。随后affected8/8通过（final-eof-affected）。生产及修正boundary fixture字节仍等同415项完整运行；该运行保留原测试身份。断言未变。
 

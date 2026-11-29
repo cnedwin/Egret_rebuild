@@ -66,12 +66,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-text-edit-state-unit.test.mjs",
+      "path": "tests/ui/ui-text-edit-state-unit.test.mjs",
       "originRole": "First-party bounded native-editing checks and exact current admission; original historical identities, diagnostics and complete predecessor inverses preserved; AI-assisted; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/ui-text-editor.test.mjs",
+      "path": "tests/ui/ui-text-editor.test.mjs",
       "originRole": "First-party bounded native-editing checks and exact current admission; original historical identities, diagnostics and complete predecessor inverses preserved; AI-assisted; Apache-2.0.",
       "criticalComment": true
     },
@@ -91,7 +91,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/ui-text-editor-types.test.mjs",
+      "path": "tests/ui/ui-text-editor-types.test.mjs",
       "originRole": "First-party bounded native-editing checks and exact current admission; original historical identities, diagnostics and complete predecessor inverses preserved; AI-assisted; Apache-2.0.",
       "criticalComment": true
     },

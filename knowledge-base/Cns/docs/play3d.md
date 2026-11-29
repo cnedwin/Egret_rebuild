@@ -165,7 +165,7 @@ console.assert(session.view?.renderer === renderer);
 游戏运行期间切换场景时，`session.setWorld({ renderer, scene, camera, ...options })` 同步替换当前借用视图并返回新视图。传入 `undefined` 会卸接视图，但保留同一个 Play 游戏、画布、原生界面、输入和时钟。调用者应先完成资源加载并摆放／显示相应画布。如果渲染器已绑定另一存活会话或使用了 Play 画布，拒绝切换且保留现有视图；同一个渲染器可以更换场景或相机选项。首次 setup 或重启未完成时拒绝切换；关闭后返回 `SCOPE_CLOSED` 错误。视图在自己的更新过程中被卸接后，不再提交过期帧。不会释放借用的渲染器或资产。该配套入口仍使用独立画布，不是共享 WebGL2 上下文，也不代表 GPU 已完成绘制。
 `game.restart()` 会在新一轮 setup 和工厂之前撤掉旧视图订阅，新工厂加载期间旧世界不再绘制，工厂失败后也没有活动视图。Play 的重试、关闭 Promise 保留原有行为。`game.dispose()` 终止自己创建的界面和时钟订阅，但不会代为释放已有渲染器及其画布、场景、相机、控制器或资源。创建者可以明确把自己拥有的渲染器／资源登记到 `game.scope`，或者另行释放；默认是借用。与 `createWorld3DView` 一样，`game.pause()` 停止 Play 的游戏更新和定时器，不会自动停止每个世界绘制回调；需要时显式暂停 `session.view`。
 
-2026 年 11 月 28 日，公有接入会话浏览器用例在 Windows Edge 上分别使用 RTX 5090 Laptop 的 WebGL2（ANGLE D3D11）及 NVIDIA Blackwell WebGPU 适配器。同一组 12 次浏览器回调中，各观察到 12 次 Play Engine 时钟、12 次世界更新、12 次渲染器帧、12 次计时记录。两组的阻塞与失败重启均撤掉上一代视图；连续八次重启、特意触发的 `arrange` 失败、仅界面运行及重试、加载未完成时关闭、重复绑定渲染器拒绝与首次加载失败清理均通过。传入的相机、场景、渲染器配置与借用画布保持原样；关闭游戏后，调用方仍能用同一渲染器绘制。浏览器错误为零。这些是有界的生命周期与提交次数观察，不代表呈现帧率、GPU 执行耗时或手机验收。复跑：`node tests/play3d-attached-browser.mjs <Playwright index.mjs 的绝对路径> webgl2`（或 `webgpu`）；用 `CHROMIUM_PATH` 和 `EGRET_BROWSER_HARDWARE=1` 选择已安装的硬件浏览器。
+2026 年 11 月 28 日，公有接入会话浏览器用例在 Windows Edge 上分别使用 RTX 5090 Laptop 的 WebGL2（ANGLE D3D11）及 NVIDIA Blackwell WebGPU 适配器。同一组 12 次浏览器回调中，各观察到 12 次 Play Engine 时钟、12 次世界更新、12 次渲染器帧、12 次计时记录。两组的阻塞与失败重启均撤掉上一代视图；连续八次重启、特意触发的 `arrange` 失败、仅界面运行及重试、加载未完成时关闭、重复绑定渲染器拒绝与首次加载失败清理均通过。传入的相机、场景、渲染器配置与借用画布保持原样；关闭游戏后，调用方仍能用同一渲染器绘制。浏览器错误为零。这些是有界的生命周期与提交次数观察，不代表呈现帧率、GPU 执行耗时或手机验收。复跑：`node tests/world3d/play3d-attached-browser.mjs <Playwright index.mjs 的绝对路径> webgl2`（或 `webgpu`）；用 `CHROMIUM_PATH` 和 `EGRET_BROWSER_HARDWARE=1` 选择已安装的硬件浏览器。
 
 ## 游戏变大之后
 

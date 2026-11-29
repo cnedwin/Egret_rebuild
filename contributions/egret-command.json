@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/egret-command.test.mjs",
+      "path": "tests/cli/egret-command.test.mjs",
       "originRole": "First-party checks that the command answers as the guide does, explains error codes from the runtime's sentences, and that the engine copy carries the command and guide and is replaced whole; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

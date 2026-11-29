@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/shared-webgl2-layer-light.test.mjs",
+      "path": "tests/rendering/shared-webgl2-layer-light.test.mjs",
       "originRole": "Independently authored first-party bounded scene-layer effect behavior tests; AI-assisted; Apache-2.0. Test-owned GL ports and synthetic art.",
       "criticalComment": true
     },

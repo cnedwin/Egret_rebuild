@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {PNG} from 'pngjs';
 import {createEngine,createAssetType,createAssetRef,createTexture,createImageData2D,createSpriteSheet,createSequenceClip} from '@egret/engine';
 import {createSpineContentLoader} from '@egret/spine';
-import {host} from '../../tests/helpers.mjs';import {buildOriginalContent} from './author.mjs';import {createOutfitScene,presentOutfitPair} from './scene.mjs';import {sequenceInput} from './content.mjs';
+import {host} from '../../tests/helpers/engine.mjs';import {buildOriginalContent} from './author.mjs';import {createOutfitScene,presentOutfitPair} from './scene.mjs';import {sequenceInput} from './content.mjs';
 async function setup(t){const content=buildOriginalContent(),engine=await createEngine({host:host().adapter}),owner=engine.createScope(),data=engine.createScope(),textures=[];
  t.after(()=>engine.dispose());const texture=bytes=>{const p=PNG.sync.read(bytes),value=createTexture(createImageData2D({width:p.width,height:p.height,pixels:new Uint8Array(p.data)}));textures.push(value);return value;};
  const loader=createSpineContentLoader(engine,owner,content.manifest,bindings=>{const ids=new Map(bindings.map(b=>[b.binding.ref.id,b.id]));return {textures:{async load(ref){return texture(content.values.get(ids.get(ref.id)));},dispose(v){v.dispose();}},metadata:{async load(ref){return content.values.get(ids.get(ref.id)).toString('utf8');},dispose(){}}};});t.after(()=>loader.close());

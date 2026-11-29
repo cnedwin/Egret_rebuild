@@ -1,0 +1,487 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/animation/atlas-frame-admission.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/atlas-frame-bitmap.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/atlas-frame-fixture.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/atlas-frame-oracle-unit.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/atlas-frame-playback.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/atlas-import-admission.test.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material"
+    },
+    {
+      "path": "tests/animation/atlas-import-composition.test.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material"
+    },
+    {
+      "path": "tests/animation/atlas-import-heldout.test.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material"
+    },
+    {
+      "path": "tests/animation/atlas-import.test.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material"
+    },
+    {
+      "path": "tests/animation/legacy-movieclip-plan.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/animation/sequence-clip.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/animation/sequence-playback-api.test.mjs",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review."
+    },
+    {
+      "path": "tests/animation/sequence-playback-boundaries.test.mjs",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review."
+    },
+    {
+      "path": "tests/animation/sequence-playback-lifecycle.test.mjs",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review."
+    },
+    {
+      "path": "tests/animation/sequence-playback.test.mjs",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review."
+    },
+    {
+      "path": "tests/animation/sequence-player.test.mjs",
+      "originRole": "First-party explicit-time sequence work package; public verifier reuses independently authored first-party opaque collector mechanisms."
+    },
+    {
+      "path": "tests/animation/spritesheet-api.test.mjs",
+      "originRole": "Original Egret first-party named SpriteSheet, tests, tooling or paired public curation; Apache-2.0 with AI-assisted authorship and bounded independent review."
+    },
+    {
+      "path": "tests/animation/spritesheet-boundaries.test.mjs",
+      "originRole": "Original Egret first-party named SpriteSheet, tests, tooling or paired public curation; Apache-2.0 with AI-assisted authorship and bounded independent review."
+    },
+    {
+      "path": "tests/animation/spritesheet-fault-child.mjs",
+      "originRole": "Original Egret first-party named SpriteSheet, tests, tooling or paired public curation; Apache-2.0 with AI-assisted authorship and bounded independent review.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/spritesheet-fault.test.mjs",
+      "originRole": "Original Egret first-party named SpriteSheet, tests, tooling or paired public curation; Apache-2.0 with AI-assisted authorship and bounded independent review.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/spritesheet-lifecycle.test.mjs",
+      "originRole": "Original Egret first-party named SpriteSheet, tests, tooling or paired public curation; Apache-2.0 with AI-assisted authorship and bounded independent review."
+    },
+    {
+      "path": "tests/animation/spritesheet.test.mjs",
+      "originRole": "Original Egret first-party named SpriteSheet, tests, tooling or paired public curation; Apache-2.0 with AI-assisted authorship and bounded independent review."
+    },
+    {
+      "path": "tests/content/legacy-res-plan.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/content/legacy-res-report.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/core/cancellation-scope.test.mjs",
+      "originRole": "byte-identical prototype whitelist export"
+    },
+    {
+      "path": "tests/core/engine.test.mjs",
+      "originRole": "byte-identical prototype whitelist export"
+    },
+    {
+      "path": "tests/core/integration.test.mjs",
+      "originRole": "byte-identical prototype whitelist export"
+    },
+    {
+      "path": "tests/core/scope-private-ownership.test.mjs",
+      "originRole": "First-party Scope lifecycle repair, original verification, paired reading or derived registry."
+    },
+    {
+      "path": "tests/display/bitmap-region.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/display/content-bounds.test.mjs",
+      "originRole": "Independent first-party receiver-local content-bounds work package; no copied historical/competitor implementation or new third-party dependency."
+    },
+    {
+      "path": "tests/display/coordinates.test.mjs",
+      "originRole": "Independent first-party display coordinate work package; no new third-party implementation source or dependency."
+    },
+    {
+      "path": "tests/display/display-tree-scaling.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/display/display-tree.test.mjs",
+      "originRole": "byte-identical prototype whitelist export"
+    },
+    {
+      "path": "tests/display/events.test.mjs",
+      "originRole": "byte-identical prototype whitelist export"
+    },
+    {
+      "path": "tests/display/hit-test-scene.test.mjs",
+      "originRole": "First-party thin Canvas picking application, finite verification/policy or paired public documentation; execution and capability limits are recorded separately."
+    },
+    {
+      "path": "tests/display/hit-test.test.mjs",
+      "originRole": "Independent first-party Egret explicit-area picking, bounded verification or paired documentation; CPU and finite-policy evidence with separate browser and whole-engine admission."
+    },
+    {
+      "path": "tests/display/linear-layout-inputs.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/display/linear-layout.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/display/nine-slice-boundaries.test.mjs",
+      "originRole": "Original first-party nine-slice geometry NS1, frozen public fixture, strict gate or paired public documentation/evidence.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/display/nine-slice-geometry.test.mjs",
+      "originRole": "Original first-party nine-slice geometry NS1, frozen public fixture, strict gate or paired public documentation/evidence.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/helpers/engine.mjs",
+      "originRole": "byte-identical prototype whitelist export"
+    },
+    {
+      "path": "tests/input/bitmap-button-lifecycle.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/input/mouse-input-lifecycle.test.mjs",
+      "originRole": "First-party independent primary mouse implementation, bounded verification, paired public reading or derived register."
+    },
+    {
+      "path": "tests/input/mouse-input.test.mjs",
+      "originRole": "First-party independent primary mouse implementation, bounded verification, paired public reading or derived register."
+    },
+    {
+      "path": "tests/kit/byte-reader-allocation.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/kit/byte-reader.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/kit/byte-writer-allocation.test.mjs",
+      "originRole": "Original first-party ByteWriter BW1 source, literal public fixture, typed boundary control or bilingual documentation/evidence.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/kit/byte-writer-boundaries.test.mjs",
+      "originRole": "Original first-party ByteWriter BW1 source, literal public fixture, typed boundary control or bilingual documentation/evidence.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/kit/byte-writer.test.mjs",
+      "originRole": "Original first-party ByteWriter BW1 source, literal public fixture, typed boundary control or bilingual documentation/evidence.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/project/project-baseline.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-boundaries.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/project/project-canonical.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-commit.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-edit.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-foundation.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-headless.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-history.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-live-input.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-oracles.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-restore.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-text-input.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/project/project-validation.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/rendering/frame.test.mjs",
+      "originRole": "Independent first-party display/frame implementation, public documentation, tests or verification tooling"
+    },
+    {
+      "path": "tests/rendering/image-data-2d.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/rendering/mesh-bounds.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/rendering/mesh-display.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/rendering/texture-bitmap.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/rendering/texture-capture.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/rendering/texture-intrinsics.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/texture-oracle.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/rendering/textured-geometry-2d.test.mjs",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope."
+    },
+    {
+      "path": "tests/repository/boundaries.test.mjs",
+      "originRole": "Independent first-party Egret explicit-area picking, bounded verification or paired documentation; CPU and finite-policy evidence with separate browser and whole-engine admission.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/repository/review-regressions.test.mjs",
+      "originRole": "byte-identical prototype whitelist export"
+    },
+    {
+      "path": "tests/resources/asset-group-boundaries.test.mjs",
+      "originRole": "First-party scoped resource acquisition groups, finite source/type/behavior checks or paired public documentation; actual acceptance scopes are recorded separately."
+    },
+    {
+      "path": "tests/resources/asset-group.test.mjs",
+      "originRole": "First-party scoped resource acquisition groups, finite source/type/behavior checks or paired public documentation; actual acceptance scopes are recorded separately."
+    },
+    {
+      "path": "tests/resources/assets-interleavings.test.mjs",
+      "originRole": "New independently authored CPU asset core/test/example"
+    },
+    {
+      "path": "tests/resources/assets.test.mjs",
+      "originRole": "New independently authored CPU asset core/test/example"
+    },
+    {
+      "path": "tests/resources/bitmap-resource-slot-authority-supplement.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/bitmap-resource-slot-interleavings.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/browser-png-api.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/browser-png-boundaries.test.mjs",
+      "originRole": "First-party experimental WebGPU image-residency contract, controlled evidence or paired publication metadata; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/browser-png-cold-child.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/browser-png-fixture.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/browser-png-terminal-retirement.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/resource-scene-assets.test.mjs",
+      "originRole": "First-party test of the Egret engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/spine/spine-import-plan.test.mjs",
+      "originRole": "First-party independent bounded Spine planner, original verification, paired reading or derived register."
+    },
+    {
+      "path": "tests/text/canvas-text-provider-boundaries.test.mjs",
+      "originRole": "Independent first-party Canvas text implementation, bounded verification or paired public documentation; version and environment-bound subset."
+    },
+    {
+      "path": "tests/text/canvas-text-provider-double-helpers.mjs",
+      "originRole": "Independent first-party Canvas text implementation, bounded verification or paired public documentation; version and environment-bound subset."
+    },
+    {
+      "path": "tests/text/canvas-text-provider.test.mjs",
+      "originRole": "Independent first-party Canvas text implementation, bounded verification or paired public documentation; version and environment-bound subset."
+    },
+    {
+      "path": "tests/text/text-field-boundaries.test.mjs",
+      "originRole": "First-party CPU TextField source, verification or paired public documentation; version-bound subset only."
+    },
+    {
+      "path": "tests/text/text-field-factory-authority.test.mjs",
+      "originRole": "First-party CPU TextField source, verification or paired public documentation; version-bound subset only."
+    },
+    {
+      "path": "tests/text/text-field-public.test.mjs",
+      "originRole": "First-party CPU TextField source, verification or paired public documentation; version-bound subset only."
+    },
+    {
+      "path": "tests/text/text-raster-allocation.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-authority.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-baseline.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-boundaries.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-closing.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-idle-delivery.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-materialization.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-private.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-public-helpers.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-public.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-release-closing.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/text/text-raster-residency-audit.test.mjs",
+      "originRole": "First-party T1 validation fixture; its documented public, private-unit or synthetic-policy scope is distinct from real-font execution."
+    },
+    {
+      "path": "tests/time/game-clock-boundaries.test.mjs",
+      "originRole": "First-party game-clock validation or paired public documentation; actual scope recorded separately."
+    },
+    {
+      "path": "tests/time/game-clock.test.mjs",
+      "originRole": "First-party game-clock validation or paired public documentation; actual scope recorded separately."
+    },
+    {
+      "path": "tests/time/tween-boundaries.test.mjs",
+      "originRole": "First-party scalar Tween verification or paired public documentation; actual scopes recorded separately."
+    },
+    {
+      "path": "tests/time/tween.test.mjs",
+      "originRole": "First-party scalar Tween verification or paired public documentation; actual scopes recorded separately."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/atlas-frame-layout-evidence.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/九宫格位图证据.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/字节读取器BR1证据.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/浏览器PNG验证证据.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/atlas-frame-layout-evidence.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/browser-png-evidence.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/byte-reader-br1-evidence.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/nine-slice-bitmap-evidence.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

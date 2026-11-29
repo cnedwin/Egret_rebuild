@@ -12,11 +12,11 @@
       "criticalComment": true
     },
     {
-      "path": "tests/prepared-display-subtree.test.mjs",
+      "path": "tests/animation/prepared-display-subtree.test.mjs",
       "originRole": "First-party authenticated prepared display-subtree implementation, original mixed rendering fixture, checks and bilingual documentation; independently authored with AI assistance under Apache-2.0."
     },
     {
-      "path": "tests/prepared-display-subtree-types.test.mjs",
+      "path": "tests/animation/prepared-display-subtree-types.test.mjs",
       "originRole": "First-party authenticated prepared display-subtree implementation, original mixed rendering fixture, checks and bilingual documentation; independently authored with AI assistance under Apache-2.0."
     },
     {

@@ -36,7 +36,7 @@
 - scene 通道把它的编译闭包里的每个声明与记录的哈希比较，并把这些声明的清单与记录的清单比较。现在它只要求编译器自带的库、它的样例和它的配置与记录的字节一致。
 - 同一通道还记录了浏览器声明内部 33 处缺失的浏览器名称的行号和列号，任何让某个声明移动一行的改动都会被它拒绝。现在它要求每条诊断都是已记录的代码之一、位于引擎的浏览器声明内部，并且至少有一条。它的另外五条通道没有变化。
 
-`tests/project-boundaries.test.mjs` 里的类型门禁用例，在给四个包的每个声明产物各加一行首行和一行末行之后，把整个门禁再运行一遍。
+`tests/project/project-boundaries.test.mjs` 里的类型门禁用例，在给四个包的每个声明产物各加一行首行和一行末行之后，把整个门禁再运行一遍。
 
 ## 类型通道
 
@@ -60,7 +60,7 @@ node tools/check-type-lanes.mjs --record
 | 类别 | 检查 |
 | --- | --- |
 | 源码和产物身份 | SpriteSheet、序列播放、浏览器 PNG、位图资源槽、位图绑定票据、图集导入这六个边界工具，以及它们的测试文件 |
-| 类型重放 | 十四个绑定到已记录的源码和声明身份的 `*-types` 工具，`tests/strict-successor-boundaries.test.mjs` 和 `tests/sequence-reset-types.test.mjs` |
+| 类型重放 | 十四个绑定到已记录的源码和声明身份的 `*-types` 工具，`tests/repository/strict-successor-boundaries.test.mjs` 和 `tests/animation/sequence-reset-types.test.mjs` |
 | 维护历史 | `tests/publication/incremental-checks-evidence.test.mjs`：按记录的字节重建工具早期版本的那些用例 |
 
 维护历史用例绑定的不只是产品文件的字节，还有工具的字节：它们重放 `tools/check-types.mjs` 和各边界工具过去的样子。
@@ -81,9 +81,9 @@ node tools/evidence.mjs
 
 ## 移动了的测试，和一个改动了的测试
 
-以证据工具为对象的测试文件，本身也是证据。`tests/project-boundaries.test.mjs` 原先两种都有：包边界用例和七对资源使用方对照保留在原处，对严格类型工具的重放移到了 `tests/strict-successor-boundaries.test.mjs`。两者共用 `tests/helpers/project-fixture.mjs`。没有删除或改写任何用例。
+以证据工具为对象的测试文件，本身也是证据。`tests/project/project-boundaries.test.mjs` 原先两种都有：包边界用例和七对资源使用方对照保留在原处，对严格类型工具的重放移到了 `tests/repository/strict-successor-boundaries.test.mjs`。两者共用 `tests/helpers/project-fixture.mjs`。没有删除或改写任何用例。
 
-`tests/spritesheet-fault.test.mjs` 是行为测试，它曾把两个构建产物模块的三组旧身份作为前置条件记录下来。现在它在启动时读取一次构建出来的这一对模块，并在各用例运行期间要求整个 SDK 保持这些字节不变。它的故障注入仍然要求被替换的代码块恰好出现一次，否则拒绝。
+`tests/animation/spritesheet-fault.test.mjs` 是行为测试，它曾把两个构建产物模块的三组旧身份作为前置条件记录下来。现在它在启动时读取一次构建出来的这一对模块，并在各用例运行期间要求整个 SDK 保持这些字节不变。它的故障注入仍然要求被替换的代码块恰好出现一次，否则拒绝。
 
 共享基线检查在推送前运行三个正例。其中 B1 产物闭包这一项绑定到产物字节，现在属于证据；保留两项。
 

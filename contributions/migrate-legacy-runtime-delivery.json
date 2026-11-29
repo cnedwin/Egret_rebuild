@@ -214,39 +214,39 @@
       "originRole": "First-party Android game runtime, packaging or integration source. Independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/android-channel-libraries.test.mjs",
+      "path": "tests/native/android-channel-libraries.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/android-host-service.test.mjs",
+      "path": "tests/native/android-host-service.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-api-coverage.test.mjs",
+      "path": "tests/cli/egret-migrate-api-coverage.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-compile-classic.test.mjs",
+      "path": "tests/cli/egret-migrate-compile-classic.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-game-services.test.mjs",
+      "path": "tests/cli/egret-migrate-game-services.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-legacy-android.test.mjs",
+      "path": "tests/cli/egret-migrate-legacy-android.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-legacy-protocol.test.mjs",
+      "path": "tests/cli/egret-migrate-legacy-protocol.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-legacy-scene.test.mjs",
+      "path": "tests/cli/egret-migrate-legacy-scene.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-movie-atlases.test.mjs",
+      "path": "tests/cli/egret-migrate-movie-atlases.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {

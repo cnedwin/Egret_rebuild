@@ -22,11 +22,11 @@
       "criticalComment": true
     },
     {
-      "path": "tests/keyboard-input.test.mjs",
+      "path": "tests/input/keyboard-input.test.mjs",
       "originRole": "First-party optional keyboard/focus state, native adapter, behavior/type/package coverage and documentation, independently authored with AI assistance using existing Egret ownership and display primitives; Apache-2.0. No new third-party dependency or asset."
     },
     {
-      "path": "tests/keyboard-package.test.mjs",
+      "path": "tests/input/keyboard-package.test.mjs",
       "originRole": "First-party optional keyboard/focus state, native adapter, behavior/type/package coverage and documentation, independently authored with AI assistance using existing Egret ownership and display primitives; Apache-2.0. No new third-party dependency or asset."
     },
     {

@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-retarget.test.mjs",
+      "path": "tests/world3d/world3d-retarget.test.mjs",
       "originRole": "First-party tests of animation retargeting between rigs; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

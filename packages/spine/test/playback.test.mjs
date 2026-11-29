@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEngine } from '@egret/engine';
 import { createSpineContentLoader, createSpineInstance } from '@egret/spine';
-import { host } from '../../../tests/helpers.mjs';
+import { host } from '../../../tests/helpers/engine.mjs';
 import { fixture, ports, source, codes } from './fixtures.mjs';
 import { playbackSource } from './playbackFixture.mjs';
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-5,`${actual} != ${expected}`);

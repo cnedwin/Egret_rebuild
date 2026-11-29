@@ -11,7 +11,7 @@
       "originRole": "First-party fixed Windows toolchain acquisition, verification and recovery; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/windows-pwsh.test.mjs",
+      "path": "tests/repository/windows-pwsh.test.mjs",
       "originRole": "First-party fixed Windows toolchain acquisition, verification and recovery; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

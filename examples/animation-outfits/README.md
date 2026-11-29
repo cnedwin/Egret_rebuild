@@ -45,7 +45,7 @@ Open ends after the first CPU render submission. Render captures the frame again
 
 ## Verification and boundaries
 
-    node --test tests/animation-outfits.test.mjs tests/sequence-controller.test.mjs tests/sequence-controller-lifecycle.test.mjs tests/sequence-controller-integration.test.mjs
+    node --test tests/animation/animation-outfits.test.mjs tests/animation/sequence-controller.test.mjs tests/animation/sequence-controller-lifecycle.test.mjs tests/animation/sequence-controller-integration.test.mjs
     node examples/animation-outfits/verify.mjs <absolute-playwright-index.mjs> <absolute-evidence-directory>
 
 The collector uses default headed Edge with pinned Playwright 1.62.1, no extra launch flags, both backends, frozen input fingerprints, native RGBA and screenshots. It checks all 20 bodies/heads and 200 sequences at 242 literal initial points per backend, composite outfit pixels against an intentionally wrong default-color expectation, finite completion, independent pause/rate, exact counts, close/reload, a transport refusal, held-source cancel/late settlement and retry. It observes logical cleanup; it does not measure physical memory. The original geometric fixture supplies authored expectations, not independent certification of official Core algorithms. See [verification-summary.json](verification-summary.json) for the bounded collected result and repairs.

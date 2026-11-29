@@ -7,12 +7,12 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-overlay.test.mjs",
+      "path": "tests/world3d/world3d-overlay.test.mjs",
       "originRole": "First-party tests of the World3D overlay's exports and refusals; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-tiled-lights.test.mjs",
+      "path": "tests/world3d/world3d-tiled-lights.test.mjs",
       "originRole": "First-party tests of tiled point lights: which lights go to the tiled list and which screen tiles list them; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

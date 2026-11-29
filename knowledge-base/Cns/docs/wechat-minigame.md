@@ -86,7 +86,7 @@ node tools/wechat/check-minigame.mjs <已安装的 Playwright index.mjs> <小游
 
 ## 检查了什么
 
-`tests/wechat-minigame.test.mjs` 在 Node 的上下文里运行适配器。和小游戏的全局一样，这个上下文只有 `wx`、控制台、计时器和帧回调。测试检查：
+`tests/native/wechat-minigame.test.mjs` 在 Node 的上下文里运行适配器。和小游戏的全局一样，这个上下文只有 `wx`、控制台、计时器和帧回调。测试检查：
 
 - 网页的类及其原型访问器；
 - 屏幕画布与 2D 画布；

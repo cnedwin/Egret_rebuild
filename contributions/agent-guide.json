@@ -128,7 +128,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/guide.test.mjs",
+      "path": "tests/repository/guide.test.mjs",
       "originRole": "First-party merge checks of the guide's names, codes, budgets, index, evidence, retrieval and harvest; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -150,7 +150,7 @@
       "originRole": "First-party generated map of the public engine entries each entry includes and is part of, written by tools/entry-map.mjs; Apache-2.0."
     },
     {
-      "path": "tests/entry-map.test.mjs",
+      "path": "tests/repository/entry-map.test.mjs",
       "originRole": "First-party test that the entry map is current and complete; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

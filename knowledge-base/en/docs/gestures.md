@@ -43,7 +43,7 @@ Only touches, pens and the mouse's primary button make taps, double taps, long p
 
 ## What is checked
 
-`tests/gestures.test.mjs` gives contacts to pointer input on a real engine, as a host does. It checks:
+`tests/input/gestures.test.mjs` gives contacts to pointer input on a real engine, as a host does. It checks:
 
 - taps and double taps, and a moved contact that is no tap;
 - a long press on the clock, and no tap after it;

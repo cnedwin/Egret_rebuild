@@ -36,7 +36,7 @@ None of these compares a product file with a recorded hash.
 - The scene lane compared every declaration in its compiler closure with a recorded hash, and the list of those declarations with a recorded list. It now holds only the compiler's own libraries, its fixtures and its configurations to recorded bytes.
 - The same lane recorded the line and column of 33 missing browser names inside browser declarations, which refused any edit that moved a line of one. It now requires that every diagnostic is one of the recorded codes inside a browser declaration of the engine, and that there is at least one. Its other five lanes are unchanged.
 
-The type gate case in `tests/project-boundaries.test.mjs` runs the whole gate a second time after giving every emitted declaration of the four packages one more first line and one more last line.
+The type gate case in `tests/project/project-boundaries.test.mjs` runs the whole gate a second time after giving every emitted declaration of the four packages one more first line and one more last line.
 
 ## Type lanes
 
@@ -60,7 +60,7 @@ The lanes were recorded from the tree in which the earlier byte-bound type repla
 | Kind | Checks |
 | --- | --- |
 | Source and emission identity | The SpriteSheet, sequence playback, browser PNG, bitmap resource slot, bitmap binding ticket and atlas import boundary tools, and their test files |
-| Type replays | Fourteen `*-types` tools bound to recorded source and declaration identities, `tests/strict-successor-boundaries.test.mjs` and `tests/sequence-reset-types.test.mjs` |
+| Type replays | Fourteen `*-types` tools bound to recorded source and declaration identities, `tests/repository/strict-successor-boundaries.test.mjs` and `tests/animation/sequence-reset-types.test.mjs` |
 | Maintenance history | `tests/publication/incremental-checks-evidence.test.mjs`: the cases that rebuild earlier revisions of tools from recorded bytes |
 
 The maintenance history cases are bound to recorded bytes of tools, not only of product files: they replay `tools/check-types.mjs` and the boundary tools as they once were.
@@ -81,9 +81,9 @@ To renew a piece of evidence, run its tool or procedure against the current file
 
 ## Tests that moved, and one that changed
 
-A test file whose subject is an evidence tool is evidence too. `tests/project-boundaries.test.mjs` held both kinds: the package boundary cases and the seven-pair resource consumer controls stay, and the replays of the strict type tools moved to `tests/strict-successor-boundaries.test.mjs`. Both use `tests/helpers/project-fixture.mjs`. No case was removed or rewritten.
+A test file whose subject is an evidence tool is evidence too. `tests/project/project-boundaries.test.mjs` held both kinds: the package boundary cases and the seven-pair resource consumer controls stay, and the replays of the strict type tools moved to `tests/repository/strict-successor-boundaries.test.mjs`. Both use `tests/helpers/project-fixture.mjs`. No case was removed or rewritten.
 
-`tests/spritesheet-fault.test.mjs` is a behavior test that recorded three earlier identities of two emitted modules as a precondition. It now reads the pair as built, once, and holds the whole SDK to those bytes while its cases run. Its fault injection still refuses unless the block it replaces is present exactly once.
+`tests/animation/spritesheet-fault.test.mjs` is a behavior test that recorded three earlier identities of two emitted modules as a precondition. It now reads the pair as built, once, and holds the whole SDK to those bytes while its cases run. Its fault injection still refuses unless the block it replaces is present exactly once.
 
 The shared baseline check ran three positive controls before a push. One of them, the B1 emitted closure, is bound to emitted bytes and is now evidence; two remain.
 

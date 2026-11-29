@@ -209,8 +209,8 @@ for (const file of [
     throw new Error('MI1: browser input forbidden native behavior: ' + file);
 }
 // The Engine's input assembly, its early input gate on close, per-assembly signal capture and the
-// private display port are held by behavior: tests/mouse-input.test.mjs (own-shadow poison),
-// tests/mouse-input-lifecycle.test.mjs (signal observation) and tests/pointer-input.test.mjs (close
+// private display port are held by behavior: tests/input/mouse-input.test.mjs (own-shadow poison),
+// tests/input/mouse-input-lifecycle.test.mjs (signal observation) and tests/input/pointer-input.test.mjs (close
 // order). Startup readiness has no public observer, because no caller holds an Engine before its
 // Host has started, so it stays a source check.
 const mouseStart = mouseRead('packages/engine/src/core/startEngine.ts'),

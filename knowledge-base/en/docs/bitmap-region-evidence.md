@@ -12,7 +12,7 @@ The earlier incomplete Canvas-only attempt remains preserved. Only the exact Can
 
 ## Observed checks
 
-The build exited zero and its project-format check covered **21 definitions**. The focused Node.js **v24.19.0** run used `--test-isolation=none`; 113 checks passed with zero failures, cancellations, skips or todos. The schedule includes B01–B23 in `tests/bitmap-region.test.mjs` and the existing texture, saved-frame, integration, type-shape, oracle and CPU sequence suites.
+The build exited zero and its project-format check covered **21 definitions**. The focused Node.js **v24.19.0** run used `--test-isolation=none`; 113 checks passed with zero failures, cancellations, skips or todos. The schedule includes B01–B23 in `tests/display/bitmap-region.test.mjs` and the existing texture, saved-frame, integration, type-shape, oracle and CPU sequence suites.
 
 The type command exited zero, admitted the positive fixture and checked **76 expected negative diagnostics**: **43 core + 5 web + 28 project**. The new member's negative fixtures produced TS2322 for string width, TS2322 for null reset and TS2540 for assigning readonly x. Expected negative diagnostics are successful refusal evidence, not compiler defects.
 

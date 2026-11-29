@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/paragraph-layout.test.mjs",
+      "path": "tests/text/paragraph-layout.test.mjs",
       "originRole": "First-party paragraph layout contract, public behavior/type regressions and bounded verification summary; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/paragraph-layout-types.test.mjs",
+      "path": "tests/text/paragraph-layout-types.test.mjs",
       "originRole": "First-party paragraph layout contract, public behavior/type regressions and bounded verification summary; independently authored with AI assistance; Apache-2.0."
     },
     {

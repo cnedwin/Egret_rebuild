@@ -118,19 +118,19 @@
       "criticalComment": true
     },
     {
-      "path": "tests/sequence-controller-fixture.mjs",
+      "path": "tests/animation/sequence-controller-fixture.mjs",
       "originRole": "First-party sequence controls, shared lifecycle integration, original programmatic reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/sequence-controller-integration.test.mjs",
+      "path": "tests/animation/sequence-controller-integration.test.mjs",
       "originRole": "First-party sequence controls, shared lifecycle integration, original programmatic reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/sequence-controller-lifecycle.test.mjs",
+      "path": "tests/animation/sequence-controller-lifecycle.test.mjs",
       "originRole": "First-party sequence controls, shared lifecycle integration, original programmatic reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/sequence-controller.test.mjs",
+      "path": "tests/animation/sequence-controller.test.mjs",
       "originRole": "First-party sequence controls, shared lifecycle integration, original programmatic reference fixtures and documentation, independently authored with AI assistance; Apache-2.0."
     }
   ],

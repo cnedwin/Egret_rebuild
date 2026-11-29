@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createEngine} from '@egret/engine';
 import {createSpineContentLoader,createSpineInstance,createSpineDisplay} from '@egret/spine';
-import {host} from '../../../tests/helpers.mjs';
+import {host} from '../../../tests/helpers/engine.mjs';
 import {fixture,ports,codes} from './fixtures.mjs';
 import {renderingSource} from './renderingFixture.mjs';
 const tick=(tickId,deltaSeconds=0)=>({tickId,elapsedSeconds:tickId,deltaSeconds});

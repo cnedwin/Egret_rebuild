@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/shared-mipmaps.test.mjs",
+      "path": "tests/rendering/shared-mipmaps.test.mjs",
       "originRole": "First-party tests of smaller copies of a page: the material option, the levels made on the CPU, the levels a draw may read, and both Hosts uploading every level; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

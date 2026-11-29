@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/changelog.test.mjs",
+      "path": "tests/repository/changelog.test.mjs",
       "originRole": "First-party Node tests of changelog entries as files: their form, their refusal and their folding; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

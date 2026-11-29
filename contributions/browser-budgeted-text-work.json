@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/browser-budgeted-text.test.mjs",
+      "path": "tests/text/browser-budgeted-text.test.mjs",
       "originRole": "First-party controlled-clock and native Canvas provider regression for shared text work, readiness and cleanup; independently authored with AI assistance; Apache-2.0."
     },
     {

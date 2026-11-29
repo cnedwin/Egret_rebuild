@@ -41,7 +41,7 @@ CPU 组合首次即 GREEN，没有制造语义 RED。此前 CJS resolution 事�
 
 ## 复现与所有权
 
-在仓库根目录运行 `node tools/verify.mjs` 可执行正常 SDK 流程。`node --test tests/atlas-import.test.mjs tests/atlas-import-admission.test.mjs tests/atlas-import-heldout.test.mjs` 选择聚焦 planner 套件，`node --test tests/atlas-import-composition.test.mjs` 选择 CPU 组合。上方实际数量属于其保存候选及输入身份；在其他 tree 执行这些命令须重新留证。
+在仓库根目录运行 `node tools/verify.mjs` 可执行正常 SDK 流程。`node --test tests/animation/atlas-import.test.mjs tests/animation/atlas-import-admission.test.mjs tests/animation/atlas-import-heldout.test.mjs` 选择聚焦 planner 套件，`node --test tests/animation/atlas-import-composition.test.mjs` 选择 CPU 组合。上方实际数量属于其保存候选及输入身份；在其他 tree 执行这些命令须重新留证。
 
 Planner 不导入 Engine/Runtime/Host，不加载 PNG，也不认证 lease。可选入口仅复用既有私有 public-root jsonc-parser 3.3.1 foundation，不新增运行时依赖。Engine 工厂在 `trim-rotation-v1` 下重新接纳标准化帧。调用者提供并拥有 full-atlas lease；示例通过真实 Scope 接纳其创建的资源，并将完成与退役分开。
 

@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/save-shape.test.mjs",
+      "path": "tests/kit/save-shape.test.mjs",
       "originRole": "First-party checks of shapeOf on the save shapes three games keep, alone and as a save store's validate; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

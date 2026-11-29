@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "files": [
-    {"path": "tests/srgb-byte-table.test.mjs", "originRole": "First-party unit of the two written sRGB byte tables against their recorded digest and the transfer function; independently authored with AI assistance; Apache-2.0.", "criticalComment": true}
+    {"path": "tests/rendering/srgb-byte-table.test.mjs", "originRole": "First-party unit of the two written sRGB byte tables against their recorded digest and the transfer function; independently authored with AI assistance; Apache-2.0.", "criticalComment": true}
   ],
   "documents": []
 }

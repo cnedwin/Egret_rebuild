@@ -75,8 +75,8 @@ const keys = bindGamepadKeys({ gamepad: pads.input, keyboard });
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 用测试写出的查看验证输入；用记录请求的键盘和引擎真实的键盘输入验证按键映射 | Node，[`tests/gamepad-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gamepad-input.test.mjs) | 22 个用例 |
-| 用替身页面和替身手柄验证适配器；两个入口的严格 TypeScript 使用方（含九处被拒绝的误用）；导出 | Node，[`tests/browser-gamepad.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/browser-gamepad.test.mjs) | 11 个用例 |
+| 用测试写出的查看验证输入；用记录请求的键盘和引擎真实的键盘输入验证按键映射 | Node，[`tests/input/gamepad-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/gamepad-input.test.mjs) | 22 个用例 |
+| 用替身页面和替身手柄验证适配器；两个入口的严格 TypeScript 使用方（含九处被拒绝的误用）；导出 | Node，[`tests/input/browser-gamepad.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-gamepad.test.mjs) | 11 个用例 |
 | 把三个构建后模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 245 处改动，240 处被发现。剩下的 5 处不会改变任何可观察的行为：最后一个按键之后的位置、恰好位于死区边缘的摇杆，以及第二次销毁 |
 | 用脚本手柄操作控件示例：焦点、按住再松开、用十字键和摇杆在选项组内移动、肩键、按住方向的重复，以及按住时手柄被拔掉 | 无头 Chromium 153 | 1 个场景 |
 | 真实浏览器中的真实手柄；震动；Safari 和 Firefox；手机连接手柄 | — | 未运行 |

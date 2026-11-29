@@ -38,7 +38,7 @@ async function movePanel(host: HostAdapter): Promise<void> {
 }
 ```
 
-`from: sprite.x` runs before entry; Engine never discovers/rereads properties. The callback adapts the scalar. Capture/render never advances time; advancement never renders. After building: `node --test tests/tween.test.mjs`.
+`from: sprite.x` runs before entry; Engine never discovers/rereads properties. The callback adapts the scalar. Capture/render never advances time; advancement never renders. After building: `node --test tests/time/tween.test.mjs`.
 
 ## Admission and states
 

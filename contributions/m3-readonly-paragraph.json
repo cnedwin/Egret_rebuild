@@ -139,15 +139,15 @@
       "criticalComment": true
     },
     {
-      "path": "tests/paragraph-sdk.test.mjs",
+      "path": "tests/text/paragraph-sdk.test.mjs",
       "originRole": "First-party readonly paragraph SDK, UI integration, integrated functional verification and bilingual documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/paragraph-vendor.test.mjs",
+      "path": "tests/text/paragraph-vendor.test.mjs",
       "originRole": "First-party readonly paragraph SDK, UI integration, integrated functional verification and bilingual documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/ui-leaf-content.test.mjs",
+      "path": "tests/ui/ui-leaf-content.test.mjs",
       "originRole": "First-party readonly paragraph SDK, UI integration, integrated functional verification and bilingual documentation; independently authored with AI assistance; Apache-2.0."
     },
     {

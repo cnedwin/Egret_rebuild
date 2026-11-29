@@ -334,9 +334,9 @@ function withBaselineRunner(action) {
       "import fs from 'node:fs';fs.writeFileSync('built','once');if(process.env.EGRET_BASELINE_BUILD_FAIL)process.exit(23);\n"
     );
     const definitions = [
-      ['tests/boundaries.test.mjs', 'canonical boundary policy baseline admits every retained surface'],
+      ['tests/repository/boundaries.test.mjs', 'canonical boundary policy baseline admits every retained surface'],
       [
-        'tests/project-boundaries.test.mjs',
+        'tests/project/project-boundaries.test.mjs',
         'strict public project consumers and unsuppressed diagnostic locations run through the actual type gate'
       ]
     ];

@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/gestures.test.mjs",
+      "path": "tests/input/gestures.test.mjs",
       "originRole": "First-party focused validation of gestures and drag and drop on a genuine engine; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

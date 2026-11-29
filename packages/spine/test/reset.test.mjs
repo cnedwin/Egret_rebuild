@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createEngine,DisplayObjectContainer} from '@egret/engine';
 import {createSpineContentLoader,createSpineInstance,createSpineDisplay,createSpineResetSlot} from '@egret/spine';
-import {host} from '../../../tests/helpers.mjs';
+import {host} from '../../../tests/helpers/engine.mjs';
 import {fixture,ports,codes} from './fixtures.mjs';import {renderingSource} from './renderingFixture.mjs';
 
 const frameOptions={width:64,height:64},tick=(tickId,deltaSeconds=0)=>({tickId,deltaSeconds,elapsedSeconds:tickId});

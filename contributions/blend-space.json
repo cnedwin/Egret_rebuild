@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/shared-blend-space.test.mjs",
+      "path": "tests/rendering/shared-blend-space.test.mjs",
       "originRole": "First-party tests of the blend space of a frame: the recipe a frame records, colours held as light or as codes, and both Hosts making targets, shaders and clears of their space; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

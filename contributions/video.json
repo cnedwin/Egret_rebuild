@@ -6,7 +6,7 @@
     {"path": "packages/engine/src/video/videoTypes.ts", "originRole": "First-party types of video and its sources; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "packages/engine/web/video.ts", "originRole": "First-party optional browser entry of video; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "packages/engine/web/platform/BrowserVideo.ts", "originRole": "First-party video source over a video element of the page, reading back each presented picture; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "tests/video.test.mjs", "originRole": "First-party Node tests of the video player with a driven source; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "tests/media/video.test.mjs", "originRole": "First-party Node tests of the video player with a driven source; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/types/video.json", "originRole": "First-party compiler configuration of the strict consumer of the video entries; independently authored with AI assistance; Apache-2.0."},
     {"path": "tests/types/video.ts", "originRole": "First-party strict TypeScript consumer of the video entries, with five refused misuses; independently authored with AI assistance; Apache-2.0."},
     {"path": "examples/video/index.html", "originRole": "First-party page of the video example; independently authored with AI assistance; Apache-2.0. No third-party asset."},

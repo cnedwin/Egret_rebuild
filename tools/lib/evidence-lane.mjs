@@ -37,16 +37,16 @@ export const EVIDENCE_TOOLS = Object.freeze([
 
 /** Test files whose subject is one of the tools above, or the recorded identities themselves. */
 export const EVIDENCE_TESTS = Object.freeze([
-  'tests/atlas-import-boundary.test.mjs',
-  'tests/bitmap-binding-ticket-boundaries.test.mjs',
-  'tests/browser-png-boundaries.test.mjs',
-  'tests/browser-png-boundaries-2.test.mjs',
-  'tests/browser-png-boundaries-3.test.mjs',
-  'tests/browser-png-boundaries-4.test.mjs',
-  'tests/sequence-playback-boundaries.test.mjs',
-  'tests/sequence-reset-types.test.mjs',
-  'tests/spritesheet-boundaries.test.mjs',
-  'tests/strict-successor-boundaries.test.mjs',
+  'tests/animation/atlas-import-boundary.test.mjs',
+  'tests/resources/bitmap-binding-ticket-boundaries.test.mjs',
+  'tests/resources/browser-png-boundaries.test.mjs',
+  'tests/resources/browser-png-boundaries-2.test.mjs',
+  'tests/resources/browser-png-boundaries-3.test.mjs',
+  'tests/resources/browser-png-boundaries-4.test.mjs',
+  'tests/animation/sequence-playback-boundaries.test.mjs',
+  'tests/animation/sequence-reset-types.test.mjs',
+  'tests/animation/spritesheet-boundaries.test.mjs',
+  'tests/repository/strict-successor-boundaries.test.mjs',
   // The maintenance tools rebuild earlier revisions of the tools above and of the type checks from
   // recorded bytes. Their other cases stay in incremental-checks.test.mjs and
   // maintenance-proposals.test.mjs, which run before every merge.

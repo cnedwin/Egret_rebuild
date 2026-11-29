@@ -46,11 +46,11 @@
       "originRole": "First-party editable animation/outfit reference, original programmatic content and bounded validation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/animation-outfits.test.mjs",
+      "path": "tests/animation/animation-outfits.test.mjs",
       "originRole": "First-party editable animation/outfit reference, original programmatic content and bounded validation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/animation-outfits-server.test.mjs",
+      "path": "tests/animation/animation-outfits-server.test.mjs",
       "originRole": "First-party editable animation/outfit reference, original programmatic content and bounded validation, independently authored with AI assistance; Apache-2.0."
     },
     {

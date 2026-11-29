@@ -108,7 +108,7 @@ node tools/agent-playtest.mjs preview --run <passing-run-folder> --address <priv
 
 ### 3. 机械检查作为合并关卡
 
-`tests/guide.test.mjs` 与其他测试一起运行，决定对指南的改动能否合并。它不需要人再去通读卡片：
+`tests/repository/guide.test.mjs` 与其他测试一起运行，决定对指南的改动能否合并。它不需要人再去通读卡片：
 
 | 检查 | 保证 |
 | --- | --- |

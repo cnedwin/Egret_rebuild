@@ -67,19 +67,19 @@
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "tests/shared-retention-ledger-private.test.mjs",
+      "path": "tests/rendering/shared-retention-ledger-private.test.mjs",
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "tests/shared-storage-private.test.mjs",
+      "path": "tests/rendering/shared-storage-private.test.mjs",
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "tests/shared-webgl2-controls.test.mjs",
+      "path": "tests/rendering/shared-webgl2-controls.test.mjs",
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "tests/shared-webgl2-private.test.mjs",
+      "path": "tests/rendering/shared-webgl2-private.test.mjs",
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {

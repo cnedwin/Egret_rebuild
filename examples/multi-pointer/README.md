@@ -23,6 +23,6 @@ A `webglcontextlost` event suspends input. `webglcontextrestored` does not autom
 
 ## Scope and verification
 
-The example demonstrates the initial multi-pointer input foundation. It is not a reusable joystick, gesture recognizer, full UI system, IME integration or mobile-device qualification. Controlled browser-port tests in `tests/browser-pointer.test.mjs` use real public Engine/Scope/display objects, but native browser and physical touch/pen acceptance require separate evidence.
+The example demonstrates the initial multi-pointer input foundation. It is not a reusable joystick, gesture recognizer, full UI system, IME integration or mobile-device qualification. Controlled browser-port tests in `tests/input/browser-pointer.test.mjs` use real public Engine/Scope/display objects, but native browser and physical touch/pen acceptance require separate evidence.
 
 Reference: [W3C Pointer Events Level 3](https://www.w3.org/TR/pointerevents3/) defines pointer capture, implicit release, primary-pointer semantics and the timing of `touch-action`. The implementation is independently authored; the reference is not a product dependency.

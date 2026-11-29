@@ -12,11 +12,11 @@
       "criticalComment": true
     },
     {
-      "path": "tests/egret-migrate-lobby-profile.test.mjs",
+      "path": "tests/cli/egret-migrate-lobby-profile.test.mjs",
       "originRole": "First-party regressions for bounded input selection and source identities using original test data; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-lobby-session.test.mjs",
+      "path": "tests/cli/egret-migrate-lobby-session.test.mjs",
       "originRole": "First-party regressions for loopback endpoint configuration, server events and socket ownership; Apache-2.0."
     }
   ],

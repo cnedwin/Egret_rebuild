@@ -1,0 +1,869 @@
+// SPDX-License-Identifier: Apache-2.0
+// The one-call game entry refuses what is not a game before it touches a page, and its stats panel shows what it is
+// told. The game itself needs a canvas and a Host: examples/starter/verify.mjs runs it in a browser.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as egret from '@egret/engine';
+import { createBrowserGame, createBrowserStatsPanel } from '@egret/engine/web/game';
+import { host } from '../helpers/engine.mjs';
+import { glPorts } from '../fixtures/gl-shared-rendering.mjs';
+
+const coded = code => error => error?.code === code;
+/** As much of a page as the panel uses: a body that takes children, and elements with a style, attributes and text. */
+function page() {
+  const body = {
+    children: [],
+    appendChild(child) {
+      this.children.push(child);
+      child.parent = this;
+    }
+  };
+  const document = {
+    body,
+    createElement: name => ({
+      name,
+      style: {},
+      attributes: {},
+      textContent: '',
+      setAttribute(key, value) {
+        this.attributes[key] = value;
+      },
+      remove() {
+        this.parent.children.splice(this.parent.children.indexOf(this), 1);
+      }
+    })
+  };
+  const canvas = {
+    ownerDocument: document,
+    getBoundingClientRect: () => ({ left: 30, top: 40, width: 480, height: 270 })
+  };
+  return { document, body, canvas };
+}
+
+test('BG01 what is not a game is refused before a Host is made', async () => {
+  const { canvas } = page(),
+    good = { canvas, width: 480, height: 270 };
+  for (const bad of [
+    undefined,
+    null,
+    'game',
+    {},
+    { ...good, canvas: undefined },
+    { ...good, canvas: {} },
+    { ...good, staticLayers: 'true' },
+    { ...good, width: 0 },
+    { ...good, width: 1.5 },
+    { ...good, height: -1 },
+    { ...good, height: '270' },
+    { ...good, backend: 'canvas' },
+    { ...good, pixelRatio: 0 },
+    { ...good, pixelRatio: Infinity },
+    { ...good, clearColor: 0x1000000 },
+    { ...good, clearColor: 1.5 },
+    { ...good, clearAlpha: 2 },
+    { ...good, update: 1 },
+    { ...good, onError: 'no' },
+    { ...good, onWarning: 'no' },
+    { ...good, pointer: 1 },
+    { ...good, keyboard: 'yes' },
+    { ...good, hover: 'yes' },
+    { ...good, stats: 1 },
+    { ...good, autoStart: 0 },
+    { ...good, fit: 'fill' },
+    { ...good, fit: 'noScale' },
+    { ...good, fit: 'fixedWidth', wholeScale: 'yes' },
+    { ...good, fit: 'stretch', wholeScale: true },
+    { ...good, wholeScale: true },
+    { ...good, fit: 'contain', wholeScale: true, pixelRatio: 2 },
+    { ...good, fitTo: 'body' },
+    { ...good, fit: 'expand', portrait: { width: 0, height: 10 } },
+    { ...good, fit: 'expand', portrait: { width: 10.5, height: 10 } },
+    { ...good, insets: { top: -1, right: 0, bottom: 0, left: 0 } },
+    { ...good, insets: { top: 0, right: 0, bottom: 0 } }
+  ])
+    await assert.rejects(createBrowserGame(bad), coded('BROWSER_GAME_OPTIONS_INVALID'));
+  // The message says what the code means.
+  await assert.rejects(
+    createBrowserGame({}),
+    /^EgretError: BROWSER_GAME_OPTIONS_INVALID: The options given to the browser game are not valid/
+  );
+});
+
+test('BG02 the panel lies over its canvas and shows what a frame holds and how busy the Host is', async () => {
+  const { body, canvas } = page(),
+    panel = createBrowserStatsPanel({ canvas, label: 'webgl2', intervalMs: 500 });
+  assert.equal(body.children.length, 1);
+  assert.equal(body.children[0], panel.element);
+  assert.match(panel.element.attributes.style, /position:fixed/);
+  assert.match(panel.element.attributes.style, /pointer-events:none/);
+  // A real frame: two rectangles of one sprite and a circle, which is a mesh of ten triangles on one page.
+  const engine = await egret.createEngine({ host: host().adapter }),
+    scope = engine.createScope();
+  try {
+    engine.stage
+      .addChild(scope.use(new egret.Sprite()))
+      .graphics.beginFill(1)
+      .drawRect(0, 0, 4, 4)
+      .drawRect(8, 0, 4, 4)
+      .endFill();
+    engine.stage.addChild(scope.use(new egret.Sprite())).graphics.beginFill(2).drawCircle(20, 20, 6).endFill();
+    const frame = engine.captureSharedFrame({ width: 64, height: 64 });
+    // The first sample shows at once; with one sample there is no time between frames yet.
+    panel.sample({ now: 1000, frame, pendingFrames: 1, frames: 7, skipped: 2 });
+    assert.equal(
+      panel.element.textContent,
+      'webgl2\nfps 0.0  longest 0.0 ms\ncommands 3  draws -  triangles 14\ngeometries 1  pages 1\npending 1  drawn 7  skipped 2'
+    );
+    assert.deepEqual([panel.element.style.left, panel.element.style.top], ['30px', '40px']);
+    // Sixty frames a second for half a second, one of them late: the text changes when the interval has passed.
+    for (let i = 1; i <= 29; i++)
+      panel.sample({ now: 1000 + (i * 1000) / 60, pendingFrames: 0, frames: 7 + i, skipped: 2 });
+    assert.match(panel.element.textContent, /^webgl2\nfps 0\.0/);
+    // The Host's draw calls, when the game gives them: here two, a batch and the resolve to the canvas.
+    panel.sample({ now: 1000 + (29 * 1000) / 60 + 40, frames: 37, skipped: 3, drawCalls: 2 });
+    assert.deepEqual(panel.snapshot(), {
+      fps: Math.round((10000 * 30) / ((29 * 1000) / 60 + 40)) / 10,
+      longestFrameMs: 40,
+      commands: 3,
+      triangles: 14,
+      geometries: 1,
+      pages: 1,
+      pendingFrames: 0,
+      frames: 37,
+      skipped: 3,
+      drawCalls: 2
+    });
+    assert.match(
+      panel.element.textContent,
+      /^webgl2\nfps 57\.\d  longest 40\.0 ms\ncommands 3  draws 2  triangles 14\ngeometries 1  pages 1\npending 0  drawn 37  skipped 3$/
+    );
+    assert.ok(Object.isFrozen(panel.snapshot()));
+  } finally {
+    scope.dispose();
+    await engine.dispose();
+  }
+  // What was not told shows a dash, and a panel without a label has no first line.
+  const bare = createBrowserStatsPanel({ canvas });
+  bare.sample({ now: 5 });
+  assert.equal(
+    bare.element.textContent,
+    'fps 0.0  longest 0.0 ms\ncommands -  draws -  triangles -\ngeometries -  pages -\npending -  drawn -  skipped -'
+  );
+  // Disposed, it leaves the page and takes no more samples.
+  bare.dispose();
+  bare.dispose();
+  bare.sample({ now: 9000 });
+  assert.equal(body.children.length, 1);
+  panel.dispose();
+  assert.equal(body.children.length, 0);
+});
+
+test('BG03 what is not a panel or a sample is refused', () => {
+  const { canvas } = page();
+  for (const bad of [
+    undefined,
+    null,
+    {},
+    { canvas: {} },
+    { canvas: { ...canvas, ownerDocument: {} } },
+    { canvas, label: 5 },
+    { canvas, intervalMs: 50 },
+    { canvas, intervalMs: NaN }
+  ])
+    assert.throws(() => createBrowserStatsPanel(bad), coded('BROWSER_STATS_OPTIONS_INVALID'));
+  const panel = createBrowserStatsPanel({ canvas });
+  assert.throws(() => panel.sample(null), coded('BROWSER_STATS_OPTIONS_INVALID'));
+  assert.throws(() => panel.sample({ now: NaN }), coded('BROWSER_STATS_OPTIONS_INVALID'));
+  panel.dispose();
+});
+
+test('BG04 a strict consumer compiles against the entry with the calls a game makes, and misuses are refused', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const result = spawnSync(
+    process.execPath,
+    ['node_modules/typescript/bin/tsc', '--project', 'tests/types/game.json', '--pretty', 'false'],
+    { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+// Break caught: tell no one of an error the Engine can only report, such as the listener that ended pointer input.
+test('BG05 an error the Engine reports is told as a failure of the loop is, and a warning is not', async () => {
+  const { gameDiagnostics } = await import('../../packages/engine/dist/web/game/BrowserGame.js');
+  const told = [],
+    cause = new egret.EgretError('POINTER_INPUT_CALLBACK_FAILED');
+  const handler = gameDiagnostics(error => told.push(error));
+  handler({ code: 'POINTER_INPUT_HOST_FAILED', phase: 'engine', severity: 'error', cause });
+  handler({ code: 'SOMETHING_SLOW', phase: 'engine', severity: 'warning', cause: new Error('slow') });
+  handler({ code: 'ENGINE_CLOSE_FAILED', phase: 'engine', severity: 'error' });
+  assert.equal(told.length, 2);
+  assert.equal(told[0], cause);
+  assert.ok(told[1] instanceof egret.EgretError && told[1].code === 'ENGINE_CLOSE_FAILED');
+  // Without onError it goes to the page: reportError where there is one, else a promise that nothing handles.
+  const page = [],
+    before = globalThis.reportError;
+  globalThis.reportError = error => page.push(error);
+  try {
+    gameDiagnostics(undefined)({ code: 'POINTER_INPUT_HOST_FAILED', phase: 'engine', severity: 'error', cause });
+    gameDiagnostics(undefined)({ code: 'SOMETHING_SLOW', phase: 'engine', severity: 'warning' });
+  } finally {
+    globalThis.reportError = before;
+  }
+  assert.deepEqual(page, [cause]);
+});
+
+test('padHitArea contains a CSS square after parent scaling, reflection, rotation and canvas stretching', async t => {
+  // The BrowserGame captures its PNG ports at startup. This geometry check never decodes an image.
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts();
+  let css = { width: 200, height: 100 };
+  canvas.getBoundingClientRect = () => css;
+  const game = await createBrowserGame({
+    canvas,
+    width: 200,
+    height: 100,
+    backend: 'webgl2',
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  try {
+    assert.equal(game.staticLayers, undefined, 'ordinary WebGL2 games do not opt into the cache');
+    const parent = game.stage.addChild(game.scope.use(new egret.Sprite()));
+    const icon = parent.addChild(game.scope.use(new egret.Sprite()));
+    icon.graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
+    icon.touchEnabled = true;
+    parent.x = 73;
+    parent.y = 40;
+    const area = () => game.padHitArea(icon, 44);
+    assert.deepEqual(area(), { x: -18, y: -18, width: 44, height: 44 });
+    parent.scaleX = parent.scaleY = 0.5;
+    assert.deepEqual(area(), { x: -40, y: -40, width: 88, height: 88 });
+    css = { width: 300, height: 85 };
+    parent.scaleX = -0.6;
+    parent.scaleY = 1.2;
+    parent.rotation = -37;
+    icon.rotation = 18;
+    icon.skewX = 12;
+    icon.anchorOffsetX = 2;
+    const hit = area();
+    const center = icon.localToGlobal(4, 4);
+    for (const x of [-21, 21])
+      for (const y of [-21, 21]) {
+        assert.equal(game.stage.hitTest(center.x + (x * 200) / css.width, center.y + (y * 100) / css.height), icon);
+      }
+    assert.ok(hit.width >= 8 && hit.height >= 8);
+    parent.scaleX = 0;
+    assert.ok(Object.values(area()).every(Number.isFinite));
+    assert.deepEqual(game.padHitArea(icon, 0), { x: 0, y: 0, width: 8, height: 8 });
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('opt-in static GPU background remains cached while normal stage geometry changes', async t => {
+  // Existing BrowserGame test-owned page/GL ports. This establishes commands,
+  // upload bytes and lifetime, not physical GPU pixels or timing.
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const ports = glPorts(),
+    { canvas } = ports;
+  canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 128,
+    height: 64,
+    pixelRatio: 1,
+    backend: 'webgl2',
+    autoStart: false,
+    pointer: false,
+    keyboard: false,
+    staticLayers: true
+  });
+  try {
+    const cache = game.staticLayers;
+    assert.ok(cache);
+    const background = game.stage.addChild(game.scope.use(new egret.Sprite()));
+    for (let y = 0; y < 4; y++)
+      for (let x = 0; x < 16; x++)
+        background.graphics
+          .beginFill((x + y) % 2 ? 0x995530 : 0x704620)
+          .drawRect(x * 8, y * 16, 8, 16)
+          .endFill();
+    const source = game.engine.captureSharedFrame({
+      width: 128,
+      height: 64,
+      clearColor: 0,
+      clearAlpha: 0,
+      outputAlpha: 'premultiplied'
+    });
+    assert.equal(source.commands.length, 64);
+    const layer = cache.createLayer();
+    const bakeStart = ports.events.length;
+    await layer.update(source);
+    const bake = ports.events.slice(bakeStart);
+    const texture = bake.find(e => e[0] === 'framebufferTexture2D' && e[2] === ports.gl.COLOR_ATTACHMENT0 && e[4])?.[4];
+    assert.ok(texture);
+    assert.equal(layer.state, 'ready');
+    assert.equal(cache.getStatus().residentBytes, 128 * 64 * 4);
+    const actor = game.stage.addChild(game.scope.use(new egret.Sprite()));
+    actor.graphics.beginFill(0xffcc88).drawRect(0, 0, 8, 8).endFill();
+    actor.x = 16;
+    const submitted = async () => {
+      const start = ports.events.length,
+        frame = game.drawFrame(game.frame);
+      assert.ok(frame);
+      await game.host.whenIdle();
+      const events = ports.events.slice(start);
+      const uploaded = events.filter(e => e[0] === 'bufferSubData').reduce((sum, e) => sum + e[3].byteLength, 0);
+      return { frame, events, uploaded };
+    };
+    const direct = await submitted();
+    assert.equal(direct.frame.commands.length, 65);
+    game.stage.removeChild(background);
+    const placement = { layer, x: 0, y: 0, width: 128, height: 64 };
+    cache.setPlacements([placement]);
+    placement.x = 999; // A set copies the caller's coordinates.
+    const first = await submitted();
+    actor.x = 32;
+    cache.setPlacements([{ ...placement, x: -8 }]);
+    const moved = await submitted();
+    for (const cached of [first, moved]) {
+      assert.equal(cached.frame.commands.length, 1);
+      assert.ok(cached.uploaded < direct.uploaded, 'static geometry is not uploaded again');
+      assert.ok(cached.events.some(e => e[0] === 'bindTexture' && e[2] === texture));
+      assert.ok(!cached.events.some(e => e[0] === 'readPixels' || e[0] === 'texSubImage2D'));
+    }
+    t.diagnostic(
+      `Ordinary frame commands 65 -> 1; bufferSubData bytes ${direct.uploaded} -> ${first.uploaded} / ${moved.uploaded}`
+    );
+    assert.throws(() => cache.setPlacements([{ ...placement, x: NaN }]), coded('BROWSER_GAME_OPTIONS_INVALID'));
+    assert.throws(
+      () => cache.setPlacements([{ ...placement, layer: { ...layer } }]),
+      coded('BROWSER_GAME_OPTIONS_INVALID')
+    );
+    const stillPlaced = await submitted();
+    assert.ok(
+      stillPlaced.events.some(e => e[0] === 'bindTexture' && e[2] === texture),
+      'refusal keeps the last valid placement'
+    );
+    cache.setPlacements([]);
+    assert.equal((await submitted()).frame.commands.length, 1);
+    layer.dispose();
+    assert.equal(cache.getStatus().residentBytes, 0);
+    const owned = cache.createLayer();
+    await owned.update(source);
+    await game.dispose();
+    assert.equal(owned.state, 'disposed');
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('game image jobs wait in a bounded FIFO and canceled waiting work does not reach the transport', async t => {
+  // Test-owned page/GL ports as in the geometry case above. A genuine loopback HTTP server holds
+  // replies, testing admission and scope cancellation rather than claiming native image decoding.
+  const { createServer } = await import('node:http');
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const received = [],
+    server = createServer((request, response) => received.push({ url: request.url, response }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const { canvas } = glPorts();
+  canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 128,
+    height: 64,
+    backend: 'webgl2',
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  const observed = path =>
+    game.loadTexture(url + path).then(
+      value => ({ value }),
+      error => ({ error })
+    );
+  const until = async predicate => {
+    const deadline = Date.now() + 8000;
+    while (!predicate()) {
+      if (Date.now() > deadline) assert.fail('image job transport did not settle');
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  };
+  const refuse = item => {
+    item.response.writeHead(404);
+    item.response.end();
+  };
+  try {
+    const first = Array.from({ length: 6 }, (_, i) => observed('/first-' + i));
+    await until(() => received.length === 4);
+    assert.equal(received.length, 4);
+    refuse(received[0]);
+    await until(() => received.length === 5);
+    assert.equal(received[4].url, '/first-4');
+    refuse(received[1]);
+    await until(() => received.length === 6);
+    assert.equal(received[5].url, '/first-5');
+    for (const item of received.slice(2)) refuse(item);
+    for (const outcome of await Promise.all(first)) {
+      assert.equal(outcome.error?.cause?.code, 'WEB_PNG_READ_FAILED');
+    }
+    received.length = 0;
+    const work = Array.from({ length: 260 }, (_, i) => observed('/held-' + i));
+    await until(() => received.length === 4);
+    const overflow = await observed('/overflow');
+    assert.equal(overflow.error?.cause?.code, 'WEB_PNG_JOB_LIMIT');
+    // Closing the owner abandons the queued requests without creating any more fetches;
+    // the active abortable HTTP requests still settle through the underlying operation.
+    const disposed = game.dispose();
+    const canceled = await Promise.all(work);
+    assert.equal(canceled.length, 260);
+    for (const outcome of canceled) {
+      assert.ok(outcome.error, 'closing cancels every admitted acquisition');
+      assert.notEqual(outcome.error?.cause?.code, 'WEB_PNG_JOB_LIMIT', 'all 256 waiting slots were admitted');
+    }
+    await disposed;
+    assert.equal(received.length, 4);
+  } finally {
+    await game.dispose();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('BrowserGame afterFrame follows submission and retained display turns exactly once', async t => {
+  const doc = page().document,
+    calls = [],
+    samples = [];
+  let requested;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    },
+    requestAnimationFrame: callback => {
+      assert.equal(requested, undefined);
+      requested = callback;
+      return 1;
+    },
+    cancelAnimationFrame: () => {
+      requested = undefined;
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts();
+  canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
+  const options = {
+    canvas,
+    width: 128,
+    height: 64,
+    pixelRatio: 1,
+    backend: 'webgl2',
+    pointer: false,
+    keyboard: false,
+    autoStart: false
+  };
+  await assert.rejects(createBrowserGame({ ...options, afterFrame: 1 }), coded('BROWSER_GAME_OPTIONS_INVALID'));
+  const game = await createBrowserGame({
+    ...options,
+    renderMode: 'on-demand',
+    update: () => calls.push('update'),
+    beforeRender: () => calls.push('before'),
+    afterFrame() {
+      assert.equal(requested, undefined);
+      calls.push('after');
+    },
+    onFrameTiming: s => samples.push(s)
+  });
+  try {
+    game.stage.addChild(game.scope.use(new egret.Sprite())).graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
+    game.loop.start();
+    for (const time of [0, 16, 32]) {
+      const callback = requested;
+      assert.equal(typeof callback, 'function');
+      requested = undefined;
+      callback(time);
+    }
+    assert.equal(samples.length, 3);
+    assert.equal(samples[0].outcome, 'submitted');
+    assert.ok(samples.some(s => s.outcome === 'retained'));
+    assert.ok(samples.every(s => Number.isFinite(s.afterFrameMs) && s.afterFrameMs >= 0));
+    assert.equal(calls.filter(x => x === 'after').length, 3);
+    assert.deepEqual(calls.slice(0, 3), ['update', 'before', 'after']);
+  } finally {
+    await game.dispose();
+  }
+});
+test('BrowserGame only retains the WebGL2 drawing buffer on demand in WebKit', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    },
+    navigator: { userAgent: '' }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  for (const [userAgent, renderMode, preserveDrawingBuffer] of [
+    ['Mozilla/5.0 AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 'on-demand', true],
+    ['Mozilla/5.0 AppleWebKit/605.1.15 CriOS/147.0 Mobile Safari/604.1', 'on-demand', true],
+    ['Mozilla/5.0 AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 'continuous', false],
+    ['Mozilla/5.0 AppleWebKit/537.36 Chrome/147.0 Safari/537.36', 'on-demand', false],
+    ['Mozilla/5.0 Gecko/20100101 Firefox/147.0', 'on-demand', false]
+  ]) {
+    globals.navigator.userAgent = userAgent;
+    const ports = glPorts({ attributes: { preserveDrawingBuffer } });
+    ports.canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
+    const game = await createBrowserGame({
+      canvas: ports.canvas,
+      width: 128,
+      height: 64,
+      pixelRatio: 1,
+      backend: 'webgl2',
+      pointer: false,
+      keyboard: false,
+      autoStart: false,
+      renderMode
+    });
+    try {
+      assert.equal(ports.events.find(row => row[0] === 'getContext')[2].preserveDrawingBuffer, preserveDrawingBuffer);
+    } finally {
+      await game.dispose();
+    }
+    assert.equal(ports.live().length, 0);
+  }
+});
+
+test('native static Graphics authenticates detached scope ownership without changing the live Stage', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts();
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  const other = await egret.createEngine({ host: host().adapter }),
+    elsewhere = other.createScope(),
+    scope = game.engine.createScope();
+  try {
+    const live = game.stage.addChild(scope.use(new egret.Sprite()));
+    live.graphics.beginFill(0xff0000).drawRect(0, 0, 10, 10).endFill();
+    const root = scope.use(new egret.Sprite());
+    root.x = 3;
+    root.graphics.beginFill(0x008800).drawRect(0, 0, 8, 8).endFill();
+    const curve = root.addChild(scope.use(new egret.Sprite()));
+    curve.graphics.beginFill(0xffffff).drawCircle(6, 6, 3).endFill();
+    const options = { width: 32, height: 24 };
+    const cached = await game.textureFromStaticGraphics(root, options);
+    const pixels = egret.copyImageData2DPixels(cached.value.imageData);
+    const at = (x, y) => [...pixels.subarray(4 * (y * 32 + x), 4 * (y * 32 + x) + 4)];
+    assert.deepEqual(at(0, 0), [0, 0, 0, 0], 'live Stage red is not captured');
+    assert.deepEqual(at(4, 2), [0, 136, 0, 255], 'detached root transform is included');
+    assert.deepEqual(at(9, 6), [255, 255, 255, 255], 'nested geometry is captured');
+    assert.equal(root.parent, undefined);
+    assert.deepEqual(
+      game.engine.captureSharedFrame(options).commands.map(c => c.fillColor),
+      [0xff0000]
+    );
+    root.x = 12;
+    assert.deepEqual(egret.copyImageData2DPixels(cached.value.imageData), pixels, 'texture is an independent snapshot');
+    for (const invalid of [live, game.stage, {}, undefined])
+      await assert.rejects(game.textureFromStaticGraphics(invalid, options), coded('FRAME_STAGE_INVALID'));
+    await assert.rejects(
+      game.textureFromStaticGraphics(elsewhere.use(new egret.Sprite()), options),
+      coded('ENGINE_MISMATCH')
+    );
+    await assert.rejects(game.textureFromStaticGraphics(new egret.Sprite(), options), coded('ENGINE_MISMATCH'));
+    curve.dispose();
+    root.dispose();
+    await assert.rejects(game.textureFromStaticGraphics(root, options));
+    cached.release();
+  } finally {
+    scope.dispose();
+    elsewhere.dispose();
+    await game.dispose();
+    await other.dispose();
+  }
+});
+
+test('native static solid Graphics bake returns owned texture pixels and composes as an ordinary clipped bitmap', async t => {
+  // The same public BrowserGame and test-owned GL ports as the existing adapter tests.
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const ports = glPorts(),
+    { canvas } = ports;
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  const authored = game.engine.createScope();
+  try {
+    const root = authored.use(new egret.Sprite());
+    root.graphics.beginFill(0xff0000, 0.5).drawRect(0, 0, 18, 18).endFill();
+    const child = root.addChild(authored.use(new egret.Sprite()));
+    child.x = 8;
+    child.y = 6;
+    child.clipRect = { x: 0, y: 0, width: 8, height: 8 };
+    child.graphics.beginFill(0x0000ff).moveTo(0, 0).lineTo(12, 0).lineTo(0, 12).lineTo(0, 0).endFill();
+    const lease = await game.textureFromStaticGraphics(root, { width: 32, height: 24, density: 2 });
+    const image = lease.value.imageData;
+    assert.deepEqual([image.width, image.height], [64, 48]);
+    const pixels = egret.copyImageData2DPixels(image);
+    const at = (x, y) => [...pixels.subarray(4 * (y * 64 + x), 4 * (y * 64 + x) + 4)];
+    assert.deepEqual(at(4, 4), [255, 0, 0, 128]);
+    assert.deepEqual(at(19, 15), [0, 0, 255, 255]);
+    assert.deepEqual(at(34, 13), [255, 0, 0, 128], 'child clip prevents blue paint');
+    assert.deepEqual(at(60, 40), [0, 0, 0, 0]);
+    assert.equal(root.parent, undefined);
+    const panel = game.stage.addChild(game.scope.use(new egret.Sprite()));
+    panel.x = 4;
+    panel.y = 8;
+    panel.clipRect = { x: 0, y: 0, width: 20, height: 15 };
+    const bitmap = panel.addChild(game.scope.use(new egret.Bitmap(lease)));
+    bitmap.scaleX = bitmap.scaleY = 0.5;
+    const frame = game.engine.captureSharedFrame(game.frame);
+    const draws = frame.commands.filter(command => command.kind !== 'barrier');
+    assert.equal(draws.length, 1);
+    assert.equal(draws[0].kind, 'image');
+    assert.ok(draws[0].clips.length > 0);
+    assert.ok(game.drawFrame(game.frame));
+    await game.host.whenIdle();
+    root.graphics.clear();
+    assert.deepEqual(egret.copyImageData2DPixels(lease.value.imageData), pixels);
+    authored.dispose();
+    assert.deepEqual(
+      egret.copyImageData2DPixels(lease.value.imageData),
+      pixels,
+      'texture owns snapshot, not source tree'
+    );
+    panel.dispose();
+    lease.release();
+    assert.throws(() => lease.value, coded('ASSET_LEASE_RELEASED'));
+  } finally {
+    if (authored.state === 'open') authored.dispose();
+    await game.dispose();
+  }
+});
+
+test('native static Graphics bake refuses unsupported blend/effects/textures and bounded excessive work before return', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts();
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  try {
+    const root = game.scope.use(new egret.Sprite());
+    root.graphics.beginFill(0xffffff).drawRect(0, 0, 64, 48).endFill();
+    const opts = { width: 64, height: 48, density: 1 };
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { ...opts, density: 0 }),
+      coded('STATIC_GRAPHICS_OPTIONS_INVALID')
+    );
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { width: 4096, height: 4096 }),
+      coded('STATIC_GRAPHICS_BUDGET')
+    );
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { width: Number.MIN_VALUE, height: 1, density: 0.25 }),
+      coded('STATIC_GRAPHICS_BUDGET')
+    );
+    root.blendMode = 'multiply';
+    await assert.rejects(game.textureFromStaticGraphics(root, opts), coded('STATIC_GRAPHICS_UNSUPPORTED'));
+    root.blendMode = 'normal';
+    root.renderEffect = { blurRadius: 3 };
+    await assert.rejects(game.textureFromStaticGraphics(root, opts), coded('STATIC_GRAPHICS_UNSUPPORTED'));
+    root.renderEffect = undefined;
+    const img = await game.textureFromPixels(1, 1, new Uint8Array([255, 255, 255, 255]));
+    root.addChild(game.scope.use(new egret.Bitmap(img)));
+    await assert.rejects(game.textureFromStaticGraphics(root, opts), coded('STATIC_GRAPHICS_UNSUPPORTED'));
+    root.dispose();
+    img.release();
+    const good = game.scope.use(new egret.Sprite());
+    good.graphics.beginFill(0x117799).drawRect(0, 0, 64, 48).endFill();
+    const valid = await game.textureFromStaticGraphics(good, opts);
+    assert.deepEqual([...egret.copyImageData2DPixels(valid.value.imageData).slice(0, 4)], [17, 119, 153, 255]);
+    valid.release();
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('native static Graphics bake admits one request, cancels without a lease, and accepts a fresh different-density rebuild', async t => {
+  const doc = page().document;
+  const globals = {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  const { canvas } = glPorts({ workingEncoding: 9729 });
+  canvas.getBoundingClientRect = () => ({ width: 64, height: 48 });
+  const game = await createBrowserGame({
+    canvas,
+    width: 64,
+    height: 48,
+    backend: 'webgl2',
+    pixelRatio: 1,
+    blendSpace: 'srgb',
+    autoStart: false,
+    pointer: false,
+    keyboard: false
+  });
+  try {
+    const root = game.scope.use(new egret.Sprite());
+    root.graphics.beginFill(0xffffff, 0.5).drawRect(0, 0, 400, 400).endFill();
+    root.graphics.beginFill(0xff0000, 0.5).drawRect(0, 0, 400, 400).endFill();
+    const abort = new AbortController();
+    const pending = game.textureFromStaticGraphics(root, { width: 400, height: 400, density: 2, signal: abort.signal });
+    await assert.rejects(
+      game.textureFromStaticGraphics(root, { width: 400, height: 400 }),
+      coded('STATIC_GRAPHICS_PENDING')
+    );
+    abort.abort();
+    await assert.rejects(pending, coded('STATIC_GRAPHICS_CANCELED'));
+    const old = await game.textureFromStaticGraphics(root, { width: 16, height: 12, density: 1 });
+    // Source-over in the selected sRGB code space: 0.5 red over 0.5 white.
+    const rgba = [...egret.copyImageData2DPixels(old.value.imageData).slice(0, 4)];
+    assert.deepEqual(rgba, [255, 85, 85, 191]);
+    root.graphics.clear().beginFill(0x0033ff).drawRect(0, 0, 12, 10).endFill();
+    const replacement = await game.textureFromStaticGraphics(root, { width: 16, height: 12, density: 1.5 });
+    assert.deepEqual([replacement.value.imageData.width, replacement.value.imageData.height], [24, 18]);
+    assert.deepEqual([...egret.copyImageData2DPixels(replacement.value.imageData).slice(0, 4)], [0, 51, 255, 255]);
+    assert.deepEqual([...egret.copyImageData2DPixels(old.value.imageData).slice(0, 4)], rgba);
+    old.release();
+    replacement.release();
+    const closing = game.textureFromStaticGraphics(root, { width: 400, height: 400, density: 2 });
+    const revoked = assert.rejects(closing, coded('STATIC_GRAPHICS_CANCELED'));
+    await game.dispose();
+    await revoked;
+  } finally {
+    await game.dispose();
+  }
+});

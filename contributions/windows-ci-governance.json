@@ -15,7 +15,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/windows-ci-failure-summary.test.mjs",
+      "path": "tests/repository/windows-ci-failure-summary.test.mjs",
       "originRole": "Independently authored first-party Windows CI evidence diagnosis, bounded offline recording analysis or paired governance instructions; Apache-2.0. No third-party code, credentials, remote mutation, source-pin admission or test-retry authority is added.",
       "criticalComment": true
     },

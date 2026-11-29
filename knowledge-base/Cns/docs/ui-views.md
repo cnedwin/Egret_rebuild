@@ -119,7 +119,7 @@ const workshop = game.show({
 
 ```text
 node tools/build.mjs
-node --test tests/ui-view.test.mjs
+node --test tests/ui/ui-view.test.mjs
 node examples/play/verify-ui.mjs <Playwright index.mjs 绝对路径> <新的绝对输出目录> <Chromium 可执行文件绝对路径> rich
 ```
 
@@ -364,7 +364,7 @@ const accept = await game.confirm('出售这件稀有法宝，得到二十八颗
 
 ## 检查了什么
 
-`tests/ui-view.test.mjs` 在 Node 里规划视图。它检查：
+`tests/ui/ui-view.test.mjs` 在 Node 里规划视图。它检查：
 
 - 自由面板里的锚点、偏移、比例和填充；
 - 一个带 `portrait` 和 `tablet` 部件的视图，窗口依次改为 844 × 390、1024 × 768、768 × 1024 和 390 × 844，分别用了 `root`、`tablet`、`portrait` 和 `portrait`，共创建三次；
@@ -382,7 +382,7 @@ const accept = await game.confirm('出售这件稀有法宝，得到二十八颗
 - 模态对话框接住本该点到商店上的点击，并拒绝按名字按它后面的控件；
 - 窗口转成竖屏后，用同样的绑定换成竖屏部件，并能点击按钮的新位置。
 
-`tests/ui-view-parts.test.mjs` 检查不需要绘制的部件：
+`tests/ui/ui-view-parts.test.mjs` 检查不需要绘制的部件：
 
 - 累加的红点，以及变化时的通知；
 - 两种语言的数字缩写；

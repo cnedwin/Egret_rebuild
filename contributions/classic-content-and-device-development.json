@@ -50,23 +50,23 @@
       "originRole": "Aggregate counts from an authorized local migration and first-party synthetic device fixtures. No client source, names, assets or endpoints."
     },
     {
-      "path": "tests/egret-migrate-filter.test.mjs",
+      "path": "tests/cli/egret-migrate-filter.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-project-methods.test.mjs",
+      "path": "tests/cli/egret-migrate-project-methods.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-sound.test.mjs",
+      "path": "tests/cli/egret-migrate-sound.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-text-input.test.mjs",
+      "path": "tests/cli/egret-migrate-text-input.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-textures.test.mjs",
+      "path": "tests/cli/egret-migrate-textures.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {

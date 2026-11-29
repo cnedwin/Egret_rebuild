@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "files": [
-    {"path": "tests/blend-modes.test.mjs", "originRole": "First-party Node tests of blend modes by Egret's names and the erase blend in both hosts; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "tests/rendering/blend-modes.test.mjs", "originRole": "First-party Node tests of blend modes by Egret's names and the erase blend in both hosts; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "examples/blend-modes/index.html", "originRole": "First-party page of the blend modes example; independently authored with AI assistance; Apache-2.0. No third-party asset."},
     {"path": "examples/blend-modes/main.mjs", "originRole": "First-party example of each blend mode over the same panel and additive sparks; independently authored with AI assistance; Apache-2.0. Original example text; no third-party asset.", "criticalComment": true},
     {"path": "examples/blend-modes/verify.mjs", "originRole": "First-party real-browser check of the blend modes example against each blend equation; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},

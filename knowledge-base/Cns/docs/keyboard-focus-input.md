@@ -39,7 +39,7 @@ M3.3 增加由 Scope 管理、面向真实 Engine 显示目标的键盘通道。
 公开 SDK／类型／包检查覆盖准入、顺序、重复／取消、目标替换、旧句柄、回调／所有者重入和可选入口边界。既有浏览器命令增加默认 Edge 的真实按键／焦点流程、指针共存、原生输入框交接、Tab／默认行为和属性／监听器清理：
 
 ```text
-node --test tests/keyboard-input.test.mjs tests/keyboard-package.test.mjs
+node --test tests/input/keyboard-input.test.mjs tests/input/keyboard-package.test.mjs
 node examples/mobile/verify-browser.mjs <playwright-root> <new-output-directory>
 ```
 

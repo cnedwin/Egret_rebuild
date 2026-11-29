@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/outfit-studio-project.test.mjs",
+      "path": "tests/animation/outfit-studio-project.test.mjs",
       "originRole": "First-party Egret example, authored project, verification or paired guide, implemented with AI assistance under Apache-2.0. Uses existing attributed assets and dependencies."
     },
     {
@@ -64,7 +64,7 @@
       "originRole": "First-party Egret example, authored project, verification or paired guide, implemented with AI assistance under Apache-2.0. Uses existing attributed assets and dependencies."
     },
     {
-      "path": "tests/outfit-studio-workload.test.mjs",
+      "path": "tests/animation/outfit-studio-workload.test.mjs",
       "originRole": "First-party Egret fixed scene, controls, or scoped evidence, implemented with AI assistance under Apache-2.0. Uses existing attributed assets and dependencies."
     },
     {

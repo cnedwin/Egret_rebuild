@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/paragraph-styles.test.mjs",
+      "path": "tests/text/paragraph-styles.test.mjs",
       "originRole": "Independently authored first-party readonly paragraph styled-run admission, native adapter integration, public SDK tests and bilingual contract; AI-assisted; Apache-2.0. Reuses unchanged attributed native/font assets and existing resource ownership.",
       "criticalComment": true
     },
     {
-      "path": "tests/paragraph-styles-native.test.mjs",
+      "path": "tests/text/paragraph-styles-native.test.mjs",
       "originRole": "Independently authored first-party readonly paragraph styled-run admission, native adapter integration, public SDK tests and bilingual contract; AI-assisted; Apache-2.0. Reuses unchanged attributed native/font assets and existing resource ownership.",
       "criticalComment": true
     },
     {
-      "path": "tests/paragraph-styles-types.test.mjs",
+      "path": "tests/text/paragraph-styles-types.test.mjs",
       "originRole": "Independently authored first-party readonly paragraph styled-run admission, native adapter integration, public SDK tests and bilingual contract; AI-assisted; Apache-2.0. Reuses unchanged attributed native/font assets and existing resource ownership.",
       "criticalComment": true
     },

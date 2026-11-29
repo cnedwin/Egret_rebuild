@@ -12,7 +12,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/wechat-text-input.test.mjs",
+      "path": "tests/native/wechat-text-input.test.mjs",
       "originRole": "First-party focused validation of the WeChat keyboard text input against a keyboard owned by the test that behaves as WeChat documents it; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

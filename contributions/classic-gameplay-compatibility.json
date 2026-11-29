@@ -42,23 +42,23 @@
       "originRole": "First-party measurements from a controlled, original synthetic fixture on physical hardware; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-clock.test.mjs",
+      "path": "tests/cli/egret-migrate-clock.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-environment.test.mjs",
+      "path": "tests/cli/egret-migrate-environment.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-frame-events.test.mjs",
+      "path": "tests/cli/egret-migrate-frame-events.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-resource-reads.test.mjs",
+      "path": "tests/cli/egret-migrate-resource-reads.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {
-      "path": "tests/egret-migrate-transport.test.mjs",
+      "path": "tests/cli/egret-migrate-transport.test.mjs",
       "originRole": "First-party behavioral regression and lifecycle assertions using original synthetic fixtures; Apache-2.0."
     },
     {

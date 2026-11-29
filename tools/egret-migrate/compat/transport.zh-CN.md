@@ -33,4 +33,4 @@ const game = await openLegacyAndroid(services, {
 
 ## 复验
 
-运行 `node --test tests/egret-migrate-transport.test.mjs`。两个宿主共用仓库的[自制经典业务入口](../../../tests/fixtures/migrate-transport/classic.js)，宿主注入两个本地回显端点、一个已注册渠道和结果接收函数。Windows Edge 158 与搭载 Android 17 的 Galaxy Z Fold7 裁剪 V8 播放器均完成一次 HTTPS POST、两次独立 WSS 连接，回收的 12 字节数据逐字节一致，含中文 UTF 字段、0xFF 和结尾的零字节。渠道返回预期中文字符串，游戏关闭后最后一个连接被回收，两个测试服务分别记录到两次打开和两次关闭。本次验证使用自制端点和应用自己的处理器；线上服务、授权厂商 SDK 和运营商网络仍需分别验收。
+运行 `node --test tests/cli/egret-migrate-transport.test.mjs`。两个宿主共用仓库的[自制经典业务入口](../../../tests/fixtures/migrate-transport/classic.js)，宿主注入两个本地回显端点、一个已注册渠道和结果接收函数。Windows Edge 158 与搭载 Android 17 的 Galaxy Z Fold7 裁剪 V8 播放器均完成一次 HTTPS POST、两次独立 WSS 连接，回收的 12 字节数据逐字节一致，含中文 UTF 字段、0xFF 和结尾的零字节。渠道返回预期中文字符串，游戏关闭后最后一个连接被回收，两个测试服务分别记录到两次打开和两次关闭。本次验证使用自制端点和应用自己的处理器；线上服务、授权厂商 SDK 和运营商网络仍需分别验收。

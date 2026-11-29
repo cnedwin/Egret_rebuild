@@ -9,7 +9,7 @@ import {createEngine} from '@egret/engine';
 import {createSpineContentLoader,createSpineInstance,createSpineDisplay} from '@egret/spine';
 import {fixture,ports,atlas} from './fixtures.mjs';
 import {renderingSource} from './renderingFixture.mjs';
-import {host} from '../../../tests/helpers.mjs';
+import {host} from '../../../tests/helpers/engine.mjs';
 const [out,...extra]=process.argv.slice(2);
 assert.equal(extra.length,0);
 const skeleton=renderingSource({mesh:true,weighted:true,tint:true});

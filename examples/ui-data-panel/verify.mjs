@@ -245,7 +245,7 @@ for (const f of [
   'examples/ui-data-panel/README.zh-CN.md',
   'examples/ui-data-panel/PROVENANCE.md',
   'examples/ui-data-panel/PROVENANCE.zh-CN.md',
-  'tests/ui-data-panel-example.test.mjs',
+  'tests/ui/ui-data-panel-example.test.mjs',
   'tools/lib/file-identity.mjs',
   'tools/lib/local-package.mjs',
   'tools/verify-multi-pointer.mjs',

@@ -68,7 +68,7 @@ The group then takes its mask and clips and is drawn over its parent with normal
 
 | What | Where | Result |
 | --- | --- | --- |
-| Descriptors copied and frozen with Egret's defaults, every limit refused one at a time, what a frame carries for each kind of effect, the uniform of each group (matrix rows and offsets, spread in backing pixels, colour in linear light, offsets rounded, the 16-pixel cap), and both hosts' shader sources | Node, [`tests/filters.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/filters.test.mjs) | 4 cases |
+| Descriptors copied and frozen with Egret's defaults, every limit refused one at a time, what a frame carries for each kind of effect, the uniform of each group (matrix rows and offsets, spread in backing pixels, colour in linear light, offsets rounded, the 16-pixel cap), and both hosts' shader sources | Node, [`tests/rendering/filters.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/rendering/filters.test.mjs) | 4 cases |
 | The effect tests already in the repository, with the larger uniform | Node | 323 cases |
 | The example: sixteen places around each of six tiles — inside, at each side, a corner and further out — against values worked out independently from the equations, within 2 of 255; and the same places with the effects removed | Headless Chromium 153, software WebGL2 | 2 scenarios |
 | Hardware WebGPU and WebGL2, including multiple groups and native device recovery | Windows and Android evidence | [Shared 2D hardware results](shared-2d-hardware-results.md) |

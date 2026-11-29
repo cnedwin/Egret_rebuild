@@ -143,7 +143,7 @@
       "originRole": "First-party Simplified Chinese instructions and lessons of the model library; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/model-library.test.mjs",
+      "path": "tests/world3d/model-library.test.mjs",
       "originRole": "First-party tests that every model of the library is listed, builds within budget, stands on the ground and is sized for its kind; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

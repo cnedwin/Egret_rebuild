@@ -4,7 +4,7 @@
 
 本示例通过既有公开 Engine 工厂消费冻结的标准化 atlas plan。metadata 由可选 `@egret/project/atlas` 入口另行解析；`createAtlasImportSession({host, profile, image, sequenceInput, spriteSheetFrames})` 是 `session.mjs` 导出的示例 helper，不是新增 SDK API。固定 profile 为 `canvas-2d` 与 `webgpu-textured-2d`。
 
-使用仓库固定工具链执行 `node tools/verify.mjs`，或用 `node --test tests/atlas-import-composition.test.mjs` 选择 CPU 组合。已独立接受的保存 CPU firstGREEN 为 5/5，仅对应冻结的 source 与结果。正常 SDK 较早接受的核心 3625 项与单独 F2 160 项是不同且重叠的范围。独立审查接受所选新增 Native Canvas/WebGPU 四次读回结果；最终 prepush/交付仍待完成。
+使用仓库固定工具链执行 `node tools/verify.mjs`，或用 `node --test tests/animation/atlas-import-composition.test.mjs` 选择 CPU 组合。已独立接受的保存 CPU firstGREEN 为 5/5，仅对应冻结的 source 与结果。正常 SDK 较早接受的核心 3625 项与单独 F2 160 项是不同且重叠的范围。独立审查接受所选新增 Native Canvas/WebGPU 四次读回结果；最终 prepush/交付仍待完成。
 
 提供真实 Host、原始完整 6×6 图像 payload，以及成功 planner 的 `sequenceInput`、`spriteSheetFrames`。session 创建真实 Engine/AssetType/Texture/Scope，获取 full-atlas lease，并在既有 (2,2) parent 下组合一个 once actor。时间初始化为 0；`advanceTo(0.125)` 选择 B，`advanceTo(0.375)` 完成 once 播放。`capture()` 返回该 profile 的自有 frame，`inspect()` 报告状态。调用并 await `close()`，退役原始资源和 Host。重复 close 使用同一 promise，cleanup 拒绝保留原 cause 及独立诊断。
 

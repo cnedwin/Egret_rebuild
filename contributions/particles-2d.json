@@ -4,7 +4,7 @@
     {"path": "packages/engine/src/particles.ts", "originRole": "First-party optional entry of 2D particles; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "packages/engine/src/particles/particleEmitter.ts", "originRole": "First-party 2D particle emitter drawn as one mesh, with seeded emission, motion under gravity and drag, and properties from birth to death; independently authored with AI assistance; Apache-2.0. No third-party dependency.", "criticalComment": true},
     {"path": "packages/engine/src/particles/particleTypes.ts", "originRole": "First-party types of 2D particles; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "tests/particles.test.mjs", "originRole": "First-party Node tests of 2D particle emitters on a real Engine; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "tests/gameplay/particles.test.mjs", "originRole": "First-party Node tests of 2D particle emitters on a real Engine; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/types/particles.json", "originRole": "First-party compiler configuration of the strict consumer of the particles entry; independently authored with AI assistance; Apache-2.0."},
     {"path": "tests/types/particles.ts", "originRole": "First-party strict TypeScript consumer of the particles entry, with five refused misuses; independently authored with AI assistance; Apache-2.0."},
     {"path": "examples/particles/index.html", "originRole": "First-party page of the particles example; independently authored with AI assistance; Apache-2.0. No third-party asset."},

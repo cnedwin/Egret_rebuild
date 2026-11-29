@@ -56,7 +56,7 @@ A press reaches the same function a tap does, but not the drawing in between: a 
 
 ## What is checked
 
-`tests/ui-tester.test.mjs` builds a shop by hand with a group, a text, a switch, a slider, two rows of Buy and a modal dialog, and checks:
+`tests/ui/ui-tester.test.mjs` builds a shop by hand with a group, a text, a switch, a slider, two rows of Buy and a modal dialog, and checks:
 
 - finding by name, role, path and number;
 - presses that reach the shop's functions;

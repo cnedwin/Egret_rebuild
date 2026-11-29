@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "tests/ui-skin-states.test.mjs",
+      "path": "tests/ui/ui-skin-states.test.mjs",
       "originRole": "First-party behaviour tests of the name a theme skin gives to the states of a control; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

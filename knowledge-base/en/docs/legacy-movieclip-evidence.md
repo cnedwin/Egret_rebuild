@@ -9,9 +9,9 @@ The converter is a first-party internal CPU component. Actual compilation and fo
 | Subject | Bytes | SHA-256 |
 | --- | ---: | --- |
 | packages/project/src/legacy-movieclip-plan.ts | 17420 | a6cd539126753989fb0f79cdfa0bf674d83d62e8c713ad173c3aca0e8d4117bb |
-| tests/legacy-movieclip-plan.test.mjs | 27671 | 59a695124ce26d051eb4d2d165b7285f2825c1345bcf13cfb3038cd36b717933 |
+| tests/animation/legacy-movieclip-plan.test.mjs | 27671 | 59a695124ce26d051eb4d2d165b7285f2825c1345bcf13cfb3038cd36b717933 |
 
-The fixed environment used Node v24.19.0 and the installed TypeScript 7.0.2 compiler chain. Focused argv was `--test --test-isolation=none --test-reporter=tap tests/legacy-movieclip-plan.test.mjs`.
+The fixed environment used Node v24.19.0 and the installed TypeScript 7.0.2 compiler chain. Focused argv was `--test --test-isolation=none --test-reporter=tap tests/animation/legacy-movieclip-plan.test.mjs`.
 
 | Stage | Existing build exit | Focus exit | Tests | Pass | Fail |
 | --- | ---: | ---: | ---: | ---: | ---: |

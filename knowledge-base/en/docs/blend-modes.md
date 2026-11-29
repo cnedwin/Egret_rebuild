@@ -37,7 +37,7 @@ The equations are those of the [shared render profile](shared-render-profile-con
 
 | What | Where | Result |
 | --- | --- | --- |
-| Reading and setting each mode, tints and filtering kept, the same mode again changing nothing, materials set afterwards, refused names, a disposed object; modes captured for each draw beneath a container and a child's own mode kept; `erase` in the material contract, the WebGL2 blend factors and the WebGPU blend state of every mode | Node, [`tests/blend-modes.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/blend-modes.test.mjs) | 3 cases |
+| Reading and setting each mode, tints and filtering kept, the same mode again changing nothing, materials set afterwards, refused names, a disposed object; modes captured for each draw beneath a container and a child's own mode kept; `erase` in the material contract, the WebGL2 blend factors and the WebGPU blend state of every mode | Node, [`tests/rendering/blend-modes.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/rendering/blend-modes.test.mjs) | 3 cases |
 | The example: each mode over the same panel compared with its equation within 3 of 255, the panel itself, sparks under an `add` container at one, two and three overlaps, and the same sparks flat in `normal` | Headless Chromium 153, software WebGL2 | 2 scenarios |
 | Hardware WebGPU and WebGL2, including inherited blend modes and erase | Windows and Android evidence | [Shared 2D hardware results](shared-2d-hardware-results.md) |
 

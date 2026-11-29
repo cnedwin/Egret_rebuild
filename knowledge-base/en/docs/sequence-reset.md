@@ -32,7 +32,7 @@ At capture, the candidate samples its own image at the predecessor’s exact pla
 
 ## Verification and limits
 
-[Public behavior tests](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/sequence-reset.test.mjs) cover independent clocks, same-ID generations, silent zero markers, malformed/mismatched/foreign admission, content failure, cancellation, supersession, late completion, stale captures, caller-command ownership, shared capacity and cleanup. Strict positive/negative declaration fixtures use the built public entry; the default root exports no RESET factory.
+[Public behavior tests](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/animation/sequence-reset.test.mjs) cover independent clocks, same-ID generations, silent zero markers, malformed/mismatched/foreign admission, content failure, cancellation, supersession, late completion, stale captures, caller-command ownership, shared capacity and cleanup. Strict positive/negative declaration fixtures use the built public entry; the default root exports no RESET factory.
 
 The compatible replacement check ran on desktop Edge 157.0.4341.42 with six pixel checks on each of WebGPU and WebGL2. The fixture changes the atlas colors while keeping its frame schedule. It checks the old frame during loading, an independent clock advance while the candidate is staged, the preserved sample at presentation, the next marker’s original event sequence and resource retirement.
 

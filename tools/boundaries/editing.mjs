@@ -2,7 +2,7 @@
 // The native editing entries (M3.3): their public values, and nothing of them outside them.
 import { uiRead, uiSame } from './common.mjs';
 import { textEntries } from './text.mjs';
-// Keyboard admission reads the display tree through getters captured at load; tests/keyboard-input.test.mjs
+// Keyboard admission reads the display tree through getters captured at load; tests/input/keyboard-input.test.mjs
 // replaces the public accessors after loading and checks that admission neither reads nor needs them.
 // Exact public values remain separate from default UI, Canvas and Engine entries.
 for (const [entry, names] of [

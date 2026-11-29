@@ -23,7 +23,7 @@
       "originRole": "First-party workflow that installs the formatter and checks that the sources are laid out; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/format.test.mjs",
+      "path": "tests/repository/format.test.mjs",
       "originRole": "First-party test that the sources are laid out as the formatter lays them out, skipped where the formatter is not installed; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

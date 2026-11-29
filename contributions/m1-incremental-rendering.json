@@ -23,7 +23,7 @@
       "originRole": "First-party bounded capture, preparation and ordered batching implementation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/bitmap-binding-ticket-boundaries.test.mjs",
+      "path": "tests/resources/bitmap-binding-ticket-boundaries.test.mjs",
       "originRole": "First-party complete-owner source-admission controls, independently authored and reviewed with AI assistance; Apache-2.0."
     },
     {

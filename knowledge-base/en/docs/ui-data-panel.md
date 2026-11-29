@@ -8,12 +8,12 @@ M3.1 provides a resizable panel with variable-height rows, stable data keys and 
 
 | Question | How to reproduce the check |
 | --- | --- |
-| Does the original layout API still work? | The [linear layout cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/linear-layout.test.mjs) cover numeric placement and alignment. The input and API suites cover the 4,096-item boundary. Managed layout separately checks intrinsic sizes, min/max constraints and cycles. |
-| Do drawing, picking and row placement agree? | The [virtual-list cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-virtual-list.test.mjs) compare row edges to a simple linear scan. The [panel example](https://github.com/cnedwin/Egret_rebuild/tree/main/examples/ui-data-panel) checks the displayed pixels and actual pointer hits on each shared backend. |
-| What stays resident when the list scrolls? | The [lifecycle cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-lifecycle.test.mjs) scroll to the far end of 50,000 records, count realized rows and check retained rows on return. The semantic tree exposes the visible rows with their positions in the entire list. |
-| What happens to the scroll anchor after an edit? | The [height-index cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-height-index-unit.test.mjs) check inserts, reorders, height changes and deletion of the anchor, including an empty list. A separate reference array supplies the expected offsets. |
+| Does the original layout API still work? | The [linear layout cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/display/linear-layout.test.mjs) cover numeric placement and alignment. The input and API suites cover the 4,096-item boundary. Managed layout separately checks intrinsic sizes, min/max constraints and cycles. |
+| Do drawing, picking and row placement agree? | The [virtual-list cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-virtual-list.test.mjs) compare row edges to a simple linear scan. The [panel example](https://github.com/cnedwin/Egret_rebuild/tree/main/examples/ui-data-panel) checks the displayed pixels and actual pointer hits on each shared backend. |
+| What stays resident when the list scrolls? | The [lifecycle cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-lifecycle.test.mjs) scroll to the far end of 50,000 records, count realized rows and check retained rows on return. The semantic tree exposes the visible rows with their positions in the entire list. |
+| What happens to the scroll anchor after an edit? | The [height-index cases](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-height-index-unit.test.mjs) check inserts, reorders, height changes and deletion of the anchor, including an empty list. A separate reference array supplies the expected offsets. |
 | Can a delayed bind change a recycled row? | The lifecycle cases interrupt pending work, reuse keys, reenter during cleanup and dispose one root while another remains active. They check which binding receives each result and which owner releases it. |
-| Does a static panel repeat layout or raster work? | [Layout counters](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-layout-unit.test.mjs) count measured leaves. [Theme](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-theme.test.mjs) and [editor-row](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui-editor-row-integration.test.mjs) cases check paint-only changes and paragraph preparation. Physical frame time has its own measurement. |
+| Does a static panel repeat layout or raster work? | [Layout counters](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-layout-unit.test.mjs) count measured leaves. [Theme](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-theme.test.mjs) and [editor-row](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-editor-row-integration.test.mjs) cases check paint-only changes and paragraph preparation. Physical frame time has its own measurement. |
 
 The 25 legacy layout cases and 94 managed layout, lifecycle, theme, editor-row and semantics cases passed on the 7.0.3 source commit. These checks use logical geometry and work counters. [Source revision](https://github.com/cnedwin/Egret_rebuild/commit/a1d6bc6215ce1fd9af1e9361286525ae737ad347)
 
@@ -56,7 +56,7 @@ const prepared = await root.prepare();
 if (prepared.status !== 'pending') root.commit(prepared);
 ```
 
-The public SDK regression `tests/ui-responsive-root.test.mjs` covers growing/shrinking/rearranging a tree, retaining compatible leaf focus, scope cleanup, callback replacement, stale/refused proposals, committed popup anchoring, post-commit errors and virtual-list identity boundaries. These are deterministic controlled-host tests, not a native display or accessibility-device claim.
+The public SDK regression `tests/ui/ui-responsive-root.test.mjs` covers growing/shrinking/rearranging a tree, retaining compatible leaf focus, scope cleanup, callback replacement, stale/refused proposals, committed popup anchoring, post-commit errors and virtual-list identity boundaries. These are deterministic controlled-host tests, not a native display or accessibility-device claim.
 
 ## Data, preparation and recycling
 

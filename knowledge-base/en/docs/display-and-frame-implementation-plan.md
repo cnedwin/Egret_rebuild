@@ -17,7 +17,7 @@ Candidate 0.12.0. Authority: [Display and Frame Execution Contract](display-and-
 
 ## Step 1: Display State and CPU Frame Lifecycle
 
-Files: contracts/src/RenderFrame2D.ts and index.ts; runtime/src/DisplayObject.ts, Sprite.ts, Graphics.ts, displayVisualState.ts, frameCapture.ts, index.ts; engine/src/Engine.ts, createEngine.ts, index.ts; related diagnostic types; top-level tests/frame.test.mjs and type fixtures.
+Files: contracts/src/RenderFrame2D.ts and index.ts; runtime/src/DisplayObject.ts, Sprite.ts, Graphics.ts, displayVisualState.ts, frameCapture.ts, index.ts; engine/src/Engine.ts, createEngine.ts, index.ts; related diagnostic types; top-level tests/rendering/frame.test.mjs and type fixtures.
 
 Implement the exact contract types, visual defaults, validation, immutable clip copy, Graphics fill snapshot and Sprite ownership. Internal WeakMap state is registered once with each DisplayObject; Graphics has its owning Sprite's liveness and bound-engine guards. Internal `collectFrameCommands(stage: Stage): readonly RectangleCommand2D[]` performs iterative parent-before-child traversal, copies/freezes geometry, and raises FRAME_TRANSFORM_INVALID on derived overflow. It is exported only by runtime as a cross-package implementation port, never by engine.
 

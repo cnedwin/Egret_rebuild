@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createEngine,createEventType,Sprite,DisplayObjectContainer,Mesh2D,createAssetType,createAssetRef,createTexture,createImageData2D,createSharedGeometry2D} from '@egret/engine';
 import {createSpineContentLoader,createSpineInstance,createSpineDisplay} from '@egret/spine';
-import {host} from '../../../tests/helpers.mjs';import {fixture,ports,atlas,codes} from './fixtures.mjs';import {renderingSource} from './renderingFixture.mjs';
+import {host} from '../../../tests/helpers/engine.mjs';import {fixture,ports,atlas,codes} from './fixtures.mjs';import {renderingSource} from './renderingFixture.mjs';
 const tick=(id,delta=0)=>({tickId:id,elapsedSeconds:id,deltaSeconds:delta}),frame=s=>s.engine.captureSharedFrame({width:64,height:64});
 async function setup(t,source=renderingSource(),atlasText=atlas,control={},playbackOptions={}){const diagnostics=[],engine=await createEngine({host:host().adapter,onDiagnostic:d=>diagnostics.push(d)}),data=fixture({skeleton:source,atlasText}),p=ports(data,control),loader=createSpineContentLoader(engine,engine.createScope(),data.manifest,p.factory),scope=engine.createScope(),group=loader.load(scope,['e_json']);await group.ready;const player=createSpineInstance(group.getSpine('e_json'),engine.createScope(),playbackOptions);t.after(async()=>{await loader.close();await engine.dispose();});return{engine,loader,group,player,scope,p,diagnostics,view(options,owner=engine.createScope()){const view=createSpineDisplay(player,owner,{colorProfile:'egret-shared-linear/1',...options});engine.stage.addChild(view.node);return view;}};}
 const draws=f=>f.commands.filter(c=>c.kind==='mesh');

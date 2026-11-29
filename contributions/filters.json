@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "files": [
-    {"path": "tests/filters.test.mjs", "originRole": "First-party Node tests of colour matrix, glow, drop shadow and outline filters; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "tests/rendering/filters.test.mjs", "originRole": "First-party Node tests of colour matrix, glow, drop shadow and outline filters; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "examples/filters/index.html", "originRole": "First-party page of the filters example; independently authored with AI assistance; Apache-2.0. No third-party asset."},
     {"path": "examples/filters/main.mjs", "originRole": "First-party example of six filtered tiles; independently authored with AI assistance; Apache-2.0. Original example text; no third-party asset.", "criticalComment": true},
     {"path": "examples/filters/verify.mjs", "originRole": "First-party real-browser check of the filters example against values worked out independently; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},

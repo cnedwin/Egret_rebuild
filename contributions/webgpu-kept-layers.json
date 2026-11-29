@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/shared-webgpu-layer-cache.test.mjs",
+      "path": "tests/rendering/shared-webgpu-layer-cache.test.mjs",
       "originRole": "First-party controlled-port unit of the WebGPU Host's kept layers: their option, bake target, placement order and sampling, limits, replacement pins, disposal, effect blocks, close and device loss; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

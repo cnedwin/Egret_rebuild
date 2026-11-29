@@ -71,39 +71,39 @@
       "criticalComment": true
     },
     {
-      "path": "tests/content-browser-collector.test.mjs",
+      "path": "tests/content/content-browser-collector.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/content-build.test.mjs",
+      "path": "tests/content/content-build.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/content-cli.test.mjs",
+      "path": "tests/content/content-cli.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/content-importers.test.mjs",
+      "path": "tests/content/content-importers.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/content-input.test.mjs",
+      "path": "tests/content/content-input.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/content-png.test.mjs",
+      "path": "tests/content/content-png.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/content-project.test.mjs",
+      "path": "tests/content/content-project.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/content-store.test.mjs",
+      "path": "tests/content/content-store.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/resource-build-keys.test.mjs",
+      "path": "tests/resources/resource-build-keys.test.mjs",
       "originRole": "First-party content-build integration, synthetic fixtures, tests and documentation, independently authored with AI assistance; Apache-2.0."
     },
     {

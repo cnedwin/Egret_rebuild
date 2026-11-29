@@ -392,67 +392,67 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-animation-picking.test.mjs",
+      "path": "tests/world3d/world3d-animation-picking.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-core.test.mjs",
+      "path": "tests/world3d/world3d-core.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-crowd.test.mjs",
+      "path": "tests/world3d/world3d-crowd.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-decoders.test.mjs",
+      "path": "tests/world3d/world3d-decoders.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-effects.test.mjs",
+      "path": "tests/world3d/world3d-effects.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-extended.test.mjs",
+      "path": "tests/world3d/world3d-extended.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-gltf.test.mjs",
+      "path": "tests/world3d/world3d-gltf.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-navigation.test.mjs",
+      "path": "tests/world3d/world3d-navigation.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-parity.test.mjs",
+      "path": "tests/world3d/world3d-parity.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-physics-gameplay.test.mjs",
+      "path": "tests/world3d/world3d-physics-gameplay.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-physics-kits.test.mjs",
+      "path": "tests/world3d/world3d-physics-kits.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-physics-remote.test.mjs",
+      "path": "tests/world3d/world3d-physics-remote.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-physics-solver.test.mjs",
+      "path": "tests/world3d/world3d-physics-solver.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-renderer-lifetime.test.mjs",
+      "path": "tests/world3d/world3d-renderer-lifetime.test.mjs",
       "originRole": "Independently authored first-party tests for World3D framebuffer, renderer and device resource lifetime; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-speed.test.mjs",
+      "path": "tests/world3d/world3d-speed.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-terrain.test.mjs",
+      "path": "tests/world3d/world3d-terrain.test.mjs",
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
@@ -485,7 +485,7 @@
       "originRole": "Independently authored first-party Egret World3D scene graph, renderer, example, focused validation or bilingual guidance; architecture informed by publicly documented Three.js concepts with no borrowed implementation; AI-assisted; Apache-2.0."
     },
     {
-      "path": "tests/world3d-interface.test.mjs",
+      "path": "tests/world3d/world3d-interface.test.mjs",
       "originRole": "First-party behaviour tests of scenes saved with geometry by key and of the canvas font's options; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -495,17 +495,17 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-moving-bounds.test.mjs",
+      "path": "tests/world3d/world3d-moving-bounds.test.mjs",
       "originRole": "First-party behaviour tests of bounds that follow geometry moved in place, distance culling, the sky share of the atmosphere fog and sky colours given as fractions; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-ground-agents.test.mjs",
+      "path": "tests/world3d/world3d-ground-agents.test.mjs",
       "originRole": "First-party behaviour tests of navigation laid over a height field, agents that turn toward the way they walk, and the centre and distance of streamed terrain tiles; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-sound.test.mjs",
+      "path": "tests/world3d/world3d-sound.test.mjs",
       "originRole": "First-party behaviour tests of a positional sound whose rate changes the voices playing, and of buffers made from samples, on a small stand-in for Web Audio; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -520,7 +520,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-sdf.test.mjs",
+      "path": "tests/world3d/world3d-sdf.test.mjs",
       "originRole": "First-party behaviour tests of distance-field shapes, the meshes made from them and the simplifier; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -535,7 +535,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-sdf-surface.test.mjs",
+      "path": "tests/world3d/world3d-sdf-surface.test.mjs",
       "originRole": "First-party behaviour tests of turned and extruded shapes, patterns, worn edges, colour-aware simplification, .glb export and the World3D import map; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -545,7 +545,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-rig.test.mjs",
+      "path": "tests/world3d/world3d-rig.test.mjs",
       "originRole": "First-party behaviour tests of rigs of distance-field models: bones, weights, skinning by bone and clips; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -560,7 +560,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-sdf-hard.test.mjs",
+      "path": "tests/world3d/world3d-sdf-hard.test.mjs",
       "originRole": "First-party behaviour tests of sharp hard surfaces, levels of detail, baked models and the notes of the model preview; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -570,7 +570,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/world3d-surface-material.test.mjs",
+      "path": "tests/world3d/world3d-surface-material.test.mjs",
       "originRole": "First-party tests of the surface materials' sources in both shading languages and of their parameters; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

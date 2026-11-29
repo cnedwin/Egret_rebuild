@@ -22,7 +22,7 @@
       "criticalComment": true
     },
     {
-      "path": "tests/content-runtime.test.mjs",
+      "path": "tests/content/content-runtime.test.mjs",
       "originRole": "First-party finite content artifact admission, public runtime assembly and original behavior tests, independently authored with AI assistance; Apache-2.0."
     },
     {

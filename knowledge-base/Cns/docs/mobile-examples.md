@@ -27,7 +27,7 @@ Host 比例和输入逻辑尺寸是构造参数。内容宽度或 DPR 变化时�
 针对性 Node 检查覆盖几何／密度策略、所有者替换、初始化竞态、取消、异常后的清理和服务器访问。浏览器命令使用外部 Playwright 1.62.1，输出目标必须是仓库之外尚不存在的目录：
 
 ```text
-node --test tests/mobile-examples.test.mjs tests/publication/m0-foundations.test.mjs
+node --test tests/native/mobile-examples.test.mjs tests/publication/m0-foundations.test.mjs
 node examples/mobile/verify-browser.mjs <playwright-root> <new-output-directory>
 node examples/mobile/verify-device.mjs <new-output-directory> [--adb <adb-prefix>] [--port 9222]
 ```

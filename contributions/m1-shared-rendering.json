@@ -97,31 +97,31 @@
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/shared-capture-budgets.test.mjs",
+      "path": "tests/rendering/shared-capture-budgets.test.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/shared-frame-capture.test.mjs",
+      "path": "tests/rendering/shared-frame-capture.test.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/shared-native-reference.test.mjs",
+      "path": "tests/rendering/shared-native-reference.test.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/shared-render-inputs-entry.test.mjs",
+      "path": "tests/rendering/shared-render-inputs-entry.test.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/shared-render-inputs.test.mjs",
+      "path": "tests/rendering/shared-render-inputs.test.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/shared-retention-private.test.mjs",
+      "path": "tests/rendering/shared-retention-private.test.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/shared-webgpu-controls.test.mjs",
+      "path": "tests/rendering/shared-webgpu-controls.test.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {

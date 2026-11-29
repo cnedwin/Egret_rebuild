@@ -31,11 +31,11 @@
 
 ```sh
 node tools/build.mjs
-node --test --test-reporter=tap tests/byte-writer.test.mjs tests/byte-reader.test.mjs tests/cancellation-scope.test.mjs
-node --test --test-reporter=tap tests/byte-writer-allocation.test.mjs tests/byte-reader-allocation.test.mjs
+node --test --test-reporter=tap tests/kit/byte-writer.test.mjs tests/kit/byte-reader.test.mjs tests/core/cancellation-scope.test.mjs
+node --test --test-reporter=tap tests/kit/byte-writer-allocation.test.mjs tests/kit/byte-reader-allocation.test.mjs
 node tools/check-types.mjs
 node tools/check-boundaries.mjs
-node --test --test-reporter=tap tests/byte-writer-boundaries.test.mjs
+node --test --test-reporter=tap tests/kit/byte-writer-boundaries.test.mjs
 node tools/prepush.mjs
 ```
 

@@ -28,15 +28,15 @@
       "criticalComment": true
     },
     {
-      "path": "tests/atlas-import-boundary.test.mjs",
+      "path": "tests/animation/atlas-import-boundary.test.mjs",
       "originRole": "First-party bounded verification tools and fixtures, authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/webgpu-submission-binding-private.test.mjs",
+      "path": "tests/rendering/webgpu-submission-binding-private.test.mjs",
       "originRole": "First-party bounded verification tools and fixtures, authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tests/webgpu-submission-buffer-private.test.mjs",
+      "path": "tests/rendering/webgpu-submission-buffer-private.test.mjs",
       "originRole": "First-party bounded verification tools and fixtures, authored with AI assistance; Apache-2.0."
     }
   ],

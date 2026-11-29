@@ -10,7 +10,7 @@
       "originRole": "First-party Chinese reading of the browser PNG texture provider contract that predates its source row; registered when its image area bound was revised; authorship as in repository history."
     },
     {
-      "path": "tests/browser-png.test.mjs",
+      "path": "tests/resources/browser-png.test.mjs",
       "originRole": "First-party browser PNG provider behavior tests that predate their source row; registered when an endpoint case moved to the new image area bound; authorship as in repository history."
     }
   ],
