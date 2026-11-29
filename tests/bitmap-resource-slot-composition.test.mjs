@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scene, visible, fulfilled, rejected, flush, CROP_A } from './bitmap-resource-slot-fixtures.mjs';
-import { controlledBrowser } from './bitmap-resource-slot-controlled-browser.mjs';
+import { controlledBrowser } from './helpers/controlled-browser.mjs';
 
 test('BRS30 independent BitmapButtons retain shared input/skins while controlling an ordinary slot', async () => {
   const browser = controlledBrowser(); let f;

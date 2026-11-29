@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
 import { collectFreshSharedFrameContent } from '../packages/runtime/dist/sharedFrameCapture.js';
+import { random } from './helpers/seeded-random.mjs';
 
 const SIZE = { width: 256, height: 256 };
 let stages = 0;
@@ -406,19 +407,6 @@ test(
     })
 );
 
-function random(seed) {
-  let state = seed >>> 0;
-  const next = () => {
-    state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
-    return state >>> 8;
-  };
-  const below = bound => next() % bound;
-  return {
-    below,
-    pick: values => values[below(values.length)],
-    chance: (numerator, denominator) => below(denominator) < numerator
-  };
-}
 const MATERIALS = [
   {},
   { light: [1, 0.5, 0.25, 0.5] },
