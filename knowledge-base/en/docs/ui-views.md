@@ -219,7 +219,7 @@ Parts without colours of their own are drawn in `DEFAULT_VIEW_SKIN`: white words
 - `focus(name)` requests the view's native focus and returns whether the request succeeds. It may scroll a target into view. It returns `false` if the view is covered or closed, or the part is hidden, disabled, pointer-only or cannot be revealed for focus. An unknown name on an active view is refused with `UI_VIEW_NAME_UNKNOWN`.
 - `focused` is the current eligible focused part's authored name in this view, or `undefined` when none has focus.
 
-A view is also a handle of the [screen stack](ui-screen-stack.md). `open: () => game.show(...)` makes it hide when covered, take no presses when another screen is in front, and go when it closes. To use the stack in a page without a bundler, map `@egret/engine/ui` in its import map.
+A view is also a handle of the [screen stack](ui-screen-stack.md). `open: () => game.show(...)` makes it hide when covered, take no presses when another screen is in front, and go when it closes. To use the stack in a page without a bundler, map `@egret/engine/ui` in its import map. A modal restores the preceding view's authored focus name when the stack reactivates that view, even if its layout changed while the modal was open. If the named control is no longer eligible, focus falls back to another eligible control in the reactivated view, then to the remaining views. An explicit focus change supersedes a pending return.
 
 `modal: true` puts a dim over everything behind the view and takes every press that misses it.
 

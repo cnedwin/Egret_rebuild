@@ -7,7 +7,7 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
-import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import { Material3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
@@ -80,6 +80,15 @@ export interface WebGL2ProgramVariant3D {
   readonly softDepth?: boolean;
   readonly transmission?: boolean;
 }
+
+/** An expected ordinary mesh draw before its Mesh3D exists. Animated skin, instanced and reflected draws need a mesh. */
+export type WebGL2PlainProgramVariant3D = Omit<WebGL2ProgramVariant3D, 'mesh' | 'reflection'> & {
+  readonly geometry: Geometry3D;
+  readonly mesh?: never;
+  readonly reflection?: never;
+  /** The future ordinary mesh's receiveShadow property (default true). */
+  readonly receiveShadow?: boolean;
+};
 
 /** Bounded, cooperative preparation of the renderer's ordinary geometry cache. */
 export interface WebGL2GeometryPreparationOptions {
@@ -261,7 +270,7 @@ export class WebGL2Renderer3D implements Renderer3D {
    * matrix-only batch program that eligible plain meshes may use once enough are visible.
    */
   async preparePrograms(
-    requests: readonly WebGL2ProgramVariant3D[],
+    requests: readonly (WebGL2ProgramVariant3D | WebGL2PlainProgramVariant3D)[],
     options: { readonly includeAutoInstancing?: boolean } = {}
   ): Promise<void> {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
@@ -272,7 +281,23 @@ export class WebGL2Renderer3D implements Renderer3D {
       const target = reflection?.target ?? request.target;
       if (reflection && request.target && reflection.target !== request.target)
         throw new World3DError('WORLD3D_INPUT_INVALID', 'reflection program target');
-      const geometry = mesh.geometry;
+      let geometry: Geometry3D;
+      let receiveShadow: boolean | undefined;
+      if (mesh === undefined) {
+        if (
+          !('geometry' in request) ||
+          !(request.geometry instanceof Geometry3D) ||
+          !(material instanceof Material3D) ||
+          reflection !== undefined ||
+          (request.receiveShadow !== undefined && typeof request.receiveShadow !== 'boolean')
+        )
+          throw new World3DError('WORLD3D_INPUT_INVALID', 'plain program preparation input');
+        geometry = request.geometry;
+        receiveShadow = request.receiveShadow ?? true;
+      } else {
+        if ('geometry' in request) throw new World3DError('WORLD3D_INPUT_INVALID', 'mixed program preparation input');
+        geometry = mesh.geometry;
+      }
       if (geometry.isDisposed || material.isDisposed || target?.isDisposed)
         throw new World3DError('WORLD3D_DISPOSED', 'program preparation input');
       const pass = request.pass ?? 'color';
@@ -281,6 +306,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       const shadows = this.shadowsEnabled && (reflection?.shadows ?? true);
       if (
         reflection &&
+        mesh &&
         ((pass === 'shadow' && !shadows) || !includesReflectionMesh(mesh, reflection, pass === 'shadow'))
       )
         continue;
@@ -301,9 +327,9 @@ export class WebGL2Renderer3D implements Renderer3D {
           : V.depthOnly;
       const morphs = geometry.morphTargets;
       const morphAttributes = !morphs.length ? 0 : morphs.some(morph => morph.normal) ? 2 : 1;
-      const variant = this.meshProgramVariant(mesh, geometry, material, flags, morphAttributes);
+      const variant = this.meshProgramVariant(mesh, geometry, material, flags, morphAttributes, receiveShadow);
       programs.push(this.programRequest(material, variant));
-      if (options.includeAutoInstancing && this.autoInstancing) {
+      if (mesh && options.includeAutoInstancing && this.autoInstancing) {
         // Match the render list's winding test even before the scene's first frame.
         mesh.updateWorldMatrix();
         const shadow = pass === 'shadow';
@@ -1218,16 +1244,17 @@ export class WebGL2Renderer3D implements Renderer3D {
 
   // ---- drawing -----------------------------------------------------------------
   private meshProgramVariant(
-    mesh: Mesh3D,
+    mesh: Mesh3D | undefined,
     geometry: Geometry3D,
     material: Material3D,
     variant: number,
-    morphAttributes: number
+    morphAttributes: number,
+    receiveShadow = mesh?.receiveShadow ?? true
   ): number {
     const depthOnly = (variant & V.depthOnly) !== 0;
-    const instanced = mesh.isInstanced,
+    const instanced = mesh?.isInstanced === true,
       skinned =
-        mesh.skeleton !== undefined &&
+        mesh?.skeleton !== undefined &&
         geometry.getAttribute('joints') !== undefined &&
         geometry.getAttribute('weights') !== undefined;
     if (geometry.getAttribute('normal')) variant |= V.normal;
@@ -1261,7 +1288,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (geometry.topology === 'points') variant |= V.points;
     if (!depthOnly) {
       if (!(material.softness > 0)) variant &= ~V.softDepth;
-      if (!mesh.receiveShadow) variant &= ~V.receiveShadow;
+      if (!receiveShadow) variant &= ~V.receiveShadow;
       if (!(material.transmission > 0)) variant &= ~V.transmission;
     }
     return variant;

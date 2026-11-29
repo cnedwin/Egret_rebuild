@@ -192,6 +192,7 @@ setup(g) {
 | `game.keys.released('space')` | 自上次 update 以来是否松开 |
 | `game.keys.axis()` | 方向键和 WASD 合成的 `{ x, y }`，各自在 -1 到 1 之间，y 向下，长度最多为 1；手柄的左摇杆也算在内 |
 | `game.keys.look()` | 手柄右摇杆的 `{ x, y }`，用于转视角或瞄准；没有手柄时为 0 和 0 |
+| `game.keys.gamepad()` | Play 最新一次成功的活跃采样中第一个已连接的手柄，是[手柄](gamepad.md)中的只读实时 `GamepadPad`；尚未采样、没有手柄、读取失败、页面隐藏或失焦、已释放游戏时返回 `undefined` |
 | `game.pointer.x`、`.y` | 鼠标或手指的位置，用游戏单位（`ui` 层的单位）；不按键时也跟随鼠标 |
 | `game.toStage(x, y)`、`game.fromStage(x, y)` | 把游戏单位的位置换成舞台上的位置（与 `localToGlobal`、`globalToLocal` 和悬停事件给出的一致），以及反过来。用 `fit: 'expand'` 时两者相差设计区域在舞台上的位置：在 390 × 844 的手机上，720 × 1280 的设计区域从第 139 个单位开始 |
 | `game.pointer.down`、`.pressed`、`.released` | 是否按着、刚按下、刚松开 |
@@ -343,7 +344,8 @@ game.music.intensity = lanterns / 3;                          // 强度越高，
 ```
 
 - `game.touchStick({ x, y, radius = 48, always })` 和 `game.touchButton(words, { x, y, key = 'space', radius = 32, color, always })` 画在 ui 层之上，对白框不会遮住它们；手指第一次触碰舞台后才显示，带 `always` 时立即显示。每根手指在抬起前一直控制它按下时的控件，所以一个拇指按摇杆、另一个按按钮可以同时进行。从别处开始的触摸仍是游戏的指针。
-- 第一个标准布局手柄的按钮是名为 `pad:a`、`pad:b`、`pad:x`、`pad:y`、`pad:l1`、`pad:r1`、`pad:l2`、`pad:r2`、`pad:select`、`pad:start` 以及 `pad:up`、`pad:down`、`pad:left`、`pad:right` 的键，`down`、`pressed` 和 `released` 都能用。十字键计入 `keys.axis()`；`pad:a` 和十字键可以操作对白框和菜单。
+- 第一个标准布局手柄的按钮是名为 `pad:a`、`pad:b`、`pad:x`、`pad:y`、`pad:l1`、`pad:r1`、`pad:l2`、`pad:r2`、`pad:select`、`pad:start`、`pad:l3`、`pad:r3` 以及 `pad:up`、`pad:down`、`pad:left`、`pad:right` 的键，`down`、`pressed` 和 `released` 都能用。十字键计入 `keys.axis()`；`pad:a` 和十字键可以操作对白框和菜单。
+- `keys.gamepad()` 直接取得 Play 更新时已经采样的同一个手柄，不会再次查询浏览器。标准手柄的 `pad.value('l2')` 给出扳机压入程度，`pad.axis(0)` 给出未经过现有摇杆死区归一化的原始轴值。每次更新重新读取该只读实时对象；使用标准按钮名时先检查 `pad.standard`，非标准手柄可用数字按钮和轴索引。它是硬件状态，不表示界面是否消费输入；数字操作仍使用 Play 路由后的按钮边沿，自定义模拟操作须尊重模态与暂停的输入归属。Play 不自定数字扳机阈值，也不改变现有摇杆归一化方式。失焦或读取失败会释放旧值；恢复时持续按住的数字按钮不会因此产生新的按下边沿。
 - `game.music.play(mood)` 用代码写一段乐曲（`'calm'`、`'mystery'`、`'tense'`、`'battle'` 或 `'triumph'`），也可以传 `{ mood, seed, tempo, bars }`。乐曲由等长的四个声部组成：持续和弦、贝斯、鼓和旋律，一起循环播放；正在播放的乐曲会淡出。`game.music.intensity`（0 到 1）依次加入贝斯、鼓和旋律，过渡约一秒半。`volume` 默认 0.6，音效的音量和静音同样作用于音乐。`stop(seconds)` 淡出停止。暂停时保持，重开时停止。需要样本数据的游戏可以直接用导出的 `composeMusic` 和 `musicMix`。
 
 第一次 `setup` 等待的菜单或对白框一打开就会开始绘制画面，所以能被看到并操作；否则画面仍在 `setup` 结束后才开始，与以前相同。

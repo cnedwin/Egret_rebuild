@@ -231,6 +231,7 @@ export function createPlayViews(
     readonly view: PlayView;
     readonly initialFocus: string | undefined;
     modal(): boolean;
+    acceptsInput(): boolean;
     padNavigation(): boolean;
     targets(): readonly string[];
     keeps(name: string): boolean;
@@ -249,6 +250,7 @@ export function createPlayViews(
     readonly name: string;
   }
   let focused: Focus | undefined, modalOwner: ViewRecord | undefined;
+  let deferredModalFocus: Focus | undefined;
   let textEditor: BrowserTextInput | undefined;
   interface Editing {
     readonly owner: ViewRecord;
@@ -278,6 +280,10 @@ export function createPlayViews(
     focused?.owner.focusMark(focused.name, false);
     focused = next;
     focused?.owner.focusMark(focused.name, true);
+  };
+  const focusFromInput = (next: Focus | undefined): void => {
+    deferredModalFocus = undefined;
+    focus(next);
   };
   function cancelEdit(owner?: ViewRecord): void {
     if (editing !== undefined && (owner === undefined || editing.owner === owner)) textEditor?.cancel();
@@ -319,7 +325,7 @@ export function createPlayViews(
       zIndex: 30,
       onError: hooks.failed
     });
-    focus({ owner, name });
+    focusFromInput({ owner, name });
     const current: Editing = { owner, name, rect, width, height };
     editing = current;
     try {
@@ -342,19 +348,40 @@ export function createPlayViews(
     }
     return true;
   }
+  const restoreModalFocus = (restore: Focus | undefined, preferOwner = false): void => {
+    deferredModalFocus = undefined;
+    if (restore !== undefined && live.has(restore.owner) && !restore.owner.acceptsInput()) {
+      // A screen stack closes a modal before reactivating the screen beneath it.
+      // Keep the authored name across that inactive interval rather than dropping it.
+      deferredModalFocus = restore;
+      focus(targets().find(eligible));
+      return;
+    }
+    const fallback = preferOwner && restore !== undefined ? targets(restore.owner).find(eligible) : undefined;
+    focus(eligible(restore) ? restore : (fallback ?? targets().find(eligible)));
+  };
   const syncModalFocus = (): void => {
     const modal = topModal();
-    if (modal === modalOwner) return;
+    if (modal === modalOwner) {
+      const restore = deferredModalFocus;
+      if (restore !== undefined) {
+        if (!live.has(restore.owner)) deferredModalFocus = undefined;
+        else if (restore.owner.acceptsInput()) restoreModalFocus(restore, true);
+      }
+      return;
+    }
     const previous = modalOwner;
     modalOwner = modal;
     if (editing !== undefined && !inView(editing.owner, modal)) cancelEdit();
     if (modal !== undefined && !beforeModal.has(modal)) {
-      beforeModal.set(modal, focused);
+      beforeModal.set(modal, deferredModalFocus ?? focused);
+      deferredModalFocus = undefined;
       const name = modal.initialFocus;
       focus(name !== undefined && modal.reveal(name) ? { owner: modal, name } : targets().find(eligible));
       return;
     }
-    let restore = previous === undefined ? undefined : beforeModal.get(previous);
+    const continued = previous === undefined && deferredModalFocus !== undefined;
+    let restore = previous === undefined ? deferredModalFocus : beforeModal.get(previous);
     if (previous !== undefined) beforeModal.delete(previous);
     // A covered dialog can be dismissed before the one covering it.
     while (restore !== undefined && !live.has(restore.owner)) {
@@ -362,7 +389,7 @@ export function createPlayViews(
       beforeModal.delete(restore.owner);
       restore = saved;
     }
-    focus(eligible(restore) ? restore : targets().find(eligible));
+    restoreModalFocus(restore, continued);
   };
   const moveFocus = (step: number, wrap: boolean, only?: ViewRecord): boolean => {
     const choices = targets(only);
@@ -376,7 +403,7 @@ export function createPlayViews(
       }
       const next = choices[index]!;
       if (next.owner.reveal(next.name)) {
-        focus(next);
+        focusFromInput(next);
         return true;
       }
     }
@@ -490,7 +517,7 @@ export function createPlayViews(
     const press = (item: Made, activation: PlayViewActivation): void => {
       if (!actionable(item) || (bindingOf(item)?.tapTargetOnly === true && !activation.isTarget)) return;
       const name = nameOf(item);
-      if (name !== undefined && !pointerOnly(item) && semanticsAllows(item)) focus({ owner: record, name });
+      if (name !== undefined && !pointerOnly(item) && semanticsAllows(item)) focusFromInput({ owner: record, name });
       const binding = bindingOf(item);
       try {
         binding?.tap?.(state(), activation);
@@ -703,7 +730,7 @@ export function createPlayViews(
             ? {
                 onActivate: () => press(find(name), directViewActivation(name, 'semantic')),
                 onFocus() {
-                  if (canFocus(find(name))) focus({ owner: record, name });
+                  if (canFocus(find(name))) focusFromInput({ owner: record, name });
                 }
               }
             : {})
@@ -937,7 +964,7 @@ export function createPlayViews(
       },
       focus(name) {
         if (!live.has(record) || !allowsInput() || !revealForTab(find(name))) return false;
-        focus({ owner: record, name });
+        focusFromInput({ owner: record, name });
         return true;
       },
       edit(name, request) {
@@ -992,6 +1019,7 @@ export function createPlayViews(
       view: api,
       initialFocus,
       modal: () => description.modal === true && active && isShown(),
+      acceptsInput: allowsInput,
       padNavigation: () => options.gamepad === true && active && isShown(),
       targets: () => made.flatMap(item => (item.part.name !== undefined && followsFocus(item) ? [item.part.name] : [])),
       keeps: name => plan.names.has(name) && followsFocus(find(name)),
@@ -1133,7 +1161,7 @@ export function createPlayViews(
       }
       if (moveFocus(event.shiftKey ? -1 : 1, !embedded || modalOwner !== undefined)) return true;
       if (modalOwner !== undefined) return true;
-      focus(undefined);
+      focusFromInput(undefined);
       return false;
     },
     padButtons(pressed, legacyAsking) {

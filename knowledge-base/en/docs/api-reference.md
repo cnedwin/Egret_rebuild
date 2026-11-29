@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1572 exports; 25 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1573 exports; 25 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -859,6 +859,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ToneMapping3D` | type | How a renderer maps bright colors into the screen's range. |
 | `TransformControls3D` | class | Drags a transform gizmo with the mouse and touch to move, turn or scale an object. |
 | `WebGL2GeometryPreparationOptions` | interface | Bounded, cooperative preparation of the renderer's ordinary geometry cache. |
+| `WebGL2PlainProgramVariant3D` | type | An expected ordinary mesh draw before its Mesh3D exists. |
 | `WebGL2ProgramVariant3D` | interface | One material program for an expected draw. |
 | `WebGL2Renderer3D` | class | Draws 3D scenes with WebGL2: set its size, render a scene from a camera, and read what it drew. |
 | `WebGL2Renderer3DOptions` | interface | A WebGL2 renderer to make: its canvas and context, its tone mapping and exposure, its shadows, and what is called when the context is lost and restored. |

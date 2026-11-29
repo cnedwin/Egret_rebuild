@@ -192,6 +192,8 @@ export type { PlayTextOptions } from './playText.js';
 export type { PlayLoop, PlayMusic, PlaySfx } from './playAudio.js';
 export type { PlayTiles, PlayTilesOptions } from './playOverlap.js';
 
+type PlayGamepad = BrowserGamepadInput['input']['pads'][number];
+
 /** The keyboard of a play game: what is held, pressed and released, and axes from the arrow and WASD keys. */
 export interface PlayKeys {
   /** Own a browser shortcut only when the given gameplay predicate is true; release the returned registration. */
@@ -209,6 +211,12 @@ export interface PlayKeys {
   axis(): { x: number; y: number };
   /** The right stick of a gamepad, for looking or aiming: x and y from -1 to 1, y down; 0 and 0 without one. */
   look(): { x: number; y: number };
+  /**
+   * The first connected pad from Play's latest successful active sample, or undefined without one.
+   * Read its raw axis and trigger values without polling again. This read-only live face represents
+   * hardware, not UI routing: use `pressed`/`down` on PlayKeys for routed digital commands.
+   */
+  gamepad(): PlayGamepad | undefined;
 }
 /** The pointer of a play game: where it is, what it pressed, swipes, wheel and pointer lock. */
 export interface PlayPointerLockOptions {
@@ -597,6 +605,8 @@ const PAD_BUTTONS = Object.freeze([
   'r2',
   'select',
   'start',
+  'l3',
+  'r3',
   'up',
   'down',
   'left',
@@ -617,6 +627,12 @@ const SMOOTH = createSharedMaterial2D({ filter: 'linear', mipmapFilter: 'linear'
 const PIECES = 256;
 // Where the pointer of each game of `play` last went down, on its stage.
 const pressOrigins = new WeakMap<PlayGame, () => { readonly x: number; readonly y: number }>();
+const readySessions = new WeakMap<PlayGame, () => boolean>();
+
+/** Internal companion admission. A setup or restart remains pending through arrange and cleanup. */
+export function playSetupReady(game: PlayGame): boolean {
+  return readySessions.get(game)?.() ?? false;
+}
 /**
  * Where the pointer of a game of `play` last went down, on its stage; undefined for a game `play` did not make. A
  * mouse can move on between a press and the next update, so what is found at that update is found where it went down.
@@ -988,6 +1004,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     physicalKeys.clear();
     gameplayPadCodes.clear();
     padActive = false;
+    padSampled = false;
     pointerOwner = undefined;
     pointerKind = undefined;
     clearMouseButtons();
@@ -999,8 +1016,11 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     typeof globalThis.navigator?.getGamepads === 'function'
       ? scope.use(createBrowserGamepadInput({ optional: true }))
       : undefined;
+  let padSampled = false;
+  const currentPad = (): PlayGamepad | undefined =>
+    !disposed && padActive && padSampled && page.visibilityState !== 'hidden' ? pads?.input.pads[0] : undefined;
   const stick = (name: 'left' | 'right'): { x: number; y: number } => {
-    const pad = pads?.input.pads[0];
+    const pad = currentPad();
     if (pad === undefined) return { x: 0, y: 0 };
     try {
       const at = pad.stick(name);
@@ -1016,6 +1036,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     padId: string | undefined;
   const activatePad = (): void => {
     padActive = true;
+    padSampled = false;
   };
   const releasePad = (name: string): void => {
     const code = 'Pad:' + name;
@@ -1023,6 +1044,12 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       wentDown.delete(code);
       cameUp.add(code);
     }
+  };
+  const retirePadSample = (): void => {
+    padSampled = false;
+    // Keep the hardware latch until the next successful sample sees a release; an uncertain
+    // input is not another press, and a UI-consumed button must not reenter gameplay.
+    for (const name of padDown) releasePad(name);
   };
   // A consumed hardware press stays consumed until release, even if it resumed or restarted the game.
   const pollPadButtons = (): void => {
@@ -1097,7 +1124,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       }
       return { x, y };
     },
-    look: () => stick('right')
+    look: () => stick('right'),
+    gamepad: currentPad
   };
 
   // The pointer: where it is, on the stage, and what changed since the last update.
@@ -1550,6 +1578,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     [keyboardTarget, 'keyup', keyUp as EventListener],
     [win, 'blur', letGo],
     [win, 'focus', activatePad],
+    [win, 'pagehide', retirePadSample],
     [surface, 'pointerdown', pointerDown as EventListener],
     [win, 'pointermove', moved as EventListener],
     [surface, 'wheel', turned as EventListener],
@@ -1562,6 +1591,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       'visibilitychange',
       () => {
         if (page.hidden) {
+          retirePadSample();
           clearMouseButtons();
           cancelPointerLock();
         }
@@ -1780,12 +1810,16 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       throw cause;
     }
     const version = generation;
-    let padSampled = pads !== undefined;
-    try {
-      pads?.poll();
-    } catch {
-      // A browser read can fail. Do not route a stale sample from the last successful poll.
-      padSampled = false;
+    padSampled = false;
+    if (pads !== undefined && padActive && page.visibilityState !== 'hidden') {
+      try {
+        pads.poll();
+        padSampled = true;
+      } catch {
+        // A failed browser read must not retain the analog face or gameplay button state.
+        pads.input.release();
+        retirePadSample();
+      }
     }
     if (padSampled) pollPadButtons();
     // A modal may open between steps while the floating stick's owner stays down.
@@ -2531,6 +2565,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     }
   };
   pressOrigins.set(game, () => ({ x: point.fromX, y: point.fromY }));
+  readySessions.set(game, () => !disposed && setupRequest === undefined && api === game);
   cover.visible = false;
   // A menu or a box of words that the first `setup` awaits starts the frames, so it is seen and answered. Otherwise
   // they start when `setup` has finished, as they always have. The game's own steps, timers and tweens begin then.

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Restore native Play focus after a stack modal closes",
+    "body": "A modal remembers the logical control name until the screen stack reactivates the preceding view. Responsive layout changes preserve an eligible opener, and a removed or disabled opener falls back to an eligible control in the reactivated view. Explicit new focus supersedes the pending return. A public browser regression covers a page, popup, queued modals and a portrait rebuild."
+  },
+  "zh": {
+    "title": "界面栈关闭模态后恢复 Play 原生焦点",
+    "body": "模态视图保留下层控件的逻辑名称，等待界面栈重新激活下层视图。响应式布局切换后仍恢复符合条件的打开者；若控件已移除或禁用，则在重新激活的视图中优先选择其他符合条件的控件。显式的新焦点取代待恢复焦点。公开浏览器回归覆盖页面、弹窗、排队模态和竖屏布局重建。"
+  }
+}

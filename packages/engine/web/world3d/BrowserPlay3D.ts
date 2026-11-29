@@ -8,12 +8,11 @@ import { EgretError } from '@egret/runtime';
 import type { DisplayObject, Scope } from '@egret/runtime';
 import { play } from '../play.js';
 import type { PlayGame, PlayOptions } from '../play.js';
-import { playPressOrigin } from '../BrowserPlay.js';
+import { playPressOrigin, playSetupReady } from '../BrowserPlay.js';
 import { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
-import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
-import { createPerspectiveCamera3D } from '../../rendering/world3d/Camera3D.js';
+import { Camera3D, createPerspectiveCamera3D } from '../../rendering/world3d/Camera3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import {
   createDirectionalLight3D,
@@ -576,6 +575,8 @@ export interface Play3DAttachedSession {
   readonly game: PlayGame;
   /** The current world subscription, absent during loading, a failed restart, or after disposal. */
   readonly view: World3DView | undefined;
+  /** Replace or detach the borrowed world without restarting Play or its native interface. */
+  setWorld(world: World3DViewOptions | undefined): World3DView | undefined;
 }
 
 // This companion owns the view subscription only. A renderer may be reused after its old view retires, but
@@ -595,6 +596,7 @@ export async function play3dAttached(options: Play3DAttachedOptions): Promise<Pl
   let view: World3DView | undefined;
   let viewScope: Scope | undefined;
   let parentRegistered = false;
+  let ready = false;
   const retire = (): void => {
     const previous = view,
       scope = viewScope;
@@ -609,10 +611,49 @@ export async function play3dAttached(options: Play3DAttachedOptions): Promise<Pl
   const open = (given: PlayGame): void => {
     if (given.scope.state !== 'open') throw new EgretError('SCOPE_CLOSED');
   };
+  const replace = (given: PlayGame, candidate: World3DViewOptions | undefined): World3DView | undefined => {
+    open(given);
+    if (candidate === undefined) {
+      retire();
+      return undefined;
+    }
+    if (
+      candidate === null ||
+      typeof candidate !== 'object' ||
+      !candidate.renderer?.canvas ||
+      typeof candidate.renderer.render !== 'function' ||
+      !(candidate.scene instanceof Scene3D) ||
+      !(candidate.camera instanceof Camera3D) ||
+      (candidate.autoResize !== undefined && typeof candidate.autoResize !== 'boolean') ||
+      (candidate.autoResize !== false && typeof candidate.renderer.resizeToDisplaySize !== 'function')
+    )
+      throw invalid('world returns a renderer, scene and camera, or undefined');
+    const { renderer } = candidate;
+    if (renderer.canvas === given.canvas) throw invalid('world and Play use separate canvases');
+    const existing = attachedRenderers.get(renderer);
+    if (existing !== undefined && existing !== view && !existing.isDisposed)
+      throw invalid('world renderer is already attached');
+    const scope = given.engine.createScope();
+    let next: World3DView;
+    try {
+      // Admit the new subscription before retiring the current one: an invalid
+      // replacement must leave the already active world unchanged.
+      next = createWorld3DView(given.engine, scope, candidate);
+      retire();
+    } catch (cause) {
+      scope.dispose();
+      throw cause;
+    }
+    viewScope = scope;
+    view = next;
+    attachedRenderers.set(renderer, next);
+    return next;
+  };
   const game = await play({
     ...flatOptions,
     transparent: true,
     async setup(given) {
+      ready = false;
       retire();
       open(given);
       if (!parentRegistered) {
@@ -622,29 +663,8 @@ export async function play3dAttached(options: Play3DAttachedOptions): Promise<Pl
       await setup?.(given);
       open(given);
       const candidate = await world(given);
-      open(given);
-      if (candidate === undefined) return;
-      if (
-        candidate === null ||
-        typeof candidate !== 'object' ||
-        !candidate.renderer?.canvas ||
-        typeof candidate.renderer.render !== 'function' ||
-        !candidate.scene ||
-        !candidate.camera
-      )
-        throw invalid('world returns a renderer, scene and camera, or undefined');
-      const { renderer } = candidate;
-      if (renderer.canvas === given.canvas) throw invalid('world and Play use separate canvases');
-      const existing = attachedRenderers.get(renderer);
-      if (existing !== undefined && !existing.isDisposed) throw invalid('world renderer is already attached');
-      viewScope = given.engine.createScope();
-      try {
-        view = createWorld3DView(given.engine, viewScope, candidate);
-        attachedRenderers.set(renderer, view);
-      } catch (cause) {
-        retire();
-        throw cause;
-      }
+      replace(given, candidate);
+      ready = true;
     },
     ...(arrange === undefined
       ? {}
@@ -653,6 +673,7 @@ export async function play3dAttached(options: Play3DAttachedOptions): Promise<Pl
             try {
               arrange(given);
             } catch (cause) {
+              ready = false;
               retire();
               throw cause;
             }
@@ -663,6 +684,11 @@ export async function play3dAttached(options: Play3DAttachedOptions): Promise<Pl
     game,
     get view() {
       return view?.isDisposed ? undefined : view;
+    },
+    setWorld(candidate) {
+      open(game);
+      if (!ready || !playSetupReady(game)) throw invalid('world cannot change while Play is starting or restarting');
+      return replace(game, candidate);
     }
   };
 }

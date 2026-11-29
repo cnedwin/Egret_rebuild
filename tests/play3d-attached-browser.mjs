@@ -40,6 +40,7 @@ async function run(){
   const camera=createPerspectiveCamera3D({fov:44,aspect:4/3,near:.2,far:37});camera.setPosition(0,1,4);camera.lookAt(0,0,0);
   const original={fov:camera.fov,aspect:camera.aspect,background:[...scene.background],position:[...camera.position],children:scene.children.length,exposure:renderer.exposure,toneMapping:renderer.toneMapping,shadows:renderer.shadowsEnabled,post:renderer.postProcess.enabled};
   const order=[];let game,session,firstView,phase='initial',ticks=0,updates=0,worldCalls=0,framesObserved=0,entered=gate(),release=gate();
+  let arrangementRefusal;
   const rejection=new Error('controlled asset refusal'),arrangeRejection=new Error('controlled arrange refusal');
   const worldOptions={renderer,scene,camera,autoResize:false,onUpdate(){worldCalls++;},onFrameTiming(s){if(s.outcome==='rendered')framesObserved++;}};
   const playTimings=[];
@@ -47,7 +48,7 @@ async function run(){
     onFrameTiming(sample){playTimings.push(sample);if(playTimings.length===1)throw Error('observer failure is observational');},
     setup(p){order.push('setup:'+phase);if(game===undefined){game=p;p.engine.clock.onTick(p.scope,()=>{ticks++;return undefined;});}else require(game===p,'setup game identity changed');p.rect(12,12,16,16,0xff8030);},
     async world(p){order.push('world:'+phase);require(p===game,'factory borrowed other Play instance');if(phase==='held'||phase==='close'){entered.release();await release.promise;}if(phase==='failure')throw rejection;if(phase==='no-view')return undefined;return worldOptions;},
-    arrange(p){require(p===game,'arrange game identity changed');if(phase==='arrange-failure')throw arrangeRejection;},
+    arrange(p){require(p===game,'arrange game identity changed');if(phase==='arrange-failure')throw arrangeRejection;if(phase==='arrange-switch'){try{session.setWorld(worldOptions);}catch(error){arrangementRefusal=error;}}},
     update(dt,p){require(p===game,'update game identity changed');updates++;}
   };
   try{
@@ -78,12 +79,58 @@ async function run(){
     require(camera.fov===original.fov&&camera.aspect===original.aspect&&camera.position.every((v,i)=>v===original.position[i])&&scene.children.length===original.children&&scene.background.every((v,i)=>v===original.background[i])&&renderer.exposure===original.exposure&&renderer.toneMapping===original.toneMapping&&renderer.shadowsEnabled===original.shadows&&renderer.postProcess.enabled===original.post,'caller camera, lights, renderer quality or scene changed');
     const duplicate=await outcome(api.play3dAttached({parent:holder,width:192,height:144,backend,audio:false,world:()=>worldOptions}));
     require(duplicate.error?.code==='PLAY_OPTIONS_INVALID'&&holder.querySelectorAll('canvas').length===2&&!firstView.isDisposed,'second live attach either succeeded or damaged original');
+    // A running native interface must survive replacing or detaching its borrowed renderer.
+    require(typeof session.setWorld==='function','runtime world switching is available');
+    const uiCanvas=game.canvas,marker=game.scope.use(new Bitmap(await game.browser.textureFromPixels(1,1,new Uint8Array([255,255,255,255]))));
+    game.ui.addChild(marker);
+    const detached=session.view;session.setWorld(undefined);
+    const uiOnly=count();await frames();
+    require(detached.isDisposed&&session.view===undefined&&renderer.info.frame===uiOnly.renderer&&updates>uiOnly.updates&&game.canvas===uiCanvas&&marker.parent===game.ui,'runtime detach retired only the world subscription');
+    const wrong=()=>session.setWorld({...worldOptions,renderer:{canvas:uiCanvas,render(){return true;}}});
+    const reattached=session.setWorld(worldOptions);require(reattached===session.view&&reattached.renderer===renderer,'runtime reattach returned the live view');
+    const otherScene=new Scene3D();otherScene.background=[.1,.2,.3];
+    const sameRenderer=session.setWorld({...worldOptions,scene:otherScene});
+    require(reattached.isDisposed&&sameRenderer.renderer===renderer&&sameRenderer.scene===otherScene,'same renderer can adopt a new scene without a Play restart');
+    const restored=session.setWorld(worldOptions);require(sameRenderer.isDisposed&&restored===session.view,'same renderer replacement is exclusive');
+    let invalid;try{wrong();}catch(error){invalid=error;}
+    require(invalid?.code==='PLAY_OPTIONS_INVALID'&&session.view===restored&&!restored.isDisposed,'invalid replacement retained live world');
+    for(const malformed of [
+      {...worldOptions,renderer:{canvas:document.createElement('canvas'),render(){return true;}},autoResize:true},
+      {...worldOptions,scene:{}}, {...worldOptions,camera:{}}
+    ]){
+      let refused;try{session.setWorld(malformed);}catch(error){refused=error;}
+      require(refused?.code==='PLAY_OPTIONS_INVALID'&&session.view===restored&&!restored.isDisposed,'malformed replacement is refused before retiring the current world');
+    }
+    const secondCanvas=document.createElement('canvas');secondCanvas.width=192;secondCanvas.height=144;
+    secondCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;';holder.insertBefore(secondCanvas,canvas);
+    const other=await (backend==='webgl2'?api.createWebGL2Renderer3D:api.createWebGPURenderer3D)({canvas:secondCanvas,antialias:false,shadows:false});
+    other.setSize(192,144,1);other.postProcess.enabled=false;
+    let otherSession;
+    try{
+      const otherOptions={...worldOptions,renderer:other};
+      otherSession=await api.play3dAttached({parent:holder,width:192,height:144,backend,audio:false,world:()=>otherOptions});
+      let busy;try{session.setWorld(otherOptions);}catch(error){busy=error;}
+      require(busy?.code==='PLAY_OPTIONS_INVALID'&&session.view===restored&&!restored.isDisposed,'busy renderer refusal retained old world');
+      await otherSession.game.dispose();
+      const previousFrame=renderer.info.frame,otherFrame=other.info.frame;
+      const next=session.setWorld(otherOptions);await frames();
+      require(next===session.view&&next.renderer===other&&restored.isDisposed&&renderer.info.frame===previousFrame&&other.info.frame>otherFrame&&game.canvas===uiCanvas&&marker.parent===game.ui,'runtime replacement retains UI and retires old renderer subscription');
+      const reentrantFrame=other.info.frame;let reentrant=0;
+      session.setWorld({...otherOptions,onUpdate(){reentrant++;session.setWorld(undefined);}});await frames();
+      require(reentrant===1&&session.view===undefined&&other.info.frame===reentrantFrame,'retiring during onUpdate must not submit a stale world');
+      require(other.render(scene,camera),'detached borrowed renderer remains caller-owned');
+      firstView=session.setWorld(worldOptions);require(firstView===session.view&&game.canvas===uiCanvas&&marker.parent===game.ui,'original renderer can return without a new Play session');
+    }finally{await otherSession?.game.dispose();other.dispose();secondCanvas.remove();}
+    game.remove(marker);
     phase='held';const restarting=game.restart();await entered.promise;
+    let loadingRefusal;try{session.setWorld(worldOptions);}catch(error){loadingRefusal=error;}
+    require(loadingRefusal?.code==='PLAY_OPTIONS_INVALID','direct switching while restart factory is pending is refused');
     const held=count();await frames();require(session.view===undefined&&firstView.isDisposed&&renderer.info.frame===held.renderer&&worldCalls===held.world,'old view still drew during deferred restart');
     release.release();await restarting;await frames();require(session.view!==firstView&&session.view.renderer===renderer&&renderer.info.frame>held.renderer,'borrowed renderer not reattached after restart');
     phase='failure';const priorView=session.view;const failed=await outcome(game.restart());const afterFailure=count();await frames();
     require(failed.error===rejection&&session.view===undefined&&priorView.isDisposed&&renderer.info.frame===afterFailure.renderer&&worldCalls===afterFailure.world,'failed factory left a running world');
     phase='retry';await game.restart();await frames();require(session.view?.renderer===renderer&&renderer.info.frame>afterFailure.renderer,'retry failed');
+    phase='arrange-switch';await game.restart();require(arrangementRefusal?.code==='PLAY_OPTIONS_INVALID','runtime switch cannot enter pending restart arrange');
     phase='arrange-failure';const badArrange=await outcome(game.restart()),beforeArrangeRetry=count();await frames();
     require(badArrange.error===arrangeRejection&&session.view===undefined&&renderer.info.frame===beforeArrangeRetry.renderer,'failed arrange left an active borrowed view');
     phase='retry';await game.restart();await frames();
@@ -93,11 +140,13 @@ async function run(){
     phase='retry';await game.restart();await frames();require(session.view?.renderer===renderer,'retry from UI-only run failed');
     phase='close';entered=gate();release=gate();const pending=outcome(game.restart());await entered.promise;await game.dispose();const closed=await pending;release.release();await frames();
     require(closed.error?.code==='SCOPE_CLOSED'&&session.view===undefined&&holder.querySelectorAll('canvas').length===1&&canvas.isConnected,'closing during load did not retire only owned interface/view');
+    let closedSwitch;try{session.setWorld(worldOptions);}catch(error){closedSwitch=error;}
+    require(closedSwitch?.code==='SCOPE_CLOSED','direct switching after Play closes is refused');
     const beforeManual=renderer.info.frame;require(renderer.render(scene,camera)&&renderer.info.frame===beforeManual+1,'borrowed renderer was disposed');
     const initialFailure=await outcome(api.play3dAttached({parent:holder,width:192,height:144,backend,audio:false,world:async()=>{throw rejection;}}));
     require(initialFailure.error===rejection&&holder.querySelectorAll('canvas').length===1&&canvas.isConnected,'initial failure leaked a canvas or damaged borrowed canvas');
     const finalCount=renderer.info.frame;await frames();require(renderer.info.frame===finalCount,'hidden world loop remained after disposal/failure');
-    return{backend,identity,difference,order,playTiming:{samples:playTimings.length,outcomes:[...new Set(playTimings.map(s=>s.outcome))]},duplicateRefused:true,exactIdentity:true,configurationPreserved:original,heldRestartNoFrames:true,failedRestartNoFrames:true,arrangeFailureNoFrames:true,repeatedRestarts:8,uiOnlyRetry:true,borrowedAliveAfterClose:true,lateCloseRefused:true,initialFailureNoCanvasLeak:true};
+    return{backend,identity,difference,order,playTiming:{samples:playTimings.length,outcomes:[...new Set(playTimings.map(s=>s.outcome))]},duplicateRefused:true,runtimeSwitching:true,exactIdentity:true,configurationPreserved:original,heldRestartNoFrames:true,failedRestartNoFrames:true,arrangeFailureNoFrames:true,repeatedRestarts:8,uiOnlyRetry:true,borrowedAliveAfterClose:true,lateCloseRefused:true,initialFailureNoCanvasLeak:true};
   }finally{release.release();await session?.game.dispose();renderer.dispose();geometry.dispose();material.dispose();}
 }
 window.receipt=await run().then(value=>({ok:true,value}),error=>({ok:false,error:String(error),stack:error.stack}));
