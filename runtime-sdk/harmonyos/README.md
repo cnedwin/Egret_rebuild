@@ -44,7 +44,7 @@ At this profile boundary:
 
 ## Package a textured 3D level
 
-The [portable World3D example](../examples/portable-world3d) loads an original indexed GLB and its color map through `host.assets.readBytes`. Touch moves the front gate to reveal the rear panel. Use `--project` to stage the entry and the exact asset names declared by `project.json`.
+The [portable World3D example](../examples/portable-world3d/game.mjs) loads an original indexed GLB and its color map through `host.assets.readBytes`. Touch moves the front gate to reveal the rear panel. Use `--project` to stage the entry and the exact asset names declared by `project.json`.
 
 ```sh
 node runtime-sdk/harmonyos/prepare.mjs --project runtime-sdk/examples/portable-world3d --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-world
