@@ -6,9 +6,9 @@
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
 import type { Sprite } from '@egret/engine';
-import type { Paragraph, ParagraphCache } from '@egret/engine/paragraph';
+import type { ParagraphCache } from '@egret/engine/paragraph';
 import type { SemanticNode, UiSemantics } from '@egret/engine/ui/semantics';
-import type { PlayGame, PlayText } from './BrowserPlay.js';
+import type { PlayGame } from './BrowserPlay.js';
 import { directViewActivation, viewTapActivation } from './playActivation.js';
 import type { PlayViewActivation } from './playActivation.js';
 import { TABLET_SHORT_SIDE, checkView, planView } from './view.js';
@@ -21,7 +21,25 @@ import type {
   PlaySelectChoice,
   PlaySelectOptions
 } from './playDialogs.js';
-import type { ViewDescription, ViewPanel, ViewPart, ViewPlan, ViewPlannedPart, ViewRect, ViewVariant } from './view.js';
+import type { ViewDescription, ViewPart, ViewPlan, ViewPlannedPart, ViewRect, ViewVariant } from './view.js';
+import {
+  READ_CHANGED,
+  READ_VISIBILITY,
+  checkBindings,
+  checkViewRequest,
+  collectionPanel,
+  compatibleBindings,
+  createViewPainter,
+  endOf,
+  readBinding,
+  richStyle,
+  rowNames,
+  sameDescription,
+  usesParagraph,
+  variantsOf,
+  withChildren
+} from './playViewParts.js';
+import type { Made, Roll } from './playViewParts.js';
 import { createPlayViewScrolls } from './playViewScroll.js';
 import { clippedDisplayRect } from './screenClipGeometry.js';
 import type { PlayScrollViewport, PlayViewScroll } from './playViewScroll.js';
@@ -148,62 +166,8 @@ export interface PlayView<S = unknown> {
   dispose(): void;
 }
 
-interface Made {
-  readonly part: ViewPart;
-  readonly node: Sprite;
-  readonly scroll: PlayScrollViewport | undefined;
-  readonly scrollParent: Made | undefined;
-  readonly words: PlayText | undefined;
-  paragraph: { readonly box: Sprite; readonly text: Paragraph; key: string | undefined } | undefined;
-  image: Sprite | undefined;
-  imageSrc?: string | undefined;
-  imageRevision?: number;
-  cancelImage?: (() => void) | undefined;
-  rect: ViewRect;
-  visible: boolean;
-  disabled: boolean;
-  checked: boolean;
-  selected: boolean;
-  value: number;
-  color: number | undefined;
-  text: string;
-  semanticLabel: string | undefined;
-  badge: number | boolean;
-  dot: { readonly node: Sprite; readonly words: PlayText } | undefined;
-  focusMark: Sprite | undefined;
-}
-interface Roll {
-  from: number;
-  to: number;
-  shown: number;
-  left: number;
-}
-
 // Keep declarative loads within BrowserGame's image budget across all views in this host.
 const MAX_VIEW_IMAGE_LOADS = 4;
-
-const KEYS_OF: Record<ViewPart['type'], readonly (keyof PlayViewBinding)[]> = {
-  panel: ['label', 'disabled', 'visible', 'color', 'tap', 'tapTargetOnly', 'pointerOnly', 'badge'],
-  text: ['label', 'text', 'pick', 'format', 'roll', 'retainLastText', 'visible', 'color', 'badge'],
-  button: [
-    'label',
-    'text',
-    'pick',
-    'format',
-    'roll',
-    'disabled',
-    'visible',
-    'color',
-    'tap',
-    'tapTargetOnly',
-    'badge',
-    'selected'
-  ],
-  bar: ['label', 'value', 'visible', 'color'],
-  toggle: ['label', 'text', 'checked', 'disabled', 'visible', 'tap', 'tapTargetOnly', 'badge'],
-  space: ['visible'],
-  image: ['label', 'visible', 'src']
-};
 
 /** Views of one play game: made by `game.view`, read every frame, placed again when the screen changes. */
 export function createPlayViews(
@@ -418,88 +382,9 @@ export function createPlayViews(
   };
 
   function view<S>(description: ViewDescription, options: PlayViewOptions<S> = {}): PlayView<S> {
-    if (options === null || typeof options !== 'object')
-      throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'options' });
-    const supplied = options.bind ?? {};
-    if (supplied === null || typeof supplied !== 'object')
-      throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'bind' });
-    let bind: Readonly<Record<string, PlayViewBinding<S>>> = Object.assign(Object.create(null), supplied);
-    const validate = (description: ViewDescription, bind: Readonly<Record<string, PlayViewBinding<S>>>) => {
-      const names = checkView(description);
-      for (const [name, binding] of Object.entries(bind)) {
-        const type = names.get(name);
-        if (type === undefined)
-          throw new EgretError('UI_VIEW_BINDING_UNKNOWN', {
-            cause: name + ' is not a name of the view; it has ' + ([...names.keys()].join(', ') || 'no names')
-          });
-        if (binding === null || typeof binding !== 'object')
-          throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: name + ': a binding is an object' });
-        for (const [key, value] of Object.entries(binding)) {
-          if (!KEYS_OF[type].includes(key as keyof PlayViewBinding))
-            throw new EgretError('UI_VIEW_BINDING_INVALID', {
-              cause: name + ' is a ' + type + ', which binds ' + KEYS_OF[type].join(', ') + ', not ' + key
-            });
-          const ok =
-            key === 'roll'
-              ? typeof value === 'number' && Number.isFinite(value) && value >= 0
-              : key === 'pointerOnly' || key === 'tapTargetOnly' || key === 'retainLastText'
-                ? typeof value === 'boolean'
-                : typeof value === 'function';
-          if (!ok) throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: name + ': ' + key });
-        }
-        if (binding.text !== undefined && binding.pick !== undefined)
-          throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: name + ': text or pick, not both' });
-        if (binding.pointerOnly === true && binding.tap === undefined)
-          throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: name + ': pointerOnly needs tap' });
-        if (binding.tapTargetOnly === true && binding.tap === undefined)
-          throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: name + ': tapTargetOnly needs tap' });
-      }
-      const checkRoles = (part: ViewPart): void => {
-        const binding = part.name === undefined ? undefined : bind[part.name];
-        if (part.type === 'text' && part.paragraph !== undefined && binding?.retainLastText !== undefined)
-          throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: part.name + ': retainLastText needs a short text' });
-        if (part.type === 'button' && part.role !== 'tab' && binding?.selected !== undefined)
-          throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: part.name + ': selected needs a tab role' });
-        if (part.type !== 'panel') return;
-        if (part.role === 'button' && (binding?.tap === undefined || binding.pointerOnly === true))
-          throw new EgretError('UI_VIEW_BINDING_INVALID', {
-            cause: part.name + ': button role needs a non-pointerOnly tap'
-          });
-        if (part.role === 'tablist' && (binding?.tap !== undefined || binding?.disabled !== undefined))
-          throw new EgretError('UI_VIEW_BINDING_INVALID', {
-            cause: part.name + ': tablist is a container; bind tap and disabled on its tabs'
-          });
-        for (const child of part.children ?? []) checkRoles(child);
-      };
-      for (const parts of variantsOf(description)) checkRoles(parts);
-      return names;
-    };
-    const names = validate(description, bind);
-    const initialFocus = options.initialFocus;
-    if (initialFocus !== undefined) {
-      const type = typeof initialFocus === 'string' ? names.get(initialFocus) : undefined;
-      const interactive =
-        type === 'button' ||
-        type === 'toggle' ||
-        (type === 'panel' && bind[initialFocus]?.tap !== undefined && bind[initialFocus]?.pointerOnly !== true);
-      if (description.modal !== true || !interactive)
-        throw new EgretError('UI_VIEW_BINDING_INVALID', {
-          cause: 'initialFocus names a focusable part on a modal view'
-        });
-    }
-    if (options.built !== undefined && typeof options.built !== 'function')
-      throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'built' });
-    const richStyle = (part: ViewPart) => (part.type === 'text' || part.type === 'button' ? part.paragraph : undefined);
-    const usesParagraph = (part: ViewPart): boolean =>
-      richStyle(part) !== undefined || (part.type === 'panel' && (part.children?.some(usesParagraph) ?? false));
-    const paragraphCache = options.paragraphCache;
-    if (paragraphCache === undefined && variantsOf(description).some(usesParagraph))
-      throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'paragraph parts need a paragraphCache' });
-    if (options.gamepad !== undefined && typeof options.gamepad !== 'boolean')
-      throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'gamepad takes a boolean' });
-    for (const key of ['dismiss', 'resume'] as const)
-      if (options[key] !== undefined && (description.modal !== true || typeof options[key] !== 'function'))
-        throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: key + ' takes a callback on a modal view' });
+    const request = checkViewRequest(description, options);
+    let bind = request.bind;
+    const { initialFocus, paragraphCache } = request;
     const invoke = (callback: ((view: PlayView<S>) => void) | undefined): void => {
       try {
         callback?.(api);
@@ -537,204 +422,6 @@ export function createPlayViews(
           Math.min(plan.width, plan.height) * plan.scale >= TABLET_SHORT_SIDE ? 'tablet' : 'phone';
       return { screen: scaled(game.screen, by), safe: scaled(game.safe, by), orientation: game.orientation, form };
     };
-    const colourOf = (part: ViewPart, item: Made): number => {
-      const skin = plan.skin;
-      if (part.type === 'panel' && item.disabled && hasAction(item)) return skin.disabled;
-      if (item.color !== undefined) return item.color;
-      if (part.type === 'button') return item.disabled ? skin.disabled : (part.color ?? skin.button);
-      if (part.type === 'bar') return part.color ?? skin.accent;
-      if (part.type === 'panel') return part.color ?? skin.panel;
-      if (part.type === 'text') return part.color ?? skin.text;
-      return skin.text;
-    };
-    const borderWidth = ({ part, rect }: Made): number =>
-      Math.min(part.border?.width ?? 0, rect.width / 2, rect.height / 2);
-    const placeImage = (item: Made): void => {
-      if (item.image === undefined) return;
-      const { width, height } = item.rect;
-      const border = borderWidth(item);
-      const source = item.image.getBounds();
-      // The cover fits inside the same edge used by the border paint.
-      const scale =
-        source.width > 0 && source.height > 0
-          ? Math.min((width - border * 2) / source.width, (height - border * 2) / source.height)
-          : 0;
-      item.image.visible = scale > 0;
-      item.image.x = width / 2;
-      item.image.y = height / 2;
-      item.image.scaleX = item.image.scaleY = scale;
-    };
-    const requestImage = (item: Made, address: string | undefined): void => {
-      if (address !== undefined && typeof address !== 'string')
-        throw new EgretError('UI_VIEW_BINDING_INVALID', {
-          cause: item.part.name + ': src takes an address or undefined'
-        });
-      const src = address === '' ? undefined : address;
-      if (item.imageRevision !== undefined && item.imageSrc === src) return;
-      const revision = (item.imageRevision ?? 0) + 1;
-      item.imageRevision = revision;
-      item.imageSrc = src;
-      item.cancelImage?.();
-      item.cancelImage = undefined;
-      if (src === undefined) {
-        if (item.image !== undefined) game.remove(item.image);
-        item.image = undefined;
-        return;
-      }
-      const current = () => !ended && made.includes(item) && item.imageRevision === revision;
-      item.cancelImage = queueImage(() =>
-        game.image(src, { layer: item.node }).then(
-          image => {
-            if (!current()) {
-              game.remove(image);
-              return;
-            }
-            const previous = item.image;
-            item.image = image;
-            placeImage(item);
-            if (previous !== undefined) game.remove(previous);
-          },
-          cause => {
-            if (current()) hooks.failed(cause);
-          }
-        )
-      );
-    };
-    const paintParagraph = (item: Made): void => {
-      const { paragraph, part, rect } = item;
-      if (part.type !== 'text' && part.type !== 'button') return;
-      const style = part.paragraph;
-      if (paragraph === undefined || style === undefined) return;
-      const button = part.type === 'button';
-      const at = button ? Math.min(8, rect.width / 2) : 0;
-      const y = button ? Math.min(rect.height, Math.ceil((part.size ?? Math.round(plan.skin.size * 0.9)) + 12)) : 0;
-      const width = rect.width - at * 2;
-      const height = rect.height - y;
-      paragraph.box.x = at;
-      paragraph.box.y = y;
-      paragraph.box.visible = width >= 1 && height > 0;
-      if (!paragraph.box.visible) {
-        paragraph.key = undefined;
-        return;
-      }
-      paragraph.box.clipRect = { x: 0, y: 0, width, height };
-      const text = button ? part.description! : item.text;
-      const size = button ? Math.ceil((part.size ?? plan.skin.size) * 0.72) : (part.size ?? plan.skin.size);
-      const color = button ? (part.textColor ?? plan.skin.buttonText) : colourOf(part, item);
-      const density = style.density ?? 1;
-      const key = JSON.stringify([text, size, color, width, density]);
-      if (key === paragraph.key) return;
-      paragraph.key = key;
-      paragraph.text.setRequest({
-        ...style,
-        text,
-        width,
-        fontSize: size,
-        direction: style.direction ?? 'ltr',
-        locale: style.locale ?? 'en',
-        textAlign: !button && part.type === 'text' ? (part.align ?? 'left') : 'center',
-        fillColor: color,
-        density
-      });
-      void paragraph.text.prepare().catch(cause => {
-        if (
-          !(cause instanceof EgretError && cause.code === 'PARAGRAPH_STALE') &&
-          !ended &&
-          !paragraph.text.isDisposed &&
-          paragraph.key === key
-        )
-          hooks.failed(cause);
-      });
-    };
-    // Draws one part at its size; called when it is made, placed again or changed.
-    const paint = (item: Made): void => {
-      const { part, node, rect } = item,
-        skin = plan.skin,
-        g = node.graphics,
-        r = skin.radius;
-      g.clear();
-      node.hitArea = { x: 0, y: 0, width: rect.width, height: rect.height };
-      if (part.type === 'panel' && (part.card === true || part.color !== undefined || item.color !== undefined))
-        g.beginFill(colourOf(part, item), part.alpha ?? skin.panelAlpha)
-          .drawRoundRect(0, 0, rect.width, rect.height, r * 2)
-          .endFill();
-      if (part.type === 'button')
-        g.beginFill(colourOf(part, item))
-          .drawRoundRect(0, 0, rect.width, rect.height, r * 2)
-          .endFill();
-      if (part.type === 'bar') {
-        g.beginFill(skin.track)
-          .drawRoundRect(0, 0, rect.width, rect.height, Math.min(r * 2, rect.height))
-          .endFill();
-        const fill = Math.max(0, Math.min(1, item.value)) * rect.width;
-        if (fill > 0)
-          g.beginFill(colourOf(part, item))
-            .drawRoundRect(0, 0, fill, rect.height, Math.min(r * 2, rect.height, fill))
-            .endFill();
-      }
-      if (part.type === 'toggle') {
-        const h = Math.min(rect.height * 0.7, 30),
-          w = h * 1.8,
-          x = rect.width - w,
-          y = (rect.height - h) / 2;
-        g.beginFill(item.disabled ? skin.disabled : item.checked ? skin.accent : skin.track)
-          .drawRoundRect(x, y, w, h, h)
-          .endFill()
-          .beginFill(0xffffff)
-          .drawCircle(item.checked ? x + w - h / 2 : x + h / 2, y + h / 2, h / 2 - 3)
-          .endFill();
-      }
-      if (part.border !== undefined) {
-        const { width, height } = rect;
-        const edge = borderWidth(item);
-        if (edge > 0) {
-          g.beginFill(part.border.color)
-            .drawRect(0, 0, width, edge)
-            .drawRect(0, height - edge, width, edge)
-            .drawRect(0, edge, edge, height - edge * 2)
-            .drawRect(width - edge, edge, edge, height - edge * 2)
-            .endFill();
-        }
-      }
-      const words = item.words;
-      if (words !== undefined) {
-        words.text = item.text;
-        if (part.type === 'button') {
-          words.x = rect.width / 2;
-          words.color = part.textColor ?? skin.buttonText;
-        } else if (part.type === 'text') {
-          words.x = part.align === 'center' ? rect.width / 2 : part.align === 'right' ? rect.width : 0;
-          words.color = colourOf(part, item);
-        } else words.x = 0;
-        words.y =
-          part.type === 'button' && part.description !== undefined
-            ? Math.min(rect.height / 2, (part.size ?? Math.round(skin.size * 0.9)) / 2 + 6)
-            : rect.height / 2;
-        if (part.type === 'toggle') words.alpha = item.disabled ? 0.5 : 1;
-      }
-      paintParagraph(item);
-      placeImage(item);
-      node.visible = item.visible;
-      if (item.dot !== undefined) {
-        const { node: dot, words: count } = item.dot;
-        dot.visible = item.badge !== false;
-        if (item.badge !== false) {
-          const label = item.badge === true ? '' : item.badge > 99 ? '99+' : String(item.badge),
-            h = label === '' ? 12 : 20,
-            w = label === '' ? 12 : Math.max(20, label.length * 8 + 10);
-          dot.x = rect.width - w / 2 - 2;
-          dot.y = 2 - h / 4;
-          dot.graphics
-            .clear()
-            .beginFill(0xef4444)
-            .drawRoundRect(-w / 2, -h / 2, w, h, h)
-            .endFill();
-          count.text = label;
-          count.x = 0;
-          count.y = 0;
-        }
-      }
-    };
     const nameOf = (item: Made): string | undefined => item.part.name;
     const bindingOf = (item: Made): PlayViewBinding<S> | undefined => {
       const name = nameOf(item);
@@ -745,6 +432,15 @@ export function createPlayViews(
       item.part.type === 'toggle' ||
       (item.part.type === 'panel' && bindingOf(item)?.tap !== undefined);
     const pointerOnly = (item: Made): boolean => bindingOf(item)?.pointerOnly === true;
+    const { paint, paintParagraph, requestImage } = createViewPainter({
+      game,
+      skin: () => plan.skin,
+      hasAction,
+      made: () => made,
+      ended: () => ended,
+      queueImage,
+      failed: cause => hooks.failed(cause)
+    });
     const isShown = (): boolean => !ended && shown && visibleOnStage(root, game.browser.stage);
     const allowsInput = (): boolean => active && isShown() && inView(record);
     const hasInput = (item: Made): boolean =>
@@ -1000,65 +696,9 @@ export function createPlayViews(
         for (const item of made) {
           const binding = bindingOf(item);
           if (binding === undefined) continue;
-          const before = `${item.visible}|${item.disabled}|${item.checked}|${item.value}|${item.color}|${item.text}|${item.badge}`;
-          if (binding.badge !== undefined) {
-            const value = binding.badge(now);
-            item.badge = value === true ? true : typeof value === 'number' && value >= 1 ? Math.floor(value) : false;
-          }
-          if (binding.visible !== undefined) {
-            const visible = binding.visible(now) === true;
-            if (item.visible !== visible) scrollLayoutChanged = true;
-            item.visible = visible;
-          }
-          if (binding.disabled !== undefined) item.disabled = binding.disabled(now) === true;
-          if (binding.checked !== undefined) item.checked = binding.checked(now) === true;
-          // Selection describes the tab to assistive technology; its colour remains a separate binding.
-          if (binding.selected !== undefined) item.selected = binding.selected(now) === true;
-          if (binding.value !== undefined) {
-            const value = binding.value(now);
-            item.value = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
-          }
-          if (binding.color !== undefined) {
-            const value = binding.color(now);
-            item.color = Number.isInteger(value) && value >= 0 && value <= 0xffffff ? value : undefined;
-          }
-          if (binding.label !== undefined) {
-            const label = binding.label(now);
-            item.semanticLabel =
-              typeof label === 'string' && /\S/u.test(label)
-                ? label
-                    .slice(0, 1024)
-                    .replace(/[\uD800-\uDBFF]$/u, '')
-                    .trimEnd() || undefined
-                : undefined;
-          }
-          if (binding.text !== undefined) item.text = String(binding.text(now));
-          if (binding.src !== undefined) requestImage(item, binding.src(now));
-          if (binding.pick !== undefined) {
-            const target = binding.pick(now);
-            const name = item.part.name!;
-            let roll = rolls.get(name);
-            if (typeof target === 'number' && Number.isFinite(target)) {
-              if (roll === undefined) {
-                roll = { from: target, to: target, shown: target, left: 0 };
-                rolls.set(name, roll);
-              } else if (roll.to !== target) {
-                roll.from = roll.shown;
-                roll.to = target;
-                roll.left = binding.roll ?? 0;
-              }
-              if (roll.left > 0 && seconds > 0) {
-                roll.left = Math.max(0, roll.left - seconds);
-                const t = 1 - roll.left / (binding.roll ?? 1);
-                const eased = 1 - (1 - t) * (1 - t);
-                roll.shown = roll.left === 0 ? roll.to : roll.from + (roll.to - roll.from) * eased;
-              } else if (roll.left <= 0) roll.shown = roll.to;
-              const whole = roll.left > 0 ? Math.round(roll.shown) : roll.shown;
-              item.text = binding.format !== undefined ? String(binding.format(whole)) : String(Math.round(whole));
-            }
-          }
-          const after = `${item.visible}|${item.disabled}|${item.checked}|${item.value}|${item.color}|${item.text}|${item.badge}`;
-          if (after !== before) {
+          const changed = readBinding(item, binding, now, seconds, rolls, requestImage);
+          if ((changed & READ_VISIBILITY) !== 0) scrollLayoutChanged = true;
+          if ((changed & READ_CHANGED) !== 0) {
             paint(item);
             any = true;
           }
@@ -1227,70 +867,6 @@ export function createPlayViews(
       paragraphScope = undefined;
     };
 
-    // Plans are pre-order; a root's descendants occupy one contiguous interval.
-    const endOf = (p: ViewPlan, at: number): number => {
-      let end = at + 1;
-      while (end < p.parts.length && p.parts[end]!.parent >= at) end++;
-      return end;
-    };
-    const rowNames = (children: readonly ViewPart[]): Set<string> => {
-      const names = new Set<string>();
-      const collect = (part: ViewPart): void => {
-        if (part.name !== undefined) names.add(part.name);
-        if (part.type === 'panel') for (const child of part.children ?? []) collect(child);
-      };
-      for (const child of children) {
-        if (child?.name === undefined)
-          throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'collection rows need stable names' });
-        collect(child);
-      }
-      return names;
-    };
-    const collectionPanel = (root: ViewPart, name: string): ViewPanel | undefined => {
-      if (root.type !== 'panel') return undefined;
-      if (root.name === name) return root;
-      for (const child of root.children ?? []) {
-        const result = collectionPanel(child, name);
-        if (result !== undefined) return result;
-      }
-      return undefined;
-    };
-    const withChildren = (root: ViewPart, name: string, children: readonly ViewPart[]): ViewPart => {
-      if (root.type !== 'panel') return root;
-      if (root.name === name) return { ...root, children };
-      const nested = root.children?.map(child => withChildren(child, name, children));
-      return nested === undefined || nested.every((child, index) => child === root.children![index])
-        ? root
-        : { ...root, children: nested };
-    };
-    // Descriptions are data. Property order is not a reason to renew a retained node.
-    const sameDescription = (a: unknown, b: unknown): boolean => {
-      if (Object.is(a, b)) return true;
-      if (
-        a === null ||
-        b === null ||
-        typeof a !== 'object' ||
-        typeof b !== 'object' ||
-        Array.isArray(a) !== Array.isArray(b)
-      )
-        return false;
-      const left = a as Record<string, unknown>,
-        right = b as Record<string, unknown>;
-      const keys = Object.keys(left);
-      return (
-        keys.length === Object.keys(right).length &&
-        keys.every(key => Object.hasOwn(right, key) && sameDescription(left[key], right[key]))
-      );
-    };
-    const compatible = (before: PlayViewBinding<S> | undefined, after: PlayViewBinding<S> | undefined): boolean => {
-      const a = before ?? {},
-        b = after ?? {};
-      const keys = Object.keys(a) as (keyof PlayViewBinding<S>)[];
-      return (
-        keys.length === Object.keys(b).length &&
-        keys.every(key => (typeof a[key] === 'function' ? typeof b[key] === 'function' : a[key] === b[key]))
-      );
-    };
     const layoutItems = (): void => {
       placeDim();
       made.forEach((item, index) => {
@@ -1354,7 +930,7 @@ export function createPlayViews(
             throw new EgretError('UI_VIEW_BINDING_UNKNOWN', { cause: key + ' is outside the replacement rows' });
           nextBind[key] = binding;
         }
-      validate(nextDescription, nextBind);
+      checkBindings(nextDescription, nextBind);
       if (paragraphCache === undefined && variantsOf(nextDescription).some(usesParagraph))
         throw new EgretError('UI_VIEW_BINDING_INVALID', { cause: 'paragraph parts need a paragraphCache' });
       const nextPlan = planView(nextDescription, frame());
@@ -1384,7 +960,7 @@ export function createPlayViews(
           let stable = true;
           for (let n = i; n < end; n++) {
             const key = nextPlan.parts[n]!.part.name;
-            if (key !== undefined && !compatible(oldBind[key], nextBind[key])) stable = false;
+            if (key !== undefined && !compatibleBindings(oldBind[key], nextBind[key])) stable = false;
           }
           if (stable) for (let n = i; n < end; n++) reuse.set(n, oldMade[old + n - i]!);
         }
@@ -1838,11 +1414,4 @@ function relative(rect: ViewRect, parent: ViewRect | undefined): ViewRect {
   return parent === undefined
     ? rect
     : { x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height };
-}
-
-/** The parts of every variant a description has: `root` first, then portrait, tablet and tablet upright. */
-function variantsOf(description: ViewDescription): ViewPart[] {
-  return [description.root, description.portrait, description.tablet, description.tabletPortrait].filter(
-    (parts): parts is ViewPart => parts !== undefined
-  );
 }
