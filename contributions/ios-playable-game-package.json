@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/package-game.py",
+      "originRole": "First-party driver for the existing Egret iOS host, Apple signing tools and Xcode development export. Checks the archived and exported apps against their respective provisioning profiles and the prepared resources. Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/ios/test_package_game.py",
+      "originRole": "First-party Python regression tests for the iOS packaging inputs, local export policy, signer evidence and failure handling. Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/yard-save.mjs",
+      "originRole": "First-party adapter using the Egret save store to record and replay controls in the pinned SnowTemple encounter rules. Original rules and asset provenance remain in runtime-sdk/examples/snowtemple/source.json. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-yard-save.mjs",
+      "originRole": "First-party cross-process checks of the packaged Fodder Yard checkpoint, resumed encounter, restart and invalid save handling. Uses the pinned game through its portable entry. Apache-2.0, AI-assisted."
+    }
+  ],
+  "documents": []
+}

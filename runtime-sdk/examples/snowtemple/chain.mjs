@@ -17,9 +17,9 @@ const kinds = ['hero', 'blade', 'bow', 'shield'];
 const weapons = ['spear', 'spearEdge', 'sabre', 'sabreEdge', 'short', 'shortEdge', 'rattan', 'longbow'];
 const troop = (game, foe) => foe !== game.boss;
 
-export async function openScene({ glb, bytes, shield }, temple) {
+export async function openScene({ glb, bytes, shield, yardSave }, temple) {
   const parts = {}, gear = {}, figures = new Map(), arrows = new Map();
-  const run = createEncounters({ throughGate: Boolean(temple) }), { scene, camera } = createActorStage({ defaultLights: !temple?.createLighting });
+  const run = createEncounters({ throughGate: Boolean(temple), initialRound: yardSave?.saved?.round, onControl: yardSave?.control }), { scene, camera } = createActorStage({ defaultLights: !temple?.createLighting });
   let lighting;
   const arrow = createBoxGeometry3D({ width: 0.045, height: 0.045, depth: 0.85 });
   const arrowMaterial = createStandardMaterial3D({ color: 0xf1d7a5 });
@@ -29,6 +29,7 @@ export async function openScene({ glb, bytes, shield }, temple) {
   const gateway = temple?.createGateway(scene);
   const visibleFoe = (game, foe) => troop(game, foe) || (temple && ['gate', 'boss', 'done'].includes(game.stage));
   const travels = new Map();
+  let awaitingCommand = false;
   let pending = 0, paused = false, poseSequence = 0, sampledTick = -1, heroHash;
   const heroKey = 'lin';
   const hidden = new Set(), pendingJobs = new Set();
@@ -147,9 +148,14 @@ export async function openScene({ glb, bytes, shield }, temple) {
     const x=(minX+maxX)/2,z=(minZ+maxZ)/2,span=Math.max(6,(maxX-minX)*1.05,(maxZ-minZ)*1.7);
     camera.setPosition(x + span * 0.40, span * 0.85 + 1.2, z + span * 1.25).lookAt(x, 0.75, z);
   }
-  function next(pick) { const events = run.advance(pick); if (events) updateView(events); }
+  function next(pick) {
+    const events = run.advance(pick);
+    if (!events) return;
+    updateView(events);
+    yardSave?.step(run, events);
+  }
   function update(dt) {
-    if (paused || pendingShield || lighting?.held(run.tick) || !['fighting','settling'].includes(run.phase)) return;
+    if (awaitingCommand || paused || pendingShield || lighting?.held(run.tick) || !['fighting','settling'].includes(run.phase)) return;
     pending += Math.max(0, Math.min(0.1,dt));
     while (pending >= DT && !lighting?.held(run.tick) && ['fighting','settling'].includes(run.phase)) { next(); pending -= DT; }
     if (lighting?.held(run.tick)) pending = 0;
@@ -160,10 +166,17 @@ export async function openScene({ glb, bytes, shield }, temple) {
     if (lighting?.diagnostic(x, y, run)) return;
     if (Math.abs(x-384) <= 75 && Math.abs(y-26) <= 18) {
       if (shield) lastRound=state();
+      awaitingCommand = false;
+      yardSave?.restart();
       clearRound(); releaseShield(); run.reset(); updateView(); return;
     }
     const button = controls.slice(1).findIndex(([,cx,cy,width]) => Math.abs(cx-x) <= width/2 && Math.abs(cy-y) <= 18);
-    if (button < 0) return;
+    if (button >= 0) {
+      awaitingCommand = false;
+      activate(button);
+    }
+  }
+  function activate(button) {
     if (pendingShield || preparedShield) { queuedCommand=button; return; }
     if (run.phase === 'choice' && shield && !shieldGroup) prepareShield(button);
     else if (run.phase === 'choice') next(button);
@@ -171,7 +184,7 @@ export async function openScene({ glb, bytes, shield }, temple) {
   }
   function checkpoint() {
     const g=run.game, foe=run.target() ?? g.foes.filter(f=>troop(g,f)).at(-1);
-    return {tick:run.tick, round:run.round, phase:run.phase, party:g.party, heroHp:g.hero.hp, enemyHp:foe?.hp??0,
+    return {tick:run.tick, round:run.round, awaitingCommand, phase:run.phase, party:g.party, heroHp:g.hero.hp, lesson:g.boons[0], enemyHp:foe?.hp??0,
       loading:Boolean(pendingShield || preparedShield), stagedShield:Boolean(preparedShield), loadError:loadError?.message, liveActors:figures.size, retiredActors,cancelledLoads,
       message:loadError ? 'Retry lesson' : pendingShield || preparedShield ? 'Loading shield' : run.caption(), choices:g.choice?.options};
   }
@@ -201,6 +214,25 @@ export async function openScene({ glb, bytes, shield }, temple) {
     camera.far = 100;
     camera.updateProjectionMatrix();
     updateView();
+    if (yardSave?.saved) {
+      // Restore through the same scene actions, including the shield load and all actor poses.
+      // The save store already replayed the rules and checked the exact second-party boundary.
+      const saved = yardSave.saved;
+      async function advanceTo(tick) {
+        while (run.tick < tick) {
+          next();
+          if (run.tick % 180 === 0) await yardSave.yieldTurn();
+        }
+      }
+      for (const [at, button] of saved.inputs) {
+        await advanceTo(at);
+        activate(button);
+        if (pendingJobs.size) await Promise.all([...pendingJobs]);
+        if (loadError) throw loadError;
+      }
+      await advanceTo(saved.tick);
+      awaitingCommand = true;
+    }
     return { scene, camera, input, update, state, close, checkpoint, get lastRound(){return lastRound;},
       settle:()=>Promise.all([...pendingJobs]),shadows: lighting?.shadows, probeControls: lighting?.controls, messages:temple ? [...messages, ...temple.messages] : messages, choiceLabels:Object.values(BOONS).map(b=>b.name),
       pause(){paused=true;pending=0;}, resume(){

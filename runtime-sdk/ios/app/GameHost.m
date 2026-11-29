@@ -92,7 +92,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     void (^_yardPresented)(NSArray *);
     void (^_yardForeground)(NSDictionary *);
     NSDictionary *_yardReleased;
-    BOOL _yardDidBackground;
+    BOOL _yardDidBackground, _yardGPUWorkScheduled;
 #endif
     CGSize _stageSize;
     BOOL _ready, _suspended, _closed, _diagnose, _finished, _awaitingPresentation;
@@ -837,9 +837,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _suspended = YES;
     _surface.paused = YES;
     [self pauseInput];
+    __unused MTLCommandBufferStatus lastCommand = [_frame waitForLastScheduledCommand];
     [_frame releasePages];
 #if EGRET_DUEL_DIAGNOSTICS
-    if (_yardForeground) _yardReleased=[_frame liveWorldResources];
+    if (_yardForeground) {
+        _yardReleased=[_frame liveWorldResources];
+        _yardGPUWorkScheduled = lastCommand == MTLCommandBufferStatusScheduled || lastCommand == MTLCommandBufferStatusCompleted;
+    }
 #endif
     _frame = nil;
 }
@@ -856,6 +860,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
                 void (^complete)(NSDictionary *)=_yardForeground;
                 _yardForeground=nil;
                 complete(@{@"enteredBackground":@YES,@"becameActive":@YES,@"released":_yardReleased,
+                           @"gpuWorkScheduled":@(_yardGPUWorkScheduled),
                            @"pid":@(NSProcessInfo.processInfo.processIdentifier)});
                 _yardReleased=nil;
             }
@@ -873,6 +878,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _surface.contact = nil;
     [_touchIds removeAllObjects];
     _surface.paused = YES;
+    [_frame waitForLastScheduledCommand];
     [_frame releasePages];
     _frame = nil;
     JSContext *context = _context;

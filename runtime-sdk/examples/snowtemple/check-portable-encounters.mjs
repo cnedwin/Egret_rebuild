@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Run against the local, authenticated private project. No game art is needed in the SDK repository.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
@@ -23,6 +24,10 @@ try {
   const script=path.join(temporary,'game.mjs');
   await writeFile(script,bundle.outputFiles[0].contents);
   ({openGame}=await import(pathToFileURL(script).href));
+  const saveCheck = fileURLToPath(new URL('./check-yard-save.mjs', import.meta.url));
+  for (const mode of ['write', 'compare', 'abort', 'continue', 'single', 'stand', 'restart', 'fresh', 'qa-route', 'qa-route', 'long-write', 'long-resume', 'tampered', 'damaged', 'future', 'huge']) {
+    execFileSync(process.execPath, [saveCheck, mode, script, project, temporary], {stdio:'inherit'});
+  }
 } finally { await rm(temporary,{recursive:true,force:true}); }
 const reads=[];
 let blockShield=false,waiting,release,failShield=false;

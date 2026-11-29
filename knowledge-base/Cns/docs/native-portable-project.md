@@ -10,6 +10,8 @@ Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定
 
 输入使用正整数触点 ID、`type: 'down' | 'move' | 'up' | 'cancel'` 和逻辑 `x, y, dx, dy` 坐标。舞台内开始的触点可以移出；暂停取消现有触点，过期 move/up 不会创建新触点。支持可选的 `pause()`、`resume()`。该配置接收不透明输出、normal 混合、最近采样的 EGR2 四边形、固定图集槽 1–255 及受限物理裁剪。游戏资源和可选服务取决于对应平台；不能使用的存档或读取操作报告 `NotSupportedError`。
 
+打开游戏或等待可能持续到场景关闭后的任务时，可监听只读的 `host.signal`。开始关闭场景时，信号会立即中止，即使游戏还没启动完毕。若正在等待游戏计时器，请在中止监听器中取消计时并结束等待。临时暂停期间，该信号仍有效。
+
 ### 带索引的 3D 场景与 2D 界面
 
 固定图集只需返回初始 `pages` 数组。需要在交战期间加载资源的游戏还可以提供 `currentPages()`。在用页集发生变化时才返回新的不可变数组。仍在使用的页保留原描述对象、来源和槽位。同槽替换也需要返回新的描述对象。在用期间，`pixels()` 必须能再次提供像素，以便设备恢复。宿主在捕获后检查页变化，在绘制前应用。最多支持 255 个槽位，RGBA 总量上限为 64 MiB，单页上限为 16 MiB。
@@ -41,6 +43,8 @@ installAndroidPortableProject({width:160,height:120,openGame});
 ### iOS
 
 在 macOS 上参照 [iOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md)。同一份 `game.mjs` 传给 `node runtime-sdk/ios/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新场景目录>`。用 `build.sh` 构建模拟器或 arm64 设备工程，项目方选用合法签名团队，经过 Xcode 或 `package-device.sh` 导出 IPA。
+
+对于含 `project.json` 的 iOS 游戏工程，`runtime-sdk/ios/package-game.py` 可用一条命令准备资源、构建 arm64 真机归档并导出已签名的开发版 IPA。回执记录导出文件的字节数和 SHA-256。[打包命令与签名前提](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#构建可在真机游玩的开发版-ipa)
 
 ### HarmonyOS
 

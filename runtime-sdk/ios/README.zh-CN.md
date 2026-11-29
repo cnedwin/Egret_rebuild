@@ -93,6 +93,26 @@ Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选
 
 `ios-unsigned-xcarchive` 产物包含 `EgretRuntime-iOS-skin-unsigned.xcarchive.zip` 及 SHA-256 校验值。这个 arm64 归档包含可交互的旗帜及其模型。安装前需使用应用所有者的签名身份与描述文件。
 
+## 构建可在真机游玩的开发版 IPA
+
+在装有 Xcode 的 Mac 上，按上文的固定版本构建工作区，并安装 Rust 的 `aarch64-apple-ios` 目标。将 `EGRET_BUNDLE_ID` 设为已登记的应用标识，将 `APPLE_TEAM_ID` 设为对应的签名团队。Xcode 中需要已有开发证书和有效的描述文件，且描述文件覆盖该应用和要使用的 iPhone。打包工具使用 Xcode 的 **Debugging** 导出方式及已有签名材料。[Apple 开发设备分发指南](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
+
+打包草料场两队交战关卡时，需要 JDK 17，并在相邻的 `PortedGamesEgret` 检出目录中准备提交 `4172514e` 的 SnowTemple 源码。准备工具校验原作代码和资源的哈希，并保留许可声明。打包自己的游戏时，将含 `project.json` 的项目目录传给 `--project`。在仓库根目录运行以下命令，将产物写入本机临时目录。云同步文件夹可能为已签名应用添加 Finder 元数据，导致验签失败。[草料场源码与玩法指南](../../knowledge-base/Cns/docs/native-portable-model.md#草料场两队连续交战)
+
+```bash
+IOS_WORK="$(mktemp -d "${TMPDIR:-/tmp}/egret-ios.XXXXXXXX")"
+npm install --prefix "$IOS_WORK/bundler" --no-save --ignore-scripts esbuild@0.28.2
+node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs \
+  ../PortedGamesEgret/SnowTemple "$IOS_WORK/yard" --encounters
+python3 runtime-sdk/ios/package-game.py \
+  --project "$IOS_WORK/yard" --esbuild "$IOS_WORK/bundler/node_modules/esbuild" \
+  --bundle-id "$EGRET_BUNDLE_ID" --team-id "$APPLE_TEAM_ID" --out "$IOS_WORK/package"
+```
+
+`$IOS_WORK/package/package-receipt.json` 的 `ipa` 字段给出导出包的相对路径，回执也记录其字节数和 SHA-256。同目录还包含 `Game.xcarchive`、`export/` 和构建日志。打包工具分别校验归档与 IPA 内的 arm64 可执行文件、签名身份、开发描述文件和已准备的游戏资源。此构建关闭 QA 回执。若某一步失败，可保留对应日志，并指定新的 `--out` 路径重试。
+
+要在已登记的 iPhone 上游玩，可通过 Xcode 的设备管理界面或 Apple Configurator 安装导出的 `.ipa`，再点主屏幕上的 **Fodder Yard Parties**。打包自己的项目时，`project.json` 的 `name` 字段决定主屏幕名称（`CFBundleDisplayName`）。缺少该字段时，宿主使用 **Egret Runtime**。如需再次分发同一开发版本，请将归档和 IPA 复制到临时目录之外保留。[草料场 iPhone 打包与游玩记录](../../docs/evidence/ios-snowtemple-game-package-20261129.json)
+
 ## 归档及导出签名 IPA
 
 较大的模型可以在 GLB 中嵌入 PNG。构建阶段把基色 PNG 转成 RGBA，与原有网格打入同一个模型文件。应用再通过包内资源的分块读取接口加载它。
@@ -135,6 +155,9 @@ bash runtime-sdk/ios/package-device.sh "$OUT/qa-build/device/EgretIosPlayer.xcod
 Apple 开发／发行团队、证书及匹配设备的描述文件由签名方提供。托管 macOS CI 可编译未签名 arm64 归档，但无法代替客户提供这些凭据或连接本地 USB iPhone。
 
 ## 验证构建结果
+
+应用转为非活跃时，iOS 宿主暂停新的绘制。在释放帧资源和命令队列前，宿主等待 Metal 调度最近提交的命令缓冲区。纹理上传、画面呈现和回读共用这一队列。草料场模拟器检查要求系统切后台的回执包含 `gpuWorkScheduled` 并且值为真。此前一次实体 iPhone 进程退出的调查见[真机记录](../../docs/evidence/ios-snowtemple-game-package-20261129.json)。[Apple 关于 Metal 应用切后台的说明](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background)
+要验证返回主屏幕再进入游戏后进程 ID 是否保持不变，请暂时关闭**设置 → 开发者 → 快速App终止**，测完后恢复原设置。开启时，iOS 会终止后台游戏，再次打开会从已保存的检查点恢复。[Apple 开发者技术支持](https://developer.apple.com/forums/thread/840468)
 
 托管 macOS 15 ARM64 门禁显式匹配 Xcode 26.2、iOS SDK 和 26.2 模拟器，而不采用执行机旧版默认 Xcode。验证器可指定精确的 `--runtime-version` 及 `--device-name`，防止环境静默变化。安装前检查 SpringBoard 已运行；只有新增的有界就绪查询允许重复。每次应用安装和启动仍只尝试一次；原有合成屏幕等待以及回执、画面检查均保留原有界限。失败时保留 `simulator-failure.json` 及系统服务诊断。[执行机工具链清单](https://github.com/actions/runner-images/blob/macos-15-arm64/20261123.0558/images/macos/macos-15-arm64-Readme.md)。
 

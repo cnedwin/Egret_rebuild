@@ -51,7 +51,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const host = Object.freeze({
-    assets,
+    assets, signal:lifetime.signal,
     storage: createPlayerStorage(bridge,lifetime.signal,platform),
     surface: {}, close: async () => {},
     setTimeout(callback, delay) {

@@ -1,0 +1,556 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "game": "SnowTemple / Fodder Yard Parties",
+  "scope": "Two-party yard encounter. Three system commands drive the original chapter rules. The native app uses JavaScriptCore, Rust and Metal.",
+  "upstream": {
+    "repository": "cnedwin/PortedGamesEgret",
+    "commit": "4172514ea4369fd9aaf433403423340e8db072ee"
+  },
+  "sourceFiles": [
+    {
+      "path": ".github/workflows/ios-runtime.yml",
+      "bytes": 14271,
+      "sha256": "86b1c43b51219c8c40244f4e59b4fb59ad8017b0716d7991062fb7a66ab5dbf2"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/source.json",
+      "bytes": 3434,
+      "sha256": "50a3c539f090694a201dd802d9ef334160feb1b5be4aca5bb3e2ef5816b7fed3"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs",
+      "bytes": 3170,
+      "sha256": "492679946b092af01353aaae812cc9d5737b18880661ca6098b6fa49bff9922c"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/chain.mjs",
+      "bytes": 12505,
+      "sha256": "ef2554d9b8d89ecf995b0a10d9a81ace607dffdd87674bb149b8feeec22a6f54"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/encounters.mjs",
+      "bytes": 7440,
+      "sha256": "7332f1f5db68f2f603c5ec888e6d6fee52febd4997b9db7e129eef8b3e438895"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/yard-save.mjs",
+      "bytes": 4816,
+      "sha256": "97e9ac2ab0cae9d4a29fd669e0c93ca84aa2cc2765c91fb41774994af111de3b"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/portable-encounters.mjs",
+      "bytes": 4456,
+      "sha256": "ebc422eb4a646d781ffadb02fcaaa6ed99a6f1a77d81229c921a6cb88bba1f24"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/portable-hud.mjs",
+      "bytes": 3281,
+      "sha256": "a062938f6779425ce98d06a1529595a51afa5b0a3928b00f029856eba7d4df2d"
+    },
+    {
+      "path": "runtime-sdk/project/portable-scene.mjs",
+      "bytes": 10731,
+      "sha256": "08ae80df097037eadbc29886fa3e6f4f12410c164646478672db9826628a9fd6"
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameHost.m",
+      "bytes": 47264,
+      "sha256": "14626201477a97693570f58089ffb5cb68c50ccb08c0722263c9c2da3dbf4779"
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalFrame.m",
+      "bytes": 18011,
+      "sha256": "c3a90a6330ae7ebe62ccf943017a3751054b24c3fc47f85996212198d08d3eed"
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalFrame.h",
+      "bytes": 1634,
+      "sha256": "70352daac49b135fb6c224ecaae25de2fb290fde69d2a6239934564026c1aafb"
+    },
+    {
+      "path": "runtime-sdk/ios/check-yard-receipt.mjs",
+      "bytes": 4613,
+      "sha256": "44784cd66c523e1cec31b5e8c8b04a9b4e0d3e9bcbb7ab6a68635648a61cad50"
+    },
+    {
+      "path": "runtime-sdk/ios/package-game.py",
+      "bytes": 9854,
+      "sha256": "69896c0eef6ff1c717df781d1887140e44221317dba9f97588e2e29753a596bf"
+    },
+    {
+      "path": "runtime-sdk/ios/package-device.sh",
+      "bytes": 2158,
+      "sha256": "91864bb20a82c85a86e69be55cfb57ab492fd391d18525bf7bc02dcfbc897b16"
+    }
+  ],
+  "environment": {
+    "hardware": "iPhone 15 Pro Max",
+    "system": "iOS 27.2.1",
+    "connection": "wired",
+    "macOS": "27.2.1",
+    "xcode": "27.2 (27B52)",
+    "iphoneosSDK": "27.2",
+    "simulator": "iPhone 17 / iOS 27.2"
+  },
+  "package": {
+    "method": "xcodebuild -exportArchive",
+    "distribution": "debugging",
+    "destination": "export",
+    "sha256": "e949b88a26ac03c3eb5e03cd58f027fd6cb7e0817e3544aa9358787860ab9526",
+    "bytes": 6278726,
+    "archivedApp": {
+      "displayName": "Fodder Yard Parties",
+      "signedArm64": true,
+      "developmentProfileVerified": true,
+      "preparedFilesVerified": 28,
+      "sceneSha256": "e8888823057501c0b238fad0c0ff0387240100bd2921396307e61b550244953b",
+      "assetsManifestSha256": "3190f3d1417b9ea7dc62e801c00fa74249a2594bbd43af863d3bb919fbc36e29"
+    },
+    "exportedApp": {
+      "displayName": "Fodder Yard Parties",
+      "signedArm64": true,
+      "developmentProfileVerified": true,
+      "preparedFilesVerified": 28,
+      "sceneSha256": "e8888823057501c0b238fad0c0ff0387240100bd2921396307e61b550244953b",
+      "assetsManifestSha256": "3190f3d1417b9ea7dc62e801c00fa74249a2594bbd43af863d3bb919fbc36e29"
+    },
+    "deviceExecutableSha256": "1fb73aae5ba2daf577bdda26f4aca2a04854fd31ff3f4864eea4ec054c43e09c",
+    "installation": "Extracted the Payload from the exported IPA, verified its signature, checked the connected phone in the profile and installed this app with CoreDevice.",
+    "fileSharing": false,
+    "qaReceipt": false,
+    "upstreamNoticeAssets": 8
+  },
+  "checkpoint": {
+    "storageKey": "snowtemple-yard-party",
+    "storage": "iOS application support",
+    "version": 1,
+    "sha256": "f44c3a536ca7b40567a9724887f4a9591190fbb44a919d3e5c9886ab549c72a5",
+    "bytes": 231,
+    "tick": 1124,
+    "wave": 2,
+    "lesson": "parryBreath",
+    "heroHp": 104,
+    "commands": [
+      [
+        0,
+        2
+      ],
+      [
+        1060,
+        0
+      ]
+    ],
+    "simulationMarks": 1
+  },
+  "verification": {
+    "input": "XCUICoordinate UIKit taps on drawn buttons, the iOS Home button, activate, terminate, and a fresh launch. The game had no observation wrapper.",
+    "oracle": "Compared the authored glyphs against independent iOS-composited screenshots. Stage coordinates derive from the rendered Restart label. The HP comparisons read the actual digits. The restarted app ran under a different operating-system process identifier.",
+    "physical": {
+      "developerFastTermination": {
+        "originallyEnabled": true,
+        "settingsSource": "Developer > Fast App Termination",
+        "systemExitReason": "BG Kill Demo",
+        "systemRequestLogSha256": "6a01155a1d12a092a8bb1774b5ca31550915e4130d8517c63879fba0522f6808",
+        "forcedHomeReturnedThroughColdCheckpoint": true,
+        "forcedCheckpointPlaythrough": "YARD CLEARED",
+        "forcedColdRunLogSha256": "816bfcdceda591503321122d0cb1782cb435388706102f091e38dbd85f9ec8ed",
+        "normalModeSetupLogSha256": "08cee1b8265a9137e21c188fcd2314247a4828ea25b86ec2cc6c30864125aed2",
+        "originalValueRestored": true,
+        "restorationLogSha256": "480cb128c6a4afa98663ad4985e0999c2c57798ac89cb06096cc6272c73138ee"
+      },
+      "testsPassed": 2,
+      "sameProcessAcrossHome": true,
+      "realBackgroundAndForeground": true,
+      "processStopped": true,
+      "coldStartNewProcess": true,
+      "freshAfterRestart": true,
+      "frames": [
+        {
+          "stage": "01-ready",
+          "screenSha256": "3056cb584b30aedefbb98e6fbbc125076372eaf34ee4c45e25bcc5ca04b8a947",
+          "status": "READY",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "02-first-fight",
+          "screenSha256": "4100afe6757a4353b51ba8448ac8af0b11019f7bb01fa981e644afff7d07c61a",
+          "status": "PARTY 1",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "03-first-lesson",
+          "screenSha256": "ba599c8418f9aac28a00d54c0cad2c01b4bf9a77218a45baa8ddaa7d96d469ca",
+          "status": "CHOOSE A LESSON",
+          "heroHp": 104,
+          "foeHp": 0,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "04-second-wave",
+          "screenSha256": "9aa299b52a335c4cb7a5f5647113422bd84f73887bb51391a64ac90113bed935",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "05-after-home",
+          "screenSha256": "c868e1c5f738d447094308ec1af830f1dbe0946c41b1a57344567c59f4a97308",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "06-cold-second-wave",
+          "screenSha256": "85a653cf7f52f4ed81df9ef595f5f3dd8c18999b2046ba2f37c9d0e394c7b21f",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": true,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "06b-awaiting-action",
+          "screenSha256": "64c6d4ce2cc2a053df20c8427ee89f19787546976af706256fb745e72a02b065",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": true,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "06c-after-fight-input",
+          "screenSha256": "ae676c8ab0885f99a38ea985aa71529487040ecb6906bae084fdfc0b7eb6b470",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 132,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "07-second-party-outcome",
+          "screenSha256": "b954c45eb861b3cc380757558c4267c8031d73e61d061ca95b92af626b270d51",
+          "status": "YARD CLEARED",
+          "heroHp": 120,
+          "foeHp": 0,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "08-chapter-result",
+          "screenSha256": "49f338a89b75e0eb70b5f8b605c30c92907802bc48948bb588b11092453afd35",
+          "status": "YARD CLEARED",
+          "heroHp": 120,
+          "foeHp": 0,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "09-restarted",
+          "screenSha256": "3b134094017a64ed91420489260e0a8637bbb5d130efba6704b9598ec1e70d1d",
+          "status": "READY",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        },
+        {
+          "stage": "10-cold-fresh",
+          "screenSha256": "d39e4af8fc310ba5dbd7d0175947d2121e20d98798e09dbe3aab900ba2a740d3",
+          "status": "READY",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1290,
+            2796
+          ],
+          "stageTopPixels": 1073
+        }
+      ]
+    },
+    "simulator": {
+      "testsPassed": 2,
+      "frames": [
+        {
+          "stage": "01-ready",
+          "screenSha256": "09851202f0b412ed675e423a55726de037edc3533d389cf1db7ca27e19453668",
+          "status": "READY",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "02-first-fight",
+          "screenSha256": "58ad14b6116185af0331eefcef304b4bb9216cc8a79dea40d8182286a8f983f4",
+          "status": "PARTY 1",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "03-first-lesson",
+          "screenSha256": "3e1146e2603b64a394b5ff4ed15144e0688ecad13107f5a34ac13bf1812bdee9",
+          "status": "CHOOSE A LESSON",
+          "heroHp": 104,
+          "foeHp": 0,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "04-second-wave",
+          "screenSha256": "9ca5b5ff2dfecbbe9f8c17b71d66277f1e5ffc85834bb4239bd122836b935e24",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "05-after-home",
+          "screenSha256": "00a8ad0f66db1f1e84f0b3825e53d2c9ccf94e6545bf532f3cb8335a30fe6bf5",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "06-cold-second-wave",
+          "screenSha256": "b40a725f03db66b924f24babb1782304e01a765be07928c99fd6e845050236f5",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": true,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "06b-awaiting-action",
+          "screenSha256": "b40a725f03db66b924f24babb1782304e01a765be07928c99fd6e845050236f5",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 58,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": true,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "06c-after-fight-input",
+          "screenSha256": "2d265ef1d41de5f63103a0f94b99f205def0fa1bd084d169d6185564c0fb1899",
+          "status": "PARTY 2",
+          "heroHp": 104,
+          "foeHp": 132,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "07-second-party-outcome",
+          "screenSha256": "06124a3765897ecf2f859bfb6a0f0aed96ee6afdb2e3fd96a218d5be574c6d99",
+          "status": "YARD CLEARED",
+          "heroHp": 120,
+          "foeHp": 0,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "08-chapter-result",
+          "screenSha256": "0cc8d1febcefa821ae8202d555db2656ab2b5e30ebcf0a85e90aecaea3ee358f",
+          "status": "YARD CLEARED",
+          "heroHp": 120,
+          "foeHp": 0,
+          "lesson": "PARRY BREATH",
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "09-restarted",
+          "screenSha256": "136ec6e7c003ef7416abdaf196eba2e82f125a32ba49234e572c296c03f9226b",
+          "status": "READY",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        },
+        {
+          "stage": "10-cold-fresh",
+          "screenSha256": "36f0af9d0aa3faffdec4a2cb36fbd19d411febd4ca5341b3535bd827f6595e6e",
+          "status": "READY",
+          "heroHp": 120,
+          "foeHp": 84,
+          "lesson": null,
+          "awaitingPlayerCommand": false,
+          "screenPixels": [
+            1206,
+            2622
+          ],
+          "stageTopPixels": 1014
+        }
+      ]
+    }
+  },
+  "retainedObservations": [
+    {
+      "case": "Existing package wrapper on macOS system Bash 3.2 without provisioning updates",
+      "result": "The empty extra argument array failed before Xcode invoked the archive. The wrapper regression covers both modes."
+    },
+    {
+      "case": "Early development export under a synced Documents folder",
+      "result": "Finder metadata on the archived app caused strict codesign verification to fail. Rebuilding under a local cache directory passed; the verified IPA was copied intact."
+    },
+    {
+      "case": "Original prepared game without a wave checkpoint",
+      "result": "The game reached the second party at tick 1124 but the application storage key remained absent in the fresh-process regression."
+    },
+    {
+      "case": "Strict iOS 27.2 simulator image prerequisite",
+      "result": "The candidate failed the diagnostic yard full-frame comparison before the lifecycle assertions. Retained images from two controls, one using the prior native renderer and one using the prior game, each differ at two of 331776 pixels, with the same coordinates and channel differences. The local unchanged strict comparison remains a failure, separate from the production UI tests.",
+      "privateReceiptManifestSha256": "25d3a0061d3fa0965c45ed41b39f2f23ecebabd5f72f27ea78e8f19b443ba9e0"
+    },
+    {
+      "case": "Initial replay ceiling",
+      "result": "Waiting 34,877 ticks before fighting put wave two at tick 36,001 with 104 HP and no saved checkpoint. Extended waits are now covered."
+    },
+    {
+      "case": "Original UI driver calibration and shared phone availability",
+      "result": "An early runner launch was refused while Safari automation used Guided Access. The first glyph calibration also chose the edge of an exact Restart match and missed Ready. Later acceptance used the centre of the matching range and a released device."
+    },
+    {
+      "case": "An earlier physical Home round trip started a new app process",
+      "result": "CoreDevice recorded one process disappearing after Home and a new PID during activation. The composed screenshot displayed the cold-start prompt after returning. This run retained the checkpoint but did not qualify for live-process resumption. A later isolated run recorded the system daemon asking RunningBoard to terminate the game for BG Kill Demo. The Fast App Termination developer switch was enabled on this phone.",
+      "logSha256": "d95d0188e063144133a873ec05e251dd87c0dcb7070729cadf7234fe95c56f69"
+    },
+    {
+      "case": "Early UI test assumed a second lesson would always be offered",
+      "result": "The simulator reached the visible YARD CLEARED result while the test was still waiting for a second lesson. The final test admits an actual chapter victory directly or after a further offered lesson.",
+      "screenSha256": "471dd2394428de22935c66be46c31d65616f787835d07136c7d96cb0546e0e74"
+    },
+    {
+      "case": "Pilot before the cold-start command wait",
+      "result": "The production-mode simulator restored party two and HP 104 but its clock advanced before the first tactic; this run ended in defeat. The physical pilot reached victory. The final cold start holds the restored checkpoint through four seconds of foreground reading before a player command.",
+      "simulatorFailureLogSha256": "cab357b1b5aefcc07ce1b3239d445ae8d179165992da0952882907803a17eb81"
+    }
+  ],
+  "limits": "Development signing for a provisioned phone. The run covers the two yard parties, foreground/background, cold checkpoint and explicit restart. No App Store distribution, later temple chapters or frame-time benchmark was exercised."
+}

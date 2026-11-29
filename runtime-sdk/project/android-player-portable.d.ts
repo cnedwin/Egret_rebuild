@@ -9,6 +9,8 @@ declare module '@egret/android-player-portable' {
 
   export type NativeTouch = Readonly<{type:'down'|'move'|'up'|'cancel';id:number;x:number;y:number;dx:number;dy:number}>;
   export type PortableHost = EngineOptions['host'] & {
+    /** Aborted when the scene closes, including while openGame is still pending. */
+    readonly signal: AbortSignal;
     readonly storage: SaveStorage;
     readonly assets: PlayerAssets;
   };
