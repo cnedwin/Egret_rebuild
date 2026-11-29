@@ -157,8 +157,8 @@ const m15DeepClauses = {
   "packages/engine/dist/internal/uiFactoryState.d.ts": [{"operation":"import","kind":"type","members":["createUiDisplayOperations","UiDisplayOperations"],"target":"@egret/runtime/ui"}],
   "packages/engine/src/ui/types.ts": [{"operation":"import","kind":"type","members":["UiLayoutNode","UiDirtyKind","UiLayoutBox"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/types.d.ts": [{"operation":"import","kind":"type","members":["UiLayoutNode","UiDirtyKind","UiLayoutBox"],"target":"@egret/runtime/ui"}],
-  "packages/engine/src/ui/uiRoot.ts": [{"operation":"import","kind":"value","members":["captureUiLayout","planUiLayout","UiHeightIndex","createUiDisplayOperations"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiLayoutTree","UiLayoutNode","UiLayoutPlan"],"target":"@egret/runtime/ui"}],
-  "packages/engine/dist/ui/uiRoot.js": [{"operation":"import","kind":"value","members":["captureUiLayout","planUiLayout","UiHeightIndex","createUiDisplayOperations"],"target":"@egret/runtime/ui"}],
+  "packages/engine/src/ui/uiRoot.ts": [{"operation":"import","kind":"value","members":["captureUiLayout","planUiLayout","createUiDisplayOperations"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiHeightIndex","UiLayoutTree","UiLayoutPlan"],"target":"@egret/runtime/ui"}],
+  "packages/engine/dist/ui/uiRoot.js": [{"operation":"import","kind":"value","members":["captureUiLayout","planUiLayout","createUiDisplayOperations"],"target":"@egret/runtime/ui"}],
   "packages/engine/src/ui/uiRootModel.ts": [{"operation":"import","kind":"value","members":["captureUiLayout"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiHeightIndex","UiLayoutTree","UiLayoutNode","UiLayoutPlan","UiLayoutBox"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootModel.js": [{"operation":"import","kind":"value","members":["captureUiLayout"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootModel.d.ts": [{"operation":"import","kind":"type","members":["UiHeightIndex","UiLayoutTree","UiLayoutNode","UiLayoutPlan","UiLayoutBox"],"target":"@egret/runtime/ui"}],
@@ -166,6 +166,9 @@ const m15DeepClauses = {
   "packages/engine/dist/ui/uiRootDisplay.d.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations","UiDisplayUpdate","UiHeightIndex","UiLayoutTree"],"target":"@egret/runtime/ui"}],
   "packages/engine/src/ui/uiRootBindings.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations","UiHeightIndex"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootBindings.d.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations","UiHeightIndex"],"target":"@egret/runtime/ui"}],
+  "packages/engine/src/ui/uiRootPreparation.ts": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiDisplayOperations","UiLayoutNode","UiLayoutPlan","UiLayoutTree","planUiLayout"],"target":"@egret/runtime/ui"}],
+  "packages/engine/dist/ui/uiRootPreparation.js": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"}],
+  "packages/engine/dist/ui/uiRootPreparation.d.ts": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiDisplayOperations","UiLayoutPlan","UiLayoutTree","planUiLayout"],"target":"@egret/runtime/ui"}],
   // M2.1: exact optional content adapter clauses; no general deep-import allowance.
   "packages/project/src/resources/content.ts": [{"operation":"import","kind":"type","members":["AdmittedResourceManifest","ResourceBuildPlanDescription","ResourceBuildSourceEntry","ResourceManifestResult"],"target":"@egret/contracts/resources"},{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
   "packages/project/dist/resources/content.js": [{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
@@ -5332,6 +5335,8 @@ const uiRootFactoryTypes = {
   'dist/ui/uiRootDisplay.d.ts': 'UiEnginePort',
   'src/ui/uiRootBindings.ts': 'UiEnginePort',
   'dist/ui/uiRootBindings.d.ts': 'UiEnginePort',
+  'src/ui/uiRootPreparation.ts': 'UiEnginePort',
+  'dist/ui/uiRootPreparation.d.ts': 'UiEnginePort',
 };
 const managedStateAllowed=['DisplayObject','DisplayObjectContainer','Scope','displayHitState','displayVisualState','preparedDisplaySubtree','paragraph/Paragraph'];
 for(const pkg of ['runtime','engine'])for(const file of [...files(path.join(root,'packages',pkg,'src')),...files(path.join(root,'packages',pkg,'dist'))]){
