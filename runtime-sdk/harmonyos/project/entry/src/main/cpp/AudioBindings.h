@@ -34,8 +34,9 @@ private:
     struct Job { uint32_t id, bytes; std::string resource; };
     HarmonyResources resources_{nullptr, OH_ResourceManager_ReleaseNativeResourceManager};
     EgretAudioMixer* mixer_ = nullptr;
-    std::atomic<bool> closing_{false}, foreground_{true}, interrupted_{false}, failed_{false};
+    std::atomic<bool> closing_{false}, foreground_{true};
     std::mutex mutex_;
+    bool retiring_ = false; // guarded by mutex_
     std::condition_variable changed_;
     std::deque<Job> jobs_;
     std::thread worker_;

@@ -226,7 +226,11 @@ impl Mixer {
         let entry = state.cache.remove(c);
         let result = state.voices[i].attach(entry.1.clone());
         state.cache.push(entry);
-        if result { 1 } else { 2 }
+        if result {
+            1
+        } else {
+            2
+        }
     }
     fn load(&self, id: u32, path: &str, bytes: &[u8]) -> bool {
         let Some(clip) = Clip::parse(bytes).map(Arc::new) else {
@@ -354,18 +358,102 @@ impl Mixer {
     }
 }
 
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum OutputState {
+    Missing = 0,
+    Ready = 1,
+    Interrupted = 2,
+    Terminal = 3,
+}
+
+struct Output {
+    token: usize,
+    mixer: Arc<Mixer>,
+    state: OutputState,
+}
+
+// Each native renderer receives a non-reusable opaque token as callback user data.
+// Registry retirement waits for an in-flight mix to leave the same short lock;
+// delayed callbacks cannot dereference the closed host or change a later renderer.
+struct OutputRegistry {
+    next: usize,
+    outputs: Vec<Output>,
+}
+impl OutputRegistry {
+    fn new() -> Self {
+        Self {
+            next: 1,
+            outputs: Vec::new(),
+        }
+    }
+    fn register(&mut self, mixer: Arc<Mixer>) -> usize {
+        if self.outputs.len() >= 16 {
+            return 0;
+        }
+        let token = self.next;
+        let Some(next) = token.checked_add(1) else {
+            return 0;
+        };
+        self.next = next;
+        self.outputs.push(Output {
+            token,
+            mixer,
+            state: OutputState::Ready,
+        });
+        token
+    }
+    fn state(&self, token: usize) -> OutputState {
+        self.outputs
+            .iter()
+            .find(|output| output.token == token)
+            .map_or(OutputState::Missing, |output| output.state)
+    }
+    fn notify(&mut self, token: usize, state: OutputState) {
+        if state == OutputState::Missing {
+            return;
+        }
+        if let Some(output) = self.outputs.iter_mut().find(|output| output.token == token) {
+            // A STOP or renderer error is terminal: a later RESUME belongs to
+            // that retired output and cannot reactivate its voices.
+            if output.state != OutputState::Terminal {
+                output.state = state;
+            }
+        }
+    }
+    fn retire(&mut self, token: usize) {
+        self.outputs.retain(|output| output.token != token);
+    }
+    fn render(&self, token: usize, data: &mut [i16]) {
+        if let Some(output) = self
+            .outputs
+            .iter()
+            .find(|output| output.token == token && output.state == OutputState::Ready)
+        {
+            output.mixer.render(data);
+        } else {
+            data.fill(0);
+        }
+    }
+}
+
 #[cfg(target_env = "ohos")]
 mod ffi {
     use super::*;
-    use std::slice;
+    use std::{slice, sync::OnceLock};
+
+    fn outputs() -> &'static Mutex<OutputRegistry> {
+        static REGISTRY: OnceLock<Mutex<OutputRegistry>> = OnceLock::new();
+        REGISTRY.get_or_init(|| Mutex::new(OutputRegistry::new()))
+    }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_create() -> *mut Mixer {
-        Box::into_raw(Box::new(Mixer::new()))
+        Arc::into_raw(Arc::new(Mixer::new())).cast_mut()
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_destroy(m: *mut Mixer) {
         if !m.is_null() {
-            drop(unsafe { Box::from_raw(m) });
+            drop(unsafe { Arc::from_raw(m) });
         }
     }
     #[unsafe(no_mangle)]
@@ -443,13 +531,48 @@ mod ffi {
         }
     }
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn egret_audio_render(m: *const Mixer, data: *mut i16, values: usize) {
+    pub unsafe extern "C" fn egret_audio_output_open(m: *const Mixer) -> usize {
+        if m.is_null() {
+            return 0;
+        }
+        // The supplied handle owns an Arc previously returned by egret_audio_create.
+        unsafe {
+            Arc::increment_strong_count(m);
+        }
+        let mixer = unsafe { Arc::from_raw(m) };
+        outputs().lock().unwrap().register(mixer)
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn egret_audio_output_state(token: usize) -> u32 {
+        outputs().lock().unwrap().state(token) as u32
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn egret_audio_output_notify(token: usize, state: u32) {
+        let state = match state {
+            1 => OutputState::Ready,
+            2 => OutputState::Interrupted,
+            3 => OutputState::Terminal,
+            _ => return,
+        };
+        outputs().lock().unwrap().notify(token, state);
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn egret_audio_output_retire(token: usize) {
+        outputs().lock().unwrap().retire(token);
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_output_render(
+        token: usize,
+        data: *mut i16,
+        values: usize,
+    ) {
         if data.is_null() || values == 0 || values > 262144 {
             return;
         }
         let output = unsafe { slice::from_raw_parts_mut(data, values) };
-        if let Some(m) = unsafe { m.as_ref() } {
-            m.render(output);
+        // Never wait for output retirement, another callback, or host control.
+        if let Ok(registry) = outputs().try_lock() {
+            registry.render(token, output);
         } else {
             output.fill(0);
         }
@@ -465,6 +588,45 @@ mod ffi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_output_cannot_be_resumed_or_poison_replacement() {
+        let mut registry = OutputRegistry::new();
+        let mixer = Arc::new(Mixer::new());
+        let voice = mixer.reserve(0, 0, true, 1.0, 0.0);
+        assert!(mixer.load(voice, "first", &wav(&[1000, 2000], 1, 48000)));
+        let old = registry.register(mixer.clone());
+        let mut output = [0; 2];
+        registry.render(old, &mut output);
+        assert_eq!(output, [1000, 1000]);
+        registry.notify(old, OutputState::Interrupted);
+        registry.render(old, &mut output);
+        assert_eq!(output, [0, 0]);
+        registry.notify(old, OutputState::Ready);
+        registry.render(old, &mut output);
+        assert_eq!(output, [2000, 2000]);
+        registry.notify(old, OutputState::Terminal);
+        registry.notify(old, OutputState::Ready);
+        assert_eq!(registry.state(old), OutputState::Terminal);
+        registry.render(old, &mut output);
+        assert_eq!(output, [0, 0]);
+        registry.retire(old);
+        mixer.clear();
+        assert!(!mixer.alive(voice));
+        let next_voice = mixer.reserve(0, 0, true, 1.0, 0.0);
+        assert!(mixer.load(next_voice, "next", &wav(&[3000, 4000], 1, 48000)));
+        let next = registry.register(mixer.clone());
+        assert_ne!(old, next);
+        registry.notify(old, OutputState::Terminal);
+        registry.notify(old, OutputState::Interrupted);
+        registry.render(old, &mut output);
+        assert_eq!(output, [0, 0]);
+        assert_eq!(registry.state(old), OutputState::Missing);
+        assert_eq!(registry.state(next), OutputState::Ready);
+        registry.render(next, &mut output);
+        assert_eq!(output, [3000, 3000]);
+        assert!(mixer.alive(next_voice));
+    }
 
     fn wav(samples: &[i16], channels: u16, rate: u32) -> Vec<u8> {
         let size = (samples.len() * 2) as u32;

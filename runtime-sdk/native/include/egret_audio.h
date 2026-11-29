@@ -23,7 +23,18 @@ bool egret_audio_gain(const EgretAudioMixer*, uint32_t, float);
 bool egret_audio_master(const EgretAudioMixer*, float);
 void egret_audio_active(const EgretAudioMixer*, bool);
 void egret_audio_clear(const EgretAudioMixer*);
-void egret_audio_render(const EgretAudioMixer*, int16_t*, size_t samples);
+typedef enum {
+    EGRET_AUDIO_OUTPUT_MISSING = 0,
+    EGRET_AUDIO_OUTPUT_READY = 1,
+    EGRET_AUDIO_OUTPUT_INTERRUPTED = 2,
+    EGRET_AUDIO_OUTPUT_TERMINAL = 3
+} EgretAudioOutputState;
+// Tokens are never reused. Callbacks must pass the token, not a host pointer.
+uintptr_t egret_audio_output_open(const EgretAudioMixer*);
+uint32_t egret_audio_output_state(uintptr_t);
+void egret_audio_output_notify(uintptr_t, uint32_t);
+void egret_audio_output_retire(uintptr_t);
+void egret_audio_output_render(uintptr_t, int16_t*, size_t samples);
 void egret_audio_stats(const EgretAudioMixer*, EgretAudioStats*);
 #ifdef __cplusplus
 }

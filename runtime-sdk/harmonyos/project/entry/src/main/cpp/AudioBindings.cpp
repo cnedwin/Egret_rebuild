@@ -130,16 +130,18 @@ void AudioBindings::Install(JSVM_Env env, HarmonyResources resources) {
 
 uint32_t AudioBindings::Play(std::string resource, uint32_t bytes, uint32_t first, uint32_t count, bool loop, float gain, float pan) {
     if (!mixer_ || !ResourceName(resource) || !bytes || bytes > MAX_BYTES || closing_) return 0;
-    const uint32_t id = egret_audio_reserve(mixer_,first,count,loop,gain,pan);
-    if (!id) return 0;
+    uint32_t id = 0;
     try {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (retiring_ || closing_) return 0;
+        id = egret_audio_reserve(mixer_,first,count,loop,gain,pan);
+        if (!id) return 0;
         // Canceled requests cannot consume the bounded worker queue.
         jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[&](const Job& job) { return !Alive(job.id); }),jobs_.end());
         if (jobs_.size() >= MAX_VOICES) { Stop(id); return 0; }
         if (!worker_.joinable()) worker_ = std::thread(&AudioBindings::Work,this);
         jobs_.push_back({id,bytes,std::move(resource)});
-    } catch (...) { Stop(id); return 0; }
+    } catch (...) { if (id) Stop(id); return 0; }
     changed_.notify_one();
     return id;
 }
@@ -171,26 +173,47 @@ bool AudioBindings::Decode(const Job& job) {
 
 void AudioBindings::Work() {
     OH_AudioRenderer* renderer = nullptr;
+    uintptr_t output = 0;
     bool running = false;
     auto idleSince = std::chrono::steady_clock::now();
     auto retire = [&]() {
+        // Remove the callback token before any vendor stop/release calls.
+        // Even a delayed or duplicate event can no longer reach this mixer.
+        if (output) egret_audio_output_retire(output);
+        output = 0;
         if (renderer) {
             if (running) OH_AudioRenderer_Stop(renderer);
             OH_AudioRenderer_Release(renderer);
         }
         renderer = nullptr; running = false;
     };
+    auto failOutput = [&]() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            retiring_ = true;
+        }
+        retire();
+        {
+            // Voices accepted by the terminated renderer are canceled, but a
+            // subsequent play can open a fresh output with a distinct token.
+            std::lock_guard<std::mutex> lock(mutex_);
+            jobs_.clear();
+            egret_audio_clear(mixer_);
+            retiring_ = false;
+        }
+    };
     auto open = [&]() -> bool {
         OH_AudioStreamBuilder* builder = nullptr;
         if (OH_AudioStreamBuilder_Create(&builder,AUDIOSTREAM_TYPE_RENDERER) != AUDIOSTREAM_SUCCESS) return false;
+        output = egret_audio_output_open(mixer_);
         const OH_AudioRenderer_Callbacks callbacks{Write,Event,Interrupt,Error};
-        const bool ok =
+        const bool ok = output &&
             OH_AudioStreamBuilder_SetSamplingRate(builder,48000) == AUDIOSTREAM_SUCCESS &&
             OH_AudioStreamBuilder_SetChannelCount(builder,2) == AUDIOSTREAM_SUCCESS &&
             OH_AudioStreamBuilder_SetSampleFormat(builder,AUDIOSTREAM_SAMPLE_S16LE) == AUDIOSTREAM_SUCCESS &&
             OH_AudioStreamBuilder_SetEncodingType(builder,AUDIOSTREAM_ENCODING_TYPE_RAW) == AUDIOSTREAM_SUCCESS &&
             OH_AudioStreamBuilder_SetRendererInfo(builder,AUDIOSTREAM_USAGE_GAME) == AUDIOSTREAM_SUCCESS &&
-            OH_AudioStreamBuilder_SetRendererCallback(builder,callbacks,this) == AUDIOSTREAM_SUCCESS &&
+            OH_AudioStreamBuilder_SetRendererCallback(builder,callbacks,reinterpret_cast<void*>(output)) == AUDIOSTREAM_SUCCESS &&
             OH_AudioStreamBuilder_GenerateRenderer(builder,&renderer) == AUDIOSTREAM_SUCCESS;
         OH_AudioStreamBuilder_Destroy(builder);
         return ok;
@@ -208,16 +231,26 @@ void AudioBindings::Work() {
             if (closing_) break;
             if (!jobs_.empty()) { job=std::move(jobs_.front()); jobs_.pop_front(); }
         }
-        if (failed_.exchange(false)) { retire(); egret_audio_clear(mixer_); }
+        if (output && egret_audio_output_state(output) == EGRET_AUDIO_OUTPUT_TERMINAL) {
+            failOutput();
+            continue;
+        }
         if (job.id && Alive(job.id)) {
             try { if (!Decode(job)) Stop(job.id); }
             catch (...) { Stop(job.id); }
         }
         const auto stats = Stats();
-        const bool shouldPlay = foreground_ && !interrupted_ && stats.ready && !closing_;
+        const auto state = output ? egret_audio_output_state(output) : EGRET_AUDIO_OUTPUT_READY;
+        if (state == EGRET_AUDIO_OUTPUT_TERMINAL) {
+            failOutput();
+            continue;
+        }
+        const bool shouldPlay = foreground_ && state == EGRET_AUDIO_OUTPUT_READY && stats.ready && !closing_;
         if (shouldPlay && !running) {
-            if ((!renderer && !open()) || OH_AudioRenderer_Start(renderer) != AUDIOSTREAM_SUCCESS) {
-                retire(); egret_audio_clear(mixer_);
+            if ((!renderer && !open()) ||
+                egret_audio_output_state(output) == EGRET_AUDIO_OUTPUT_TERMINAL ||
+                OH_AudioRenderer_Start(renderer) != AUDIOSTREAM_SUCCESS) {
+                failOutput();
             } else running = true;
         } else if (!shouldPlay && running) {
             OH_AudioRenderer_Pause(renderer);
@@ -232,26 +265,28 @@ void AudioBindings::Work() {
 }
 
 int32_t AudioBindings::Write(OH_AudioRenderer*, void* user, void* buffer, int32_t length) {
-    auto& self = *static_cast<AudioBindings*>(user);
     if (!buffer || length <= 0) return 0;
-    std::memset(buffer,0,static_cast<size_t>(length));
-    if (!self.closing_ && self.foreground_ && !self.interrupted_)
-        egret_audio_render(self.mixer_,static_cast<int16_t*>(buffer),static_cast<size_t>(length)/sizeof(int16_t));
+    // Rust writes the full ordinary buffer; retain a zeroed fallback for
+    // malformed/oversized callbacks and any odd trailing byte.
+    if (length < 2 || length > 2 * 262144) { std::memset(buffer,0,static_cast<size_t>(length)); return 0; }
+    if (length & 1) static_cast<uint8_t*>(buffer)[length - 1] = 0;
+    egret_audio_output_render(reinterpret_cast<uintptr_t>(user),static_cast<int16_t*>(buffer),
+        static_cast<size_t>(length)/sizeof(int16_t));
     return 0;
 }
 int32_t AudioBindings::Event(OH_AudioRenderer*, void*, OH_AudioStream_Event) { return 0; }
 int32_t AudioBindings::Interrupt(OH_AudioRenderer*, void* user, OH_AudioInterrupt_ForceType, OH_AudioInterrupt_Hint hint) {
-    auto& self = *static_cast<AudioBindings*>(user);
-    if (hint == AUDIOSTREAM_INTERRUPT_HINT_PAUSE || hint == AUDIOSTREAM_INTERRUPT_HINT_STOP ||
-        hint == AUDIOSTREAM_INTERRUPT_HINT_MUTE) self.interrupted_ = true;
-    else if (hint == AUDIOSTREAM_INTERRUPT_HINT_RESUME || hint == AUDIOSTREAM_INTERRUPT_HINT_UNMUTE) self.interrupted_ = false;
-    self.changed_.notify_one();
+    const auto output = reinterpret_cast<uintptr_t>(user);
+    if (hint == AUDIOSTREAM_INTERRUPT_HINT_STOP)
+        egret_audio_output_notify(output,EGRET_AUDIO_OUTPUT_TERMINAL);
+    else if (hint == AUDIOSTREAM_INTERRUPT_HINT_PAUSE || hint == AUDIOSTREAM_INTERRUPT_HINT_MUTE)
+        egret_audio_output_notify(output,EGRET_AUDIO_OUTPUT_INTERRUPTED);
+    else if (hint == AUDIOSTREAM_INTERRUPT_HINT_RESUME || hint == AUDIOSTREAM_INTERRUPT_HINT_UNMUTE)
+        egret_audio_output_notify(output,EGRET_AUDIO_OUTPUT_READY);
     return 0;
 }
 int32_t AudioBindings::Error(OH_AudioRenderer*, void* user, OH_AudioStream_Result) {
-    auto& self = *static_cast<AudioBindings*>(user);
-    self.failed_ = true;
-    self.changed_.notify_one();
+    egret_audio_output_notify(reinterpret_cast<uintptr_t>(user),EGRET_AUDIO_OUTPUT_TERMINAL);
     return 0;
 }
 void AudioBindings::Reset() noexcept {
