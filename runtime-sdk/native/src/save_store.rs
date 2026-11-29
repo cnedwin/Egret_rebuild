@@ -76,11 +76,7 @@ fn stored_key(file: &mut File) -> io::Result<Vec<u8>> {
     let mut prefix = [0; 2];
     file.read_exact(&mut prefix)?;
     let len = usize::from(u16::from_le_bytes(prefix));
-    let bytes = file.metadata()?.len();
-    if !(1..=MAX_KEY_BYTES).contains(&len)
-        || bytes < (2 + len) as u64
-        || bytes > (2 + len + LIMIT) as u64
-    {
+    if !(1..=MAX_KEY_BYTES).contains(&len) {
         return Err(bad_data());
     }
     let mut name = vec![0; len];
@@ -197,6 +193,10 @@ impl SaveStore {
             // Read the value from the same verified handle, already positioned after its key.
             let (_, file) = self.find(key, false)?;
             let file = file.ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
+            // The owner can still delete or replace a damaged value without reading it.
+            if file.metadata()?.len() > (2 + key.len() + LIMIT) as u64 {
+                return Err(bad_data());
+            }
             let mut bytes = Vec::new();
             file.take((LIMIT + 1) as u64).read_to_end(&mut bytes)?;
             if bytes.len() > LIMIT || std::str::from_utf8(&bytes).is_err() {

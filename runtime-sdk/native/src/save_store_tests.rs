@@ -82,13 +82,6 @@ fn byte_limits_shared_prefix_and_corrupt_data() {
         .set_len((value_offset + LIMIT + 1) as u64)
         .unwrap();
     assert!(store.read(&sibling).is_err());
-    // Repair the deliberately oversized external record before exercising normal deletion.
-    OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_len(value_offset as u64)
-        .unwrap();
     store.remove(&sibling).unwrap();
     assert_eq!(fs::read_dir(&store.directory).unwrap().count(), 1); // lock only
 }
