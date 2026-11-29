@@ -28,6 +28,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     MetalWorld *_world;
     id<MTLDevice> _device;
     id<MTLCommandQueue> _queue;
+    id<MTLCommandBuffer> _lastCommittedCommand;
     id<MTLRenderPipelineState> _pipeline;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_pages;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_worldPages;
@@ -78,6 +79,18 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     _dataPages[@0] = solid;
     return self;
 }
+- (void)commitCommand:(id<MTLCommandBuffer>)command {
+    [command commit];
+    _lastCommittedCommand = command;
+}
+- (MTLCommandBufferStatus)waitForLastScheduledCommand {
+    id<MTLCommandBuffer> command = _lastCommittedCommand;
+    if (!command) return MTLCommandBufferStatusNotEnqueued;
+    // All uploads and draws share this ordered queue. Scheduling its tail also covers earlier work.
+    if (command.status < MTLCommandBufferStatusScheduled) [command waitUntilScheduled];
+    _lastCommittedCommand = nil;
+    return command.status;
+}
 - (id<MTLTexture>)texture:(NSData *)data width:(NSUInteger)w height:(NSUInteger)h
                mipmapped:(BOOL)mipmapped linearData:(BOOL)linearData {
     MTLPixelFormat format = linearData ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRGBA8Unorm_sRGB;
@@ -94,7 +107,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         [blit generateMipmapsForTexture:texture];
         [blit endEncoding];
         // Draws are submitted to this same queue after the immutable page is published.
-        [command commit];
+        [self commitCommand:command];
     }
     return texture;
 }
@@ -305,7 +318,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             }];
         }
     }
-    [command commit];
+    [self commitCommand:command];
     if (!drawable) {
         // Diagnostic offscreen frames alone wait for completion before pixel inspection.
         [command waitUntilCompleted];
@@ -326,7 +339,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         sourceSize:MTLSizeMake(target.width,target.height,1) toBuffer:copy destinationOffset:0
         destinationBytesPerRow:row destinationBytesPerImage:row*target.height];
     [blit endEncoding];
-    [command commit];
+    [self commitCommand:command];
     [command waitUntilCompleted];
     if (command.status != MTLCommandBufferStatusCompleted) return nil;
     NSMutableData *pixels = [NSMutableData dataWithLength:target.width*target.height*4];

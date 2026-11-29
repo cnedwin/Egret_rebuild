@@ -43,6 +43,8 @@ if (screen) {
   assert.deepEqual(yard.retiredGeneration,empty);
   assert.equal(yard.lifecycle.enteredBackground,true);
   assert.equal(yard.lifecycle.becameActive,true);
+  assert.equal(yard.lifecycle.gpuWorkScheduled,true,
+    'The last committed Metal command must be scheduled before suspending the renderer');
   assert.ok(yard.lifecycle.pid>0);
   assert.deepEqual(yard.lifecycle.released,empty);
   assert.deepEqual(duelNativeClose,{before:yard.restart,after:empty});

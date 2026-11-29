@@ -21,6 +21,8 @@
 /// Diagnostic: encode a real World and HUD, then abandon this command without submitting its replacements.
 - (BOOL)discardPreparedWorld:(NSData *)packet target:(id<MTLTexture>)target error:(NSError **)error;
 - (NSData *)readback:(id<MTLTexture>)target;
+/// Wait only for scheduling when retiring the foreground queue. No pending command returns NotEnqueued.
+- (MTLCommandBufferStatus)waitForLastScheduledCommand;
 - (void)releasePages;
 - (BOOL)releasePage:(NSUInteger)slot;
 @end
