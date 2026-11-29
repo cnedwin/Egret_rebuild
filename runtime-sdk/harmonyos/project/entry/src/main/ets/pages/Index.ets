@@ -54,7 +54,7 @@ struct Index {
       const context = this.getUIContext().getHostContext();
       if (context === undefined) throw new Error('Egret game page has no host context');
       const script = context.resourceManager.getRawFileContentSync('scene.js');
-      egret.open(script, context.filesDir);
+      egret.open(script, context.filesDir, context.resourceManager);
       this.hostOpen = true;
       this.network = new NetworkProvider((id, ok, text) => {
         if (!this.hostOpen) return;

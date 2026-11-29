@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { resourceManager } from '@kit.LocalizationKit';
 export interface AssetRead {
   id: number;
   resource: string;
@@ -10,7 +11,7 @@ export interface TickResult {
   reads?: AssetRead[];
   networkJobs?: string;
 }
-export const open: (script: Uint8Array, filesDirectory: string) => void;
+export const open: (script: Uint8Array, filesDirectory: string, resources: resourceManager.ResourceManager) => void;
 export const surface: (surfaceId: string) => void;
 export const destroySurface: (surfaceId: string) => void;
 export const active: (value: boolean) => void;

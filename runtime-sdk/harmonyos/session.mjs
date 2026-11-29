@@ -4,7 +4,7 @@ import { createHarmonyAssetReads } from './asset-reads.mjs';
 import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
 import { createHarmonyMedia } from './raster.mjs';
 
-export function createHarmonySession(openGame, manifest = {}, saves, networkEnabled = false) {
+export function createHarmonySession(openGame, manifest = {}, saves, networkEnabled = false, audio) {
   let published;
   let closing;
   let layout;
@@ -17,6 +17,18 @@ export function createHarmonySession(openGame, manifest = {}, saves, networkEnab
       saveRead: key => JSON.stringify({ value: saves.read(key) }),
       saveWrite: (key, value) => saves.write(key, value),
       saveRemove: key => saves.remove(key)
+    }),
+    ...(['play', 'gain', 'stop', 'alive', 'master'].every(name => typeof audio?.[name] === 'function') && {
+      audioPlay(path, first, count, loop, gain, pan) {
+        const asset = typeof path === 'string' && Object.hasOwn(manifest, path) && manifest[path];
+        if (!asset || !Number.isInteger(asset.bytes) || asset.bytes <= 0 || asset.bytes > 16 * 1024 * 1024 ||
+            !/^asset-[0-9a-f]{64}\.data$/.test(asset.resource)) return 0;
+        return audio.play(asset.resource, asset.bytes, first, count, loop, gain, pan);
+      },
+      audioGain: (id, value) => audio.gain(id, value),
+      audioStop: id => audio.stop(id),
+      audioAlive: id => audio.alive(id),
+      audioMaster: value => audio.master(value)
     }),
     upload(slot, width, height, data, worldColor = false, worldData = false) {
       (published ??= []).push({ slot, width, height, data, ...(worldColor && { worldColor }), ...(worldData && { worldData }) });

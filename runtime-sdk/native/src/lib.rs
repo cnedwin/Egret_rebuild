@@ -6,6 +6,8 @@ mod chunk_base64;
 mod save_store;
 #[cfg(any(test, target_env = "ohos"))]
 mod save_ffi;
+#[cfg(any(test, target_env = "ohos"))]
+mod audio_mixer;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod frame;
 #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]

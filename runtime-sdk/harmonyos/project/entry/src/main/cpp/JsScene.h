@@ -9,6 +9,8 @@
 #include "SaveBindings.h"
 #include "RasterBindings.h"
 
+#include "AudioBindings.h"
+
 struct HarmonyAssetRead {
     uint32_t id;
     std::string resource;
@@ -20,7 +22,7 @@ public:
     JsScene(const JsScene&) = delete;
     JsScene& operator=(const JsScene&) = delete;
     ~JsScene();
-    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory);
+    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool)>;
@@ -46,6 +48,8 @@ private:
     bool hasNetwork_ = false;
     SaveBindings saves_;
     RasterBindings raster_;
+
+    AudioBindings audio_;
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
     JSVM_Value Get(JSVM_Value owner, const char* name);

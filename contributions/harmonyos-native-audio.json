@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/audio_mixer.rs",
+      "originRole": "First-party PCM range parser, bounded clip cache, resampling stereo mixer and tests. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_audio.h",
+      "originRole": "First-party native audio ABI. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/AudioBindings.h",
+      "originRole": "First-party JSVM and OHAudio provider declaration using vendor SDK declarations; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/AudioBindings.cpp",
+      "originRole": "First-party native asset worker and audio output bridge using documented system SDK APIs at https://developer.huawei.com/consumer/en/doc/harmonyos-guides/using-ohaudio-for-playback/. Independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/audio-probe.mjs",
+      "originRole": "Original self-contained four-panel output-callback probe; no third-party assets, audio input or private data. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/prepare-audio-probe.mjs",
+      "originRole": "Original synthetic WAV cue-bank generator and portable fixture preparation. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/runtime-sdk-harmony-audio.md",
+      "originRole": "Original English contract, implementation boundary, recreation instructions and measured evidence; AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md",
+      "originRole": "Original Chinese contract, implementation boundary, recreation instructions and measured evidence; AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "verification/devices/harmonyos-audio-20261130.json",
+      "originRole": "First-party observation receipt with AI assistance from locally built development-signed HAP and physical screenshots. No device identifier, private signing materials, or raw screenshots included. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-harmony-audio.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md"
+    }
+  ]
+}

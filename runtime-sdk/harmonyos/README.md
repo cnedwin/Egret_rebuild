@@ -169,6 +169,14 @@ node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-skin --sk
 
 `host.assets.readText(name, signal)` reads strict UTF-8. `readBytes(name, signal)` returns an owned byte view. Whole-file reads accept up to 256 KiB. Use `for await (const part of host.assets.readChunks(name, signal))` for larger assets. The packager divides large resources into independent 64 KiB rawfiles. ArkTS reads the requested parts using asynchronous ResourceManager calls. Up to eight reads can be outstanding. A cancelled request discards its late result; retries get a fresh ID. A closed or replaced stage ignores outstanding I/O from the retired session.
 
+## Packaged audio
+
+Use the portable `host.audio` contract to play packaged PCM16 WAV cue banks. For example, `const voice = host.audio.play('cues.wav', { first: 4800, count: 19200, loop: true, gain: 0.5, pan: -1 })`; `first` and `count` refer to source sample frames, not bytes or milliseconds. A zero count means the remaining source. Use `gain(voice, 0.25)`, `master(0.5)`, `alive(voice)` and `stop(voice)` on that same audio object. Starting an asynchronous accepted voice returns a nonzero ID; decode failures, cancellation, and one-shot completion retire it. Unlisted names, invalid range/gain/pan arguments or exhausted voice slots return zero.
+
+The Harmony host reads the manifest's HAP rawfile shards on a native worker and mixes mono/stereo PCM16 (8–192 kHz) into one 48 kHz stereo OHAudio renderer. Limits are 16 MiB per input asset, 24 live voices and 24 MiB of decoded cache. The audio callback does not read files, allocate, call JavaScript or wait for the mixer lock. The same game-owned audio lifecycle survives foreground pause/resume and releases the output renderer, worker and clip storage on close.
+
+See the [audio probe and qualification boundaries](../../knowledge-base/en/docs/runtime-sdk-harmony-audio.md) for repeatable checks. Compressed audio decoding, media streaming, audio input and device-specific latency qualification are not included in this profile.
+
 ## Private saves
 
 Use `host.storage.getItem(key)`, `setItem(key, value)` and `removeItem(key)` from a game. Each installed app owns its save directory under the UIAbility's private files directory. Private saves use fixed-length paths. A lookup compares the original UTF-8 key inside the record, including when two keys share a bucket. Keys accept 1–256 UTF-16 code units and values accept up to 1 MiB of valid UTF-8, including empty strings. A missing key returns `null`. The Rust store serializes writers, flushes the candidate, atomically replaces the value, and synchronizes the containing directories on HarmonyOS before acknowledging success. A later session discards an interrupted candidate. A filesystem error is reported to the caller; read the key back before deciding to retry.

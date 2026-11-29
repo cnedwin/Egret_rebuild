@@ -21,10 +21,10 @@ void RuntimeHost::CheckThread() const {
     if (std::this_thread::get_id() != owner_) throw std::runtime_error("Harmony host must stay on its owning UI thread");
 }
 
-void RuntimeHost::Open(const uint8_t* script, size_t length, const std::string& filesDirectory) {
+void RuntimeHost::Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources) {
     CheckThread();
     if (open_) throw std::runtime_error("Harmony host already open");
-    scene_.Open(script, length, filesDirectory);
+    scene_.Open(script, length, filesDirectory, std::move(resources));
     scene_.Pause();
     open_ = true;
 }

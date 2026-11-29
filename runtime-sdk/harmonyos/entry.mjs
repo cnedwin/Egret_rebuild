@@ -6,7 +6,7 @@ import { openGame } from 'egret-harmony:game';
 import manifest from 'egret-harmony:assets';
 import networkEnabled from 'egret-harmony:network';
 
-const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave, networkEnabled);
+const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave, networkEnabled, globalThis.EgretHarmonyAudio);
 globalThis.EgretHarmonyHasAssets = Object.keys(manifest).length > 0;
 globalThis.EgretHarmonyHasNetwork = networkEnabled;
 let closed = false;

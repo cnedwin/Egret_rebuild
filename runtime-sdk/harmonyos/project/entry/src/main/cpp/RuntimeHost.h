@@ -11,7 +11,7 @@ class RuntimeHost {
 public:
     RuntimeHost();
     ~RuntimeHost();
-    void Open(const uint8_t* script, size_t length, const std::string& filesDirectory);
+    void Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources);
     void Surface(uint64_t id);
     void ClearSurface(uint64_t id);
     void Active(bool active);

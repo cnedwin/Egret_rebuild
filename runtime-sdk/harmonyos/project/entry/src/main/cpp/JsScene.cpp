@@ -102,7 +102,7 @@ uint32_t JsScene::Unsigned(JSVM_Value value) {
     return result;
 }
 
-void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory) {
+void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources) {
     if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
     try {
         std::call_once(vmInit, [&] {
@@ -120,6 +120,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Scope active(*this);
         saves_.Install(env_, filesDirectory);
         raster_.Install(env_);
+
+        audio_.Install(env_, std::move(resources));
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -338,11 +340,13 @@ void JsScene::CancelPointers() {
 }
 
 void JsScene::Pause() {
+    audio_.Active(false);
     Scope active(*this);
     Call("EgretHarmonyPause");
 }
 
 void JsScene::Resume() {
+    audio_.Active(true);
     Scope active(*this);
     Call("EgretHarmonyResume");
 }
@@ -367,6 +371,7 @@ void JsScene::Close() {
 }
 
 void JsScene::Dispose() noexcept {
+    audio_.Reset();
     if (!vm_) return;
     if (env_) {
         JSVM_VMScope scope = nullptr;

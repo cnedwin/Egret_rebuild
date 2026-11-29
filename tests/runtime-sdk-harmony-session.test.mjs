@@ -162,3 +162,45 @@ test('Harmony storage uses the committed native result, game namespace and scene
   assert.equal(storage.getItem('进度'), null);
   await second.close();
 });
+
+test('Harmony audio forwards only packaged names and preserves the shared voice contract', async () => {
+  const resource = 'asset-' + 'a'.repeat(64) + '.data';
+  const manifest = { 'cues.wav': { resource, bytes: 70000 }, oversized: { resource, bytes: 16 * 1024 * 1024 + 1 } };
+  const calls = [];
+  const audio = {
+    play(...args) { calls.push(args); return 42; },
+    gain(...args) { calls.push(args); return true; },
+    alive: id => id === 42,
+    stop: id => id === 42,
+    master: value => value === 0.5
+  };
+  let host;
+  const game = async value => {
+    host = value;
+    return { width: 10, height: 10, pages: [], capture() {}, close() {} };
+  };
+  const session = createHarmonySession(game, manifest, undefined, false, audio);
+  await session.ready;
+  assert.equal(host.audio.play('cues.wav', { first: 180, count: 450, loop: true, gain: 0.25, pan: -1 }), 42);
+  assert.deepEqual(calls.shift(), [resource, 70000, 180, 450, true, 0.25, -1]);
+  for (const name of ['../cues.wav', 'oversized', 'constructor'])
+    assert.equal(host.audio.play(name), 0);
+  assert.equal(host.audio.gain(42, 0.7), true);
+  assert.deepEqual(calls.shift(), [42, 0.7]);
+  assert.equal(host.audio.alive(42), true);
+  assert.equal(host.audio.master(0.5), true);
+  assert.equal(host.audio.stop(42), true);
+  session.pause();
+  assert.equal(host.audio.play('cues.wav'), 0);
+  session.resume();
+  assert.equal(host.audio.play('cues.wav'), 42);
+  assert.deepEqual(calls.shift(), [resource,70000,0,0,false,1,0]);
+  await session.close();
+  assert.equal(host.audio.play('cues.wav'), 0);
+  assert.equal(host.audio.alive(42), false);
+  assert.equal(host.audio.stop(42), false);
+  const unsupported = createHarmonySession(game, manifest, undefined, false, { play: audio.play });
+  await unsupported.ready;
+  assert.equal(host.audio, undefined);
+  await unsupported.close();
+});

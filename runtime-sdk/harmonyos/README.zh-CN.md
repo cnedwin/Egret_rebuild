@@ -201,6 +201,14 @@ node --test runtime-sdk/harmonyos/raster.test.mjs
 
 参考资料：[原生 PixelMap 接口](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-pixelmap-native-h/) · [原生文字绘制接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-drawing-text-typography-h/)。
 
+## 包内音频
+
+通过统一的 `host.audio` 播放包内 PCM16 WAV 片段。例如 `const voice = host.audio.play('cues.wav', { first: 4800, count: 19200, loop: true, gain: 0.5, pan: -1 })`；`first` 和 `count` 的单位为源音频采样帧，不是字节或毫秒。count 为零表示剩余部分。可在同一 audio 对象上调用 `gain(voice, 0.25)`、`master(0.5)`、`alive(voice)` 和 `stop(voice)`。异步播放请求被接纳后返回非零 ID；解码失败、取消以及单次播放结束会使它失效。未声明资源、非法范围/增益/声道参数或活跃音轨达到上限时返回零。
+
+鸿蒙宿主通过原生工作线程读取 HAP 清单中对应的资源分块，将单声道或立体声 PCM16（8–192 kHz）混合为一条 48 kHz 立体声 OHAudio 输出。限制为每个输入音频 16 MiB、24 条活跃音轨、24 MiB 解码缓存。音频回调不读文件、不分配、不调用 JavaScript，也不等待混音锁。同一游戏音频生命周期支持前后台暂停和恢复，并在关闭时释放输出器、工作线程和音频数据。
+
+复跑方法和验收边界见[音频探针与验收说明](../../knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md)。本方案尚不含压缩音频解码、流式媒体、音频输入及不同设备的低延迟验收。
+
 ## 游戏私有存档
 
 游戏通过 `host.storage.getItem(key)`、`setItem(key, value)` 和 `removeItem(key)` 读写存档。每个安装的应用使用 UIAbility 私有文件目录。存档路径长度固定。同一目录内通过记录保存的完整 UTF-8 键精确识别存档，即使两个键映射到同一目录也能分别替换和删除。键支持 1–256 个 UTF-16 代码单元，值支持最多 1 MiB 的有效 UTF-8，可保存空字符串。读取缺失键返回 `null`。Rust 存储模块串行处理写入，先将候选文件写入磁盘，再原子替换原值，最后在鸿蒙上同步相关目录，成功后才向游戏确认。下次启动会清除中断时留下的候选文件。如果文件系统返回错误，游戏可先读回存档再决定是否重试。

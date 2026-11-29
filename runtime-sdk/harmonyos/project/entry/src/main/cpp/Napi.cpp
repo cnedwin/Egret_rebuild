@@ -51,8 +51,8 @@ napi_value Invoke(napi_env env, Callback callback) noexcept {
 }
 napi_value Open(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
-        napi_value args[2];
-        ReadArgs(env, info, 2, args);
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
         if (host) throw std::runtime_error("Harmony game already active");
         const auto filesDirectory = ReadText(env, args[1], 4096);
         size_t length = 0, offset = 0;
@@ -62,7 +62,9 @@ napi_value Open(napi_env env, napi_callback_info info) {
         Require(napi_get_typedarray_info(env, args[0], &type, &length, &data, &buffer, &offset));
         if (type != napi_uint8_array) throw std::runtime_error("Harmony expects packaged UTF-8 bytes");
         auto candidate = std::make_unique<RuntimeHost>();
-        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory);
+        HarmonyResources resources(OH_ResourceManager_InitNativeResourceManager(env, args[2]),
+            OH_ResourceManager_ReleaseNativeResourceManager);
+        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources));
         host = std::move(candidate);
         return Undefined(env);
     });
