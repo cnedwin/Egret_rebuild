@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Play raw controller sample and stick-click buttons",
+    "body": "Expose the existing first-controller read-only sample through keys.gamepad(), including analog triggers and raw axes. Add routed L3/R3 press, hold and release names. Hidden, blurred, disconnected or failed input does not expose stale values, and readings never add another browser poll. Existing menu routing and stick normalization remain unchanged."
+  },
+  "zh": {
+    "title": "Play 原始手柄采样与摇杆按键",
+    "body": "通过 keys.gamepad() 提供现有第一个手柄的只读实时采样，包括模拟扳机与原始轴。新增 L3/R3 路由按键的按下、持续和松开状态。隐藏、失焦、失联或读取失败时不暴露过期输入，读取接口不增加浏览器轮询，原有菜单输入路由和摇杆归一化方式保持不变。"
+  }
+}

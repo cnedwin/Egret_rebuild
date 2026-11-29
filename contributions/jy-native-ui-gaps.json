@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "tests/play-gamepad-browser.mjs",
+      "criticalComment": true,
+      "originRole": "First-party public Play controller sampling and named stick-click browser regression with generated test pads; independently authored with AI assistance; Apache-2.0."
+    }
+  ]
+}
