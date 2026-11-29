@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/playViewParts.ts",
+      "originRole": "First-party parts of a play view: the made part, the checks of a description and its bindings, the reading of a binding each frame, the painter of a part and the rows of a collection; moved out of the existing first-party view function of createPlayViews with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
