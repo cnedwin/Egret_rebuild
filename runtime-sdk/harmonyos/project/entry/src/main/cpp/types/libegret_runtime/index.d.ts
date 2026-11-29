@@ -10,6 +10,7 @@ export interface TickResult {
   height: number;
   reads?: AssetRead[];
   networkJobs?: string;
+  editorJobs?: string;
 }
 export const open: (script: Uint8Array, filesDirectory: string, resources: resourceManager.ResourceManager) => void;
 export const surface: (surfaceId: string) => void;
@@ -20,4 +21,6 @@ export const pointer: (phase: string, id: number, x: number, y: number) => void;
 export const tick: (assetCapacity: number) => TickResult;
 export const readResult: (id: number, data: Uint8Array | null) => void;
 export const networkResult: (id: number, ok: boolean, text: string) => void;
+export const editorResult: (id: number, confirmed: boolean, text: string) => void;
+export const editorEvent: (id: number, type: 'focus' | 'change', text: string) => void;
 export const close: () => void;

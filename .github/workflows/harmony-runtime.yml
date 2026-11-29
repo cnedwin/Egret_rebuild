@@ -51,7 +51,7 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
           node --test tests/runtime-sdk-harmony-session.test.mjs runtime-sdk/harmonyos/asset-reads.test.mjs runtime-sdk/harmonyos/raster.test.mjs runtime-sdk/harmonyos/public-sdk.test.mjs runtime-sdk/harmonyos/commercial-sdk.test.mjs runtime-sdk/project/portable-engine-project.test.mjs runtime-sdk/harmonyos/advanced-2d.test.mjs runtime-sdk/harmonyos/advanced-world3d.test.mjs runtime-sdk/project/portable-android.test.mjs
-          node --test runtime-sdk/harmonyos/network-mailbox.test.mjs runtime-sdk/harmonyos/network/provider.test.mjs runtime-sdk/project/network-profile.test.mjs runtime-sdk/project/network.test.mjs runtime-sdk/examples/snowtemple/prepare-harmony-audio.test.mjs
+          node --test runtime-sdk/harmonyos/editor-mailbox.test.mjs runtime-sdk/harmonyos/network-mailbox.test.mjs runtime-sdk/harmonyos/network/provider.test.mjs runtime-sdk/project/network-profile.test.mjs runtime-sdk/project/network.test.mjs runtime-sdk/examples/snowtemple/prepare-harmony-audio.test.mjs
           node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/harmony"
@@ -77,6 +77,8 @@ jobs:
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-advanced-world3d" --advanced-world3d
           node runtime-sdk/harmonyos/examples/prepare-raster-panel.mjs "$RUNNER_TEMP/raster-panel"
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/raster-panel" --out "$RUNNER_TEMP/harmony-raster"
+          node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/harmonyos/examples/editor-panel.mjs --out "$RUNNER_TEMP/harmony-editor"
+          node runtime-sdk/harmonyos/check-editor-panel.mjs "$RUNNER_TEMP/harmony-editor"
       - name: Cross-build shared Rust renderer (not a HAP build)
         env:
           RUSTUP_TOOLCHAIN: 1.100.0

@@ -277,3 +277,32 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 更多设备生命周期及帧时仍待验证。已有测试是在宿主文件系统上中断写入进程，整机掉电时的存档持久性仍需按设备验证。
 
 参考：[XComponent Surface 生命周期](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [NativeWindow C API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-external-window-h/) · [JSVM 原生 API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-jsvm-h/) · [官方命令行构建](https://developer.huawei.com/consumer/en/doc/doccenter-deveco-studio/ide-command-line-building-app/) · [Rust OpenHarmony 目标](https://doc.rust-lang.org/stable/rustc/platform-support/openharmony.html) · [官方工具链下载](https://developer.huawei.com/consumer/cn/download/)。
+
+## 原生文字编辑
+
+鸿蒙宿主通过真实 ArkUI TextInput（单行）和 TextArea（多行）接通 Android 兼容的 `egret.editText` 本地服务。使用 `openEngineProject` 打开的引擎项目继续使用已有 player 接口：
+
+```js
+const result = await editText({
+  text: 'First\n第二行',
+  multiline: true,
+  maxLength: 64,
+  onFocus: () => { /* 原生输入框取得焦点 */ },
+  onChange: value => { /* 当前编辑值 */ }
+}, signal);
+if (result.status === 'confirmed') saveLabel(result.text);
+```
+
+底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。此接口不暴露原生输入法组字候选，也不提供密码输入框。
+
+一个弹窗持有一个请求，新请求会退休前一个弹窗，Abort 取消时请求以 AbortError 拒绝。切后台取消编辑且不提交文本，重新前台后可重新发起编辑；关闭时拒绝未完成调用，移除的 UI 不再持有键盘。UI 同时按请求 ID 和页面代次隔离过期回调。打开遮罩时取消已按下的游戏触点，编辑触控不会触发背后的游戏。本地文字编辑不增加网络授权，离线 origin 政策保持不变。
+
+构建自制面板并检查实际打包 JS 桥：
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --entry runtime-sdk/harmonyos/examples/editor-panel.mjs --out ./work/harmony-editor
+node runtime-sdk/harmonyos/check-editor-panel.mjs ./work/harmony-editor
+node --test runtime-sdk/harmonyos/editor-mailbox.test.mjs
+```
+
+Pura 70 Ultra / HarmonyOS 7 实机签名调试 HAP v20 已拉起系统键盘并通过键盘完成返回 `Egret7X`，但弹窗容器的命中策略阻止了实体按钮。修正版 v22 改为允许子控件的默认命中行为，保留独立遮罩及游戏触控保护。通过系统触控及自动输入 ASCII X，分别完成单行精确返回 `Egret7X` 和实际多行编辑后精确返回 `First\n第二行X`；多行初始值无损、显式取消、切后台四秒自动取消以及回前台重新打开并确认也已通过。独立核对游戏绘制的预期结果色和焦点/修改指示。[真机与初次失败记录](../../verification/devices/harmony-native-text-20261130.json)。真人中文输入法组字、实体键盘、无障碍、横竖屏旋转、其他机型与性能尚未验收。

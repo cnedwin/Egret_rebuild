@@ -9,7 +9,7 @@ import {createPlayerProject} from './player-project.mjs';
 export async function openEngineProject(definition, host, {
   raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false
 } = {}) {
-  const native = {projectFrameVersion: () => subtreeEffects ? 6 : 0, state: value => state(JSON.parse(value))};
+  const native = {projectFrameVersion: () => subtreeEffects ? 6 : 0, state: value => state(JSON.parse(value)), editorHost:host.host};
   if (host.audio) native.playSound = name => host.audio.play(name);
   const project = createPlayerProject(definition, native, undefined, services => ({
     ...services,

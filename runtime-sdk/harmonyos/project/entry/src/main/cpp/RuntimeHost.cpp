@@ -237,6 +237,21 @@ void RuntimeHost::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
     scene_.ReadResult(id, data, length);
 }
 
+std::string RuntimeHost::EditorRequests() {
+    CheckThread();
+    return open_ ? scene_.EditorRequests() : std::string{};
+}
+
+void RuntimeHost::EditorResult(uint32_t id, bool confirmed, const std::string& text) {
+    CheckThread();
+    if (open_ && active_) scene_.EditorResult(id, confirmed, text);
+}
+
+void RuntimeHost::EditorEvent(uint32_t id, const std::string& type, const std::string& text) {
+    CheckThread();
+    if (open_ && active_) scene_.EditorEvent(id, type, text);
+}
+
 std::string RuntimeHost::NetworkRequests() {
     CheckThread();
     return scene_.NetworkRequests();

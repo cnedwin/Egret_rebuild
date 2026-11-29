@@ -28,3 +28,7 @@
 ## 可选通用 GLES World3D
 
 鸿蒙 SDK 可通过工程 `--advanced-world3d` 和游戏 `advancedWorld3D: true` 显式启用来自 Android 的通用 GLES World3D 帧档位，默认可移植档位及 iOS 档位不变。同一个有界渲染器处理索引 Standard 材质、颜色及数据图页、既有骨骼矩阵、扩展光照/雾、一个方向阴影贴图以及 EGR3–EGR6 透明高级 HUD 合成。显式分批几何共享 2 MiB E3G1/E3D7 档位及恢复协议。Huawei Pura 70 Ultra / HarmonyOS 7 实机已呈现颜色贴图、阴影和有效果的 HUD，并响应系统触控；切后台恢复时和镜头返回时各自的 1,058,400 个舞台像素完全一致。[真机记录](../../../verification/devices/harmony-native-advanced-world3d-20261130.json) · [接口和能力边界](../../../runtime-sdk/harmonyos/README.zh-CN.md#可选高级-world3dgles3)。这只是有界原生档位，不代表浏览器 World3D 全部能力、物理 EGL 丢失、GPU 耗时和其他机型验收通过。
+
+## 原生文字编辑
+
+鸿蒙宿主通过真实 ArkUI TextInput/TextArea 提供 Android 兼容的 `editText()` 及本地 `egret.editText` 调用。确认和取消结果、编辑态焦点及修改、AbortSignal、替换、后台和关闭共用同一生命周期；弹窗打开时取消游戏触点，并防止编辑操作穿透游戏。离线网络隔离保持不变。Pura 70 Ultra / HarmonyOS 7 实测系统输入的单行和中英多行编辑、修改及焦点指示、显式取消、后台取消和重试均通过。初次按钮命中失败及修正版分别保留。[真机证据](../../../verification/devices/harmony-native-text-20261130.json) · [接口与能力边界](../../../runtime-sdk/harmonyos/README.zh-CN.md#原生文字编辑)。真人输入法组字及更广泛机型验收仍待完成。

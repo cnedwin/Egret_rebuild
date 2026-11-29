@@ -22,6 +22,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   const editorEvents = new Map();
   let nextEditorId = 1;
   const { host, hostResult } = createHostServices(native, lifetime.signal);
+  const editHost = portableCapture && typeof native.editorHost?.call === 'function' ? native.editorHost : host;
   const { assets, textResult } = createPlayerAssets(native, lifetime.signal);
   const frameOptions = Object.freeze({
     width: definition.width, height: definition.height, clearColor: definition.clearColor ?? 0,
@@ -188,6 +189,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
             waitForBack: signal => host.call('egret.waitForBack', null, signal),
             edit: text => native.edit(text),
             editText(options = {}, signal) {
+              lifetime.signal.throwIfAborted();
               const text = options.text ?? '';
               if (typeof text !== 'string' || text.length > 8192) throw new RangeError('Expected up to 8192 UTF-16 units');
               const request = {text, multiline: options.multiline === true};
@@ -202,7 +204,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
               }
               if (options.digitsOnly === true) request.digitsOnly = true;
               const {onFocus,onChange} = options;
-              if (onFocus === undefined && onChange === undefined) return host.call('egret.editText',request,signal);
+              if (onFocus === undefined && onChange === undefined) return editHost.call('egret.editText',request,signal ?? lifetime.signal);
               if ((onFocus !== undefined && typeof onFocus !== 'function') || (onChange !== undefined && typeof onChange !== 'function'))
                 throw new TypeError('Expected text editor callbacks');
               // The UI may report its last change after cancel or after a replacement dialog opens.
@@ -212,7 +214,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
               request.editorId = id;
               editorEvents.set(id,{onFocus,onChange,signal});
               try {
-                return host.call('egret.editText',request,signal).finally(()=>editorEvents.delete(id));
+                return editHost.call('egret.editText',request,signal ?? lifetime.signal).finally(()=>editorEvents.delete(id));
               } catch(error) { editorEvents.delete(id);throw error; }
             },
             state: value => native.state(JSON.stringify(value)),

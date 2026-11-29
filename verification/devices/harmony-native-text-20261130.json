@@ -1,0 +1,432 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "Native ArkUI modal editText service and common captured UI fixture",
+  "environment": {
+    "device": "Huawei Pura 70 Ultra",
+    "os": "HarmonyOS 7",
+    "commercialSdk": 26,
+    "abi": "arm64-v8a",
+    "host": "System JSVM, Rust GLES3, ArkUI TextInput and TextArea",
+    "input": "System-delivered touch, HDC ASCII X keyboard input; not human or IME composition"
+  },
+  "source": {
+    "base": "69edc5baa64a89d41ef4041ac96781da6905cc5a",
+    "identities": [
+      {
+        "path": "runtime-sdk/harmonyos/session.mjs",
+        "sha256": "90928a1455e76e05b55bed9e472de9ed65bc9bac6c7abfad9f42633cd2b0151a"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/entry.mjs",
+        "sha256": "938ad9a5c50c1f40748187a73683734fad631c12057a4ceeb5838aa055f5263c"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/editor-mailbox.mjs",
+        "sha256": "54790e74eee8c060f840b6927200a79ce1848ee1acbfb6e17cdfead6e61e9e77"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/examples/editor-panel.mjs",
+        "sha256": "4679a7b70a6aca543bb2224d46ea68a09aca256231d778450438ef07aa974481"
+      },
+      {
+        "path": "runtime-sdk/project/portable-engine-project.mjs",
+        "sha256": "3e7d77175e1c9d47ab15d93b2aee62b1d1b923f8c925b765c92be823fb59023a"
+      },
+      {
+        "path": "runtime-sdk/project/player-project.mjs",
+        "sha256": "617eb06ebcf11d1ba642a8ba00979c49731bd0701e177406ab01da4c3ba08234"
+      },
+      {
+        "path": "runtime-sdk/project/portable-scene.mjs",
+        "sha256": "89e40c43c925a362aec82c1403ef4a3c8c6069d97070be0da6193b603f36d566"
+      },
+      {
+        "path": "runtime-sdk/project/host-services.mjs",
+        "sha256": "0e3ea62526d5b23ac72befd38d60bd1c310884d1347f962c24c2b3ed86082036"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.cpp",
+        "sha256": "12b5684b4086b3492beaeac9e4218979c9ab536f41b9a5b418559e0f1c0daa0a"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.h",
+        "sha256": "dde782a725be265da74d65ce74d2e7c439144b3f8a0030ee72a281cd5b2d4729"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/Napi.cpp",
+        "sha256": "467b1ff27865bcff1afccc6a037609ba8334055476977f9626cddd6569dbbf7d"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
+        "sha256": "0f151ba47f48f8289cb656645391e46f8b3de879274c361bae7b6ae51129f8b8"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.h",
+        "sha256": "6b3adf08285c92628344b23f4e968b47b82cbf357b6a200b7541633f7c81f5a8"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/types/libegret_runtime/index.d.ts",
+        "sha256": "b5c7206d94f3fa7e2e0306f6415306d6cd15315fc49e011a379a35c7f46f564f"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/Index.ets",
+        "sha256": "d19f1d5e7a8e4a8ee9b3cc5df0f83449dd9418dd2b0d7b3111f605740eb52df8"
+      }
+    ]
+  },
+  "builds": {
+    "initial": {
+      "versionCode": 20,
+      "signed": {
+        "bytes": 3477426,
+        "sha256": "53b294d86f3348ae7f35fb969e93ca20bc2c568419b7459faca05a2946a7f695"
+      },
+      "result": "Keyboard Done passed; native OK button taps did not reach children because modal Stack used Block hit testing."
+    },
+    "corrected": {
+      "versionCode": 22,
+      "unsigned": {
+        "bytes": 3386231,
+        "sha256": "febf239c4cb4c84c0b6d66d1a1f62906959d8553094549ef41be88b3dbcf2999"
+      },
+      "signed": {
+        "bytes": 3476316,
+        "sha256": "e87a30d02ff2e89825c00d87577bf21a17d560154c6e36a60f08e904a4c728a9"
+      },
+      "sceneJsSha256": "4d8d4974b40612dfe7f68b4ae94e99806e167ef6beefa3407f60e482d35efbed",
+      "result": "Buttons, single line, multiline, cancellation, background and fresh edit confirmed."
+    }
+  },
+  "correction": "Use ArkUI default modal hit testing, which permits child controls, rather than Block which excludes children. Keep the separate backdrop and explicit game-touch guard. Native UI generation/ID checks isolate retired callbacks.",
+  "physical": {
+    "screenSize": [
+      1260,
+      2844
+    ],
+    "stageRectWithKeyboardClosed": [
+      0,
+      1019,
+      1260,
+      1859
+    ],
+    "stagePixelCount": 1058400,
+    "gameColoredReceipt": {
+      "green": [
+        37,
+        208,
+        112
+      ],
+      "cyan": [
+        57,
+        205,
+        221
+      ],
+      "red": [
+        184,
+        66,
+        79
+      ],
+      "focus": [
+        254,
+        207,
+        86
+      ],
+      "change": [
+        255,
+        255,
+        255
+      ]
+    },
+    "samples": [
+      {
+        "name": "editor-keyboard-done.png",
+        "statusRgba": [
+          37,
+          208,
+          112,
+          255
+        ],
+        "focusRgba": [
+          254,
+          207,
+          86,
+          255
+        ],
+        "changeRgba": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "stageSha256": "a9ceeb33cf7a32d1abfe1caf129357ec870f911a3f433b3c132f815cf655383d"
+      },
+      {
+        "name": "editor-v22-initial.png",
+        "statusRgba": [
+          81,
+          98,
+          123,
+          255
+        ],
+        "focusRgba": [
+          81,
+          98,
+          123,
+          255
+        ],
+        "changeRgba": [
+          81,
+          98,
+          123,
+          255
+        ],
+        "stageSha256": "645dbe2d196894a35178399bd6209a1aeb19d5f1623f7a4bd7f22c3bc6d19c13"
+      },
+      {
+        "name": "editor-v22-single-confirm.png",
+        "statusRgba": [
+          37,
+          208,
+          112,
+          255
+        ],
+        "focusRgba": [
+          254,
+          207,
+          86,
+          255
+        ],
+        "changeRgba": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "stageSha256": "a9ceeb33cf7a32d1abfe1caf129357ec870f911a3f433b3c132f815cf655383d"
+      },
+      {
+        "name": "editor-v22-single-cancel.png",
+        "statusRgba": [
+          184,
+          66,
+          79,
+          255
+        ],
+        "focusRgba": [
+          254,
+          207,
+          86,
+          255
+        ],
+        "changeRgba": [
+          81,
+          98,
+          123,
+          255
+        ],
+        "stageSha256": "e870285efbc95806d327a6cdc3cb05d5886466c7067d1be5a41909462afa0a06"
+      },
+      {
+        "name": "editor-v22-multi-confirm.png",
+        "statusRgba": [
+          57,
+          205,
+          221,
+          255
+        ],
+        "focusRgba": [
+          254,
+          207,
+          86,
+          255
+        ],
+        "changeRgba": [
+          81,
+          98,
+          123,
+          255
+        ],
+        "stageSha256": "a1965a8b9734da802ddd078b33f05e7f7c81553fdf70c6a50f905e2ef6082a41"
+      },
+      {
+        "name": "editor-v22-multi-change-confirm.png",
+        "statusRgba": [
+          37,
+          208,
+          112,
+          255
+        ],
+        "focusRgba": [
+          254,
+          207,
+          86,
+          255
+        ],
+        "changeRgba": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "stageSha256": "a9ceeb33cf7a32d1abfe1caf129357ec870f911a3f433b3c132f815cf655383d"
+      },
+      {
+        "name": "editor-v22-background-cancel.png",
+        "statusRgba": [
+          184,
+          66,
+          79,
+          255
+        ],
+        "focusRgba": [
+          254,
+          207,
+          86,
+          255
+        ],
+        "changeRgba": [
+          81,
+          98,
+          123,
+          255
+        ],
+        "stageSha256": "e870285efbc95806d327a6cdc3cb05d5886466c7067d1be5a41909462afa0a06"
+      },
+      {
+        "name": "editor-v22-reopen-confirm.png",
+        "statusRgba": [
+          57,
+          205,
+          221,
+          255
+        ],
+        "focusRgba": [
+          254,
+          207,
+          86,
+          255
+        ],
+        "changeRgba": [
+          81,
+          98,
+          123,
+          255
+        ],
+        "stageSha256": "a1965a8b9734da802ddd078b33f05e7f7c81553fdf70c6a50f905e2ef6082a41"
+      }
+    ],
+    "sameProcessAfterBackground": true,
+    "backgroundSeconds": 4,
+    "screens": [
+      {
+        "name": "editor-single-open.png",
+        "role": "System keyboard and initial text",
+        "sha256": "a3e7b62b03dab8e2bd62aafc31737a834b0d3418c2b36375235137ad5228b714"
+      },
+      {
+        "name": "editor-single-changed.png",
+        "role": "ASCII X entered in native text field",
+        "sha256": "b1e3815a7be9ac0c58a9ea8dbe2e873eec0a719cd451a6b18484cffe41ac7991"
+      },
+      {
+        "name": "editor-single-confirmed.png",
+        "role": "Confirm button could not receive touch; modal remained open",
+        "sha256": "b1e3815a7be9ac0c58a9ea8dbe2e873eec0a719cd451a6b18484cffe41ac7991"
+      },
+      {
+        "name": "editor-confirm-retry.png",
+        "role": "Button retried within inspected layout bounds; remains open",
+        "sha256": "4844164756fe3813fbc546d5aa59f481eb1924b93a9f62b086a66824ffcfd04c"
+      },
+      {
+        "name": "editor-keyboard-done.png",
+        "role": "Keyboard Done settled the same edit with exact changed text",
+        "sha256": "f27fb3866c859e3aadfb422d5a40cabab7edc540e294f2545aa2062abbb80348"
+      },
+      {
+        "name": "editor-v22-initial.png",
+        "role": "Game before editor",
+        "sha256": "2688c7f8ded303a3fd7675576985156574f664b317d8a252bd24df4fe8cdec90"
+      },
+      {
+        "name": "editor-v22-single-open.png",
+        "role": "Single-line field and system keyboard visibly open",
+        "sha256": "e82394f60bb088b577d5a6fe32a455457ebad56d5fea41b15dbe91705c5c3e06"
+      },
+      {
+        "name": "editor-v22-single-changed.png",
+        "role": "ASCII X appended to Egret7 in native TextInput",
+        "sha256": "2b6287a646b2a14016f8ea27a0dfa3724d17524932b7bc557cad9b8403ca1cba"
+      },
+      {
+        "name": "editor-v22-single-confirm.png",
+        "role": "Native OK button confirmed exact Egret7X",
+        "sha256": "f9ad767b6b7bea767ae40b71aa48758acb29b81f94cd5a6742d376660c892630"
+      },
+      {
+        "name": "editor-v22-single-cancel.png",
+        "role": "Native Cancel button canceled",
+        "sha256": "1026276d766d709348707c18a495493703a802a248d56daf2fe3521342f66982"
+      },
+      {
+        "name": "editor-v22-multi-open.png",
+        "role": "Native TextArea shows First and 第二行 on separate lines",
+        "sha256": "f26afa9c2e2c0b4092135126bd809545d699d22fc6e3a24161be2928c3ea6a0d"
+      },
+      {
+        "name": "editor-v22-multi-confirm.png",
+        "role": "Native OK preserved the exact two-line initial value",
+        "sha256": "953ad659d0640ad8339269967b29506cc3315e06d5c6ab90e4550bd7c5e88fe0"
+      },
+      {
+        "name": "editor-v22-multi-changed.png",
+        "role": "ASCII X appended after 第二行 in native TextArea",
+        "sha256": "7bcf548630bd8de99cbb1bde068a0065de6fa4c219700532c4e345b57848ed94"
+      },
+      {
+        "name": "editor-v22-multi-change-confirm.png",
+        "role": "Native OK returns exact First newline 第二行X",
+        "sha256": "622cd237c72997f2ac3988b165de1bc6d974b0c33b3da5e512db33d7c4b5d295"
+      },
+      {
+        "name": "editor-v22-background-cancel.png",
+        "role": "App sent to background for four seconds; editor canceled, same game process resumed",
+        "sha256": "8d942bdd064a5c3563652b5af819a506a1bc25384e47ba2a56fdc3f4318f2190"
+      },
+      {
+        "name": "editor-v22-reopen.png",
+        "role": "Fresh edit opened after cancellation",
+        "sha256": "a746514ea953959e659f881e2290d6bb003c2408a3d51286ee3b5b2e1eb56934"
+      },
+      {
+        "name": "editor-v22-reopen-confirm.png",
+        "role": "Fresh editor confirmation returns unchanged initial value",
+        "sha256": "5f881acf7de5ba9d32242aa5e8dcd68093b9e08c95294b90d56af1d4ef8da13d"
+      }
+    ]
+  },
+  "verified": [
+    "Single-line initial and real edited value Egret7X confirmed by default status and focus/change indicators.",
+    "Multiline initial Chinese text and newline returned intact; separately appended ASCII X to second line and confirmed exact text.",
+    "Explicit cancellation, automatic cancellation while backgrounded, and invoking a new edit after foreground restored all produced the expected game state.",
+    "Initial failed button behavior retained; corrected button acceptance is demonstrated by actual screenshots."
+  ],
+  "localChecks": {
+    "relatedNode": {
+      "passed": 44,
+      "failed": 0
+    },
+    "rust": {
+      "passed": 53,
+      "failed": 0
+    },
+    "preparedBundle": "Single, multiline, cancellation, reopen and late reply checks passed in bare JS VM.",
+    "knownBaselineUnrelated": "The already-known atlas replacement test failed in 69edc5ba; the integration branch has a separate ownership fix. Not counted as a pass here."
+  },
+  "notMeasured": [
+    "Human IME composing candidate acceptance in Chinese (only Chinese initial text, newline and automated ASCII edits exercised)",
+    "Physical key events, accessibility/reader, other device/OS layouts, keyboard variants and real landscape rotation",
+    "Formal GPU and performance measurements"
+  ]
+}

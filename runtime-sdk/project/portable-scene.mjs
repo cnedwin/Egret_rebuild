@@ -171,6 +171,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   }
   return Object.freeze({
     start, publish, touch, cancelTouches, textResult, hostResult,
+    editorEvent(event) {
+      if (game && !paused && !closing) game.input?.(event);
+    },
     pause() {
       if (paused || closing) return;
       paused = true;

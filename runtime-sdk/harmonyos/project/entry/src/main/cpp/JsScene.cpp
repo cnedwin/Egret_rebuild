@@ -310,6 +310,30 @@ void JsScene::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
     Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "asset completion microtasks");
 }
 
+std::string JsScene::EditorRequests() {
+    Scope active(*this);
+    return Text(Call("EgretHarmonyEditorRequests"), 128 * 1024);
+}
+
+void JsScene::EditorResult(uint32_t id, bool confirmed, const std::string& text) {
+    if (text.size() > 65536) throw std::runtime_error("Invalid Harmony editor reply");
+    Scope active(*this);
+    JSVM_Value success;
+    Require(OH_JSVM_GetBoolean(env_, confirmed, &success), "editor result status");
+    const JSVM_Value args[] = { Number(id), success, String(text.data(), text.size()) };
+    Call("EgretHarmonyEditorResult", args, 3);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "editor completion microtasks");
+}
+
+void JsScene::EditorEvent(uint32_t id, const std::string& type, const std::string& text) {
+    if ((type != "focus" && type != "change") || text.size() > 65536)
+        throw std::runtime_error("Invalid Harmony editor event");
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(id), String(type.data(), type.size()), String(text.data(), text.size()) };
+    Call("EgretHarmonyEditorEvent", args, 3);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "editor event microtasks");
+}
+
 std::string JsScene::NetworkRequests() {
     if (!hasNetwork_) return {};
     Scope active(*this);
@@ -343,6 +367,7 @@ void JsScene::Pause() {
     audio_.Active(false);
     Scope active(*this);
     Call("EgretHarmonyPause");
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "paused editor completion microtasks");
 }
 
 void JsScene::Resume() {

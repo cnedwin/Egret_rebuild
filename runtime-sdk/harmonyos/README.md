@@ -277,3 +277,32 @@ node --test runtime-sdk/harmonyos/raster.test.mjs
 The native implementation uses the public SDK ImageSource/PixelMap and Drawing Typography interfaces, with optional dynamic API 18 error reset and API 20 current-alpha and color-space selection rather than hard loader imports above the original API 12 baseline. The original authored PNG and glyph sample has a signed commercial SDK (API 26) debug HAP and actual Huawei Pura 70 Ultra / HarmonyOS 7 execution. An initial native rejection exposed a legacy PixelMap alpha query reporting zero (`format=3, alpha=0, rowBytes=16, size=4x4`). Reading the actual alpha mode fixed the launch without changing the pixel validation. The fixture confirmed the transparent PNG, Latin and Chinese glyphs and an outlined bilingual label. System touch moved the tile; all 893,340 stage pixels matched across the four-second background transition and separately after a second tap restored the initial position. See the [de-identified receipt](../../verification/devices/harmony-native-raster-20261130.json). JPEG/WebP, other API levels, physical device loss, device-wide performance and human input acceptance are not covered.
 
 References: [native PixelMap API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-pixelmap-native-h/) · [native Drawing API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-drawing-text-typography-h/).
+
+## Native text editing
+
+The HarmonyOS host supplies the existing Android-compatible `egret.editText` local service using actual ArkUI TextInput (single line) and TextArea (multiline). An engine project opened through `openEngineProject` uses the existing player API:
+
+```js
+const result = await editText({
+  text: 'First\n第二行',
+  multiline: true,
+  maxLength: 64,
+  onFocus: () => { /* native field focused */ },
+  onChange: value => { /* transient edited value */ }
+}, signal);
+if (result.status === 'confirmed') saveLabel(result.text);
+```
+
+A lower-level portable game can call `host.host.call('egret.editText', {text, multiline, maxLength}, signal)` and receives either `{status:'confirmed', text}` or `{status:'canceled'}`. The maximum is 8192 UTF-16 code units, with a caller-supplied limit, optional `inputMode: 'text' | 'tel'`, and optional `digitsOnly`. Truncation does not split a final surrogate pair. The single-line dialog permits keyboard Done and explicit OK/Cancel; multiline preserves the actual newline and uses OK/Cancel. The high-level player also forwards focus and change callbacks via the existing editor IDs once the game is open. It does not expose native IME composition candidates or a password editor.
+
+One dialog owns the request. New requests retire the former dialog, and an aborted request rejects with AbortError. Backgrounding cancels the edit without committing text; after foreground a new request can open normally. A close rejects outstanding calls and the removed UI no longer owns the keyboard. The UI guards both request IDs and page generation against stale native delivery. Opening the overlay cancels held game pointers, and editing touches never trigger the game behind it. Local editing grants no network capability; the offline origin policy remains unchanged.
+
+Build the original panel and check the prepared JS bridge:
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --entry runtime-sdk/harmonyos/examples/editor-panel.mjs --out ./work/harmony-editor
+node runtime-sdk/harmonyos/check-editor-panel.mjs ./work/harmony-editor
+node --test runtime-sdk/harmonyos/editor-mailbox.test.mjs
+```
+
+On Pura 70 Ultra / HarmonyOS 7, signed debug HAP v20 opened a real keyboard and accepted `Egret7X` through keyboard Done, but the explicit button was blocked by the modal container's hit-test policy. The corrected v22 used default child hit testing, retaining an independent backdrop and game-touch guard. System touch and automated ASCII X input confirmed exact `Egret7X` and separately `First\n第二行X` after an actual multiline edit. It preserved the initial multiline value, canceled explicitly, canceled on four-second background, and opened/confirmed a fresh dialog after return. All expected color indicators in the rendered game were independently checked. [Physical device receipt and initial failure](../../verification/devices/harmony-native-text-20261130.json). Human Chinese IME composition, physical keyboard and accessibility, landscape rotation, other devices and performance are not yet accepted.

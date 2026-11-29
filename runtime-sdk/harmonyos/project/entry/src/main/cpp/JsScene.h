@@ -29,6 +29,9 @@ public:
     bool Publish(const ApplyPage& apply);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);
+    std::string EditorRequests();
+    void EditorResult(uint32_t id, bool confirmed, const std::string& text);
+    void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
