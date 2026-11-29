@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "docs/evidence/portable-resident-geometry-fold7.json",
+      "originRole": "First-party on-device observations of two local native Android builds, bridge packet sizes, pixels and resource retirement. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/openharmony-portable-resident.json",
+      "originRole": "First-party observations of portable packet sizes, native desktop GLES3 pixels, recovery and the unsigned OpenHarmony release package. Apache-2.0."
+    }
+  ]
+}

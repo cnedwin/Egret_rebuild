@@ -25,7 +25,9 @@ public:
     void Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool)>& upload);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);
-    void Frame(uint32_t tick, const std::function<void(const uint8_t*, size_t)>& draw);
+    using DrawPacket = std::function<void(const uint8_t*, size_t)>;
+    void Frame(uint32_t tick, uint32_t epoch, int64_t previous, const DrawPacket& draw);
+    void RecoverFrame(uint32_t epoch, uint32_t frameId, const DrawPacket& draw);
     void Pointer(const char* phase, int32_t id, double x, double y);
     void CancelPointers();
     void Pause();
@@ -41,6 +43,7 @@ private:
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
     JSVM_Value Get(JSVM_Value owner, const char* name);
+    void DrawBuffer(JSVM_Value packet, const DrawPacket& draw);
     JSVM_Value Global(const char* name);
     JSVM_Value Call(const char* name, const JSVM_Value* args = nullptr, size_t count = 0);
     std::string Text(JSVM_Value value);

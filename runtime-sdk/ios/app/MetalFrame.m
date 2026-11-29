@@ -32,9 +32,11 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_pages;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_worldPages;
     NSUInteger _residentBytes;
+    NSUInteger _residentGeneration;
 }
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
     if (!(self = [super init])) return nil;
+    _confirmedFrameId = -1;
     _device = device;
     _queue = [device newCommandQueue];
     NSURL *shaderURL = [NSBundle.mainBundle URLForResource:@"Quad" withExtension:@"metal.txt"];
@@ -101,6 +103,15 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     else [_worldPages removeObjectForKey:@(slot)];
     return YES;
 }
+- (NSUInteger)residentMeshCount { return _world.meshCount; }
+- (NSUInteger)wireGeometryBytes { return _world.wireGeometryBytes; }
+- (NSUInteger)uploadedGeometryBytes { return _world.uploadedGeometryBytes; }
+- (void)resetResidency {
+    ++_residentGeneration;
+    if (_worldDecoder) egret_world3d_reset_resident(_worldDecoder);
+    _confirmedFrameId = -1;
+    _world = nil;
+}
 - (void)releasePages {
     for (NSNumber *slot in _pages.allKeys) {
         if (slot.unsignedIntValue == 0) continue;
@@ -109,22 +120,44 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         [_worldPages removeObjectForKey:slot];
     }
     _residentBytes = 0;
-    _world = nil;
+    [self resetResidency];
 }
 - (void)dealloc {
     egret_world3d_destroy(_worldDecoder);
     egret_frame2d_destroy(_decoder);
 }
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error {
+    BOOL isWorld = packet.length >= 4 && !memcmp(packet.bytes,"E3D",3);
+    id<MTLCommandBuffer> command = [self encode:packet world:isWorld target:target error:error];
+    BOOL accepted = command && [self submit:command world:isWorld drawable:drawable error:error];
+    if (isWorld) {
+        if (_worldDecoder) egret_world3d_finish_resident(_worldDecoder,accepted ? 1 : 0);
+        [_world finishSubmission:accepted];
+        if (accepted) {
+            uint32_t frameId;
+            memcpy(&frameId,(const uint8_t *)packet.bytes + 4,sizeof(frameId));
+            _confirmedFrameId = frameId;
+        }
+    } else if (accepted && (_world || _confirmedFrameId >= 0)) {
+        [self resetResidency];
+    }
+    return accepted;
+}
+- (BOOL)discardPreparedWorld:(NSData *)packet target:(id<MTLTexture>)target error:(NSError **)error {
+    id<MTLCommandBuffer> command = [self encode:packet world:YES target:target error:error];
+    if (_worldDecoder) egret_world3d_finish_resident(_worldDecoder,0);
+    [_world finishSubmission:NO];
+    return command != nil;
+}
+- (id<MTLCommandBuffer>)encode:(NSData *)packet world:(BOOL)isWorld target:(id<MTLTexture>)target error:(NSError **)error {
     EgretDecoded2D scene = {0};
     EgretDecoded3D world = {0};
     // Rust's validated geometry ranges borrow the original input throughout copying to Metal.
     __attribute__((objc_precise_lifetime)) NSData *source = packet;
-    BOOL isWorld = source.length >= 4 && !memcmp(source.bytes,"E3D",3);
     int status;
     if (isWorld) {
         if (!_worldDecoder) _worldDecoder = egret_world3d_create();
-        status = egret_world3d_decode_portable(_worldDecoder,_decoder,source.bytes,source.length,
+        status = egret_world3d_decode_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
         scene = world.hud;
     } else {
@@ -133,7 +166,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     }
     if (status) {
         if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
-        return NO;
+        return nil;
     }
     // A registered HUD page may lack the sRGB mipmapped World view, even at 1x1.
     // Check its declared usage before we allocate meshes or encode a command.
@@ -141,7 +174,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if (!_worldPages[@(world.draws[i].page)]) {
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:2
                                                 userInfo:@{NSLocalizedDescriptionKey:@"World3D base-color page was not prepared"}];
-            return NO;
+            return nil;
         }
     }
     id<MTLBuffer> vertices = scene.vertex_count ? [_device newBufferWithBytes:scene.vertices
@@ -157,17 +190,16 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if (!_world) _world = [[MetalWorld alloc] initWithDevice:_device error:error];
         MTLClearColor clear = MTLClearColorMake(linear(world.clear_rgba[0]),linear(world.clear_rgba[1]),
                                                 linear(world.clear_rgba[2]),1);
-        if (!_world || ![_world encode:&world decoder:_worldDecoder target:target command:command
-                                 pages:_worldPages clear:clear error:error]) return NO;
-    } else {
-        // A scene returning to standalone 2D no longer owns a resident mesh or depth target.
-        _world = nil;
+        uint8_t format = ((const uint8_t *)source.bytes)[3];
+        BOOL delta = format == '3' || format == '4' || format == '6';
+        if (!_world || ![_world encode:&world delta:delta decoder:_worldDecoder target:target command:command
+                                 pages:_worldPages clear:clear error:error]) return nil;
     }
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder || (scene.vertex_count && !vertices)) {
         if (error) *error = failure(@"Metal frame allocation failed");
         [encoder endEncoding];
-        return NO;
+        return nil;
     }
     [encoder setRenderPipelineState:_pipeline];
     [encoder setVertexBuffer:vertices offset:0 atIndex:0];
@@ -183,7 +215,26 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
     }
     [encoder endEncoding];
-    if (drawable) [command presentDrawable:drawable];
+    return command;
+}
+- (BOOL)submit:(id<MTLCommandBuffer>)command world:(BOOL)isWorld drawable:(id<CAMetalDrawable>)drawable
+         error:(NSError **)error {
+    if (drawable) {
+        [command presentDrawable:drawable];
+        if (isWorld) {
+            NSUInteger generation = _residentGeneration;
+            __weak MetalFrame *weakSelf = self;
+            // Submitted immutable buffers can feed the next frame on this queue. An asynchronous
+            // GPU error retires that lineage on the renderer's main thread without blocking a draw.
+            [command addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
+                if (buffer.status != MTLCommandBufferStatusError) return;
+                dispatch_async(dispatch_get_main_queue(),^{
+                    MetalFrame *owner = weakSelf;
+                    if (owner && owner->_residentGeneration == generation) [owner resetResidency];
+                });
+            }];
+        }
+    }
     [command commit];
     if (!drawable) {
         // Diagnostic offscreen frames alone wait for completion before pixel inspection.

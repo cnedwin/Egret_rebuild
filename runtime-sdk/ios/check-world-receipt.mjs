@@ -82,6 +82,37 @@ async function checkSkin(receipt, file, restart) {
   assert.equal(reads.deliveredParts,Math.ceil(size/65536));
   assert.equal(reads.liveRequests,0);
   assert.equal(reads.workerOperations,0);
+  const rows = receipt.residentFrames;
+  assert.deepEqual(rows.map(row=>row.tick),[20,21,22,23,24,25]);
+  assert.deepEqual(rows.map(row=>row.definitions),[2,0,0,1,0,2]);
+  const [initial,camera,pose,edited,recovered,reopened] = rows;
+  assert.equal(initial.pixels,receipt.pixelsAfter);
+  assert.equal(initial.packetBytes,initial.fullBytes);
+  assert.ok(initial.uploadedBytes > 0);
+  // The packet carries a 12-byte definition header per actual mesh upload.
+  assert.equal(initial.acceptedGeometryBytes,initial.uploadedBytes + 24);
+  for (const row of [camera,pose]) {
+    assert.equal(row.acceptedGeometryBytes,0);
+    assert.equal(row.uploadedBytes,0);
+    assert.equal(row.fullBytes-row.packetBytes+4,initial.acceptedGeometryBytes);
+  }
+  assert.ok(saturated(initial.cameraPixel,2) && closeColor(camera.cameraPixel,[18,24,38],2));
+  assert.notEqual(pose.pixels,camera.pixels,'pose-only delta must change the image');
+  assert.ok(saturated(pose.geometryPixel,2) && closeColor(edited.geometryPixel,[18,24,38],2));
+  assert.ok(edited.uploadedBytes > 0 && edited.uploadedBytes < initial.uploadedBytes);
+  assert.equal(edited.acceptedGeometryBytes,edited.uploadedBytes+12);
+  assert.equal(edited.fullBytes-edited.packetBytes+4,initial.acceptedGeometryBytes-edited.acceptedGeometryBytes);
+  for (const row of rows) {
+    assert.equal(row.fullBytes,initial.fullBytes);
+    assert.equal(row.recoveryBytes,row === recovered ? row.fullBytes : 0);
+  }
+  assert.equal(recovered.packetBytes,camera.packetBytes);
+  assert.equal(reopened.packetBytes,reopened.fullBytes);
+  for (const row of [recovered,reopened]) {
+    assert.equal(row.pixels,edited.pixels);
+    assert.equal(row.uploadedBytes,initial.uploadedBytes);
+    assert.equal(row.acceptedGeometryBytes,initial.acceptedGeometryBytes);
+  }
   for (const [index,pose] of ['neutral','bent'].entries()) {
     const stem = path.join(path.dirname(file),(restart ? 'restart-' : '') + pose);
     const raw = await readFile(stem + '.bgra');
@@ -128,4 +159,4 @@ for (const [i,[x,y]] of points.entries()) {
 }
 console.log('iOS Metal indexed textured World3D, depth, HUD, stage touch, page retirement and recovery verified.');
 if (model) console.log('Packaged model bytes, chunks, native reader retirement and complete retry verified.');
-if (skin) console.log('Two-bone glTF poses, anchored root, deformed tip, same-frame restoration and complete Metal pixels verified.');
+if (skin) console.log('Two-bone glTF poses, camera/pose deltas, one changed mesh, same-tick full recovery and Metal pixels verified.');

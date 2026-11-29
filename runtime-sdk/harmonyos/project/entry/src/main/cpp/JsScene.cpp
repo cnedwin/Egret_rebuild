@@ -181,10 +181,19 @@ void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, con
     }
 }
 
-void JsScene::Frame(uint32_t tick, const std::function<void(const uint8_t*, size_t)>& draw) {
+void JsScene::Frame(uint32_t tick, uint32_t epoch, int64_t previous, const DrawPacket& draw) {
     Scope active(*this);
-    const JSVM_Value args[] = { Number(tick) };
-    auto packet = Call("EgretHarmonyFrame", args, 1);
+    const JSVM_Value args[] = { Number(tick), Number(epoch), Number(static_cast<double>(previous)) };
+    DrawBuffer(Call("EgretHarmonyFrame", args, 3), draw);
+}
+
+void JsScene::RecoverFrame(uint32_t epoch, uint32_t frameId, const DrawPacket& draw) {
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(epoch), Number(frameId) };
+    DrawBuffer(Call("EgretHarmonyRecoverWorldFrame", args, 2), draw);
+}
+
+void JsScene::DrawBuffer(JSVM_Value packet, const DrawPacket& draw) {
     void* data = nullptr;
     size_t length = 0;
     Require(OH_JSVM_GetArraybufferInfo(env_, packet, &data, &length), "frame bytes");

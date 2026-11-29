@@ -36,9 +36,13 @@ export function createHarmonySession(openGame, manifest = {}, saves) {
         published = undefined;
       }
     },
-    frame(index) {
+    frame(index, epoch, previous) {
       if (!layout || closing) throw Error('Harmony session unavailable');
-      return scene.frame(index);
+      return scene.frame(index, epoch, previous);
+    },
+    recoverWorldFrame(epoch, frameId) {
+      if (!layout || closing) throw Error('Harmony session unavailable');
+      return scene.recoverWorldFrame(epoch, frameId);
     },
     pointer(type, id, x, y) {
       if (!layout || closing) return false;
