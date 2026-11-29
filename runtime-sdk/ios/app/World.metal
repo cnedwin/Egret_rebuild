@@ -6,7 +6,7 @@ struct WorldParams {
     float4x4 viewProjection, model;
     float4 eye, toSun, sun, sky, ground, ambient, albedoRoughness;
     float metallic;
-    uint stride;
+    uint stride, skinned;
 };
 struct WorldVaryings {
     float4 clip [[position]];
@@ -14,18 +14,32 @@ struct WorldVaryings {
     float2 uv;
 };
 vertex WorldVaryings worldVertex(uint index [[vertex_id]], const device float *geometry [[buffer(0)]],
-                                 constant WorldParams &p [[buffer(1)]]) {
+                                 constant WorldParams &p [[buffer(1)]],
+                                 constant float4x4 *bones [[buffer(2)]]) {
     const device float *v = geometry + index * p.stride;
-    float4 world = p.model * float4(v[0], v[1], v[2], 1);
-    float3 a = p.model[0].xyz, b = p.model[1].xyz, c = p.model[2].xyz;
-    float3 cofactor = cross(b, c);
-    float determinant = dot(a, cofactor);
-    float3 normal = determinant == 0.0 ? float3(0) :
-        (cofactor * v[3] + cross(c, a) * v[4] + cross(a, b) * v[5]) / determinant;
+    float4x4 transform = p.model;
+    if (p.skinned != 0) {
+        // The wire packs four unsigned byte indices directly before four float weights.
+        // Rust has checked every lane against this draw's palette, including zero weights.
+        const device uchar *j = reinterpret_cast<const device uchar *>(v + 8);
+        float4x4 skin = bones[j[0]] * v[9] + bones[j[1]] * v[10]
+                      + bones[j[2]] * v[11] + bones[j[3]] * v[12];
+        transform = skin * p.model;
+    }
+    float4 world = transform * float4(v[0], v[1], v[2], 1);
+    float3 a = transform[0].xyz, b = transform[1].xyz, c = transform[2].xyz;
+    // The GLES path uses the blended basis for skinning and inverse-transpose for rigid meshes.
+    float3 normal = a * v[3] + b * v[4] + c * v[5];
+    if (p.skinned == 0) {
+        float3 cofactor = cross(b, c);
+        float determinant = dot(a, cofactor);
+        normal = determinant == 0.0 ? float3(0) :
+            (cofactor * v[3] + cross(c, a) * v[4] + cross(a, b) * v[5]) / determinant;
+    }
     float4 clip = p.viewProjection * world;
     // The shared camera projects to GLES [-w,+w]. Metal clips depth at [0,+w].
     clip.z = (clip.z + clip.w) * 0.5;
-    return {clip, world.xyz, normal, p.stride == 8 ? float2(v[6], v[7]) : float2(0)};
+    return {clip, world.xyz, normal, p.stride >= 8 ? float2(v[6], v[7]) : float2(0)};
 }
 fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_facing]],
                               texture2d<float> baseMap [[texture(0)]], constant WorldParams &p [[buffer(1)]]) {

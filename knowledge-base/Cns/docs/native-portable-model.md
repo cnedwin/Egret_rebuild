@@ -1,4 +1,4 @@
-# 打包带贴图的静态模型
+# 打包带贴图的静态模型和骨骼模型
 
 [English](../../en/docs/native-portable-model.md) · [原生工程入口](native-portable-project.md)
 
@@ -24,7 +24,27 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }));
 
 从 `firstPage` 开始预留连续的纹理页编号，可用范围为 1–255。将模型的固定纹理页与游戏的其他纹理页合并返回。进入渲染和恢复阶段时继续持有模型，关闭游戏时释放所属资源作用域。取消会返回原取消原因，本次加载的页面不会发布，可重新加载。原生宿主每次读取最多 64 KiB，进度回调报告已读字节数。
 
-当前构建工具支持单个内置二进制缓冲区、未压缩几何和现有内容解码器颜色范围内的非隔行 RGB/RGBA8 PNG。输入须不含 glTF 扩展。JPEG、外链贴图、蒙皮和高级材质渲染另有接入要求。源文件和构建产物各自最多 8 MiB。原始 PNG 被像素替换，打包前可据实检查产物大小。现有带纹理绘制包的 2 MiB 上限独立生效。
+当前构建工具支持单个内置二进制缓冲区、未压缩几何和现有内容解码器颜色范围内的非隔行 RGB/RGBA8 PNG。输入须不含 glTF 扩展。JPEG、外链贴图和高级材质渲染另有接入要求。源文件和构建产物各自最多 8 MiB。原始 PNG 被像素替换，打包前可据实检查产物大小。现有带纹理绘制包的 2 MiB 上限独立生效。
+
+## 播放骨骼动画
+
+使用同一条命令打包带蒙皮的 GLB。将模型场景加入 World3D，选择导入的第一段动画。每次游戏更新按经过的秒数推进混合器。以下视图可以同时绘制刚性网格和蒙皮网格。
+
+```js
+import { AnimationMixer3D } from '@egret/engine/world3d';
+
+const mixer = new AnimationMixer3D(model.scene);
+const action = mixer.clipAction(model.animations[0]).play();
+const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true });
+// 游戏更新时调用 mixer.update(elapsedSeconds)。
+// 关闭时调用 action.stop() 并释放持有模型的资源作用域。
+```
+
+每套骨架支持最多 56 根骨骼，每个顶点含四个关节索引及权重。可移植路径支持不透明基础颜色材质、重复寻址、线性过滤和 mipmap，并可叠加基础光照和透明 EGR2 界面。顶点色、法线或金属度／粗糙度贴图、自发光颜色和扩展灯光需要其他渲染配置。每个 E3D5 包完整携带几何、骨骼矩阵及绘制顺序，可在渲染表面丢失后重建画面。GPU 可以复用未变的几何，宿主之间仍传输完整几何。
+
+`node runtime-sdk/examples/portable-skin/prepare.mjs <新工程目录>` 生成一面有两根骨骼的小旗。点按可通过 GLB 中的原始动画升起或放下旗面，移动后的旗尖会露出背景颜色。运行 `node --test runtime-sdk/project/portable-skin.test.mjs` 可核对两个姿态的绘制数据。
+
+## 静态模型参考工程
 
 下面的命令生成参考工程。自制门板有 9,409 个顶点、55,296 个索引和一张内嵌 PNG。用例在加载中取消，再次打开同一模型，绘制透明 HUD，触碰时移动近处门板。三个平台的打包工具均可读取生成的工程目录。
 

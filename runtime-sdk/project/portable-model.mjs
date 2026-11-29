@@ -24,7 +24,7 @@ export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onP
   const bytes = await readGlbContainer(assets, path, signal, onProgress);
   if (signal?.aborted) throw signal.reason;
   const decoded = new Map();
-  const model = await loadGltf3D(bytes, { async decodeImage(request) {
+  const model = await loadGltf3D(bytes, { strictFourInfluences:true, async decodeImage(request) {
     if (signal?.aborted) throw signal.reason;
     if (request.bytes?.buffer !== bytes.buffer) throw new Error('Expected a model-local image view');
     const key = request.bytes.byteOffset + ':' + request.bytes.length;
