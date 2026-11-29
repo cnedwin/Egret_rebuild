@@ -27,3 +27,12 @@ test('Attached Play3D validates the Play timing callback before touching a page'
     error => error.code === 'PLAY_OPTIONS_INVALID' && /onFrameTiming/.test(error.message)
   );
 });
+
+test('Both Attached Play3D entries reject an unknown WebGL2 page policy before touching a page', async () => {
+  for (const entry of [webgl2, webgpu]) {
+    await assert.rejects(
+      entry.play3dAttached({ width: 128, height: 96, world() {}, webgl2PageBatching: 'bogus' }),
+      error => error.code === 'PLAY_OPTIONS_INVALID' && /webgl2PageBatching/.test(error.message)
+    );
+  }
+});

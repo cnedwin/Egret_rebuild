@@ -73,6 +73,7 @@ await play({
 | `saveKey` | `game.save` 保存数据时用的名字 | 页面的路径 |
 | `semantics` | 来自 `@egret/engine/ui/semantics` 的 `createUiSemantics` 创建的语义树：`game.show` 的视图会把有名字的部件加进去，每帧结束时发布，供 [UI 测试器](ui-testing.md)和辅助技术使用 | 没有语义树 |
 | `backend` | `'auto'`、`'webgpu'` 或 `'webgl2'` | `'auto'` |
+| `webgl2PageBatching` | WebGL2 的 2D 批处理选项：`'single-page'` 在启动和绘制时均不使用多页着色程序，保留绘制顺序与效果，但跨纹理页时可能增加提交次数。WebGPU 忽略此项；应实测启动与帧耗时后选择。 | `'multi-page'` |
 | `pixelRatio` | 2D 绘制缓冲区的正数倍率。舞台、布局、输入和语义区域始终使用同一套逻辑坐标 | 浏览器设备像素比，上限为 2 |
 | `blendSpace` | 半透明颜色的混合方式：`'srgb'` 与 2D canvas 和白鹭 5 一致，深色底上 10% 的白仍是淡淡的白；`'linear'` 按光线混合，同样的白看起来更强 | `'srgb'` |
 | `fit` | `'expand'` 铺满窗口：缩放比不变，舞台越过 `width` × `height` 一直延伸到窗口边缘。`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'` 按白鹭 5 的方式铺满窗口。见[任意形状的屏幕](#任意形状的屏幕) | `'contain'`：窗口形状不同时留黑边 |

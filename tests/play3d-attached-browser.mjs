@@ -43,7 +43,7 @@ async function run(){
   const rejection=new Error('controlled asset refusal'),arrangeRejection=new Error('controlled arrange refusal');
   const worldOptions={renderer,scene,camera,autoResize:false,onUpdate(){worldCalls++;},onFrameTiming(s){if(s.outcome==='rendered')framesObserved++;}};
   const playTimings=[];
-  const options={parent:holder,width:192,height:144,backend,audio:false,renderMode:'on-demand',
+  const options={parent:holder,width:192,height:144,backend,audio:false,renderMode:'on-demand',webgl2PageBatching:'single-page',
     onFrameTiming(sample){playTimings.push(sample);if(playTimings.length===1)throw Error('observer failure is observational');},
     setup(p){order.push('setup:'+phase);if(game===undefined){game=p;p.engine.clock.onTick(p.scope,()=>{ticks++;return undefined;});}else require(game===p,'setup game identity changed');p.rect(12,12,16,16,0xff8030);},
     async world(p){order.push('world:'+phase);require(p===game,'factory borrowed other Play instance');if(phase==='held'||phase==='close'){entered.release();await release.promise;}if(phase==='failure')throw rejection;if(phase==='no-view')return undefined;return worldOptions;},
@@ -52,6 +52,7 @@ async function run(){
   };
   try{
     session=await api.play3dAttached(options);firstView=session.view;
+    if(backend==='webgl2')require(game.browser.getStartupTiming()?.webgl2?.pagedMs===0,'the attached Play single-page policy skips paged-program preparation');
     require(session.game===game&&firstView.renderer===renderer&&firstView.scene===scene&&firstView.camera===camera,'exact borrowed object identity');
     require(order.join(',')==='setup:initial,world:initial','normal setup precedes world factory');
     require(holder.querySelectorAll('canvas').length===2,'one existing 3D and one native 2D canvas');
