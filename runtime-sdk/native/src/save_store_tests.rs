@@ -46,28 +46,82 @@ fn byte_limits_shared_prefix_and_corrupt_data() {
     let store = SaveStore::open(&root.0).unwrap();
     let key = "白".repeat(256);
     let value = "x".repeat(LIMIT);
+    let location = store.location(&key, true).unwrap();
+    assert!(
+        location
+            .strip_prefix(&store.directory)
+            .unwrap()
+            .as_os_str()
+            .len()
+            <= 51
+    );
     store.write(&key, &value).unwrap();
     assert!(store.write(&key, &(value.clone() + "x")).is_err());
     assert_eq!(store.read(&key).unwrap().unwrap(), value.as_bytes());
     assert!(store.write(&"😀".repeat(129), "bad").is_err());
+    let supplementary = "😀".repeat(128);
+    store.write(&supplementary, "maximum").unwrap();
+    assert_eq!(store.read(&supplementary).unwrap().unwrap(), b"maximum");
+    store.remove(&supplementary).unwrap();
     assert!(store.remove("").is_err());
     let sibling = "白".repeat(255) + "鹭";
     store.write(&sibling, "next").unwrap();
     store.remove(&key).unwrap();
     assert_eq!(store.read(&sibling).unwrap().unwrap(), b"next");
     let path = store.location(&sibling, false).unwrap();
-    fs::write(&path, [0xc0, 0x80]).unwrap();
+    let mut corrupt = fs::read(&path).unwrap();
+    let value_offset = 2 + sibling.len();
+    corrupt.truncate(value_offset);
+    corrupt.extend_from_slice(&[0xc0, 0x80]);
+    fs::write(&path, corrupt).unwrap();
     assert!(store.read(&sibling).is_err());
-    File::create(&path)
+    OpenOptions::new()
+        .write(true)
+        .open(&path)
         .unwrap()
-        .set_len(LIMIT as u64 + 1)
+        .set_len((value_offset + LIMIT + 1) as u64)
         .unwrap();
     assert!(store.read(&sibling).is_err());
+    // Repair the deliberately oversized external record before exercising normal deletion.
+    OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(value_offset as u64)
+        .unwrap();
     store.remove(&sibling).unwrap();
     assert_eq!(fs::read_dir(&store.directory).unwrap().count(), 1); // lock only
 }
 
 const CHILD_ROOT: &str = "EGRET_SAVE_CHILD_FIXTURE";
+
+#[test]
+fn colliding_long_keys_keep_separate_values_after_deletion_and_reopen() {
+    let root = Root::new();
+    let open = || {
+        let mut store = SaveStore::open(&root.0).unwrap();
+        store.test_bucket = Some(42);
+        store
+    };
+    let a = "白".repeat(256);
+    let b = "白".repeat(255) + "鹭";
+    let store = open();
+    store.write(&a, "first").unwrap();
+    store.write(&b, "second").unwrap();
+    store.remove(&a).unwrap();
+    drop(store);
+    let store = open();
+    assert_eq!(store.read(&a).unwrap(), None);
+    assert_eq!(store.read(&b).unwrap().unwrap(), b"second");
+    store.write(&b, "updated").unwrap();
+    store.write("third", "value").unwrap();
+    assert_eq!(store.read(&b).unwrap().unwrap(), b"updated");
+    assert_eq!(store.read("third").unwrap().unwrap(), b"value");
+    let third = store.location("third", false).unwrap();
+    fs::write(&third, [0xff, 0xff]).unwrap();
+    assert!(store.write("fourth", "refused").is_err());
+    assert!(store.read("fourth").is_err());
+}
 #[test]
 fn real_process_exit_and_reopen_discards_uncommitted_journal() {
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
@@ -201,11 +255,7 @@ fn symlink_roots_keys_and_prefixes_do_not_escape() {
     assert!(store.write("score", "wrong").is_err());
     assert!(store.remove("score").is_err());
     let long = "x".repeat(65);
-    symlink(
-        &outer.0,
-        store.directory.join(format!("d{}", "78".repeat(64))),
-    )
-    .unwrap();
+    symlink(&outer.0, store.bucket(&long).unwrap()).unwrap();
     assert!(store.read(&long).is_err());
     assert!(store.write(&long, "wrong").is_err());
     assert_eq!(fs::read(&escaped).unwrap(), b"untouched");

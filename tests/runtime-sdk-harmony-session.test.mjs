@@ -133,8 +133,14 @@ test('Harmony storage uses the committed native result, game namespace and scene
   const store = new Map();
   const native = {
     read: key => store.get(key) ?? null,
-    write: (key, value) => { store.set(key, value); return true; },
-    remove: key => { store.delete(key); return true; }
+    write: (key, value) => {
+      store.set(key, value);
+      return true;
+    },
+    remove: key => {
+      store.delete(key);
+      return true;
+    }
   };
   let storage;
   const open = async host => {

@@ -7,6 +7,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 const LIMIT: usize = 1024 * 1024;
+const MAX_KEY_BYTES: usize = 3 * 256;
 const DIRECTORY: &str = "egret-project-saves-v1";
 const JOURNAL: &str = ".next";
 const LOCK: &str = ".lock";
@@ -71,8 +72,34 @@ fn private_file() -> OpenOptions {
     options
 }
 
+fn stored_key(file: &mut File) -> io::Result<Vec<u8>> {
+    let mut prefix = [0; 2];
+    file.read_exact(&mut prefix)?;
+    let len = usize::from(u16::from_le_bytes(prefix));
+    let bytes = file.metadata()?.len();
+    if !(1..=MAX_KEY_BYTES).contains(&len)
+        || bytes < (2 + len) as u64
+        || bytes > (2 + len + LIMIT) as u64
+    {
+        return Err(bad_data());
+    }
+    let mut name = vec![0; len];
+    file.read_exact(&mut name)?;
+    if std::str::from_utf8(&name)
+        .map_err(|_| bad_data())?
+        .encode_utf16()
+        .count()
+        > 256
+    {
+        return Err(bad_data());
+    }
+    Ok(name)
+}
+
 pub struct SaveStore {
     directory: PathBuf,
+    #[cfg(test)]
+    test_bucket: Option<u128>,
 }
 
 impl SaveStore {
@@ -82,7 +109,11 @@ impl SaveStore {
         }
         let directory = files.canonicalize()?.join(DIRECTORY);
         ensure_directory(&directory, true)?;
-        let store = Self { directory };
+        let store = Self {
+            directory,
+            #[cfg(test)]
+            test_bucket: None,
+        };
         let _lock = store.lock()?;
         store.clear_journal()?;
         Ok(store)
@@ -111,40 +142,62 @@ impl SaveStore {
         }
     }
 
-    fn location(&self, key: &str, create: bool) -> io::Result<PathBuf> {
-        ensure_directory(&self.directory, false)?;
+    fn bucket(&self, key: &str) -> io::Result<PathBuf> {
         if key.is_empty() || key.encode_utf16().count() > 256 {
             return Err(bad_data());
         }
-        // Injective UTF-8 encoding avoids collisions and keeps path separators,
-        // NUL, Unicode normalization and reserved filesystem names out of paths.
-        // Each component stays below vendor filesystem filename limits.
-        let mut path = self.directory.clone();
-        let mut parts = key.as_bytes().chunks(64).peekable();
-        while let Some(bytes) = parts.next() {
-            use std::fmt::Write as _;
-            let mut name = String::with_capacity(1 + bytes.len() * 2);
-            name.push(if parts.peek().is_some() { 'd' } else { 'v' });
-            for byte in bytes {
-                write!(name, "{byte:02x}").expect("writing to a String");
+        // FNV-1a 128 only selects a directory. The exact stored UTF-8 key proves
+        // identity, including when different keys route to the same directory.
+        let hash = key
+            .bytes()
+            .fold(0x6c62272e07bb014262b821756295c58du128, |h, b| {
+                (h ^ u128::from(b)).wrapping_mul(0x0000000001000000000000000000013b)
+            });
+        #[cfg(test)]
+        let hash = self.test_bucket.unwrap_or(hash);
+        Ok(self.directory.join(format!("k{hash:032x}")))
+    }
+
+    // Callers hold the process lock. The single root journal is never present
+    // inside a bucket. Search all occupied slots before selecting a new one.
+    fn find(&self, key: &str, create: bool) -> io::Result<(PathBuf, Option<File>)> {
+        let bucket = self.bucket(key)?;
+        ensure_directory(&bucket, create)?;
+        let mut next_slot = 0u64;
+        for entry in fs::read_dir(&bucket)? {
+            let entry = entry?;
+            let name = entry.file_name().into_string().map_err(|_| bad_data())?;
+            let digits = name.strip_prefix('v').ok_or_else(bad_data)?;
+            if digits.len() != 16
+                || !digits
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err(bad_data());
             }
-            path.push(name);
-            if parts.peek().is_some() {
-                ensure_directory(&path, create)?;
+            let slot = u64::from_str_radix(digits, 16).map_err(|_| bad_data())?;
+            let path = entry.path();
+            regular(&path)?;
+            let mut file = File::open(&path)?;
+            if stored_key(&mut file)? == key.as_bytes() {
+                return Ok((path, Some(file)));
             }
+            next_slot = next_slot.max(slot.checked_add(1).ok_or_else(bad_data)?);
         }
-        Ok(path)
+        Ok((bucket.join(format!("v{next_slot:016x}")), None))
+    }
+
+    fn location(&self, key: &str, create: bool) -> io::Result<PathBuf> {
+        self.find(key, create).map(|(path, _)| path)
     }
 
     pub fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+        let _lock = self.lock()?;
         let read = || -> io::Result<Vec<u8>> {
-            let path = self.location(key, false)?;
-            regular(&path)?;
+            // Read the value from the same verified handle, already positioned after its key.
+            let (_, file) = self.find(key, false)?;
+            let file = file.ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
             let mut bytes = Vec::new();
-            let file = File::open(path)?;
-            if file.metadata()?.len() > LIMIT as u64 {
-                return Err(bad_data());
-            }
             file.take((LIMIT + 1) as u64).read_to_end(&mut bytes)?;
             if bytes.len() > LIMIT || std::str::from_utf8(&bytes).is_err() {
                 return Err(bad_data());
@@ -173,6 +226,8 @@ impl SaveStore {
         let next = self.directory.join(JOURNAL);
         let commit = || -> io::Result<()> {
             let mut file = private_file().create_new(true).open(&next)?;
+            file.write_all(&(key.len() as u16).to_le_bytes())?;
+            file.write_all(key.as_bytes())?;
             file.write_all(value.as_bytes())?;
             file.sync_all()?;
             drop(file);
@@ -199,7 +254,7 @@ impl SaveStore {
             fs::remove_file(&path)?;
             let mut parent = path.parent().ok_or_else(bad_data)?;
             sync_directory(parent)?;
-            // Long keys can share prefix directories. Remove only empty owners.
+            // Hash collisions share one directory. Remove it only after the final entry.
             while parent != self.directory {
                 match fs::remove_dir(parent) {
                     Ok(()) => {
