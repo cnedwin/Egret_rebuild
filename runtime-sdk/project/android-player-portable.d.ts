@@ -31,10 +31,16 @@ declare module '@egret/android-player-portable' {
 }
 
 declare module '@egret/native-world3d' {
-  import type { Scene3D, Camera3D } from '@egret/engine/world3d';
+  import type { Scene3D, Camera3D, GltfAsset3D } from '@egret/engine/world3d';
+  import type { PlayerAssets } from '@egret/android-player-project';
+  import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
     encode(hud:Uint8Array,pages:ReadonlyMap<object,number>):Uint8Array;
   }
   /** Composite a native World3D view with the game's transparent EGR2 HUD. */
   export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D}):PortableWorldView;
+  /** Keep this owner alive while its fixed pages are in use; dispose it when the view closes. */
+  export function loadPortableGlb(assets:PlayerAssets,path:string,options?:Readonly<{
+    firstPage?:number;signal?:AbortSignal;onProgress?:(bytesRead:number,totalBytes:number)=>void;
+  }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
 }

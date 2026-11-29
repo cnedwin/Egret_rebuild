@@ -5,10 +5,13 @@ on:
       - 'runtime-sdk/ios/**'
       - 'runtime-sdk/native/**'
       - 'runtime-sdk/scene/**'
-      - 'runtime-sdk/project/portable-scene.mjs'
-      - 'runtime-sdk/project/portable-world3d.mjs'
       - 'runtime-sdk/project/world3d-*.mjs'
+      - 'runtime-sdk/project/glb-container.mjs'
+      - 'runtime-sdk/project/prepare-portable-glb.mjs'
+      - 'tools/content/png.mjs'
       - 'runtime-sdk/examples/portable-world3d/**'
+      - 'runtime-sdk/examples/portable-model/**'
+      - 'runtime-sdk/project/portable-*.mjs'
       - 'runtime-sdk/project/player-storage.mjs'
       - 'runtime-sdk/project/player-text-assets.mjs'
       - 'runtime-sdk/project/input-files.mjs'
@@ -56,6 +59,8 @@ jobs:
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/asset-project" --out "$RUNNER_TEMP/asset-scene"
           node runtime-sdk/ios/check-asset-entry.mjs "$RUNNER_TEMP/asset-scene"
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project runtime-sdk/examples/portable-world3d --out "$RUNNER_TEMP/world-scene"
+          node runtime-sdk/examples/portable-model/prepare.mjs "$RUNNER_TEMP/model-project"
+          node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/model-project" --out "$RUNNER_TEMP/model-scene"
       - name: Build both Apple targets using Xcode
         env:
           RUSTUP_TOOLCHAIN: 1.100.0
@@ -66,14 +71,19 @@ jobs:
           cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
           bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/ios" "$RUNNER_TEMP/scene"
           EGRET_BUNDLE_ID=org.egret.runtime.ios.world bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/world" "$RUNNER_TEMP/world-scene"
+          EGRET_BUNDLE_ID=org.egret.runtime.ios.model bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/model" "$RUNNER_TEMP/model-scene"
           bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/ios" "$RUNNER_TEMP/scene"
-          EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=org.egret.runtime.ios.qa bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/qa" "$RUNNER_TEMP/scene"
+          EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=org.egret.runtime.ios.qa bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/qa" "$RUNNER_TEMP/model-scene"
           /usr/libexec/PlistBuddy -c "Print :UIFileSharingEnabled" "$RUNNER_TEMP/qa/device/product/EgretPlayer.app/Info.plist" | grep -x true
           xcodebuild archive -project "$RUNNER_TEMP/ios/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
             -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ios/player.xcarchive" CODE_SIGNING_ALLOWED=NO
           test -x "$RUNNER_TEMP/ios/player.xcarchive/Products/Applications/EgretPlayer.app/EgretPlayer"
           ditto -c -k --keepParent "$RUNNER_TEMP/ios/player.xcarchive" "$RUNNER_TEMP/EgretRuntime-iOS-unsigned.xcarchive.zip"
           (cd "$RUNNER_TEMP" && shasum -a 256 EgretRuntime-iOS-unsigned.xcarchive.zip > EgretRuntime-iOS-unsigned.sha256)
+          xcodebuild archive -project "$RUNNER_TEMP/qa/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
+            -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/qa/model.xcarchive" CODE_SIGNING_ALLOWED=NO
+          ditto -c -k --keepParent "$RUNNER_TEMP/qa/model.xcarchive" "$RUNNER_TEMP/EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip"
+          (cd "$RUNNER_TEMP" && shasum -a 256 EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip > EgretRuntime-iOS-model-QA-unsigned.sha256)
       - name: Keep the unsigned iPhone archive
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -81,11 +91,13 @@ jobs:
           path: |
             ${{ runner.temp }}/EgretRuntime-iOS-unsigned.xcarchive.zip
             ${{ runner.temp }}/EgretRuntime-iOS-unsigned.sha256
+            ${{ runner.temp }}/EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip
+            ${{ runner.temp }}/EgretRuntime-iOS-model-QA-unsigned.sha256
           compression-level: 0
           if-no-files-found: error
       - name: Run JavaScriptCore and report simulator Metal availability
         run: |
-          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --world-app "$RUNNER_TEMP/world/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
+          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --world-app "$RUNNER_TEMP/world/simulator/product/EgretPlayer.app" --model-app "$RUNNER_TEMP/model/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
           node runtime-sdk/ios/check-receipt.mjs "$RUNNER_TEMP/evidence/receipt.json" "$RUNNER_TEMP/evidence/restart-receipt.json"
           cat "$RUNNER_TEMP/evidence/receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

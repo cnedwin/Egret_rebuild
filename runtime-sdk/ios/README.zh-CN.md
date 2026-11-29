@@ -89,6 +89,18 @@ Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选
 
 ## 归档及导出签名 IPA
 
+较大的模型可以在 GLB 中嵌入 PNG。构建阶段把基色 PNG 转成 RGBA，与原有网格打入同一个模型文件。应用再通过包内资源的分块读取接口加载它。
+
+```bash
+node runtime-sdk/examples/portable-model/prepare.mjs "$OUT/model-project"
+node runtime-sdk/ios/prepare.mjs --esbuild "$OUT/bundler/node_modules/esbuild" \
+  --project "$OUT/model-project" --out "$OUT/model-scene"
+EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=com.example.egret.modelqa \
+  bash runtime-sdk/ios/build.sh device "$OUT/model-qa" "$OUT/model-scene"
+```
+
+托管构建同时保留默认应用和专用的未签名 arm64 归档 `EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip`。真机安装需要使用已注册的应用标识、签名身份和描述文件。验收应用将模型读取记录和渲染采样写入其 Documents 目录。模拟器用打包清单中的大小核对中途取消和完整七块重读，再验证前后模型、贴图、界面和恢复后的像素。原生记录分别统计取消时仍在进行的读取，以及随后丢弃的过期回调。
+
 真机工程可在没有发行凭据时生成未签名归档。导出签名包前先设置已登记的 bundle ID，再生成工程。在 Xcode 工程的 Signing & Capabilities 选择自己的开发团队、证书和匹配的描述文件。选择通用 iOS 设备后通过 Product → Archive 归档，在 Organizer 选择 Distribute App，使用适用于账号及设备的分发方式。导出签名 IPA，并保留对应归档和导出设置供下个版本使用。
 
 在同一台 Mac 上，可用已选择的团队及 Xcode 为该分发方式生成的导出配置再次执行。封装脚本接受已经生成的工程、全新的归档与导出目录，成功导出后生成 IPA 校验值。

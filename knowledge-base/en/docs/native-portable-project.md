@@ -18,6 +18,8 @@ Import `createPortableWorld3D` from the packager alias `@egret/native-world3d`. 
 
 E3D1 carries indexed positions and normals. E3D2 adds UVs, a base-color page and a double-sided flag. Each packet contains the camera, opaque Standard material draws, complete geometry and a transparent EGR2 HUD. Full packets may reuse native buffers but still carry geometry across the bridge. Skins, geometry deltas, extra material maps, extended lights and shadows remain outside this shared profile. Android's specialized World3D player serves those workloads.
 
+A game with an embedded base-color PNG can prepare the GLB once and load the same file on all three hosts. The model loader reads bounded chunks, releases the reader on failure or cancellation and admits the atlas after a complete load. [Prepare and load a model](native-portable-model.md)
+
 ### Android
 
 Follow the [Android project player guide](android-project-player.md) for toolchain and release signing. The sample's `project.json` declares the same 160 × 120 stage, and its `main.mjs` simply installs the portable profile:
@@ -43,8 +45,8 @@ Follow [the HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/
 | Capability | Android | iOS | HarmonyOS |
 | --- | --- | --- | --- |
 | Native product path | AAR, external-signed APK/AAB | Xcode simulator/device archive, signed IPA export entry | Stage project, arm64 OHOS Rust archive and official HAP build entry |
-| Shared portable code | Verified on Fold7 | Prepared customer bundle; JSC/Metal simulator verification for the reference profile | Prepared customer bundle; JS wire-protocol and official native API header check |
-| Save and packaged assets | Bounded saves and named assets | Bounded saves and named text, bytes and chunks | Manifest-backed text, bytes and chunks. Private saves remain open. |
+| Shared portable code | Verified on Fold7 | Prepared customer bundle; JSC/Metal simulator verification for the reference profile | Prepared customer bundle; arm64 native host linked against the public OpenHarmony SDK |
+| Save and packaged assets | Bounded saves and named assets | Bounded saves and named text, bytes and chunks | Named text, bytes and chunks; synchronous application-private string saves with atomic replacement. |
 | Native 3D | Portable full frames plus Android's resident and skinned profiles | Full E3D1/E3D2 via Rust and Metal with an EGR2 HUD | Full E3D1/E3D2 via the shared Rust GLES3 player with an EGR2 HUD |
 | Release/physical qualification | Current 2D and textured GLB on one Fold7; existing local upgrade proof | Device archive is unsigned without an owner identity; physical app not verified | HAP vendor build, signing and device installation not run |
 

@@ -128,3 +128,37 @@ test('closing an opening game aborts its pending packaged read and ignores late 
   assert.deepEqual(session.readRequests(8), []);
   assert.throws(() => session.frame(0), /unavailable/);
 });
+
+test('Harmony storage uses the committed native result, game namespace and scene lifetime', async () => {
+  const store = new Map();
+  const native = {
+    read: key => store.get(key) ?? null,
+    write: (key, value) => {
+      store.set(key, value);
+      return true;
+    },
+    remove: key => {
+      store.delete(key);
+      return true;
+    }
+  };
+  let storage;
+  const open = async host => {
+    storage = host.storage;
+    return { width: 10, height: 10, pages: [], capture() {}, close() {} };
+  };
+  const first = createHarmonySession(open, {}, native);
+  await first.ready;
+  assert.equal(storage.getItem('进度'), null);
+  storage.setItem('进度', '第七关😀');
+  await first.close();
+  assert.throws(() => storage.getItem('进度'), { name: 'AbortError' });
+  const second = createHarmonySession(open, {}, { ...native, write: () => false });
+  await second.ready;
+  assert.equal(storage.getItem('进度'), '第七关😀');
+  assert.throws(() => storage.setItem('进度', 'uncommitted'), /HarmonyOS save write failed/);
+  assert.equal(storage.getItem('进度'), '第七关😀');
+  storage.removeItem('进度');
+  assert.equal(storage.getItem('进度'), null);
+  await second.close();
+});

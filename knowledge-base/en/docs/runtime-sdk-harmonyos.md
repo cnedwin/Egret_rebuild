@@ -2,20 +2,14 @@
 
 [简体中文](../../Cns/docs/runtime-sdk-harmonyos.md)
 
-The Stage host uses system JSVM, ArkTS, NativeWindow, EGL/GLES3 and the same Rust renderer as Android. Games can open manifest-backed resources and submit full indexed E3D1/E3D2 scenes with an EGR2 HUD. The table below records the original 2D baseline. See the [portable game guide](native-portable-project.md) for the current 3D profile and its validation.
+Games use the shared Rust GLES3 renderer for an indexed World3D scene and a 2D HUD. The Stage host runs the game in system JSVM, reads manifest-declared assets, and exposes app-private UTF-8 saves through `host.storage`. [Portable game guide](native-portable-project.md).
 
-| Evidence | Result |
+| Capability | Current evidence |
 | --- | --- |
-| Node scene contract | 3/3 test cases; packet equality, atlas republication, touch cancellation and close during asynchronous opening. |
-| Prepared customer entry, bare Node VM | Touch-square 320 × 192, frame changed on input, cancelled old contact ignored, scene closed. |
-| Unchanged shared portable-square entry, bare Node VM | 160 × 120; frame bytes at the same logical tick change after input, pause cancels old contacts, and close settles. |
-| Packager configuration | Custom bundle, Chinese application name and version read back correctly; invalid bundle/version and existing directory refused. |
-| Prepared 40-card bundle, bare Node VM | 1,024-byte atlas; EGR2 bytes equal the original capture at ticks 0/7/59/60; republication and close verified. |
-| Windows native Rust tests | 32/32 passed. |
-| Rust arm64 cross-build | Rust 1.100.0, target aarch64-unknown-linux-ohos; release static archive 25,069,314 bytes (SHA-256 33d82ea9627fbc11fcb48612f88c1599efeb624130ec00f1d0d83bf111884cd7). |
-| Native C++ signature syntax | Three translation units passed ARM64 Clang with official API 12 [OpenHarmony SDK public headers](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522), both Android and Unix EGL window-type branches; Android NDK C++ sysroot, no vendor link. |
-| Huawei toolchain, C++/ArkTS build, installation and device | Not qualified: DevEco SDK/CLI and a signed-device path are unavailable on the current development computer. |
+| Portable World3D + HUD | The prepared JS bundle loaded the 908-byte GLB and 256-byte map. Its E3D2 packet contains one indexed geometry, two draws and a transparent EGR2 overlay. A touch changed the packet. Pause/resume preserved the changed frame and page. |
+| Packaged assets | Whole-file UTF-8 and binary reads through 256 KiB. A 262,147-byte resource arrived in five bounded parts. Cancellation, late results, failure and retry were checked. |
+| App-private saves | Rust tests touched real files, including UTF-8, concurrent writers, isolation and reopen after a process exit with a partial journal. Three independent bare JS contexts exercised the save-lantern UI with a bridge double. |
+| ARM64 native build | Public OpenHarmony API 20 helped build and link the actual four C++ translation units with the Rust archive in Release. The ELF64 AArch64 shared object is 6,233,344 bytes. Link-time imports resolved against the SDK with `--no-undefined`. [Build receipt](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-native-services-link.json). |
+| Remaining acceptance | Commercial DevEco/Hvigor HAP build and signing, installation, JSVM execution, GPU pixels, actual touch and surface reconstruction, force-stop save recovery, device power loss and hardware performance. |
 
-The original bundle ran in Node. HAP compilation, signed phone installation, driver pixels and hardware performance await qualification. Audio, networking, advanced rendering and IME remain separate porting work.
-
-The build instructions, entry API, limits, source references and exact verification commands are in the [HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md). The official Huawei toolchain download requires account access; do not replace it with an unofficial archival SDK or imply vendor acceptance.
+The earlier 40-card EGR2 fixture, texture republication and touch cancellation remain covered by the portable source checks. Skinned or resident 3D, audio, networking and IME remain separate development work. API 12 is the original minimum source contract. The current native library linked against the public 6.0.0.47 API 20 SDK. Native device and operating-system compatibility must be recorded for each tested combination. [HarmonyOS build instructions](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md).

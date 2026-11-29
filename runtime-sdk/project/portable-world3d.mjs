@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createWorldProjectEncoder } from './world3d-frame.mjs';
+export { loadPortableGlb } from './portable-model.mjs';
 
 const SOLID_FRAME = 0x31443345;
 const TEXTURED_FRAME = 0x32443345;

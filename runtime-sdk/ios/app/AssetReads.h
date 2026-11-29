@@ -2,7 +2,8 @@
 #import <Foundation/Foundation.h>
 
 @interface AssetReads : NSObject
-- (instancetype)initWithBundle:(NSBundle *)bundle completion:(void (^)(int, NSString *))completion;
+- (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int, NSString *))completion;
+- (NSDictionary *)diagnostics;
 - (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format;
 - (BOOL)next:(int)identifier;
 - (NSString *)take:(int)identifier;

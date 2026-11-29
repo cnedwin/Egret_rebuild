@@ -89,6 +89,18 @@ The simulator workflow runs this reference and the 2D fixture on one boot. Its W
 
 ## Archive and export a signed IPA
 
+For a larger model with an embedded PNG, prepare the portable project before creating the Apple bundle. The build converts the embedded base-color PNG into RGBA and packages it with the original mesh. The app reads that prepared model through the same named chunk reader used for other game assets.
+
+```bash
+node runtime-sdk/examples/portable-model/prepare.mjs "$OUT/model-project"
+node runtime-sdk/ios/prepare.mjs --esbuild "$OUT/bundler/node_modules/esbuild" \
+  --project "$OUT/model-project" --out "$OUT/model-scene"
+EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=com.example.egret.modelqa \
+  bash runtime-sdk/ios/build.sh device "$OUT/model-qa" "$OUT/model-scene"
+```
+
+The hosted workflow keeps a second unsigned arm64 archive, `EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip`, alongside the default app. For phone testing, use your registered bundle identifier, signing identity and provisioning profile. The QA app records model reads and the rendered samples in its Documents directory. The simulator check compares the staged model length against a canceled read and a complete seven-chunk retry, then checks the foreground mesh, its texture, the rear mesh, the HUD, and the recovered frame. The receipt distinguishes an outstanding canceled pull from a stale completion discarded by the native reader.
+
 The device project can also archive without distribution credentials. To export a signed build, set your registered bundle ID before generating it. Select your development team, signing certificate and matching provisioning profile in the generated Xcode project's Signing & Capabilities. Use Product → Archive with a generic iOS device destination. In Organizer choose Distribute App and the method applicable to your account and devices. Export the signed IPA and keep the matching archive and export settings for subsequent versions.
 
 From the same Mac you can repeat the signed archive with the selected team and an export options plist produced by Xcode for your distribution method. The wrapper takes the already generated project and fresh output directories. It writes the IPA checksum after export.

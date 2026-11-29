@@ -2,13 +2,18 @@
 import { createPortableScene } from '../project/portable-scene.mjs';
 import { createHarmonyAssetReads } from './asset-reads.mjs';
 
-export function createHarmonySession(openGame, manifest = {}) {
+export function createHarmonySession(openGame, manifest = {}, saves) {
   let published;
   let closing;
   let layout;
   const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
   const scene = createPortableScene({
     ...reads.bridge,
+    ...(saves && {
+      saveRead: key => JSON.stringify({ value: saves.read(key) }),
+      saveWrite: (key, value) => saves.write(key, value),
+      saveRemove: key => saves.remove(key)
+    }),
     upload(slot, width, height, data, worldColor = false) {
       published.push(worldColor ? { slot, width, height, data, worldColor } : { slot, width, height, data });
       return true;
