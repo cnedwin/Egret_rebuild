@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/november-27-claude-hardware.md)
 
 This review follows the earlier [November hardware verification](november-browser-hardware.md), which covered the first-parent merges through #442. It identifies the 31 subsequently merged PRs whose source branch begins with `claude/`, up to [#515](https://github.com/cnedwin/Egret_rebuild/pull/515). The main test input was `13d70b73904266c11b23de4c09c239240a7162db`. While tests were running, [#516](https://github.com/cnedwin/Egret_rebuild/pull/516) merged; its new contract was tested separately on `477cc78b3f7135e5b90b9ff9f9b013b0dee6364a`, giving 32 inventoried PRs. The later publication of these records does not change either tested engine.
 
-The [measurement record](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/november-27-claude-hardware.json) lists every PR, its merge commit, the applicable verification route, original report and fixture digests, individual observations and remaining limitations.
+The [measurement record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/november-27-claude-hardware.json) lists every PR, its merge commit, the applicable verification route, original report and fixture digests, individual observations and remaining limitations.
 
 ## Devices and method
 

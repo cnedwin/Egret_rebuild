@@ -4,7 +4,7 @@
 
 本轮接续此前覆盖至 #442 的[11 月显卡验收](november-browser-hardware.md)。核查其后来源分支以 `claude/` 开头的 31 个已合并 PR，覆盖至 [#515](https://github.com/cnedwin/Egret_rebuild/pull/515)。主要测试固定在主干 `13d70b73904266c11b23de4c09c239240a7162db`。测试期间又合入 [#516](https://github.com/cnedwin/Egret_rebuild/pull/516)，其新增契约单独在 `477cc78b3f7135e5b90b9ff9f9b013b0dee6364a` 上验证，合计核查 32 个 PR。证据随后的提交不改变任何已测引擎。
 
-[机器可读验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/november-27-claude-hardware.json) 列出了各 PR、合并提交、相应验收方式、原报告及夹具摘要、实际观测和剩余限制。
+[机器可读验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/november-27-claude-hardware.json) 列出了各 PR、合并提交、相应验收方式、原报告及夹具摘要、实际观测和剩余限制。
 
 ## 设备与口径
 

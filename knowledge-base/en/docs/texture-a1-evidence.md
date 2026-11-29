@@ -1,12 +1,14 @@
 # Texture A1 CPU evidence
 
-Scope: reproducible CPU validation evidence. Tests exercise actual factory/runtime/capture/mixed copier/preparation/packing; production-host rejection uses injected Canvas/GPU boundaries and actual host code. Browser sampled images, device performance and GPU lifetime remain untested. Independent review and publication validation are separate from these results. [API and ownership](../texture-a1.md).
+English | [简体中文](../../Cns/docs/texture-a1-evidence.md)
+
+Scope: reproducible CPU validation evidence. Tests exercise actual factory/runtime/capture/mixed copier/preparation/packing; production-host rejection uses injected Canvas/GPU boundaries and actual host code. Browser sampled images, device performance and GPU lifetime remain untested. Independent review and publication validation are separate from these results. [API and ownership](texture-a1.md).
 
 ## Cases and independent origins
 
 PASS: literal identity clip x1..3 of4×4 returns UV .25/.75; reflection a=-1,tx4 swaps them, preserving y UVs. Reflected packed corner coordinates are x±.5,y±1 with original matching UVs. Quad emits six vertices96 bytes, alpha stays .5 metadata;95 bytes fails budget.
 
-PASS: C2 adapts the pre-existing rectangle regression P=(4,16),Q=(15.999999999999998,28), frame48×40, exactly one specified clip to a new factory-created1×1 red image. Independent u=480,v=2^-46 yields t=1 and directly computed complementary s=v/(u+v), whose coordinate evaluation rounds to Q. A's Q UV is(1,0); B exchanges transformed axes, Q UV is(0,1). Position sets match; texture mappings need not match. No epsilon, output-derived pixel oracle or experiment-derived expected pixel is implied. Fixture: [image-affine-oracles](../../tests/fixtures/image-affine-oracles.mjs).
+PASS: C2 adapts the pre-existing rectangle regression P=(4,16),Q=(15.999999999999998,28), frame48×40, exactly one specified clip to a new factory-created1×1 red image. Independent u=480,v=2^-46 yields t=1 and directly computed complementary s=v/(u+v), whose coordinate evaluation rounds to Q. A's Q UV is(1,0); B exchanges transformed axes, Q UV is(0,1). Position sets match; texture mappings need not match. No epsilon, output-derived pixel oracle or experiment-derived expected pixel is implied. Fixture: [image-affine-oracles](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/fixtures/image-affine-oracles.mjs).
 
 PASS: adjacent identical position/UV dedup; conflicting UV, nonadjacent duplicate and mixed turns precision; five collinear-attributed vertices retained, all-collinear empty. Bounds2^-101/2^21 range; edge budget0 and quad vertex budget5 fail budget. Zero alpha/singularity/empty clips still preflight later invalid clips and keep empty image/view/alpha metadata. Inverted packed winding precision; represented zero triangle emits0/count1. u=1+2^-23 survives float32 exactly, demonstrating no clamp.
 

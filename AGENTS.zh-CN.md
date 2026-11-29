@@ -255,3 +255,9 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 - 重放已成为证据的十四个功能，其对外类型行为由 `tools/check-type-lanes.mjs` 和 `tests/types/type-lanes.json` 保持。只有在确实打算改变对外类型时才运行 `--record`，并审阅每一行变化。
 - 过期的证据检查既不是失败，也不是通过。永远不要把它报告成其中任何一种。
 - 非产品文件（第三方声明、冻结的编译器输入、台账）的哈希仍按原有规则。
+
+## 证据放在哪里
+
+- 新的机器证据写到 `verification/` 下：真机、浏览器和硬件上的运行记录放 `verification/devices/`，发布与发行记录放 `verification/releases/`，功能验证记录放在它们旁边。新的运行写新的记录，不修改旧记录。
+- `knowledge-base/evidence/` 是早期证据的封存档案，`tools/contribution-metadata.mjs` 拒绝在那里新增或修改文件。顶层 `docs/` 目录已停用，`tools/check-repository-hygiene.mjs` 拒绝在那里新增文件。
+- 解释证据的阅读文档放 `knowledge-base/en/` 和 `knowledge-base/Cns/`。组件自己的脚本每次运行都会重写的结果，例如 `runtime-sdk/measurements/` 和各示例的 `verification-summary.json`，留在组件旁边。`verification/relocations.json` 记录从 `docs/` 搬出和在 `verification/` 内调整位置的文件。

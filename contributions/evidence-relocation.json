@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/releases/EXPORT-MANIFEST.json",
+      "originRole": "First-party manifest of the October 2026 candidate export and the identities of the files it carried; a historical release record, moved unchanged from the repository root; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/texture-a1-evidence.md",
+      "originRole": "International documentation navigation or first-party publication tooling; historical evidence remains separately versioned."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/texture-a1-evidence.md",
+      "originRole": "International documentation navigation or first-party publication tooling; historical evidence remains separately versioned."
+    },
+    {
+      "path": "knowledge-base/en/docs/texture-a1.md",
+      "originRole": "International documentation navigation or first-party publication tooling; historical evidence remains separately versioned."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/texture-a1.md",
+      "originRole": "International documentation navigation or first-party publication tooling; historical evidence remains separately versioned."
+    },
+    {
+      "path": "verification/releases/audited-export-manifest.json",
+      "originRole": "First-party historical publication audit record audited-export-manifest.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/bilingual-audited-manifest.json",
+      "originRole": "First-party historical publication audit record bilingual-audited-manifest.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/bilingual-publication-verification.json",
+      "originRole": "First-party historical publication audit record bilingual-publication-verification.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/bilingual-review.json",
+      "originRole": "First-party historical publication audit record bilingual-review.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/code-export-stage.json",
+      "originRole": "First-party historical publication audit record code-export-stage.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/community-integrity.json",
+      "originRole": "First-party historical publication audit record community-integrity.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/english-comment-provenance.json",
+      "originRole": "First-party historical publication audit record english-comment-provenance.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/asset-core-review-initial.json",
+      "originRole": "First-party historical release record asset-core-review-initial.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/CancellationSignal.ts",
+      "originRole": "First-party sealed snapshot of packages/contracts/src/CancellationSignal.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/Diagnostic.ts",
+      "originRole": "First-party sealed snapshot of packages/contracts/src/Diagnostic.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/Disposable.ts",
+      "originRole": "First-party sealed snapshot of packages/contracts/src/Disposable.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/HostAdapter.ts",
+      "originRole": "First-party sealed snapshot of packages/contracts/src/HostAdapter.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/engine/src/Engine.ts",
+      "originRole": "First-party sealed snapshot of packages/engine/src/Engine.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/engine/src/closeHost.ts",
+      "originRole": "First-party sealed snapshot of packages/engine/src/closeHost.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/engine/src/createEngine.ts",
+      "originRole": "First-party sealed snapshot of packages/engine/src/createEngine.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/engine/src/surfaceOwnership.ts",
+      "originRole": "First-party sealed snapshot of packages/engine/src/surfaceOwnership.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/CancellationController.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/CancellationController.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/DisplayObject.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/DisplayObject.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/DisplayObjectContainer.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/DisplayObjectContainer.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/EgretError.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/EgretError.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/Event.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/Event.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/EventDispatcher.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/EventDispatcher.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/Scope.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/Scope.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/Stage.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/Stage.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/diagnostics.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/diagnostics.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/displayTreeState.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/displayTreeState.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/ownership.ts",
+      "originRole": "First-party sealed snapshot of packages/runtime/src/ownership.ts as it stood at 0.10.0, kept for comment provenance; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/comment-source-binding-0.10.0.json",
+      "originRole": "First-party historical release record comment-source-binding-0.10.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/export-0.10.0.json",
+      "originRole": "First-party historical release record export-0.10.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/export-0.11.0.json",
+      "originRole": "First-party historical release record export-0.11.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/export-0.12.0.json",
+      "originRole": "First-party historical release record export-0.12.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/knowledge-base-validation-0.11.0.json",
+      "originRole": "First-party historical release record knowledge-base-validation-0.11.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/knowledge-base-validation-0.12.0.json",
+      "originRole": "First-party historical release record knowledge-base-validation-0.12.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/source-origin-0.10.0.json",
+      "originRole": "First-party historical release record source-origin-0.10.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/source-origin-0.11.0.json",
+      "originRole": "First-party historical release record source-origin-0.11.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/history/source-origin-0.12.0.json",
+      "originRole": "First-party historical release record source-origin-0.12.0.json of an earlier version; moved unchanged from verification/history/; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/release-audit.json",
+      "originRole": "First-party historical publication audit record release-audit.json; moved unchanged from verification/; Apache-2.0."
+    },
+    {
+      "path": "tools/repository-hygiene-baseline.json",
+      "originRole": "Independent first-party repository identity tooling or paired publication material"
+    },
+    {
+      "path": "verification/relocations.json",
+      "originRole": "First-party record of the files moved out of docs/ and reorganized within verification/, with their earlier paths and identities; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/README.md",
+      "originRole": "First-party English guide to the verification/ evidence directory and what goes where; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/README.zh-CN.md",
+      "originRole": "First-party Chinese guide to the verification/ evidence directory and what goes where; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/texture-a1.md",
+      "zh": "knowledge-base/Cns/docs/texture-a1.md"
+    },
+    {
+      "en": "knowledge-base/en/docs/texture-a1-evidence.md",
+      "zh": "knowledge-base/Cns/docs/texture-a1-evidence.md"
+    },
+    {
+      "en": "verification/README.md",
+      "zh": "verification/README.zh-CN.md"
+    }
+  ]
+}

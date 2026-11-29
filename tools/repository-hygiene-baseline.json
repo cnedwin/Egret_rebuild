@@ -592,7 +592,7 @@
       ]
     },
     {
-      "path": "verification/code-export-stage.json",
+      "path": "verification/releases/code-export-stage.json",
       "bytes": 37021,
       "sha256": "ef3a6b6971f7e6ffcb2d26c4eaa3df4d1f26974a4eb8cb68603943e06ebfd79e",
       "violations": [
@@ -600,7 +600,7 @@
       ]
     },
     {
-      "path": "verification/history/comment-source-0.10.0/packages/runtime/src/DisplayObject.ts",
+      "path": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/DisplayObject.ts",
       "bytes": 1224,
       "sha256": "d64dde4b35ca2cf929ae14a2f99b59f7e0efbb02cb5a363ff0ff6975b5aadebd",
       "violations": [
@@ -608,7 +608,7 @@
       ]
     },
     {
-      "path": "verification/history/knowledge-base-validation-0.11.0.json",
+      "path": "verification/releases/history/knowledge-base-validation-0.11.0.json",
       "bytes": 103653,
       "sha256": "5946477d9b5c55c7babd12fd11b274fee68a5d60def40c1d317ffae1d42ae624",
       "violations": [
@@ -617,7 +617,7 @@
       ]
     },
     {
-      "path": "verification/history/knowledge-base-validation-0.12.0.json",
+      "path": "verification/releases/history/knowledge-base-validation-0.12.0.json",
       "bytes": 102510,
       "sha256": "4952a4b00a9097a60f1ede3379ffb059f755fae1c6211aa91f006c581de59003",
       "violations": [

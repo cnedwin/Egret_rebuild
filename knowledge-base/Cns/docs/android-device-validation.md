@@ -22,7 +22,7 @@
 | 装备文案与替换字体 | 原失败状态、反复切换，以及使用所选字体组的虚拟行 | 示例修正后每后端 5 项针对性断言。核心／字体预算及字体字节不变。 |
 | 装备 UI 持续运行 | 1801.1 秒、60 个检查点、359 次 UI 操作及 47451 次被动回调 | 示例层修正后完成；无意外示例错误，字体组保持有界，最终字体／Scope／输入清理分别记录。该低频组件日程不是 M4 混合验收负载。 |
 
-断言数量仅描述本轮有限执行顺序，不构成合并后的验收分数。[机器可读摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/android-device/2026-11-06.json)分别保留源码身份、比较范围、失败记录及边界。
+断言数量仅描述本轮有限执行顺序，不构成合并后的验收分数。[机器可读摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-device/2026-11-06.json)分别保留源码身份、比较范围、失败记录及边界。
 
 ## 装备字体修正
 
@@ -56,7 +56,7 @@
 
 ## 回调、内存与生命周期补充验证 — 2026-11-07
 
-本轮沿用同一台手机和 Chrome 版本，应用基线为已发布的 `0d1bce5`。选定 SDK、第三方与素材构建输入均重新核对了原快照；相对最初基线，仅 PR #129 已评审的示例源码与指南不同。既有固定像素／功能矩阵和原始 30 分钟记录直接复用。本轮没有修改引擎、示例、依赖、预算或触摸实现。[脱敏观测摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/android-device/2026-11-07.json)分别保留范围与源码身份。
+本轮沿用同一台手机和 Chrome 版本，应用基线为已发布的 `0d1bce5`。选定 SDK、第三方与素材构建输入均重新核对了原快照；相对最初基线，仅 PR #129 已评审的示例源码与指南不同。既有固定像素／功能矩阵和原始 30 分钟记录直接复用。本轮没有修改引擎、示例、依赖、预算或触摸实现。[脱敏观测摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-device/2026-11-07.json)分别保留范围与源码身份。
 
 ### 回调间隔
 

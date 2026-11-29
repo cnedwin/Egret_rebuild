@@ -4,7 +4,7 @@
 
 2026-11-07 · 单台 SM-F966U1，设备报告 Android 17、Chrome 156.0.8078.79、三星键盘 5.9.40.75 · M3.3 有限证据；完整 M3／M4 保持 OPEN。
 
-本轮通过真实 input／textarea、已准入配对字体和共享渲染器验证既有[原生编辑器](native-text-editing.md)。[机器可读记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/android-device/native-text-editing-2026-11-07.json)分别标识实际软键盘、受控调用、最终源码生命周期，以及复用的前序证据。此前 Android 组件与回调／内存结果保持不变。
+本轮通过真实 input／textarea、已准入配对字体和共享渲染器验证既有[原生编辑器](native-text-editing.md)。[机器可读记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-device/native-text-editing-2026-11-07.json)分别标识实际软键盘、受控调用、最终源码生命周期，以及复用的前序证据。此前 Android 组件与回调／内存结果保持不变。
 
 ## 修复内容
 

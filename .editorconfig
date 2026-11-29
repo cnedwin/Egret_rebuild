@@ -7,7 +7,7 @@ insert_final_newline = true
 trim_trailing_whitespace = false
 
 # Original evidence, upstream material and legal notices keep their exact bytes.
-[{knowledge-base/evidence/**,knowledge-base/experiments/**,verification/history/**,third-party/**,**/LICENSE*,**/NOTICE*,**/COPYING*,LICENSE*,NOTICE*,COPYING*}]
+[{knowledge-base/evidence/**,knowledge-base/experiments/**,verification/releases/history/**,third-party/**,**/LICENSE*,**/NOTICE*,**/COPYING*,LICENSE*,NOTICE*,COPYING*}]
 charset = unset
 end_of_line = unset
 insert_final_newline = unset

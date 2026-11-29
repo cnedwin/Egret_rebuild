@@ -255,3 +255,9 @@ A check that compares a source or emitted file of a package with recorded bytes 
 - Public type behavior of the fourteen features whose replays became evidence is held by `tools/check-type-lanes.mjs` and `tests/types/type-lanes.json`. Run `--record` only when a public type was meant to change, and review every changed line.
 - A stale evidence check is neither a failure nor a pass. Never report it as either.
 - Hashes of files that are not product files (third-party notices, frozen compiler inputs, ledgers) keep their existing rules.
+
+## Where evidence goes
+
+- Write new machine evidence under `verification/`: runs on real devices, browsers and hardware in `verification/devices/`, publication and release records in `verification/releases/`, and feature verification records beside them. Write a new record for a new run; never edit an old one.
+- `knowledge-base/evidence/` is the sealed archive of earlier evidence; `tools/contribution-metadata.mjs` refuses a new or changed file there. The top-level `docs/` directory is retired, and `tools/check-repository-hygiene.mjs` refuses a file there.
+- Reading documents that explain evidence go to `knowledge-base/en/` and `knowledge-base/Cns/`. Results that a component's own script rewrites on every run, such as `runtime-sdk/measurements/` and the examples' `verification-summary.json`, stay beside the component. `verification/relocations.json` records the files moved out of `docs/` and within `verification/`.

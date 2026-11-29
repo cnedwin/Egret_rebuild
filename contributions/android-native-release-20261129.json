@@ -16,7 +16,7 @@
       "originRole": "First-party native release and physical-device evidence, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "docs/evidence/android-native-release-20261129.json",
+      "path": "verification/devices/android-native-release-20261129.json",
       "originRole": "First-party native release and physical-device evidence, independently authored with AI assistance; Apache-2.0."
     }
   ]
