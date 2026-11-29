@@ -85,6 +85,8 @@ The public OpenHarmony 6.0 Release SDK (API 20, 6.0.0.47) linked the generated g
 
 The [skinning build receipt](../measurements/openharmony-portable-skin-link.json) records the subsequent 6,234,672-byte ARM64 library. The generated Harmony game in a bare JS context produced two 1,416-byte frames. Touch changed the second joint’s Y translation from 0 to 0.6. Pause/resume preserved the second frame and color page. The generated native host linked the shared Rust admission and GLES skinning path against the same SDK. GPU pixels and frame times still require a device.
 
+The public API 20 ArkTS compiler compiled the generated project’s game page and ability into 20,804 and 5,652 bytes of Ark bytecode. The SDK disassembler found the native renderer import and the call that opens the page. Type checking reported zero errors and one warning that the SDK cannot verify native library imports. The game page uses separate logical dimensions for coordinate mapping, and the ability handles page-load errors. The HAP packer requires the Stage build’s generated `module.json`. An official Hvigor build and device installation remain outstanding.
+
 To repeat the native link, set `OHOS_NATIVE` to the SDK's `native` directory and run in the prepared project after `node build.mjs --native`.
 
 ```sh

@@ -88,6 +88,20 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/qa/model.xcarchive" CODE_SIGNING_ALLOWED=NO
           ditto -c -k --keepParent "$RUNNER_TEMP/qa/model.xcarchive" "$RUNNER_TEMP/EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip"
           (cd "$RUNNER_TEMP" && shasum -a 256 EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip > EgretRuntime-iOS-model-QA-unsigned.sha256)
+          # Keep a playable device build of the same animation used by the simulator.
+          EGRET_BUNDLE_ID=org.egret.runtime.ios.skin bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/skin" "$RUNNER_TEMP/skin-scene"
+          skin_archive="$RUNNER_TEMP/skin/pennant.xcarchive"
+          xcodebuild archive -project "$RUNNER_TEMP/skin/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
+            -configuration Release -destination 'generic/platform=iOS' -archivePath "$skin_archive" CODE_SIGNING_ALLOWED=NO
+          skin_app="$skin_archive/Products/Applications/EgretPlayer.app"
+          test -x "$skin_app/EgretPlayer"
+          cmp "$RUNNER_TEMP/skin-scene/assets.json" "$skin_app/assets.json"
+          cmp "$RUNNER_TEMP/skin-scene/scene.js" "$skin_app/scene.js"
+          for asset in "$RUNNER_TEMP"/skin-scene/asset-*.data; do
+            cmp "$asset" "$skin_app/$(basename "$asset")"
+          done
+          ditto -c -k --keepParent "$skin_archive" "$RUNNER_TEMP/EgretRuntime-iOS-skin-unsigned.xcarchive.zip"
+          (cd "$RUNNER_TEMP" && shasum -a 256 EgretRuntime-iOS-skin-unsigned.xcarchive.zip > EgretRuntime-iOS-skin-unsigned.sha256)
       - name: Keep the unsigned iPhone archive
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -97,6 +111,8 @@ jobs:
             ${{ runner.temp }}/EgretRuntime-iOS-unsigned.sha256
             ${{ runner.temp }}/EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip
             ${{ runner.temp }}/EgretRuntime-iOS-model-QA-unsigned.sha256
+            ${{ runner.temp }}/EgretRuntime-iOS-skin-unsigned.xcarchive.zip
+            ${{ runner.temp }}/EgretRuntime-iOS-skin-unsigned.sha256
           compression-level: 0
           if-no-files-found: error
       - name: Run JavaScriptCore and report simulator Metal availability

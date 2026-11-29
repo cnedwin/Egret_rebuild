@@ -20,6 +20,8 @@ E3D1 carries indexed positions and normals. E3D2 adds UVs, a base-color page and
 
 A game with an embedded base-color PNG can prepare the GLB once and load the same file on all three hosts. The model loader reads bounded chunks, releases the reader on failure or cancellation and admits the atlas after a complete load. [Prepare and load a model](native-portable-model.md)
 
+A two-bone GLB was exercised on iOS Simulator 26.2 with Metal. The checks cover the moving tip, stationary root, rear mesh, transparent HUD and reconstruction after release. The same game ran on the physical Fold7. [iOS receipts and screenshots](https://github.com/cnedwin/Egret_rebuild/actions/runs/46214766221/artifacts/15291691783) · [Fold7 results](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-skinned-model-fold7.json)
+
 ### Android
 
 Follow the [Android project player guide](android-project-player.md) for toolchain and release signing. The sample's `project.json` declares the same 160 × 120 stage, and its `main.mjs` simply installs the portable profile:

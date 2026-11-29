@@ -114,5 +114,63 @@
     "elfSha256": "a0518ff074a9d1d667c02ea04bec75d2f1fdc1ef83c3817ac34da27a1c9c7ba5",
     "elfBuildId": "444824a36e5113e8f00a0d5a10f3fe93f5286836",
     "rustArchiveSha256": "33578bb48487c43bc3a49c5dda5fb3a948be06991cbcb7b921018ecbce5be5db"
+  },
+  "stageArkTS": {
+    "sdk": "Public OpenHarmony 6.0 API 20, 6.0.0.47 (Beta1 components), Windows x64",
+    "componentSha256": {
+      "ets": "17d5890b1d67ebfebf812e3a5209c3199515e8f0e4d33b053805c39b8f2ac770",
+      "toolchains": "57835bb3b1e235ee5c5c1ff2939a6a685df18ee6774839cc0571e6210f943677"
+    },
+    "source": "Actual entry/src/main/ets from the prepared portable-skin project",
+    "typecheck": {
+      "compiler": "SDK ETS-enabled TypeScript 4.9.5, native ScriptKind.ETS, SDK tsconfig.esm and ArkUI/api/kit declarations",
+      "sourceAndDeclarationFiles": 508,
+      "baselineErrors": [
+        "TS2416: two stage-size fields shadow ArkUI component methods",
+        "TS28040: unhandled WindowStage.loadContent error"
+      ],
+      "finalErrors": 0,
+      "remainingWarning": "TS28014: SDK does not check imports from native .so modules. The app declares the tick result in its native interface and the native host has separate link evidence."
+    },
+    "compile": {
+      "driver": "SDK ets-loader package webpack.config.js with buildMode=debug, compilerType=ark, runtimeOS=OpenHarmony, minPlatformVersion=12, using the generated module.json5 and resources/base/profile",
+      "node": "26.7.0",
+      "mode": "jsbundle, per-entry es2abc output",
+      "result": "SUCCESS, one ArkTS warning (TS28014)",
+      "inspection": "Both outputs start with the Ark PANDA magic. The public SDK ark_disasm successfully decoded each file.",
+      "bytecode": [
+        {
+          "entry": "pages/Index",
+          "sourceSha256": "493926067272be5545164cfa1440e0743117a18e9e67055890366c725b1d2fb5",
+          "bytes": 20804,
+          "sha256": "2389bcdc3323bf601f879a622f71119448c71aa127928a46572f0c451e8d547f",
+          "instructionsReferTo": [
+            "requireNapi",
+            "egret_runtime",
+            "getHostContext",
+            "tick",
+            "readResult"
+          ]
+        },
+        {
+          "entry": "entryability/EntryAbility",
+          "sourceSha256": "085270209a92eeaa815578b9aa527b93fb4d3c2c731750e992f00f26caee7064",
+          "bytes": 5652,
+          "sha256": "f8d59048ac472ce41e814c49cd353ecfb34c3c288fdfc8b9823d4164cb828119",
+          "instructionsReferTo": [
+            "loadContent",
+            "pages/Index"
+          ]
+        }
+      ]
+    },
+    "packageBoundary": "The SDK app_packing_tool.jar in HAP mode requires the build-generated module.json. The tested project configuration module.json5 was rejected with error 10011001. The official Hvigor Stage build driver was unavailable. No HAP was assembled or installed.",
+    "packageTools": {
+      "resourceCompiler": "restool.exe",
+      "moduleBytecode": "es2abc.exe supports --module and --merge-abc. merge_abc.exe takes compiler proto inputs.",
+      "resourceAttempt": "Compiling AppScope and entry together without a built module manifest returned 11211002. Supplying the unprocessed module.json5 returned 11203003.",
+      "hapPacker": "app_packing_tool.jar --mode hap requires the Stage-generated module.json and returned 10011001 on the project's module.json5.",
+      "missingInput": "The official Hvigor Stage build was unavailable. The per-entry jsbundle ABCs do not provide the merged Stage manifest or prove an ES module HAP."
+    }
   }
 }

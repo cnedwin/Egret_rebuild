@@ -20,6 +20,8 @@ E3D1 携带索引、位置和法线，E3D2 增加 UV、基础色贴图页和双�
 
 模型的基础色贴图若是内嵌 PNG，可以在构建时转换一次 GLB，再让三个宿主读取同一文件。加载器分块读取，失败或取消时释放读取器，只在完整加载后交付图集。[模型的准备与加载](native-portable-model.md)
 
+同一份双骨骼 GLB 已在 iOS 26.2 模拟器的 Metal 和 Fold7 真机运行。检查覆盖移动的骨骼末端、保持原位的根部、后方网格、透明界面和释放后的画面重建。[iOS 记录和截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46214766221/artifacts/15291691783) · [Fold7 真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-skinned-model-fold7.json)
+
 ### Android
 
 按 [Android 工程播放器指南](android-project-player.md) 配置工具链和发行签名。示例 `project.json` 声明同样的 160 × 120 舞台，`main.mjs` 只负责安装共用入口：
