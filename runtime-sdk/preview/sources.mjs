@@ -44,6 +44,23 @@ for (const file of ['glb-container', 'input-files', 'player-storage', 'player-te
 const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'prepare.mjs', 'entry.mjs',
   'scene.mjs', 'glyphs.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
   'observe-project.mjs'].map(file => 'runtime-sdk/ios/' + file));
+const harmonyos = new Set([
+  'runtime-sdk/ios/packaged-assets.mjs',
+  ...['portable-engine-project', 'player-project', 'host-services', 'player-raster', 'player-text-pages']
+    .map(file => 'runtime-sdk/project/' + file + '.mjs'),
+  ...['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 'portable-raster.mjs', 'portable-lettering.java',
+    'assets-jpeg.java', 'assets-lettering.mjs', 'assets-prepare.mjs', 'assets.mjs',
+    'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file),
+  ...['README.md', 'README.zh-CN.md', 'prepare.mjs', 'build.mjs', 'entry.mjs', 'session.mjs',
+    'clock.mjs', 'asset-layout.mjs', 'asset-reads.mjs', 'packaged-assets.mjs',
+    'examples/touch-square.mjs', 'examples/save-lantern.mjs',
+    'project/.gitignore', 'project/build-profile.json5', 'project/oh-package.json5',
+    'project/hvigorfile.ts', 'project/openharmony-sdk.mjs', 'project/commercial-sdk.mjs',
+    'project/hvigor/hvigor-config.json5', 'project/entry/build-profile.json5',
+    'project/entry/hvigorfile.ts', 'project/entry/oh-package.json5',
+    'project/AppScope/app.json5', 'project/entry/src/main/module.json5',
+    'project/entry/src/main/cpp/CMakeLists.txt'].map(file => 'runtime-sdk/harmonyos/' + file)
+]);
 const android = new Set(['icu-19dfb44.LICENSE', 'v8-15.8.62.52.NOTICES'].map(file => 'third-party/' + file));
 for (const file of ['v8-dependencies.mjs', 'v8-provenance.json', 'src/chunk_base64.c', 'src/renderer_jni.c',
   'network/install.mjs', 'network/licenses/Java-WebSocket-1.6.0.LICENSE', 'network/licenses/slf4j-2.0.13.LICENSE',
@@ -62,6 +79,12 @@ const commonGroups = [
   /^runtime-sdk\/native\/(?:src\/[\w-]+\.(?:rs|vert|frag)|include\/[\w-]+\.h)$/
 ];
 const iosApp = /^runtime-sdk\/ios\/app\/[\w-]+\.(?:m|h|plist|metal)$/;
+const harmonyGroups = [
+  /^runtime-sdk\/harmonyos\/project\/(?:AppScope|entry\/src\/main)\/resources\/(?:[\w-]+\/)*[\w.-]+\.(?:json|svg)$/,
+  /^runtime-sdk\/harmonyos\/project\/entry\/src\/main\/cpp\/[\w-]+\.(?:cpp|h)$/,
+  /^runtime-sdk\/harmonyos\/project\/entry\/src\/main\/cpp\/types\/libegret_runtime\/(?:index\.d\.ts|oh-package\.json5)$/,
+  /^runtime-sdk\/harmonyos\/project\/entry\/src\/main\/ets\/(?:[\w-]+\/)*[\w-]+\.ets$/
+];
 const androidGroups = [
   /^runtime-sdk\/android\/player\/(?:v8|src)\/org\/egret\/runtime\/player\/\w+\.java$/,
   /^runtime-sdk\/android\/player\/consumers\/[\w-]+\.(?:java|gradle)$/,
@@ -73,7 +96,7 @@ if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('Expected a full source commit')
 const tree = execFileSync('git', ['ls-tree', '--full-tree', '-rz', commit], {
   cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
 });
-const inventory = { android: [], ios: [] };
+const inventory = { android: [], ios: [], harmonyos: [] };
 for (const record of tree.split('\0')) {
   if (!record) continue;
   const tab = record.indexOf('\t');
@@ -83,14 +106,16 @@ for (const record of tree.split('\0')) {
   const inAndroid = shared || android.has(name) || (name !== 'runtime-sdk/project/check-portable-bundles.mjs'
     && androidGroups.some(pattern => pattern.test(name)));
   const inIos = shared || ios.has(name) || iosApp.test(name);
-  if (!inAndroid && !inIos) continue;
+  const inHarmony = shared || harmonyos.has(name) || harmonyGroups.some(pattern => pattern.test(name));
+  if (!inAndroid && !inIos && !inHarmony) continue;
   const [mode, type, oid] = record.slice(0, tab).split(' ');
   if (type !== 'blob' || !['100644', '100755'].includes(mode)) throw Error('Expected regular source: ' + name);
   const entry = { path: logicalPath(name), mode, oid };
   if (inAndroid) inventory.android.push(entry);
   if (inIos) inventory.ios.push(entry);
+  if (inHarmony) inventory.harmonyos.push(entry);
 }
-for (const [target, required] of [['android', android], ['ios', ios]]) {
+for (const [target, required] of [['android', android], ['ios', ios], ['harmonyos', harmonyos]]) {
   const names = new Set(inventory[target].map(file => file.path));
   for (const name of [...common, ...required]) if (!names.has(name)) throw Error('Missing kit source: ' + name);
 }

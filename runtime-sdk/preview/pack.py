@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Package two redistributable RSDK source kits from one immutable Git commit."""
+"""Package redistributable RSDK source kits from one immutable Git commit."""
 import argparse
 import hashlib
 import io

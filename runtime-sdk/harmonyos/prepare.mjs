@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // A fresh, self-contained Stage project. The standalone Rust driver builds the archive; the vendor SDK links the HAP.
-import { cp, copyFile, mkdir, mkdtemp, lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, lstat, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ import { readNetworkOrigins } from '../project/network-profile.mjs';
 
 const { values } = parseArgs({ options: {
   esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' }, network: { type: 'string' },
+  'verify-delivery-inputs': { type: 'boolean' },
   target: { type: 'string', default: 'harmonyos' },
   bundle: { type: 'string', default: 'com.egret.runtime' }, name: { type: 'string', default: 'Egret Runtime' },
   'version-code': { type: 'string', default: '1' }, 'version-name': { type: 'string', default: '0.1.0' }
@@ -21,6 +22,7 @@ if (!['harmonyos', 'openharmony-api20'].includes(values.target)) throw Error('Un
 if (values.entry && values.project) throw Error('Supply either --entry or --project');
 if (values.network && values.target !== 'harmonyos') throw Error('Networking requires commercial HarmonyOS API 23 or newer.');
 const origins = values.network ? await readNetworkOrigins(values.network) : undefined;
+if (values['verify-delivery-inputs'] && !values.project) throw Error('--verify-delivery-inputs requires --project');
 const segments = values.bundle.split('.');
 const segment = /^[A-Za-z0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?$/;
 if (values.bundle.length < 7 || values.bundle.length > 128 || segments.length < 3 ||
@@ -34,6 +36,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
 const project = values.project ? await readProject(path.resolve(values.project)) : undefined;
 const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root, 'runtime-sdk/harmonyos/examples/touch-square.mjs'));
+const template = path.join(root, 'runtime-sdk/harmonyos/project');
 try { await lstat(target); throw Error("Output must be a new directory"); } catch (error) { if (error.code !== "ENOENT") throw error; }
 await mkdir(path.dirname(target), { recursive: true });
 const stage = await mkdtemp(path.join(path.dirname(target), '.egret-harmony-'));
@@ -41,7 +44,21 @@ try {
   const esbuild = createRequire(import.meta.url)(path.resolve(values.esbuild));
   if (esbuild.version !== '0.28.2') throw Error('Prepare requires esbuild 0.28.2.');
   const modules = workspaceModules(root);
-  await cp(path.join(root, 'runtime-sdk/harmonyos/project'), stage, { recursive: true });
+  modules.set('@egret/spine', path.join(root, 'packages/spine/dist/index.js'));
+  // A developer may have opened the launcher template itself in the IDE.
+  // Keep its credentials and generated outputs out of every fresh export.
+  const unsigned = JSON.parse(await readFile(path.join(template, 'build-profile.json5'), 'utf8'));
+  if (unsigned.app.signingConfigs.length || unsigned.app.products.some(product => product.signingConfig))
+    throw Error('The launcher template must be unsigned; configure signing in the exported game instead.');
+  const localDirectories = new Set(['.idea', '.sign', '.hvigor', '.ohpm', '.cxx', 'oh_modules', 'node_modules', 'build', 'prebuilt', 'rust-target']);
+  await cp(template, stage, { recursive: true, filter: async source => {
+    const parts = path.relative(template, source).split(path.sep);
+    if (parts.some(part => localDirectories.has(part)) || parts.at(-1) === 'local.properties' ||
+        /\.(?:p12|pfx|pem|cer|crt|key|p7b|hap|app)$/i.test(source)) return false;
+    const info = await lstat(source);
+    if (!info.isFile() && !info.isDirectory()) throw Error('Unexpected non-regular launcher template input');
+    return true;
+  } });
   if (origins) {
     const pages = path.join(stage, 'entry/src/main/ets/pages');
     await copyFile(path.join(root, 'runtime-sdk/harmonyos/network/NetworkProvider.ets'), path.join(pages, 'NetworkProvider.ets'));
@@ -51,9 +68,14 @@ try {
     // maxRedirects is available starting with API 23; older systems retain offline exports.
     profile.app.products[0].compatibleSdkVersion = '6.1.0(23)';
     await writeFile(profileFile, JSON.stringify(profile, null, 2) + '\n');
+  }
+  if (project?.orientation || values.target === 'openharmony-api20' || origins) {
     const moduleFile = path.join(stage, 'entry/src/main/module.json5');
     const module = JSON.parse(await readFile(moduleFile, 'utf8'));
-    module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
+    if (project?.orientation) module.module.abilities[0].orientation = project.orientation;
+    // The public SDK publishes the handheld system capabilities as "default".
+    if (values.target === 'openharmony-api20') module.module.deviceTypes = ['default'];
+    if (origins) module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
     await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
   }
   if (values.target === 'openharmony-api20') {
@@ -61,11 +83,6 @@ try {
     const profile = JSON.parse(await readFile(profileFile, 'utf8'));
     Object.assign(profile.app.products[0], { runtimeOS: 'OpenHarmony', compileSdkVersion: 20, compatibleSdkVersion: 12 });
     await writeFile(profileFile, JSON.stringify(profile, null, 2) + '\n');
-    const moduleFile = path.join(stage, 'entry/src/main/module.json5');
-    const module = JSON.parse(await readFile(moduleFile, 'utf8'));
-    // The public SDK publishes the handheld system capabilities as "default".
-    module.module.deviceTypes = ['default'];
-    await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
     const dependencies = { '@ohos/hvigor': '5.8.9', '@ohos/hvigor-ohos-plugin': '5.8.9', json5: '2.2.3' };
     await writeFile(path.join(stage, 'package.json'), JSON.stringify({ private: true, devDependencies: dependencies }, null, 2) + '\n');
     await writeFile(path.join(stage, '.npmrc'), '@ohos:registry=https://repo.harmonyos.com/npm/\n');
@@ -73,10 +90,11 @@ try {
   const raw = path.join(stage, 'entry/src/main/resources/rawfile');
   await mkdir(raw, { recursive: true });
   await stageRawAssets(raw, project?.assets);
-  await esbuild.build({
+  const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'));
+  const result = await esbuild.build({
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
     outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, target: 'es2022',
-    platform: 'neutral', format: 'iife', legalComments: 'eof',
+    platform: 'neutral', format: 'iife', legalComments: 'eof', metafile: true,
     plugins: [{ name: 'built-egret-modules', setup(builder) {
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
       builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));
@@ -84,6 +102,8 @@ try {
       builder.onLoad({ filter: /^network-flag$/, namespace: 'egret-harmony' }, () => ({ contents: 'export default ' + Boolean(origins) }));
       builder.onResolve({ filter: /^@egret\/native-world3d$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-world3d.mjs') }));
       builder.onResolve({ filter: /^@egret\/(android|native)-player-network$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/network.mjs') }));
+      builder.onResolve({ filter: /^@egret\/native-engine-project$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-engine-project.mjs') }));
+      builder.onResolve({ filter: /^@esotericsoftware\/spine-core$/ }, () => ({ path: spineRequire.resolve('@esotericsoftware/spine-core') }));
       builder.onResolve({ filter: /^(@egret\/|#)/ }, args => {
         const found = modules.get(args.path);
         if (!found) throw Error('Unknown workspace export ' + args.path);
@@ -91,6 +111,17 @@ try {
       });
     }}]
   });
+  if (values['verify-delivery-inputs']) {
+    // A clean source kit must not silently bundle a parent's dependency tree.
+    const owners = await Promise.all([root,path.resolve(values.project),stage].map(owner => realpath(owner)));
+    for (const input of Object.keys(result.metafile.inputs)) {
+      const physical = await realpath(path.resolve(input));
+      if (!owners.some(owner => {
+        const relative = path.relative(owner,physical);
+        return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
+      })) throw Error('Bundled input is outside the handoff: ' + input);
+    }
+  }
   const appFile = path.join(stage, 'AppScope/app.json5');
   const app = JSON.parse(await readFile(appFile, 'utf8'));
   app.app.bundleName = values.bundle;
@@ -110,6 +141,12 @@ try {
   for (const [source, name] of [['LICENSE', 'LICENSE.txt'], ['NOTICE', 'NOTICE.txt'],
       ['third-party/robust-predicates-3.0.3.LICENSE', 'robust-predicates.LICENSE.txt']]) {
     await copyFile(path.join(root, source), path.join(raw, name));
+  }
+  const usesSpine = Object.values(result.metafile.outputs).some(output =>
+    Object.entries(output.inputs).some(([file, use]) => use.bytesInOutput > 0 && file.replaceAll('\\', '/').includes('/@esotericsoftware/spine-core/')));
+  if (usesSpine) {
+    const license = path.join(root, 'third-party/spine-core-4.3.13.LICENSE');
+    await copyFile(license, path.join(raw, 'spine-core-4.3.13.LICENSE.txt'));
   }
   await copyFile(path.join(root, 'runtime-sdk/harmonyos/build.mjs'), path.join(stage, 'build.mjs'));
   await rename(stage, target);

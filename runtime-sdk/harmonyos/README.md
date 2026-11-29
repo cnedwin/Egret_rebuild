@@ -30,6 +30,36 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 A signed release must be built with your signing configuration and `-p buildMode=release`; installation and App Pack packaging depend on the applicable SDK and vendor tools. No credentials belong in the engine repository.
 
+With the commercial DevEco Studio 26.0.1 Windows layout, the generated project can also be built directly from the local command line. Supply the installation root. The driver runs the bundled Ohpm and Hvigor with their own Node, JDK and SDK, after cross-compiling the Rust archive with the selected Rust 1.100.0 toolchain.
+
+```powershell
+node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio'
+# After generating a development signature in this exported project:
+node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio' --signing-config default
+```
+
+A new project has no product signature. The first command produces an unsigned HAP. DevEco 26.0.1 may store automatic signing material in `.sign/sign-config.json5` without linking that name to the default product. The second command binds the named existing local HarmonyOS configuration to the product, then builds `entry-default-signed.hap`. It refuses ambiguous or missing configurations and preserves an existing different selection. This development procedure does not grant a release signature. Use `--build-mode release` with the appropriate owner-provisioned signer for a release-mode build. No signing files or IDE metadata are required by the redistributable source kit. [Official signing instructions](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto/)
+
+When the portable game's `project.json` declares `orientation: "landscape"` or `"portrait"`, its generated EntryAbility manifest uses that startup direction. With no orientation, the system retains its default behavior. [Module configuration](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/module-configuration-file/)
+
+## Prepare the Lantern Shadows 2D game
+
+The existing native Lantern Shadows adapter consumes the same engine project definition on Android and through the portable HarmonyOS host. Use the actual [Lantern Shadows demo revision](https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows) and a licensed TrueType font that covers its labels. The preparation step checks the existing pinned campaign, image and Spine sources, preserves their notices, converts the bounded image strips to straight RGBA, and prepares actual measured glyph pages from the selected font. Supply the font's original license. The font binary stays on the build machine; the exported game contains its glyph images, metrics, notice and input fingerprint.
+
+```sh
+node runtime-sdk/examples/lantern-shadows/prepare-portable.mjs /path/to/LanternShadows out/lantern-game \
+  --font /path/to/NotoSansSC.ttf --font-license /path/to/OFL.txt
+node runtime-sdk/harmonyos/prepare.mjs --project out/lantern-game --verify-delivery-inputs --esbuild /path/to/esbuild \
+  --out out/lantern-harmony --bundle org.egret.example.lantern --name "Lantern Shadows"
+node runtime-sdk/examples/lantern-shadows/check-portable.mjs out/lantern-harmony
+cd out/lantern-harmony
+node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio'
+```
+
+The adapter shares the original campaign and controls with the Android build, including its three acts, animated Spine skins, clipped scrollable playbill, mesh banner, pause and record paths. This preparation uses the existing comparison adapter's muted audio. The fixed glyph and decoded-image catalog is a local build optimization for this game, with no claim of general runtime font shaping or arbitrary image decoding. The Node VM checker exercises the packaged game entry, not the physical JSVM or GPU. It captured 184 EGR5 frames, peaking at 57,200 bytes, and checked republishing the 39 current texture pages and closing the game.
+
+On 2026-11-30, a development-signed 35,190,168-byte ARM64 HAP built with the commercial DevEco 26.0.1 SDK ran on a physical HUAWEI Pura 70 Ultra (HarmonyOS 7.0.0.111). With system touch input, the landscape menu opened Act I; holding right moved the hero to the training dummy, a staff strike produced visible impact sparks and filled one hair-meter segment, and pause retained the scene through four seconds in the background in the same process. After returning, the game continued and the jump was visible. The paused and returned 2,074 × 1,167 gameplay regions had no channel difference exceeding 1/255. This is an opening-play and foreground-recovery observation, not a campaign completion, forced GPU-loss test, performance benchmark or release-signature qualification. The game remains muted; later acts and cold-launch record recovery on HarmonyOS still need device checks. [Physical device and packaged-frame receipt](../measurements/harmonyos-lantern-shadows.json) · [Noto Sans SC license](https://github.com/google/fonts/blob/main/ofl/notosanssc/OFL.txt) · [Existing Android comparison](../measurements/fold7-lantern-shadows.json)
+
 ## Optional native networking
 
 The offline application requires no Internet permission. To enable the NetworkKit client in a commercial HarmonyOS project, supply the same version 1 origin profile used by the [Android player](../android/network/README.md):

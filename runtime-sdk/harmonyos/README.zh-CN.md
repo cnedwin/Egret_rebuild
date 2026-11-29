@@ -30,6 +30,36 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
 
+使用 Windows 版 DevEco Studio 26.0.1 的商业 SDK 时，生成的工程也可以直接通过本地命令构建。指定安装根目录后，工具先用选定的 Rust 1.100.0 交叉编译静态库，再通过 DevEco 自带的 Node、JDK 和 SDK 调用 Ohpm 和 Hvigor。
+
+```powershell
+node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio'
+# 在此输出工程中生成开发签名后：
+node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio' --signing-config default
+```
+
+新工程没有产品签名。第一条命令会生成未签名 HAP。DevEco 26.0.1 自动签名可能仅将签名材料存入 `.sign/sign-config.json5`，尚未把该名称关联到默认产品。第二条命令将指定的现有鸿蒙本地配置关联到产品，生成 `entry-default-signed.hap`。当配置缺失、存在歧义或与既有选择冲突时，工具会报错。开发签名流程不等同于发行签名。使用应用所有者配置的正确签名和 `--build-mode release` 可构建发行模式应用。源码套件不需要签名文件及 IDE 元数据。[华为自动签名指南](https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto/)
+
+便携游戏的 `project.json` 声明 `orientation: "landscape"` 或 `"portrait"` 后，生成的 EntryAbility 使用对应启动方向。省略该字段时由系统决定方向。[模块配置说明](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/module-configuration-file/)
+
+## 准备《灯影·闹天宫》2D 游戏
+
+现有《灯影·闹天宫》原生适配器在 Android 和便携 HarmonyOS 宿主上共用同一个引擎项目定义。使用[实际游戏的固定提交](https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows)以及覆盖其文字、允许使用的 TrueType 字体。准备阶段按原有规则校验固定版本章节、图片和 Spine 源码，保留许可声明。受限大小的图片分片转换为直通 RGBA，字形图页由所选字体实际测量和绘制。请提供字体的原始许可文件。字体原文件留在构建机，输出工程携带字形图、度量、许可和输入指纹。
+
+```sh
+node runtime-sdk/examples/lantern-shadows/prepare-portable.mjs /path/to/LanternShadows out/lantern-game \
+  --font /path/to/NotoSansSC.ttf --font-license /path/to/OFL.txt
+node runtime-sdk/harmonyos/prepare.mjs --project out/lantern-game --verify-delivery-inputs --esbuild /path/to/esbuild \
+  --out out/lantern-harmony --bundle org.egret.example.lantern --name "Lantern Shadows"
+node runtime-sdk/examples/lantern-shadows/check-portable.mjs out/lantern-harmony
+cd out/lantern-harmony
+node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio'
+```
+
+适配器与 Android 版本共用原游戏三幕章节和操作规则，包括 Spine 皮影动画、可裁剪滚动的戏单、旗帜网格、暂停与战绩。此方案沿用现有对照适配器的静音音频设置。预制字形和图片目录为固定游戏的本地构建优化，通用运行时字体排版和任意图片解码另行验证。Node VM 检查执行真实打包入口，不代表实体 JSVM 与 GPU 的表现。该检查捕获 184 帧 EGR5 命令，单帧最大 57,200 字节，并验证重新发布当前 39 页纹理及关闭游戏。
+
+2026-11-30 使用商业 DevEco 26.0.1 SDK 构建的 ARM64 开发签名 HAP（35,190,168 字节），在华为 Pura 70 Ultra（HarmonyOS 7.0.0.111）实体手机上实际运行。通过系统触点操作，横屏菜单进入第一幕；长按向右移动至训练木人，棍击出现可见火花且毛发计量亮起一格。暂停后切后台四秒，再次进入仍在同一进程且保留暂停画面；随后继续演出并跳跃。暂停前后的 2,074 × 1,167 游戏区域像素对照，所有通道差值均不超过 1/255。这是开场玩法及前后台恢复验证，不等同于全部章节通关、强制 GPU 丢失、性能测量或正式发行签名验收。此次适配仍为静音，后续章节和冷启动读取战绩仍需鸿蒙真机核对。[实体设备及打包帧记录](../measurements/harmonyos-lantern-shadows.json) · [Noto Sans SC 许可](https://github.com/google/fonts/blob/main/ofl/notosanssc/OFL.txt) · [既有 Android 对照](../measurements/fold7-lantern-shadows.json)
+
 ## 可选原生网络服务
 
 离线工程不申请联网权限。商业 HarmonyOS 工程通过与 [Android 播放器](../android/network/README.zh-CN.md) 相同的版本 1 源配置启用 NetworkKit 网络服务：

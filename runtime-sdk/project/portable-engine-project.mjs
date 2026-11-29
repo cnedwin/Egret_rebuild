@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+import {createPlayerProject} from './player-project.mjs';
+
+/**
+ * Open the same engine project definition through a portable host. Platform
+ * services are supplied by the real host or a prepared game's resource loader.
+ * The player still owns the engine, Scope, frame clock and texture bindings.
+ */
+export async function openEngineProject(definition, host, {
+  raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false
+} = {}) {
+  const native = {projectFrameVersion: () => subtreeEffects ? 6 : 0, state: value => state(JSON.parse(value))};
+  if (host.audio) native.playSound = name => host.audio.play(name);
+  const project = createPlayerProject(definition, native, undefined, services => ({
+    ...services,
+    assets: host.assets,
+    storage: host.storage,
+    raster,
+    ...(host.audio && {audio: host.audio}),
+    ...(host.network && {network: host.network})
+  }), true);
+  let opened = false;
+  // Before open returns, the outer host has not yet acquired the game object.
+  // Afterwards it owns contact cancellation and invokes close itself.
+  function abort() { if (!opened) void project.close().catch(() => {}); }
+  if (host.signal.aborted) throw host.signal.reason;
+  host.signal.addEventListener('abort', abort, {once: true});
+  try {
+    await project.start();
+    host.signal.throwIfAborted();
+    opened = true;
+    const started = clock();
+    const width = definition.width, height = definition.height;
+    return {
+      width, height, pages: project.currentPages(), currentPages: project.currentPages,
+      capture: () => project.capture(Math.max(0, clock() - started)),
+      input: project.input, pause: project.pause, resume: project.resume,
+      async close() {
+        host.signal.removeEventListener('abort', abort);
+        return project.close();
+      }
+    };
+  } catch (error) {
+    host.signal.removeEventListener('abort', abort);
+    try { await project.close(); }
+    catch (cleanup) { throw new AggregateError([error, cleanup], 'Portable project initialization and disposal failed'); }
+    throw error;
+  }
+}

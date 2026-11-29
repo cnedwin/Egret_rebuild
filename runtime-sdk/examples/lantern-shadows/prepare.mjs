@@ -154,7 +154,8 @@ const matchMedia=()=>({matches:true});
   await writeFile(path.join(dest, 'playbill.mjs'), 'export const playbill=' + JSON.stringify(nodes) + ';\n');
   for (const [src, name] of [
     ['model.mjs', 'model.mjs'],
-    ['main.mjs', 'main.mjs']
+    ['main.mjs', 'main.mjs'],
+    ['campaign.mjs', 'campaign.mjs']
   ])
     await copyFile(path.join(here, src), path.join(dest, name));
   await writeFile(

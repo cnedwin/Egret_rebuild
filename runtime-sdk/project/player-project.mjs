@@ -10,7 +10,7 @@ import { createPlayerAssets } from './player-text-assets.mjs';
 
 import { createPlayerStorage } from './player-storage.mjs';
 
-export function createPlayerProject(definition, native, composeWorld, extendServices) {
+export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false) {
   // Ask the installed native library once. Older player archives have no probe.
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
   const capabilities = Object.freeze({ subtreeEffects: Number.isInteger(version) && version >= 6 });
@@ -30,6 +30,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   let engine, scope, game, opening, closing, retirement, frameId = 0;
   let paused = false, stopped = false, lastTime = -1, pagesReleased = 0;
   let anchor, simulationSeconds = 0;
+  let pageSnapshot;
 
   // The handle captures only its ID and its own identity. Keeping a stale handle
   // in a Scope cannot pin the pixels or evict a later publication of the same image.
@@ -38,9 +39,10 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       release() {
         const current = resident.get(id);
         if (current?.handle !== handle) return false;
-        native.releasePage(id);
+        if (!portableCapture) native.releasePage(id);
         pageIds.delete(current.image);
         resident.delete(id);
+        pageSnapshot = undefined;
         pagesReleased++;
         return true;
       }
@@ -73,12 +75,20 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
     const old = resident.get(id);
     if (old && old.image === image) return old.handle;
     if (pageIds.has(image)) throw new Error('Texture already bound to another page');
-    const bytes = copyImageData2DPixels(image);
-    native.page(id, image.width, image.height, typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes));
+    if (!portableCapture) {
+      const bytes = copyImageData2DPixels(image);
+      native.page(id, image.width, image.height, typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes));
+    }
     if (old) pageIds.delete(old.image);
     const handle = pageHandle(id);
     pageIds.set(image, id);
-    resident.set(id, { image, handle });
+    const entry = { image, handle };
+    if (portableCapture) entry.page = Object.freeze({
+      slot: id, width: image.width, height: image.height, source: image,
+      pixels: () => copyImageData2DPixels(image)
+    });
+    resident.set(id, entry);
+    pageSnapshot = undefined;
     return handle;
   }
 
@@ -98,6 +108,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
         encoder.clear();
         pageIds.clear();
         resident.clear();
+        pageSnapshot = undefined;
         // The optional World3D capture owns a pooled draw list of the last scene.
         composeWorld = extendServices = undefined;
         engine = scope = game = undefined;
@@ -108,8 +119,32 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
     return retirement;
   }
 
+  function capture(elapsedMs) {
+    if (stopped || !game) throw new Error('Project unavailable');
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0) throw new RangeError('Frame clock');
+    if (!paused && elapsedMs >= lastTime) {
+      // Match the browser frame loop's default single capped step after a stall.
+      const gap = anchor === undefined ? 0 : (elapsedMs - anchor) / 1000;
+      simulationSeconds += Math.min(gap, 0.1, engine.clock.maxDeltaSeconds);
+      anchor = lastTime = elapsedMs;
+      engine.advanceTime(simulationSeconds);
+      game.update?.(elapsedMs);
+    }
+    return engine.captureSharedFrame(frameOptions);
+  }
+
   return Object.freeze({
     textResult, hostResult,
+    ...(portableCapture && {
+      capture,
+      currentPages() {
+        if (stopped || !game) throw new Error('Project unavailable');
+        // Keep stable page identities between frames. The portable renderer
+        // republishes these same bytes whenever its GPU generation changes.
+        pageSnapshot ??= Object.freeze([...resident.values()].map(entry => entry.page));
+        return pageSnapshot;
+      }
+    }),
     ...(composeWorld && {
       worldGeometryBatch(epoch, frameId, ordinal) {
         if (stopped || !game) throw new Error('Project unavailable');
@@ -196,17 +231,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       return opening;
     },
     frame(elapsedMs, epoch, previousFrameId) {
-      if (stopped || !game) throw new Error('Project unavailable');
-      if (!Number.isFinite(elapsedMs) || elapsedMs < 0) throw new RangeError('Frame clock');
-      if (!paused && elapsedMs >= lastTime) {
-        // Match the browser frame loop's default single capped step after a stall.
-        const gap = anchor === undefined ? 0 : (elapsedMs - anchor) / 1000;
-        simulationSeconds += Math.min(gap, 0.1, engine.clock.maxDeltaSeconds);
-        anchor = lastTime = elapsedMs;
-        engine.advanceTime(simulationSeconds);
-        game.update?.(elapsedMs);
-      }
-      const frame = encoder.encode(engine.captureSharedFrame(frameOptions), frameId, pageIds);
+      const frame = encoder.encode(capture(elapsedMs), frameId, pageIds);
       const output = composeWorld ? composeWorld(game.world3D(), frame, pageIds, epoch, previousFrameId) : frame;
       frameId = (frameId + 1) >>> 0;
       return output;
