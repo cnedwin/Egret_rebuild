@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/uiRootPreparation.ts",
+      "originRole": "First-party preparation of a managed UI root revision: the window of rows and leaves laid out, bound in rounds, staged on detached display and held as the candidate a commit publishes; moved out of the existing first-party createUiRoot with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

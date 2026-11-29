@@ -3,18 +3,18 @@ import { requireUiTheme, sameThemeMetrics, applyUiTheme } from './theme.js';
 import type { UiTheme } from './theme.js';
 import { EgretError, DisplayObject } from '@egret/runtime';
 import type { DisplayObjectContainer, Scope } from '@egret/runtime';
-import { captureUiLayout, planUiLayout, UiHeightIndex, createUiDisplayOperations } from '@egret/runtime/ui';
-import type { UiLayoutTree, UiLayoutNode, UiLayoutPlan } from '@egret/runtime/ui';
+import { captureUiLayout, planUiLayout, createUiDisplayOperations } from '@egret/runtime/ui';
+import type { UiHeightIndex, UiLayoutTree, UiLayoutPlan } from '@egret/runtime/ui';
 import { requireUiEngine } from '../internal/uiFactoryState.js';
 import { registerUiRoot } from '../internal/uiRootState.js';
 import type { UiRootLayerPresentation, UiRootTarget } from '../internal/uiRootState.js';
 import type { PointerInput } from '../pointerInputTypes.js';
 import type { KeyboardFocusOptions } from '../keyboardInputTypes.js';
-import { captureSource, captureReveal, revealScroll } from './virtualList.js';
+import { captureSource, captureReveal } from './virtualList.js';
 import { createUiKeyboardFocus } from './keyboardFocus.js';
 import type { KeyboardRow } from './keyboardFocus.js';
 import type { CapturedSource, RevealIntent } from './virtualList.js';
-import { captureUiTree, leafConstraintTree, leafMeasuredTree } from './leafContent.js';
+import { captureUiTree } from './leafContent.js';
 import type {
   UiRoot,
   UiRootOptions,
@@ -32,9 +32,7 @@ import type {
 import { withoutSources, preparationError, fail, failBusy, next, number, viewport, origin } from './uiRootModel.js';
 import type { ScopePort, Binding, LeafBinding, Shell, WindowState, Candidate, TokenState } from './uiRootModel.js';
 import { createUiRootBindings } from './uiRootBindings.js';
-
-/** Content a leaf or row gave is checked; a refusal says which leaf or row, and why. */
-import { createUiRootDisplayDraft, stageUiRootDisplay } from './uiRootDisplay.js';
+import { createUiRootPreparation } from './uiRootPreparation.js';
 
 type InputPort = ReturnType<ReturnType<typeof requireUiEngine>['requireInput']>;
 const freeze = Object.freeze;
@@ -295,149 +293,61 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       }
     }
   }
-  function selected(
-    index: UiHeightIndex | ReturnType<UiHeightIndex['stageHeights']>,
-    scroll: number,
-    height: number
-  ): string[] {
-    const selected: string[] = [];
-    if (index.size === 0) return selected;
-    const range = index.range(scroll, height, overscan);
-    for (let i = range.start; i < range.end; i++) selected.push(index.keyAt(i));
-    for (const key of retentions.keys()) if (!selected.includes(key)) selected.push(key);
-    if (selected.length > residentCap) fail('UI_LIMIT');
-    let retainedOnly = 0;
-    for (const key of retentions.keys()) {
-      const i = index.indexOf(key);
-      if (i < range.start || i >= range.end) retainedOnly++;
-    }
-    if (retainedOnly > retainedCap) fail('UI_LIMIT');
-    return selected;
-  }
-  function makeWindow(revision: number): WindowState {
-    return {
-      theme,
-      paintOnly: paintThemeOnly && plan !== undefined,
-      cleanupErrors: [],
-      revision,
-      source,
-      index: undefined,
-      plan: undefined,
-      box: undefined,
-      width: 0,
-      height: 0,
-      scroll: 0,
-      round: 0,
-      heights: new Map(heightUpdates),
-      bindings: new Map(),
-      leafBindings: new Map()
-    };
-  }
-  function initializeWindow(w: WindowState): void | Promise<void> {
-    const baseTree = tree,
-      sources = leafContents,
-      widths = new Map<string, number>();
-    if (sources.size !== 0) {
-      if (w.paintOnly) {
-        for (const box of plan!.boxes) if (sources.has(box.id)) widths.set(box.id, box.innerWidth);
-      } else layout(leafConstraintTree(baseTree, sources, widths), size, density);
-      check(w.revision);
-      const work: Promise<LeafBinding>[] = [],
-        force = new Set<string>();
-      function collectMeasureDirty(node: UiLayoutNode, ancestorDirty: boolean): void {
-        const measureDirty =
-          ancestorDirty || dirty.get(node.id) === 'measure' || !sameThemeMetrics(committedTheme, w.theme);
-        if (node.kind === 'leaf' && measureDirty) force.add(node.id);
-        for (const child of node.children ?? []) collectMeasureDirty(child, measureDirty);
-      }
-      collectMeasureDirty(baseTree.root, false);
-      for (const [name, captured] of sources) {
-        const width = number(widths.get(name)!, Number.MIN_VALUE, 16384),
-          prior = leafBindings.get(name);
-        if (
-          !force.has(name) &&
-          prior !== undefined &&
-          !prior.terminal &&
-          prior.theme === w.theme &&
-          prior.source?.identity === captured.identity &&
-          prior.source.revision === captured.revision &&
-          prior.source.prepare === captured.prepare &&
-          prior.source.onAttach === captured.onAttach &&
-          prior.width === width &&
-          prior.density === density
-        ) {
-          w.leafBindings.set(name, prior);
-          continue;
-        }
-        const promise = makeLeafBinding(w, name, captured, width);
-        void promise.catch(() => {});
-        work.push(promise);
-        check(w.revision);
-      }
-      return Promise.all(work).then(() => {
-        check(w.revision);
-        completeWindow(w, baseTree);
-      });
-    }
-    completeWindow(w, baseTree);
-  }
-  function completeWindow(w: WindowState, baseTree: UiLayoutTree): void {
-    const measures = new Map<string, NonNullable<UiLayoutNode['measure']>>();
-    for (const [name, binding] of w.leafBindings) measures.set(name, binding.measure!);
-    const layoutDirty = !sameThemeMetrics(committedTheme, w.theme)
-      ? new Map(dirty).set(baseTree.root.id, 'measure' as const)
-      : dirty;
-    const nextPlan = w.paintOnly
-      ? plan!
-      : layout(measures.size === 0 ? baseTree : leafMeasuredTree(baseTree, measures), size, density, plan, layoutDirty);
-    check(w.revision);
-    const box = nextPlan.boxes.find(b => b.id === listId),
-      width = box?.innerWidth ?? 0,
-      height = box?.innerHeight ?? 0;
-    if (box !== undefined && (width <= 0 || height <= 0)) fail('UI_VALUE_INVALID');
-    const index =
-      w.source === undefined
-        ? undefined
-        : sameThemeMetrics(committedTheme, w.theme) &&
-            w.source === committedSource &&
-            committedIndex !== undefined &&
-            snapshot.boxes.find(b => b.id === listId)?.innerWidth === width &&
-            snapshot.density === density
-          ? committedIndex
-          : new UiHeightIndex(
-              w.source.records,
-              width,
-              density,
-              sameThemeMetrics(committedTheme, w.theme) ? committedIndex : undefined
-            );
-    for (const key of retentions.keys()) {
-      const b = bindings.get(key);
-      if (
-        !w.source?.byKey.has(key) ||
-        (bindingLocked(key) &&
-          b !== undefined &&
-          (b.theme !== w.theme ||
-            w.source?.byKey.get(key)?.contentVersion !== b.version ||
-            width !== b.width ||
-            density !== b.density))
-      )
-        fail('UI_ROW_RETAINED');
-    }
-    const scroll =
-      index === undefined
-        ? 0
-        : explicitScroll !== undefined
-          ? index.clampScroll(explicitScroll, height)
-          : committedIndex === undefined
-            ? 0
-            : index.preserveAnchor(snapshot.anchor, committedIndex, height);
-    w.plan = nextPlan;
-    w.box = box;
-    w.width = width;
-    w.height = height;
-    w.index = index;
-    w.scroll = scroll;
-  }
+  // The preparation of a revision, made in its own module; it reads the root's state when it needs it.
+  const prepareWork = createUiRootPreparation({
+    port,
+    display,
+    id,
+    listId,
+    overscan,
+    residentCap,
+    retainedCap,
+    rootWrapper,
+    listWrapper,
+    retentions,
+    heightUpdates,
+    dirty,
+    bindingLocked,
+    desired: () => desired,
+    committed: () => committed,
+    preparedWindow: () => preparedWindow,
+    setPreparedWindow: w => {
+      preparedWindow = w;
+    },
+    theme: () => theme,
+    paintThemeOnly: () => paintThemeOnly,
+    tree: () => tree,
+    leafContents: () => leafContents,
+    source: () => source,
+    size: () => size,
+    density: () => density,
+    position: () => position,
+    explicitScroll: () => explicitScroll,
+    revealIntent: () => revealIntent,
+    plan: () => plan,
+    committedTheme: () => committedTheme,
+    committedSource: () => committedSource,
+    committedIndex: () => committedIndex,
+    snapshot: () => snapshot,
+    bindings: () => bindings,
+    leafBindings: () => leafBindings,
+    pool: () => pool,
+    shells: () => shells,
+    fills: () => fills,
+    layerOrigin: () => layerOrigin,
+    layerVisible: () => layerVisible,
+    layerPointer: () => layerPointer,
+    inputGeneration: () => inputGeneration,
+    layerGeneration: () => layerGeneration,
+    layout,
+    check,
+    token,
+    discardWindow,
+    counters,
+    compatible,
+    makeBinding,
+    makeLeafBinding
+  });
   function token(status: UiPreparation['status'], candidate?: Candidate): UiPreparation {
     const result = freeze({
       status,
@@ -458,156 +368,6 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       candidateEntries.set(candidate, entry);
     }
     return result;
-  }
-  // Each explicit prepare expands the detached preparedWindow once, with a hard eight-round limit.
-  async function prepareWork(revision: number): Promise<UiPreparation> {
-    if (desired === committed) return token('unchanged');
-    if (preparedWindow === undefined || preparedWindow.revision !== revision) preparedWindow = makeWindow(revision);
-    const w = preparedWindow;
-    if (w.plan === undefined) {
-      const initialization = initializeWindow(w);
-      if (initialization !== undefined) await initialization;
-    }
-    check(revision);
-    w.round++;
-    if (w.round > 8) {
-      discardWindow();
-      fail('UI_LAYOUT_UNSTABLE');
-    }
-    let journal = w.index?.stageHeights([...w.heights.values()]);
-    let view = journal ?? w.index;
-    if (view !== undefined)
-      w.scroll =
-        revealIntent !== undefined
-          ? revealScroll(view, revealIntent, snapshot.scrollOffset, w.height)
-          : explicitScroll !== undefined
-            ? view.clampScroll(explicitScroll, w.height)
-            : committedIndex === undefined
-              ? view.clampScroll(w.scroll, w.height)
-              : view.preserveAnchor(snapshot.anchor, committedIndex, w.height);
-    const keys = view === undefined ? [] : selected(view, w.scroll, w.height);
-    const work: Promise<Binding>[] = [];
-    for (const key of keys) {
-      if (compatible(w.bindings.get(key), w, key)) continue;
-      const live = bindings.get(key);
-      if (compatible(live, w, key)) {
-        w.bindings.set(key, live);
-        continue;
-      }
-      const promise = makeBinding(w, key);
-      void promise.catch(() => {});
-      work.push(promise);
-      check(revision);
-    }
-    // Do not retain Fenwick base/journal references across ignored callbacks.
-    journal = undefined;
-    view = undefined;
-    await Promise.all(work);
-    check(revision);
-    journal = w.index?.stageHeights([...w.heights.values()]);
-    view = journal ?? w.index;
-    if (view !== undefined)
-      w.scroll =
-        revealIntent !== undefined
-          ? revealScroll(view, revealIntent, snapshot.scrollOffset, w.height)
-          : explicitScroll !== undefined
-            ? view.clampScroll(explicitScroll, w.height)
-            : committedIndex === undefined
-              ? view.clampScroll(w.scroll, w.height)
-              : view.preserveAnchor(snapshot.anchor, committedIndex, w.height);
-    const finalKeys = view === undefined ? [] : selected(view, w.scroll, w.height);
-    if (finalKeys.some(key => !compatible(w.bindings.get(key), w, key))) {
-      if (w.round >= 8) {
-        discardWindow();
-        fail('UI_LAYOUT_UNSTABLE');
-      }
-      return token('pending');
-    }
-    const draft = createUiRootDisplayDraft(pool, shells, finalKeys);
-    const { updates, nextBindings, nextShells, freshShells, fillScopes, rows } = draft;
-    try {
-      stageUiRootDisplay(draft, {
-        w,
-        finalKeys,
-        view,
-        shells,
-        port,
-        display,
-        tree,
-        listWrapper,
-        listId,
-        rootWrapper,
-        layerOrigin,
-        position,
-        size,
-        layerVisible,
-        layerPointer
-      });
-      const displayToken = display.prepare(rootWrapper, updates);
-      check(revision);
-      const nextSnapshot: UiSnapshot = freeze({
-        theme: w.theme,
-        id: listId ?? id,
-        rootId: id,
-        committedRevision: revision,
-        desiredRevision: revision,
-        origin: position,
-        viewport: size,
-        density,
-        boxes: w.plan!.boxes,
-        rows: freeze(rows),
-        scrollOffset: w.scroll,
-        scrollExtent: view?.totalHeight ?? 0,
-        anchor: view?.anchor(w.scroll),
-        counters: counters(rows, w.index)
-      });
-      const used = new Set(nextShells.values()),
-        availablePool = [...pool, ...shells.values()].filter((s, i, a) => !used.has(s) && a.indexOf(s) === i),
-        nextPool = availablePool.slice(0, residentCap - nextShells.size),
-        discardedShells = availablePool.slice(residentCap - nextShells.size);
-      const retiring: {
-        binding: Binding;
-        reason: RowUnbindInfo['reason'];
-      }[] = [];
-      for (const [key, b] of bindings)
-        if (nextBindings.get(key) !== b)
-          retiring.push({
-            binding: b,
-            reason: w.source?.byKey.has(key)
-              ? w.source.byKey.get(key)!.contentVersion === b.version
-                ? 'recycle'
-                : 'replace'
-              : 'delete'
-          });
-      for (const b of w.bindings.values())
-        if (nextBindings.get(b.key) !== b && !retiring.some(r => r.binding === b))
-          retiring.push({
-            binding: b,
-            reason: 'recycle'
-          });
-      return token('ready', {
-        nextPool,
-        discardedShells,
-        retiring,
-        oldFills: fills,
-        retiringLeaves: [...leafBindings.values()].filter(binding => w.leafBindings.get(binding.id) !== binding),
-        preparedWindow: w,
-        rows: nextSnapshot.rows,
-        bindings: nextBindings,
-        shells: nextShells,
-        freshShells,
-        fillScopes,
-        displayToken,
-        indexJournal: journal,
-        snapshot: nextSnapshot,
-        inputGeneration,
-        layerGeneration
-      });
-    } catch (e) {
-      for (const s of freshShells) s.scope.dispose();
-      for (const s of fillScopes) s.dispose();
-      throw e;
-    }
   }
   function clearCandidate(candidate: Candidate, errors: unknown[] = []) {
     if (!candidates.delete(candidate)) return;
