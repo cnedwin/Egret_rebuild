@@ -1572,7 +1572,18 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       [surface, 'webglcontextrestored', invalidate]
     );
     if (typeof ResizeObserver === 'function') {
-      resizeObserver = new ResizeObserver(invalidate);
+      // An observer's first notice tells the size the canvas already had, after the first frame may have been drawn
+      // at it. A draw is asked for when the size is another than the last one known; unknown, it is.
+      const box = typeof surface.getBoundingClientRect === 'function' ? surface.getBoundingClientRect() : undefined;
+      let knownWidth = box?.width ?? Number.NaN,
+        knownHeight = box?.height ?? Number.NaN;
+      resizeObserver = new ResizeObserver(entries => {
+        const size = entries[entries.length - 1]?.contentRect;
+        if (size !== undefined && size.width === knownWidth && size.height === knownHeight) return;
+        knownWidth = size?.width ?? Number.NaN;
+        knownHeight = size?.height ?? Number.NaN;
+        invalidate();
+      });
       resizeObserver.observe(surface);
     }
   }
