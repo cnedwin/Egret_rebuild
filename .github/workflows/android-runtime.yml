@@ -144,15 +144,7 @@ jobs:
               cp "$aab" "$RUNNER_TEMP/local-release/game-trimmed-release.aab"
             fi
           done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: egret-runtime-android-arm64-debug
-          path: |
-            ${{ runner.temp }}/apk/*.apk
-            ${{ runner.temp }}/apk/*.aar
-          if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: egret-runtime-android-arm64-test-signed-release
-          path: ${{ runner.temp }}/local-release/
-          if-no-files-found: error
+      - name: Record digests of the validated Android products
+        run: |
+          cd "$RUNNER_TEMP"
+          sha256sum apk/*.apk apk/*.aar local-release/*.apk local-release/*.aab >> "$GITHUB_STEP_SUMMARY"

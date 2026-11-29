@@ -1,0 +1,13 @@
+{
+  "name": "Wind Pennant",
+  "width": 320,
+  "height": 192,
+  "orientation": "landscape",
+  "entry": "index.html",
+  "script": "main.mjs",
+  "portableEntry": "game.mjs",
+  "pages": [],
+  "assets": [
+    "pennant.egret-model"
+  ]
+}

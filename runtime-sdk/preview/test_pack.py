@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Assemble both committed source kits twice and verify them as a recipient."""
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ENTRY = Path(__file__).with_name("pack.py").resolve()
+VERSION = "0.1.0-preview.1"
+
+
+class PreviewKitTest(unittest.TestCase):
+    def test_producer_must_match_selected_revision(self):
+        # Check each input which determines ZIP contents independently, including the path policy.
+        names = ("runtime-sdk/preview/pack.py", "runtime-sdk/preview/sources.mjs", "tools/lib/file-identity.mjs")
+        with tempfile.TemporaryDirectory() as temp:
+            checkout = Path(temp) / "producer"
+            subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+            for name in names:
+                destination = checkout / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ENTRY.parents[2] / name, destination)
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=checkout).strip()
+
+            git("add", ".")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Producer")
+            revision = git("rev-parse", "HEAD").decode("ascii")
+            for name in names:
+                producer = checkout / name
+                original = producer.read_bytes()
+                producer.write_bytes(original + b"\n")
+                output = Path(temp) / "kits"
+                result = subprocess.run([sys.executable, str(checkout / names[0]), "--out", str(output),
+                                         "--revision", revision], capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(("Producer differs: " + name).encode(), result.stderr)
+                self.assertFalse(output.exists())
+                producer.write_bytes(original)
+
+    def test_handoff(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("first", "second"):
+                subprocess.run([sys.executable, str(ENTRY), "--out", str(root / name)], check=True)
+            sums = []
+            for target in ("android", "ios"):
+                filename = f"egret-rsdk-{target}-{VERSION}.zip"
+                raw = (root / "first" / filename).read_bytes()
+                self.assertEqual(raw, (root / "second" / filename).read_bytes())
+                sums.append(f"{hashlib.sha256(raw).hexdigest()}  {filename}\n")
+                kit = root / target
+                with zipfile.ZipFile(root / "first" / filename) as archive:
+                    members = archive.namelist()
+                    self.assertEqual(members, sorted(set(members)))
+                    self.assertTrue(all("node_modules" not in p.split("/") for p in members))
+                    self.assertIn("runtime-sdk/examples/preview-game/project.json", members)
+                    self.assertIn("runtime-sdk/examples/preview-game/prepare.mjs", members)
+                    self.assertIn("runtime-sdk/examples/portable-skin/source.mjs", members)
+                    self.assertIn("runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs", members)
+                    self.assertIn("runtime-sdk/examples/snowtemple/check-full-project.mjs", members)
+                    self.assertFalse(any(name.endswith(".egret-model") for name in members))
+                    self.assertIn("runtime-sdk/android/player/v8/project-bootstrap.js", members)
+                    self.assertEqual("runtime-sdk/android/player/build-aar.mjs" in members, target == "android")
+                    self.assertEqual("runtime-sdk/ios/package-game.py" in members, target == "ios")
+                    archive.extractall(kit)
+                manifest = json.loads((kit / "kit.json").read_bytes())
+                self.assertEqual((manifest["platform"], manifest["version"]), (target, VERSION))
+                verify = ["node", "runtime-sdk/preview/verify.mjs"]
+                subprocess.run(verify, cwd=kit, check=True)
+                sample = kit / "runtime-sdk/examples/preview-game/main.mjs"
+                sample.write_bytes(sample.read_bytes() + b" ")
+                checked = subprocess.run(verify, cwd=kit, capture_output=True)
+                self.assertNotEqual(checked.returncode, 0)
+                self.assertIn(b"Digest mismatch", checked.stderr)
+            self.assertEqual("".join(sums), (root / "first/SHA256SUMS").read_text())
+            refused = subprocess.run([sys.executable, str(ENTRY), "--out", str(root / "first")], capture_output=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertEqual("".join(sums), (root / "first/SHA256SUMS").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,125 @@
+# Android 和 iOS RSDK 开发者预览版
+
+[English](../../en/docs/rsdk-developer-preview.md) | 简体中文
+
+RSDK **0.1.0-preview.1** 提供两个源码套件。使用 Android 套件可以构建 arm64 播放器 AAR 和 Gradle 游戏工程。使用 iOS 套件可以构建 Metal 应用并导出开发签名 IPA。两个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎版本。
+
+## 在本地生成两个源码套件
+
+安装 Git、Python 3 和 Node 26.7.0，进入引擎仓库并切换到要测试的版本，然后在 Bash 中执行下列命令。打包器读取已提交的文件，将两个平台 ZIP 和 `SHA256SUMS` 写入一个新的本地目录。若该版本已通过 CI，可将 ZIP 的 SHA-256 与 **RSDK developer preview** 工作流摘要对照。原生 CI 在线只保留校验值和测试结果。[工作流记录](https://github.com/cnedwin/Egret_rebuild/actions/workflows/rsdk-preview.yml)
+
+```bash
+python3 runtime-sdk/preview/pack.py --revision HEAD --out ../rsdk-preview-delivery
+cd ../rsdk-preview-delivery
+```
+
+## 校验并打开套件
+
+接收方可直接从含有两个 ZIP 和校验文件的目录开始，按平台选择 `PLATFORM=android` 或 `PLATFORM=ios`。在同一个终端继续执行相应平台的步骤。首次安装需要能访问软件包仓库。
+
+```bash
+shasum -a 256 -c SHA256SUMS
+PLATFORM=ios
+OUT="$(mktemp -d)"
+mkdir "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-0.1.0-preview.1.zip" -d "$OUT/kit"
+cd "$OUT/kit"
+node runtime-sdk/preview/verify.mjs
+npm install --global pnpm@11.25.0 --ignore-scripts
+pnpm install --frozen-lockfile --ignore-scripts
+node tools/build.mjs
+npm install --prefix "$OUT/bundler" --no-save --ignore-scripts esbuild@0.28.2
+BUNDLER="$OUT/bundler/node_modules/esbuild"
+RSDK_PREVIEW_PLATFORM="$PLATFORM" node --test runtime-sdk/examples/preview-game/preview.test.mjs
+GAME="$OUT/preview-game"
+GAME_NAME="Wind Pennant"
+ANDROID_ID=org.egret.example.preview
+node runtime-sdk/examples/preview-game/prepare.mjs "$GAME"
+```
+
+安装依赖之前，源码校验命令会对照 `kit.json` 检查解压后的文件。示例准备脚本在本地生成蒙皮模型，并将可玩的工程写入 `$GAME`。打包自己的游戏时，把 `GAME` 指向包含 `project.json`、游戏模块和清单资源的工程目录。两个宿主可以共用 `openGame(host)` 实现和游戏资源。Android 入口负责将该实现注册到播放器。[跨平台游戏接口](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/native-portable-project.md)
+
+## 准备完整版《风雪山神庙》
+
+打包《风雪山神庙》需要安装 JDK 17，并将 `JAVA_HOME` 指向该 JDK。在已解压的套件中检出与预览版 CI 一致的游戏提交。游戏提供该版本的源码锁，准备脚本逐项校验规则、章节、存档代码、模型、音乐、音效和许可声明，再生成两端共用的原生工程。58 项具名资源包含由原始模型转换的五个角色模型。
+
+```bash
+GAME_REVISION=8b7db2a36a58499020aa93fe11bbedb29f96dffe
+DEMO="$OUT/ported-games"
+git init -q "$DEMO"
+git -C "$DEMO" remote add origin https://github.com/cnedwin/PortedGamesEgret.git
+git -C "$DEMO" sparse-checkout set SnowTemple
+git -C "$DEMO" fetch --depth 1 --filter=blob:none origin "$GAME_REVISION"
+git -C "$DEMO" checkout --detach FETCH_HEAD
+test "$(git -C "$DEMO" rev-parse HEAD)" = "$GAME_REVISION"
+GAME="$OUT/snowtemple"
+GAME_NAME="风雪山神庙"
+ANDROID_ID=org.egret.example.snowtemple
+node "$DEMO/SnowTemple/tools/prepare-native.mjs" "$PWD" "$GAME"
+node runtime-sdk/examples/snowtemple/check-full-project.mjs "$GAME" "$DEMO/SnowTemple"
+```
+
+继续使用新的 `GAME` 执行下面任一平台的步骤。真机验收时，进入章节并选课打到第二波，退后台再返回，然后冷启动，核对波次、已选课卷和角色状态。继续完成首领的两个阶段，通关后进入挑战模式。原作规则和资源通过 RSDK 原生输入、渲染和音频接口运行。
+
+## 构建 Android APK
+
+安装 JDK 17、Gradle 8.11.1、rustup 和 Android SDK 命令行工具。将 `JAVA_HOME` 和 `ANDROID_HOME` 设为对应的安装目录，在构建机上接受所需的 Android SDK 许可。示例使用精简 V8 和 arm64-v8a，最低 API 29，目标 API 36。AAR 构建器下载指定的 Javet 运行时并校验 SHA-256。Gradle 首次构建时会获取 Android 构建插件和依赖。
+
+```bash
+export RUSTUP_TOOLCHAIN=1.100.0
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+  'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+node runtime-sdk/android/player/build-aar.mjs --v8-profile trimmed --jdk "$JAVA_HOME" \
+  --ndk "$ANDROID_HOME/ndk/27.2.12479018" --out "$OUT/player.aar"
+node runtime-sdk/android/player/create-app.mjs --project "$GAME" --verify-delivery-inputs \
+  --aar "$OUT/player.aar" --esbuild "$BUNDLER" --id "$ANDROID_ID" \
+  --name "$GAME_NAME" --out "$OUT/application"
+gradle -p "$OUT/application" assembleDebug
+APK="$OUT/application/build/outputs/apk/debug/EgretGame-debug.apk"
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+```
+
+保留本地生成的 `$OUT/player.aar`，以便在相同套件版本和构建输入下再次使用。修改游戏后，可直接将该 AAR 和新的输出目录传给 `create-app.mjs`。
+
+在手机上测试时，从 `adb devices` 选择设备序列号，赋给 `DEVICE`，先用 `adb -s "$DEVICE" shell pm list packages` 核对临时应用标识尚未被占用。如已存在，换用新的标识以保留原有应用和存档。执行 `adb -s "$DEVICE" install "$APK"`，然后从启动器打开游戏。接入已有应用时，应使用该应用自己的标识和签名。Android 发布指南说明了发行 APK、AAB 的签名和覆盖升级步骤。[Android 发行签名](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/android-project-player.md)
+
+## 在 Mac 上构建并安装到 iPhone
+
+安装带 iOS SDK 的 Xcode、Python 3、CMake 3.24 或更新版本和 rustup。部署目标为 iOS 16.4。下面的模拟器构建无需签名身份。CI 使用 Xcode 26.2。
+
+```bash
+export RUSTUP_TOOLCHAIN=1.100.0
+sim_target=aarch64-apple-ios-sim
+[[ "$(uname -m)" == arm64 ]] || sim_target=x86_64-apple-ios
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$sim_target,aarch64-apple-ios"
+node runtime-sdk/ios/prepare.mjs --project "$GAME" --esbuild "$BUNDLER" --out "$OUT/scene"
+bash runtime-sdk/ios/build.sh simulator "$OUT/build" "$OUT/scene"
+```
+
+在 iPhone 上启用开发者模式，通过 Xcode 配对。使用自己团队为该设备注册的专用测试应用标识。在 Mac 的钥匙串中安装对应的 Apple Development 签名身份和私钥，并在 Mac 上安装开发描述文件。将 `APPLE_TEAM_ID`、`EGRET_BUNDLE_ID` 设为自己的团队和应用标识。从 `xcrun devicectl list devices` 找到这台 iPhone 的标识，赋给 `DEVICE`。安装前用 `xcrun devicectl device info apps --device "$DEVICE"` 核对临时游戏和计划使用的 UI 测试 runner 标识均未被占用。如有同标识应用，配置新的标识以保留原有应用和存档。每次打包都使用新的输出目录。
+
+```bash
+python3 runtime-sdk/ios/package-game.py --project "$GAME" --esbuild "$BUNDLER" \
+  --team-id "$APPLE_TEAM_ID" --bundle-id "$EGRET_BUNDLE_ID" --out "$OUT/device"
+mkdir "$OUT/install"
+ditto -x -k "$OUT/device/export/"*.ipa "$OUT/install"
+xcrun devicectl device install app --device "$DEVICE" "$OUT/install/Payload/EgretPlayer.app"
+xcrun devicectl device process launch --device "$DEVICE" "$EGRET_BUNDLE_ID"
+```
+
+保存被测 IPA 和 `$OUT/device/package-receipt.json`。打包器对归档和导出的应用分别校验开发权限、签名证书、arm64 可执行文件和游戏资源，并记录 IPA 摘要。本预览版的 iOS 分发范围是在已注册设备上安装开发包。通过 TestFlight 或 App Store 分发需要单独完成发行签名和上传验证。
+
+## 在两个平台验收同一个游戏
+
+1. 横屏启动 Wind Pennant，找到摆动的双骨骼风旗、中文位图标签「风向」、循环亮起的琥珀色指示灯和底部控制栏。首次安装启动时，滚动条显示 CALM。
+2. 点击左侧按钮暂停，再点击一次继续。点击中间按钮跳到固定的抬起姿态并暂停。核对屏幕出现 PLAY，并且第三盏灯持续亮起。
+3. 将右侧滚动滑块拖到最右侧，确认出现 GALE，记录当前画面。按 Home 后回到游戏，再仅终止游戏并用相同的应用标识冷启动。核对 GALE、PLAY、第三盏灯和风旗抬起姿态均已恢复，点击左侧按钮继续游玩。
+4. 先保存观察记录或截图，失败或中断时也执行清理。Android 使用 `adb -s "$DEVICE" shell am force-stop "$ANDROID_ID"` 终止临时游戏，复查 `adb -s "$DEVICE" shell pidof "$ANDROID_ID"` 没有返回 PID，再用 `adb -s "$DEVICE" uninstall "$ANDROID_ID"` 卸载。在 `adb -s "$DEVICE" shell pm list packages` 中确认该完整标识已经消失。本次若还安装了临时测试 runner，对其执行相同的清理。
+5. iOS 使用 `xcrun devicectl device info processes --device "$DEVICE"` 找出本次临时游戏和测试 runner 的进程，对仍在运行的 PID 执行 `xcrun devicectl device process terminate --device "$DEVICE" --pid "$PID"`，再列出进程复核。对每个本次安装的临时应用标识执行 `xcrun devicectl device uninstall app --device "$DEVICE" "$BUNDLE_ID"`，最后用 `xcrun devicectl device info apps --device "$DEVICE"` 按完整标识确认已卸载。如果测试改变了设备方向，恢复原方向。两款游戏均执行上述清理。
+
+示例覆盖预制中文字图、UI 按钮和滚动输入、2D 序列控制、预处理蒙皮模型以及上层透明四边形 HUD。系统文本编辑和输入法、iOS 通用 Spine 播放、3D HUD 高级效果以及 Android 的扩展场景光照均超出这个跨平台样例的验收范围。
+
+## 来源和许可声明
+
+预览套件包含共用验收示例源码及其模型生成器。完整游戏请从独立的游戏仓库检出指定版本，将游戏资源和生成的测试安装包留在本地构建目录。请保留游戏及播放器随附的许可证和声明。套件的第一方代码和 Wind Pennant 示例使用 Apache-2.0。播放器构建时会附上渲染谓词库和所选 Android 运行时的适用声明。签名私钥由应用所有者管理。

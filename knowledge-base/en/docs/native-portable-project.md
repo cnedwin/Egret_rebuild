@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/native-portable-project.md)
 
 Android, iOS and HarmonyOS accept a common game entry for 2D and a bounded World3D profile. The game owns the scene, CPU resources and atlas page descriptors. The host manages native textures, geometry and surface reconstruction.
 
+For the versioned Android and iOS source kits, start with the [RSDK developer preview](rsdk-developer-preview.md). It includes a shared game and clean-directory packaging instructions.
+
 ## The same source
 
 The included [Portable Touch Square](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/portable-square/game.mjs) has one `openGame(host)` implementation. It creates an Egret Engine and Scope, returns a 160 × 120 stage, fixed atlas array (empty in this example), and `capture(tick)`, `input(event)`, and `close()`. A touch moves the square. The host cancels contacts on suspension; the game releases its scope and engine on close.

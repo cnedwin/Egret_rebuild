@@ -2,6 +2,7 @@
 // Faults affect only test-owned copies; the user's prepared game and source stay intact.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
 import {cp,mkdir,mkdtemp,readFile,realpath,rm,symlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,9 @@ const temp=await realpath(await mkdtemp(path.join(tmpdir(),'egret-qa-admission-'
 try {
   const project=path.join(temp,'game'),source=path.join(temp,'pinned'),out=path.join(temp,'diagnostic');
   await mkdir(project); await mkdir(source);
-  for (const name of ['project.json','full-scene.mjs','original']) await cp(path.join(prepared,name),path.join(project,name),{recursive:true});
+  const inputs=['project.json','main.mjs','full-scene.mjs','original'];
+  if (existsSync(path.join(prepared,'source-lock.json'))) inputs.push('source-lock.json');
+  for (const name of inputs) await cp(path.join(prepared,name),path.join(project,name),{recursive:true});
   await mkdir(path.join(source,'src'));
   await cp(path.join(input,'src/rules'),path.join(source,'src/rules'),{recursive:true});
   await mkdir(path.join(source,'test'));
@@ -29,6 +32,13 @@ try {
   let result=go();assert.equal(result.status,0,result.stderr);
   const newManifest=JSON.parse(await readFile(path.join(out,'project.json')));
   assert.equal(newManifest.portableEntry,'full-playtest.mjs');
+  assert.equal(newManifest.script,'main.mjs');
+  const launcher=await readFile(path.join(prepared,'main.mjs'),'utf8');
+  assert.ok(launcher.includes("'./full-scene.mjs'"));
+  assert.equal(await readFile(path.join(project,'main.mjs'),'utf8'),launcher);
+  assert.equal(await readFile(path.join(out,'main.mjs'),'utf8'),launcher.replace("'./full-scene.mjs'","'./full-playtest.mjs'"));
+  if (inputs.includes('source-lock.json'))
+    assert.deepEqual(fingerprintFile(project,'source-lock.json'),fingerprintFile(out,'source-lock.json'));
   assert.deepEqual(fingerprintFile(project,'full-scene.mjs'),fingerprintFile(out,'full-scene.mjs'));
   assert.deepEqual(fingerprintFile(project,'original/rules/game.mjs'),fingerprintFile(out,'original/rules/game.mjs'));
   const duplicate=go();assert.notEqual(duplicate.status,0);assert.match(duplicate.stderr,/new output/);

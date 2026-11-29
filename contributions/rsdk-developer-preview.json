@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": ".github/workflows/rsdk-preview.yml",
+      "originRole": "Builds the two developer preview archives and verifies their shared game from extracted kits on hosted Android and macOS build systems. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-developer-preview.md",
+      "originRole": "Developer guide to the two native preview kits, their prerequisites, packaging commands, shared example and verification limits. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-developer-preview.md",
+      "originRole": "Developer guide to the two native preview kits, their prerequisites, packaging commands, shared example and verification limits. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/preview-game/game.mjs",
+      "originRole": "Original Wind Pennant gameplay and HUD that exercise public Egret controls, scroll, sequence playback and a skinned model with a persistent position. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/preview-game/index.html",
+      "originRole": "Portable sample's HTML entry descriptor for the Android project exporter. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/preview-game/lettering.mjs",
+      "originRole": "Original pixel lettering and four-frame signal lamp strip for the shared bilingual sample HUD. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/preview-game/main.mjs",
+      "originRole": "Installs the shared Wind Pennant game into the existing Android portable player adapter. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/preview-game/prepare.mjs",
+      "originRole": "Creates the example in a fresh caller-owned directory, preparing the original two-joint pennant from the repository\u2019s portable-skin generator. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/preview-game/preview.test.mjs",
+      "originRole": "Drives the shared sample through the native portable JavaScript adapters using controlled input, frame packets and saved checkpoints. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/preview-game/project.json",
+      "originRole": "Declares the Wind Pennant project's shared input asset, orientation, logical dimensions and exporter entries. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/preview/pack.py",
+      "originRole": "Creates versioned, byte-reproducible Android and iOS source ZIPs from admitted Git blobs, with a file manifest and external archive checksums. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/preview/sources.mjs",
+      "originRole": "Selects the shared workspace and each native build target's source inputs, game and unchanged third-party notices for the published kits. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/preview/test_pack.py",
+      "originRole": "Exercises preview archive reproducibility, integrity, separation of build targets, and the delivery of receiver-owned outputs. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/preview/verify.mjs",
+      "originRole": "Checks an extracted kit's inventory, content identity and files before dependency installation or use. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-developer-preview.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-developer-preview.md"
+    }
+  ]
+}
