@@ -6,11 +6,11 @@ import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {isBoundaryCheckerFile, readBoundaryChecker, writeBoundaryChecker} from './helpers/boundary-checker.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const ownedParent = path.join(repository, 'work');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const checkerPath = path.join(repository, 'tools/check-boundaries.mjs');
 const packageNames = ['contracts', 'runtime', 'engine', 'project'];
 const checked = (result, expectedExit, reason) => {
   assert.ifError(result.error); assert.equal(result.signal, null);
@@ -25,7 +25,7 @@ const checked = (result, expectedExit, reason) => {
 // independently specified. Genuine compiled products are copied unchanged.
 // No rebuild, generated product facade or geometry-algorithm substitute occurs.
 function isolated(action) {
-  const checker = readFileSync(checkerPath), checkerHash = hash(checker);
+  const checker = readBoundaryChecker(repository), checkerHash = checker.hash;
   const copyPlan = [];
   for (const name of packageNames) {
     for (const entry of ['package.json', 'tsconfig.json', 'src', 'dist', ...(name === 'engine' ? ['web', 'rendering', 'tsconfig.web.json', 'tsconfig.rendering.json'] : [])]) {
@@ -48,7 +48,6 @@ function isolated(action) {
   }
   mkdirSync(ownedParent, {recursive:true});
   const fixture = mkdtempSync(path.join(ownedParent, 'nine-slice-boundary-'));
-  const fixtureChecker = path.join(fixture, 'tools/check-boundaries.mjs');
   const ownedFile = relative => {
     const target = path.resolve(fixture, relative);
     assert.ok(target.toLowerCase().startsWith(path.resolve(fixture).toLowerCase() + path.sep), 'Mutation remains in the owned fixture');
@@ -60,7 +59,7 @@ function isolated(action) {
   let edits = 0;
   const edit = (relative, change) => {
     assert.equal(edits, 0, 'Each assigned control changes exactly one file once');
-    assert.notEqual(relative, 'tools/check-boundaries.mjs');
+    assert.ok(!isBoundaryCheckerFile(relative), 'A control never changes the checker');
     const target = ownedFile(relative), before = readFileSync(target, 'utf8'), after = change(before);
     assert.notEqual(after, before, 'The real copied production file must change');
     write(relative, after); edits++;
@@ -82,10 +81,10 @@ function isolated(action) {
       assert.equal(resolved, realpathSync(path.join(target, dependency.relativeEntry)), 'Copied owner resolves its exact installed dependency');
       assert.equal(hash(readFileSync(resolved)), dependency.entryHash);
     }
-    write('tools/check-boundaries.mjs', checker);
+    writeBoundaryChecker(fixture, checker);
     const check = () => {
-      assert.equal(hash(readFileSync(fixtureChecker)), checkerHash, 'Production checker is never mutated');
-      assert.equal(hash(readFileSync(checkerPath)), checkerHash, 'Repository checker identity remains frozen');
+      assert.equal(readBoundaryChecker(fixture).hash, checkerHash, 'Production checker is never mutated');
+      assert.equal(readBoundaryChecker(repository).hash, checkerHash, 'Repository checker identity remains frozen');
       return spawnSync(process.execPath, ['tools/check-boundaries.mjs'], {
         cwd:fixture, encoding:'utf8', maxBuffer:8 * 1024 * 1024, timeout:180000,
       });
@@ -101,7 +100,7 @@ function isolated(action) {
       const alias = path.join(resolved, 'node_modules/@egret', name);
       if (existsSync(alias)) assert.equal(realpathSync(alias), realpathSync(path.join(resolved, 'packages', name)));
     }
-    assert.equal(hash(readFileSync(checkerPath)), checkerHash, 'Fixture cleanup cannot alter the repository checker');
+    assert.equal(readBoundaryChecker(repository).hash, checkerHash, 'Fixture cleanup cannot alter the repository checker');
     rmSync(resolved, {recursive:true, force:true}); assert.equal(existsSync(resolved), false);
   }
 }

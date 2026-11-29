@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, mkdirSync, mkdtempSync, cpSync, symlinkSync, rmSync, realpathSync, existsSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
-import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import { readBoundaryChecker, writeBoundaryChecker } from './helpers/boundary-checker.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url)), parent = path.join(repository, 'work');
 const checked = (result, status, reason) => {
@@ -20,8 +20,8 @@ const checked = (result, status, reason) => {
 function isolated(action) {
   mkdirSync(parent, {recursive:true});
   const fixture = mkdtempSync(path.join(parent, 'byte-reader-boundary-'));
-  const checker = readFileSync(path.join(repository, 'tools/check-boundaries.mjs'));
-  const checkerHash = createHash('sha256').update(checker).digest('hex');
+  const checker = readBoundaryChecker(repository);
+  const checkerHash = checker.hash;
   const write = (relative, content) => {
     const file = path.join(fixture, relative);
     mkdirSync(path.dirname(file), {recursive:true}); writeFileSync(file, content);
@@ -45,8 +45,8 @@ function isolated(action) {
       const installed = name === 'jsonc-parser' ? path.resolve(path.dirname(entry), '../..') : path.dirname(entry);
       cpSync(installed, path.join(fixture, 'node_modules', name), {recursive:true});
     }
-    write('tools/check-boundaries.mjs', checker);
-    assert.equal(createHash('sha256').update(readFileSync(path.join(fixture, 'tools/check-boundaries.mjs'))).digest('hex'), checkerHash);
+    writeBoundaryChecker(fixture, checker);
+    assert.equal(readBoundaryChecker(fixture).hash, checkerHash);
     const check = () => spawnSync(process.execPath, ['tools/check-boundaries.mjs'], {cwd:fixture, encoding:'utf8', maxBuffer:8 * 1024 * 1024});
     return action({edit, check, checkerHash});
   } finally {

@@ -21,7 +21,6 @@
       "!tools/browser-verify.mjs",
       "!tools/build-resource-manifest.mjs",
       "!tools/build.mjs",
-      "!tools/check-boundaries.mjs",
       "!tools/check-ci-documentation.mjs",
       "!tools/check-publication.mjs",
       "!tools/check-spine-content.mjs",

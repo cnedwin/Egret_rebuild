@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+import path from 'node:path';
+import { files, mouseExports, mouseSame, root, uiGraphEdges, uiRead } from './common.mjs';
+import { textEntries } from './text.mjs';
+// Particles: one DOM-free entry built on the runtime alone. It starts no timer or request, and no other entry has it.
+const particlesTypes = [
+  'ParticleBurstSite',
+  'ParticleEmitter',
+  'ParticleEmitterOptions',
+  'ParticleRange',
+  'ParticleShape',
+  'ParticleSnapshot',
+  'ParticleView'
+];
+const particlesValues = ['createParticleEmitter'];
+for (const [file, values, types] of [
+  ['packages/engine/src/particles.ts', particlesValues, particlesTypes],
+  ['packages/engine/dist/particles.js', particlesValues, []],
+  ['packages/engine/dist/particles.d.ts', particlesValues, particlesTypes]
+]) {
+  const surface = mouseExports(uiRead(file), file);
+  if (!mouseSame(surface.values, values) || !mouseSame(surface.types, types))
+    throw new Error('Particles: exact entry exports mismatch: ' + file);
+}
+if (!mouseSame(Object.keys(await import('@egret/engine/particles')), particlesValues))
+  throw new Error('Particles: optional runtime values mismatch');
+for (const [label, values, stem] of textEntries) {
+  const body = uiRead(stem + '.d.ts');
+  for (const name of [...particlesTypes, ...particlesValues])
+    if (name in values || new RegExp('\\b' + name + '\\b').test(body))
+      throw new Error('Particles: leaked to default/other entry: ' + label + '/' + name);
+}
+const particlesImports = {
+  'src/particles.ts': ['./particleEmitter.js', './particleTypes.js'],
+  'dist/particles.js': ['./particleEmitter.js'],
+  'dist/particles.d.ts': ['./particleEmitter.js', './particleTypes.js'],
+  'src/particleEmitter.ts': ['@egret/contracts', '@egret/runtime', '@egret/contracts', './particleTypes.js'],
+  'dist/particleEmitter.js': ['@egret/contracts', '@egret/runtime', '@egret/contracts'],
+  'dist/particleEmitter.d.ts': ['./particleTypes.js'],
+  'src/particleTypes.ts': ['@egret/runtime'],
+  'dist/particleTypes.js': [],
+  'dist/particleTypes.d.ts': ['@egret/runtime']
+};
+for (const [file, expected] of Object.entries(particlesImports)) {
+  const body = uiRead('packages/engine/' + file),
+    observed = uiGraphEdges(body).map(([, target]) => target);
+  if (!mouseSame(observed, expected) || /\bimport\s*\(/.test(body))
+    throw new Error('Particles: exact graph mismatch: ' + file);
+  if (/\b(?:setTimeout|setInterval|requestAnimationFrame|fetch|Worker|XMLHttpRequest|localStorage)\b/.test(body))
+    throw new Error('Particles: acquired automatic host work: ' + file);
+}
+const particlesAllowed = {
+  'src/particleEmitter.js': ['src/particles.ts'],
+  'dist/particleEmitter.js': ['dist/particles.js', 'dist/particles.d.ts']
+};
+for (const file of [
+  ...files(path.join(root, 'packages/engine/src')),
+  ...files(path.join(root, 'packages/engine/web')),
+  ...files(path.join(root, 'packages/engine/rendering')),
+  ...files(path.join(root, 'packages/engine/dist'))
+]) {
+  if (!/\.(?:ts|js)$/.test(file)) continue;
+  const relative = path.relative(path.join(root, 'packages/engine'), file).split(path.sep).join('/');
+  for (const [, target] of uiGraphEdges(uiRead('packages/engine/' + relative)))
+    if (target.startsWith('.')) {
+      const resolved = path
+        .relative(path.join(root, 'packages/engine'), path.resolve(path.dirname(file), target))
+        .split(path.sep)
+        .join('/');
+      if (Object.hasOwn(particlesAllowed, resolved) && !particlesAllowed[resolved].includes(relative))
+        throw new Error('Particles: implementation module imported outside its entry: ' + relative);
+    }
+}

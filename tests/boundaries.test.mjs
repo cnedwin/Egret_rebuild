@@ -1,20 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readBoundaryChecker, writeBoundaryChecker } from './helpers/boundary-checker.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
-const checker = readFileSync(path.join(repository, 'tools/check-boundaries.mjs'));
-const checkerHash = createHash('sha256').update(checker).digest('hex');
-const checkerText = checker.toString('utf8');
+const checker = readBoundaryChecker(repository);
+const checkerHash = checker.hash;
+const entryList = JSON.parse(checker.files.get('tools/boundaries/entry-points.json').toString('utf8'));
 /** The runtime and engine entries, from the checker's one list, as package.json maps them. */
 function entryPoints(name) {
-  const found = /\/\/ ENTRY_POINTS_BEGIN\n(?:\/\/[^\n]*\n)*const ENTRY_POINTS = (\{[\s\S]*?\n\});\n\/\/ ENTRY_POINTS_END/.exec(checkerText);
-  assert.ok(found, 'the checker keeps its entry list between its markers');
-  return Object.fromEntries(Object.entries(JSON.parse(found[1])[name]).map(([entry, file]) => [entry, { types: `./dist/${file}.d.ts`, import: `./dist/${file}.js` }]));
+  return Object.fromEntries(Object.entries(entryList[name]).map(([entry, file]) => [entry, { types: `./dist/${file}.d.ts`, import: `./dist/${file}.js` }]));
 }
 const ownedParent = path.resolve(repository, 'work');
 const dependencies = { contracts: [], runtime: ['@egret/contracts'], engine: ['@egret/contracts', '@egret/runtime'], project: ['@egret/contracts'] };
@@ -29,7 +27,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     writeFileSync(file, typeof content === 'string' || content instanceof Uint8Array ? content : JSON.stringify(content));
   }
   try {
-    write('tools/check-boundaries.mjs', checker);
+    writeBoundaryChecker(root, checker);
     for (const [name, allowed] of Object.entries(dependencies)) {
       const dependencyMap = Object.fromEntries(allowed.map(value => [value, 'workspace:*']));
       if (name === 'engine') {
@@ -2371,7 +2369,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     }
     // MI1_MUTATION_BEGIN
     if(mouseInputMutation) {
-      assert.equal(createHash('sha256').update(readFileSync(path.join(root,'tools/check-boundaries.mjs'))).digest('hex'),checkerHash,'exact MI1 checker fixture copy');
+      assert.equal(readBoundaryChecker(root).hash,checkerHash,'exact MI1 checker fixture copy');
       const baseline=spawnSync(process.execPath,['tools/check-boundaries.mjs'],{cwd:root,encoding:'utf8'});assert.ifError(baseline.error);
       assert.equal(baseline.status,0,'MI1 mutation requires canonical baseline first: '+baseline.stdout+baseline.stderr);assert.match(baseline.stdout,/Boundary check PASS/);
       const edits={

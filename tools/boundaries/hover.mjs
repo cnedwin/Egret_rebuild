@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+import path from 'node:path';
+import { files, mouseExports, mouseSame, root, uiGraphEdges, uiRead } from './common.mjs';
+import { textEntries } from './text.mjs';
+// Hover and wheel: a DOM-free entry and a browser entry, each with one implementation module. The
+// browser module is built on the logical entry alone, and no other entry has either.
+const hoverTypes = [
+  'HoverInput',
+  'HoverInputEvents',
+  'HoverInputOptions',
+  'HoverInputState',
+  'HoverLeaveReason',
+  'HoverNotification',
+  'HoverPoint',
+  'HoverPointerType',
+  'HoverSample',
+  'HoverState',
+  'HoverTransition',
+  'WheelNotification',
+  'WheelPoint',
+  'WheelSample',
+  'WheelUnit'
+];
+const hoverBrowserTypes = ['BrowserHoverInputOptions', 'WheelPagePolicy'];
+for (const [file, value, types] of [
+  ['packages/engine/src/hover.ts', 'createHoverInput', hoverTypes],
+  ['packages/engine/dist/hover.js', 'createHoverInput', []],
+  ['packages/engine/dist/hover.d.ts', 'createHoverInput', hoverTypes],
+  ['packages/engine/web/hover.ts', 'createBrowserHoverInput', hoverBrowserTypes],
+  ['packages/engine/dist/web/hover.js', 'createBrowserHoverInput', []],
+  ['packages/engine/dist/web/hover.d.ts', 'createBrowserHoverInput', hoverBrowserTypes]
+]) {
+  const surface = mouseExports(uiRead(file), file);
+  if (!mouseSame(surface.values, [value]) || !mouseSame(surface.types, types))
+    throw new Error('Hover: exact entry exports mismatch: ' + file);
+}
+if (
+  !mouseSame(Object.keys(await import('@egret/engine/input/hover')), ['createHoverInput']) ||
+  !mouseSame(Object.keys(await import('@egret/engine/web/hover')), ['createBrowserHoverInput'])
+)
+  throw new Error('Hover: optional runtime values mismatch');
+for (const [label, values, stem] of textEntries) {
+  const body = uiRead(stem + '.d.ts');
+  for (const name of [...hoverTypes, ...hoverBrowserTypes, 'createHoverInput', 'createBrowserHoverInput'])
+    if (name in values || new RegExp('\\b' + name + '\\b').test(body))
+      throw new Error('Hover: leaked to default/other entry: ' + label + '/' + name);
+}
+const hoverImports = {
+  'src/hover.ts': ['./hoverInput.js', './hoverInputTypes.js'],
+  'dist/hover.js': ['./hoverInput.js'],
+  'dist/hover.d.ts': ['./hoverInput.js', './hoverInputTypes.js'],
+  'src/hoverInput.ts': [
+    '@egret/runtime',
+    './mouseInput.js',
+    './internal/mouseInputFactoryState.js',
+    './internal/uiFactoryState.js',
+    './internal/routedInput.js',
+    './hoverInputTypes.js',
+    './hoverInputTypes.js'
+  ],
+  'dist/hoverInput.js': [
+    '@egret/runtime',
+    './internal/mouseInputFactoryState.js',
+    './internal/uiFactoryState.js',
+    './internal/routedInput.js'
+  ],
+  'dist/hoverInput.d.ts': ['./hoverInputTypes.js', './hoverInputTypes.js'],
+  'src/hoverInputTypes.ts': ['@egret/runtime', './Engine.js'],
+  'dist/hoverInputTypes.js': [],
+  'dist/hoverInputTypes.d.ts': ['@egret/runtime', './Engine.js'],
+  'web/hover.ts': ['./BrowserHoverInput.js', './BrowserHoverInput.js'],
+  'dist/web/hover.js': ['./BrowserHoverInput.js'],
+  'dist/web/hover.d.ts': ['./BrowserHoverInput.js', './BrowserHoverInput.js'],
+  'web/BrowserHoverInput.ts': ['@egret/runtime', '@egret/engine/input/hover', '@egret/engine/input/hover'],
+  'dist/web/BrowserHoverInput.js': ['@egret/runtime', '@egret/engine/input/hover'],
+  'dist/web/BrowserHoverInput.d.ts': ['@egret/engine/input/hover']
+};
+for (const [file, expected] of Object.entries(hoverImports)) {
+  const body = uiRead('packages/engine/' + file),
+    observed = uiGraphEdges(body).map(([, target]) => target);
+  if (!mouseSame(observed, expected) || /\bimport\s*\(/.test(body))
+    throw new Error('Hover: exact graph mismatch: ' + file);
+  if (/\b(?:setTimeout|setInterval|requestAnimationFrame|fetch|Worker|XMLHttpRequest|localStorage)\b/.test(body))
+    throw new Error('Hover: acquired automatic host work: ' + file);
+}
+const hoverAllowed = {
+  'src/hoverInput.js': ['src/hover.ts'],
+  'dist/hoverInput.js': ['dist/hover.js', 'dist/hover.d.ts'],
+  'web/BrowserHoverInput.js': ['web/hover.ts'],
+  'dist/web/BrowserHoverInput.js': ['dist/web/hover.js', 'dist/web/hover.d.ts']
+};
+for (const file of [
+  ...files(path.join(root, 'packages/engine/src')),
+  ...files(path.join(root, 'packages/engine/web')),
+  ...files(path.join(root, 'packages/engine/rendering')),
+  ...files(path.join(root, 'packages/engine/dist'))
+]) {
+  if (!/\.(?:ts|js)$/.test(file)) continue;
+  const relative = path.relative(path.join(root, 'packages/engine'), file).split(path.sep).join('/');
+  for (const [, target] of uiGraphEdges(uiRead('packages/engine/' + relative)))
+    if (target.startsWith('.')) {
+      const resolved = path
+        .relative(path.join(root, 'packages/engine'), path.resolve(path.dirname(file), target))
+        .split(path.sep)
+        .join('/');
+      if (Object.hasOwn(hoverAllowed, resolved) && !hoverAllowed[resolved].includes(relative))
+        throw new Error('Hover: implementation module imported outside its entry: ' + relative);
+    }
+}

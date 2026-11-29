@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/boundaries/asset-group.mjs",
+      "originRole": "First-party the boundary rules and checks of the asset-group area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/audio.mjs",
+      "originRole": "First-party the boundary rules and checks of the audio area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/bitmapfont.mjs",
+      "originRole": "First-party the boundary rules and checks of the bitmapfont area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/byte-reader.mjs",
+      "originRole": "First-party the boundary rules and checks of the byte-reader area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/byte-writer.mjs",
+      "originRole": "First-party the boundary rules and checks of the byte-writer area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/camera.mjs",
+      "originRole": "First-party the boundary rules and checks of the camera area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/canvas-text.mjs",
+      "originRole": "First-party the boundary rules and checks of the canvas-text area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/clock.mjs",
+      "originRole": "First-party the boundary rules and checks of the clock area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/closures.mjs",
+      "originRole": "First-party the boundary rules and checks of the closures area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/common.mjs",
+      "originRole": "First-party the shared helpers of the boundary check: the repository root, the file walk, and the readers and comparisons of sources, export surfaces and import edges; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/editing.mjs",
+      "originRole": "First-party the boundary rules and checks of the editing area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/engine-layers.mjs",
+      "originRole": "First-party the boundary rules and checks of the engine-layers area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/entry-points.json",
+      "originRole": "First-party the list of the public runtime and engine entries the boundary check approves; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/boundaries/game.mjs",
+      "originRole": "First-party the boundary rules and checks of the game area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/gamepad.mjs",
+      "originRole": "First-party the boundary rules and checks of the gamepad area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/hit-test.mjs",
+      "originRole": "First-party the boundary rules and checks of the hit-test area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/hover.mjs",
+      "originRole": "First-party the boundary rules and checks of the hover area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/keyboard.mjs",
+      "originRole": "First-party the boundary rules and checks of the keyboard area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/layers.mjs",
+      "originRole": "First-party the boundary rules and checks of the layers area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/loop.mjs",
+      "originRole": "First-party the boundary rules and checks of the loop area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/mouse-input.mjs",
+      "originRole": "First-party the boundary rules and checks of the mouse-input area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/named-imports.mjs",
+      "originRole": "First-party the boundary rules and checks of the named-imports area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/nine-slice.mjs",
+      "originRole": "First-party the boundary rules and checks of the nine-slice area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/packages.mjs",
+      "originRole": "First-party the boundary rules and checks of the packages area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/particles.mjs",
+      "originRole": "First-party the boundary rules and checks of the particles area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/physics2d.mjs",
+      "originRole": "First-party the boundary rules and checks of the physics2d area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/rendering.mjs",
+      "originRole": "First-party the boundary rules and checks of the rendering area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/resource-recovery.mjs",
+      "originRole": "First-party the boundary rules and checks of the resource-recovery area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/semantics.mjs",
+      "originRole": "First-party the boundary rules and checks of the semantics area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/sequence.mjs",
+      "originRole": "First-party the boundary rules and checks of the sequence area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/spine.mjs",
+      "originRole": "First-party the boundary rules and checks of the spine area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/text-input.mjs",
+      "originRole": "First-party the boundary rules and checks of the text-input area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/text.mjs",
+      "originRole": "First-party the boundary rules and checks of the text area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/tilemap.mjs",
+      "originRole": "First-party the boundary rules and checks of the tilemap area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/tween.mjs",
+      "originRole": "First-party the boundary rules and checks of the tween area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/ui.mjs",
+      "originRole": "First-party the boundary rules and checks of the ui area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/video.mjs",
+      "originRole": "First-party the boundary rules and checks of the video area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/boundaries/webgl2.mjs",
+      "originRole": "First-party the boundary rules and checks of the webgl2 area; moved out of the existing first-party tools/check-boundaries.mjs with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/helpers/boundary-checker.mjs",
+      "originRole": "First-party test helper that reads, hashes and copies every file of the boundary checker into a fixture; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
