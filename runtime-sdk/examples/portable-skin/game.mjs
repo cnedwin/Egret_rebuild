@@ -34,16 +34,35 @@ export async function openGame(host) {
     action.paused = true;
     // Sample the file's real animation at named gameplay states. Stable poses
     // make the app's background/foreground pixel comparison deterministic.
-    let bent = false;
+    let bent = false, shiftedCamera = false, narrowBackdrop = false;
     function pose() { action.time = bent ? action.clip.duration : 0; mixer.update(0); }
+    function input(event) {
+      if (event.type !== 'down') return;
+      if (event.x >= 128 && event.y < 30) {
+        shiftedCamera = !shiftedCamera;
+        camera.setPosition(shiftedCamera ? 0.2 : 0,0,3);
+      } else if (event.x >= 128 && event.y >= 90) {
+        narrowBackdrop = !narrowBackdrop;
+        // Edit the right-hand edge of the original plane. This is a real
+        // geometry replacement on the wire, unlike moving the mesh or camera.
+        const position = backGeometry.getAttribute('position');
+        for (let x = 0; x < position.data.length; x += 3) {
+          if (position.data[x] > 0) position.data[x] = narrowBackdrop ? 0.8 : 1.3;
+        }
+        position.touch();
+      } else {
+        bent = !bent;
+        pose();
+      }
+    }
     pose();
     const hud = scope.use(new Sprite());
     engine.stage.addChild(hud);
     hud.graphics.beginFill(0xf3a051).drawRect(8,8,22,12).endFill();
     return {
       width,height,pages:model.pages,
-      world3D:createPortableWorld3D(() => ({scene,camera}),{skinning:true}),
-      input(event) { if (event.type === 'down') { bent = !bent; pose(); } },
+      world3D:createPortableWorld3D(() => ({scene,camera}),{skinning:true,residentGeometry:true}),
+      input,
       capture() { return engine.captureSharedFrame({width,height,clearAlpha:0,outputAlpha:'premultiplied'}); },
       async close() {
         const geometry = model.geometries[0];

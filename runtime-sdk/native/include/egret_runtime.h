@@ -59,6 +59,13 @@ int32_t egret_renderer_draw_portable(EgretRenderer *renderer, const uint8_t *fra
                                      size_t length, uint32_t physical_width,
                                      uint32_t physical_height);
 
+/* Adds E3D3/4/6 for the last confirmed predecessor on this GLES renderer.
+ * Status 4 requests a complete snapshot. Only acknowledge the packet to the
+ * producing VM after EGL presentation succeeds; retire the renderer on lost swap. */
+int32_t egret_renderer_draw_portable_resident(EgretRenderer *renderer, const uint8_t *frame,
+                                              size_t length, uint32_t physical_width,
+                                              uint32_t physical_height);
+
 #ifdef __cplusplus
 }
 #endif

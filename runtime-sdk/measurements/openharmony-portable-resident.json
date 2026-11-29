@@ -1,0 +1,151 @@
+{
+  "date": "2026-11-29",
+  "base": "50992ead",
+  "fixture": "runtime-sdk/examples/portable-skin",
+  "capture": "Final prepared Harmony game scene evaluated in a bare Node 26.7.0 VM. Each packet and its complete same-tick equivalent were saved before comparing native draws.",
+  "stage": [
+    160,
+    120
+  ],
+  "packets": [
+    {
+      "stage": "start",
+      "format": "E3D5",
+      "geometryDefinitions": 2,
+      "packetBytes": 1416,
+      "geometryDefinitionBytes": 776,
+      "fullEquivalentBytes": 1416,
+      "packetSha256": "6958f4268243347faafbd18225256c09f83f1d2ab5d34bf7b50735ccaa5bc31d",
+      "pixelRGBA8Sha256": "dbfd92200443230e64ff4cedec26aba2a5ec3a7db0a693c14400a27288ca24d0"
+    },
+    {
+      "stage": "camera",
+      "format": "E3D6",
+      "geometryDefinitions": 0,
+      "packetBytes": 644,
+      "geometryDefinitionBytes": 0,
+      "fullEquivalentBytes": 1416,
+      "packetSha256": "7e44dbcb357fba90a4b9d6f38891388d044849316dca4e370d95f24c23046a32",
+      "pixelRGBA8Sha256": "a13689bc0f4dc216783e1617f15008c572753f17492b1eb26556db4fc5362f8d"
+    },
+    {
+      "stage": "pose",
+      "format": "E3D6",
+      "geometryDefinitions": 0,
+      "packetBytes": 644,
+      "geometryDefinitionBytes": 0,
+      "fullEquivalentBytes": 1416,
+      "packetSha256": "b433714b8edd5b0e8af3f9121187faaf58d7b5f1c6fbfd9af264aba7822f1eb4",
+      "pixelRGBA8Sha256": "fda4598cdefb1c360ecbf612b1670c54b0fb0f03ad8041d67f6179d003b6a37f"
+    },
+    {
+      "stage": "geometry",
+      "format": "E3D6",
+      "geometryDefinitions": 1,
+      "packetBytes": 952,
+      "geometryDefinitionBytes": 308,
+      "fullEquivalentBytes": 1416,
+      "packetSha256": "003719f3d33ba29f8dc06b3f7b61d1b0461b8d5f95328f5286f8af13f5f25c55",
+      "pixelRGBA8Sha256": "38b47f352cae4ef4e657118861079ea893f7dc1d6d6345007a1dba6475234619"
+    },
+    {
+      "stage": "idle",
+      "format": "E3D6",
+      "geometryDefinitions": 0,
+      "packetBytes": 644,
+      "geometryDefinitionBytes": 0,
+      "fullEquivalentBytes": 1416,
+      "packetSha256": "def993d72a8ce7785d7cb5bac75cf590b38f9c2d2053703d37336d9dc39aa143",
+      "pixelRGBA8Sha256": "38b47f352cae4ef4e657118861079ea893f7dc1d6d6345007a1dba6475234619"
+    }
+  ],
+  "portableGles": {
+    "host": "Windows x64 Rust C API, the same gl/gles/world_gles native source with an EGL pbuffer. Linked through import bindings for the GLES3 functions exported by ANGLE.",
+    "rustVersion": "1.100.0",
+    "entry": "egret_renderer_draw_portable_resident",
+    "gpu": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "angleDllSha256": {
+      "egl": "854301d99c88bbef8d50aa15a793cec6499f2fed8fd983620296e0ebec1e34c9",
+      "gles": "c103bac0be804401674bee5019cc7edffece07b24931e445ef3edee600c87e0b"
+    },
+    "frameComparison": "Compared all 76,800 RGBA8 bytes of every incremental result against an independent complete-frame render in a fresh EGL context. Four distinct pictures across the five steps.",
+    "residentVertexIndexBytes": [
+      752,
+      752,
+      752,
+      752,
+      752
+    ],
+    "after2dOnlyBytes": 0,
+    "wrongBase": "Refused an invalid predecessor with status 4, retained 752 resident bytes and subsequently drew the original camera delta.",
+    "contextRecovery": "Destroyed the renderer and EGL context, created a new generation and republished the texture page. The old delta returned status 4 at zero geometry residency. A complete snapshot restored the exact final picture.",
+    "hudPixel": [
+      10,
+      10,
+      243,
+      160,
+      81,
+      255
+    ]
+  },
+  "rustTests": {
+    "passed": 42,
+    "coverage": "Includes exact predecessor and format, accept/discard with no geometry pointer retained, superseded candidate, retired geometry, reset, and resident joint limits in zero-weight lanes."
+  },
+  "openHarmony": {
+    "sdk": "Public OpenHarmony 6.0 Release, API 20, SDK component manifests 6.0.0.47 Beta1",
+    "hvigor": "5.8.9 and @ohos/hvigor-ohos-plugin 5.8.9",
+    "build": "node build.mjs --hap --sdk <OpenHarmony SDK root>; JDK 17 and Rust 1.100.0",
+    "product": "OpenHarmony esmodule Release; min API 12, target API 20, arm64-v8a",
+    "bytes": 3274361,
+    "sha256": "143f3c54057db322fcfb58cb0d76c949cfa8834de394d079e5648206afd64ada",
+    "buildId": "2920cdc3c48429469348772387d6d51257287dad",
+    "files": [
+      {
+        "path": "libs/arm64-v8a/libegret_runtime.so",
+        "bytes": 1450000,
+        "sha256": "5c88a9a5c8a65e205afffa16e528af7345ea0be8bd69d2537eaed73fdf2fe7d7"
+      },
+      {
+        "path": "libs/arm64-v8a/libc++_shared.so",
+        "bytes": 1262248,
+        "sha256": "b0455e6756bc102afa17b6bbfc934d941bbfb7db4d7d5e74ef453fb770274230"
+      },
+      {
+        "path": "ets/modules.abc",
+        "bytes": 17864,
+        "sha256": "fe571029c87ad01cfd29c81aae86a05c6735aa9d71eea9b94e18c9194dc739bf"
+      },
+      {
+        "path": "resources.index",
+        "bytes": 478,
+        "sha256": "7076d39d2fda0feb565cb55561ba6f45656775fd408145059d8f7b5e3f2a2328"
+      },
+      {
+        "path": "resources/rawfile/asset-97fcc30970d0e47b96359059f9ae3183c73c2e2a51a5389382f0f7625bda30b9.data",
+        "bytes": 2468,
+        "sha256": "fd1aa46efd3b634d083d9062804703c228a3567475f0b6728c5df186238c1a03"
+      },
+      {
+        "path": "resources/rawfile/scene.js",
+        "bytes": 462831,
+        "sha256": "367f8d2abbb9ec73b7d333623a51e0f9aae5a87ae9ce92174410572f8f3a2a9f"
+      }
+    ],
+    "verified": [
+      "Actual stripped ELF exports egret_renderer_draw_portable_resident and imports OH_JSVM_GetArraybufferInfo, eglSwapBuffers and glDrawElements.",
+      "Disassembly of the packaged ES module contained native loading and rawfile completion.",
+      "The packed scene.js and model matched their generated source and manifest.",
+      "The official signature verifier reported no HAP signing block."
+    ]
+  },
+  "outsideCoverage": [
+    "Harmony device JSVM/EGL execution, performance and system lifecycle",
+    "Commercial HarmonyOS SDK assembly, signing and device installation",
+    "Hardware performance comparisons for these packet sizes"
+  ]
+}

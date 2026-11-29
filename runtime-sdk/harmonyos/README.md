@@ -53,7 +53,13 @@ At this profile boundary:
 - The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts full indexed E3D1/E3D2 frames and opt-in E3D5 frames with skinned and rigid draws. Each draw may use a base-color map. Depth and a transparent EGR2 HUD share the frame. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
-- Resident or delta packets, vertex colors and advanced material maps, extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
+- Batched E3G1/E3D7 transfers, vertex colors and advanced material maps, extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
+
+## Reuse geometry across frames
+
+Pass `{skinning: true, residentGeometry: true}` as the second argument to `createPortableWorld3D`. The first draw in each EGL generation receives a complete E3D1/2/5 packet. After a successful buffer swap, E3D3/4/6 can reference that frame’s unchanged geometry. A camera or pose change still sends the current view, transforms, palettes, draw order and HUD. Editing a mesh sends its changed definition. A missing predecessor triggers a full snapshot of the same tick. Pausing and recreating the surface starts a new generation.
+
+The pennant sent 1,416 bytes initially, 644 each for camera and pose, and 952 for one edited mesh. Geometry definitions contributed 776, 0, 0 and 308 bytes respectively. The shared Rust GLES entry on a Windows RTX 5090 Laptop matched complete-frame pixels, preserved the last valid geometry after a refused packet and recovered after a new EGL context. The public API 20 unsigned ARM64 Release HAP contains the updated JSVM host and renderer. Physical HarmonyOS execution remains open. [Measurement and HAP receipt](../measurements/openharmony-portable-resident.json).
 
 ## Package a textured 3D level
 

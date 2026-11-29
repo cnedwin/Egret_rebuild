@@ -35,12 +35,16 @@ import { AnimationMixer3D } from '@egret/engine/world3d';
 
 const mixer = new AnimationMixer3D(model.scene);
 const action = mixer.clipAction(model.animations[0]).play();
-const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true });
+const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: true, residentGeometry: true });
 // In the game update: mixer.update(elapsedSeconds).
 // On close: action.stop() and release the model's scope.
 ```
 
-Each skeleton supports up to 56 bones with four joint indices and weights per vertex. The portable profile draws opaque base-color materials with repeat wrapping, linear filtering and mipmaps, basic lighting and a transparent EGR2 HUD. Vertex colors, normal or metallic/roughness maps, emissive colors and extended lighting require a different renderer profile. Each E3D5 packet includes geometry, joint palettes and draw order so it can reconstruct the frame after a surface loss. Stable geometry may be reused on the GPU. Full packets still carry that geometry across the host bridge.
+Each skeleton supports up to 56 bones with four joint indices and weights per vertex. The portable profile draws opaque base-color materials with repeat wrapping, linear filtering and mipmaps, basic lighting and a transparent EGR2 HUD. Vertex colors, normal or metallic/roughness maps, emissive colors and extended lighting require a different renderer profile. Each E3D5 packet includes geometry, joint palettes and draw order so it can reconstruct the frame after a surface loss.
+
+With `residentGeometry: true`, the first frame supplies all current meshes. After a successful draw, subsequent frames on that surface reference unchanged meshes by ID. The encoder checks attribute versions when deciding which definitions to send. Moving the camera or posing the skeleton still sends transforms, palettes and draw order. After editing vertices in place, call the attribute’s `touch()` to upload the changed mesh. A missing predecessor requests the complete frame for the same game tick. A new surface republishes its texture pages and starts from a complete frame. Closing releases the mesh buffers and texture pages.
+
+For the two-bone pennant the full packet is 1,416 bytes, with 776 bytes of geometry definitions. Camera-only and pose-only updates each use 644 bytes with zero geometry. Editing the rigid backdrop sends one 308-byte definition in a 952-byte packet. These counts cover frame traffic across the host bridge. Texture publication and frame time are measured separately. [Fold7 full-frame comparison](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) · [Desktop GLES and package evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json)
 
 `node runtime-sdk/examples/portable-skin/prepare.mjs <new-project-directory>` creates a playable two-bone pennant. A tap raises or lowers the pennant using the original GLB clip. A fixed colored background exposes the pixels previously covered by the moving tip. Run `node --test runtime-sdk/project/portable-skin.test.mjs` to compare the poses on the wire.
 

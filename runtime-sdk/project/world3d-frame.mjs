@@ -209,7 +209,7 @@ function planBatches(geometries, acknowledged) {
   return batches;
 }
 
-export function createWorldProjectEncoder({ portableSkin = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true } = {}) {
   const cache = new WeakMap(),
     list = new RenderList3D();
   // This profile draws individual objects and only shares the underlying GPU geometry.
@@ -288,7 +288,7 @@ export function createWorldProjectEncoder({ portableSkin = false } = {}) {
     }
     size += paletteBytes;
     // Keep a streamed scene in its resident profile when culling briefly shrinks the visible set.
-    const stream = skinFormat && (size > limit || (tracked && previous?.epoch === epoch && previous.format === STREAM_MAGIC));
+    const stream = allowStreaming && skinFormat && (size > limit || (tracked && previous?.epoch === epoch && previous.format === STREAM_MAGIC));
     if (!stream && size > limit) reject('HUD and draws exceed ' + limit + ' frame bytes (' + size + ')');
     if (stream && !tracked) reject('streamed geometry requires a device epoch');
     const streamBase = previous?.format === STREAM_MAGIC ? acknowledged : undefined;
