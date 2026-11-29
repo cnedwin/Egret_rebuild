@@ -48,6 +48,9 @@ const harmonyos = new Set([
   'runtime-sdk/ios/packaged-assets.mjs', 'runtime-sdk/ios/images.mjs',
   'runtime-sdk/examples/snowtemple/prepare-harmony-audio.mjs',
   'knowledge-base/en/docs/harmonyos-snowtemple-audio.md', 'knowledge-base/Cns/docs/harmonyos-snowtemple-audio.md',
+  'knowledge-base/en/docs/harmonyos-snowtemple-device.md', 'knowledge-base/Cns/docs/harmonyos-snowtemple-device.md',
+  'knowledge-base/en/docs/runtime-sdk-harmonyos.md', 'knowledge-base/Cns/docs/runtime-sdk-harmonyos.md',
+  'knowledge-base/en/docs/runtime-sdk-harmony-audio.md', 'knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md',
   ...['portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'portable-android-text', 'network', 'network-profile']
     .map(file => 'runtime-sdk/project/' + file + '.mjs'),
   ...['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 'portable-raster.mjs', 'portable-lettering.java',
@@ -55,6 +58,7 @@ const harmonyos = new Set([
     'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file),
   ...['README.md', 'README.zh-CN.md', 'prepare.mjs', 'build.mjs', 'entry.mjs', 'session.mjs',
     'clock.mjs', 'asset-layout.mjs', 'asset-reads.mjs', 'packaged-assets.mjs',
+    'check-prepared.mjs', 'check-save-entry.mjs', 'check-network-entry.mjs', 'check-editor-panel.mjs',
     'raster.mjs', 'network-mailbox.mjs', 'editor-mailbox.mjs', 'network/NetworkProvider.ets',
     'examples/editor-panel.mjs', 'examples/advanced-2d.mjs', 'examples/advanced-world3d.mjs', 'examples/network-probe.mjs', 'examples/raster-panel.mjs',
     'examples/prepare-raster-panel.mjs', 'examples/audio-probe.mjs', 'examples/prepare-audio-probe.mjs',
