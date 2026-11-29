@@ -53,4 +53,4 @@ node runtime-sdk/examples/portable-model/prepare.mjs <new-project-directory>
 node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
 ```
 
-在运行 Android 17 的 Galaxy Z Fold7 上，裁剪 V8 的 Release APK 在读到 131,072 字节时取消，重试后分七块读完 413,028 字节。移动前面板后能看见后面板。Android 重建 EGL 上下文后，1,099 × 824 的游戏画面逐像素一致。关闭后唯一的纹理页已释放，重开后回到初始画面。[真机验收记录](../../../docs/evidence/portable-streamed-model-fold7.json)
+在运行 Android 17 的 Galaxy Z Fold7 上，裁剪 V8 的 Release APK 在读到 131,072 字节时取消，重试后分七块读完 413,028 字节。移动前面板后能看见后面板。Android 重建 EGL 上下文后，1,099 × 824 的游戏画面逐像素一致。关闭后唯一的纹理页已释放，重开后回到初始画面。[真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-streamed-model-fold7.json)

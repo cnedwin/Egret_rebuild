@@ -1,6 +1,7 @@
 {
   "scene": "runtime-sdk/examples/portable-model",
   "engineBase": "13170e3a",
+  "verifiedSource": "51a99515",
   "device": {
     "model": "SM-F966U1",
     "android": "17"
@@ -10,9 +11,9 @@
     "scriptHost": "trimmed V8",
     "renderer": "GLES3",
     "build": "Local test-key Release APK",
-    "apkBytes": 64470739,
-    "apkSha256": "e62a72cbde48dbbc37990753f4a451f1113b933197a44e68e68811b2aa146269",
-    "gameSha256": "96dc3472811e9353f0739ba6d8fed133ff6520916a0ba3909ea6f5ac11d626a5",
+    "apkBytes": 64470787,
+    "apkSha256": "da9c9474003a1d3c346e13e4f722ee2e1d67fef5ab2154299a81fa6fb6b968f6",
+    "gameSha256": "6b53bfd0623855272fb33a5fb616b6ff9b351fd527035af92f1e19bf6852bec2",
     "assetSha256": "962d40a684679ed79a7228c71888bf90ad9b13d46d2bede2c223e7ecb2d59246"
   },
   "loading": {

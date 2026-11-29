@@ -44,7 +44,7 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 ## 打包含贴图的 3D 关卡
 
-[便携 World3D 示例](../examples/portable-world3d) 通过 `host.assets.readBytes` 读取自制索引 GLB 和基础色贴图。触摸后前方的门向一侧移开，露出后面的面板。通过 `--project` 打包入口和 `project.json` 中明确列出的资源。
+[便携 World3D 示例](../examples/portable-world3d/game.mjs) 通过 `host.assets.readBytes` 读取自制索引 GLB 和基础色贴图。触摸后前方的门向一侧移开，露出后面的面板。通过 `--project` 打包入口和 `project.json` 中明确列出的资源。
 
 ```sh
 node runtime-sdk/harmonyos/prepare.mjs --project runtime-sdk/examples/portable-world3d --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-world
