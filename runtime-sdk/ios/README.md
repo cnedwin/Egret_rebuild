@@ -93,6 +93,26 @@ The `runtime-sdk/examples/portable-skin/prepare.mjs` generator accepts the same 
 
 The `ios-unsigned-xcarchive` artifact includes `EgretRuntime-iOS-skin-unsigned.xcarchive.zip` and its SHA-256 checksum. This arm64 archive contains the interactive pennant and its model. Installation requires the app owner's signing identity and provisioning profile.
 
+## Build a playable development IPA
+
+On a Mac with Xcode, build the workspace using the versions above and install the Rust `aarch64-apple-ios` target. Set `EGRET_BUNDLE_ID` to your registered app identifier and `APPLE_TEAM_ID` to its signing team. Xcode must already have a development certificate and a current provisioning profile that covers the app and the iPhone you will use. The packager uses Xcode's **Debugging** export method and existing signing assets. [Apple’s guide to development devices](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
+
+For the two-party Fodder Yard game, use JDK 17 and the SnowTemple sources at commit `4172514e` in a sibling `PortedGamesEgret` checkout. The preparer verifies the original game and asset hashes and retains the notices. For your own game, pass your project directory containing `project.json` to `--project`. Run these commands from the repository root and write their output to a local temporary directory. Cloud-synced folders can add Finder metadata to a signed app and cause signature verification to fail. [Fodder Yard source and play guide](../../knowledge-base/en/docs/native-portable-model.md#carrying-a-fight-into-the-second-party)
+
+```bash
+IOS_WORK="$(mktemp -d "${TMPDIR:-/tmp}/egret-ios.XXXXXXXX")"
+npm install --prefix "$IOS_WORK/bundler" --no-save --ignore-scripts esbuild@0.28.2
+node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs \
+  ../PortedGamesEgret/SnowTemple "$IOS_WORK/yard" --encounters
+python3 runtime-sdk/ios/package-game.py \
+  --project "$IOS_WORK/yard" --esbuild "$IOS_WORK/bundler/node_modules/esbuild" \
+  --bundle-id "$EGRET_BUNDLE_ID" --team-id "$APPLE_TEAM_ID" --out "$IOS_WORK/package"
+```
+
+The `ipa` field in `$IOS_WORK/package/package-receipt.json` gives the relative path to the exported IPA. The receipt also gives its byte length and SHA-256. The same directory contains `Game.xcarchive`, the `export/` directory and the build logs. The packager verifies the arm64 executable, signing identity, development profile and prepared game resources in both the archived app and the exported IPA. It builds with QA receipts disabled. If a step fails, keep its log and give the next attempt a new `--out` path.
+
+To play on the registered iPhone, install the exported `.ipa` with Xcode's device manager or Apple Configurator, then tap **Fodder Yard Parties** on the Home Screen. For your own game, set the `name` field in `project.json` to choose the Home Screen label (`CFBundleDisplayName`). The host uses **Egret Runtime** when the field is absent. Keep the archive and a copy of the IPA outside the temporary directory if you need to distribute the same development build again. [Fodder Yard iPhone package and play record](../../docs/evidence/ios-snowtemple-game-package-20261129.json)
+
 ## Archive and export a signed IPA
 
 For a larger model with an embedded PNG, prepare the portable project before creating the Apple bundle. The build converts the embedded base-color PNG into RGBA and packages it with the original mesh. The app reads that prepared model through the same named chunk reader used for other game assets.
@@ -135,6 +155,9 @@ Use a fresh installation of that QA app on an authorized device via Xcode. It ru
 The signer supplies an Apple development/distribution team, certificates and the appropriate device provisioning. Hosted macOS CI can compile an unsigned arm64 archive. It cannot supply those credentials or connect to a local USB iPhone.
 
 ## Verify a build
+
+When the app becomes inactive, the iOS host pauses new draws. Before it releases the frame resources and command queue, it waits for Metal to schedule the most recently committed command buffer. Texture uploads, presentation and readback share that queue. The Fodder Yard simulator check requires `gpuWorkScheduled` to be true in the receipt for a system background transition. The earlier process exit on a physical iPhone is tracked in the [device record](../../docs/evidence/ios-snowtemple-game-package-20261129.json). [Apple’s Metal backgrounding guidance](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background)
+To test a Home Screen round trip with the same process ID, temporarily turn off **Settings → Developer → Fast App Termination** and restore its previous setting afterward. With it on, iOS terminates the backgrounded game, so reopening tests recovery from the saved checkpoint. [Apple Developer Technical Support](https://developer.apple.com/forums/thread/840468)
 
 The hosted macOS 15 ARM64 gate explicitly pairs Xcode 26.2 with iOS SDK and Simulator runtime 26.2 instead of using the runner’s older default Xcode. Run the verifier with optional exact `--runtime-version` and `--device-name` values to avoid silent drift. Before installation the bootstrap requires a live SpringBoard process. Only the new readiness probe is repeated. Each app installation and launch is still attempted once; the existing composed-screen wait and all receipt/pixel checks retain their previous bounds. A failed stage is preserved as `simulator-failure.json` with OS service diagnostics. [Runner toolchain inventory](https://github.com/actions/runner-images/blob/macos-15-arm64/20261123.0558/images/macos/macos-15-arm64-Readme.md).
 

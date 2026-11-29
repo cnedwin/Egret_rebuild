@@ -105,10 +105,16 @@ npm install --prefix ./work/yard-tools --no-save --ignore-scripts esbuild@0.28.2
 node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs ./work/fodder-yard-parties ./work/yard-tools/node_modules/esbuild
 ```
 
+### 从检查点继续游玩
+
+点右下角的 **Fight party** 打完首场。出现选招提示后，点左侧的 **Parry breath**。屏幕出现 **Party 2** 时，游戏将第二场的开局写入应用私有存储。界面显示当前招式和林冲的血量。关闭并重新启动同一已安装应用后，游戏恢复这一检查点的招式、血量和敌方队伍。出现 **TAP A COMMAND** 时，可以先看清画面。点 **Fight party**（迎战）、**Stand**（站定）或 **Single thrust**（刺一枪）才会推进第二场战斗。若只是切到主屏幕，只要系统保留了游戏进程，回来后就能继续当前进度。
+
+第二场开始时点 **Fight party**。战斗可能直接以 **Yard cleared** 通关。如果再次出现选招提示，选择左侧招式。**Single thrust** 只出一枪，之后敌人仍能反击。胜利或失败都会保留第二场的检查点，供下次启动时重试。点顶部的 **Restart** 会清除该存档，并以 120 点血量重新开局。[构建真机开发版 IPA](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#构建可在真机游玩的开发版-ipa) · [iPhone 打包与游玩记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/ios-snowtemple-game-package-20261129.json)
+
 首队的 HUD、林冲、刀手和弓手共用十页。敌人倒地并完全沉入地面后，场景释放该角色的显示对象，原作保留其战斗记录。第二队沿用刀手和弓手资源，另行加载盾兵模型、三张贴图页及其武器。重开时释放盾兵专用页和专属几何。设备重建后，宿主按当前在用页和分批几何恢复本场交战。
 
 在对照路线中，林冲第 1060 步以 104 点血量选招。选定 `parryBreath` 后，第 1124 步遭遇一名盾兵、一名刀手和两名弓手。第 1132 步出枪把敌人血量从 58 打到 45，第 1272 步林冲受到 12 点伤害。源码回归还覆盖盾兵资源读取取消、失败重试，以及仍有读取时关闭游戏。
 
-连续游玩时，第二队新增的几何分成两包，分别为 2,064,444 和 984,652 字节。在沿途额外请求完整恢复快照的对照路线中，入场时发送三包。Windows 的 RTX 5090 Laptop 显卡用共用的 GLES3 渲染器绘制了 2455 帧。13 个检查点分别新建上下文，恢复画面均逐像素一致。几何数据从 1,850,992 字节增至 7,798,688 字节，重开后回到 1,850,992 字节。本地已构建并核对 OpenHarmony API 20 的 arm64 Release HAP，也构建了 Android 裁剪 V8 Release APK；当时 Fold7 未连接。Apple 工作流分别记录 iPhone 16 模拟器的系统切后台与返回，以及未签名的 arm64 设备归档。实体 iPhone 和商用鸿蒙手机的签名安装仍待验收。[OpenHarmony 构建与桌面显卡测量](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-yard-chain.json) · [Android 构建与设备状态](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-encounters-fold7.json)
+连续游玩时，第二队新增的几何分成两包，分别为 2,064,444 和 984,652 字节。在沿途额外请求完整恢复快照的对照路线中，入场时发送三包。Windows 的 RTX 5090 Laptop 显卡用共用的 GLES3 渲染器绘制了 2455 帧。13 个检查点分别新建上下文，恢复画面均逐像素一致。几何数据从 1,850,992 字节增至 7,798,688 字节，重开后回到 1,850,992 字节。本地已构建并核对 OpenHarmony API 20 的 arm64 Release HAP，也构建了 Android 裁剪 V8 Release APK；当时 Fold7 未连接。Apple 工作流分别记录 iPhone 16 模拟器的系统切后台与返回，以及未签名的 arm64 设备归档。该次记录中，实体 iPhone 和商用鸿蒙手机的签名安装仍待验收。[OpenHarmony 构建与桌面显卡测量](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-yard-chain.json) · [Android 构建与设备状态](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-encounters-fold7.json)
 
 在 iPhone 16 模拟器（iOS 26.2）上，第二场交战时将系统设置切到前台，再返回原游戏进程。游戏恢复到第 1272 步，画面逐像素一致，系统合成画面中可见盾兵。原生图页及网格数在开局为 10/5、第二队为 13/19、后台为 0/0、回到前台为 13/19、重开为 10/5、关闭后为 0/0。此轮有 1443 次绘制没有新增网格上传。未签名的设备归档保留可玩工程，模拟器观察代码只进入验收版本。[模拟器结果与设备归档标识](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-yard-chain-ios.json)

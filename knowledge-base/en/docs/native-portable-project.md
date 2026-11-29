@@ -10,6 +10,8 @@ The included [Portable Touch Square](https://github.com/cnedwin/Egret_rebuild/bl
 
 Use positive contact IDs, `type: 'down' | 'move' | 'up' | 'cancel'`, and logical `x, y, dx, dy` coordinates. A contact admitted in the stage may move beyond it; pause cancels existing contacts and a stale move or up cannot start another. Hooks `pause()` and `resume()` are optional. The profile admits opaque-output normal, nearest-sampled EGR2 quads, immutable atlas slots 1–255 and bounded physical scissors. A game's own assets and optional services depend on the selected platform; unsupported storage or resource operations report `NotSupportedError`.
 
+Use the read-only `host.signal` when opening a game or waiting for work that can outlive the scene. It aborts as soon as the scene closes, even during startup. For a pending game timer, cancel the timer and settle the operation from the abort listener. A temporary pause leaves the signal active.
+
 ### An indexed 3D scene and a 2D HUD
 
 For a fixed atlas, return the initial `pages` array. A game that streams assets between encounters can also return `currentPages()`. Keep returning the same immutable array until the live set changes. Reuse each surviving descriptor, including its source and slot. Return a new descriptor when replacing a page, even at the same slot. Keep `pixels()` available while the page is live so a new device can restore it. The host checks page changes after capture and applies them before drawing. Up to 255 slots and 64 MiB of RGBA pixels are admitted, with 16 MiB per page.
@@ -41,6 +43,8 @@ Export the sample directory with the normal `create-app.mjs --project ... --aar 
 ### iOS
 
 On macOS, follow [the iOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.md). Pass the exact same `game.mjs` to `node runtime-sdk/ios/prepare.mjs --entry <game.mjs> --esbuild <module> --out <new-scene-dir>`. Build the simulator or arm64 device project with `build.sh`; the owner selects a valid signing team and exports an IPA through Xcode or `package-device.sh`.
+
+For an iOS game project with a `project.json`, `runtime-sdk/ios/package-game.py` prepares the assets, builds an arm64 device archive and exports a signed development IPA in one command. The receipt identifies the exported file by size and SHA-256. [Packaging commands and signing prerequisites](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.md#build-a-playable-development-ipa)
 
 ### HarmonyOS
 
