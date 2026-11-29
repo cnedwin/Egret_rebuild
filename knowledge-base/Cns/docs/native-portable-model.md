@@ -48,6 +48,17 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: tru
 
 `node runtime-sdk/examples/portable-skin/prepare.mjs <新工程目录>` 生成一面有两根骨骼的小旗。点按可通过 GLB 中的原始动画升起或放下旗面，移动后的旗尖会露出背景颜色。运行 `node --test runtime-sdk/project/portable-skin.test.mjs` 可核对两个姿态的绘制数据。
 
+## 几何驻留的验收结果
+
+以下验收使用实现提交 `909e97e7` 和同一份 2,468 字节的旗帜模型。
+
+| 环境 | 实测结果 |
+| --- | --- |
+| Galaxy Z Fold7 真机，裁剪 V8 与 GLES3 | 完整帧和驻留版 APK 的六组 1,099 × 824 画面逐像素一致，覆盖切后台恢复和关闭重开。每次关闭均释放了图页。[桥接记录及画面摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) |
+| iPhone 16 模拟器，iOS 26.2 与 Metal | 两次启动时，各步骤画面都与完整帧渲染一致。移动镜头、改变骨骼姿态时，Metal 的网格上传均为零。修改背景仅上传 296 字节。拒绝增量帧后，宿主用同一时刻的 1,416 字节完整帧恢复画面。关闭释放图页后，未完成的资源读取为零。[CI 和两次运行记录](https://github.com/cnedwin/Egret_rebuild/actions/runs/46225244254) |
+| Windows 显卡，运行鸿蒙共用的 GLES3 渲染器 | 五张离屏画面均与完整帧逐像素一致。新 EGL 上下文拒绝了旧增量帧，从完整帧恢复画面。移除 3D 场景后，原有的 752 字节网格缓冲全部释放。[硬件结果](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json) |
+| 面向真机的构建 | Xcode 生成了 362,882 字节的未签名 arm64 旗帜归档；公开 OpenHarmony API 20 生成了 3,274,361 字节的未签名 arm64 Release HAP。实体 iPhone 和商用鸿蒙手机上的签名安装、GPU 性能及系统生命周期仍待验证。 |
+
 ## 静态模型参考工程
 
 下面的命令生成参考工程。自制门板有 9,409 个顶点、55,296 个索引和一张内嵌 PNG。用例在加载中取消，再次打开同一模型，绘制透明 HUD，触碰时移动近处门板。三个平台的打包工具均可读取生成的工程目录。

@@ -48,6 +48,17 @@ For the two-bone pennant the full packet is 1,416 bytes, with 776 bytes of geome
 
 `node runtime-sdk/examples/portable-skin/prepare.mjs <new-project-directory>` creates a playable two-bone pennant. A tap raises or lowers the pennant using the original GLB clip. A fixed colored background exposes the pixels previously covered by the moving tip. Run `node --test runtime-sdk/project/portable-skin.test.mjs` to compare the poses on the wire.
 
+## Validation of resident geometry
+
+The same 2,468-byte pennant was used at implementation commit `909e97e7`.
+
+| Environment | Observation |
+| --- | --- |
+| Physical Galaxy Z Fold7, trimmed V8 and GLES3 | The full-frame and resident APKs matched pixel for pixel on all six 1,099 × 824 surfaces, including after background recovery and close/reopen. Each close released its page. [Bridge trace and surface hashes](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) |
+| iPhone 16 simulator, iOS 26.2, Metal | Two launches matched the complete-frame renderer at every tested step. Camera and pose changes each uploaded zero mesh bytes to Metal. Editing the backdrop uploaded 296 bytes. A rejected delta recovered from the complete 1,416-byte packet at the same tick. Closing released the page with zero outstanding asset reads. [CI and both receipts](https://github.com/cnedwin/Egret_rebuild/actions/runs/46225244254) |
+| Windows GPU, shared Harmony GLES3 renderer | Five offscreen images matched their complete-frame controls. A new EGL context refused the old delta and restored the image from a complete frame. Removing the world released its 752 bytes of mesh storage. [GPU evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json) |
+| Device builds | Xcode produced a 362,882-byte unsigned arm64 pennant archive. The public OpenHarmony API 20 build produced a 3,274,361-byte unsigned arm64 Release HAP. Signed installation, device GPU performance and OS lifecycle on a physical iPhone and a commercial HarmonyOS handset remain unverified. |
+
 ## Static model reference
 
 Generate the reference project with the following command. Its original 9,409-vertex, 55,296-index gate uses one embedded PNG. The fixture cancels during opening, loads the same model again, draws a transparent HUD and moves the nearer gate on touch. The platform packagers accept the generated project directory.
