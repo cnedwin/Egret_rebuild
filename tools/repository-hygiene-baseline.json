@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baseMain": "863b29c90b92b62e37ce77cf32e02c4294135a16",
-  "scope": "Exact unchanged legacy text and original legal/upstream byte exceptions; no future edited-text exception.",
+  "scope": "Exact unchanged legacy text and original legal/upstream byte exceptions; no future edited-text exception. largeFiles names each file over 4 MiB the repository admits, with the most bytes it may have.",
   "legacyText": [
     {
       "path": ".gitignore",
@@ -872,16 +872,6 @@
       "sha256": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c"
     },
     {
-      "path": "examples/paragraph-panel/vendor/runtime/canvaskit.js",
-      "bytes": 96090,
-      "sha256": "bad20cb1b1eb5c8ffc3d744f3aebdfa68af4ee756d68853459f6155594b66ea9"
-    },
-    {
-      "path": "examples/paragraph-panel/vendor/runtime/canvaskit.wasm",
-      "bytes": 8584562,
-      "sha256": "0bead90e2f57b6da3874e87461bbc08a4d54693395916d4837634e9c4014f452"
-    },
-    {
       "path": "examples/paragraph-panel/vendor/source/args.gn",
       "bytes": 2216,
       "sha256": "845e43bec372ebab6261024030b88962495e422f62972e3058afe3053019eee8"
@@ -937,16 +927,6 @@
       "sha256": "b8d69809bc97f8224c3a9720cc5bb086ad9ce275b974dca391decccd53036b24"
     },
     {
-      "path": "examples/paragraph-panel/vendor/runtime/line-bidi-r1/canvaskit.js",
-      "bytes": 96090,
-      "sha256": "bad20cb1b1eb5c8ffc3d744f3aebdfa68af4ee756d68853459f6155594b66ea9"
-    },
-    {
-      "path": "examples/paragraph-panel/vendor/runtime/line-bidi-r1/canvaskit.wasm",
-      "bytes": 8600088,
-      "sha256": "f8663379ec64595cfa5a2ecb2cc3a8cc4637dcfba6209172da65a05c7ba24151"
-    },
-    {
       "path": "examples/paragraph-panel/vendor/runtime/layout-r1/canvaskit.js",
       "bytes": 96090,
       "sha256": "bad20cb1b1eb5c8ffc3d744f3aebdfa68af4ee756d68853459f6155594b66ea9"
@@ -985,6 +965,24 @@
       "path": "runtime-sdk/android/network/licenses/slf4j-2.0.13.LICENSE",
       "bytes": 1154,
       "sha256": "6fbe2eaf44b193b8a40eed9208f52848572224ad8d7672dd09418aa174847e73"
+    }
+  ],
+  "largeFiles": [
+    {
+      "path": "examples/paragraph-panel/vendor/fonts/NotoSansCJKsc-Regular.otf",
+      "bytes": 16437364
+    },
+    {
+      "path": "examples/paragraph-panel/vendor/runtime/layout-r1/canvaskit.wasm",
+      "bytes": 8600298
+    },
+    {
+      "path": "guide/studies/rainstorm-ferry.zip",
+      "bytes": 8995379
+    },
+    {
+      "path": "guide/studies/windlamp-post/draw-budget.zip",
+      "bytes": 5247131
     }
   ]
 }

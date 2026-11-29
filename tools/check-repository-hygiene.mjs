@@ -45,6 +45,9 @@ const binary = new Set([
   '.ico',
   '.wasm'
 ]);
+// A file over 4 MiB is admitted only by its row in the policy's largeFiles, which names it and the most bytes it may
+// have. A new large payload, such as another runtime build, a video or an archive, then needs a reviewed row.
+const largeFileBytes = 4 * 1024 * 1024;
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const decode = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 const visible = relative =>
@@ -79,6 +82,19 @@ function rows(value, label) {
     if (!Number.isSafeInteger(pin.bytes) || pin.bytes < 0 || !/^[0-9a-f]{64}$/.test(pin.sha256) || result.has(pin.path))
       throw new TypeError('Invalid or duplicate ' + label + ' pin');
     result.set(pin.path, pin);
+  }
+  return result;
+}
+
+/** The largeFiles rows: each names a file over 4 MiB and the most bytes it may have. */
+function limits(value) {
+  if (!Array.isArray(value)) throw new TypeError('Missing largeFiles policy array');
+  const result = new Map();
+  for (const row of value) {
+    logicalPath(row?.path);
+    if (!Number.isSafeInteger(row.bytes) || row.bytes <= largeFileBytes || result.has(row.path))
+      throw new TypeError('Invalid or duplicate largeFiles row');
+    result.set(row.path, row.bytes);
   }
   return result;
 }
@@ -153,13 +169,14 @@ export async function checkRepositoryHygiene(inputRoot, { git = 'git', committed
   // docs/ is retired: reading documents live in knowledge-base/en and knowledge-base/Cns, and evidence in verification/.
   for (const relative of files)
     if (relative.toLowerCase().startsWith('docs/')) issues.push('retired docs/ directory: ' + relative);
-  let legacy, originals;
+  let legacy, originals, large;
   try {
     const policy = JSON.parse(decode(await readFile(path.join(root, 'tools/repository-hygiene-baseline.json'))));
     if (policy.schemaVersion !== 1 || !/^[0-9a-f]{40}$/.test(policy.baseMain))
       throw new TypeError('Invalid byte policy');
     legacy = rows(policy.legacyText, 'legacyText');
     originals = rows(policy.preservedOriginals, 'preservedOriginals');
+    large = limits(policy.largeFiles);
   } catch (error) {
     issues.push('invalid repository byte policy: ' + error.message);
     return result();
@@ -170,6 +187,8 @@ export async function checkRepositoryHygiene(inputRoot, { git = 'git', committed
       const bytes = await readFile(path.join(root, relative));
       const pin = { bytes: bytes.length, sha256: sha(bytes) };
       snapshots.set(relative, pin);
+      if (pin.bytes > largeFileBytes && !(pin.bytes <= large.get(relative)))
+        issues.push('file over 4 MiB without its largeFiles row: ' + relative + ' (' + pin.bytes + ' bytes)');
       const same = expected => expected && expected.bytes === pin.bytes && expected.sha256 === pin.sha256;
       if (originals.has(relative)) {
         if (!same(originals.get(relative))) issues.push('preserved original changed: ' + relative);
@@ -188,6 +207,7 @@ export async function checkRepositoryHygiene(inputRoot, { git = 'git', committed
   }
   for (const relative of originals.keys())
     if (!snapshots.has(relative)) issues.push('missing preserved original: ' + relative);
+  for (const relative of large.keys()) if (!snapshots.has(relative)) issues.push('missing large file: ' + relative);
   try {
     const attributes = decode(await readFile(path.join(root, '.gitattributes')))
       .split('\n')

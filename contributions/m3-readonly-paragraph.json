@@ -42,14 +42,6 @@
       "originRole": "First-party readonly paragraph SDK, UI integration, integrated functional verification and bilingual documentation; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "examples/paragraph-panel/vendor/runtime/canvaskit.js",
-      "originRole": "Exact optional derived CanvasKit/SkParagraph CPU-Wasm build with Skia, SheenBidi, ICU, HarfBuzz, FreeType and linked third-party components; source chain, original copyright and complete notices retained in vendor manifest and licenses; not first-party algorithm authorship."
-    },
-    {
-      "path": "examples/paragraph-panel/vendor/runtime/canvaskit.wasm",
-      "originRole": "Exact optional derived CanvasKit/SkParagraph CPU-Wasm build with Skia, SheenBidi, ICU, HarfBuzz, FreeType and linked third-party components; source chain, original copyright and complete notices retained in vendor manifest and licenses; not first-party algorithm authorship."
-    },
-    {
       "path": "examples/paragraph-panel/vendor/source/args.gn",
       "originRole": "First-party portable projection of the exact optional paragraph build configuration; upstream source and legal ownership remain separately identified in vendor/manifest.json."
     },
