@@ -20,6 +20,7 @@ import type { BitmapResourceSlot, BitmapResourceSlotOwner } from './bitmapResour
 import { createBitmapBindingOwner } from './bitmapBindingTicket.js';
 import type { BitmapBindingOwner, BitmapBindingTicket } from './bitmapBindingTicket.js';
 import { closeHost } from './closeHost.js';
+import { observeRejectedResult } from './internal/observeRejection.js';
 import { registerDetachedGraphicsCapture, registerSharedFrame } from './internal/texturedFrameState.js';
 import { createGameClockOwner } from './gameClock.js';
 import type { AdmittedGameClockOptions, GameClockOwner } from './gameClock.js';
@@ -71,23 +72,6 @@ const freezeSharedFrame = Object.freeze;
 const CREATION_TOKEN: unique symbol = Symbol('egret.engineFactory');
 type DisplayRevisionWatch = { readonly revision: number; dispose(): void };
 
-/** Observation does not accept asynchronous submission or prove host completion. */
-function observeRejectedRenderResult(result: unknown): void {
-  const ignoreRejection = (): void => {};
-  try {
-    // Intrinsic brand checking recognizes native Promises from other realms and
-    // avoids consulting an overridden .then property on a native Promise.
-    void Reflect.apply(Promise.prototype.then, result, [undefined, ignoreRejection]);
-  } catch {
-    // Ordinary thenables (including throwing then getters) are assimilated into
-    // a handled Promise. Observation must not replace the invalid-port cause.
-    try {
-      void Promise.resolve(result).then(undefined, ignoreRejection);
-    } catch {
-      /* A hostile constructor cannot make this return type acceptable. */
-    }
-  }
-}
 /** One headless run. Construct with createEngine(), not directly. */
 export class Engine {
   readonly #displaySubtreeTickets: ReturnType<typeof createDisplaySubtreeTickets>;
@@ -469,7 +453,7 @@ export class Engine {
         try {
           const result = Reflect.apply(renderer!, this.host, [frame]);
           if (result !== undefined) {
-            observeRejectedRenderResult(result);
+            observeRejectedResult(result);
             throw new EgretError('INVALID_RENDERER');
           }
         } catch (cause) {
