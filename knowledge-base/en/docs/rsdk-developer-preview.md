@@ -114,10 +114,10 @@ Keep `$OUT/device/package-receipt.json` with the tested IPA. The packager verifi
 
 ## Build a commercial HarmonyOS HAP
 
-On Windows, install DevEco Studio with the HarmonyOS SDK and allow USB debugging on a HarmonyOS NEXT phone. The source kit contains the Stage, JSVM and shared Rust build inputs. Configure a development-only application identity and keep signing material local. The following commands use a DevEco installation in the default Windows location.
+On Windows, install DevEco Studio with the HarmonyOS SDK and allow USB debugging on a HarmonyOS NEXT phone. The source kit contains the Stage, JSVM and shared Rust build inputs. Configure a development-only application identity and keep signing material local. Set DEVECO to your installed DevEco Studio directory before running the following commands.
 
 ```bash
-DEVECO="C:/Program Files/Huawei/DevEco Studio"
+DEVECO="/path/to/DevEco Studio"
 HARMONY_ID=org.egret.example.pennant
 export RUSTUP_TOOLCHAIN=1.100.0
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-ohos

@@ -17,7 +17,7 @@ node runtime-sdk/harmonyos/prepare.mjs --project work/snowtemple-harmony-audio \
   --esbuild /path/to/esbuild --out work/snowtemple-harmony
 ```
 
-按[HarmonyOS 宿主构建指南](../../../runtime-sdk/harmonyos/README.zh-CN.md)构建输出的 Stage 应用。转换会拒绝与来源锁不一致或缺失的原始文件、旧版已准备驱动、已存在的输出目录，以及位于输入之内的输出。应先用同一引擎仓库重新生成完整项目，再做转换。转换保留输入的生产或诊断入口、全部原始 MP3、既有 WAV 音库和拟音采样区间。新增 WAV 及派生目录，并在 `dialogue/pcm-provenance.json` 保留原件、派生件 SHA-256 校验值。交付游戏时继续附原有许可文件。派生媒体不进入引擎源码仓库。
+按[HarmonyOS 宿主构建指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)构建输出的 Stage 应用。转换会拒绝与来源锁不一致或缺失的原始文件、旧版已准备驱动、已存在的输出目录，以及位于输入之内的输出。应先用同一引擎仓库重新生成完整项目，再做转换。转换保留输入的生产或诊断入口、全部原始 MP3、既有 WAV 音库和拟音采样区间。新增 WAV 及派生目录，并在 `dialogue/pcm-provenance.json` 保留原件、派生件 SHA-256 校验值。交付游戏时继续附原有许可文件。派生媒体不进入引擎源码仓库。
 
 最小回归命令：
 
@@ -25,4 +25,4 @@ node runtime-sdk/harmonyos/prepare.mjs --project work/snowtemple-harmony-audio \
 node --test runtime-sdk/examples/snowtemple/prepare-harmony-audio.test.mjs
 ```
 
-2026-11-30 使用 Chromium 157.0.8103.6 解码来源锁中的八段实际对白，均得到有声音采样的 24 kHz 单声道 PCM16 WAV，总计 945,536 字节。生产与诊断入口的派生指纹一致。Node 实际调用准备后的音频入口验证八段对白选择 WAV，原有目录仍选择 MP3。此证据覆盖本地资源准备和路径选择，不代表实体扬声器播放、音频延迟、整款游戏真机通关或通用原生 MP3 解码验收。[转换记录](../../../runtime-sdk/measurements/harmonyos-snowtemple-dialogue-preparation.json)
+2026-11-30 使用 Chromium 157.0.8103.6 解码来源锁中的八段实际对白，均得到有声音采样的 24 kHz 单声道 PCM16 WAV，总计 945,536 字节。生产与诊断入口的派生指纹一致。Node 实际调用准备后的音频入口验证八段对白选择 WAV，原有目录仍选择 MP3。此证据覆盖本地资源准备和路径选择，不代表实体扬声器播放、音频延迟、整款游戏真机通关或通用原生 MP3 解码验收。[转换记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/harmonyos-snowtemple-dialogue-preparation.json)

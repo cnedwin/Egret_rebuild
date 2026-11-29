@@ -117,7 +117,7 @@ xcrun devicectl device process launch --device "$DEVICE" "$EGRET_BUNDLE_ID"
 在 Windows 上安装含 HarmonyOS SDK 的 DevEco Studio，并在 HarmonyOS NEXT 手机上授权 USB 调试。源码套件包含 Stage、JSVM 和共用 Rust 构建输入。配置专用测试应用标识，签名材料保存在本地。以下命令使用默认位置的 DevEco 安装目录。
 
 ```bash
-DEVECO="C:/Program Files/Huawei/DevEco Studio"
+DEVECO="/path/to/DevEco Studio"
 HARMONY_ID=org.egret.example.pennant
 export RUSTUP_TOOLCHAIN=1.100.0
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-ohos

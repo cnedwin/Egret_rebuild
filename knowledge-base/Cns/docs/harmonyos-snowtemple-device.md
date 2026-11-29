@@ -10,6 +10,6 @@
 
 保存回标题后强停进程，重新启动进入新进程，标题仍提供「继续上回」；重启后驱动休眠八秒时的截图中，游戏区域为黑色，之后另一次截图与强停前保存后的标题逐像素一致。点击继续回到草料场第一拨，实际游戏已经继续推进，截图中林冲剩余 43 点生命。该观察确认私有存档可恢复同一段战斗，不能用来宣称保存瞬间与截图瞬间的生命值精确一致。此次未标定启动耗时，也没有独立听测扬声器。
 
-[安装包、截图指纹及验收记录](../../../runtime-sdk/measurements/harmonyos-snowtemple-v13.json) · [准备兼容的游戏对白](harmonyos-snowtemple-audio.md)
+[安装包、截图指纹及验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/harmonyos-snowtemple-v13.json) · [准备兼容的游戏对白](harmonyos-snowtemple-audio.md)
 
 正常游戏包不含测试玩家。以上是真机开场、暂停和续档路径，不等同于完整两重章节及守场挑战通关、浏览器与原生画面完全一致、强制 GPU 丢失及帧时分布验收。便携视图采用原生低档配置，网页高级视觉效果仍需单独对齐。全玩法自动验收须使用明确隔离的诊断应用并保留其实际结果。
