@@ -14,9 +14,9 @@ export const lanternProject = {
     const origin = Date.now();
     let advance,
       ready = false;
-    // The comparison covers picture, interaction and the original campaign record.
-    // Both comparison runs use muted audio; no WebAudio mixing is emulated in V8.
-    const sound = () => ({
+    // The existing comparison stays muted. Portable projects may explicitly
+    // supply the native voice-backed version of the original soundtrack.
+    const sound = services.createLanternSound?.() ?? ({
       muted: true,
       musicMuted: true,
       begin: async () => {},
@@ -32,7 +32,7 @@ export const lanternProject = {
       ...model,
       performance: { now: () => Date.now() - origin },
       query: { has: () => false, get: () => null },
-      createSound: sound,
+      createSound: () => sound,
       assets: () => loadLanternAssets(services),
       createBrowserGame: async (config) => {
         advance = config.update;
@@ -49,15 +49,19 @@ export const lanternProject = {
         };
       }
     };
-    await runLantern(host);
-    if (!ready || !advance) throw Error('The campaign did not start its game loop');
-    const ui = await createLanternOverlay(services, model);
+    let ui;
+    try {
+      await runLantern(host);
+      if (!ready || !advance) throw Error('The campaign did not start its game loop');
+      ui = await createLanternOverlay(services, model, {audio:Boolean(services.createLanternSound)});
+    } catch(error) {sound.close?.();throw error;}
     // Expose observed state sampled after gameplay, never a writable game or
     // alternate path to start an act, attack, complete a battle, or save a rank.
     let next = 0,
       oldResult,
       readSave;
     function update(elapsedMs) {
+      sound.update?.(elapsedMs);
       advance(0);
       ui.update(elapsedMs);
       const result = model.node('rank').textContent;
@@ -81,11 +85,13 @@ export const lanternProject = {
         ui.input(event);
       },
       pause() {
+        sound.pause?.();
         ui.cancel?.();
         model.pause();
       },
+      resume() {sound.resume?.();},
       close() {
-        ui.close();
+        try {ui.close();} finally {sound.close?.();}
       }
     };
   }

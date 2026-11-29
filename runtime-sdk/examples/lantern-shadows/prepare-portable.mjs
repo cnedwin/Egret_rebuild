@@ -7,13 +7,14 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {PNG} from 'pngjs';
 import {lanternLetteringPlan} from './assets-lettering.mjs';
+import {prepareLanternAudio} from './prepare-audio.mjs';
 
 const {values,positionals} = parseArgs({allowPositionals:true, options:{
-  font:{type:'string'}, 'font-license':{type:'string'}
+  font:{type:'string'}, 'font-license':{type:'string'}, audio:{type:'boolean'}, python:{type:'string'}
 }});
 const [source, destination] = positionals;
-if (positionals.length !== 2 || !values.font || !values['font-license'])
-  throw Error('Usage: node prepare-portable.mjs <pinned LanternShadows> <new project> --font <licensed TTF> --font-license <notice>');
+if (positionals.length !== 2 || !values.font || !values['font-license'] || (values.python && !values.audio))
+  throw Error('Usage: node prepare-portable.mjs <pinned LanternShadows> <new project> --font <licensed TTF> --font-license <notice> [--audio --python <Python with NumPy>]');
 const font = path.resolve(values.font), license = path.resolve(values['font-license']);
 const licenseBytes = await readFile(license);
 if (!licenseBytes.length) throw Error('Supply the font distribution notice');
@@ -63,13 +64,15 @@ try {
   const metadata = 'assets/portable-raster.json';
   await writeFile(path.join(game,metadata),JSON.stringify({images,text})+'\n');
   newAssets.add(metadata);
-  for (const file of ['portable.mjs','portable-raster.mjs']) await copyFile(new URL(file,import.meta.url),path.join(game,file));
+  for (const file of ['portable.mjs','portable-raster.mjs','portable-audio.mjs']) await copyFile(new URL(file,import.meta.url),path.join(game,file));
+  if(values.audio)for(const file of await prepareLanternAudio(path.resolve(source),game,stage,
+    values.python??process.env.PYTHON??(process.platform==='win32'?'python':'python3')))newAssets.add(file);
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
   await copyFile(license,path.join(game,'notices/lettering-font.LICENSE.txt'));
   await writeFile(path.join(game,'notices/portable-source.json'),JSON.stringify({
     game:'cnedwin/PortedGamesEgret@7b774670237666d73247cc793c55530f7f7c1e5f',
     font:{file:path.basename(font),sha256:hash(await readFile(font)),noticeSha256:hash(licenseBytes)},
-    presentation:'Prepared original PNG strips and fixed glyph pages with muted audio.'
+    presentation:'Prepared original PNG strips and fixed glyph pages'+(values.audio?', original synthesized foley and three stereo PCM scores.':' with muted audio.')
   },null,2)+'\n');
   newAssets.add('notices/lettering-font.LICENSE.txt');
   newAssets.add('notices/portable-source.json');

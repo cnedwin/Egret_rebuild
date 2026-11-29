@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Optional native Lantern Shadows score and effects",
+    "body": "The original pinned Lantern Shadows foley and three-act score can be prepared into bounded PCM assets and played through host.audio. The actual native game overlay retains separate persistent effects and music controls; rapid act changes stay within two music decks. The muted baseline is unchanged."
+  },
+  "zh": {
+    "title": "《灯影·闹天宫》可选原生配乐与音效",
+    "body": "固定原作的音效与三幕配乐可生成有界 PCM 资源，通过 host.audio 播放。原生游戏界面保留两个独立的持久音频开关，快速换幕限制为两条配乐音轨。默认静音对照保持不变。"
+  }
+}

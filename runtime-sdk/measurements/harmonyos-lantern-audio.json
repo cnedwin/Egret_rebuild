@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-30",
+  "source": "cnedwin/PortedGamesEgret@7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows",
+  "sourceSha256": {
+    "src/sound.mjs": "6b1c2a6a4e94eb56f9b17bc5be3091a506f15f41b972e6dc124c8588994f4624",
+    "src/foley.mjs": "160d9631ed0de2c707fb5952307caacb226cc68396d15b4d3e52fd38dd6d78a9",
+    "tools/compose-score.py": "62b361399f5a6373e26cc764ade1512da18dbeb5582d72bfd5a28e875f216828"
+  },
+  "preparation": {
+    "node": "26.7.0",
+    "python": "3.12.14",
+    "numpy": "2.3.5",
+    "foleyGroups": 19,
+    "foleyRanges": 195,
+    "foleySampleRate": 32000,
+    "scoreSampleRate": 16000,
+    "maxDecodedBytesForTwoScoresAndEffects": 21476964,
+    "cacheBudget": 25165824,
+    "files": [
+      {
+        "name": "assets/lantern-foley.wav",
+        "bytes": 4685952,
+        "sha256": "7ddf1d65ce2b6a9ac67d1c67a03f4b21435e4da982cde7a2de4240c5e440525d"
+      },
+      {
+        "name": "assets/act1-gate-portable.wav",
+        "bytes": 7876968,
+        "sha256": "21e9c4400fa44c4c030a76d35e442a0178eb16aa3cd150fd922d382fb33095a6"
+      },
+      {
+        "name": "assets/act2-orchard-portable.wav",
+        "bytes": 8013956,
+        "sha256": "9870787b79e5c154025c825acb8739897fa3751cd995e1a6be16de85b7a6182c"
+      },
+      {
+        "name": "assets/act3-furnace-portable.wav",
+        "bytes": 8777188,
+        "sha256": "36e9758a82daacfc777eb6073b48db87a3b30c561d5f15e75bc03af44a7a101d"
+      }
+    ]
+  },
+  "verification": {
+    "targetedUnitCases": 4,
+    "actualCampaign": {
+      "host": "Node portable host double",
+      "startActIRequestedScore": true,
+      "openingFoleyRequested": true,
+      "separatePersistentAudioPreferences": true,
+      "remainingVoicesAfterClose": 0
+    },
+    "notMeasured": ["speaker audibility", "native audio interruption", "full campaign", "device performance"]
+  }
+}
