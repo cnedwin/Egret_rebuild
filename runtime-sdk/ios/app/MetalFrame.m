@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "MetalFrame.h"
 #import "MetalWorld.h"
+#import "MetalProject2D.h"
 #import "egret_frame2d.h"
 #import <simd/simd.h>
 #import <math.h>
@@ -26,6 +27,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretFrame2D *_decoder;
     EgretWorld3D *_worldDecoder;
     MetalWorld *_world;
+    MetalProject2D *_project2D;
+    id<MTLLibrary> _shaders;
     id<MTLDevice> _device;
     id<MTLCommandQueue> _queue;
     id<MTLCommandBuffer> _lastCommittedCommand;
@@ -50,6 +53,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if (!source) { if (error) *error = failure(@"Missing bundled Metal shader"); return nil; }
     id<MTLLibrary> shaders = [device newLibraryWithSource:source options:nil error:error];
     if (!shaders) return nil;
+    _shaders = shaders;
     MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
     desc.vertexFunction = [shaders newFunctionWithName:@"quadVertex"];
     desc.fragmentFunction = [shaders newFunctionWithName:@"quadFragment"];
@@ -194,6 +198,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     return YES;
 }
 - (void)releasePages {
+    [_project2D releaseTargets];
     for (NSNumber *slot in _pages.allKeys) if (slot.unsignedIntValue) [self releasePage:slot.unsignedIntValue];
     _residentBytes = 0;
     [self resetResidency];
@@ -231,6 +236,21 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretDecoded3D world = {0};
     // Rust's validated geometry ranges borrow the original input throughout copying to Metal.
     __attribute__((objc_precise_lifetime)) NSData *source = packet;
+    // World overlays and baseline EGR2 retain their compact quad pipeline.
+    if (!isWorld && source.length >= 4 && memcmp(source.bytes,"EGR2",4) != 0) {
+        EgretProjectFrame2D project = {0};
+        int status = egret_frame2d_decode_project(_decoder,source.bytes,source.length,
+                                                  (uint32_t)target.width,(uint32_t)target.height,&project);
+        if (status) {
+            if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
+            return nil;
+        }
+        if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+        id<MTLCommandBuffer> command = [_queue commandBuffer];
+        if (!_project2D || ![_project2D encode:&project target:target command:command pages:_pages error:error]) return nil;
+        return command;
+    }
+    [_project2D releaseTargets];
     int status;
     if (isWorld) {
         if (!_worldDecoder) _worldDecoder = egret_world3d_create();

@@ -17,6 +17,14 @@ declare module '@egret/android-player-portable' {
     readonly text?: { rasterizeGlyphs(characters:string, cellSize:number, fontSize:number):{
       width:number; height:number; columns:number; alpha:Uint8Array; advances:Uint8Array
     } };
+    /** iOS PNG/JPEG decoding and immutable 2D pages. Return a new currentPages array to publish a revision. */
+    readonly images?: Readonly<{
+      /** Synchronously decode at most 16 MiB into top-left, straight sRGB pixels, applying file orientation. */
+      decode(bytes:Uint8Array,signal?:AbortSignal):ImageData2D;
+      page(slot:number,source:ImageData2D):PortableImagePage;
+      /** Copy a rectangular patch into a new source at the same slot. The game binds the new source. */
+      updateRegion(page:PortableImagePage,x:number,y:number,patch:ImageData2D):PortableImagePage;
+    }>;
     /** Optional iOS playback of declared, packaged assets. Frame offsets address the source sample rate. */
     readonly audio?: Readonly<{
       play(path:string, options?:Readonly<{first?:number;count?:number;loop?:boolean;gain?:number;pan?:number}>):number;
@@ -26,6 +34,7 @@ declare module '@egret/android-player-portable' {
       master(value:number):boolean;
     }>;
   };
+  export type PortableImagePage = Readonly<{slot:number;source:ImageData2D;width:number;height:number;pixels:()=>Uint8Array}>;
   export type PortablePage = Readonly<{slot:number;width:number;height:number;pixels:()=>Uint8Array}> &
     (Readonly<{source:ImageData2D;worldColor?:false;worldData?:false}> |
      Readonly<{source:Texture3D['source'];worldColor:true;worldData?:boolean}> |

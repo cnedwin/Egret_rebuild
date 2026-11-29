@@ -6,23 +6,23 @@ mod chunk_base64;
 mod save_store;
 #[cfg(any(test, target_env = "ohos"))]
 mod save_ffi;
-#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod frame;
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
 mod frame_ffi;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod gl;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod gles;
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod project_color;
-#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod project_target_budget;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod project_gles;
-#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod world_frame;
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
 mod world_ffi;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod world_gles;

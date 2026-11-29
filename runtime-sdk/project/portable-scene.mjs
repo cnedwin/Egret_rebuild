@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder} from '../scene/project-frame.mjs';
+import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
 import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
 
@@ -47,7 +47,7 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native') {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const host = Object.freeze({
@@ -145,7 +145,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
     pagesDirty = true;
     if (freshDevice) resident.clear();
     for (const [slot,page] of resident) {
-      if (next.slots.get(slot) === page) continue;
+      const replacement = next.slots.get(slot);
+      // Standalone Metal uploads retain the old slot until the replacement is admitted.
+      // A refused upload can then retry the very same captured game state.
+      if (replacement === page || (advanced2D && !game.world3D && replacement)) continue;
       if (!bridge.release?.(slot)) return false;
       resident.delete(slot);
     }
@@ -195,7 +198,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
       const bytes = encoder.encode(captured,index,atlas.bindings);
       const transparent = game.world3D !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
-      if (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true) !== PROJECT_FRAME_MAGIC || bytes[16] !== expectedAlpha)
+      const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);
+      const accepted = magic === PROJECT_FRAME_MAGIC || (advanced2D && !transparent && isAdvancedProjectFrame(magic));
+      if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if (transparent) return bridgeBuffer(game.world3D.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings));
       return bridgeBuffer(bytes);

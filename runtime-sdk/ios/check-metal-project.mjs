@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+// Run on a Metal-capable Mac with Cargo and the Xcode command line tools.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {createEngine, Sprite} from '@egret/engine';
+import {captureHost} from '../scene/scene.mjs';
+import {encodeProjectFrame} from '../scene/project-frame.mjs';
+
+const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
+const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
+  magFilter:'nearest', minFilter:'nearest', addressU:'clamp-to-edge', addressV:'clamp-to-edge',
+  mipLevel:0, maxAnisotropy:1};
+const rect = (x,y,width,height) => ({x,y,width,height});
+const solid = (x,y,w,h,color,materialIndex=0,opacity=1) => ({kind:'rect',rect:rect(x,y,w,h),
+  fillColor:color,fillAlpha:1,materialIndex,opacity,matrix:transform,clips:[]});
+const image = {kind:'image',regionIndex:0,rect:rect(0,0,4,4),materialIndex:0,opacity:1,matrix:transform,clips:[]};
+const mesh = {kind:'mesh',regionIndex:0,geometryIndex:0,materialIndex:0,opacity:1,matrix:transform,clips:[]};
+const rgb = (x,y,r=0,g=0,b=0,t=0) => [x,y,r,g,b,t];
+const enter = (boundaryId,effect={}) => ({kind:'barrier',reason:'effect-enter',boundaryId,
+  effect:{clips:[],blurRadius:0,...effect}});
+const exit = boundaryId => ({kind:'barrier',reason:'effect-exit',boundaryId});
+const glow = {kind:'glow',color:0xff0000,alpha:1,strength:1,spread:1,offsetX:0,offsetY:0,inner:false,knockout:false};
+
+async function writeFixtures(dir) {
+  const cases = [];
+  const base = {profile:'egret.shared-frame2d/1', colorRecipe:'egret.linear-srgb-pma/1',
+    targetRepresentation:'egret.srgb-pma8-target/1',outputAlpha:'opaque',width:8,height:8,clearColor:0,
+    clearAlpha:1,pages:[],regions:[],materials:[material]};
+  const add = (name,version,commands,overrides,probes,pages=[],physical) => {
+    const frame = {...base,...overrides,commands};
+    const slots = new Map(frame.pages.filter(p=>!p.builtin).map(({source},i)=>[source,pages[i].slot]));
+    const packet = encodeProjectFrame(frame,cases.length,slots);
+    assert.equal(Buffer.from(packet).toString('ascii',0,4),'EGR'+version,name);
+    writeFileSync(join(dir,name+'.bin'),packet);
+    cases.push({name,width:physical?.[0] ?? frame.width,height:physical?.[1] ?? frame.height,pages,probes});
+  };
+  add('baseline',2,[solid(1,1,2,2,0xffffff,0,.5)],{},[rgb(0,0),rgb(1,1,188,188,188,1)]);
+  // The packed 2×2 cutout is surrounded by magenta guard texels.
+  const atlas = {width:4,height:2};
+  const region = {pageIndex:0,packed:rect(1,0,2,2),trimX:1,trimY:1,logicalWidth:4,logicalHeight:4,quarterTurn:0};
+  const atlasPage = [{slot:1,w:4,h:2,file:'atlas.rgba'}];
+  writeFileSync(join(dir,'atlas.rgba'),Buffer.from([255,0,255,255, 255,0,0,255, 0,255,0,255, 255,0,255,255,
+    255,0,255,255, 0,0,255,255, 255,255,0,255, 255,0,255,255]));
+  const linearMaterial = {...material,filter:'linear',magFilter:'linear',minFilter:'linear'};
+  const colors = [[255,0,0],[0,255,0],[0,0,255],[255,255,0]];
+  const orders = [[0,1,2,3],[1,3,0,2],[3,2,1,0],[2,0,3,1]];
+  for (const [turn,order] of orders.entries()) {
+    const probes = [rgb(0,1),rgb(2,0),rgb(3,2),rgb(1,3)];
+    order.forEach((index,i)=>probes.push(rgb(1+i%2,1+(i>>1),...colors[index])));
+    add('atlas-turn-'+turn,3,[image],{pages:[{source:atlas}],regions:[{...region,quarterTurn:turn}]},probes,atlasPage);
+  }
+  add('linear-rotated-trim',5,[{...image,rect:rect(0,0,8,8)}],
+    {pages:[{source:atlas}],regions:[{...region,quarterTurn:1}],materials:[linearMaterial]},
+    [rgb(0,0),rgb(2,2,0,198,0,1),rgb(3,3,165,225,71,1),rgb(7,7)],atlasPage);
+  const triangle = {vertexCount:3,indexCount:3,triangleCount:1,positions:[0,8,0,0,8,0],
+    uvs:[0,0,0,0,0,0],indices:[1,2,0],lightColors:Array(12).fill(1)};
+  const plain = {...region,trimX:0,trimY:0,logicalWidth:2,logicalHeight:2};
+  add('indexed-order',4,[solid(0,0,8,8,0x0000ff),mesh,solid(2,2,1,1,0x00ff00)],
+    {pages:[{source:atlas}],regions:[plain],geometries:[triangle]},
+    [rgb(0,0,255),rgb(2,2,0,255),rgb(6,6,0,0,255)],atlasPage);
+  add('mapped-indexed',4,[mesh],{pages:[{source:atlas}],regions:[{...region,quarterTurn:2}],
+    geometries:[{...triangle,positions:[0,4,0,0,4,0],uvs:[0,1,0,0,1,0]}]},
+    [rgb(0,0),rgb(1,1,255,255),rgb(3,3)],atlasPage);
+  const white = {source:{width:1,height:1},builtin:'solid-white'};
+  const unit = {...plain,packed:rect(0,0,1,1),logicalWidth:1,logicalHeight:1};
+  const lit = {...triangle,lightColors:[0,0,1,1, 1,0,0,1, 0,1,0,1]};
+  add('interpolated-light',5,[mesh],{pages:[white],regions:[unit],geometries:[lit]},
+    [rgb(1,1,207,120,120,1),rgb(6,6)]);
+  const materials = [material,{...material,blend:'multiply-factor'},{...material,blend:'add-accumulate'}];
+  add('multiply-add',5,[solid(0,0,8,8,0xff0000),solid(1,1,5,5,0x00ff00,1),
+    solid(3,3,4,4,0x0000ff,2)],{materials},[rgb(0,0,255),rgb(2,2),rgb(3,3,0,0,255),rgb(6,6,255,0,255)]);
+  // Halfway between an opaque red and a fully transparent green texel must stay red.
+  const strip = {width:2,height:1};
+  writeFileSync(join(dir,'strip.rgba'),Buffer.from([255,0,0,255,0,255,0,0]));
+  add('linear-premultiplied',5,[{...image,rect:rect(0,0,4,1)}],
+    {pages:[{source:strip}],regions:[{...unit,packed:rect(0,0,2,1),logicalWidth:2}],
+      materials:[linearMaterial]},
+    [rgb(0,0,255),rgb(1,0,225,0,0,1),rgb(2,0,137,0,0,1),rgb(3,0)],
+    [{slot:2,w:2,h:1,file:'strip.rgba'}]);
+  // At alpha 1/255, sRGB code 12 is the brightest premultiplied code which decodes below that alpha.
+  // A threshold in straight display space distinguishes the stored value from an unquantized white.
+  writeFileSync(join(dir,'faint.rgba'),Buffer.from([255,255,255,1,255,255,255,255]));
+  const threshold = [100,0,0,0,-25245, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,255];
+  add('canonical-low-alpha',6,[enter(1,{colorMatrix:threshold}),{...image,rect:rect(0,0,2,1)},exit(1)],
+    {pages:[{source:strip}],regions:[{...unit,packed:rect(0,0,2,1),logicalWidth:2}]},
+    [rgb(0,0),rgb(1,0,255),rgb(2,0)],[{slot:2,w:2,h:1,file:'faint.rgba'}]);
+  // Independent straight-to-premultiplied reference across every sRGB code and selected alpha rows.
+  const alphaRows = [1,2,3,7,13,16,29,43,64,96,127,128,160,192,254,255];
+  const decode = c => c<=0.04045 ? c/12.92 : ((c+0.055)/1.055)**2.4;
+  const encode = c => c<=0.0031308 ? 12.92*c : 1.055*c**(1/2.4)-0.055;
+  const ramp = {width:256,height:alphaRows.length};
+  const pixels = Buffer.alloc(ramp.width*ramp.height*4), probes = [];
+  for (const [y,alpha] of alphaRows.entries()) {
+    let cap=255;
+    while (decode(cap/255)>alpha/255) --cap;
+    for (let x=0;x<ramp.width;++x) {
+      const color=[x,(173*x+59)%256,255-x];
+      pixels.set([...color,alpha],4*(y*ramp.width+x));
+      const expected=color.map(c=>Math.min(cap,Math.round(255*encode(decode(c/255)*alpha/255))));
+      probes.push(rgb(x,y,...expected,1));
+    }
+  }
+  writeFileSync(join(dir,'color-ramp.rgba'),pixels);
+  add('canonical-color-ramp',5,[{...image,rect:rect(0,0,ramp.width,ramp.height)}],
+    {...ramp,pages:[{source:ramp}],materials:[linearMaterial],regions:[{...unit,packed:rect(0,0,ramp.width,ramp.height),
+      logicalWidth:ramp.width,logicalHeight:ramp.height}]},probes,[{slot:2,w:ramp.width,h:ramp.height,file:'color-ramp.rgba'}]);
+  const greenToBlue = [1,0,0,0,0, 0,0,0,0,0, 0,1,0,0,0, 0,0,0,1,0];
+  const redToGreen = [0,0,0,0,0, 1,0,0,0,0, 0,0,0,0,0, 0,0,0,1,0];
+  add('nested-clipped-matrix',6,[solid(0,0,8,8,0x00ff00),enter(1,{colorMatrix:greenToBlue}),
+    enter(2,{colorMatrix:redToGreen,clips:[{matrix:transform,rect:rect(2,1,2,4)}]}),
+    solid(1,1,4,4,0xff0000),exit(2),exit(1),solid(3,2,1,1,0xff00ff)],{},
+    [rgb(1,1,0,255),rgb(2,1,0,0,255),rgb(3,2,255,0,255),rgb(2,4,0,0,255),rgb(2,5,0,255)]);
+  add('blur-single-texel',6,[enter(1,{blurRadius:1}),solid(3,3,1,1,0xffffff),exit(1)],{},
+    [rgb(1,1),rgb(2,2,94,94,94,2),rgb(3,3,94,94,94,2),rgb(4,4,94,94,94,2),rgb(5,3)]);
+  add('outer-glow',6,[enter(1,{glow}),solid(3,3,1,1,0xffffff),exit(1)],{},
+    [rgb(1,1),rgb(2,2,94,0,0,2),rgb(3,3,255,255,255),rgb(4,4,94,0,0,2)]);
+  add('offset-outline-knockout',6,[enter(1,{glow:{...glow,kind:'outline',offsetX:1,offsetY:2,knockout:true}}),
+    solid(2,2,1,1,0xffffff),exit(1)],{},[rgb(2,2),rgb(2,3,255),rgb(4,5,255),rgb(2,6)]);
+  add('inner-knockout',6,[enter(1,{glow:{...glow,inner:true,knockout:true}}),
+    solid(2,2,3,3,0xffffff),exit(1)],{},[rgb(1,2),rgb(2,2,197,0,0,2),rgb(3,3),rgb(3,2,156,0,0,2)]);
+  // Three horizontal and two vertical physical pixels per stage unit hit the 16-pixel kernel ceiling.
+  const scaled = {width:32,height:24};
+  add('maximum-blur',6,[enter(1,{blurRadius:8}),solid(0,0,16,24,0xffffff),exit(1)],scaled,
+    [rgb(31,24,255,255,255),rgb(47,24,190,190,190,2),rgb(48,24,185,185,185,2),rgb(63,24,49,49,49,2),rgb(64,24)],[],[96,48]);
+  add('maximum-outline',6,[enter(1,{glow:{...glow,kind:'outline',spread:16,knockout:true}}),
+    solid(15,11,1,1,0xffffff),exit(1)],scaled,
+    [rgb(28,6),rgb(29,6,255),rgb(46,22),rgb(63,39,255),rgb(64,39),rgb(29,40)],[],[96,48]);
+  // Drive the public display list through two captures; the parent's offset shadow samples the child's blurred alpha.
+  const engine = await createEngine({host:captureHost()}), scope = engine.createScope();
+  try {
+    const outer = engine.stage.addChild(scope.use(new Sprite()));
+    const inner = outer.addChild(scope.use(new Sprite()));
+    inner.graphics.beginFill(0xff0000).drawRect(2,2,1,1).endFill();
+    inner.renderEffect = {blurRadius:1,colorMatrix:redToGreen};
+    outer.renderEffect = {glow:{color:0xff0000,alpha:1,strength:1,blur:0,offsetX:2,offsetY:1}};
+    for (const x of [0,1]) {
+      inner.x = x;
+      const frame = engine.captureSharedFrame({width:8,height:8,clearColor:0,clearAlpha:1,outputAlpha:'opaque'});
+      add('public-nested-frame-'+x,6,frame.commands,frame,
+        [rgb(x,0),rgb(1+x,1,0,94,0,2),rgb(3+x,2,88,94,0,2),rgb(5+x,4,94,0,0,2),rgb(6+x,4)]);
+    }
+  } finally { scope.dispose(); await engine.dispose(); }
+  writeFileSync(join(dir,'cases.json'),JSON.stringify(cases));
+}
+
+if (import.meta.main) {
+  const root = resolve(import.meta.dirname,'../..');
+  const dir = mkdtempSync(join(tmpdir(),'egret-metal-project-'));
+  try {
+    await writeFixtures(dir);
+    const app = join(dir,'MetalCheck.app','Contents');
+    mkdirSync(join(app,'MacOS'),{recursive:true});
+    mkdirSync(join(app,'Resources'),{recursive:true});
+    for (const name of ['Quad','World']) copyFileSync(join(root,'runtime-sdk/ios/app',name+'.metal'),
+      join(app,'Resources',name+'.metal.txt'));
+    execFileSync('cargo',['build','--locked','--offline','--features','metal-host-tests',
+      '--manifest-path','runtime-sdk/native/Cargo.toml','--target-dir',join(dir,'rust')],{cwd:root,stdio:'inherit'});
+    const bin = join(app,'MacOS','MetalCheck');
+    execFileSync('xcrun',['--sdk','macosx','clang','-fobjc-arc','-Iruntime-sdk/native/include',
+      'runtime-sdk/ios/test-metal-project.m',...['MetalFrame','MetalWorld','MetalProject2D'].map(n=>'runtime-sdk/ios/app/'+n+'.m'),
+      join(dir,'rust/debug/libegret_runtime_native.a'),'-framework','Foundation','-framework','Metal',
+      '-framework','MetalKit','-framework','QuartzCore','-o',bin],{cwd:root,stdio:'inherit'});
+    execFileSync(bin,[dir],{stdio:'inherit'});
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+}

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/ios-advanced-2d-device.json",
+      "originRole": "De-identified execution record for the standalone iOS 2D sample, its tested build and the observed device checks. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/ImageDecoder.h",
+      "originRole": "Declares the bounded ImageIO decoder and its JavaScriptCore result adapter. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/ImageDecoder.m",
+      "originRole": "Decodes complete single-frame PNG/JPEG inputs with system ImageIO and Accelerate, preserves straight RGBA through orientation and exposes a caller-owned JavaScriptCore result. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalProject2D.h",
+      "originRole": "Declares the Metal pass encoder that consumes borrowed commands from the shared Rust decoder. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalProject2D.m",
+      "originRole": "Implements Metal drawing and isolated effect passes for Egret's existing EGR3–EGR6 protocol, including target lifetime and ordered composition. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/check-metal-project.mjs",
+      "originRole": "Builds original independent pixel expectations and runs the offscreen macOS Metal harness against the shared Rust decoder and production iOS renderer. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/board.mjs",
+      "originRole": "Original seven-panel portable game using public Egret display objects, scene-owned texture leases, storage and platform decoding. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/board.test.mjs",
+      "originRole": "Exercises the original board's captures, changed page pixels, resize and restoration of its saved panel. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/check-screen.mjs",
+      "originRole": "Maps the board's original stage landmarks into system screenshots and compares authored panel colors using pngjs. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/examples/advanced-2d/prepare.mjs",
+      "originRole": "Creates the sample's original RGB artwork and project manifest using the existing pngjs dependency and the macOS sips image converter. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/images.mjs",
+      "originRole": "Adapts the iOS byte decoder to public Egret ImageData2D and creates immutable page descriptors and rectangular revisions scoped to the game lifetime. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/images.test.mjs",
+      "originRole": "Tests view-bounded decode, authentic CPU image ownership, page retirement and restoration, and runs the native codec harness on macOS. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/project-2d.test.mjs",
+      "originRole": "Exercises genuine Engine captures, iOS standalone packet admission, baseline refusal and same-slot upload retry without recapture. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-image-decoder.m",
+      "originRole": "Generates original codec fixtures using Apple ImageIO and checks PNG alpha, JPEG orientations, size limits and the JavaScriptCore typed result. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-metal-project.m",
+      "originRole": "Runs the production iOS renderer on a macOS Metal device with supplied packets, source pages and independent pixel expectations. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/project_frame_ffi.rs",
+      "originRole": "Exposes bounded decoder-owned project commands, indexed geometry, material fields, physical scissors and effect targets through the iOS C ABI. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_frame_ffi_tests.rs",
+      "originRole": "Tests the Rust C ABI with original atlas, indexed, material and nested-effect packets, including malformed input and target-budget refusal. First-party, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}
