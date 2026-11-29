@@ -119,6 +119,8 @@ node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs ./work/fodder
 
 在 iPhone 16 模拟器（iOS 26.2）上，第二场交战时将系统设置切到前台，再返回原游戏进程。游戏恢复到第 1272 步，画面逐像素一致，系统合成画面中可见盾兵。原生图页及网格数在开局为 10/5、第二队为 13/19、后台为 0/0、回到前台为 13/19、重开为 10/5、关闭后为 0/0。此轮有 1443 次绘制没有新增网格上传。未签名的设备归档保留可玩工程，模拟器观察代码只进入验收版本。[模拟器结果与设备归档标识](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-yard-chain-ios.json)
 
+2026 年 11 月 30 日，商业 HarmonyOS 26.0.1.120 Beta1 SDK 基于引擎提交 74bb9f5f 构建了 14,988,222 字节的开发签名 arm64 HAP。搭载 HarmonyOS 7.0.0.111（API 26）的 Pura 70 Ultra 实际安装并运行。系统派发触点开始两场交战、选择招式、进入败局、重开并最终通关（林冲血量 104、敌方血量 0）。首次选招时切 Home 四秒后返回，同一进程仍在，893,340 个游戏区域像素完全一致。此轮未测手机 GPU 计时或原生分配计数。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json)。
+
 ## 在安卓和 iOS 上玩完整的《风雪山神庙》章节
 
 下面的 SDK 参考命令使用保留的示例源码。构建当前《风雪山神庙》时，为 `prepare-portable-duel.mjs` 指定 `--full --source-lock` 并传入审阅过的 `native/source-lock.json`。使用 JDK 17 准备纹理。产出的工程可交给[安卓应用生成器](android-project-player.md)并使用匹配的 V8 AAR，或交给 [iOS 打包工具](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#游玩完整的风雪山神庙章节)。

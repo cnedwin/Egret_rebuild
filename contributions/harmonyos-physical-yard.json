@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/harmonyos-yard-20261130.json",
+      "originRole": "First-party, AI-assisted observation summary of the commercial development-signed portable Fodder Yard HAP on a physical Huawei Pura 70 Ultra. Derived from the local build and HDC installation, system-injected touches, actual device screenshots, same-process lifecycle and independent game-region comparison. The fixture uses the original game and attributed assets from the specified PortedGamesEgret revision. Raw private screenshots, device identifiers and signing material remain local. Apache-2.0."
+    }
+  ],
+  "documents": []
+}
