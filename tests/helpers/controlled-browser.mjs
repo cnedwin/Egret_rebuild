@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Existing first-party controlledBrowser copied verbatim from tests/mouse-input.test.mjs.
-// Only the ordinary injected WebIDL port is reused; no test registration or SDK loader.
-// Slot outcomes and image/event oracles are independently authored in sibling fixtures.
+// The controlled WebIDL browser of the mouse input, bitmap button, linear layout and bitmap resource slot tests: a
+// document, window, canvas and pointer events of the test's own, over the native EventTarget. It makes no
+// native-browser claim; every display query and typed event dispatch goes to the built public SDK.
 export function controlledBrowser() {
   const BaseTarget=globalThis.EventTarget,BaseEvent=globalThis.Event;
   const nativeAdd=BaseTarget.prototype.addEventListener,nativeRemove=BaseTarget.prototype.removeEventListener;

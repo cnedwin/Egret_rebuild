@@ -14,6 +14,7 @@ import { prepareSharedDraws2D } from '../packages/engine/dist/rendering/prepareS
 import { packSharedDraws2D } from '../packages/engine/dist/rendering/packSharedDraws2D.js';
 import { prepareSharedBatches2D } from '../packages/engine/dist/rendering/preparedSharedBatches2D.js';
 import { PreparedBatchScratch2D } from '../packages/engine/dist/rendering/preparedBatches2D.js';
+import { random } from './helpers/seeded-random.mjs';
 
 const LIMITS = {
   maxCommands: 65536,
@@ -24,19 +25,6 @@ const LIMITS = {
   maxFrameGeometryBytes: 16777216,
   maxTupleComparisons: 1048576
 };
-function random(seed) {
-  let state = seed >>> 0;
-  const next = () => {
-    state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
-    return state >>> 8;
-  };
-  const below = bound => next() % bound;
-  return {
-    below,
-    pick: values => values[below(values.length)],
-    chance: (numerator, denominator) => below(denominator) < numerator
-  };
-}
 
 /** Every number keeps its sign of zero, every object its property order, every buffer its bytes. */
 function write(value, pages, out) {

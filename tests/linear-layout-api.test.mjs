@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as sdk from '@egret/engine';
 import * as input from '@egret/engine/web/input';
-import {controlledBrowser} from './mouse-input.test.mjs';
+import {controlledBrowser} from './helpers/controlled-browser.mjs';
 import {withScene, UP, AREA, FRAME} from './bitmap-button-api.test.mjs';
 import { captureDrawn, drawnFrame } from './helpers/drawn-frame.mjs';
 
