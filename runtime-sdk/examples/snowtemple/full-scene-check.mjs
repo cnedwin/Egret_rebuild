@@ -110,7 +110,7 @@ try {
     const duration=performance.now()-ready;
     const progression=[];
     if(upstream) {
-      const {createBot}=await loadCheckedBot(upstream);
+      const {createBot}=await loadCheckedBot(upstream,project);
       const input={
         get game(){return campaign.game;},get screen(){return campaign.screen;},model:()=>campaign.model(),
         input(e){scene.touch(e.type,e.id,e.x,e.y,768,432);}

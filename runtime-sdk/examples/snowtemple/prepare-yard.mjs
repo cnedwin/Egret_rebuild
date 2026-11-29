@@ -12,13 +12,14 @@ const sourceHashes = {
   'effects.mjs': '198b570a0e09c4551c0e6409ac064f73beac99160b63d2e452822b315c7856a2'
 };
 
-export async function prepareLitYard({ source, temporary, adapter }) {
+export async function prepareLitYard({ source, temporary, adapter, readSource }) {
   const folder = path.join(temporary, 'original');
   const view = path.join(folder, 'view');
   await mkdir(view);
   for (const [name, expected] of Object.entries(sourceHashes)) {
-    const text = (await readFile(path.join(source, 'src/view', name), 'utf8')).replaceAll('\r\n', '\n');
-    if (createHash('sha256').update(text).digest('hex') !== expected) throw new Error('Unexpected Snow Temple source: ' + name);
+    const bytes = readSource ? await readSource('src/view/' + name) : await readFile(path.join(source, 'src/view', name));
+    const text = bytes.toString('utf8').replaceAll('\r\n', '\n');
+    if (!readSource && createHash('sha256').update(text).digest('hex') !== expected) throw new Error('Unexpected Snow Temple source: ' + name);
     if (name === 'scenery.mjs' || name === 'build.mjs') {
       await writeFile(path.join(view, name), text + (name === 'scenery.mjs' ? '\nexport { buildGround, buildCart, brazier };\n' : ''));
     }

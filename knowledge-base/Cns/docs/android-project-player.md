@@ -62,6 +62,8 @@ Android、iOS 与鸿蒙共用的有界 2D 入口见 [跨平台原生游戏](nati
 }
 ```
 
+在 `project.json` 中设置 `"orientation": "landscape"` 可使用两个横屏方向，设置 `"orientation": "portrait"` 可使用正向竖屏。省略该字段时由 Android 决定方向。指定方向后，生成的应用会声明游戏类别，以便 Android 16 在大屏设备上遵循方向设置。[Android 屏幕方向规则](https://developer.android.com/about/versions/16/behavior-changes-16#adaptive-layouts)
+
 在 `index.html` 中加入 `<script src="./game.js"></script>`。导出器将入口脚本及其引用打包为 `game.js`。打包图片时，在 `pages` 中添加形如 `{"id":1,"src":"assets/herbs.png","width":240,"height":60}` 的记录。音效等运行时文件列入 `assets`。游戏负责读取资源、创建引擎纹理并发布对应的图像对象。随仓库提供的《月下药铺》使用两张 PNG 图集、栅格化的中文文字、角色动画和裁剪列表，支持触摸、滚动、原生改名输入和交付药方时的音效。
 
 ```ts
@@ -80,6 +82,12 @@ installPlayerProject({
 ```
 
 TypeScript 项目使用 `@egret/engine` 的类型，并在游戏的 `tsconfig.json` 中包含 `runtime-sdk/project/android-player-project.d.ts` 或其副本。导出器将 `@egret/android-player-project` 解析到本仓库的适配器。每个播放器独立拥有一个 Engine 和 Scope。异步加载时传入宿主提供的 `signal`。调用 `publishPage(id, image)` 将纹理实际使用的 `ImageData2D` 登记到 1 至 255 号槽位，返回句柄的 `release()` 支持重复调用。通过 `edit(text)`、`playSound(assetPath)` 和 `state(value)` 调用 Android 服务。游戏可实现 `input`、`update`、`pause`、`resume`、`close` 和 `closedSnapshot`。输入事件提供舞台坐标、触点 ID、位移或编辑及提交的文字。`update(elapsedMs)` 收到前台累计时间，引擎时钟单次最多推进 100 毫秒，恢复后重新建立时间基准。
+
+## 在跨平台游戏中播放随包音频
+
+V8 播放器通过 `@egret/android-player-portable` 的 `openGame` 提供可选的 `host.audio` 服务。将音频路径列入 `project.json` 的 `assets`。播放已声明的音频时，Android 播放器开始准备并返回正整数声部句柄。请求被拒绝时返回零。用 `alive(handle)` 查询声部是否仍在准备或播放，用 `gain(handle, value)` 调整声部音量，用 `stop(handle)` 停止声部，用 `master(value)` 调整游戏总音量。播放器支持循环和立体声声像。
+
+播放整段音频时，Android 使用系统解码器。要精确播放单声道或立体声 PCM16 WAV 中的片段，用 `first` 和 `count` 指定起始帧及帧数，按源文件采样率计算。帧数为零时从起始帧播放到文件结尾。每个游戏视图支持最多 24 个并发声部，单个随包音频文件上限为 16 MiB。游戏进入后台时暂停播放，回到前台时恢复，视图关闭时释放声部。
 
 ## 保存和恢复游戏进度
 

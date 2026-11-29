@@ -39,7 +39,9 @@ try {
   await stageAndroidLibraries(work, values.channel);
   if (values.network !== undefined) await installPlayerNetwork(work, activity, values.network);
   await writeAppResources(work, values);
-  await exportProject(project, path.join(source, 'assets/game'), esbuild, {verifyDeliveryInputs: values['verify-delivery-inputs']});
+  const {orientation} = await exportProject(project, path.join(source, 'assets/game'), esbuild,
+    {verifyDeliveryInputs: values['verify-delivery-inputs']});
+  const screenOrientation = orientation === 'landscape' ? 'sensorLandscape' : orientation;
   await copyFile(new URL('./consumers/settings.gradle', import.meta.url), path.join(work, 'settings.gradle'));
   for (const script of ['revision.gradle', 'device.gradle']) {
     await copyFile(new URL('./consumers/' + script, import.meta.url), path.join(work, script));
@@ -50,9 +52,12 @@ try {
     '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
     ...(values.network === undefined ? [] : ['    <uses-permission android:name="android.permission.INTERNET"/>']),
     '    <application android:label="@string/egret_app_name"',
+    // Android 16 applies explicit game orientations on large screens according to app category.
+    ...(screenOrientation ? ['        android:appCategory="game"'] : []),
     ...(values.icon === undefined ? [] : ['        android:icon="@mipmap/egret_launcher"']),
     '        android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">',
-    '        <activity android:name="org.egret.example.' + activity + '" android:exported="true" android:windowSoftInputMode="adjustResize">',
+    '        <activity android:name="org.egret.example.' + activity + '" android:exported="true" android:windowSoftInputMode="adjustResize"' +
+      (screenOrientation ? ' android:screenOrientation="' + screenOrientation + '"' : '') + '>',
     '            <intent-filter>', '                <action android:name="android.intent.action.MAIN"/>',
     '                <category android:name="android.intent.category.LAUNCHER"/>', '            </intent-filter>',
     '        </activity>', '    </application>', '</manifest>', ''

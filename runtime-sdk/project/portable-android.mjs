@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from './portable-scene.mjs';
+import { createAndroidPortableText } from './portable-android-text.mjs';
 import { base64 } from '../scene/commands.mjs';
 
 const nativeServices = [
   'saveRead', 'saveWrite', 'saveRemove',
   'readText', 'readBytes', 'openChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
 ];
+const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
@@ -33,7 +35,13 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   for (const key of nativeServices) {
     if (typeof native[key] === 'function') bridge[key] = (...args) => native[key](...args);
   }
-  const scene = createPortableScene(bridge,openGame,'Android');
+  if (audioServices.every(key => typeof native[key] === 'function')) {
+    for (const key of audioServices) bridge[key] = (...args) => native[key](...args);
+  }
+  const scene = createPortableScene(bridge,host => {
+    const text = createAndroidPortableText(native,host.signal);
+    return openGame(text ? Object.freeze({...host,text}) : host);
+  },'Android');
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

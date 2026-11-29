@@ -79,7 +79,7 @@ export function playtestRoute(app,storage,botFactory) {
   publish();
   return {
     get game(){return app.game;},get screen(){return app.screen;},
-    model:()=>app.model(),drainUi:()=>app.drainUi(),pause:()=>app.pause(),resume:()=>app.resume(),
+    model:()=>app.model(),touches:()=>app.touches(),drainUi:()=>app.drainUi(),pause:()=>app.pause(),resume:()=>app.resume(),
     advance,input(e){if(ownInput)counts[e.type]++;else receipt.manualContacts++;app.input(e);},
     bind(send){dispatch=send;},
     captured(frame){if(frame!==previousFrame){receipt.sceneCaptures++;previousFrame=frame;}if(dirty)publish();},

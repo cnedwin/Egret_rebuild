@@ -3,6 +3,8 @@ import {cp,lstat,mkdir,mkdtemp,readFile,realpath,rename,rm,writeFile} from 'node
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {fingerprintFile,ownerRelativePath,samePhysicalPath} from '../../../tools/lib/file-identity.mjs';
+import {existsSync} from 'node:fs';
+import {readFullSourceLock} from './full-source-lock.mjs';
 
 const [input,source,output]=process.argv.slice(2);
 if (!output || process.argv.length!==5) throw Error('Usage: node prepare-full-playtest.mjs <prepared-full-project> <pinned-SnowTemple> <new-QA-project>');
@@ -18,7 +20,9 @@ fingerprintFile(project,'full-scene.mjs');
 const manifest=JSON.parse(await readFile(path.join(project,'project.json'),'utf8'));
 if (manifest.portableEntry!=='full-scene.mjs' || manifest.orientation!=='landscape') throw Error('Prepare the full production game first');
 const bot=fingerprintFile(upstream,'test/bot.mjs');
-const pins=JSON.parse(await readFile(new URL('./source.json',import.meta.url),'utf8'));
+const sourceLock=path.join(project,'source-lock.json');
+if (existsSync(sourceLock)) fingerprintFile(project,'source-lock.json');
+const {pins}=await readFullSourceLock(existsSync(sourceLock)?sourceLock:undefined);
 if(bot.sha256!==pins.playtest['test/bot.mjs']) throw Error('The original SnowTemple test player differs from the pinned input');
 for (const [name,hash] of Object.entries(pins.files).filter(([name])=>name.startsWith('src/rules/'))) {
   const rule=name.slice('src/'.length);
@@ -45,6 +49,12 @@ try {
   for(const name of ['full-playtest.mjs','full-playtest-route.mjs','full-test-driver.mjs'])
     await cp(path.join(directory,name),path.join(stage,name),{errorOnExist:true,force:false});
   await writeFile(path.join(stage,'full-test-bot.mjs'),body.replaceAll("from '../src/rules/","from './original/rules/"),{flag:'wx'});
+  if (manifest.script) {
+    const launcher=path.join(stage,manifest.script);
+    const script=await readFile(launcher,'utf8');
+    if (!script.includes("'./full-scene.mjs'")) throw Error('Unexpected full game Android launcher');
+    await writeFile(launcher,script.replace("'./full-scene.mjs'","'./full-playtest.mjs'"));
+  }
   await writeFile(path.join(stage,'project.json'),JSON.stringify({...manifest,name:'风雪山神庙 玩法验收',portableEntry:'full-playtest.mjs'},null,2)+'\n');
   await rename(stage,target);
 } finally {await rm(stage,{recursive:true,force:true});}

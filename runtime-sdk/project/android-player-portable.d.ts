@@ -13,7 +13,7 @@ declare module '@egret/android-player-portable' {
     readonly signal: AbortSignal;
     readonly storage: SaveStorage;
     readonly assets: PlayerAssets;
-    /** iOS system font coverage in row-major cells, with an advance for each Unicode scalar. */
+    /** System font coverage in row-major cells, with an advance for each Unicode scalar. */
     readonly text?: { rasterizeGlyphs(characters:string, cellSize:number, fontSize:number):{
       width:number; height:number; columns:number; alpha:Uint8Array; advances:Uint8Array
     } };
@@ -25,8 +25,9 @@ declare module '@egret/android-player-portable' {
       /** Copy a rectangular patch into a new source at the same slot. The game binds the new source. */
       updateRegion(page:PortableImagePage,x:number,y:number,patch:ImageData2D):PortableImagePage;
     }>;
-    /** Optional iOS playback of declared, packaged assets. Frame offsets address the source sample rate. */
+    /** Optional native playback of manifest-declared, packaged audio. */
     readonly audio?: Readonly<{
+      /** Returns a voice handle or zero if refused. Android prepares asynchronously and supports exact frame ranges for PCM16 WAV. */
       play(path:string, options?:Readonly<{first?:number;count?:number;loop?:boolean;gain?:number;pan?:number}>):number;
       gain(voice:number,value:number):boolean;
       stop(voice:number):boolean;

@@ -27,7 +27,7 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
-          node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --target ES2022 --module esnext --moduleResolution bundler runtime-sdk/project/android-player-project.d.ts runtime-sdk/project/android-player-network.d.ts
+          node node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --target ES2022 --module esnext --moduleResolution bundler runtime-sdk/project/android-player-project.d.ts runtime-sdk/project/android-player-network.d.ts runtime-sdk/project/android-player-portable.d.ts
           esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           EGRET_PLAYER_ESBUILD="$RUNNER_TEMP/bundler/node_modules/esbuild" node --test runtime-sdk/scene/*.test.mjs runtime-sdk/project/*.test.mjs runtime-sdk/android/player/*.test.mjs
@@ -63,17 +63,18 @@ jobs:
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
           node runtime-sdk/android/player/build-aar.mjs --v8-profile webview --jdk "$JAVA_HOME" --ndk "$ANDROID_HOME/ndk/27.2.12479018" \
             --rust-lib "$RUNNER_TEMP/native/aarch64-linux-android/release/libegret_runtime_native.a" --out "$RUNNER_TEMP/apk/egret-player-webview.aar"
-          # Exercise replay, WebView transport, packaged assets and project saves against the shipped classes.
+          # Exercise replay, WebView transport, packaged assets, project saves and PCM clips against the shipped classes.
           replay_test="$RUNNER_TEMP/player-replay-test"
           mkdir -p "$replay_test"
           (cd "$replay_test" && "$JAVA_HOME/bin/jar" xf "$RUNNER_TEMP/apk/egret-player-webview.aar" classes.jar)
           player_cp="$replay_test/classes.jar:$ANDROID_HOME/platforms/android-36/android.jar"
           "$JAVA_HOME/bin/javac" --release 8 -encoding UTF-8 -cp "$player_cp" -d "$replay_test" \
-            runtime-sdk/android/player/test/org/egret/runtime/player/{ProjectReplayTapeTest,WebViewFrameTransportTest,ProjectAssetReadsTest,ProjectSaveStorageTest,ProjectHostServicesTest}.java
+            runtime-sdk/android/player/test/org/egret/runtime/player/{ProjectReplayTapeTest,WebViewFrameTransportTest,ProjectAssetReadsTest,ProjectSaveStorageTest,ProjectHostServicesTest,ProjectAudioClipTest}.java
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectReplayTapeTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.WebViewFrameTransportTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectHostServicesTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectSaveStorageTest
+          "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectAudioClipTest
           # Exercise the same JNI entry as the AAR, using the host CPU for this JVM check.
           cargo build --locked --offline --release --manifest-path runtime-sdk/native/Cargo.toml --target-dir "$replay_test/native-host"
           cc -std=c11 -O2 -shared -fPIC -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \

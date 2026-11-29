@@ -7,7 +7,7 @@ import {createIntentDriver, tapFullButton} from './full-test-driver.mjs';
 const [project, source, bundler] = process.argv.slice(2);
 if (!project || !source) throw Error('Usage: node check-full-game.mjs <prepared-project> <pinned-SnowTemple> <esbuild-module-dir>');
 const {createFullGame} = await loadCheckedGame(project,bundler);
-const {createBot} = await loadCheckedBot(source);
+const {createBot} = await loadCheckedBot(source,project);
 const saved = new Map();
 const storage = {
   getItem:key=>saved.get(key) ?? null,

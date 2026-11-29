@@ -78,6 +78,9 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
     }
     ids.add(page.id);
   }
+  if (desc.orientation !== undefined && desc.orientation !== 'landscape' && desc.orientation !== 'portrait') {
+    throw new Error('Project orientation must be landscape or portrait');
+  }
   if (desc.v8CodeCache !== undefined && typeof desc.v8CodeCache !== 'boolean') throw new Error('Expected v8CodeCache boolean');
   if (desc.v8ScriptMode !== undefined && !['strict','classic'].includes(desc.v8ScriptMode)) {
     throw new Error('Expected strict or classic V8 script mode');
@@ -165,6 +168,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
     }
     await writeFile(path.join(temp, 'project.json'), manifestText);
     await rename(temp, output);
+    return manifest;
   } finally { await rm(temp, {recursive: true, force: true}); }
 }
 

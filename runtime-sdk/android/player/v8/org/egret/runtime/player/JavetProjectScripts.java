@@ -336,6 +336,13 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public String takeTextResult(int id) { return assetReads.take(id); }
         @V8Function public void edit(String initial) { requestEdit(initial); }
         @V8Function public void playSound(String path) { requestSound(path); }
+        @V8Function public int audioPlay(String path, double first, double count, boolean loop, double gain, double pan) {
+            return owner.ending ? 0 : owner.portableAudio.play(project, path, first, count, loop, gain, pan);
+        }
+        @V8Function public boolean audioGain(double id, double gain) { return owner.portableAudio.gain(id, gain); }
+        @V8Function public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
+        @V8Function public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
+        @V8Function public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
         @V8Function public void state(String json) { owner.ui.post(() -> owner.projectState(json)); }
         @V8Function public void started() { owner.ui.post(owner::started); }
         @V8Function public void failure(String message) { owner.reportFailure(message); }

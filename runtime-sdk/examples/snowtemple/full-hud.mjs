@@ -5,10 +5,9 @@ import { HERO } from './original/rules/tune.mjs';
 
 const W=768, H=432, CELL=32, FONT=24;
 const ink=0x101c26, slate=0x263d49, rim=0x698c91, gold=0xc9a666, red=0x8c3e30;
-const inButton=(b,x,y)=>x>=b.x && x<b.x+b.width && y>=b.y && y<b.y+b.height;
 
 export async function createFullHud(engine, scope, host) {
-  const pages=[], glyphs=new Map(), contacts=new Map();
+  const pages=[], glyphs=new Map();
   async function register(name,width,height,pixels) {
     const source=createImageData2D({width,height,pixels});
     const type=createAssetType('snowtemple-full-'+name,isTexture);
@@ -69,21 +68,21 @@ export async function createFullHud(engine, scope, host) {
   function meter(x,y,width,fraction,color) {
     rect(x,y,width,5,0x38474a);rect(x,y,Math.max(0,Math.min(1,fraction))*width,5,color);
   }
-  function pad(i,p,text) {
+  function pad(i,p,text,touches) {
     const b=pads[i];b.visible=Boolean(p);if(!p)return;
     b.x=p.x-p.radius;b.y=p.y-p.radius;b.scaleX=b.scaleY=p.radius*2/side;
     label(text,p.x,p.y+15,13,p.radius*1.45);
-    const owner=[...contacts.values()].find(a=>a.id===(i?'aim':'move'));
+    const owner=touches.find(a=>a.id===(i?'aim':'move'));
     if(owner) {
       const dx=owner.x-p.x,dy=owner.y-p.y,dist=Math.hypot(dx,dy);
       const factor=dist?Math.min(1,0.68*p.radius/dist):0;
       rect(p.x+dx*factor-5,p.y+dy*factor-5,10,10,gold);
     }
   }
-  function paint(m,g) {
+  function paint(m,g,touches) {
     const h=g?.hero,boss=g?.stage==='boss'?g.boss:null;
     const staged=Boolean(g?.cine>0&&!m.overlay);
-    const key=JSON.stringify([staged,m.title,m.lines,m.buttons,m.stick,m.aimStick,m.overlay,Math.ceil(h?.hp??0),Math.ceil(h?.stamina??0),Math.ceil(h?.will??0),h?.gourd,boss?.hp,...contacts.values()]);
+    const key=JSON.stringify([staged,m.title,m.lines,m.buttons,m.stick,m.aimStick,m.overlay,Math.ceil(h?.hp??0),Math.ceil(h?.stamina??0),Math.ceil(h?.will??0),h?.gourd,boss?.hp,...touches]);
     if(last===key)return;
     last=key;blockCount=0;wordCount=0;
     if(m.overlay) {
@@ -109,9 +108,9 @@ export async function createFullHud(engine, scope, host) {
       if(m.lines.length){rect(105,88,558,Math.min(2,m.lines.length)*18+3,ink,0.76);
         m.lines.slice(0,2).forEach((line,i)=>label(line,384,87+i*18,13,548));}
     }
-    pad(0,m.stick,'移步');pad(1,m.aimStick,'瞄准');
+    pad(0,m.stick,'移步',touches);pad(1,m.aimStick,'瞄准',touches);
     for(const b of m.buttons) {
-      const pressed=[...contacts.values()].some(t=>t.id===b.id);
+      const pressed=touches.some(t=>t.id===b.id);
       const important=b.id==='attack'||b.id==='chapter'||b.id==='continue';
       rect(b.x,b.y,b.width,b.height,pressed?gold:important?red:slate,pressed?0.98:0.92);
       rect(b.x,b.y,b.width,1.5,important||pressed?gold:rim);
@@ -122,16 +121,5 @@ export async function createFullHud(engine, scope, host) {
     for(let i=wordCount;i<words.length;i++)words[i].visible=false;
     for(let i=blockCount;i<blocks.length;i++)blocks[i].visible=false;
   }
-  function pointer(e,m) {
-    if(e.type==='up'||e.type==='cancel'){contacts.delete(e.id);return;}
-    if(e.type==='move'){
-      const old=contacts.get(e.id);if(old&&(old.id==='move'||old.id==='aim'))contacts.set(e.id,{id:old.id,x:e.x,y:e.y});
-      return;
-    }
-    if(e.type!=='down')return;
-    const owner=m.buttons.find(b=>inButton(b,e.x,e.y))?.id ??
-      ([['move',m.stick],['aim',m.aimStick]].find(([,p])=>p&&Math.hypot(e.x-p.x,e.y-p.y)<=p.radius)?.[0]);
-    if(owner)contacts.set(e.id,{id:owner,x:e.x,y:e.y});
-  }
-  return {pages,paint,pointer,clearTouches(){contacts.clear();}};
+  return {pages,paint};
 }

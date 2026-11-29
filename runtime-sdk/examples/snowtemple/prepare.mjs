@@ -5,20 +5,22 @@ import { createHash } from 'node:crypto';
 import { fingerprintFile } from '../../../tools/lib/file-identity.mjs';
 import { realpath } from 'node:fs/promises';
 import { prepareLitYard } from './prepare-yard.mjs';
-import { cp, mkdir, mkdtemp, readFile, writeFile, rename, rm, lstat, readdir } from 'node:fs/promises';
+import { browserVendorIdentity, originalNotice, readFullSourceLock } from './full-source-lock.mjs';
+import { cp, mkdir, mkdtemp, readFile, writeFile, rename, rm, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const [input, output, mode] = process.argv.slice(2);
+const [input, output, mode, flag, sourceLock] = process.argv.slice(2);
 const duel = mode === '--duel';
 const full = mode === '--full';
 const litTemple = mode === '--lit-temple' || full;
 const temple = mode === '--temple-gate' || litTemple;
 const encounters = mode === '--encounters' || temple;
 const yard = mode === '--yard' || duel || encounters;
-if (!input || !output || process.argv.length !== (yard ? 5 : 4))
-  throw new Error('Usage: node prepare.mjs <PortedGamesEgret/SnowTemple> <new-directory> [--yard | --duel | --encounters | --temple-gate | --lit-temple | --full]');
+if (!input || !output || (flag ? !full || flag !== '--source-lock' || !sourceLock || process.argv.length !== 7 :
+    process.argv.length !== (yard ? 5 : 4)))
+  throw new Error('Usage: node prepare.mjs <PortedGamesEgret/SnowTemple> <new-directory> [--yard | --duel | --encounters | --temple-gate | --lit-temple | --full [--source-lock <file>]]');
 const source = await realpath(input), destination = path.resolve(output);
 try {
   await lstat(destination);
@@ -26,7 +28,7 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
-const pins = JSON.parse(await readFile(path.join(here, 'source.json'), 'utf8'));
+const revision = await readFullSourceLock(sourceLock), {pins} = revision;
 async function checked(file) {
   // The complete game uses the original byte identities of the pinned checkout.
   const expected = pins.files[file] ?? pins.fullCampaign[file];
@@ -36,30 +38,15 @@ async function checked(file) {
   if (createHash('sha256').update(data).digest('hex') !== expected) throw new Error('Unexpected game input: ' + file);
   return data;
 }
-// Hash portable names and the bytes actually staged. The pinned vendor consists
-// entirely of text. Normalizing only CRLF allows clean Windows checkouts.
+// Hash the exact bytes staged. The older comparison profiles normalize CRLF
+// for Windows checkouts. Full projects keep raw bytes, matching their source lock.
 async function stageBrowserVendor(tmp) {
-  const rows = [];
-  async function visit(relative) {
-    const folder = path.join(source, 'vendor', relative);
-    for (const item of await readdir(folder, { withFileTypes: true })) {
-      const name = path.posix.join(relative, item.name);
-      if (item.isDirectory()) { await visit(name); continue; }
-      if (!item.isFile()) throw new Error('Unexpected browser input: ' + name);
-      rows.push(name);
-    }
-  }
-  await visit('');
-  const hash = createHash('sha256');
-  for (const name of rows.sort()) {
-    const file = await readFile(path.join(source, 'vendor', name));
-    const bytes = full ? file : Buffer.from(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file).replaceAll('\r\n', '\n'));
-    hash.update(name + '\0' + createHash('sha256').update(bytes).digest('hex') + '\n');
+  const identity = await browserVendorIdentity(source, async (name, bytes) => {
     const target = path.join(tmp, 'vendor', name);
     await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, bytes);
-  }
-  if (!rows.length || rows.length !== pins.browserVendor.files || hash.digest('hex') !== pins.browserVendor.sha256)
+  }, full);
+  if (!identity.files || identity.files !== pins.browserVendor.files || identity.sha256 !== pins.browserVendor.sha256)
     throw new Error('Browser game engine does not match the pinned vendor tree');
 }
 function section(text, start, end) {
@@ -70,6 +57,7 @@ function section(text, start, end) {
 await mkdir(path.dirname(destination), { recursive: true });
 const tmp = await mkdtemp(path.join(path.dirname(destination), 'snowtemple-'));
 try {
+  if (revision.bytes) await writeFile(path.join(tmp,'source-lock.json'),revision.bytes);
   const original = path.join(tmp, 'original');
   for (const dir of [original, path.join(original, 'rules'), path.join(tmp, 'notices')]) await mkdir(dir);
   for (const file of Object.keys(pins.files)) {
@@ -148,7 +136,7 @@ try {
     await writeFile(path.join(tmp, file), await checked(from));
     assets.push(file);
   }
-  await writeFile(path.join(tmp, 'notices/source.txt'), pins.repository + '/tree/' + pins.commit + '/SnowTemple\nGame and motion assets retain their original ownership and terms.\n');
+  await writeFile(path.join(tmp, 'notices/source.txt'), originalNotice(revision));
   assets.push('notices/source.txt');
   await writeFile(path.join(tmp, 'index.html'), '<!doctype html><meta charset="utf-8"><title>Lin Chong</title><script src="./game.js"></script>\n');
   await writeFile(path.join(tmp, 'project.json'), JSON.stringify({
@@ -162,7 +150,7 @@ try {
   await writeFile(path.join(tmp, 'browser.html'), html.replace('<!-- GAME_IMPORT_MAP -->',
     '<script type="importmap">' + importMap.toString().replaceAll('<', '\\u003c') + '</script>'));
   if (litTemple) {
-    const sizes = await prepareLitYard({ source, temporary: tmp, adapter: here });
+    const sizes = await prepareLitYard({ source, temporary: tmp, adapter: here, readSource: full ? checked : undefined });
     const project = JSON.parse(await readFile(path.join(tmp, 'project.json'), 'utf8'));
     project.assets.push(...Object.keys(sizes));
     await writeFile(path.join(tmp, 'project.json'), JSON.stringify(project, null, 2) + '\n');

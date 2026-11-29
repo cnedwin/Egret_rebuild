@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The prepared game supplies the cue selector from its authenticated original soundtrack source.
+const SCORE_RETRY_DELAY = 0.5;
+
 export async function createFullAudio(host, {SCENES={},UI={},MIN_GAP={},forEvent}={}) {
   if (host.audio && typeof forEvent!=='function') throw Error('Prepare the original SnowTemple sound palette first');
   const output=host.audio;
@@ -26,7 +28,12 @@ export async function createFullAudio(host, {SCENES={},UI={},MIN_GAP={},forEvent
     for (const [id,v] of voices) {
       if (!output.alive(id)) voices.delete(id); else gain(v);
     }
-    for (const v of channels.values()) gain(v,Math.min(1,(time-v.since)/v.fade));
+    for (const [bus,v] of channels) {
+      if (v.name!=='end' && !output.alive(v.id)) {
+        channels.delete(bus);
+        if (enabled) retryAt=Math.min(retryAt,time+SCORE_RETRY_DELAY);
+      } else gain(v,Math.min(1,(time-v.since)/v.fade));
+    }
     for (const v of tails) {
       const f=1-(time-v.since)/v.fade;
       if (f<=0) {output.stop(v.id);tails.delete(v);} else gain(v,f*v.from);
@@ -41,7 +48,7 @@ export async function createFullAudio(host, {SCENES={},UI={},MIN_GAP={},forEvent
       if (old?.name===name) continue;
       const fade=i===0 ? 0.62 : 0.88, since=now();
       const id=output.play('audio/'+name+'.wav',{loop:name!=='end',gain:0,first:0,count:0,pan:0});
-      if (!id) {retryAt=since+0.5;continue;}
+      if (!id) {retryAt=since+SCORE_RETRY_DELAY;continue;}
       if (old) {
         old.from=Math.min(1,(since-old.since)/old.fade); old.since=since;
         // Limit crossfade tails even when several scenes are selected in a single frame.

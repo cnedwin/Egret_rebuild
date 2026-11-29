@@ -6,7 +6,7 @@ import {createIntentDriver,tapFullButton} from './full-test-driver.mjs';
 const [project,source,bundler]=process.argv.slice(2);
 if (!project || !source) throw Error('Usage: node check-full-checkpoint.mjs <prepared-project> <pinned-SnowTemple> <esbuild-module-dir>');
 const {createFullGame,runKey,packRun,unpackRun,createRun,createFullControls,aimPad,movePad,combatButtons,fullHud,step}=await loadCheckedGame(project,bundler);
-const {createBot}=await loadCheckedBot(source);
+const {createBot}=await loadCheckedBot(source,project);
 const storageOf=entries=>({getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)});
 
 // Cold restore must preserve actual references, original RNG and future rules.

@@ -62,6 +62,8 @@ Pass the full path of your game directory to `--project`. The project can live o
 }
 ```
 
+Add `"orientation": "landscape"` for a game that supports both landscape directions, or `"orientation": "portrait"` for upright portrait. Omit the property to let Android select the orientation. The generated app declares the game category when an orientation is specified so Android 16 can respect it on large displays. [Android orientation behavior](https://developer.android.com/about/versions/16/behavior-changes-16#adaptive-layouts)
+
 Use `<script src="./game.js"></script>` in `index.html`. The exporter bundles the script and its imports into `game.js`. For image files, add entries such as `{"id":1,"src":"assets/herbs.png","width":240,"height":60}` to `pages`. List short sound files and other runtime assets under `assets`. The game loads its resources, creates engine textures and publishes their image identities. The packaged Moon Herbarium game shows two PNG pages, rasterized Chinese text, an animated character, a clipped list, touch/scroll, a native name editor and a sound effect when an order is filled.
 
 ```ts
@@ -80,6 +82,12 @@ installPlayerProject({
 ```
 
 Use `@egret/engine` types and include `runtime-sdk/project/android-player-project.d.ts` or a copy in the game's `tsconfig.json`. The exporter resolves `@egret/android-player-project` to the adapter in this source tree. Each player owns an Engine and Scope. Pass the supplied `signal` into asynchronous loading. `publishPage(id, image)` binds the same `ImageData2D` used by the texture to a slot from 1 through 255. Its handle has an idempotent `release()`. `edit(text)`, `playSound(assetPath)` and `state(value)` call the Android services. A game can implement `input`, `update`, `pause`, `resume`, `close` and `closedSnapshot`. Input carries stage coordinates, pointer ID and movement, or edited/submitted text. `update(elapsedMs)` receives foreground time. The engine clock advances by at most 100 ms per turn and starts a fresh baseline after resume.
+
+## Play packaged audio in a portable game
+
+The V8 player exposes the optional `host.audio` service to `openGame` from `@egret/android-player-portable`. List audio paths under `assets` in `project.json`. Playing a declared asset returns a positive voice handle while the Android player prepares it, or zero if the request is refused. Use `alive(handle)` to check a pending or playing voice, `gain(handle, value)` to adjust it, `stop(handle)` to retire it, and `master(value)` to set the session volume. The player supports looping and stereo pan.
+
+Android uses its platform decoder for whole assets. Set `first` and `count` in source samples per channel for exact cue ranges from mono or stereo PCM16 WAV. A zero count plays from the selected frame to the end. Each game view supports up to 24 simultaneous voices and a 16 MiB limit per packaged audio asset. Moving the view to the background pauses playback, returning to the foreground resumes it, and closing the view releases its voices.
 
 ## Save and resume a game
 
