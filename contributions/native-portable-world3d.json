@@ -3,7 +3,7 @@
   "documents": [],
   "files": [
     {
-      "path": "docs/evidence/portable-world3d-gate.json",
+      "path": "verification/devices/portable-world3d-gate.json",
       "originRole": "First-party sanitized Galaxy Z Fold7 pixel and lifetime measurements. Independently authored with AI assistance; Apache-2.0."
     },
     {

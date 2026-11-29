@@ -12,4 +12,6 @@
 
 可执行实验、资产、上游文件、中立机器证据与原始许可保留共享目录。历史实验命令在注明的共享目录运行。上游许可原件在资产旁逐字节保留，阅读副本遵循语言目录。
 
+现在写入的机器证据放 `verification/`：真机、浏览器和硬件上的运行记录放 `devices/`，发布与发行记录放 `releases/`，功能验证记录放在它们旁边；`verification/relocations.json` 记录搬到那里的文件。`knowledge-base/evidence/` 是早期证据的封存档案，不再接收新文件。组件自己的脚本每次运行都会重写的结果，例如 `runtime-sdk/measurements/` 和各示例的 `verification-summary.json`，留在组件旁边。`guide/` 是代理指南：`egret guide` 读取并会复制进游戏的英文卡片，不属于一般文档。顶层 `docs/` 目录已停用，仓库根目录只放入口文档。
+
 每次推送 GitHub 前，维护完整双语版本、相对链接与来源身份，审阅公开内容及翻译语义，并运行完整 `node tools/prepush.mjs`。结构检查验证目录与路径对应关系，不替代翻译语义、产品性能或完整引擎验收。[迁移记录](../../documentation-layout.json)保留阅读材料的新旧身份。

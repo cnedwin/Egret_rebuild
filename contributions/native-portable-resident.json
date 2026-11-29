@@ -3,7 +3,7 @@
   "documents": [],
   "files": [
     {
-      "path": "docs/evidence/portable-resident-geometry-fold7.json",
+      "path": "verification/devices/portable-resident-geometry-fold7.json",
       "originRole": "First-party on-device observations of two local native Android builds, bridge packet sizes, pixels and resource retirement. Apache-2.0."
     },
     {

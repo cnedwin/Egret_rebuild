@@ -3,7 +3,7 @@
   "documents": [],
   "files": [
     {
-      "path": "docs/evidence/portable-skinned-model-fold7.json",
+      "path": "verification/devices/portable-skinned-model-fold7.json",
       "originRole": "First-party fold7 native release measurements, palette poses, Android surface restoration and closure. Independently authored with AI assistance; Apache-2.0."
     },
     {

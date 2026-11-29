@@ -4,7 +4,7 @@
 
 在 Windows 的 RTX 5090 Laptop 上，WebGL2 缩小带 mipmap 的图片时可能将整张图画成背景色。仓库自带的 mipmap 示例就能复现。另一个问题在 Windows 和 Android 上都有：按文档启动示例服务器，新的 3D 模型画廊返回 HTTP 404。两处修复均已在最初复现问题的设备上验证。
 
-本次梳理了东八区 11 月 17 日起至 [84a56177，即 PR #442](https://github.com/cnedwin/Egret_rebuild/pull/442) 的 98 次主干合并。[采集记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/november-browser-hardware.json) 按主要验证方式列出全部 PR 和本轮实际抽测的负载。Android 原生改动复用已有的 [Fold7 安装、玩法、资源、桥接和录像回放记录](https://github.com/cnedwin/Egret_rebuild/tree/84a56177/runtime-sdk/measurements)。仅涉及构建、文档、发行和 CI 的改动沿用各自的检查。
+本次梳理了东八区 11 月 17 日起至 [84a56177，即 PR #442](https://github.com/cnedwin/Egret_rebuild/pull/442) 的 98 次主干合并。[采集记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/november-browser-hardware.json) 按主要验证方式列出全部 PR 和本轮实际抽测的负载。Android 原生改动复用已有的 [Fold7 安装、玩法、资源、桥接和录像回放记录](https://github.com/cnedwin/Egret_rebuild/tree/84a56177/runtime-sdk/measurements)。仅涉及构建、文档、发行和 CI 的改动沿用各自的检查。
 
 ## 修复及对照
 
@@ -65,7 +65,7 @@ Fold7 上的 Breakout、Platformer、Memory 和 Lanterns3D 均在双后端完成
 
 首个可交互画面从页面开始导航算起，取控件就绪和 Chrome 首次合成含模型画面两者中较晚的时间。首开耗时分别取每个版本六次结果的中位数，降幅由这两个中位数计算。每次采集 90 个前台帧间隔，表中 p95 取同一后端、同一版本六次结果的中位数。12 对测试中，候选版每次都更早显示可交互画面。两个后端稳定运行时的帧间隔 p95 中位数都维持在约 16.7 毫秒。
 
-固定动画姿态后，两版在统一尺寸和真实尺寸下的画布像素均逐一相同。在真机上注入触摸拖动操作，两个版本和两种后端的相机均有响应。拖动后将相机固定到同一转角，两个后端各自的前后画面也逐像素相同。本次经 USB 访问本地服务，公网首开的新增传输时间取决于网速。上传调用耗时来自 CPU 页面线程，采集记录另列出整帧从提交到收到完成信号的时间。[成对样本、分段诊断与画面对照](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/fold7-model-gallery-startup.json)
+固定动画姿态后，两版在统一尺寸和真实尺寸下的画布像素均逐一相同。在真机上注入触摸拖动操作，两个版本和两种后端的相机均有响应。拖动后将相机固定到同一转角，两个后端各自的前后画面也逐像素相同。本次经 USB 访问本地服务，公网首开的新增传输时间取决于网速。上传调用耗时来自 CPU 页面线程，采集记录另列出整帧从提交到收到完成信号的时间。[成对样本、分段诊断与画面对照](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/fold7-model-gallery-startup.json)
 
 ## 11 月 27 日真机补验
 

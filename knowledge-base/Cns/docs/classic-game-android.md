@@ -14,7 +14,7 @@
 
 先按迁移指南执行 `inspect` 和 `compile-classic`。符合 Web 转换范围的游戏可以继续执行 `convert`，编辑结果，用 `rebuild` 重建，再用 `verify` 对照原版的一局玩法。生成的 `api-usage.json` 列出对 `egret`、`eui`、`RES` 和 `dragonBones` 的直接引用，按出现次数排序并标注生成脚本的位置。注册适配器后，可将其交给 `@egret/legacy/coverage` 的 `checkLegacyBindings(bindings, entries)`，定位缺少的名称和动态访问。传入可信的普通适配对象。检测到属性只能确认名称存在。别名、解构、实例方法及回调语义仍需玩法实测。业务脚本编译后，仍需接通所依赖的引擎和宿主能力。[Egret Migrate 命令](https://github.com/cnedwin/Egret_rebuild/tree/main/tools/egret-migrate)
 
-可选的 `@egret/legacy` 提供旧版封包 API 和场景辅助模块。制作可携带工具包时添加 `--legacy` 即可使用这些导入。地图只请求视区内的地块，角色各部件共用游戏作用域；切换场景后才返回的资源要释放租约。转换器可将超大 MovieClip 图集分页，保留跨页帧的标签、偏移和透明像素。[兼容层参考](https://github.com/cnedwin/Egret_rebuild/tree/main/tools/egret-migrate/compat) · [Windows 像素实测](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/migrate-paged-movie-edge.json)
+可选的 `@egret/legacy` 提供旧版封包 API 和场景辅助模块。制作可携带工具包时添加 `--legacy` 即可使用这些导入。地图只请求视区内的地块，角色各部件共用游戏作用域；切换场景后才返回的资源要释放租约。转换器可将超大 MovieClip 图集分页，保留跨页帧的标签、偏移和透明像素。[兼容层参考](https://github.com/cnedwin/Egret_rebuild/tree/main/tools/egret-migrate/compat) · [Windows 像素实测](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/migrate-paged-movie-edge.json)
 
 通过 `services.host.call` 调用 Activity 中显式注册的操作。网络权限按允许访问的源配置。视图关闭后的迟到回调不能重新挂回旧游戏。用 `editText` 接收编辑确认或取消，`waitForBack` 接管弹窗返回，`music` 流式播放包内音频。Android 17 的 Fold7 在两次 WSS 连接中回显了含「起航」的 12 字节小端封包。实际听感、真人输入法选词及运营渠道回调需要各自的验收。[网络接入](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/android/network/README.zh-CN.md) · [真机网络记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-migrated-game-network.json) · [移动宿主记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-modular-scripts-and-mobile-services.json)
 

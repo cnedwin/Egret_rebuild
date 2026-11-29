@@ -1,5 +1,7 @@
 # Texture A1：不可变CPU图像与带属性几何
 
+[English](../../en/docs/texture-a1.md) | 中文
+
 本文记录 A1 原始的纯 CPU 契约：CPU 值、借用显示节点、保存帧与私有几何准备。在该截止点，生产 Canvas/WebGPU 在尺寸修改、绘制和队列操作前拒绝图像命令。A1 没有采样渲染、浏览器认证或 GPU 生命周期认证。下列全部 A2 门槛在这份历史 A1 记录中均为 UNRUN。
 
 ## 所有权与身份
@@ -10,7 +12,7 @@ ImageData2D从真实Uint8Array及已附着的固定ArrayBuffer复制精确4×宽
 
 Bitmap借用精确AssetLease<Texture>，不获取或释放租约；设置全部验证成功后才提交。清空/处置丢弃借用并把缓存自然尺寸归零，保持Engine归属，不释放调用方租约。释放使未来可见捕获失败，其他独立有效租约保留独立权益；最后释放触发提供者处置时共享Texture可能失效。租约/Texture死亡本身不改变缓存尺寸。已保存帧持有不可变值，不持有租约/包装器，可在释放、失效和Engine关闭后交给另一兼容CPU host；GC时机及全局内存不作保证。
 
-后续 [Bitmap 区域契约](../knowledge-base/Cns/docs/bitmap-region-contract.md) 已实施 `Bitmap.sourceRect`：Texture 原视图仍不可变，每个借用者拥有自己的有效裁剪与匹配自然尺寸。[CPU 证据](../knowledge-base/Cns/docs/bitmap-region-evidence.md)与单独[纹理首四项采集](../knowledge-base/Cns/docs/texture-first-four-evidence.md)各自保留源码／用例范围，后者数值边界仍为 UNKNOWN。以下原 A1 描述与 A2 义务保留历史范围。
+后续 [Bitmap 区域契约](bitmap-region-contract.md) 已实施 `Bitmap.sourceRect`：Texture 原视图仍不可变，每个借用者拥有自己的有效裁剪与匹配自然尺寸。[CPU 证据](bitmap-region-evidence.md)与单独[纹理首四项采集](texture-first-four-evidence.md)各自保留源码／用例范围，后者数值边界仍为 UNKNOWN。以下原 A1 描述与 A2 义务保留历史范围。
 
 ## 固定上限与错误顺序
 
@@ -36,7 +38,7 @@ A2拥有crop/full-copy/premultiply scratch预留、固定pending上限、较低�
 
 ## 来源与证据
 
-第一方实现及从旧矩形几何/webgpuPass狭窄抽取；沿用robust-predicates定向依赖，无新增依赖或上游代码复制。未来接口一手参考：[GPUWeb](https://gpuweb.github.io/gpuweb/)、[WGSL](https://www.w3.org/TR/WGSL/)、[Canvas标准](https://html.spec.whatwg.org/multipage/canvas.html)。它们不证明A1实验结果。见[CPU证据](evidence/texture-a1.zh-CN.md)；独立审查与发布验证和CPU测试分别记录。
+第一方实现及从旧矩形几何/webgpuPass狭窄抽取；沿用robust-predicates定向依赖，无新增依赖或上游代码复制。未来接口一手参考：[GPUWeb](https://gpuweb.github.io/gpuweb/)、[WGSL](https://www.w3.org/TR/WGSL/)、[Canvas标准](https://html.spec.whatwg.org/multipage/canvas.html)。它们不证明A1实验结果。见[CPU证据](texture-a1-evidence.md)；独立审查与发布验证和CPU测试分别记录。
 
 ## 公共声明（精确TypeScript签名）
 
