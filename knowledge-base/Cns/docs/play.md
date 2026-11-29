@@ -96,9 +96,9 @@ const game = await play({ width: 1280, height: 800, renderMode: 'on-demand', set
 game.invalidate();
 ```
 
-按需绘制会在显示树和画布没有变化时保留上一次提交的画面。鼠标、触摸、键盘输入和画布尺寸变化都会请求重绘。异步图片和文字准备好后会随显示内容的变化重新绘制。显示树之外的数据源有变化时，调用 `game.invalidate()` 请求一帧。时钟、输入和应用的 `update` 保持原有节奏，移动的精灵和补间会随变化继续绘制。`play` 默认连续绘制，`play3d` 继续使用原有帧循环。
+按需绘制会在显示树和画布没有变化时保留上一次提交的画面。鼠标、触摸、键盘输入和画布尺寸变化都会请求重绘。游戏开始时只画一帧：浏览器第一次通知画布尺寸时，尺寸就是这一帧绘制时的尺寸，不会再请求一帧。异步图片和文字准备好后会随显示内容的变化重新绘制。显示树之外的数据源有变化时，调用 `game.invalidate()` 请求一帧。时钟、输入和应用的 `update` 保持原有节奏，移动的精灵和补间会随变化继续绘制。`play` 默认连续绘制，`play3d` 继续使用原有帧循环。
 
-本地复跑先构建工作区，再运行 `node examples/play/verify-demand-render.mjs <Playwright index.mjs> <新的 output.json> [webgl2|webgpu] [Chromium 可执行文件] [software|hardware]`。夹具记录帧提交量，并检查输入、尺寸、异步资源、文字和补间的暂停及恢复。
+本地复跑先构建工作区，再运行 `node examples/play/verify-demand-render.mjs <Playwright index.mjs> <新的 output.json> [webgl2|webgpu] [Chromium 可执行文件] [software|hardware]`。夹具记录帧提交量，并检查第一帧、输入、尺寸、异步资源、文字和补间的暂停及恢复。
 
 在 Windows Chrome for Testing 157.0.8103.6 上，在 1280 × 800 浏览器视口和 640 × 400 设计尺寸下，夹具测了 30 个闲置帧间隔。连续绘制提交 31 次，按需模式提交 0 次，两组引擎都更新了 31 步。SwiftShader WebGL2 与 NVIDIA Blackwell WebGPU 两条路径都得到这一结果。鼠标、触摸、空格键、尺寸变化、显式重绘、贴图及文字就绪都恢复了绘制。补间暂停时提交为零，恢复后到达目标。自制场景的软件 WebGL2 闲置帧间隔 P95 两组均为 4.2 ms。外部游戏标题场景、手机浏览器及软件 WebGPU 性能仍需单独测量。
 
