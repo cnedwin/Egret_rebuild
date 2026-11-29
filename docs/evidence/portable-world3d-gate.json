@@ -1,0 +1,70 @@
+{
+  "scene": "runtime-sdk/examples/portable-world3d",
+  "base": "93426fac",
+  "gameSourceSha256": "665967220e3c4cda727c8cb37474b7f95fcfd631efb9eeef5cea172f2ac08bb2",
+  "nativeAndroid": {
+    "device": {
+      "model": "SM-F966U1",
+      "android": "17"
+    },
+    "host": "trimmed V8, GLES3",
+    "build": "local test-key Release APK",
+    "apkBytes": 64363559,
+    "apkSha256": "bd261a391c43d3004cce819dd7807348927e488712f1174c0c9f9505078cc847",
+    "surfacePixels": [
+      1099,
+      824
+    ],
+    "initialRGBA": {
+      "center": [
+        225,
+        28,
+        11,
+        255
+      ],
+      "rear": [
+        19,
+        73,
+        225,
+        255
+      ],
+      "paint": [
+        11,
+        221,
+        34,
+        255
+      ],
+      "hud": [
+        243,
+        160,
+        81,
+        255
+      ],
+      "bg": [
+        18,
+        24,
+        38,
+        255
+      ]
+    },
+    "afterInjectedTouchRGBA": [
+      19,
+      73,
+      225,
+      255
+    ],
+    "renderContexts": [
+      1,
+      2
+    ],
+    "restoredExactCanvasPixels": true,
+    "pagesAfterClose": 0,
+    "releasedPages": 1,
+    "reopenedAtInitialColor": true
+  },
+  "qualifications": {
+    "physicalIphone": false,
+    "signedHarmonyHapOnPhone": false,
+    "comparativeFrameTime": false
+  }
+}

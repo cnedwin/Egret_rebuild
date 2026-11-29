@@ -23,6 +23,8 @@ struct Index {
   private controller: EgretSurfaceController = new EgretSurfaceController();
   private timer: number = -1;
   private hostOpen: boolean = false;
+  private readGeneration: number = 0;
+  private pendingReads: number = 0;
   private pageShown: boolean = false;
   private width: number = 320;
   private height: number = 192;
@@ -34,6 +36,8 @@ struct Index {
   @StorageProp('egretActive') @Watch('updateActivity') foreground: boolean = false;
 
   aboutToAppear(): void {
+    this.readGeneration++;
+    this.pendingReads = 0;
     this.controller.changed = (id: string): void => {
       if (this.hostOpen) {
         try { egret.surface(id); } catch (error) { this.fail(String(error)); }
@@ -97,13 +101,33 @@ struct Index {
   }
   private draw(): void {
     try {
-      const frame = egret.tick();
+      const frame = egret.tick(8 - this.pendingReads);
+      if (frame.reads) {
+        for (const read of frame.reads) {
+          this.pendingReads++;
+          this.readPart(this.readGeneration, read.id, read.resource);
+        }
+      }
       if (frame.ready && (frame.width !== this.width || frame.height !== this.height)) {
         this.width = frame.width;
         this.height = frame.height;
         this.updateLayout();
       }
     } catch (error) { this.fail(String(error)); }
+  }
+  private async readPart(generation: number, id: number, resource: string): Promise<void> {
+    let bytes: Uint8Array | null = null;
+    try {
+      // Only generated flat rawfile IDs are accessible to the game VM.
+      if (/^asset-[a-f0-9]{64}(-[0-9]{1,12})?\.data$/.test(resource)) {
+        const context = getContext(this) as common.UIAbilityContext;
+        const data = await context.resourceManager.getRawFileContent(resource);
+        if (data.byteLength <= 65536) bytes = data;
+      }
+    } catch { bytes = null; }
+    if (!this.hostOpen || generation !== this.readGeneration) return;
+    this.pendingReads--;
+    try { egret.readResult(id, bytes); } catch (error) { this.fail(String(error)); }
   }
   private touch(event: TouchEvent): void {
     if (!this.hostOpen || !this.foreground || !this.pageShown) return;

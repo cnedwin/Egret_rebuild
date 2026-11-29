@@ -112,6 +112,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   workspace.set('@egret/android-original5', path.join(root, 'runtime-sdk/project/original5-player.mjs'));
   workspace.set('@egret/android-player-project', path.join(root, 'runtime-sdk/project/player-project.mjs'));
   workspace.set('@egret/android-player-portable', path.join(root, 'runtime-sdk/project/portable-android.mjs'));
+  workspace.set('@egret/native-world3d', path.join(root, 'runtime-sdk/project/portable-world3d.mjs'));
   await mkdir(path.dirname(output), {recursive: true});
   // A new destination makes a failed export unable to replace a previously shipped project.
   try { await lstat(output); throw new Error('Export destination already exists'); }

@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-宿主用 JavaScriptCore 运行随应用打包的白鹭 7 游戏场景。Rust 校验输出为不透明画面的 EGR2 帧，处理贴图引用、绘制顺序和物理像素裁剪，Metal 将游戏声明的舞台等比适配至安全区域。默认 320 × 192 场景使用一张 32 × 8 图集驱动 40 张卡片。iOS 独立打包当前覆盖这一类 2D 场景。
+宿主用 JavaScriptCore、Rust 和 Metal 运行随应用打包的白鹭 7 游戏。纯 2D 场景，以及带 2D 界面的静态索引 World3D 场景，共用舞台、输入、包内资源和应用生命周期。默认的 320 × 192 示例用一张图集驱动 40 张卡片。
 
 ## 在 Mac 上构建
 
@@ -70,7 +70,22 @@ bash runtime-sdk/ios/build.sh device "$OUT/asset-build" "$OUT/asset-scene"
 - `for await (const bytes of host.assets.readChunks('map.bin', signal)) { /* 使用数据 */ }` 按需读取，每块至多 64 KiB；单次整文件最多 256 KiB。
 - 单次会话读取与停放的迭代器合计八个；底层文件操作也限制并发。取消后已经开始的一段后台读取可能完成，但绝不会提交过期结果。取消信号、提前结束迭代或关闭游戏时退还对应请求。缺文件、非法 UTF-8、超限及 I/O 错误均拒绝，而非返回空数据。取消清理后可重试同一路径；达到并发上限返回范围错误。
 
-示例根据含中文及 emoji 的关卡配置决定实际绘制方块的位置和颜色，逐字节核对五块合计 262,147 字节地图数据。默认原生 QA 还走真实包内读取，核对缺文件、超限、跨块取消及完整重试，并保留原参考像素及存档验收。示例不代表 iOS 已具有浏览器通用图片解码或 Android 3D 帧协议。
+示例根据含中文及 emoji 的关卡配置决定方块的位置和颜色，逐字节核对五块合计 262,147 字节的地图数据。默认原生验收也会读取包内文件，核对缺文件、超限、跨块取消及完整重试。
+
+## 打包索引 World3D 场景
+
+跨平台示例包含包内 GLB、清单声明的 RGBA 贴图和 2D 界面。在仓库根目录复用上文的工具及输出目录：
+
+```bash
+node runtime-sdk/ios/prepare.mjs --esbuild "$OUT/bundler/node_modules/esbuild" \
+  --project runtime-sdk/examples/portable-world3d --out "$OUT/world-scene"
+EGRET_BUNDLE_ID=org.egret.runtime.ios.world bash runtime-sdk/ios/build.sh simulator "$OUT/world" "$OUT/world-scene"
+bash runtime-sdk/ios/build.sh device "$OUT/world-device" "$OUT/world-scene"
+```
+
+Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选的 UV 和 sRGB 基色贴图、环境光、半球光、方向光及深度测试。相同几何复用已有 GPU 缓冲区。声明为 World3D 基色的贴图使用重复采样和多级渐远纹理，各级占用都计入 64 MiB 贴图预算。最后一遍将透明的 EGR2 界面叠加到 3D 画面。应用切入后台后释放渲染资源，返回前台时重新提交贴图，用完整帧重建几何。
+
+模拟器在一次开机中运行 2D 和 3D 两个示例。3D 验收读取前方贴图模型与后绘制的后方模型的重叠像素、同一贴图的第二种颜色、2D 界面和触控移开模型后露出的背景模型，另检查释放贴图后的拒绝、恢复后的像素和系统实际合成截图。iPhone 签名安装及手机帧时单独验收。
 
 ## 归档及导出签名 IPA
 
@@ -122,6 +137,6 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
-首版 Metal 支持在不透明清屏画面上按常规混合、最近邻采样绘制四边形，可使用半透明贴图、图集裁切和轴对齐裁剪。EGR3–EGR6、文字编辑、音频、平台图片解码、动态贴图及原生 World3D 尚待接入。宿主提供触摸和应用私有存档，并支持保留固定资源的前后台重建。C 接口沿用白鹭自研 Rust 代码，宿主接入 Apple 系统框架。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+纯 2D 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 复用 `egret_world3d.h` 声明的 Rust 校验接口。蒙皮、几何增量帧、高级灯光与阴影、EGR3–EGR6 的 2D 效果、文字编辑、音频、平台图片解码及动态贴图仍待接入。宿主提供触摸、应用私有存档和固定资源的前后台重建。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。

@@ -5,6 +5,12 @@
 #include <cstdint>
 #include <string>
 #include <functional>
+#include <vector>
+
+struct HarmonyAssetRead {
+    uint32_t id;
+    std::string resource;
+};
 
 class JsScene {
 public:
@@ -15,7 +21,9 @@ public:
     void Open(const uint8_t* source, size_t length);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
-    void Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t)>& upload);
+    void Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool)>& upload);
+    std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
+    void ReadResult(uint32_t id, const uint8_t* data, size_t length);
     void Frame(uint32_t tick, const std::function<void(const uint8_t*, size_t)>& draw);
     void Pointer(const char* phase, int32_t id, double x, double y);
     void CancelPointers();
@@ -27,6 +35,7 @@ private:
     class Scope;
     JSVM_VM vm_ = nullptr;
     JSVM_Env env_ = nullptr;
+    bool hasAssets_ = false;
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
     JSVM_Value Get(JSVM_Value owner, const char* name);

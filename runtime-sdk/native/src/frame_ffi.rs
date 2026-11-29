@@ -74,7 +74,22 @@ pub unsafe extern "C" fn egret_frame2d_decode(
         return 1;
     }
     let bytes = slice::from_raw_parts(packet, length);
-    if &bytes[..4] != b"EGR2" || bytes[16] != 255 { return 1; }
+    decode_quads(state, bytes, width, height, 255, output)
+}
+
+impl EgretFrame2D {
+    pub(crate) fn has_page(&self, slot: usize) -> bool {
+        slot == 0 || self.pages.get(slot).is_some_and(|size| size[0] != 0)
+    }
+}
+
+// A standalone frame owns an opaque target. A World3D overlay loads that
+// target instead; its wire header must declare transparent clear.
+pub(crate) fn decode_quads(state: &mut EgretFrame2D, bytes: &[u8], width: u32, height: u32,
+                          clear_alpha: u8, output: &mut EgretDecoded2D) -> i32 {
+    if bytes.len() < frame::HEADER_BYTES || &bytes[..4] != b"EGR2" || bytes[16] != clear_alpha {
+        return 1;
+    }
     let header = match frame::prepare_lit_frame(bytes, &state.pages, &mut state.vertices, &mut state.batches,
                                                  &mut Vec::new(), &mut Vec::new()) {
         Ok(header) => header,

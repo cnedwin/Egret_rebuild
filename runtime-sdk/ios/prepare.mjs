@@ -26,6 +26,7 @@ try {
     bundle:true, minify:true, target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof',
     plugins:[{name:'built-egret-modules', setup(builder) {
       builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:gameEntry}));
+      builder.onResolve({filter:/^@egret\/native-world3d$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-world3d.mjs')}));
       builder.onResolve({filter:/^(@egret\/|#)/}, args => {
         const found = modules.get(args.path);
         if (!found) throw Error('Unknown workspace export ' + args.path);
@@ -34,6 +35,7 @@ try {
     }}]});
   // Package source as text so Xcode does not consume it as a compile phase input.
   await copyFile(path.join(root,'runtime-sdk/ios/app/Quad.metal'),path.join(stage,'Quad.metal.txt'));
+  await copyFile(path.join(root,'runtime-sdk/ios/app/World.metal'),path.join(stage,'World.metal.txt'));
   for (const [source,name] of [['LICENSE','LICENSE'],['NOTICE','NOTICE'],
       ['third-party/robust-predicates-3.0.3.LICENSE','robust-predicates.LICENSE']])
     await copyFile(path.join(root,source),path.join(stage,name));

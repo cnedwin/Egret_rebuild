@@ -2,17 +2,17 @@
 
 [English](../../en/docs/runtime-sdk.md) | 简体中文
 
-便携原生 EGR2 配置的 Android、iOS、HarmonyOS 导出共用同一份游戏入口。资产和宿主服务按平台准入，能力更丰富的播放器并不自动跨平台。导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
+便携 EGR2 和完整 E3D1/E3D2 配置的 Android、iOS、HarmonyOS 导出共用同一份游戏入口。资产和宿主服务按平台准入，能力更丰富的播放器并不自动跨平台。导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
 
-三端共用的二维游戏入口及导出方式见 [跨平台原生游戏指南](native-portable-project.md)；更丰富的 Android AAR、导出与 Activity 接入见 [Android 游戏项目播放器指南](android-project-player.md)。
+三端共用的 2D 及带贴图、深度测试的 3D 游戏入口及导出方式见 [跨平台原生游戏指南](native-portable-project.md)；更丰富的 Android AAR、导出与 Activity 接入见 [Android 游戏项目播放器指南](android-project-player.md)。
 
 ## 五个平台的发布路径
 
 | 目标 | 构建产物 | 宿主与首轮验收 |
 | --- | --- | --- |
 | Android | AAR 及生成的 Gradle 工程，可外部签名构建面向 API 36 的 arm64 APK／AAB。 | Fold7 已验证分包安装与覆盖升级恢复存档，GLES3 播放器已运行选定的 2D 和含 2D HUD 的 World3D 游戏，并从驻留几何恢复回放。《风雪山神庙》草料场中，蒙皮角色会投下月影，命中点光会照亮周围表面。更多图形档位及 Vulkan 待验证。[场景、包体与宿主选型](android-project-player.md#草料场光照) · [播放器与测量](android-project-player.md) |
-| iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。宿主新增 UIKit 触点路由和应用私有字符串存档；实体 iPhone 签名安装、系统实际触摸与前后台切换仍待验收。[构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
-| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | JSVM 经 XComponent/NativeWindow、EGL/GLES3 和共享 Rust 渲染器执行便携 EGR2 游戏。三份实际生成脚本与原生 API 头文件语法核对通过；厂商 SDK 编译、签名及真机仍需验收。[鸿蒙指南](runtime-sdk-harmonyos.md) |
+| iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。宿主支持带基础色贴图和 2D 界面的索引 World3D 完整帧、UIKit 触点路由和应用私有字符串存档；实体 iPhone 签名安装、系统实际触摸与前后台切换仍待验收。[构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
+| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | 宿主允许 EGR2 及完整的 E3D1/E3D2 场景，按清单分块读取包内资源。JSVM 将帧交给 XComponent/NativeWindow、EGL/GLES3 和共用的 Rust 渲染器。三份实际生成脚本与原生 API 头文件语法核对通过；厂商 SDK 编译、签名及真机仍需验收。[鸿蒙指南](runtime-sdk-harmonyos.md) |
 | 微信小游戏 | 仓库工具导出 WebGL2 所需的 JS 入口、适配层、包内资产和工程配置。 | 2D 游戏已在模拟 wx 宿主进入玩法。微信开发者工具、客户端真机及平台提交待验证。[导出方法与限制](wechat-minigame.md) |
 | 抖音小游戏 | 含 JS 入口、平台配置和资源分包的抖音工程 | 使用宿主图形接口和一个上屏画布。各支持宿主分别验证画面合成和可选的 TTWebAssembly。 |
 

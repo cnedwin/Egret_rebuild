@@ -116,8 +116,13 @@ napi_value Pointer(napi_env env, napi_callback_info info) {
 }
 napi_value Tick(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
+        napi_value args[1];
+        ReadArgs(env, info, 1, args);
+        uint32_t capacity = 0;
+        Require(napi_get_value_uint32(env, args[0], &capacity));
         uint32_t width = 0, height = 0;
         const bool ready = Host().Tick(width, height);
+        const auto reads = Host().ReadRequests(capacity);
         napi_value result, value;
         Require(napi_create_object(env, &result));
         Require(napi_get_boolean(env, ready, &value));
@@ -126,7 +131,40 @@ napi_value Tick(napi_env env, napi_callback_info info) {
         Require(napi_set_named_property(env, result, "width", value));
         Require(napi_create_uint32(env, height, &value));
         Require(napi_set_named_property(env, result, "height", value));
+        napi_value pending = nullptr;
+        if (!reads.empty()) Require(napi_create_array_with_length(env, reads.size(), &pending));
+        for (size_t i = 0; i < reads.size(); ++i) {
+            napi_value job;
+            Require(napi_create_object(env, &job));
+            Require(napi_create_uint32(env, reads[i].id, &value));
+            Require(napi_set_named_property(env, job, "id", value));
+            Require(napi_create_string_utf8(env, reads[i].resource.data(), reads[i].resource.size(), &value));
+            Require(napi_set_named_property(env, job, "resource", value));
+            Require(napi_set_element(env, pending, i, job));
+        }
+        if (pending) Require(napi_set_named_property(env, result, "reads", pending));
         return result;
+    });
+}
+napi_value ReadResult(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[2];
+        ReadArgs(env, info, 2, args);
+        uint32_t id;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        napi_valuetype kind;
+        Require(napi_typeof(env, args[1], &kind));
+        void* data = nullptr;
+        size_t length = 0;
+        if (kind != napi_null) {
+            napi_typedarray_type type;
+            napi_value buffer;
+            size_t offset = 0;
+            Require(napi_get_typedarray_info(env, args[1], &type, &length, &data, &buffer, &offset));
+            if (type != napi_uint8_array) throw std::runtime_error("Expected a Harmony rawfile part");
+        }
+        Host().ReadResult(id, static_cast<const uint8_t*>(data), length);
+        return Undefined(env);
     });
 }
 napi_value Close(napi_env env, napi_callback_info info) {
@@ -153,6 +191,7 @@ napi_value Init(napi_env env, napi_value exports) {
         { "cancelPointers", nullptr, CancelPointers, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "pointer", nullptr, Pointer, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "tick", nullptr, Tick, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "readResult", nullptr, ReadResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     return Invoke(env, [&] {
