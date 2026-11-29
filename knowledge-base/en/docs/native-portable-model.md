@@ -33,4 +33,4 @@ node runtime-sdk/examples/portable-model/prepare.mjs <new-project-directory>
 node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
 ```
 
-On a Galaxy Z Fold7 running Android 17, the trimmed V8 Release APK canceled at 131,072 bytes, then loaded all 413,028 bytes in seven chunks. Moving the front panel exposed the rear panel. The 1,099 × 824 game surface matched pixel for pixel after Android recreated its EGL context. Closing released the single texture page and reopening restored the initial view. [Physical device results](../../../docs/evidence/portable-streamed-model-fold7.json)
+On a Galaxy Z Fold7 running Android 17, the trimmed V8 Release APK canceled at 131,072 bytes, then loaded all 413,028 bytes in seven chunks. Moving the front panel exposed the rear panel. The 1,099 × 824 game surface matched pixel for pixel after Android recreated its EGL context. Closing released the single texture page and reopening restored the initial view. [Physical device results](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-streamed-model-fold7.json)
