@@ -14,18 +14,21 @@ function bridgeBuffer(bytes) {
   return new Uint8Array(bytes).buffer;
 }
 
-function bindGame(game,platform) {
+function validateGame(game,platform) {
   if (!game || !dimension(game.width) || !dimension(game.height) || !Array.isArray(game.pages)
       || typeof game.capture !== 'function' || typeof game.close !== 'function' ||
       (game.world3D !== undefined && typeof game.world3D?.encode !== 'function') ||
-      ['input', 'pause', 'resume'].some(key => game[key] !== undefined && typeof game[key] !== 'function')) throw Error(`Invalid ${platform} game contract`);
+      ['input', 'pause', 'resume', 'currentPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function')) throw Error(`Invalid ${platform} game contract`);
+}
+
+function bindPages(snapshot,platform) {
+  if (!Array.isArray(snapshot)) throw Error(`Invalid ${platform} atlas set`);
   const bindings = new Map();
   const worldBindings = new Map();
   const worldDataBindings = new Map();
-  const slots = new Set();
-  const pages = [];
+  const slots = new Map();
   let total = 0;
-  for (const page of game.pages) {
+  for (const page of snapshot) {
     if (!page || !Number.isInteger(page.slot) || page.slot < 1 || page.slot > 255 || slots.has(page.slot)
         || !page.source || bindings.has(page.source) || !dimension(page.width) || !dimension(page.height)
         || page.width * page.height * 4 > 16*1024*1024 || typeof page.pixels !== 'function'
@@ -35,16 +38,15 @@ function bindGame(game,platform) {
     if (total > 64*1024*1024) throw Error(`${platform} atlas set exceeds 64 MiB`);
     const worldColor = page.worldColor === true;
     const worldData = page.worldData === true;
-    pages.push({slot:page.slot,width:page.width,height:page.height,pixels:() => page.pixels(),worldColor,worldData});
-    slots.add(page.slot);
+    slots.set(page.slot,page);
     bindings.set(page.source,page.slot);
     if (worldColor) worldBindings.set(page.source,page.slot);
     if (worldData) worldDataBindings.set(page.source,page.slot);
   }
-  return {bindings,worldBindings,worldDataBindings,pages,width:game.width,height:game.height};
+  return {bindings,worldBindings,worldDataBindings,slots,snapshot};
 }
 
-// The game owns the immutable atlas set for this open. Recoveries fetch its bytes again after GPU loss.
+// Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
 export function createPortableScene(bridge, openGame, platform = 'Native') {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
@@ -59,7 +61,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
   });
   const encoder = createCapturedProjectEncoder();
   const contacts = new Map();
-  let opening, game, closing, layout, paused = false, retiringContacts = false;
+  const resident = new Map();
+  let opening, game, closing, layout, atlas, pendingCapture, pagesDirty = false, paused = false, retiringContacts = false;
 
   function emit(type, id, point, previous = point) {
     game?.input?.(Object.freeze({
@@ -107,7 +110,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
     if (closing) throw new Error(`${platform} scene closed`);
     opening ??= Promise.resolve().then(() => openGame(host)).then(async created => {
       try {
-        layout = bindGame(created,platform);
+        validateGame(created,platform);
+        layout = {width:created.width,height:created.height};
+        atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform);
+        pagesDirty = Boolean(created.currentPages);
         if (paused && !closing) created.pause?.();
       } catch (error) { await created?.close?.(); throw error; }
       game = created;
@@ -115,14 +121,37 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
     });
     return opening;
   }
-  function publish() {
-    if (!game || closing) throw new Error(`${platform} scene unavailable`);
-    for (const page of layout.pages) {
+  function syncPages(snapshot,freshDevice) {
+    const next = snapshot === atlas.snapshot ? atlas : bindPages(snapshot,platform);
+    if (!freshDevice && next === atlas && !pagesDirty) return true;
+    const uploads = [];
+    for (const page of next.slots.values()) {
+      if (!freshDevice && resident.get(page.slot) === page) continue;
       const data = page.pixels();
       if (!(data instanceof Uint8Array) || data.byteLength !== page.width*page.height*4) throw Error(`Invalid ${platform} atlas pixels`);
-      if (!bridge.upload(page.slot,page.width,page.height,bridgeBuffer(data),page.worldColor,page.worldData)) return false;
+      uploads.push([page,bridgeBuffer(data)]);
     }
+    // Validate every candidate before changing ownership. Record each accepted
+    // operation so a transient refusal can retry without releasing a slot twice.
+    pagesDirty = true;
+    if (freshDevice) resident.clear();
+    for (const [slot,page] of resident) {
+      if (next.slots.get(slot) === page) continue;
+      if (!bridge.release?.(slot)) return false;
+      resident.delete(slot);
+    }
+    for (const [page,data] of uploads) {
+      if (!bridge.upload(page.slot,page.width,page.height,data,page.worldColor === true,page.worldData === true)) return false;
+      resident.set(page.slot,page);
+    }
+    atlas = next;
+    pagesDirty = false;
     return true;
+  }
+  function publish() {
+    if (!game || closing) throw new Error(`${platform} scene unavailable`);
+    // The host calls this after installing a fresh device with an empty page table.
+    return syncPages(game.currentPages ? game.currentPages() : atlas.snapshot,true);
   }
   return Object.freeze({
     start, publish, touch, cancelTouches, textResult,
@@ -141,14 +170,25 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
     },
     frame(index, epoch, previousFrameId) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
-      const captured = game.capture(index);
+      const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
-      const bytes = encoder.encode(captured,index,layout.bindings);
+      if (game.currentPages) {
+        try {
+          if (!syncPages(game.currentPages(),false)) throw Error(`${platform} atlas publication refused`);
+        } catch (error) {
+          // Polling the table, validating pixels and native upload may all
+          // fail after capture has already advanced the simulation.
+          pendingCapture = {index,frame:captured};
+          throw error;
+        }
+      }
+      pendingCapture = undefined;
+      const bytes = encoder.encode(captured,index,atlas.bindings);
       const transparent = game.world3D !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
       if (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true) !== PROJECT_FRAME_MAGIC || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
-      if (transparent) return bridgeBuffer(game.world3D.encode(bytes,layout.worldBindings,epoch,previousFrameId,layout.worldDataBindings));
+      if (transparent) return bridgeBuffer(game.world3D.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings));
       return bridgeBuffer(bytes);
     },
     recoverWorldFrame(epoch, frameId) {
@@ -175,7 +215,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
           catch (error) { failures.push(error); }
           if (failures.length) throw new AggregateError(failures,`${platform} scene retirement failed`);
           return result;
-        } finally { encoder.clear(); layout = undefined; game = undefined; }
+        } finally {
+          encoder.clear(); resident.clear();
+          layout = atlas = pendingCapture = game = undefined;
+        }
       });
       return closing;
     }

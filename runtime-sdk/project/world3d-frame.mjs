@@ -226,6 +226,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   // This profile draws individual objects and only shares the underlying GPU geometry.
   list.autoInstanceThreshold = 0;
   let previous;
+  let trimRequested = false;
   function encode({ scene, camera, shadows }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
@@ -255,6 +256,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
       reject('portable skin profile supports base-color materials and simple lighting');
     const retainStream = portableSkin && allowStreaming;
+    const retainHidden = retainStream && !trimRequested;
     const continuedStream = retainStream && previous?.epoch === epoch && previous?.format === STREAM_MAGIC;
     const skinFormat = continuedStream || items.some(({ mesh, material }) =>
       mesh.skeleton || material.vertexColors || material.normalMap || material.metallicRoughnessMap ||
@@ -309,8 +311,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     let streamBase = previous?.format === STREAM_MAGIC && acknowledged ? previous.retained : undefined;
     let retained;
     if (stream) {
-      retained = mergeStreamDefinitions(geometryBytes, retainStream ? streamBase : undefined);
-      if (streamBase && retainStream && retained !== streamBase) {
+      retained = mergeStreamDefinitions(geometryBytes, retainHidden ? streamBase : undefined);
+      if (streamBase && retainHidden && retained !== streamBase) {
         let length = 0;
         for (const definition of retained.values()) length += definition.byteLength;
         if (retained.size > 64 || length > RESIDENT_LIMIT) {
@@ -357,7 +359,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     vector(v, 148, list.ambient, 3);
     let offset = HEADER;
     if (stream) {
-      v.setUint32(offset, (streamBase ? 0 : 1) | (retainStream ? 2 : 0), true);
+      v.setUint32(offset, (streamBase ? 0 : 1) | (retainHidden ? 2 : 0), true);
       v.setUint32(offset + 4, streamBase ? previousFrameId : 0, true);
       v.setUint32(offset + 8, batches.length, true);
       offset += 12;
@@ -410,8 +412,13 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     previous = tracked ? {epoch, id: frameId, format: stream ? STREAM_MAGIC : format, geometry: geometryBytes,
       streamDraw: stream ? bytes : undefined, batches, retained,
       delta: delta ? bytes : undefined, tailOffset, paletteBytes, fullSize: size} : undefined;
+    trimRequested = false;
     return bytes;
   }
+
+  // Keep the acknowledged visible buffers, but drop offscreen definitions once
+  // at a resource lifetime boundary. Ordinary culling remains reversible.
+  encode.trimResidentGeometry = () => { trimRequested = true; };
 
   // A rejected delta still describes one precise game tick. Reconstruct its full wire
   // image from the original draw/HUD and immutable definitions, without advancing the game.

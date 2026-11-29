@@ -159,41 +159,64 @@ bool JsScene::Ready(uint32_t& width, uint32_t& height) {
     return true;
 }
 
-void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool)>& upload) {
+bool JsScene::Publish(const ApplyPage& apply) {
     Scope active(*this);
-    auto pages = Call("EgretHarmonyPages");
+    return ApplyPages(Call("EgretHarmonyPages"), false, apply) == 0;
+}
+
+int32_t JsScene::ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& apply) {
     uint32_t count = 0;
     Require(OH_JSVM_GetArrayLength(env_, pages, &count), "page count");
-    if (count > 255) throw std::runtime_error("Too many Harmony pages");
+    if (count > (changes ? 510u : 255u)) throw std::runtime_error("Too many Harmony pages");
     size_t total = 0;
-    bool slots[256]{};
+    bool released[256]{}, uploaded[256]{};
+    bool uploading = false;
     for (uint32_t index = 0; index < count; ++index) {
         JSVM_Value page;
         Require(OH_JSVM_GetElement(env_, pages, index, &page), "page");
-        const uint32_t slot = Unsigned(Get(page, "slot")), w = Unsigned(Get(page, "width")), h = Unsigned(Get(page, "height"));
+        const uint32_t slot = Unsigned(Get(page, "slot"));
+        if (!slot || slot > 255) throw std::runtime_error("Invalid Harmony page slot");
         const auto usage = [&](const char* key) {
             bool tagged = false, value = false;
             Require(OH_JSVM_HasNamedProperty(env_, page, key, &tagged), "check page usage");
             if (tagged) Require(OH_JSVM_GetValueBool(env_, Get(page, key), &value), "read page usage");
             return value;
         };
+        if (changes && usage("release")) {
+            if (uploading || released[slot]) throw std::runtime_error("Invalid Harmony release order");
+            released[slot] = true;
+            const auto status = apply(slot, 0, 0, nullptr, 0, false, false);
+            if (status) return status;
+            continue;
+        }
+        if (uploaded[slot]) throw std::runtime_error("Duplicate Harmony page upload");
+        uploading = uploaded[slot] = true;
+        const uint32_t w = Unsigned(Get(page, "width")), h = Unsigned(Get(page, "height"));
         const bool worldColor = usage("worldColor"), worldData = usage("worldData");
         void* data = nullptr;
         size_t length = 0;
         Require(OH_JSVM_GetArraybufferInfo(env_, Get(page, "data"), &data, &length), "page bytes");
-        if (!slot || slot > 255 || slots[slot] || !w || !h || w > 16384 || h > 16384 ||
+        if (!w || !h || w > 16384 || h > 16384 ||
             !data || length != static_cast<size_t>(w) * h * 4 || length > MAX_PAGE_BYTES ||
             length > MAX_ATLAS_BYTES - total) throw std::runtime_error("Invalid Harmony page");
-        slots[slot] = true;
         total += length;
-        upload(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData);
+        const auto status = apply(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData);
+        if (status) return status;
     }
+    return 0;
 }
 
-int32_t JsScene::Frame(uint32_t tick, uint32_t epoch, int64_t previous, const DrawPacket& draw) {
+int32_t JsScene::Frame(uint32_t tick, uint32_t epoch, int64_t previous, const ApplyPage& apply, const DrawPacket& draw) {
     Scope active(*this);
     const JSVM_Value args[] = { Number(tick), Number(epoch), Number(static_cast<double>(previous)) };
-    return DrawSequence(Call("EgretHarmonyFrame", args, 3), epoch, 0, 0, 0, draw);
+    auto packet = Call("EgretHarmonyFrame", args, 3);
+    bool plain = false;
+    Require(OH_JSVM_IsArraybuffer(env_, packet, &plain), "frame buffer type");
+    if (!plain) {
+        if (ApplyPages(Get(packet, "pages"), true, apply) != 0) return 3;
+        packet = Get(packet, "packet");
+    }
+    return DrawSequence(packet, epoch, 0, 0, 0, draw);
 }
 
 int32_t JsScene::RecoverFrame(uint32_t epoch, uint32_t frameId, uint8_t expectedFormat, uint32_t resetFlags, const DrawPacket& draw) {

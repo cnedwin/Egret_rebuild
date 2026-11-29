@@ -1,0 +1,469 @@
+{
+  "date": "2026-11-29",
+  "base": "ff3b400b",
+  "fixture": {
+    "repository": "cnedwin/PortedGamesEgret",
+    "commit": "4172514ea4369fd9aaf433403423340e8db072ee",
+    "directory": "SnowTemple",
+    "mode": "--encounters"
+  },
+  "package": {
+    "file": "Egret-Fodder-Yard-Encounters-OpenHarmony-API20-arm64-release-unsigned.hap",
+    "bytes": 14852558,
+    "sha256": "b8f90e40a75f0010097b65175db540de9d49a0d3b26a565772484020313c73d9",
+    "target": "OpenHarmony public API 20 arm64-v8a Release, unsigned",
+    "build": "Official @ohos/hvigor and @ohos/hvigor-ohos-plugin 5.8.9; full assembleHap",
+    "sdk": "6.0.0.47",
+    "apiRelease": "Beta1",
+    "minimumApi": 12,
+    "targetApi": 20,
+    "verifiedZipEntries": 200,
+    "verifiedSources": 20,
+    "rawfileParts": 186,
+    "checks": [
+      "All ZIP CRCs passed. Each resource reconstructed from the archive matched its source bytes and manifest SHA-256; scene.js matched the measured script.",
+      "AArch64 ELF links GLESv3, EGL, JSVM and native_window. ark_disasm decoded the ES module; restool read the base resource config. hap-sign-tool reported no HAP signing block."
+    ],
+    "contents": [
+      {
+        "name": "hero-low.egret-model",
+        "bytes": 3793552,
+        "parts": 58,
+        "sha256": "93868ece6897ba360cc1a9d03d473c015bd4fcc4e5b7be654e22390353c273c0"
+      },
+      {
+        "name": "blade-low.egret-model",
+        "bytes": 2173584,
+        "parts": 34,
+        "sha256": "e482349a8214eb01bbdf41bdf71a51d919975ac722385cdc4f1ee339c0cdf730"
+      },
+      {
+        "name": "shield-low.egret-model",
+        "bytes": 2152024,
+        "parts": 33,
+        "sha256": "6b96bf58919adc16db7935a912e40a15eac77cb431bf6b52d65b6376b15b33fe"
+      },
+      {
+        "name": "bow-low.egret-model",
+        "bytes": 2168848,
+        "parts": 34,
+        "sha256": "d6f2fec7dc03acb522360c79ab011667b37d914de47d860b8a93616fb65a8ed3"
+      },
+      {
+        "name": "notices/game.md",
+        "bytes": 31850,
+        "parts": 1,
+        "sha256": "7bbc0e11b6ad9efa0291283e2878b5a7153914f4531e678184075082e350e1ae"
+      },
+      {
+        "name": "notices/character.md",
+        "bytes": 1110,
+        "parts": 1,
+        "sha256": "e01d14d558667e990a25e98e6a6783b97c2d2eefeaf71453d598fc07f675f7bd"
+      },
+      {
+        "name": "notices/locomotion.md",
+        "bytes": 2695,
+        "parts": 1,
+        "sha256": "ecc6698e060a08449e373173579f3f85b49d11eb1d9e08097c430ca1cce3ebf3"
+      },
+      {
+        "name": "notices/combat-motion.md",
+        "bytes": 2552,
+        "parts": 1,
+        "sha256": "aebc982e5569866f94238ccbf241148747f8210c700dc8efa99e4612543dfbe5"
+      },
+      {
+        "name": "notices/engine-license.txt",
+        "bytes": 11357,
+        "parts": 1,
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      {
+        "name": "notices/engine-notice.txt",
+        "bytes": 1238,
+        "parts": 1,
+        "sha256": "45ca1fe45273afe691d3bf0d34d22c7541dac7da389a85665a8df9d8b992f070"
+      },
+      {
+        "name": "notices/browser-engine.md",
+        "bytes": 667,
+        "parts": 1,
+        "sha256": "a9a02519cdb559e38e2c2e7786be40a794c8d1ab39ba8dec748fdae27fbe10a1"
+      },
+      {
+        "name": "notices/source.txt",
+        "bytes": 167,
+        "parts": 1,
+        "sha256": "84d619b8243a04a864091f2e292700b48e81d1b13b78c9c9d3a1f9287ca28e1b"
+      },
+      {
+        "name": "libs/arm64-v8a/libegret_runtime.so",
+        "bytes": 1458400,
+        "sha256": "9fd63ed1a1fa3a5ea1a860588ab8949de1dcfd0e5947d2835ce2f87cdc3378ed"
+      },
+      {
+        "name": "libs/arm64-v8a/libc++_shared.so",
+        "bytes": 1262248,
+        "sha256": "b0455e6756bc102afa17b6bbfc934d941bbfb7db4d7d5e74ef453fb770274230"
+      },
+      {
+        "name": "ets/modules.abc",
+        "bytes": 17972,
+        "sha256": "0792253daa2d750d12cfb609ced2a5d9f4492829f816fc01fb3422cd163f8d61"
+      },
+      {
+        "name": "resources/rawfile/scene.js",
+        "bytes": 610346,
+        "sha256": "41136c2be4870ab7aa86553f132ce6389db86dae3fa722104c82aa4257567911"
+      }
+    ]
+  },
+  "bridge": {
+    "execution": "Final archived Harmony scene.js in a bare Node 26.7.0 VM; scripted coordinates, public read-result API, same material bindings and packets as the Stage entry.",
+    "initialPages": [
+      1,
+      200,
+      201,
+      202,
+      208,
+      209,
+      210,
+      216,
+      217,
+      218
+    ],
+    "pageOperations": [
+      {
+        "wireFrame": 1061,
+        "uploads": [
+          224,
+          225,
+          226
+        ],
+        "releases": []
+      },
+      {
+        "wireFrame": 2454,
+        "uploads": [],
+        "releases": [
+          224,
+          225,
+          226
+        ]
+      }
+    ],
+    "reads": [
+      {
+        "stage": "open",
+        "parts": 135,
+        "bytes": 8606304
+      },
+      {
+        "stage": "shield",
+        "parts": 43,
+        "bytes": 2712976
+      }
+    ],
+    "whilePaused": "The shield read completed during a suspended game. Its published page set remained at ten until resume. The first resumed frame added three pages.",
+    "wireFrames": 2455,
+    "maximumPacketBytes": 2064444,
+    "packetLimitBytes": 2097152,
+    "gameResult": {
+      "arrivalTick": 1124,
+      "requestedLesson": "parryBreath",
+      "damage": [
+        {
+          "tick": 1132,
+          "target": 19,
+          "before": 58,
+          "after": 45
+        },
+        {
+          "tick": 1272,
+          "target": "lin",
+          "before": 104,
+          "after": 92
+        }
+      ],
+      "defeat": {
+        "tick": 2408,
+        "event": "fall",
+        "winner": "opponents"
+      },
+      "heroHp": 0,
+      "completedTick": 2453,
+      "afterRestart": {
+        "round": 2,
+        "tick": 0,
+        "heroHp": 120,
+        "pages": 10,
+        "activeRoles": [
+          "hero",
+          "blade",
+          "bow"
+        ],
+        "shieldLoads": 1,
+        "shieldReleases": 1,
+        "retiredEquipment": 3
+      },
+      "released": true
+    },
+    "recoveryCheckpointBatchEvents": [
+      {
+        "wireFrame": 0,
+        "bytes": [
+          1851076
+        ],
+        "definitions": [
+          5
+        ]
+      },
+      {
+        "wireFrame": 126,
+        "bytes": [
+          1884320,
+          1012756
+        ],
+        "definitions": [
+          6,
+          2
+        ]
+      },
+      {
+        "wireFrame": 383,
+        "bytes": [
+          1812
+        ],
+        "definitions": [
+          1
+        ]
+      },
+      {
+        "wireFrame": 610,
+        "bytes": [
+          1812
+        ],
+        "definitions": [
+          1
+        ]
+      },
+      {
+        "wireFrame": 1123,
+        "bytes": [
+          2064444,
+          1656664,
+          1020544
+        ],
+        "definitions": [
+          3,
+          4,
+          2
+        ]
+      },
+      {
+        "wireFrame": 1244,
+        "bytes": [
+          1812
+        ],
+        "definitions": [
+          1
+        ]
+      }
+    ],
+    "uninterruptedBatchEvents": [
+      {
+        "wireFrame": 0,
+        "bytes": [
+          1851076
+        ],
+        "definitions": [
+          5
+        ]
+      },
+      {
+        "wireFrame": 126,
+        "bytes": [
+          1884320,
+          1012756
+        ],
+        "definitions": [
+          6,
+          2
+        ]
+      },
+      {
+        "wireFrame": 383,
+        "bytes": [
+          1812
+        ],
+        "definitions": [
+          1
+        ]
+      },
+      {
+        "wireFrame": 1123,
+        "bytes": [
+          2064444,
+          984652
+        ],
+        "definitions": [
+          3,
+          2
+        ]
+      }
+    ],
+    "geometrySampling": "The uninterrupted route does not request producer recovery snapshots. The checkpoint route also generates complete same-tick definitions for thirteen pixel controls. Recovery can replace the producer retained set, so subsequent E3G1 traffic on that route is reported separately. Wire frame 1123 corresponds to arrival on game tick 1124."
+  },
+  "windowsGpu": {
+    "device": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "size": [
+      768,
+      432
+    ],
+    "frames": 2455,
+    "freshCompleteEglContexts": 13,
+    "equalPixels": true,
+    "missingPredecessorRejected": true,
+    "removedPageStatus": 2,
+    "sampled": [
+      {
+        "wireFrame": 0,
+        "sha256": "faa9d1239846128ed138ad2a6e9c13ecc1afd628c20276f640ee9d716bb8d428",
+        "geometryBytes": 1850992,
+        "textureBytes": 14835916,
+        "pages": 10
+      },
+      {
+        "wireFrame": 100,
+        "sha256": "82a98c59e8b1e3da6b722d2dad4d0296dfa864ef48f111f352b0e3769cef6f5e",
+        "geometryBytes": 1850992,
+        "textureBytes": 14835916,
+        "pages": 10
+      },
+      {
+        "wireFrame": 600,
+        "sha256": "d223c947e93665b623d388e246e01a7aa47cb409276ae4cfcd620ede3528288b",
+        "geometryBytes": 4749700,
+        "textureBytes": 14835916,
+        "pages": 10
+      },
+      {
+        "wireFrame": 1059,
+        "sha256": "478fd8cee99c0c652a42b5c56d94ba4c5c05e3899d3e9228ab0aff6c7b880f84",
+        "geometryBytes": 4749700,
+        "textureBytes": 14835916,
+        "pages": 10
+      },
+      {
+        "wireFrame": 1060,
+        "sha256": "ec6914f450ff08e31bc8b68aa688c537d0f74f3c368576294ffd8fcfe58f2813",
+        "geometryBytes": 4749700,
+        "textureBytes": 14835916,
+        "pages": 10
+      },
+      {
+        "wireFrame": 1061,
+        "sha256": "8170cb16bd5384cb2403557ecb07e917a3f40fd0d13d424ec2dc9d6bdf815fc8",
+        "geometryBytes": 4749700,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 1123,
+        "sha256": "f4552aa2c772767d2cc7a798c324e3cea85af44e1c630e6e8da72baefb0925cf",
+        "geometryBytes": 7798688,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 1124,
+        "sha256": "bcec530a8684ca8b2756b2946c14a16f6a31cf3bb09e0b8fb248da76f6115bb6",
+        "geometryBytes": 7798688,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 1132,
+        "sha256": "ea4cc5f45b5c2e6bd72fd1a125daaaa6bde5d6be4b0f8f95e48b8fa77dc95aa8",
+        "geometryBytes": 7798688,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 1272,
+        "sha256": "1b03d96d15d6cd9e5507fb07b479c6688dcc7577856bef29a03f8c2c9cc020b7",
+        "geometryBytes": 7798688,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 2408,
+        "sha256": "c1999e4b8e5defb45a241c4c92985d2e979f35254714169866132223653b163d",
+        "geometryBytes": 7798688,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 2453,
+        "sha256": "ae3305e6014747396556486d6f2a94811dd6470d328519c4ffc31f545dc3e713",
+        "geometryBytes": 7798688,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 2454,
+        "sha256": "faa9d1239846128ed138ad2a6e9c13ecc1afd628c20276f640ee9d716bb8d428",
+        "geometryBytes": 1850992,
+        "textureBytes": 14835916,
+        "pages": 10
+      }
+    ],
+    "afterHudAndPageReleases": {
+      "residentGeometryBytes": 0,
+      "textureBytes": 0
+    },
+    "textureAccounting": "RGBA8 texels plus mip chains in the Rust GLES page registry. A read-only instrumented getter observed the existing counter; it excludes render targets, opaque driver storage and process memory.",
+    "shieldControl": {
+      "wireFrame": 1272,
+      "nativeBaseColorSlot": 224,
+      "geometryIds": [
+        278
+      ],
+      "originalSha256": "1b03d96d15d6cd9e5507fb07b479c6688dcc7577856bef29a03f8c2c9cc020b7",
+      "materialOnlyControlSha256": "39033005b48c51600d57da202d18801d2f602e6d26c5efec01fa4b208bdc2e39",
+      "differingPixels": 471
+    },
+    "uninterruptedFrames": 2455,
+    "uninterruptedPixelMatchesAtAllThirteenProbes": true,
+    "checkpointPacketSequenceSha256": "9128a205c1acc339724cd9148dc9bc69e8d2996e05cad45dd8383b66eb49f1e9",
+    "uninterruptedSampled": [
+      {
+        "wireFrame": 0,
+        "geometryBytes": 1850992,
+        "textureBytes": 14835916,
+        "pages": 10
+      },
+      {
+        "wireFrame": 1124,
+        "geometryBytes": 7798688,
+        "textureBytes": 18505928,
+        "pages": 13
+      },
+      {
+        "wireFrame": 2454,
+        "geometryBytes": 1850992,
+        "textureBytes": 14835916,
+        "pages": 10
+      }
+    ]
+  },
+  "limits": [
+    "No Huawei commercial SDK, signing identity or physical HarmonyOS phone execution. OpenHarmony HAP assembly, desktop GLES pixels and bare-VM gameplay are separate observations.",
+    "The Windows control uses an EGL pbuffer. It measures ownership and pixels, not phone frame pacing, operating latency or mobile power."
+  ]
+}

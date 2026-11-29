@@ -7,7 +7,8 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {readProject, stageAssets, writeReferenceAssets} from './packaged-assets.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}}});
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'observe-project':{type:'boolean'}}});
+if (values['observe-project'] && !values.project) throw Error('A QA checkpoint requires --project');
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -25,7 +26,9 @@ try {
   await esbuild.build({entryPoints:[path.join(root, 'runtime-sdk/ios/entry.mjs')], outfile:path.join(stage,'scene.js'),
     bundle:true, minify:true, target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof',
     plugins:[{name:'built-egret-modules', setup(builder) {
-      builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:gameEntry}));
+      builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:values['observe-project']
+        ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));
+      if (values['observe-project']) builder.onResolve({filter:/^egret-ios:observed-game$/}, () => ({path:gameEntry}));
       builder.onResolve({filter:/^@egret\/native-world3d$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-world3d.mjs')}));
       builder.onResolve({filter:/^(@egret\/|#)/}, args => {
         const found = modules.get(args.path);

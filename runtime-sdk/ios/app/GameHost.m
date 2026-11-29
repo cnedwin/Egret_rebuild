@@ -89,6 +89,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     uint32_t _rendererEpoch;
 #if EGRET_DUEL_DIAGNOSTICS
     NSUInteger _streamBatches, _streamBatchBytes, _largestBatch;
+    void (^_yardPresented)(NSArray *);
+    void (^_yardForeground)(NSDictionary *);
+    NSDictionary *_yardReleased;
+    BOOL _yardDidBackground;
 #endif
     CGSize _stageSize;
     BOOL _ready, _suspended, _closed, _diagnose, _finished, _awaitingPresentation;
@@ -296,6 +300,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         if (!host || !pixels || !host->_frame) return NO;
         return [host->_frame upload:pixels slot:slot width:width height:height worldColor:worldColor worldData:worldData];
     };
+    bridge[@"release"] = ^BOOL(int slot) {
+        GameHost *host=owner;
+        return host && host->_frame && [host->_frame releasePage:slot];
+    };
     for (NSString *name in @[@"bootstrap",@"scene"]) {
         NSURL *url = [NSBundle.mainBundle URLForResource:name withExtension:@"js"];
         NSError *error = nil;
@@ -437,6 +445,17 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)beginDiagnostics {
 #if EGRET_DUEL_DIAGNOSTICS
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--egret-yard"]) {
+        if (!_device || !CGSizeEqualToSize(_stageSize,CGSizeMake(768,432))) { [self fail:@"Wrong native yard surface"]; return; }
+        EgretCheckYardChain(self,_device,^(NSDictionary *result,NSError *error) {
+            if (self->_closed) return;
+            if (!result) { [self fail:error.localizedDescription ?: @"Yard check failed"]; return; }
+            self->_receipt[@"profile"]=@"yard-chain";
+            self->_receipt[@"yard"]=result;
+            [self finishDiagnostic:@"passed"];
+        });
+        return;
+    }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"--egret-duel"]) {
         if (!_device || !CGSizeEqualToSize(_stageSize,CGSizeMake(768,432))) { [self fail:@"Wrong native duel surface"]; return; }
         EgretCheckStreamDuel(self,_device,^(NSDictionary *result,NSError *error) {
@@ -566,6 +585,31 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 #if EGRET_DUEL_DIAGNOSTICS
 - (MetalFrame *)duelRenderer { return _frame; }
+- (NSDictionary *)yardCheckpoint {
+    return [[_context[@"EgretObservedCheckpoint"] callWithArguments:@[]] toDictionary];
+}
+- (BOOL)awaitYardBackgroundRoundTrip:(void (^)(NSDictionary *))completion error:(NSError **)error {
+    _yardForeground=[completion copy];
+    _yardDidBackground=NO;
+    NSURL *docs=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    return [@"ready" writeToURL:[docs URLByAppendingPathComponent:@"yard-ready-for-background"]
+                     atomically:YES encoding:NSUTF8StringEncoding error:error];
+}
+- (void)yardDidEnterBackground {
+    if (!_yardForeground || !_yardReleased) return;
+    _yardDidBackground=YES;
+    NSURL *docs=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    NSError *error=nil;
+    if (![@"entered" writeToURL:[docs URLByAppendingPathComponent:@"yard-entered-background"]
+                     atomically:YES encoding:NSUTF8StringEncoding error:&error]) [self fail:error.localizedDescription];
+}
+- (void)presentYardFrame:(uint32_t)frame completion:(void (^)(NSArray *viewport))completion {
+    // Present this exact logical capture before the harness asks for a hot restart.
+    _tick=frame;
+    _yardPresented=[completion copy];
+    _awaitingPresentation=YES;
+    _surface.paused=NO;
+}
 - (BOOL)republishDuelPages {
     return [[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool];
 }
@@ -724,7 +768,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)finishDiagnostic:(NSString *)status {
     _surface.paused = YES;
 #if EGRET_DUEL_DIAGNOSTICS
-    NSDictionary *before=_receipt[@"streamDuel"] ? [_frame liveWorldResources] : nil;
+    NSDictionary *before=(_receipt[@"streamDuel"] || _receipt[@"yard"]) ? [_frame liveWorldResources] : nil;
 #endif
     [_frame releasePages];
 #if EGRET_DUEL_DIAGNOSTICS
@@ -739,7 +783,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         host->_receipt[@"releasedAtlases"] = @(releases);
         NSArray *keys=@[@"inputReceipt",@"storageReceipt",@"assetReceipt",@"skinReceipt"
 #if EGRET_DUEL_DIAGNOSTICS
-            ,@"duelReceipt"
+            ,@"duelReceipt",@"encounterReceipt"
 #endif
         ];
         for (NSString *key in keys) {
@@ -776,6 +820,15 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         _receipt[@"screenViewport"] = @[@(viewport.origin.x/screen.width),@(viewport.origin.y/screen.height),
                                         @(viewport.size.width/screen.width),@(viewport.size.height/screen.height)];
         _receipt[@"drawableSubmitted"] = @YES;
+#if EGRET_DUEL_DIAGNOSTICS
+        if (_yardPresented) {
+            _surface.paused=YES;
+            void (^complete)(NSArray *)=_yardPresented;
+            _yardPresented=nil;
+            complete(_receipt[@"screenViewport"]);
+            return;
+        }
+#endif
         [self finishDiagnostic:@"passed"];
     }
 }
@@ -785,6 +838,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _surface.paused = YES;
     [self pauseInput];
     [_frame releasePages];
+#if EGRET_DUEL_DIAGNOSTICS
+    if (_yardForeground) _yardReleased=[_frame liveWorldResources];
+#endif
     _frame = nil;
 }
 - (void)resumeGame {
@@ -794,6 +850,18 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (_device && !_finished && [self restoreRenderer]) {
         [self resumeInput];
         if (_receipt[@"failure"]) return;
+#if EGRET_DUEL_DIAGNOSTICS
+        if (_yardForeground) {
+            if (_yardDidBackground) {
+                void (^complete)(NSDictionary *)=_yardForeground;
+                _yardForeground=nil;
+                complete(@{@"enteredBackground":@YES,@"becameActive":@YES,@"released":_yardReleased,
+                           @"pid":@(NSProcessInfo.processInfo.processIdentifier)});
+                _yardReleased=nil;
+            }
+            return;
+        }
+#endif
         if (_diagnose) [self beginDiagnostics];
         else { _label.hidden = YES; _surface.paused = NO; }
     }

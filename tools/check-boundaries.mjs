@@ -169,6 +169,8 @@ const m15DeepClauses = {
   "packages/engine/src/ui/uiRootPreparation.ts": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiDisplayOperations","UiLayoutNode","UiLayoutPlan","UiLayoutTree","planUiLayout"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootPreparation.js": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootPreparation.d.ts": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiDisplayOperations","UiLayoutPlan","UiLayoutTree","planUiLayout"],"target":"@egret/runtime/ui"}],
+  "packages/engine/src/ui/uiRootCommit.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations"],"target":"@egret/runtime/ui"}],
+  "packages/engine/dist/ui/uiRootCommit.d.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations"],"target":"@egret/runtime/ui"}],
   // M2.1: exact optional content adapter clauses; no general deep-import allowance.
   "packages/project/src/resources/content.ts": [{"operation":"import","kind":"type","members":["AdmittedResourceManifest","ResourceBuildPlanDescription","ResourceBuildSourceEntry","ResourceManifestResult"],"target":"@egret/contracts/resources"},{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
   "packages/project/dist/resources/content.js": [{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
@@ -5337,6 +5339,8 @@ const uiRootFactoryTypes = {
   'dist/ui/uiRootBindings.d.ts': 'UiEnginePort',
   'src/ui/uiRootPreparation.ts': 'UiEnginePort',
   'dist/ui/uiRootPreparation.d.ts': 'UiEnginePort',
+  'src/ui/uiRootCommit.ts': 'UiEnginePort',
+  'dist/ui/uiRootCommit.d.ts': 'UiEnginePort',
 };
 const managedStateAllowed=['DisplayObject','DisplayObjectContainer','Scope','displayHitState','displayVisualState','preparedDisplaySubtree','paragraph/Paragraph'];
 for(const pkg of ['runtime','engine'])for(const file of [...files(path.join(root,'packages',pkg,'src')),...files(path.join(root,'packages',pkg,'dist'))]){
@@ -5434,7 +5438,7 @@ for(const [label,values,stem] of textEntries){
 }
 const keyboardAllowed={
  'src/keyboardInput.js':['src/input.ts'],'dist/keyboardInput.js':['dist/input.js','dist/input.d.ts'],
- 'src/keyboardInputTypes.js':['src/keyboardInput.ts','src/input.ts','src/internal/uiFactoryState.ts','src/ui/types.ts','src/ui/uiRoot.ts','src/ui/keyboardFocus.ts','src/internal/uiRootState.ts','src/ui/layerTypes.ts','src/ui/layers.ts','src/ui/controlKeys.ts'],'dist/keyboardInputTypes.js':['dist/keyboardInput.d.ts','dist/input.d.ts','dist/internal/uiFactoryState.d.ts','dist/ui/types.d.ts','dist/ui/keyboardFocus.d.ts','dist/internal/uiRootState.d.ts','dist/ui/layerTypes.d.ts','dist/ui/controlKeys.d.ts'],
+ 'src/keyboardInputTypes.js':['src/keyboardInput.ts','src/input.ts','src/internal/uiFactoryState.ts','src/ui/types.ts','src/ui/uiRootList.ts','src/ui/keyboardFocus.ts','src/internal/uiRootState.ts','src/ui/layerTypes.ts','src/ui/layers.ts','src/ui/controlKeys.ts'],'dist/keyboardInputTypes.js':['dist/keyboardInput.d.ts','dist/input.d.ts','dist/internal/uiFactoryState.d.ts','dist/ui/types.d.ts','dist/ui/keyboardFocus.d.ts','dist/internal/uiRootState.d.ts','dist/ui/layerTypes.d.ts','dist/ui/controlKeys.d.ts'],
  'web/BrowserKeyboardInput.js':['web/keyboard.ts'],'dist/web/BrowserKeyboardInput.js':['dist/web/keyboard.js','dist/web/keyboard.d.ts'],
 };
 for(const file of [...files(path.join(root,'packages/engine/src')),...files(path.join(root,'packages/engine/web')),...files(path.join(root,'packages/engine/dist'))]){

@@ -53,7 +53,7 @@ function definitions(bytes, tick, index, count) {
 
 test('portable streamed skin batches preserve one tick across partial delivery, recovery and device replacement', async () => {
   const packed = preparePortableGlb(makePennantGlb());
-  let captures=0, pages=0, released=0, edit, setPose, setLarge, replace;
+  let captures=0, pages=0, released=0, edit, setPose, setLarge, replace, world;
   const player = createAndroidPortableProject({width:160,height:120,async openGame(host) {
     const engine = await createEngine({host});
     const scope = engine.createScope();
@@ -81,7 +81,7 @@ test('portable streamed skin batches preserve one tick across partial delivery, 
       return g.id;
     };
     return {width:160,height:120,pages:model.pages,
-      world3D:createPortableWorld3D(()=>({scene,camera}),{skinning:true,residentGeometry:true,streamGeometry:true}),
+      world3D:world=createPortableWorld3D(()=>({scene,camera}),{skinning:true,residentGeometry:true,streamGeometry:true}),
       capture(){captures++;return engine.captureSharedFrame({width:160,height:120,clearAlpha:0});},
       async close(){action.stop();scope.dispose();await engine.dispose();}
     };
@@ -155,7 +155,20 @@ test('portable streamed skin batches preserve one tick across partial delivery, 
     setLarge(true);
     assert.deepEqual(header(frame(3,8)),['E3D7',9,2,8,2]);
     assert.equal(all(3,9,2).size,3,'first visibility after recovery republishes omitted definitions');
-    let tick=9;
+    setLarge(false);
+    world.trimResidentGeometry();
+    assert.deepEqual(header(frame(3,9)),['E3D7',10,0,9,0],'retiring unused geometry keeps visible definitions in place');
+    setLarge(true);
+    assert.deepEqual(header(frame(3,10)),['E3D7',11,2,10,2]);
+    assert.equal(all(3,11,2).size,3);
+    setLarge(false);
+    world.trimResidentGeometry();
+    frame(3,11);
+    assert.deepEqual(header(recovery(3,12)),['E3D7',12,1,0,1]);
+    assert.equal(all(3,12,1).size,1);
+    setLarge(true);
+    frame(3,12);
+    let tick=13;
     // Replacing the same mesh creates a new geometry identity each time.
     // First exhaust stored bytes, then separately exhaust the definition count.
     for (const [segments, limit] of [[98,20],[1,65]]) {

@@ -1,0 +1,107 @@
+{
+  "platform": "iPhone 16 simulator, iOS 26.2",
+  "sourceCommit": "9e6fb423cebd3e31aa31c6beb4370ee32d991fc5",
+  "workflow": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46241154398/job/141278013470",
+  "metalDevice": "Apple iOS simulator GPU",
+  "simulatorReceiptSha256": "bd0c7ba7b9908d89791cc93fcc321778f7dfa945e25ac411c4b7daf90610d847",
+  "gameCommit": "4172514ea4369fd9aaf433403423340e8db072ee",
+  "firstChoice": {
+    "tick": 1060,
+    "hp": 104,
+    "lesson": [
+      "parryBreath"
+    ]
+  },
+  "secondPartyArrivalTick": 1124,
+  "secondPartyDamage": [
+    {
+      "amount": 13,
+      "before": 58,
+      "target": 19,
+      "tick": 1132,
+      "observedEndOfStepHp": 45,
+      "party": 1,
+      "source": "cut",
+      "after": 45,
+      "type": "hit"
+    },
+    {
+      "amount": 12,
+      "before": 104,
+      "target": "lin",
+      "tick": 1272,
+      "observedEndOfStepHp": 92,
+      "party": 1,
+      "source": null,
+      "after": 92,
+      "type": "hurt"
+    }
+  ],
+  "largestGeometryBatchBytes": 2064444,
+  "framesWithZeroMeshUpload": 1443,
+  "nativeResources": {
+    "initial": {
+      "linear": 6,
+      "pages": 10,
+      "meshes": 5,
+      "color": 3
+    },
+    "secondParty": {
+      "linear": 8,
+      "pages": 13,
+      "meshes": 19,
+      "color": 4
+    },
+    "background": {
+      "linear": 0,
+      "pages": 0,
+      "meshes": 0,
+      "color": 0
+    },
+    "foreground": {
+      "linear": 8,
+      "pages": 13,
+      "meshes": 19,
+      "color": 4
+    },
+    "hotRestart": {
+      "linear": 6,
+      "pages": 10,
+      "meshes": 5,
+      "color": 3
+    },
+    "close": {
+      "linear": 0,
+      "pages": 0,
+      "meshes": 0,
+      "color": 0
+    }
+  },
+  "sameProcessSystemResume": true,
+  "restoredFrameSha256": "583baa434a444d2b968dd70e179f7c01246b951d47a637b6aa54b47151519b4a",
+  "compositedShieldProbe": {
+    "y": 190,
+    "control": [
+      255,
+      9.44,
+      255
+    ],
+    "x": 368,
+    "rgb": [
+      25.96,
+      20.28,
+      12.44
+    ],
+    "pixels": 480
+  },
+  "retiredShieldEquipment": 3,
+  "liveReadRequestsAfterClose": 0,
+  "unsignedDeviceArchive": {
+    "architecture": "arm64",
+    "manifestEntries": 23,
+    "manifestSha256": "0c46ecf5bdffef18609fff993a6b3ddba7d25b09720db830264de757d05727d0",
+    "executableSha256": "14457bd324d3b59d4cd6542a15c3b480d96b25346c214610f669a619b5f9d3d5",
+    "gameScriptSha256": "37db05b3071915e9e24a7ea293eca20cdffa71ca7f804f19a89233df49d52e42"
+  },
+  "physicalIPhone": "No signed installation or on-device measurements for this build."
+}

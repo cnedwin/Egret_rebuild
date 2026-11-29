@@ -11,7 +11,7 @@ const letters = {
   '4':'55711', '5':'74617', '6':'74657', '7':'71222', '8':'75757', '9':'75717'
 };
 
-export async function createDuelHud(engine, scope, controls) {
+export async function createDuelHud(engine, scope, controls, foeName = 'Blade') {
   const cells = Object.entries(letters), width = cells.length * 4;
   const pixels = new Uint8Array(width * 5 * 4);
   const glyphs = new Map();
@@ -45,11 +45,16 @@ export async function createDuelHud(engine, scope, controls) {
       for (;used<children.length;used++) children[used].visible=false;
     };
   }
-  for (const [title,x,y,w] of controls) {
+  const buttons = controls.map(([title,x,y,w]) => {
     root.graphics.beginFill(0x223342).drawRect(x-w/2,y-18,w,36).endFill();
-    label(x,y-7,3)(title);
-  }
+    const set=label(x,y-7,3);
+    set(title);
+    return set;
+  });
   const lin=label(95,18,3), blade=label(673,18,3), status=label(384,55,3);
   return {page:{slot:1,source,width,height:5,pixels:()=>pixels},
-    update(heroHp,bladeHp,message) { lin('Lin HP '+Math.ceil(heroHp)); blade('Blade HP '+Math.ceil(bladeHp)); status(message); }};
+    update(heroHp,bladeHp,message, choices) {
+      lin('Lin HP '+Math.ceil(heroHp)); blade(foeName+' HP '+Math.ceil(bladeHp)); status(message);
+      if (choices) for (let i=1;i<buttons.length;i++) buttons[i](choices[i-1] ?? controls[i][0]);
+    }};
 }
