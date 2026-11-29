@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "Original advanced World3D textured scene and transparent EGR6 HUD",
+  "environment": {
+    "device": "Huawei Pura 70 Ultra",
+    "os": "HarmonyOS 7",
+    "commercialSdk": 26,
+    "abi": "arm64-v8a",
+    "nativeRenderer": "Rust GLES3",
+    "scriptRuntime": "System JSVM",
+    "input": "System-delivered touch (not human acceptance)"
+  },
+  "source": {
+    "base": "74bb9f5f94f59b08c5c7a1c40959e44c7deecaa3",
+    "identities": [
+      {
+        "path": "runtime-sdk/project/portable-world3d.mjs",
+        "sha256": "caff4e96dad0202fd40ee86cf5c785766adc759f153d322aac1a317ab4ef665e"
+      },
+      {
+        "path": "runtime-sdk/project/portable-scene.mjs",
+        "sha256": "c64d1d6acb142ba759c08e63b916726958928262108085d40fc8e1f095c24a2a"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-frame.mjs",
+        "sha256": "e623f47f07ae7f63821f7a9d6c10f894ba238f07c5d21f80a6aac64c01d8a3ef"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-lighting.mjs",
+        "sha256": "9d90d5b335f30b82f34d87632be5909e149b4a42a9308f96a6f4af85f666062a"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/session.mjs",
+        "sha256": "7ca9aba95fee8918368f0eba68f705e7ebffcb354353d8ea50103830b3a56f0f"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/entry.mjs",
+        "sha256": "2ab6459c0dc3f1dc1a0c6c3c9352dff8e0d9d6a2de1111d4c13760947da191c6"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/prepare.mjs",
+        "sha256": "95a0fd928699a6ac1b6d85e77bf14da6798096927c69c4a96a47c186680c6351"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
+        "sha256": "0aa7fae43bece0689a41634aa697a1be7997d7c59abaa1143825704ca02e9696"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeProfile.h",
+        "sha256": "6428889fe5c34b32b7e532579ef33c6b305d758226ad8bc8b1f17e61762f726e"
+      },
+      {
+        "path": "runtime-sdk/harmonyos/examples/advanced-world3d.mjs",
+        "sha256": "b832b209429950faf70bed2488b74dc758d5495d7dcd0ede1ba6fdcebc9c95cb"
+      },
+      {
+        "path": "runtime-sdk/native/src/gles.rs",
+        "sha256": "6bdd4aed753bff78bc32750f4db2353686a357b90dd042f6eed0e1d2e6bd95a1"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_frame.rs",
+        "sha256": "a9afaa293ec6156348150a4adca339af26d1e39e40b4fc210f88709c4ea54aba"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_gles.rs",
+        "sha256": "62f64abd9b09be48360f515ad1e9a3857b6fc1e25e661053bdd01825f8a3fa64"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_shadow.rs",
+        "sha256": "968141394d6f5bec9b72d57498dfea7fec2d5f801ba7e51ae23395a32839a3f6"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_gles.rs",
+        "sha256": "1cfe352afa92a5927adb56822435147bea3e12c6dcc3bd43d2aa8625c5669f92"
+      }
+    ]
+  },
+  "package": {
+    "profile": "--advanced-world3d",
+    "versionCode": 12,
+    "mode": "debug",
+    "generatedProfileSha256": "2beb97109e568eff09887b2138b5fa39e40653e686cb75f935d987632aad6e94",
+    "sceneJsSha256": "9150b84fc5ba297497c0c71fe6671f84537465c4cba7a939ca5b9e9a1b90ac93",
+    "unsigned": {
+      "bytes": 3281019,
+      "sha256": "09de26730719da648d740e0055055c6626d1be9a566ff401c6474693bdda2a53"
+    },
+    "signed": {
+      "bytes": 3373692,
+      "sha256": "037930cc3b1988225e2275d2ed43cd0a5bfe1cc0968a6d2f7a72807dc35373cf"
+    }
+  },
+  "localProtocolCheck": {
+    "host": "Node bare JS context, actual prepared bundle, not GPU",
+    "pagesBytes": 192,
+    "geometryBatchBytes": [
+      1812
+    ],
+    "cameraMoveGeometryBytes": 0,
+    "frameBytes": [
+      988,
+      988,
+      988
+    ],
+    "frameHashes": [
+      "67a3ad5ef7f0ddbbe9fd0ae3cd61d5e95535dc71215b2a1aca0b6b359dbdf0ec",
+      "163abf6e8d287073e9606efdfcf945dd03a63da24833f71920ad02b03703d7f5",
+      "6804566683d7a5484abdb280b80311de384eab9f829a308398d6fbf1289cf60c"
+    ],
+    "recoveryTailExact": true,
+    "newEpochSnapshotEqualsRecoveredScene": true,
+    "releasedSession": true
+  },
+  "originalScreenshots": [
+    {
+      "name": "advancedworld-initial.png",
+      "role": "fixed initial camera",
+      "sha256": "68559c75bc0baa00be30952a7a8015c482d79d3e65f45ae7b12c326735c6ca00",
+      "stageSha256": "e113e166d67044627a0fcd1155eda2a830e8df8a806b8998648c3f57ff72d2d0"
+    },
+    {
+      "name": "advancedworld-moved.png",
+      "role": "first system tap moves camera and HUD bar",
+      "sha256": "65b0c22a6e302aa91caa24868070e16b628bad8cebdcd70983b9def88929989d",
+      "stageSha256": "5b0651b626fd873a7cfef4af9bb4a187546564cdb68424ba6bfbdfba7fabc4cd"
+    },
+    {
+      "name": "advancedworld-resumed.png",
+      "role": "same process after four seconds background",
+      "sha256": "f3dbd32f846bfa3536996b90fdba768042a2c0f27a20b2e71c8abe82db3d009e",
+      "stageSha256": "5b0651b626fd873a7cfef4af9bb4a187546564cdb68424ba6bfbdfba7fabc4cd"
+    },
+    {
+      "name": "advancedworld-return.png",
+      "role": "second system tap restores camera and bar",
+      "sha256": "5873360dd3abc3a718f7f0f25be90f0d3996335440ba5963f9c42382a54dd2c1",
+      "stageSha256": "e113e166d67044627a0fcd1155eda2a830e8df8a806b8998648c3f57ff72d2d0"
+    }
+  ],
+  "physicalStage": {
+    "screenWidth": 1260,
+    "screenHeight": 2844,
+    "physicalRect": [
+      0,
+      1019,
+      1260,
+      1859
+    ],
+    "pixelCount": 1058400,
+    "sampledRgba": {
+      "logicalHudBlue": [
+        21,
+        84,
+        168,
+        255
+      ],
+      "logicalEffectCyan": [
+        0,
+        255,
+        255,
+        255
+      ],
+      "background": [
+        22,
+        39,
+        53,
+        255
+      ]
+    },
+    "pixelDifferences": {
+      "initialVsMoved": 290514,
+      "movedVsForegroundRestored": 0,
+      "initialVsReturned": 0
+    },
+    "coloredPixelThresholds": {
+      "region": "mapped logical [25,33,166,117) excludes HUD",
+      "cyan": "R<140, G>140, B>130",
+      "orange": "R>200, 105<G<210, B<100",
+      "initial": {
+        "cyanTexelRegion": 5473,
+        "orangeTexelRegion": 10238
+      },
+      "moved": {
+        "cyanTexelRegion": 11526,
+        "orangeTexelRegion": 9485
+      }
+    }
+  },
+  "lifecycle": {
+    "installedAndStarted": true,
+    "systemTouchChangedView": true,
+    "backgroundSeconds": 4,
+    "sameProcess": true,
+    "systemTouchRestoredView": true
+  },
+  "observed": [
+    "The fixed scene displays cyan and orange textured mesh, lit ground, directional shadow, emissive accent box, blue HUD bar and exact cyan effect output.",
+    "Actual color/data texture views, material and lighting parser admitted the prepared E3D7 packet and advanced EGR6 HUD.",
+    "A tap changed the camera and HUD position. The stage restored exactly on background/foreground and second tap."
+  ],
+  "notMeasured": [
+    "Hardware GPU execution times, draw and memory budgets on other workloads and devices",
+    "Independent shadow disabled/enabled A/B, individual normal/metalroughness channel fidelity, browser pixel parity",
+    "Physical touch by a human, force-stopped save restore, actual EGL context destruction or recreation (same-process background only)",
+    "Custom shaders, water/reflection, transparent 3D materials, instanced draws, spot/point shadows, complete Web World3D parity"
+  ],
+  "afterPhysicalTest": {
+    "change": "Kept the pre-existing error-message wording \"requires both\" for invalid streamGeometry options; no accepted game/frame behavior changed. Device package identity above intentionally remains the actually tested one.",
+    "path": "runtime-sdk/project/portable-world3d.mjs",
+    "updatedSha256": "4558c0bb4cab18db2952cb5030ee9d7e82fe15210fbf5d8562d70c9114483805",
+    "relatedNodeTests": {
+      "passed": 30,
+      "failed": 0
+    }
+  }
+}

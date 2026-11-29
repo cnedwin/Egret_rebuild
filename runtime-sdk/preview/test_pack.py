@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Assemble both committed source kits twice and verify them as a recipient."""
+"""Assemble the committed source kits twice and verify them as a recipient."""
 import hashlib
 import json
 from pathlib import Path
@@ -50,7 +50,7 @@ class PreviewKitTest(unittest.TestCase):
             for name in ("first", "second"):
                 subprocess.run([sys.executable, str(ENTRY), "--out", str(root / name)], check=True)
             sums = []
-            for target in ("android", "ios"):
+            for target in ("android", "harmonyos", "ios"):
                 filename = f"egret-rsdk-{target}-{VERSION}.zip"
                 raw = (root / "first" / filename).read_bytes()
                 self.assertEqual(raw, (root / "second" / filename).read_bytes())
@@ -69,6 +69,12 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/android/player/v8/project-bootstrap.js", members)
                     self.assertEqual("runtime-sdk/android/player/build-aar.mjs" in members, target == "android")
                     self.assertEqual("runtime-sdk/ios/package-game.py" in members, target == "ios")
+                    self.assertEqual("runtime-sdk/harmonyos/prepare.mjs" in members, target == "harmonyos")
+                    self.assertEqual("runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp" in members,
+                                     target == "harmonyos")
+                    self.assertEqual("runtime-sdk/harmonyos/project/commercial-sdk.mjs" in members,
+                                     target == "harmonyos")
+                    self.assertFalse(any("/.sign/" in name or name.endswith(".p12") for name in members))
                     archive.extractall(kit)
                 manifest = json.loads((kit / "kit.json").read_bytes())
                 self.assertEqual((manifest["platform"], manifest["version"]), (target, VERSION))

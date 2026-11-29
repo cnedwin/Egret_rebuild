@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Prepare SnowTemple dialogue for HarmonyOS audio",
+    "body": "The local preparation tool derives PCM16 WAV from eight pinned MP3 speech files while preserving the original audio and existing cue offsets. The shared game selects the derived assets only when declared. No additional runtime codec or game media is shipped in Egret."
+  },
+  "zh": {
+    "title": "为 HarmonyOS 原生音频准备《风雪山神庙》对白",
+    "body": "本地准备工具将八条固定来源的 MP3 对白派生为 PCM16 WAV，保留原始声音及现有音效采样区间。共享游戏仅在目录声明后选择派生资源。引擎源码不附带新的运行时编解码器或游戏素材。"
+  }
+}

@@ -2,6 +2,7 @@
 import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
 import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
+import {createHostServices} from './host-services.mjs';
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
@@ -47,11 +48,12 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
+  const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
-    assets, signal:lifetime.signal,
+    assets, signal:lifetime.signal, host:services,
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
         return paused || lifetime.signal.aborted ? 0 : bridge.audioPlay(path,first,count,loop,gain,pan);
@@ -120,6 +122,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     opening ??= Promise.resolve().then(() => openGame(host)).then(async created => {
       try {
         validateGame(created,platform);
+        if (created.world3D?.advancedWorld3D === true && !advancedWorld3D)
+          throw Error(`${platform} advanced World3D is not enabled`);
         layout = {width:created.width,height:created.height};
         atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform);
         pagesDirty = Boolean(created.currentPages);
@@ -148,7 +152,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const replacement = next.slots.get(slot);
       // Standalone Metal uploads retain the old slot until the replacement is admitted.
       // A refused upload can then retry the very same captured game state.
-      if (replacement === page || (advanced2D && !game.world3D && replacement)) continue;
+      if (replacement === page || (atomicPageReplacement && !game.world3D && replacement)) continue;
       if (!bridge.release?.(slot)) return false;
       resident.delete(slot);
     }
@@ -166,7 +170,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     return syncPages(game.currentPages ? game.currentPages() : atlas.snapshot,true);
   }
   return Object.freeze({
-    start, publish, touch, cancelTouches, textResult,
+    start, publish, touch, cancelTouches, textResult, hostResult,
+    editorEvent(event) {
+      if (game && !paused && !closing) game.input?.(event);
+    },
     pause() {
       if (paused || closing) return;
       paused = true;
@@ -199,7 +206,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const transparent = game.world3D !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
       const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);
-      const accepted = magic === PROJECT_FRAME_MAGIC || (advanced2D && !transparent && isAdvancedProjectFrame(magic));
+      const worldEffects = transparent && advancedWorld3D && game.world3D.advancedWorld3D === true;
+      const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if (transparent) return bridgeBuffer(game.world3D.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings));

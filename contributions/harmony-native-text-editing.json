@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/harmonyos/editor-mailbox.mjs",
+      "originRole": "Original bounded one-editor request, cancellation and focus/change mailbox shares the existing native host request IDs, returns Android-compatible result objects and drops stale callbacks. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/editor-mailbox.test.mjs",
+      "originRole": "Tests local edit request admission, focus/change, confirmation, replacement, abort, pause, close, Unicode clipping, offline/network isolation and the shared engine project edit API. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/check-editor-panel.mjs",
+      "originRole": "Exercises the actual prepared editor sample bundle in a bare JS context without claiming keyboard or ArkUI execution. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/editor-panel.mjs",
+      "originRole": "Original engine UI sample renders deterministic colors for the actual returned input, focus, change, confirmation and cancellation; the real keyboard is opened by the native host. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "verification/devices/harmony-native-text-20261130.json",
+      "originRole": "De-identified real-device editing evidence including the first hit-testing failure, corrected signed package, immutable source/package/screen identities and independent color results. First-party, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -86,10 +86,10 @@ JSVM_Value JsScene::Call(const char* name, const JSVM_Value* args, size_t count)
     return result;
 }
 
-std::string JsScene::Text(JSVM_Value value) {
+std::string JsScene::Text(JSVM_Value value, size_t limit) {
     size_t length = 0;
     Require(OH_JSVM_GetValueStringUtf8(env_, value, nullptr, 0, &length), "get string size");
-    if (length > 4096) throw std::runtime_error("Harmony status exceeds 4 KiB");
+    if (length > limit) throw std::runtime_error("Harmony string exceeds bridge limit");
     std::string result(length + 1, '\0');
     Require(OH_JSVM_GetValueStringUtf8(env_, value, result.data(), result.size(), &length), "read string");
     result.resize(length);
@@ -102,7 +102,7 @@ uint32_t JsScene::Unsigned(JSVM_Value value) {
     return result;
 }
 
-void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory) {
+void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources) {
     if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
     try {
         std::call_once(vmInit, [&] {
@@ -119,6 +119,9 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
 
         Scope active(*this);
         saves_.Install(env_, filesDirectory);
+        raster_.Install(env_);
+
+        audio_.Install(env_, std::move(resources));
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -126,6 +129,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                                       nullptr, 0, false, &rejected, &script), "compile packaged scene");
         Require(OH_JSVM_RunScript(env_, script, &result), "run packaged scene");
         Require(OH_JSVM_GetValueBool(env_, Global("EgretHarmonyHasAssets"), &hasAssets_), "asset manifest flag");
+        Require(OH_JSVM_GetValueBool(env_, Global("EgretHarmonyHasNetwork"), &hasNetwork_), "network flag");
         Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "initial microtasks");
     } catch (...) {
         Dispose();
@@ -306,6 +310,47 @@ void JsScene::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
     Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "asset completion microtasks");
 }
 
+std::string JsScene::EditorRequests() {
+    Scope active(*this);
+    return Text(Call("EgretHarmonyEditorRequests"), 128 * 1024);
+}
+
+void JsScene::EditorResult(uint32_t id, bool confirmed, const std::string& text) {
+    if (text.size() > 65536) throw std::runtime_error("Invalid Harmony editor reply");
+    Scope active(*this);
+    JSVM_Value success;
+    Require(OH_JSVM_GetBoolean(env_, confirmed, &success), "editor result status");
+    const JSVM_Value args[] = { Number(id), success, String(text.data(), text.size()) };
+    Call("EgretHarmonyEditorResult", args, 3);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "editor completion microtasks");
+}
+
+void JsScene::EditorEvent(uint32_t id, const std::string& type, const std::string& text) {
+    if ((type != "focus" && type != "change") || text.size() > 65536)
+        throw std::runtime_error("Invalid Harmony editor event");
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(id), String(type.data(), type.size()), String(text.data(), text.size()) };
+    Call("EgretHarmonyEditorEvent", args, 3);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "editor event microtasks");
+}
+
+std::string JsScene::NetworkRequests() {
+    if (!hasNetwork_) return {};
+    Scope active(*this);
+    // At most eight JSON requests (64K code units each) cross per tick.
+    return Text(Call("EgretHarmonyNetworkRequests"), 2 * 1024 * 1024);
+}
+
+void JsScene::NetworkResult(uint32_t id, bool ok, const std::string& text) {
+    if (!hasNetwork_ || text.size() > 65536) throw std::runtime_error("Invalid Harmony network reply");
+    Scope active(*this);
+    JSVM_Value success;
+    Require(OH_JSVM_GetBoolean(env_, ok, &success), "network result status");
+    const JSVM_Value args[] = { Number(id), success, String(text.data(), text.size()) };
+    Call("EgretHarmonyNetworkResult", args, 3);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "network completion microtasks");
+}
+
 void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {
     Scope active(*this);
     const JSVM_Value args[] = { String(phase, std::strlen(phase)), Number(id), Number(x), Number(y) };
@@ -319,11 +364,14 @@ void JsScene::CancelPointers() {
 }
 
 void JsScene::Pause() {
+    audio_.Active(false);
     Scope active(*this);
     Call("EgretHarmonyPause");
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "paused editor completion microtasks");
 }
 
 void JsScene::Resume() {
+    audio_.Active(true);
     Scope active(*this);
     Call("EgretHarmonyResume");
 }
@@ -348,6 +396,7 @@ void JsScene::Close() {
 }
 
 void JsScene::Dispose() noexcept {
+    audio_.Reset();
     if (!vm_) return;
     if (env_) {
         JSVM_VMScope scope = nullptr;

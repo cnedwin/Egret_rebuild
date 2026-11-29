@@ -9,7 +9,7 @@ import { fingerprintFile, logicalPath } from '../../tools/lib/file-identity.mjs'
 const root = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
 fingerprintFile(root, 'kit.json');
 const manifest = JSON.parse(readFileSync(path.join(root, 'kit.json'), 'utf8'));
-if (manifest.schemaVersion !== 1 || !['android', 'ios'].includes(manifest.platform)
+if (manifest.schemaVersion !== 1 || !['android', 'ios', 'harmonyos'].includes(manifest.platform)
     || typeof manifest.version !== 'string' || !Array.isArray(manifest.files) || !manifest.files.length)
   throw Error('Invalid preview manifest');
 const expected = new Set();

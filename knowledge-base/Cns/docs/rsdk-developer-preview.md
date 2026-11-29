@@ -1,12 +1,12 @@
-# Android 和 iOS RSDK 开发者预览版
+# Android、iOS 和 HarmonyOS RSDK 开发者预览版
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **0.1.0-preview.1** 提供两个源码套件。使用 Android 套件可以构建 arm64 播放器 AAR 和 Gradle 游戏工程。使用 iOS 套件可以构建 Metal 应用并导出开发签名 IPA。两个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎版本。
+RSDK **0.1.0-preview.1** 可以生成三个源码套件。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎版本。
 
-## 在本地生成两个源码套件
+## 在本地生成源码套件
 
-安装 Git、Python 3 和 Node 26.7.0，进入引擎仓库并切换到要测试的版本，然后在 Bash 中执行下列命令。打包器读取已提交的文件，将两个平台 ZIP 和 `SHA256SUMS` 写入一个新的本地目录。若该版本已通过 CI，可将 ZIP 的 SHA-256 与 **RSDK developer preview** 工作流摘要对照。原生 CI 在线只保留校验值和测试结果。[工作流记录](https://github.com/cnedwin/Egret_rebuild/actions/workflows/rsdk-preview.yml)
+安装 Git、Python 3 和 Node 26.7.0，进入引擎仓库并切换到要测试的版本，然后在 Bash 中执行下列命令。打包器读取已提交的文件，将三个平台 ZIP 和 `SHA256SUMS` 写入一个新的本地目录。若该版本已通过 CI，可将 ZIP 的 SHA-256 与 **RSDK developer preview** 工作流摘要对照。原生 CI 在线只保留校验值和测试结果。[工作流记录](https://github.com/cnedwin/Egret_rebuild/actions/workflows/rsdk-preview.yml)
 
 ```bash
 python3 runtime-sdk/preview/pack.py --revision HEAD --out ../rsdk-preview-delivery
@@ -15,7 +15,7 @@ cd ../rsdk-preview-delivery
 
 ## 校验并打开套件
 
-接收方可直接从含有两个 ZIP 和校验文件的目录开始，按平台选择 `PLATFORM=android` 或 `PLATFORM=ios`。在同一个终端继续执行相应平台的步骤。首次安装需要能访问软件包仓库。
+接收方可直接从含有 ZIP 和校验文件的目录开始，按平台选择 `PLATFORM=android`、`PLATFORM=ios` 或 `PLATFORM=harmonyos`。在同一个终端继续执行相应平台的步骤。首次安装需要能访问软件包仓库。
 
 ```bash
 shasum -a 256 -c SHA256SUMS
@@ -30,14 +30,16 @@ pnpm install --frozen-lockfile --ignore-scripts
 node tools/build.mjs
 npm install --prefix "$OUT/bundler" --no-save --ignore-scripts esbuild@0.28.2
 BUNDLER="$OUT/bundler/node_modules/esbuild"
-RSDK_PREVIEW_PLATFORM="$PLATFORM" node --test runtime-sdk/examples/preview-game/preview.test.mjs
+if [[ "$PLATFORM" != harmonyos ]]; then
+  RSDK_PREVIEW_PLATFORM="$PLATFORM" node --test runtime-sdk/examples/preview-game/preview.test.mjs
+fi
 GAME="$OUT/preview-game"
 GAME_NAME="Wind Pennant"
 ANDROID_ID=org.egret.example.preview
 node runtime-sdk/examples/preview-game/prepare.mjs "$GAME"
 ```
 
-安装依赖之前，源码校验命令会对照 `kit.json` 检查解压后的文件。示例准备脚本在本地生成蒙皮模型，并将可玩的工程写入 `$GAME`。打包自己的游戏时，把 `GAME` 指向包含 `project.json`、游戏模块和清单资源的工程目录。两个宿主可以共用 `openGame(host)` 实现和游戏资源。Android 入口负责将该实现注册到播放器。[跨平台游戏接口](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/native-portable-project.md)
+安装依赖之前，源码校验命令会对照 `kit.json` 检查解压后的文件。示例准备脚本在本地生成蒙皮模型，并将可玩的工程写入 `$GAME`。打包自己的游戏时，把 `GAME` 指向包含 `project.json`、游戏模块和清单资源的工程目录。三个宿主可以在各自的原生能力范围内共用 `openGame(host)` 实现和游戏资源。Android 入口负责将该实现注册到播放器。[跨平台游戏接口](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/native-portable-project.md)
 
 ## 准备完整版《风雪山神庙》
 
@@ -59,7 +61,7 @@ node "$DEMO/SnowTemple/tools/prepare-native.mjs" "$PWD" "$GAME"
 node runtime-sdk/examples/snowtemple/check-full-project.mjs "$GAME" "$DEMO/SnowTemple"
 ```
 
-继续使用新的 `GAME` 执行下面任一平台的步骤。真机验收时，进入章节并选课打到第二波，退后台再返回，然后冷启动，核对波次、已选课卷和角色状态。继续完成首领的两个阶段，通关后进入挑战模式。原作规则和资源通过 RSDK 原生输入、渲染和音频接口运行。
+继续使用新的 `GAME` 执行下面 Android 或 iOS 平台的步骤。真机验收时，进入章节并选课打到第二波，退后台再返回，然后冷启动，核对波次、已选课卷和角色状态。继续完成首领的两个阶段，通关后进入挑战模式。原作规则和资源通过 RSDK 原生输入、渲染和音频接口运行。HarmonyOS 的完整章节支持情况见[独立宿主能力说明](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。
 
 ## 构建 Android APK
 
@@ -110,13 +112,35 @@ xcrun devicectl device process launch --device "$DEVICE" "$EGRET_BUNDLE_ID"
 
 保存被测 IPA 和 `$OUT/device/package-receipt.json`。打包器对归档和导出的应用分别校验开发权限、签名证书、arm64 可执行文件和游戏资源，并记录 IPA 摘要。本预览版的 iOS 分发范围是在已注册设备上安装开发包。通过 TestFlight 或 App Store 分发需要单独完成发行签名和上传验证。
 
-## 在两个平台验收同一个游戏
+## 构建商用 HarmonyOS HAP
+
+在 Windows 上安装含 HarmonyOS SDK 的 DevEco Studio，并在 HarmonyOS NEXT 手机上授权 USB 调试。源码套件包含 Stage、JSVM 和共用 Rust 构建输入。配置专用测试应用标识，签名材料保存在本地。以下命令使用默认位置的 DevEco 安装目录。
+
+```bash
+DEVECO="/path/to/DevEco Studio"
+HARMONY_ID=org.egret.example.pennant
+export RUSTUP_TOOLCHAIN=1.100.0
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-ohos
+node runtime-sdk/harmonyos/prepare.mjs --project "$GAME" --verify-delivery-inputs --bundle "$HARMONY_ID" \
+  --name "$GAME_NAME" --esbuild "$BUNDLER" --out "$OUT/harmony"
+cd "$OUT/harmony"
+node build.mjs --hap --deveco "$DEVECO"
+```
+
+生成的未签名 HAP 用于构建检查。在商用设备上安装时，将设备注册到自己的开发团队，通过 DevEco Studio 为生成的工程配置自动签名。构建时显式选择本地签名配置名称，例如 `node build.mjs --hap --deveco "$DEVECO" --signing-config default`。签名包位于 `entry/build/default/outputs/default/entry-default-signed.hap`，可以通过 DevEco Studio 或 SDK 的 HDC 工具安装。保留工程的应用标识及本地 .sign 材料，便于下次构建。
+
+HarmonyOS 套件的 CI 会准备实际游戏并交叉构建 Rust ARM64 静态库。商用 HAP 的链接、签名和安装需要厂商 SDK 与实体设备，这个工作流的通过不能直接作为真机验收。[HarmonyOS 宿主构建和能力范围](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)
+
+源码套件还携带较大的《灯影·闹天宫》固定游戏准备工具，与 Android 共用章节适配器。本地开发签名的 HarmonyOS 7 HAP 在 Pura 70 Ultra 实体手机上验证了第一幕开场，包括触屏移动、Spine 姿态、击打训练木人、暂停和同进程前后台恢复。这不等同于全部章节、音频、冷启读取战绩或性能验收。使用指定的外部游戏版本及具有使用许可的字体，参照[游戏准备步骤和真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md#准备灯影闹天宫2d-游戏)。
+
+## 在各平台验收同一个游戏
 
 1. 横屏启动 Wind Pennant，找到摆动的双骨骼风旗、中文位图标签「风向」、循环亮起的琥珀色指示灯和底部控制栏。首次安装启动时，滚动条显示 CALM。
 2. 点击左侧按钮暂停，再点击一次继续。点击中间按钮跳到固定的抬起姿态并暂停。核对屏幕出现 PLAY，并且第三盏灯持续亮起。
 3. 将右侧滚动滑块拖到最右侧，确认出现 GALE，记录当前画面。按 Home 后回到游戏，再仅终止游戏并用相同的应用标识冷启动。核对 GALE、PLAY、第三盏灯和风旗抬起姿态均已恢复，点击左侧按钮继续游玩。
 4. 先保存观察记录或截图，失败或中断时也执行清理。Android 使用 `adb -s "$DEVICE" shell am force-stop "$ANDROID_ID"` 终止临时游戏，复查 `adb -s "$DEVICE" shell pidof "$ANDROID_ID"` 没有返回 PID，再用 `adb -s "$DEVICE" uninstall "$ANDROID_ID"` 卸载。在 `adb -s "$DEVICE" shell pm list packages` 中确认该完整标识已经消失。本次若还安装了临时测试 runner，对其执行相同的清理。
 5. iOS 使用 `xcrun devicectl device info processes --device "$DEVICE"` 找出本次临时游戏和测试 runner 的进程，对仍在运行的 PID 执行 `xcrun devicectl device process terminate --device "$DEVICE" --pid "$PID"`，再列出进程复核。对每个本次安装的临时应用标识执行 `xcrun devicectl device uninstall app --device "$DEVICE" "$BUNDLE_ID"`，最后用 `xcrun devicectl device info apps --device "$DEVICE"` 按完整标识确认已卸载。如果测试改变了设备方向，恢复原方向。两款游戏均执行上述清理。
+6. HarmonyOS 用 `hdc list targets` 确认测试设备。核对临时应用已安装后，用 `hdc -t "$DEVICE" shell aa force-stop "$HARMONY_ID"` 终止该应用。重新启动以核对保存的进度，然后再决定是否卸载该专用测试应用。
 
 示例覆盖预制中文字图、UI 按钮和滚动输入、2D 序列控制、预处理蒙皮模型以及上层透明四边形 HUD。系统文本编辑和输入法、iOS 通用 Spine 播放、3D HUD 高级效果以及 Android 的扩展场景光照均超出这个跨平台样例的验收范围。
 

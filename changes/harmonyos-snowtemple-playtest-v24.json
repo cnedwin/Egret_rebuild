@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Complete the physical HarmonyOS SnowTemple gameplay diagnostic",
+    "body": "A separate ARM64 diagnostic HAP completed the first and second chapter tiers, the ungraded temple rematch and Fodder Yard survival to wave ten on a physical Pura 70 Ultra. Both the original terminal checker and independent receipt reconstruction passed; the result is separate from the normal HAP, human touch and performance acceptance."
+  },
+  "zh": {
+    "title": "完成《风雪山神庙》HarmonyOS 全玩法真机诊断",
+    "body": "独立 ARM64 验收 HAP 在 Pura 70 Ultra 实体设备上完成两重章节、独立的不计评第再战和守草料场第十拨。原有终态检查器和独立记录重组通过；与正式包、真人操作和性能验收分开记录。"
+  }
+}

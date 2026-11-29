@@ -115,7 +115,8 @@ export async function createFullAudio(host, {SCENES={},UI={},MIN_GAP={},forEvent
     speak(id) {
       if (!dialogueIds.has(id)||!output||!started||!enabled||paused||closed) return false;
       stopDialogue();
-      spoken=output.play('dialogue/'+id+'.mp3',{loop:false,first:0,count:0,gain:level('dialogue'),pan:0});
+      // A PCM-only native host can use the same cue with a locally prepared WAV.
+      spoken=output.play(catalog.dialogueAssets?.[id]??('dialogue/'+id+'.mp3'),{loop:false,first:0,count:0,gain:level('dialogue'),pan:0});
       update(); return Boolean(spoken);
     },
     close(){if (closed) return;closed=true;stopDialogue();

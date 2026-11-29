@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/campaign.mjs",
+      "originRole": "Shared existing Lantern Shadows native game definition and observed campaign state; first-party Egret adapter split with original gameplay intact. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/check-portable.mjs",
+      "originRole": "Scoped packaged game protocol check for the actual Lantern Shadows portable project. First-party verification, AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/portable-lettering.java",
+      "originRole": "First-party offline glyph page generation from a caller-supplied licensed font with actual glyph metrics; AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/portable-raster.mjs",
+      "originRole": "First-party bounded asset loader for prepared Lantern Shadows images and glyph pages. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/portable.mjs",
+      "originRole": "Portable entry using the existing Lantern Shadows engine project and prepared raster catalog. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/prepare-portable.mjs",
+      "originRole": "First-party preparation of pinned external Lantern Shadows project with raw pixels, font notices, and portable entry. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/commercial-sdk.test.mjs",
+      "originRole": "Commercial build profile signing selection and refusal tests using synthetic local signer declarations. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/commercial-sdk.mjs",
+      "originRole": "First-party commercial DevEco driver selection and existing local signing configuration binding. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/measurements/harmonyos-lantern-shadows.json",
+      "originRole": "First-party redacted build, physical device opening-play and independently compared stage-pixel receipts; records original external game and font sources."
+    },
+    {
+      "path": "runtime-sdk/project/portable-engine-project.mjs",
+      "originRole": "First-party portable adapter for existing native engine project definitions, shared lifetime and retained image pages. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-engine-project.test.mjs",
+      "originRole": "Shared Android and portable project frame equivalence, texture replacement and lifetime tests. First-party, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -1,18 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from '../project/portable-scene.mjs';
 import { createHarmonyAssetReads } from './asset-reads.mjs';
+import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
+import { createHarmonyMedia } from './raster.mjs';
+import { createHarmonyEditorMailbox } from './editor-mailbox.mjs';
 
-export function createHarmonySession(openGame, manifest = {}, saves) {
+export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
+  const {networkEnabled = false, advancedWorld3D = false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
   const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
+  const network = networkEnabled ? createHarmonyNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
+  const editor = createHarmonyEditorMailbox((id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event));
   const scene = createPortableScene({
     ...reads.bridge,
+    hostStart(id,action,json) {
+      if (action==='egret.editText') return editor.bridge.hostStart(id,action,json);
+      if (network) return network.bridge.hostStart(id,action,json);
+      throw Object.assign(Error('This player has no channel service'),{name:'NotSupportedError'});
+    },
+    hostCancel(id) { editor.bridge.hostCancel(id); network?.bridge.hostCancel(id); },
+    hostTake(id) { return editor.bridge.hostTake(id) ?? network?.bridge.hostTake(id); },
     ...(saves && {
       saveRead: key => JSON.stringify({ value: saves.read(key) }),
       saveWrite: (key, value) => saves.write(key, value),
       saveRemove: key => saves.remove(key)
+    }),
+    ...(['play', 'gain', 'stop', 'alive', 'master'].every(name => typeof audio?.[name] === 'function') && {
+      audioPlay(path, first, count, loop, gain, pan) {
+        const asset = typeof path === 'string' && Object.hasOwn(manifest, path) && manifest[path];
+        if (!asset || !Number.isInteger(asset.bytes) || asset.bytes <= 0 || asset.bytes > 16 * 1024 * 1024 ||
+            !/^asset-[0-9a-f]{64}\.data$/.test(asset.resource)) return 0;
+        return audio.play(asset.resource, asset.bytes, first, count, loop, gain, pan);
+      },
+      audioGain: (id, value) => audio.gain(id, value),
+      audioStop: id => audio.stop(id),
+      audioAlive: id => audio.alive(id),
+      audioMaster: value => audio.master(value)
     }),
     upload(slot, width, height, data, worldColor = false, worldData = false) {
       (published ??= []).push({ slot, width, height, data, ...(worldColor && { worldColor }), ...(worldData && { worldData }) });
@@ -22,12 +47,17 @@ export function createHarmonySession(openGame, manifest = {}, saves) {
       (published ??= []).push({ slot, release: true });
       return true;
     }
-  }, openGame, 'HarmonyOS');
+  }, host => openGame(Object.freeze({...host,...createHarmonyMedia(globalThis.EgretHarmonyRaster,host)})), 'HarmonyOS', {advanced2D:true,atomicPageReplacement:false,advancedWorld3D});
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,
     readRequests: reads.pull,
     readResult: reads.deliver,
+    editorRequests: editor.pull,
+    editorResult: editor.deliver,
+    editorEvent: editor.event,
+    networkRequests: () => network?.pull() ?? [],
+    networkResult: (id, ok, text) => network?.deliver(id, ok, text),
     pages() {
       if (!layout || closing) throw Error('Harmony session unavailable');
       published = [];
@@ -64,10 +94,10 @@ export function createHarmonySession(openGame, manifest = {}, saves) {
       return scene.touch(type, id, x, y, layout.width, layout.height);
     },
     cancelPointers() { scene.cancelTouches(); },
-    pause() { scene.pause(); },
-    resume() { scene.resume(); },
+    pause() { editor.pause(); scene.pause(); },
+    resume() { editor.resume(); scene.resume(); },
     close() {
-      closing ??= scene.close().finally(() => { layout = undefined; });
+      closing ??= scene.close().finally(() => { editor.close(); layout = undefined; });
       return closing;
     }
   });

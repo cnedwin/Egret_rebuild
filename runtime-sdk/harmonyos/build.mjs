@@ -9,10 +9,15 @@ import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({ options: {
   native: { type: 'boolean' }, hap: { type: 'boolean' }, sdk: { type: 'string' }, doctor: { type: 'boolean' },
+  deveco: { type: 'string' }, 'signing-config': { type: 'string' }, 'build-mode': { type: 'string' },
   cargo: { type: 'string', default: 'cargo' }, rustc: { type: 'string', default: 'rustc' }
 } });
 if ([values.native, values.hap, values.doctor].filter(Boolean).length !== 1) throw Error('Supply exactly one of --doctor, --native, or --hap.');
 if (values.sdk && !values.hap) throw Error('--sdk is used with --hap.');
+if (values.deveco && !values.hap || (values['signing-config'] || values['build-mode']) && !values.deveco || values.deveco && values.sdk)
+  throw Error('Commercial options require --hap --deveco <Studio>; --sdk selects the public SDK instead.');
+const buildMode = values['build-mode'] ?? 'debug';
+if (!['debug', 'release'].includes(buildMode)) throw Error('--build-mode must be debug or release');
 const root = fileURLToPath(new URL('.', import.meta.url));
 const target = 'aarch64-unknown-linux-ohos';
 const manifest = path.join(root, 'native-rust', 'Cargo.toml');
@@ -25,7 +30,13 @@ function run(exe, args, capture = false, env = process.env) {
 }
 let publicSdk;
 let hvigor;
-if (values.hap) {
+let commercial;
+let signed = false;
+if (values.deveco) {
+  const {commercialTools, selectCommercialSigning} = await import('./commercial-sdk.mjs');
+  commercial = await commercialTools(values.deveco);
+  signed = await selectCommercialSigning(root, commercial.readProfile, values['signing-config']);
+} else if (values.hap) {
   const require = createRequire(import.meta.url);
   let json5;
   try {
@@ -53,14 +64,21 @@ const rustVersion = run(values.rustc, ['--version'], true);
 if (!rustVersion.startsWith('rustc 1.100.0 ')) throw Error('Select Rust 1.100.0 to build the native archive.');
 await access(manifest);
 if (values.doctor) {
-  console.log(JSON.stringify({ target, rustVersion, targetStd: true, vendorSdk: 'not checked by this driver', next: 'Use --hap on a generated OpenHarmony project, or --native followed by DevEco/Hvigor on HarmonyOS.' }, null, 2));
+  console.log(JSON.stringify({ target, rustVersion, targetStd: true, vendorSdk: 'not checked by this driver', next: 'Use --hap with a generated OpenHarmony project, or --hap --deveco <Studio> for commercial HarmonyOS.' }, null, 2));
 } else {
   const targetDir = path.join(root, 'rust-target');
   run(values.cargo, ['build', '--locked', '--offline', '--release', '--target', target, '--target-dir', targetDir, '--manifest-path', manifest]);
   const prebuilt = path.join(root, 'entry/src/main/cpp/prebuilt/arm64-v8a');
   await mkdir(prebuilt, { recursive: true });
   await copyFile(path.join(targetDir, target, 'release/libegret_runtime_native.a'), path.join(prebuilt, 'libegret_runtime_native.a'));
-  if (values.hap) {
+  if (commercial) {
+    run(commercial.node, [commercial.ohpm, 'install', '--all'], false, commercial.env);
+    run(commercial.node, [commercial.hvigor, 'assembleHap', '--mode', 'module', '-p', 'product=default', '-p', 'module=entry@default',
+      '-p', 'buildMode=' + buildMode, '--no-daemon'], false, commercial.env);
+    const hap = path.join(root, 'entry/build/default/outputs/default/entry-default-' + (signed ? 'signed' : 'unsigned') + '.hap');
+    if (!(await stat(hap)).size) throw Error('Hvigor produced an empty HAP.');
+    console.log(hap);
+  } else if (values.hap) {
     run(process.execPath, [hvigor, 'assembleHap', '--mode', 'module', '-p', 'product=default', '-p', 'module=entry@default',
       '-p', 'buildMode=release', '--no-daemon'], false, { ...process.env, OHOS_BASE_SDK_HOME: publicSdk });
     const hap = path.join(root, 'entry/build/default/outputs/default/entry-default-unsigned.hap');

@@ -11,7 +11,7 @@ class RuntimeHost {
 public:
     RuntimeHost();
     ~RuntimeHost();
-    void Open(const uint8_t* script, size_t length, const std::string& filesDirectory);
+    void Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources);
     void Surface(uint64_t id);
     void ClearSurface(uint64_t id);
     void Active(bool active);
@@ -20,6 +20,11 @@ public:
     bool Tick(uint32_t& width, uint32_t& height);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);
+    std::string EditorRequests();
+    void EditorResult(uint32_t id, bool confirmed, const std::string& text);
+    void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
+    std::string NetworkRequests();
+    void NetworkResult(uint32_t id, bool ok, const std::string& text);
     void Close();
 private:
     JsScene scene_;

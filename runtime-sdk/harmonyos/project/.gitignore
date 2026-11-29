@@ -1,6 +1,8 @@
 # Vendor outputs and local signing material
 /.hvigor/
 /.ohpm/
+/.sign/
+/.idea/
 /oh_modules/
 /local.properties
 /entry/.cxx/

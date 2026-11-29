@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 1,
+  "recordedLocalDate": "2026-11-30",
+  "scope": "Signed commercial HarmonyOS ARM64 native project on an actual handset; independent screenshots and system-delivered coordinate input.",
+  "device": {
+    "model": "HUAWEI Pura 70 Ultra",
+    "system": "HarmonyOS 7",
+    "api": 26,
+    "connection": "USB HDC"
+  },
+  "package": {
+    "bundleName": "com.egret.runtime",
+    "debug": true,
+    "signed": true,
+    "bytes": 3238473,
+    "sha256": "a9c81c19304ba2a246302846c91b7093e89ebe4a5ee385993fccc0eace5e6750",
+    "sdk": "DevEco Studio 26.0.1 Beta1",
+    "targetApi": 26,
+    "minimumApi": 12,
+    "build": "Official Hvigor assembleHap; Rust 1.100.0 ARM64 OHOS archive and actual C++/ArkTS link. The fixture updated the previously authorized test application without uninstalling."
+  },
+  "sources": [
+    {
+      "path": "runtime-sdk/harmonyos/session.mjs",
+      "bytes": 2887,
+      "sha256": "f9fb73405650be44b402f9bef35be6f52e58388aa4c4d1ac36218de5b13cb39e"
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
+      "bytes": 10288,
+      "sha256": "f255ee11d5fb0b392b302559d2f5cbf1b2090c96d39ab01bb76a5f2afc6c8e20"
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/advanced-2d.mjs",
+      "bytes": 5345,
+      "sha256": "e31d4acd2326590851b9a24f86d5a514deade57ece99bbd71cd128ff4d55011e"
+    },
+    {
+      "path": "runtime-sdk/project/portable-scene.mjs",
+      "bytes": 11740,
+      "sha256": "e8aa56ebc7a6870e86975241118880c06c48b782835d2a3dcbf49d7fa2b95603"
+    },
+    {
+      "path": "runtime-sdk/native/src/gles.rs",
+      "bytes": 22649,
+      "sha256": "6bdd4aed753bff78bc32750f4db2353686a357b90dd042f6eed0e1d2e6bd95a1"
+    },
+    {
+      "path": "runtime-sdk/scene/project-frame.mjs",
+      "bytes": 20398,
+      "sha256": "2a4129d65cb4128ee56fd1a4220ba890cbd2c28307ff1ab850558335444e8521"
+    },
+    {
+      "path": "runtime-sdk/harmonyos/check-prepared.mjs",
+      "bytes": 18129,
+      "sha256": "1f75f174da580fbf6cfbc598548822dc2d931d4dbaf57fa2615042b1d8588626"
+    }
+  ],
+  "nodeBundle": {
+    "logicalDimensions": [
+      128,
+      96
+    ],
+    "packetFormats": [
+      "EGR3",
+      "EGR4",
+      "EGR5",
+      "EGR6",
+      "EGR2"
+    ],
+    "packetBytes": [
+      752,
+      884,
+      908,
+      1180,
+      728
+    ],
+    "pageOperations": [
+      [],
+      [
+        1
+      ],
+      [
+        -1
+      ],
+      [],
+      [
+        1
+      ]
+    ],
+    "observations": "Slot 1 is replaced without a release, later removed, then republished; mesh position changes and recovered bytes were tested separately."
+  },
+  "systemInput": {
+    "driver": "HarmonyOS HDC uitest uiInput click",
+    "route": [
+      "atlas",
+      "mesh",
+      "material",
+      "effects",
+      "ordinary",
+      "atlas"
+    ],
+    "inputType": "OS injected touch, not a recorded human touch"
+  },
+  "lifecycle": {
+    "action": "Press Home on effects for four seconds and activate the same ability.",
+    "backgroundSeconds": 4,
+    "sameProcess": true,
+    "pixelComparison": "The full 1260 × 945 game region matched on return."
+  },
+  "pixelChecks": {
+    "source": "HDC uitest screenCap PNGs retained locally; this record carries hashes and game-region statistics without the surrounding device UI or personal identifiers.",
+    "screenDimensions": [
+      1260,
+      2844
+    ],
+    "stageCrop": {
+      "left": 0,
+      "top": 967,
+      "width": 1260,
+      "height": 945
+    },
+    "pixelsPerStage": 1190700,
+    "artworkProbes": 79,
+    "panelSelectionProbes": 70,
+    "method": "Locate four authored colored corner markers, compare expected artwork colors at stable logical coordinates and all five panel indicators with RGB tolerance 6 and alpha 255. Independently decode all original PNGs and compare the complete game region byte for byte.",
+    "animation": {
+      "samePoseInitialPair": true,
+      "additionalCaptures": 6,
+      "distinctStageHashes": 3,
+      "differingPixelsFromInitialPose": [
+        19140,
+        0,
+        35403,
+        0,
+        35403,
+        19140
+      ]
+    },
+    "captures": [
+      {
+        "name": "open",
+        "pngBytes": 93589,
+        "pngSha256": "f6baaa21da86f628e368116a134185196a889f4b9d8642654bdc5b80148cde7a",
+        "stageRgbaSha256": "9216014f6fe47752496c81b8c9c0dd9cf07d61d616d55bd9d5867ea7094363e7"
+      },
+      {
+        "name": "mesh",
+        "pngBytes": 95525,
+        "pngSha256": "ce8ac89b1bce85ade925ea5e0111c8869d0e3f2f56fdaf0adec195ee0c5270c8",
+        "stageRgbaSha256": "539c91d74b54c18123920d28005e89a323240595a1a792371e7e0c33b72fca09",
+        "baseline": "mesh",
+        "differingStagePixels": 0
+      },
+      {
+        "name": "mesh-second",
+        "pngBytes": 95525,
+        "pngSha256": "ce8ac89b1bce85ade925ea5e0111c8869d0e3f2f56fdaf0adec195ee0c5270c8",
+        "stageRgbaSha256": "539c91d74b54c18123920d28005e89a323240595a1a792371e7e0c33b72fca09",
+        "baseline": "mesh",
+        "differingStagePixels": 0
+      },
+      {
+        "name": "material",
+        "pngBytes": 93905,
+        "pngSha256": "51bfdbe5dbd461a4fb6e67bab11a42178a4b2c7e4fdfbca708d722a7be2f989a",
+        "stageRgbaSha256": "153ded906ba1d3f5f5a967d69c42135219308a4f99693bad51244b816b623bea"
+      },
+      {
+        "name": "effects",
+        "pngBytes": 100649,
+        "pngSha256": "dc5051edc0900b4cc3bec447b0be8011ba3f0766553ac884ebde2c6c10bf150f",
+        "stageRgbaSha256": "6f70ec35491e53c947124075aecd3530305645e9c84b80cd2fa5572e97b61d29"
+      },
+      {
+        "name": "effects-resumed",
+        "pngBytes": 101075,
+        "pngSha256": "e4daca154da5733e8854d44556d42439264e8b681d4beba3c3159c8febf2d4cc",
+        "stageRgbaSha256": "6f70ec35491e53c947124075aecd3530305645e9c84b80cd2fa5572e97b61d29",
+        "baseline": "effects",
+        "differingStagePixels": 0
+      },
+      {
+        "name": "ordinary",
+        "pngBytes": 94146,
+        "pngSha256": "0a66918c06797dd5568bddc659072cefc4365d32c538cb6e56cfd43e90c50daa",
+        "stageRgbaSha256": "7dc1df40897e2a5e8466196daaaa67bea46dcb6d861897993443bce14a848f89"
+      },
+      {
+        "name": "atlas-return",
+        "pngBytes": 93964,
+        "pngSha256": "40906eac4f4dbcefe044a15131a06614700d126f23b2969c1dda38818c394079",
+        "stageRgbaSha256": "9216014f6fe47752496c81b8c9c0dd9cf07d61d616d55bd9d5867ea7094363e7",
+        "baseline": "open",
+        "differingStagePixels": 0
+      },
+      {
+        "name": "mesh-sample-0",
+        "pngBytes": 96114,
+        "pngSha256": "530ef013e4423d7a4dd6ed5009b5cd2476fef877f38bf263b18832a06ce6013e",
+        "stageRgbaSha256": "3b6ecc1de62cde5fe2b73862354a7661277110ad5ae47276757c3c8a945c1d06",
+        "baseline": "mesh",
+        "differingStagePixels": 19140
+      },
+      {
+        "name": "mesh-sample-1",
+        "pngBytes": 96047,
+        "pngSha256": "4d41111cb8077cb2405df9c235b0c9a56833b6a53cb59b0274ef1b33b8e16e08",
+        "stageRgbaSha256": "539c91d74b54c18123920d28005e89a323240595a1a792371e7e0c33b72fca09",
+        "baseline": "mesh",
+        "differingStagePixels": 0
+      },
+      {
+        "name": "mesh-sample-2",
+        "pngBytes": 95686,
+        "pngSha256": "99b0a7537a5b2bc38c15a6c4211be6d2c8b5a7fca4e17570b843fe8b3ee3f0ce",
+        "stageRgbaSha256": "83ea5ed96c872415361ca9acb805a6f243441a413ae4778cb22e6b35c7bd2fba",
+        "baseline": "mesh",
+        "differingStagePixels": 35403
+      },
+      {
+        "name": "mesh-sample-3",
+        "pngBytes": 95655,
+        "pngSha256": "bb77933a41b9f516e7c3379d15847a9da8c0ea2e0e684e300f306e10c2d5fb6b",
+        "stageRgbaSha256": "539c91d74b54c18123920d28005e89a323240595a1a792371e7e0c33b72fca09",
+        "baseline": "mesh",
+        "differingStagePixels": 0
+      },
+      {
+        "name": "mesh-sample-4",
+        "pngBytes": 95686,
+        "pngSha256": "99b0a7537a5b2bc38c15a6c4211be6d2c8b5a7fca4e17570b843fe8b3ee3f0ce",
+        "stageRgbaSha256": "83ea5ed96c872415361ca9acb805a6f243441a413ae4778cb22e6b35c7bd2fba",
+        "baseline": "mesh",
+        "differingStagePixels": 35403
+      },
+      {
+        "name": "mesh-sample-5",
+        "pngBytes": 95721,
+        "pngSha256": "0416fcf1427204ba41d0167f590ce5dc7a633c3f4e3dd7bc582694e97f42808e",
+        "stageRgbaSha256": "3b6ecc1de62cde5fe2b73862354a7661277110ad5ae47276757c3c8a945c1d06",
+        "baseline": "mesh",
+        "differingStagePixels": 19140
+      }
+    ]
+  },
+  "limits": [
+    "Single connected device and SDK combination. No human touch, IME, broad graphics compatibility, mixed World3D advanced overlays, long-duration or mobile GPU/frame-time acceptance.",
+    "The screenshot series confirms visible poses, not continuous frame pacing. The resource ownership and per-packet bounds are checked by the bundled-script control, not a physical GPU memory counter."
+  ]
+}

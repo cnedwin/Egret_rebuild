@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeProfile.h",
+      "originRole": "Defines the default restricted render profile for HarmonyOS generated projects; the preparer enables the wider GLES profile only on explicit request. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/advanced-world3d.mjs",
+      "originRole": "Original colored indexed textures, two directional and point lights, shadows and an isolated cyan HUD effect under the advanced native profile. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/advanced-world3d.test.mjs",
+      "originRole": "Checks default profile rejection, explicit profile admission, same-epoch streamed geometry reuse, independent texture views and preservation of the full recoverable draw tail and HUD. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "verification/devices/harmony-native-advanced-world3d-20261130.json",
+      "originRole": "De-identified physical HarmonyOS advanced World3D scene receipt with source and package hashes, prepared JS wire observations, physical screenshot oracle and stated limits. First-party, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Retire terminal HarmonyOS audio renderers safely",
+    "body": "A native STOP or output error now clears the terminated renderer's voices, retires its unique callback token and permits a new output. Old callbacks cannot mutate a new renderer or refer to a closed game. Exact state and stale-token mixing regressions pass; vendor HAP builds are recorded independently from physical focus tests."
+  },
+  "zh": {
+    "title": "安全回收终止的鸿蒙音频输出器",
+    "body": "原生 STOP 或输出错误会使旧输出的音轨失效，回收其唯一回调 token，并允许创建新输出器。旧回调不能影响新输出器或访问已关闭的游戏。精确状态和过期 token 混音回归通过，厂商 HAP 构建与真机焦点验证分别记录。"
+  }
+}

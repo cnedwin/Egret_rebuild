@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/portable-audio.mjs",
+      "originRole": "First-party native voice adapter for the authorized pinned original Lantern Shadows score, foley and preferences. Independently implemented with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/prepare-audio.mjs",
+      "originRole": "First-party preparation and bounded PCM resampler which verifies and invokes the original game-owned foley and score synthesizers; AI-assisted, Apache-2.0. The external score sources are not copied into this repository.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/portable-audio.test.mjs",
+      "originRole": "Original voice-policy and resampler regressions, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/lantern-shadows/check-portable-audio.mjs",
+      "originRole": "Original prepared-game check through a substituted native audio host, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/harmonyos-lantern-audio.json",
+      "originRole": "First-party measured original game source and generated PCM asset identities with bounded preparation and campaign host-double observations, Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/runtime-sdk-harmony-lantern-audio.md",
+      "originRole": "Original bilingual preparation contract and evidence, Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/runtime-sdk-harmony-lantern-audio.md",
+      "originRole": "Original bilingual preparation contract and evidence, Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-harmony-lantern-audio.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-harmony-lantern-audio.md"
+    }
+  ]
+}

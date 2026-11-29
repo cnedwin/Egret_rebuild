@@ -28,6 +28,7 @@ jobs:
     outputs:
       android: ${{ steps.pack.outputs.android }}
       ios: ${{ steps.pack.outputs.ios }}
+      harmonyos: ${{ steps.pack.outputs.harmonyos }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -42,13 +43,55 @@ jobs:
           python3 runtime-sdk/preview/pack.py --revision HEAD --out "$RUNNER_TEMP/distribution"
           cd "$RUNNER_TEMP/distribution"
           sha256sum -c SHA256SUMS
-          for platform in android ios; do
+          for platform in android harmonyos ios; do
             files=(egret-rsdk-"$platform"-*.zip)
             test "${#files[@]}" = 1
             digest="$(sha256sum "${files[0]}" | cut -d' ' -f1)"
             echo "$platform=$digest" >> "$GITHUB_OUTPUT"
           done
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+  harmony-consumer:
+    name: Prepare game and ARM64 library from the HarmonyOS kit
+    needs: kits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Reproduce the kit and prepare the shared game
+        env:
+          KIT_SHA: ${{ needs.kits.outputs.harmonyos }}
+        run: |
+          python3 runtime-sdk/preview/pack.py --revision HEAD --out "$RUNNER_TEMP/distribution"
+          cd "$RUNNER_TEMP/distribution"
+          files=(egret-rsdk-harmonyos-*.zip)
+          test "${#files[@]}" = 1
+          printf '%s  %s\n' "$KIT_SHA" "${files[0]}" | sha256sum -c -
+          unzip -q "${files[0]}" -d "$RUNNER_TEMP/kit"
+          cd "$RUNNER_TEMP/kit"
+          node runtime-sdk/preview/verify.mjs
+          npm install --global pnpm@11.25.0 --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
+          node tools/build.mjs
+          npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
+          node runtime-sdk/examples/preview-game/prepare.mjs "$RUNNER_TEMP/preview-game"
+          node runtime-sdk/harmonyos/prepare.mjs --project "$RUNNER_TEMP/preview-game" --verify-delivery-inputs \
+            --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/application"
+          node --input-type=module -e "import fs from 'node:fs'; import assert from 'node:assert/strict'; const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); assert.equal(m.module.abilities[0].orientation,'landscape');" \
+            "$RUNNER_TEMP/application/entry/src/main/module.json5"
+      - name: Cross-build the received Rust sources
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-ohos
+          cd "$RUNNER_TEMP/application"
+          node build.mjs --native
+          test -s entry/src/main/cpp/prebuilt/arm64-v8a/libegret_runtime_native.a
 
   consumer:
     name: Build both games from ${{ matrix.platform }} kit
@@ -82,12 +125,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: producer/.node-version
-      - name: Reproduce both archives and unpack this platform outside the checkout
+      - name: Reproduce all archives and unpack this platform outside the checkout
         shell: bash
         env:
           PLATFORM: ${{ matrix.platform }}
           ANDROID_SHA: ${{ needs.kits.outputs.android }}
           IOS_SHA: ${{ needs.kits.outputs.ios }}
+          HARMONY_SHA: ${{ needs.kits.outputs.harmonyos }}
         run: |
           cd "$GITHUB_WORKSPACE/producer"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -95,8 +139,9 @@ jobs:
           cd "$RUNNER_TEMP/distribution"
           android=(egret-rsdk-android-*.zip)
           ios=(egret-rsdk-ios-*.zip)
-          test "${#android[@]}" = 1 && test "${#ios[@]}" = 1
-          printf '%s  %s\n' "$ANDROID_SHA" "${android[0]}" "$IOS_SHA" "${ios[0]}" | shasum -a 256 -c -
+          harmony=(egret-rsdk-harmonyos-*.zip)
+          test "${#android[@]}" = 1 && test "${#ios[@]}" = 1 && test "${#harmony[@]}" = 1
+          printf '%s  %s\n' "$ANDROID_SHA" "${android[0]}" "$IOS_SHA" "${ios[0]}" "$HARMONY_SHA" "${harmony[0]}" | shasum -a 256 -c -
           mkdir "$RUNNER_TEMP/kit"
           unzip -q egret-rsdk-"$PLATFORM"-*.zip -d "$RUNNER_TEMP/kit"
       - name: Verify source identities and build the received JavaScript workspace

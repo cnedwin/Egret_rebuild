@@ -12,30 +12,33 @@ const STREAM_FRAME = 0x37443345;
 const PORTABLE_HUD = 0x32524745;
 
 /** Opt in per game. A 2D-only bundle never needs to import the World3D renderer. */
-export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false } = {}) {
+export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false } = {}) {
   if (typeof currentView !== 'function') throw new TypeError('Expected a portable World3D view callback');
   if (typeof skinning !== 'boolean') throw new TypeError('Expected a boolean portable skinning option');
   if (typeof residentGeometry !== 'boolean') throw new TypeError('Expected a boolean residentGeometry option');
-  if (typeof streamGeometry !== 'boolean' || (streamGeometry && !(skinning && residentGeometry)))
-    throw new TypeError('streamGeometry requires both skinning and residentGeometry');
-  const compose = createWorldProjectEncoder({portableSkin:skinning,allowStreaming:streamGeometry});
+  if (typeof advancedWorld3D !== 'boolean') throw new TypeError('Expected a boolean advancedWorld3D option');
+  if (typeof streamGeometry !== 'boolean' || (streamGeometry && !(residentGeometry && (skinning || advancedWorld3D))))
+    throw new TypeError('streamGeometry requires both residentGeometry and either skinning or advancedWorld3D');
+  const compose = createWorldProjectEncoder({portableSkin:skinning && !advancedWorld3D, allowStreaming:streamGeometry,
+    advancedStream:advancedWorld3D && streamGeometry});
   let recoverable = false, streamed = false;
   return Object.freeze({
+    ...(advancedWorld3D && {advancedWorld3D:true}),
     encode(hud, pages, epoch, previousFrameId, dataPages) {
       recoverable = false;
       streamed = false;
-      if (!(hud instanceof Uint8Array) || hud.byteLength < 24 ||
-          new DataView(hud.buffer,hud.byteOffset,4).getUint32(0,true) !== PORTABLE_HUD)
-        throw new RangeError('Portable World3D requires a transparent EGR2 HUD');
+      const magic = hud instanceof Uint8Array && hud.byteLength >= 24 && new DataView(hud.buffer,hud.byteOffset,4).getUint32(0,true);
+      if (magic !== PORTABLE_HUD && !(advancedWorld3D && [0x33524745,0x34524745,0x35524745,0x36524745].includes(magic)))
+        throw new RangeError('Portable World3D requires a transparent EGR2 HUD (or an advanced opt-in)');
       // Only a host that confirms the previous draw in this device generation
       // may reference its geometry. A legacy host still receives full frames.
       const packet = compose(currentView(), hud, pages, residentGeometry ? epoch : undefined, previousFrameId, dataPages);
       const header = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
       const format = header.getUint32(0, true);
-      const delta = residentGeometry && (format === SOLID_DELTA || format === TEXTURED_DELTA || (skinning && format === SKINNED_DELTA));
-      const full = format === SOLID_FRAME || format === TEXTURED_FRAME || (skinning && format === SKINNED_FRAME);
+      const delta = residentGeometry && (format === SOLID_DELTA || format === TEXTURED_DELTA || ((skinning || advancedWorld3D) && format === SKINNED_DELTA));
+      const full = format === SOLID_FRAME || format === TEXTURED_FRAME || ((skinning || advancedWorld3D) && format === SKINNED_FRAME);
       const stream = streamGeometry && format === STREAM_FRAME;
-      if ((!full && !delta && !stream) || header.getUint32(16, true) >>> 16)
+      if ((!full && !delta && !stream) || (!advancedWorld3D && header.getUint32(16, true) >>> 16))
         throw new RangeError('Portable World3D accepts full static E3D1/E3D2, opt-in E3D5 skinning and their acknowledged deltas, without extended lighting');
       streamed = stream;
       recoverable = delta || stream;

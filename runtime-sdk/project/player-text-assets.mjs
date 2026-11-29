@@ -25,7 +25,7 @@ function decodeStandardBase64(encoded) {
   return result;
 }
 
-function decodeBytes(encoded, maxBytes) {
+export function decodeBytes(encoded, maxBytes) {
   const tooLarge = () => new RangeError('Project binary asset exceeds ' + maxBytes / 1024 + ' KiB');
   if (encoded.length > Math.ceil(maxBytes / 3) * 4) throw tooLarge();
   // Each read returns a fresh caller-owned buffer regardless of the host codec.
