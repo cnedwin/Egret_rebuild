@@ -95,9 +95,11 @@ void RuntimeHost::Attach() {
         if (!renderer_) throw std::runtime_error("Cannot create Rust renderer");
         ++epoch_;
         presentedWorld_ = -1;
-        scene_.Publish([&](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool worldColor) {
+        scene_.Publish([&](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool worldColor, bool worldData) {
             if (egret_renderer_upload(renderer_, slot, w, h, data, bytes) != 0)
                 throw std::runtime_error("Atlas page upload failed");
+            if (worldData && egret_renderer_prepare_world_data_page(renderer_, slot, data, bytes) != 0)
+                throw std::runtime_error("World material data page preparation failed");
             if (worldColor && egret_renderer_prepare_world_page(renderer_, slot, data, bytes) != 0)
                 throw std::runtime_error("World3D base-color mip chain upload failed");
         });
@@ -157,23 +159,27 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     int32_t drawStatus = 0;
     int64_t candidate = -1;
     uint8_t format = 0;
+    uint32_t resetFlags = 1;
     const auto draw = [&](const uint8_t* bytes, size_t length) {
         // The producer may supply an ID independent of this host's frame clock.
-        candidate = WorldId(bytes, length);
-        format = candidate >= 0 ? bytes[3] : 0;
-        drawStatus = egret_renderer_draw_portable_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
+        if (!(bytes[0] == 'E' && bytes[1] == '3' && bytes[2] == 'G' && bytes[3] == '1')) {
+            candidate = WorldId(bytes, length);
+            format = candidate >= 0 ? bytes[3] : 0;
+            if (format == '7' && length >= 164) resetFlags = (bytes[160] & 2u) | 1u;
+        }
+        return egret_renderer_draw_portable_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
     };
-    scene_.Frame(tick_, epoch_, presentedWorld_, draw);
-    if (drawStatus == 4 && candidate >= 0) {
-        const auto missing = static_cast<uint32_t>(candidate);
-        scene_.RecoverFrame(epoch_, missing, [&](const uint8_t* bytes, size_t length) {
-            const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : '5';
-            if (WorldId(bytes, length) != missing || bytes[3] != expected) {
-                throw std::runtime_error("Recovery did not return the requested complete World3D frame");
-            }
-            draw(bytes, length);
-        });
+    try {
+        drawStatus = scene_.Frame(tick_, epoch_, presentedWorld_, draw);
+        if (drawStatus == 4 && candidate >= 0) {
+            const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : format == '7' ? '7' : '5';
+            drawStatus = scene_.RecoverFrame(epoch_, static_cast<uint32_t>(candidate), expected, resetFlags, draw);
+        }
+    } catch (...) {
+        egret_renderer_discard_world_batches(renderer_);
+        throw;
     }
+    if (drawStatus != 0 && drawStatus != 3) egret_renderer_discard_world_batches(renderer_);
     if (drawStatus == 3) {
         // Rust reports a GPU failure, which may also be a failed allocation.
         // Retire the whole EGL generation without issuing more GL calls on it.

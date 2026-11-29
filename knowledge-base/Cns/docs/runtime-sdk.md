@@ -2,11 +2,11 @@
 
 [English](../../en/docs/runtime-sdk.md) | 简体中文
 
-便携 EGR2 和完整 E3D1/E3D2 及可选 E3D5 蒙皮配置的 Android、iOS、HarmonyOS 导出共用同一份游戏入口。资产和宿主服务按平台准入，能力更丰富的播放器并不自动跨平台。导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
+便携 EGR2 和完整 E3D1/E3D2、可选 E3D5 蒙皮及 E3D7 分批几何配置的 Android、iOS、HarmonyOS 导出共用同一份游戏入口。资产和宿主服务按平台准入，能力更丰富的播放器并不自动跨平台。导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
 
 三端共用的 2D 及带贴图、深度测试的 3D 游戏入口及导出方式见 [跨平台原生游戏指南](native-portable-project.md)；更丰富的 Android AAR、导出与 Activity 接入见 [Android 游戏项目播放器指南](android-project-player.md)。
 
-内嵌基础色 PNG 的 GLB 可在构建阶段转成一份三端通用资源。游戏可取消或重试分块读取，并由 Scope 释放模型。[模型打包指南](native-portable-model.md)
+内嵌 PNG 或 JPEG 的蒙皮 GLB 可离线转换为三端通用资源。草料场首战中，林冲与刀手同屏；在驻留预算内，不变的武器和角色几何每代渲染表面只需传一次。游戏可取消或重试分块读取，并由 Scope 释放模型。[模型打包指南](native-portable-model.md)
 
 ## 五个平台的发布路径
 

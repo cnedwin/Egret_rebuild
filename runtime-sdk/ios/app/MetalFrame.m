@@ -31,6 +31,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     id<MTLRenderPipelineState> _pipeline;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_pages;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_worldPages;
+    NSMutableDictionary<NSNumber *,id<MTLTexture>> *_dataPages;
     NSUInteger _residentBytes;
     NSUInteger _residentGeneration;
 }
@@ -61,15 +62,19 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     _decoder = egret_frame2d_create();
     _pages = [NSMutableDictionary new];
     _worldPages = [NSMutableDictionary new];
+    _dataPages = [NSMutableDictionary new];
     const uint8_t white[4] = {255,255,255,255};
-    id<MTLTexture> solid = [self texture:[NSData dataWithBytes:white length:4] width:1 height:1 mipmapped:NO];
+    id<MTLTexture> solid = [self texture:[NSData dataWithBytes:white length:4] width:1 height:1 mipmapped:NO linearData:NO];
     if (!solid) { if (error) *error = failure(@"Cannot allocate the solid page"); return nil; }
     _pages[@0] = solid;
     _worldPages[@0] = solid;
+    _dataPages[@0] = solid;
     return self;
 }
-- (id<MTLTexture>)texture:(NSData *)data width:(NSUInteger)w height:(NSUInteger)h mipmapped:(BOOL)mipmapped {
-    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB
+- (id<MTLTexture>)texture:(NSData *)data width:(NSUInteger)w height:(NSUInteger)h
+               mipmapped:(BOOL)mipmapped linearData:(BOOL)linearData {
+    MTLPixelFormat format = linearData ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRGBA8Unorm_sRGB;
+    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
         width:w height:h mipmapped:mipmapped];
     desc.usage = MTLTextureUsageShaderRead;
     desc.storageMode = MTLStorageModeShared;
@@ -87,17 +92,26 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     return texture;
 }
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor {
+    return [self upload:rgba slot:slot width:width height:height worldColor:worldColor worldData:NO];
+}
+- (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height
+    worldColor:(BOOL)worldColor worldData:(BOOL)worldData {
     // Charge both generations during replacement. The previous texture can still be retained by GPU work.
     if (slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
         || width*height*4 != rgba.length || rgba.length > 16*1024*1024)
         return NO;
-    NSUInteger bytes = pageBytes(width,height,worldColor);
+    NSUInteger bytes = pageBytes(width,height,worldColor) + (worldData ? pageBytes(width,height,YES) : 0);
     if (_residentBytes + bytes > 64*1024*1024) return NO;
-    id<MTLTexture> replacement = [self texture:rgba width:width height:height mipmapped:worldColor];
-    if (!replacement || egret_frame2d_page(_decoder, (uint32_t)slot, (uint32_t)width, (uint32_t)height)) return NO;
+    id<MTLTexture> replacement = [self texture:rgba width:width height:height mipmapped:worldColor linearData:NO];
+    id<MTLTexture> maps = worldData ? [self texture:rgba width:width height:height mipmapped:YES linearData:YES] : nil;
+    if (!replacement || (worldData && !maps) ||
+        egret_frame2d_page(_decoder,(uint32_t)slot,(uint32_t)width,(uint32_t)height)) return NO;
     id<MTLTexture> previous = _pages[@(slot)];
     _residentBytes += bytes;
     if (previous) _residentBytes -= pageBytes(previous.width,previous.height,previous.mipmapLevelCount > 1);
+    id<MTLTexture> oldData = _dataPages[@(slot)];
+    if (oldData) _residentBytes -= pageBytes(oldData.width,oldData.height,YES);
+    _dataPages[@(slot)] = maps;
     _pages[@(slot)] = replacement;
     if (worldColor) _worldPages[@(slot)] = replacement;
     else [_worldPages removeObjectForKey:@(slot)];
@@ -106,6 +120,23 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
 - (NSUInteger)wireGeometryBytes { return _world.wireGeometryBytes; }
 - (NSUInteger)uploadedGeometryBytes { return _world.uploadedGeometryBytes; }
+- (void)discardBatches {
+    if (_worldDecoder) egret_world3d_discard_batches(_worldDecoder);
+    [_world discardBatches];
+}
+- (BOOL)stageBatch:(NSData *)packet error:(NSError **)error {
+    if (!_worldDecoder) _worldDecoder = egret_world3d_create();
+    __attribute__((objc_precise_lifetime)) NSData *owned = packet;
+    const EgretGeometry3D *geometry = NULL;
+    size_t count = 0;
+    int status = egret_world3d_stage_batch(_worldDecoder,owned.bytes,owned.length,&geometry,&count);
+    if (!status) {
+        if (!_world) _world = [[MetalWorld alloc] initWithDevice:_device error:error];
+        if (_world && [_world stage:geometry count:count error:error]) return YES;
+    } else if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
+    [self discardBatches];
+    return NO;
+}
 - (void)resetResidency {
     ++_residentGeneration;
     if (_worldDecoder) egret_world3d_reset_resident(_worldDecoder);
@@ -118,6 +149,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         egret_frame2d_page(_decoder, slot.unsignedIntValue, 0, 0);
         [_pages removeObjectForKey:slot];
         [_worldPages removeObjectForKey:slot];
+        [_dataPages removeObjectForKey:slot];
     }
     _residentBytes = 0;
     [self resetResidency];
@@ -128,6 +160,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 }
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error {
     BOOL isWorld = packet.length >= 4 && !memcmp(packet.bytes,"E3D",3);
+    if (!isWorld) [self discardBatches];
     id<MTLCommandBuffer> command = [self encode:packet world:isWorld target:target error:error];
     BOOL accepted = command && [self submit:command world:isWorld drawable:drawable error:error];
     if (isWorld) {
@@ -171,9 +204,11 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     // A registered HUD page may lack the sRGB mipmapped World view, even at 1x1.
     // Check its declared usage before we allocate meshes or encode a command.
     for (size_t i = 0; i < world.draw_count; ++i) {
-        if (!_worldPages[@(world.draws[i].page)]) {
+        const EgretMaterial3D *material = egret_world3d_get_material(_worldDecoder,i);
+        if (!material || !_worldPages[@(world.draws[i].page)] ||
+            !_dataPages[@(material->normal_page)] || !_dataPages[@(material->metal_rough_page)]) {
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:2
-                                                userInfo:@{NSLocalizedDescriptionKey:@"World3D base-color page was not prepared"}];
+                                                userInfo:@{NSLocalizedDescriptionKey:@"Required World3D texture usage was not prepared"}];
             return nil;
         }
     }
@@ -192,8 +227,12 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
                                                 linear(world.clear_rgba[2]),1);
         uint8_t format = ((const uint8_t *)source.bytes)[3];
         BOOL delta = format == '3' || format == '4' || format == '6';
-        if (!_world || ![_world encode:&world delta:delta decoder:_worldDecoder target:target command:command
-                                 pages:_worldPages clear:clear error:error]) return nil;
+        BOOL stream = format == '7';
+        // Rust has checked the E3D7 header. A reset may only draw definitions in this transaction.
+        uint8_t flags = stream ? ((const uint8_t *)source.bytes)[160] : 0;
+        if (stream) delta = !(flags & 1);
+        if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) decoder:_worldDecoder
+            target:target command:command pages:_worldPages dataPages:_dataPages clear:clear error:error]) return nil;
     }
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder || (scene.vertex_count && !vertices)) {

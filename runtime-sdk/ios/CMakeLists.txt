@@ -24,7 +24,8 @@ file(GLOB asset_resources "${EGRET_SCENE_DIR}/asset-*.data")
 list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m app/MetalWorld.m app/AssetReads.m ${resources})
+add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m app/MetalWorld.m
+  app/AssetReads.m app/StreamDuelCheck.m ${resources})
 set_target_properties(EgretPlayer PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist"
   XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${EGRET_BUNDLE_ID}"

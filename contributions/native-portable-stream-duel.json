@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "runtime-sdk/examples/snowtemple/DecodeTexture.java",
+      "originRole": "First-party. Offline JDK JPEG decoder with size checks for the example. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/portable-duel.mjs",
+      "originRole": "First-party. Portable native game entry binding the pinned duel to World3D and the HUD. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/portable-hud.mjs",
+      "originRole": "First-party. Original compact bitmap alphabet and controls for the playable native duel. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs",
+      "originRole": "First-party. Offline portable project preparation using authenticated upstream files and the existing attribution manifest. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/StreamDuelCheck.h",
+      "originRole": "First-party. iOS simulator verification host contract for streamed duel frames. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/StreamDuelCheck.m",
+      "originRole": "First-party. Metal simulator combat sequence, recovery, material and pixel controls. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/check-duel-receipt.mjs",
+      "originRole": "First-party. Duel simulator receipt validation and compositor checks. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/openharmony-portable-stream-duel.json",
+      "originRole": "First-party. Measurements from the desktop GLES renderer and local OpenHarmony Release HAP build. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-stream.test.mjs",
+      "originRole": "First-party. Real packet and lifecycle regressions for bounded skinned mesh streaming. Apache-2.0."
+    }
+  ]
+}

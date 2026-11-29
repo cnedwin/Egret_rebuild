@@ -11,7 +11,10 @@ typedef struct {
     matrix_float4x4 viewProjection, model;
     vector_float4 eye, toSun, sun, sky, ground, ambient, albedoRoughness;
     float metallic;
-    uint32_t stride, skinned;
+    uint32_t stride, skinned, tint;
+    vector_float4 emissive;
+    vector_float2 normalScale;
+    uint32_t metalMap, normalMap;
 } WorldParams;
 
 static vector_float4 direction(const float value[3]) {
@@ -35,6 +38,8 @@ static vector_float4 direction(const float value[3]) {
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
     NSUInteger _pendingWireBytes, _pendingUploadBytes;
+    NSMutableDictionary<NSNumber *, EgretMetalMesh *> *_stagedMeshes;
+    NSUInteger _stagedWireBytes, _stagedUploadBytes;
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
@@ -77,10 +82,43 @@ static vector_float4 direction(const float value[3]) {
         _uploadedGeometryBytes = _pendingUploadBytes;
     }
     _pendingMeshes = nil;
+    [self discardBatches];
 }
-- (BOOL)encode:(const EgretDecoded3D *)world delta:(BOOL)delta decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
+- (void)discardBatches {
+    _stagedMeshes = nil;
+    _stagedWireBytes = _stagedUploadBytes = 0;
+}
+- (EgretMetalMesh *)meshFor:(const EgretGeometry3D *)g uploaded:(NSUInteger *)uploaded error:(NSError **)error {
+    EgretMetalMesh *mesh = _meshes[@(g->id)];
+    if (mesh && mesh.stride == g->stride && mesh.vertices.length == g->vertex_bytes &&
+        mesh.indices.length == g->index_bytes && !memcmp(mesh.vertices.contents,g->vertices,g->vertex_bytes) &&
+        !memcmp(mesh.indices.contents,g->indices,g->index_bytes)) return mesh;
+    mesh = [EgretMetalMesh new];
+    mesh.stride = g->stride;
+    mesh.vertices = [_device newBufferWithBytes:g->vertices length:g->vertex_bytes options:MTLResourceStorageModeShared];
+    mesh.indices = [_device newBufferWithBytes:g->indices length:g->index_bytes options:MTLResourceStorageModeShared];
+    if (!mesh.vertices || !mesh.indices) {
+        if (error) *error = worldError(@"Cannot allocate World3D indexed mesh");
+        return nil;
+    }
+    *uploaded += g->vertex_bytes + g->index_bytes;
+    return mesh;
+}
+- (BOOL)stage:(const EgretGeometry3D *)geometries count:(size_t)count error:(NSError **)error {
+    if (!_stagedMeshes) _stagedMeshes = [NSMutableDictionary new];
+    for (size_t i = 0; i < count; ++i) {
+        const EgretGeometry3D *g = &geometries[i];
+        EgretMetalMesh *mesh = [self meshFor:g uploaded:&_stagedUploadBytes error:error];
+        if (!mesh) return NO;
+        _stagedMeshes[@(g->id)] = mesh;
+        _stagedWireBytes += 12 + g->vertex_bytes + g->index_bytes;
+    }
+    return YES;
+}
+- (BOOL)encode:(const EgretDecoded3D *)world delta:(BOOL)delta streamed:(BOOL)streamed retainHidden:(BOOL)retainHidden
+       decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages
-         clear:(MTLClearColor)clear error:(NSError **)error {
+     dataPages:(NSDictionary<NSNumber *,id<MTLTexture>> *)dataPages clear:(MTLClearColor)clear error:(NSError **)error {
     if (!_depth || _depth.width != target.width || _depth.height != target.height) {
         MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
              width:target.width height:target.height mipmapped:NO];
@@ -90,27 +128,16 @@ static vector_float4 direction(const float value[3]) {
         if (!_depth) { if (error) *error = worldError(@"Cannot allocate World3D depth target"); return NO; }
     }
     // Prepare replacements separately. A later HUD allocation or submission can still fail.
-    NSMutableDictionary<NSNumber *, EgretMetalMesh *> *next = [NSMutableDictionary dictionaryWithCapacity:world->geometry_count];
-    NSUInteger wireBytes = 0, uploadBytes = 0;
+    NSMutableDictionary<NSNumber *, EgretMetalMesh *> *next = delta && retainHidden ?
+        [_meshes mutableCopy] : [NSMutableDictionary dictionaryWithCapacity:world->geometry_count];
+    if (streamed && _stagedMeshes) [next addEntriesFromDictionary:_stagedMeshes];
+    NSUInteger wireBytes = streamed ? _stagedWireBytes : 0, uploadBytes = streamed ? _stagedUploadBytes : 0;
     for (size_t i = 0; i < world->geometry_count; i++) {
         const EgretGeometry3D *g = &world->geometries[i];
         wireBytes += 12 + g->vertex_bytes + g->index_bytes;
-        NSNumber *key = @(g->id);
-        EgretMetalMesh *mesh = _meshes[key];
-        if (!mesh || mesh.stride != g->stride || mesh.vertices.length != g->vertex_bytes ||
-            mesh.indices.length != g->index_bytes || memcmp(mesh.vertices.contents,g->vertices,g->vertex_bytes) ||
-            memcmp(mesh.indices.contents,g->indices,g->index_bytes)) {
-            mesh = [EgretMetalMesh new];
-            mesh.stride = g->stride;
-            mesh.vertices = [_device newBufferWithBytes:g->vertices length:g->vertex_bytes options:MTLResourceStorageModeShared];
-            mesh.indices = [_device newBufferWithBytes:g->indices length:g->index_bytes options:MTLResourceStorageModeShared];
-            uploadBytes += g->vertex_bytes + g->index_bytes;
-            if (!mesh.vertices || !mesh.indices) {
-                if (error) *error = worldError(@"Cannot allocate World3D indexed mesh");
-                return NO;
-            }
-        }
-        next[key] = mesh;
+        EgretMetalMesh *mesh = [self meshFor:g uploaded:&uploadBytes error:error];
+        if (!mesh) return NO;
+        next[@(g->id)] = mesh;
     }
     for (size_t i = 0; i < world->draw_count; i++) {
         const EgretDraw3D *draw = &world->draws[i];
@@ -148,6 +175,12 @@ static vector_float4 direction(const float value[3]) {
     for (size_t i = 0; i < world->draw_count; i++) {
         const EgretDraw3D *draw = &world->draws[i];
         EgretMetalMesh *mesh = next[@(draw->geometry)];
+        const EgretMaterial3D *m = egret_world3d_get_material(decoder,i);
+        params.tint = m->vertex_colors;
+        params.metalMap = m->metal_rough_page != 0;
+        params.normalMap = m->normal_page != 0;
+        params.normalScale = (vector_float2){m->normal_scale[0],m->normal_scale[1]};
+        params.emissive = direction(m->emissive);
         memcpy(&params.model,draw->world,sizeof(params.model));
         params.albedoRoughness = direction(draw->albedo);
         params.albedoRoughness.w = draw->roughness;
@@ -178,6 +211,8 @@ static vector_float4 direction(const float value[3]) {
         [encoder setVertexBytes:&params length:sizeof(params) atIndex:1];
         [encoder setFragmentBytes:&params length:sizeof(params) atIndex:1];
         [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
+        [encoder setFragmentTexture:dataPages[@(m->metal_rough_page)] atIndex:1];
+        [encoder setFragmentTexture:dataPages[@(m->normal_page)] atIndex:2];
         [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length / sizeof(uint32_t)
                              indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0];
     }

@@ -13,6 +13,10 @@ typedef struct {
     size_t vertex_bytes, index_bytes;
 } EgretGeometry3D;
 typedef struct {
+    uint32_t vertex_colors, normal_page, metal_rough_page;
+    float normal_scale[2], emissive[3];
+} EgretMaterial3D;
+typedef struct {
     uint32_t geometry, page, double_sided;
     float world[16], albedo[3], roughness, metallic;
 } EgretDraw3D;
@@ -41,7 +45,21 @@ int32_t egret_world3d_decode(EgretWorld3D *world, EgretFrame2D *pages,
 int32_t egret_world3d_decode_portable(EgretWorld3D *world, EgretFrame2D *pages,
                                      const uint8_t *packet, size_t length, uint32_t width,
                                      uint32_t height, EgretDecoded3D *out);
-/* Stage one complete or incremental E3D1..6 packet. Geometry descriptors name
+/* Stage one E3G1 packet into a private generation, without drawing or committing.
+ * The returned spans borrow this packet. Copy them to temporary GPU buffers
+ * before the next call. Failure discards all temporary metadata, never the
+ * prior committed set. Discard explicitly when the host's own upload fails. */
+int32_t egret_world3d_stage_batch(EgretWorld3D *world, const uint8_t *packet, size_t length,
+                                  const EgretGeometry3D **geometries, size_t *count);
+void egret_world3d_discard_batches(EgretWorld3D *world);
+/* Material factors and semantic texture slots for this draw. Base color uses
+ * sRGB; normal and metallic-roughness use linear data. NULL for an absent draw.
+ * The pointer is valid until the next decode or destruction. */
+const EgretMaterial3D *egret_world3d_get_material(const EgretWorld3D *world, size_t draw_index);
+/* Stage one complete or incremental E3D1..6 packet, or finalize an E3D7
+ * frame after all declared E3G1 batches. A reset publishes only newly
+ * staged meshes. An E3D7 delta with the retain bit (2) keeps hidden meshes
+ * under the same 16 MiB and 64-definition limits; legacy deltas prune them. Geometry descriptors name
  * only definitions carried by this packet. Every draw, palette and HUD is current.
  * Status 4 requests the equivalent full frame for this tick. The confirmed
  * predecessor survives rejection. Finish with 1 only after successful submission;

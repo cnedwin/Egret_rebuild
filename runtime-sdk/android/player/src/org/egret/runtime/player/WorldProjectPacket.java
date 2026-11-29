@@ -39,14 +39,23 @@ final class WorldProjectPacket {
 
     static boolean incremental(ByteBuffer data) {
         int format = data.getInt(0);
-        return isDelta(format) || (format == STREAM_MAGIC && data.limit() >= 176 && data.getInt(160) == 0);
+        return isDelta(format) || (format == STREAM_MAGIC && data.limit() >= 176 && (data.getInt(160) & 1) == 0);
+    }
+
+    static boolean recovers(ByteBuffer rejected, ByteBuffer replacement) {
+        if (rejected.limit() < 8 || replacement.limit() < 8 || rejected.getInt(4) != replacement.getInt(4)) return false;
+        int format = rejected.getInt(0);
+        if (format == STREAM_MAGIC)
+            return replacement.getInt(0) == STREAM_MAGIC && rejected.limit() >= 176 && replacement.limit() >= 176 &&
+                replacement.getInt(160) == (rejected.getInt(160) | 1) && replacement.getInt(164) == 0;
+        return isDelta(format) && replacement.getInt(0) == fullFormat(format);
     }
 
     static int batchCount(ByteBuffer data) {
         if (data.getInt(0) != STREAM_MAGIC) return 0;
         if (data.limit() < 176 || data.getInt(12) != 0) throw new IllegalArgumentException("Invalid World3D streamed frame");
         int flags = data.getInt(160), count = data.getInt(168);
-        if ((flags & ~1) != 0 || (flags == 1 && data.getInt(164) != 0) || count < 0 || count > MAX_BATCHES)
+        if ((flags & ~3) != 0 || ((flags & 1) != 0 && data.getInt(164) != 0) || count < 0 || count > MAX_BATCHES)
             throw new IllegalArgumentException("Invalid World3D streamed header");
         return count;
     }

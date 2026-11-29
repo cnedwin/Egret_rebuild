@@ -24,7 +24,7 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }));
 
 从 `firstPage` 开始预留连续的纹理页编号，可用范围为 1–255。将模型的固定纹理页与游戏的其他纹理页合并返回。进入渲染和恢复阶段时继续持有模型，关闭游戏时释放所属资源作用域。取消会返回原取消原因，本次加载的页面不会发布，可重新加载。原生宿主每次读取最多 64 KiB，进度回调报告已读字节数。
 
-当前构建工具支持单个内置二进制缓冲区、未压缩几何和现有内容解码器颜色范围内的非隔行 RGB/RGBA8 PNG。输入须不含 glTF 扩展。JPEG、外链贴图和高级材质渲染另有接入要求。源文件和构建产物各自最多 8 MiB。原始 PNG 被像素替换，打包前可据实检查产物大小。现有带纹理绘制包的 2 MiB 上限独立生效。
+构建工具支持单个内置二进制缓冲区、未压缩几何和现有内容解码器颜色范围内的非隔行 RGB/RGBA8 PNG。输入须不含 glTF 扩展。如需处理内嵌 JPEG，可向 `preparePortableGlb` 或 `preparePortableGlbFile` 传入构建期函数 `decodeJpeg(encoded, remainingRgbaBytes)`，在分配像素前检查尺寸并返回 `{width, height, rgba}`。源文件和构建产物各自最多 8 MiB。当前不支持外链图片。每个绘制包和几何包分别受 2 MiB 桥接上限约束。
 
 ## 播放骨骼动画
 
@@ -40,7 +40,7 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: tru
 // 关闭时调用 action.stop() 并释放持有模型的资源作用域。
 ```
 
-每套骨架支持最多 56 根骨骼，每个顶点含四个关节索引及权重。可移植路径支持不透明基础颜色材质、重复寻址、线性过滤和 mipmap，并可叠加基础光照和透明 EGR2 界面。顶点色、法线或金属度／粗糙度贴图、自发光颜色和扩展灯光需要其他渲染配置。每个 E3D5 包完整携带几何、骨骼矩阵及绘制顺序，可在渲染表面丢失后重建画面。
+每套骨架支持最多 56 根骨骼，每个顶点含四个关节索引及权重。E3D5 完整帧支持不透明基础颜色材质、重复寻址、线性过滤和 mipmap，可叠加基础光照和透明 EGR2 界面。每包完整携带几何、骨骼矩阵和绘制顺序，可在渲染表面丢失后重建画面。下文的分批路径还支持首战使用的材质通道。
 
 启用 `residentGeometry: true` 后，第一帧发送全部当前网格。渲染成功后，同一表面上的后续帧按编号引用未变的网格，编码器根据属性版本决定哪些定义需要重发。移动镜头或改变骨骼姿态时仍提交变换、骨骼矩阵和绘制顺序。原地修改顶点后，调用属性的 `touch()` 以重新上传该网格。如果找不到前一帧的几何，宿主会请求同一游戏时刻的完整帧。重建表面后重新发布图页、提交完整帧；关闭游戏时释放网格缓冲和图页。
 
@@ -61,6 +61,8 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: tru
 
 ## 静态模型参考工程
 
+两名角色的几何合计超过单包上限时，可参阅[草料场首战的分批上传](#草料场首战的分批上传)。
+
 下面的命令生成参考工程。自制门板有 9,409 个顶点、55,296 个索引和一张内嵌 PNG。用例在加载中取消，再次打开同一模型，绘制透明 HUD，触碰时移动近处门板。三个平台的打包工具均可读取生成的工程目录。
 
 ```sh
@@ -69,3 +71,20 @@ node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
 ```
 
 在运行 Android 17 的 Galaxy Z Fold7 上，裁剪 V8 的 Release APK 在读到 131,072 字节时取消，重试后分七块读完 413,028 字节。移动前面板后能看见后面板。Android 重建 EGL 上下文后，1,099 × 824 的游戏画面逐像素一致。关闭后唯一的纹理页已释放，重开后回到初始画面。[真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-streamed-model-fold7.json)
+
+## 草料场首战的分批上传
+
+用 `loadPortableGlb(assets, name, {firstPage, streamGeometry: true})` 加载两名角色，为每个模型分配独立的图页区间。用 `createPortableWorld3D(view, {skinning: true, residentGeometry: true, streamGeometry: true})` 创建场景。加载器按 sRGB 处理基础颜色，按线性数据处理法线和金属度／粗糙度。武器绘制保留顶点色和自发光参数。界面单独占用一张图页。
+
+首帧 E3D7 绘制按顺序请求 E3G1 几何包，每包和每条绘制命令均不超过 2 MiB。单个网格定义必须能装进一个包。全部网格校验通过后方可呈现画面。同一代渲染表面上，后续帧引用已经确认的几何；暂时离开视野的武器再次出现时也能复用。驻留表最多保存 64 项、16 MiB。如即将超限，编码器用当前可见网格重新建立完整集合。恢复时可在同一游戏时刻重新索取整套几何与界面，关闭后释放图页和驻留缓冲。
+
+使用 Node 26.7.0、JDK 17 和[固定版本的原游戏](https://github.com/cnedwin/PortedGamesEgret/tree/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple) 生成新目录。准备工具核对源文件摘要，保留原始许可声明。将输出目录作为 `--project` 参数交给 iOS 或鸿蒙打包工具。
+
+```sh
+node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs ../PortedGamesEgret/SnowTemple ./work/fodder-yard-duel
+node --expose-gc --test runtime-sdk/project/portable-model.test.mjs runtime-sdk/project/portable-stream.test.mjs
+```
+
+首战使用林冲的 47 根骨骼、刀手的 19 根骨骼和四件武器部件。按住出枪后林冲接近刀手并连续命中六次。首帧绘制命令为 9,296 字节，引用八份网格定义，两包分别为 2,001,236 和 1,540,608 字节。在 Windows 执行导出的场景时，后续 305 帧几何传输均为零，包含第 159、255 帧枪刃重新入镜。刀手在第 258 帧生命归零，第 303 帧倒地动作落定，游戏判定胜利。恢复检查使用同一游戏时刻的完整绘制作为对照。
+
+Windows 上用 RTX 5090 Laptop 显卡，以 768 × 432 运行鸿蒙共用的 GLES3 渲染器和 Android GLES3 入口。保留枪刃后消除了两次重传，全部 304 帧与只保留可见网格的旧路径逐像素一致。枪刃离开视野的 12 帧多驻留 192,416 字节网格数据，整场网格峰值仍为 3,541,700 字节。重建 EGL 上下文后胜利画面一致，撤下 3D 场景后网格缓冲释放。公开 OpenHarmony API 20 工具链生成了 9,886,379 字节的未签名 arm64 Release HAP。商用鸿蒙手机的签名安装和系统前后台恢复仍待真机验证。[GLES 对照、恢复和构建记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-stream-duel.json)

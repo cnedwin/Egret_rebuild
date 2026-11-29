@@ -6,12 +6,16 @@ struct WorldParams {
     float4x4 viewProjection, model;
     float4 eye, toSun, sun, sky, ground, ambient, albedoRoughness;
     float metallic;
-    uint stride, skinned;
+    uint stride, skinned, tint;
+    float4 emissive;
+    float2 normalScale;
+    uint metalMap, normalMap;
 };
 struct WorldVaryings {
     float4 clip [[position]];
     float3 location, normal;
     float2 uv;
+    float3 tint;
 };
 vertex WorldVaryings worldVertex(uint index [[vertex_id]], const device float *geometry [[buffer(0)]],
                                  constant WorldParams &p [[buffer(1)]],
@@ -39,14 +43,31 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], const device float *g
     float4 clip = p.viewProjection * world;
     // The shared camera projects to GLES [-w,+w]. Metal clips depth at [0,+w].
     clip.z = (clip.z + clip.w) * 0.5;
-    return {clip, world.xyz, normal, p.stride >= 8 ? float2(v[6], v[7]) : float2(0)};
+    return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),
+            p.tint ? float3(v[13],v[14],v[15]) : float3(1)};
 }
 fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_facing]],
-                              texture2d<float> baseMap [[texture(0)]], constant WorldParams &p [[buffer(1)]]) {
+                              texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
+                              texture2d<float> normalMap [[texture(2)]], constant WorldParams &p [[buffer(1)]]) {
     constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
-    float3 base = p.albedoRoughness.rgb * baseMap.sample(repeatMap, in.uv).rgb;
+    float3 base = p.albedoRoughness.rgb * baseMap.sample(repeatMap, in.uv).rgb * in.tint;
     float3 n = normalize(in.normal) * (front ? 1.0f : -1.0f);
-    float3 diffuse = base * (1 - p.metallic);
+    float2 factors = float2(p.albedoRoughness.w,p.metallic);
+    if (p.metalMap) factors *= metalRough.sample(repeatMap,in.uv).gb;
+    if (p.normalMap) {
+        // GLES differentiates upwards in window coordinates. Metal's raster rows grow downwards.
+        float2 a = dfdx(in.uv), b = -dfdy(in.uv);
+        float3 x = cross(-dfdy(in.location),n), y = cross(n,dfdx(in.location));
+        float3 tangent = x*a.x+y*b.x, bitangent = x*a.y+y*b.y;
+        float magnitude = max(dot(tangent,tangent),dot(bitangent,bitangent));
+        float3 texel = normalMap.sample(repeatMap,in.uv).xyz*2-1;
+        if (magnitude > 0) {
+            float2 xy = texel.xy*p.normalScale*rsqrt(magnitude);
+            n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
+        }
+    }
+    float metallic = factors.y;
+    float3 diffuse = base * (1 - metallic);
     float3 result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5));
     float nl = max(dot(n, p.toSun.xyz), 0.0f);
     if (nl > 0) {
@@ -55,16 +76,17 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         float nv = max(dot(n, view), 0.0001f);
         float nh = max(dot(n, halfVector), 0.0f);
         float vh = max(dot(view, halfVector), 0.0f);
-        float roughness = clamp(p.albedoRoughness.w, 0.045f, 1.0f);
+        float roughness = clamp(factors.x, 0.045f, 1.0f);
         float a = roughness * roughness, a2 = a * a;
         float denom = nh * nh * (a2 - 1) + 1;
         // GGX distribution multiplied by pi, using the Android standard-material light units.
         float specular = a2 / (denom * denom);
         float visibility = 0.5 / max(nl * sqrt(nv*nv*(1-a2) + a2) + nv * sqrt(nl*nl*(1-a2) + a2), 0.0001f);
-        float3 f0 = mix(float3(0.04), base, p.metallic);
+        float3 f0 = mix(float3(0.04), base, metallic);
         float3 fresnel = f0 + (1-f0) * pow(1-vh, 5.0f);
         result += (diffuse * (1-fresnel) + specular * visibility * fresnel) * p.sun.xyz * nl;
     }
+    result += p.emissive.rgb;
     float3 mapped = result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
     return float4(clamp(mapped, 0.0f, 1.0f), 1);
 }

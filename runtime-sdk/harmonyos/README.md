@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-The HarmonyOS NEXT Stage application runs a bundled game in the system JSVM and presents it through an ArkTS XComponent, NativeWindow and EGL/GLES3. It uses Android's Rust GLES renderer for EGR2 and portable World3D. The default 320 × 192 example moves a square on touch.
+The HarmonyOS NEXT Stage application runs a bundled game in the system JSVM and presents it through an ArkTS XComponent, NativeWindow and EGL/GLES3. It shares Android's Rust GLES renderer for EGR2 and portable World3D. The default 320 × 192 example moves a square on touch. The [Fodder Yard duel](../../knowledge-base/en/docs/native-portable-model.md#streaming-the-fodder-yard-duel) streams two skinned fighters into the same scene.
 
 ## Build a HAP project
 
@@ -53,7 +53,7 @@ At this profile boundary:
 - The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts full indexed E3D1/E3D2 frames and opt-in E3D5 frames with skinned and rigid draws. Each draw may use a base-color map. Depth and a transparent EGR2 HUD share the frame. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
-- Batched E3G1/E3D7 transfers, vertex colors and advanced material maps, extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
+- The streamed profile accepts E3G1 geometry batches and E3D7 draws with normal and metallic/roughness maps, vertex colors and emissive color. Extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside this profile. Frame pacing awaits native device testing.
 
 ## Reuse geometry across frames
 
@@ -104,7 +104,7 @@ The public OpenHarmony 6.0 Release SDK (API 20, 6.0.0.47) linked the generated g
 
 The [skinning build receipt](../measurements/openharmony-portable-skin-link.json) records the subsequent 6,234,672-byte ARM64 library. The generated Harmony game in a bare JS context produced two 1,416-byte frames. Touch changed the second joint’s Y translation from 0 to 0.6. Pause/resume preserved the second frame and color page. The generated native host linked the shared Rust admission and GLES skinning path against the same SDK. GPU pixels and frame times still require a device.
 
-The public API 20 ArkTS compiler compiled the generated project’s game page and ability into 20,804 and 5,652 bytes of Ark bytecode. The SDK disassembler found the native renderer import and the call that opens the page. Type checking reported zero errors and one warning that the SDK cannot verify native library imports. The game page uses separate logical dimensions for coordinate mapping, and the ability handles page-load errors. The OpenHarmony Release HAP contains the separately compiled 17,864-byte ES module, resource index, original model, game script and both ARM64 libraries. It is 3,270,373 bytes. On the commercial target the same official plugin reported a missing `DEVECO_SDK_HOME`. Commercial assembly, signing and device execution remain open.
+The public API 20 ArkTS compiler compiled the generated project’s game page and ability into 20,804 and 5,652 bytes of Ark bytecode. The SDK disassembler found the native renderer import and the call that opens the page. Type checking reported zero errors and one warning that the SDK cannot verify native library imports. The game page uses separate logical dimensions for coordinate mapping, and the ability handles page-load errors. The earlier full-frame skinned pennant HAP contains the separately compiled 17,864-byte ES module, resource index, original model, game script and both ARM64 libraries. It is 3,270,373 bytes. The retained two-character duel packages its own models and script in a 9,886,379-byte Release HAP. [Duel measurements and archive](../measurements/openharmony-portable-stream-duel.json). On the commercial target the same official plugin reported a missing `DEVECO_SDK_HOME`. Commercial assembly, signing and device execution remain open.
 
 To repeat the native link, set `OHOS_NATIVE` to the SDK's `native` directory and run in the prepared project after `node build.mjs --native`.
 

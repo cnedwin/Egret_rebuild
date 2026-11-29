@@ -7,6 +7,10 @@
 @property(nonatomic,readonly) NSUInteger residentMeshCount, wireGeometryBytes, uploadedGeometryBytes;
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor;
+- (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height
+    worldColor:(BOOL)worldColor worldData:(BOOL)worldData;
+- (BOOL)stageBatch:(NSData *)packet error:(NSError **)error;
+- (void)discardBatches;
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error;
 /// Diagnostic: encode a real World and HUD, then abandon this command without submitting its replacements.
 - (BOOL)discardPreparedWorld:(NSData *)packet target:(id<MTLTexture>)target error:(NSError **)error;

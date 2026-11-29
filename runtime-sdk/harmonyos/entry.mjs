@@ -21,6 +21,7 @@ globalThis.EgretHarmonyPages = () => session.pages();
 globalThis.EgretHarmonyReadRequests = capacity => session.readRequests(capacity);
 globalThis.EgretHarmonyReadResult = (id, data) => session.readResult(id, data);
 globalThis.EgretHarmonyFrame = (tick, epoch, previous) => session.frame(tick, epoch, previous);
+globalThis.EgretHarmonyWorldGeometryBatch = (epoch, frameId, ordinal) => session.worldGeometryBatch(epoch, frameId, ordinal);
 globalThis.EgretHarmonyRecoverWorldFrame = (epoch, frameId) => session.recoverWorldFrame(epoch, frameId);
 globalThis.EgretHarmonyPointer = (phase, id, x, y) => session.pointer(phase, id, x, y);
 globalThis.EgretHarmonyCancel = () => session.cancelPointers();
@@ -31,8 +32,10 @@ globalThis.EgretHarmonyClose = () => {
   closed = true;
   clearClock();
   globalThis.EgretRuntimeTasks.closeScripts();
-  session.close().then(() => {
+  // Native teardown observes the status; callers awaiting close can inspect the game's receipt.
+  return session.close().then(result => {
     clearClock();
     globalThis.EgretHarmonyStatus = { state: 'closed' };
+    return result;
   }, failure);
 };

@@ -157,6 +157,9 @@ export async function openScene({ glb, bytes }, duel) {
     for (const name of names) gear[name] = equipment(name, await bytes(name + '.bin'));
     reset();
     return { scene, camera, input, update, state, close, messages: duel ? duelMessages : undefined,
+      hudState() {
+        return { heroHp: game.hero.hp, bladeHp: enemy.hp, message: duel?.message(tick) };
+      },
       pause() { suspended = true; pending = 0; walking.clear(); duel?.releaseAll(); attack = false; },
       resume() { suspended = false; pending = 0; }
     };
