@@ -16,7 +16,7 @@ const sceneLiteralClosure = {
     ['static', './prepareRectangles2D.js'],
     ['static', './prepareRectangles2D.js']
   ],
-  'packages/engine/web/imageProjections2D.ts': [['static', '@egret/contracts']],
+  'packages/engine/web/shared/imageProjections2D.ts': [['static', '@egret/contracts']],
   'packages/engine/rendering/packedOrientation.ts': [
     ['static', './prepareRectangles2D.js'],
     ['static', 'robust-predicates']
@@ -36,13 +36,13 @@ const sceneLiteralClosure = {
     ['static', './prepareRectangles2D.js'],
     ['static', './prepareRectangles2D.js']
   ],
-  'packages/engine/dist/web/imageProjections2D.js': [],
-  'packages/engine/dist/web/imageProjections2D.d.ts': [['static', '@egret/contracts']],
+  'packages/engine/dist/web/shared/imageProjections2D.js': [],
+  'packages/engine/dist/web/shared/imageProjections2D.d.ts': [['static', '@egret/contracts']],
   'packages/engine/dist/rendering/packedOrientation.js': [['static', 'robust-predicates']],
   'packages/engine/dist/rendering/packedOrientation.d.ts': [['static', './prepareRectangles2D.js']],
-  'packages/engine/web/webgpuBindingCache.ts': [['static', './webgpuBufferPool.js']],
-  'packages/engine/dist/web/webgpuBindingCache.js': [],
-  'packages/engine/dist/web/webgpuBindingCache.d.ts': [['static', './webgpuBufferPool.js']],
+  'packages/engine/web/webgpu/webgpuBindingCache.ts': [['static', './webgpuBufferPool.js']],
+  'packages/engine/dist/web/webgpu/webgpuBindingCache.js': [],
+  'packages/engine/dist/web/webgpu/webgpuBindingCache.d.ts': [['static', './webgpuBufferPool.js']],
   'packages/engine/rendering/preparedBatches2D.ts': [],
   'packages/engine/dist/rendering/preparedBatches2D.js': [],
   'packages/engine/dist/rendering/preparedBatches2D.d.ts': []
@@ -89,15 +89,15 @@ const m13SharedRenderingLiteralClosure = {
     ['static', './preparedBatches2D.js']
   ],
   'packages/engine/dist/rendering/preparedSharedBatches2D.js': [['static', './packSharedDraws2D.js']],
-  'packages/engine/dist/web/webgpuBufferPool.d.ts': [
+  'packages/engine/dist/web/webgpu/webgpuBufferPool.d.ts': [
     ['static', './webgpuLifetime.js'],
     ['static', './webgpuRetentionPool.js']
   ],
-  'packages/engine/dist/web/webgpuBufferPool.js': [['static', './webgpuRetentionPool.js']],
-  'packages/engine/dist/web/webgpuSharedPass.d.ts': [['static', '@egret/contracts']],
-  'packages/engine/dist/web/webgpuSharedPass.js': [],
-  'packages/engine/dist/web/webgpuSharedResolvePass.d.ts': [],
-  'packages/engine/dist/web/webgpuSharedResolvePass.js': [],
+  'packages/engine/dist/web/webgpu/webgpuBufferPool.js': [['static', './webgpuRetentionPool.js']],
+  'packages/engine/dist/web/webgpu/webgpuSharedPass.d.ts': [['static', '@egret/contracts']],
+  'packages/engine/dist/web/webgpu/webgpuSharedPass.js': [],
+  'packages/engine/dist/web/webgpu/webgpuSharedResolvePass.d.ts': [],
+  'packages/engine/dist/web/webgpu/webgpuSharedResolvePass.js': [],
   'packages/engine/rendering/packSharedDraws2D.ts': [
     ['static', './packedOrientation.js'],
     ['static', './prepareSharedDraws2D.js'],
@@ -109,13 +109,13 @@ const m13SharedRenderingLiteralClosure = {
     ['static', './packSharedDraws2D.js'],
     ['static', './preparedBatches2D.js']
   ],
-  'packages/engine/web/webgpuBufferPool.ts': [
+  'packages/engine/web/webgpu/webgpuBufferPool.ts': [
     ['static', './webgpuLifetime.js'],
     ['static', './webgpuRetentionPool.js'],
     ['static', './webgpuRetentionPool.js']
   ],
-  'packages/engine/web/webgpuSharedPass.ts': [['static', '@egret/contracts']],
-  'packages/engine/web/webgpuSharedResolvePass.ts': []
+  'packages/engine/web/webgpu/webgpuSharedPass.ts': [['static', '@egret/contracts']],
+  'packages/engine/web/webgpu/webgpuSharedResolvePass.ts': []
 };
 
 // M15 semantic successor: named source/emission/declaration import multisets only.
@@ -272,7 +272,7 @@ const m15ResourceRecoveryLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/web/ManifestByteSource.ts': [
+  'packages/engine/web/resources/ManifestByteSource.ts': [
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/contracts/resources'],
@@ -281,96 +281,96 @@ const m15ResourceRecoveryLiteralClosure = {
     ['static', '#egret-manifest-resources'],
     ['static', '#egret-manifest-resources']
   ],
-  'packages/engine/dist/web/ManifestByteSource.js': [
+  'packages/engine/dist/web/resources/ManifestByteSource.js': [
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime'],
     ['static', '#egret-manifest-resources']
   ],
-  'packages/engine/dist/web/ManifestByteSource.d.ts': [
+  'packages/engine/dist/web/resources/ManifestByteSource.d.ts': [
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime'],
     ['static', '#egret-manifest-resources']
   ],
-  'packages/engine/web/BrowserTextureProvider.ts': [
+  'packages/engine/web/resources/BrowserTextureProvider.ts': [
     ['static', './ManifestByteSource.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/BrowserTextureProvider.js': [
+  'packages/engine/dist/web/resources/BrowserTextureProvider.js': [
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/BrowserTextureProvider.d.ts': [
+  'packages/engine/dist/web/resources/BrowserTextureProvider.d.ts': [
     ['static', './ManifestByteSource.js'],
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/web/sharedDeviceSession.ts': [],
-  'packages/engine/dist/web/sharedDeviceSession.js': [],
-  'packages/engine/dist/web/sharedDeviceSession.d.ts': [],
-  'packages/engine/web/sharedFrameUpload.ts': [['static', '@egret/contracts']],
-  'packages/engine/dist/web/sharedFrameUpload.js': [],
-  'packages/engine/dist/web/sharedFrameUpload.d.ts': [['static', '@egret/contracts']],
+  'packages/engine/web/shared/sharedDeviceSession.ts': [],
+  'packages/engine/dist/web/shared/sharedDeviceSession.js': [],
+  'packages/engine/dist/web/shared/sharedDeviceSession.d.ts': [],
+  'packages/engine/web/shared/sharedFrameUpload.ts': [['static', '@egret/contracts']],
+  'packages/engine/dist/web/shared/sharedFrameUpload.js': [],
+  'packages/engine/dist/web/shared/sharedFrameUpload.d.ts': [['static', '@egret/contracts']],
   'packages/engine/web/webgpu.ts': [
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedFrameUpload.js'],
-    ['static', './WebGPUHost.js'],
-    ['static', './WebGPUHost.js'],
-    ['static', './WebGPUHost.js']
+    ['static', './shared/sharedDeviceSession.js'],
+    ['static', './shared/sharedFrameUpload.js'],
+    ['static', './webgpu/WebGPUHost.js'],
+    ['static', './webgpu/WebGPUHost.js'],
+    ['static', './webgpu/WebGPUHost.js']
   ],
-  'packages/engine/dist/web/webgpu.js': [['static', './WebGPUHost.js']],
+  'packages/engine/dist/web/webgpu.js': [['static', './webgpu/WebGPUHost.js']],
   'packages/engine/dist/web/webgpu.d.ts': [
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedFrameUpload.js'],
-    ['static', './WebGPUHost.js'],
-    ['static', './WebGPUHost.js'],
-    ['static', './WebGPUHost.js']
+    ['static', './shared/sharedDeviceSession.js'],
+    ['static', './shared/sharedFrameUpload.js'],
+    ['static', './webgpu/WebGPUHost.js'],
+    ['static', './webgpu/WebGPUHost.js'],
+    ['static', './webgpu/WebGPUHost.js']
   ],
-  'packages/engine/web/webgpuLifetime.ts': [['static', './sharedHostDeferred.js']],
-  'packages/engine/dist/web/webgpuLifetime.js': [['static', './sharedHostDeferred.js']],
-  'packages/engine/dist/web/webgpuLifetime.d.ts': [['static', './sharedHostDeferred.js']],
-  'packages/engine/web/sharedHostDeferred.ts': [],
-  'packages/engine/dist/web/sharedHostDeferred.js': [],
-  'packages/engine/dist/web/sharedHostDeferred.d.ts': [],
-  'packages/engine/web/webgpuRetentionPool.ts': [
-    ['static', './sharedRetentionLedger.js'],
-    ['static', './sharedRetentionLedger.js'],
+  'packages/engine/web/webgpu/webgpuLifetime.ts': [['static', '../shared/sharedHostDeferred.js']],
+  'packages/engine/dist/web/webgpu/webgpuLifetime.js': [['static', '../shared/sharedHostDeferred.js']],
+  'packages/engine/dist/web/webgpu/webgpuLifetime.d.ts': [['static', '../shared/sharedHostDeferred.js']],
+  'packages/engine/web/shared/sharedHostDeferred.ts': [],
+  'packages/engine/dist/web/shared/sharedHostDeferred.js': [],
+  'packages/engine/dist/web/shared/sharedHostDeferred.d.ts': [],
+  'packages/engine/web/webgpu/webgpuRetentionPool.ts': [
+    ['static', '../shared/sharedRetentionLedger.js'],
+    ['static', '../shared/sharedRetentionLedger.js'],
     ['static', './webgpuLifetime.js']
   ],
-  'packages/engine/dist/web/webgpuRetentionPool.js': [['static', './sharedRetentionLedger.js']],
-  'packages/engine/dist/web/webgpuRetentionPool.d.ts': [
-    ['static', './sharedRetentionLedger.js'],
+  'packages/engine/dist/web/webgpu/webgpuRetentionPool.js': [['static', '../shared/sharedRetentionLedger.js']],
+  'packages/engine/dist/web/webgpu/webgpuRetentionPool.d.ts': [
+    ['static', '../shared/sharedRetentionLedger.js'],
     ['static', './webgpuLifetime.js']
   ],
-  'packages/engine/web/webgl2Types.ts': [
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedFrameUpload.js'],
+  'packages/engine/web/webgl2/webgl2Types.ts': [
+    ['static', '../shared/sharedDeviceSession.js'],
+    ['static', '../shared/sharedFrameUpload.js'],
     ['static', '@egret/contracts']
   ],
-  'packages/engine/dist/web/webgl2Types.js': [],
-  'packages/engine/dist/web/webgl2Types.d.ts': [
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedFrameUpload.js'],
+  'packages/engine/dist/web/webgl2/webgl2Types.js': [],
+  'packages/engine/dist/web/webgl2/webgl2Types.d.ts': [
+    ['static', '../shared/sharedDeviceSession.js'],
+    ['static', '../shared/sharedFrameUpload.js'],
     ['static', '@egret/contracts']
   ],
   'packages/engine/web/webgl2.ts': [
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedFrameUpload.js'],
-    ['static', './sharedWebGL2Options.js'],
-    ['static', './WebGL2Host.js'],
-    ['static', './webgl2Types.js']
+    ['static', './shared/sharedDeviceSession.js'],
+    ['static', './shared/sharedFrameUpload.js'],
+    ['static', './webgl2/sharedWebGL2Options.js'],
+    ['static', './webgl2/WebGL2Host.js'],
+    ['static', './webgl2/webgl2Types.js']
   ],
-  'packages/engine/dist/web/webgl2.js': [['static', './WebGL2Host.js']],
+  'packages/engine/dist/web/webgl2.js': [['static', './webgl2/WebGL2Host.js']],
   'packages/engine/dist/web/webgl2.d.ts': [
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedFrameUpload.js'],
-    ['static', './sharedWebGL2Options.js'],
-    ['static', './WebGL2Host.js'],
-    ['static', './webgl2Types.js']
+    ['static', './shared/sharedDeviceSession.js'],
+    ['static', './shared/sharedFrameUpload.js'],
+    ['static', './webgl2/sharedWebGL2Options.js'],
+    ['static', './webgl2/WebGL2Host.js'],
+    ['static', './webgl2/webgl2Types.js']
   ],
   'packages/runtime/src/Bitmap.ts': [
     ['static', './AssetLease.js'],
@@ -465,9 +465,9 @@ const m15ResourceRecoveryLiteralClosure = {
   ],
   // Diagnostics: exact existing owner and erased CPU-observation edges.
 
-  'packages/engine/web/sharedRetentionLedger.ts': [],
-  'packages/engine/dist/web/sharedRetentionLedger.js': [],
-  'packages/engine/dist/web/sharedRetentionLedger.d.ts': [],
+  'packages/engine/web/shared/sharedRetentionLedger.ts': [],
+  'packages/engine/dist/web/shared/sharedRetentionLedger.js': [],
+  'packages/engine/dist/web/shared/sharedRetentionLedger.d.ts': [],
   'packages/engine/rendering/sharedColor2D.ts': [
     ['static', './srgbBytes.js'],
     ['static', '@egret/contracts'],
@@ -478,34 +478,34 @@ const m15ResourceRecoveryLiteralClosure = {
     ['static', '@egret/contracts']
   ],
   'packages/engine/dist/rendering/sharedColor2D.d.ts': [['static', '@egret/contracts']],
-  'packages/engine/web/prepareSharedSubmission2D.ts': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
+  'packages/engine/web/shared/prepareSharedSubmission2D.ts': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
     ['static', './imageProjections2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
-    ['static', './sharedWebGPUOptions.js']
+    ['static', '../webgpu/sharedWebGPUOptions.js']
   ],
-  'packages/engine/dist/web/prepareSharedSubmission2D.js': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
+  'packages/engine/dist/web/shared/prepareSharedSubmission2D.js': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
     ['static', './sharedSubmissionStorage2D.js']
   ],
-  'packages/engine/dist/web/prepareSharedSubmission2D.d.ts': [
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
+  'packages/engine/dist/web/shared/prepareSharedSubmission2D.d.ts': [
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
     ['static', './sharedSubmissionStorage2D.js'],
-    ['static', './sharedWebGPUOptions.js']
+    ['static', '../webgpu/sharedWebGPUOptions.js']
   ]
 };
 
@@ -735,11 +735,11 @@ const m32ParagraphLiteralClosure = {
     ['static', './internal/textFieldFactoryState.js'],
     ['static', '@egret/runtime/paragraph']
   ],
-  'packages/engine/dist/web/CanvasKitParagraphProvider.d.ts': [
+  'packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts': [
     ['static', './canvasKitParagraphGeometry.js'],
     ['static', '@egret/engine/paragraph']
   ],
-  'packages/engine/dist/web/CanvasKitParagraphProvider.js': [
+  'packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.js': [
     ['static', './canvasKitParagraphGeometry.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
@@ -752,7 +752,7 @@ const m32ParagraphLiteralClosure = {
     ['static', '@egret/runtime/paragraph'],
     ['static', '@egret/runtime/paragraph']
   ],
-  'packages/engine/web/CanvasKitParagraphProvider.ts': [
+  'packages/engine/web/paragraph/CanvasKitParagraphProvider.ts': [
     ['static', './canvasKitParagraphGeometry.js'],
     ['static', './canvasKitParagraphGeometry.js'],
     ['static', '@egret/contracts'],
@@ -860,12 +860,12 @@ const m32ParagraphLiteralClosure = {
     ['static', '../Texture.js'],
     ['static', '@egret/contracts']
   ],
-  'packages/engine/web/canvasKitParagraphGeometry.ts': [
+  'packages/engine/web/paragraph/canvasKitParagraphGeometry.ts': [
     ['static', '@egret/engine/paragraph'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/canvasKitParagraphGeometry.js': [['static', '@egret/runtime']],
-  'packages/engine/dist/web/canvasKitParagraphGeometry.d.ts': [['static', '@egret/engine/paragraph']],
+  'packages/engine/dist/web/paragraph/canvasKitParagraphGeometry.js': [['static', '@egret/runtime']],
+  'packages/engine/dist/web/paragraph/canvasKitParagraphGeometry.d.ts': [['static', '@egret/engine/paragraph']],
   'packages/runtime/src/paragraph/geometry.ts': [
     ['static', '../EgretError.js'],
     ['static', './types.js']
@@ -1159,38 +1159,38 @@ const m34EffectLiteralClosure = {
     ['static', './Stage.js'],
     ['static', '@egret/contracts']
   ],
-  'packages/engine/web/webgpuImageResidency.ts': [
-    ['static', './imageProjections2D.js'],
+  'packages/engine/web/webgpu/webgpuImageResidency.ts': [
+    ['static', '../shared/imageProjections2D.js'],
     ['static', './webgpuLifetime.js'],
     ['static', '@egret/contracts']
   ],
-  'packages/engine/dist/web/webgpuImageResidency.js': [],
-  'packages/engine/dist/web/webgpuImageResidency.d.ts': [
-    ['static', './imageProjections2D.js'],
+  'packages/engine/dist/web/webgpu/webgpuImageResidency.js': [],
+  'packages/engine/dist/web/webgpu/webgpuImageResidency.d.ts': [
+    ['static', '../shared/imageProjections2D.js'],
     ['static', './webgpuLifetime.js'],
     ['static', '@egret/contracts']
   ],
-  'packages/engine/web/WebGPUHost.ts': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/preparedBatches2D.js'],
-    ['static', '../rendering/preparedSharedBatches2D.js'],
-    ['static', '../rendering/preparedSharedBatches2D.js'],
-    ['static', '../rendering/prepareRectangles2D.js'],
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedEffects2D.js'],
-    ['static', '../rendering/sharedPreparationRetention2D.js'],
-    ['static', './imageProjections2D.js'],
-    ['static', './prepareSharedSubmission2D.js'],
-    ['static', './prepareSharedSubmission2D.js'],
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedEffectShaders.js'],
-    ['static', './sharedEffectShaders.js'],
-    ['static', './sharedFrameUpload.js'],
-    ['static', './sharedRetentionLedger.js'],
+  'packages/engine/web/webgpu/WebGPUHost.ts': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/preparedBatches2D.js'],
+    ['static', '../../rendering/preparedSharedBatches2D.js'],
+    ['static', '../../rendering/preparedSharedBatches2D.js'],
+    ['static', '../../rendering/prepareRectangles2D.js'],
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedEffects2D.js'],
+    ['static', '../../rendering/sharedPreparationRetention2D.js'],
+    ['static', '../shared/imageProjections2D.js'],
+    ['static', '../shared/prepareSharedSubmission2D.js'],
+    ['static', '../shared/prepareSharedSubmission2D.js'],
+    ['static', '../shared/sharedDeviceSession.js'],
+    ['static', '../shared/sharedEffectShaders.js'],
+    ['static', '../shared/sharedEffectShaders.js'],
+    ['static', '../shared/sharedFrameUpload.js'],
+    ['static', '../shared/sharedRetentionLedger.js'],
     ['static', './sharedWebGPUOptions.js'],
     ['static', './sharedWebGPUOptions.js'],
     ['static', './sharedWebGPUOptions.js'],
@@ -1211,17 +1211,17 @@ const m34EffectLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '#egret-textured-frame-state']
   ],
-  'packages/engine/dist/web/WebGPUHost.js': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/preparedBatches2D.js'],
-    ['static', '../rendering/preparedSharedBatches2D.js'],
-    ['static', '../rendering/prepareRectangles2D.js'],
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedPreparationRetention2D.js'],
-    ['static', './prepareSharedSubmission2D.js'],
-    ['static', './sharedEffectShaders.js'],
+  'packages/engine/dist/web/webgpu/WebGPUHost.js': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/preparedBatches2D.js'],
+    ['static', '../../rendering/preparedSharedBatches2D.js'],
+    ['static', '../../rendering/prepareRectangles2D.js'],
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedPreparationRetention2D.js'],
+    ['static', '../shared/prepareSharedSubmission2D.js'],
+    ['static', '../shared/sharedEffectShaders.js'],
     ['static', './sharedWebGPUOptions.js'],
     ['static', './webgpuBindingCache.js'],
     ['static', './webgpuImageResidency.js'],
@@ -1233,33 +1233,33 @@ const m34EffectLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '#egret-textured-frame-state']
   ],
-  'packages/engine/dist/web/WebGPUHost.d.ts': [
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedFrameUpload.js'],
+  'packages/engine/dist/web/webgpu/WebGPUHost.d.ts': [
+    ['static', '../shared/sharedDeviceSession.js'],
+    ['static', '../shared/sharedFrameUpload.js'],
     ['static', './sharedWebGPUOptions.js'],
     ['static', './sharedWebGPUOptions.js'],
     ['static', '@egret/contracts']
   ],
-  'packages/engine/web/WebGL2Host.ts': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/preparedBatches2D.js'],
-    ['static', '../rendering/preparedSharedBatches2D.js'],
-    ['static', '../rendering/preparedSharedBatches2D.js'],
-    ['static', '../rendering/prepareRectangles2D.js'],
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedEffects2D.js'],
-    ['static', '../rendering/sharedPreparationRetention2D.js'],
-    ['static', './sharedDeviceSession.js'],
-    ['static', './sharedEffectShaders.js'],
-    ['static', './sharedEffectShaders.js'],
-    ['static', './sharedFrameUpload.js'],
-    ['static', './sharedRetentionLedger.js'],
-    ['static', './sharedRetentionLedger.js'],
-    ['static', './sharedSubmissionStorage2D.js'],
-    ['static', './sharedSubmissionStorage2D.js'],
+  'packages/engine/web/webgl2/WebGL2Host.ts': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/preparedBatches2D.js'],
+    ['static', '../../rendering/preparedSharedBatches2D.js'],
+    ['static', '../../rendering/preparedSharedBatches2D.js'],
+    ['static', '../../rendering/prepareRectangles2D.js'],
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedEffects2D.js'],
+    ['static', '../../rendering/sharedPreparationRetention2D.js'],
+    ['static', '../shared/sharedDeviceSession.js'],
+    ['static', '../shared/sharedEffectShaders.js'],
+    ['static', '../shared/sharedEffectShaders.js'],
+    ['static', '../shared/sharedFrameUpload.js'],
+    ['static', '../shared/sharedRetentionLedger.js'],
+    ['static', '../shared/sharedRetentionLedger.js'],
+    ['static', '../shared/sharedSubmissionStorage2D.js'],
+    ['static', '../shared/sharedSubmissionStorage2D.js'],
     ['static', './sharedWebGL2Arena.js'],
     ['static', './sharedWebGL2Arena.js'],
     ['static', './sharedWebGL2Options.js'],
@@ -1275,18 +1275,18 @@ const m34EffectLiteralClosure = {
     ['static', '@egret/contracts'],
     ['static', '#egret-textured-frame-state']
   ],
-  'packages/engine/dist/web/WebGL2Host.js': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/packSharedDraws2D.js'],
-    ['static', '../rendering/preparedBatches2D.js'],
-    ['static', '../rendering/preparedSharedBatches2D.js'],
-    ['static', '../rendering/prepareRectangles2D.js'],
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedPreparationRetention2D.js'],
-    ['static', './sharedEffectShaders.js'],
-    ['static', './sharedRetentionLedger.js'],
-    ['static', './sharedSubmissionStorage2D.js'],
+  'packages/engine/dist/web/webgl2/WebGL2Host.js': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/packSharedDraws2D.js'],
+    ['static', '../../rendering/preparedBatches2D.js'],
+    ['static', '../../rendering/preparedSharedBatches2D.js'],
+    ['static', '../../rendering/prepareRectangles2D.js'],
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedPreparationRetention2D.js'],
+    ['static', '../shared/sharedEffectShaders.js'],
+    ['static', '../shared/sharedRetentionLedger.js'],
+    ['static', '../shared/sharedSubmissionStorage2D.js'],
     ['static', './sharedWebGL2Arena.js'],
     ['static', './sharedWebGL2Options.js'],
     ['static', './sharedWebGL2Shaders.js'],
@@ -1295,51 +1295,51 @@ const m34EffectLiteralClosure = {
     ['static', '@egret/contracts'],
     ['static', '#egret-textured-frame-state']
   ],
-  'packages/engine/dist/web/WebGL2Host.d.ts': [
+  'packages/engine/dist/web/webgl2/WebGL2Host.d.ts': [
     ['static', './sharedWebGL2Options.js'],
     ['static', './webgl2Types.js']
   ],
-  'packages/engine/web/sharedEffectShaders.ts': [],
-  'packages/engine/dist/web/sharedEffectShaders.js': [],
-  'packages/engine/dist/web/sharedEffectShaders.d.ts': [],
-  'packages/engine/web/sharedWebGPUOptions.ts': [['static', './WebGPUHost.js']],
-  'packages/engine/dist/web/sharedWebGPUOptions.js': [],
-  'packages/engine/dist/web/sharedWebGPUOptions.d.ts': [['static', './WebGPUHost.js']],
-  'packages/engine/web/sharedWebGL2Options.ts': [
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', './sharedSubmissionStorage2D.js'],
+  'packages/engine/web/shared/sharedEffectShaders.ts': [],
+  'packages/engine/dist/web/shared/sharedEffectShaders.js': [],
+  'packages/engine/dist/web/shared/sharedEffectShaders.d.ts': [],
+  'packages/engine/web/webgpu/sharedWebGPUOptions.ts': [['static', './WebGPUHost.js']],
+  'packages/engine/dist/web/webgpu/sharedWebGPUOptions.js': [],
+  'packages/engine/dist/web/webgpu/sharedWebGPUOptions.d.ts': [['static', './WebGPUHost.js']],
+  'packages/engine/web/webgl2/sharedWebGL2Options.ts': [
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../shared/sharedSubmissionStorage2D.js'],
     ['static', './webgl2Types.js']
   ],
-  'packages/engine/dist/web/sharedWebGL2Options.js': [],
-  'packages/engine/dist/web/sharedWebGL2Options.d.ts': [
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', './sharedSubmissionStorage2D.js'],
+  'packages/engine/dist/web/webgl2/sharedWebGL2Options.js': [],
+  'packages/engine/dist/web/webgl2/sharedWebGL2Options.d.ts': [
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../shared/sharedSubmissionStorage2D.js'],
     ['static', './webgl2Types.js']
   ],
-  'packages/engine/web/sharedSubmissionStorage2D.ts': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
+  'packages/engine/web/shared/sharedSubmissionStorage2D.ts': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
     ['static', './imageProjections2D.js']
   ],
-  'packages/engine/dist/web/sharedSubmissionStorage2D.js': [
-    ['static', '../rendering/ownedPreparationFailure2D.js'],
-    ['static', '../rendering/sharedColor2D.js']
+  'packages/engine/dist/web/shared/sharedSubmissionStorage2D.js': [
+    ['static', '../../rendering/ownedPreparationFailure2D.js'],
+    ['static', '../../rendering/sharedColor2D.js']
   ],
-  'packages/engine/dist/web/sharedSubmissionStorage2D.d.ts': [
-    ['static', '../rendering/prepareSharedDraws2D.js'],
-    ['static', '../rendering/sharedColor2D.js'],
+  'packages/engine/dist/web/shared/sharedSubmissionStorage2D.d.ts': [
+    ['static', '../../rendering/prepareSharedDraws2D.js'],
+    ['static', '../../rendering/sharedColor2D.js'],
     ['static', './imageProjections2D.js']
   ],
-  'packages/engine/web/webgl2Native.ts': [
-    ['static', './sharedRetentionLedger.js'],
+  'packages/engine/web/webgl2/webgl2Native.ts': [
+    ['static', '../shared/sharedRetentionLedger.js'],
     ['static', './webgl2Types.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/webgl2Native.js': [['static', '@egret/runtime']],
-  'packages/engine/dist/web/webgl2Native.d.ts': [
-    ['static', './sharedRetentionLedger.js'],
+  'packages/engine/dist/web/webgl2/webgl2Native.js': [['static', '@egret/runtime']],
+  'packages/engine/dist/web/webgl2/webgl2Native.d.ts': [
+    ['static', '../shared/sharedRetentionLedger.js'],
     ['static', './webgl2Types.js'],
     ['static', '@egret/runtime']
   ],
@@ -1402,7 +1402,7 @@ const fontResourceLiteralClosure = {
     ['static', './fontContentTypes.js'],
     ['static', '@egret/contracts/resources']
   ],
-  'packages/engine/web/ManifestFontContentLoader.ts': [
+  'packages/engine/web/resources/ManifestFontContentLoader.ts': [
     ['static', './ManifestByteSource.js'],
     ['static', './ManifestByteSource.js'],
     ['static', '@egret/contracts/resources'],
@@ -1410,17 +1410,17 @@ const fontResourceLiteralClosure = {
     ['static', '@egret/engine/resources'],
     ['static', '@egret/engine/resources']
   ],
-  'packages/engine/dist/web/ManifestFontContentLoader.js': [
+  'packages/engine/dist/web/resources/ManifestFontContentLoader.js': [
     ['static', './ManifestByteSource.js'],
     ['static', '@egret/engine/resources']
   ],
-  'packages/engine/dist/web/ManifestFontContentLoader.d.ts': [
+  'packages/engine/dist/web/resources/ManifestFontContentLoader.d.ts': [
     ['static', './ManifestByteSource.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/engine'],
     ['static', '@egret/engine/resources']
   ],
-  'packages/engine/web/CanvasKitFontSetProvider.ts': [
+  'packages/engine/web/paragraph/CanvasKitFontSetProvider.ts': [
     ['static', './CanvasKitParagraphProvider.js'],
     ['static', './CanvasKitParagraphProvider.js'],
     ['static', '@egret/contracts'],
@@ -1429,11 +1429,11 @@ const fontResourceLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/CanvasKitFontSetProvider.js': [
+  'packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.js': [
     ['static', './CanvasKitParagraphProvider.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/CanvasKitFontSetProvider.d.ts': [
+  'packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.d.ts': [
     ['static', './CanvasKitParagraphProvider.js'],
     ['static', '@egret/engine/paragraph'],
     ['static', '@egret/engine/resources'],
@@ -1461,18 +1461,18 @@ const fontResourceLiteralClosure = {
     ['static', './assets/manifestResourceTypes.js']
   ],
   'packages/engine/web/resources.ts': [
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestFontContentLoader.js'],
-    ['static', './ManifestFontContentLoader.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestFontContentLoader.js'],
+    ['static', './resources/ManifestFontContentLoader.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/engine'],
     ['static', '@egret/engine/resources'],
@@ -1481,24 +1481,24 @@ const fontResourceLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/web/resources.js': [
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestFontContentLoader.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestFontContentLoader.js'],
     ['static', '@egret/engine/resources'],
     ['static', '@egret/runtime']
   ],
   'packages/engine/dist/web/resources.d.ts': [
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './BrowserTextureProvider.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestByteSource.js'],
-    ['static', './ManifestFontContentLoader.js'],
-    ['static', './ManifestFontContentLoader.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/BrowserTextureProvider.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestByteSource.js'],
+    ['static', './resources/ManifestFontContentLoader.js'],
+    ['static', './resources/ManifestFontContentLoader.js'],
     ['static', '@egret/contracts/resources'],
     ['static', '@egret/engine'],
     ['static', '@egret/engine/resources']
@@ -1513,20 +1513,20 @@ const fontResourceLiteralClosure = {
     ['static', '@egret/runtime']
   ],
   'packages/engine/web/paragraph.ts': [
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js']
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js']
   ],
   'packages/engine/dist/web/paragraph.js': [
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js']
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js']
   ],
   'packages/engine/dist/web/paragraph.d.ts': [
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js']
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js']
   ],
   'packages/contracts/src/resources/index.ts': [
     ['static', '../ResourceManifest.js'],
@@ -1789,22 +1789,22 @@ const nativeEditingLiteralClosure = {
     ['static', '@egret/runtime/ui/editing']
   ],
   'packages/engine/web/editing.ts': [
-    ['static', './BrowserTextEditor.js'],
-    ['static', './BrowserTextEditor.js'],
-    ['static', './editorFonts.js'],
-    ['static', './editorFonts.js']
+    ['static', './text/BrowserTextEditor.js'],
+    ['static', './text/BrowserTextEditor.js'],
+    ['static', './paragraph/editorFonts.js'],
+    ['static', './paragraph/editorFonts.js']
   ],
   'packages/engine/dist/web/editing.js': [
-    ['static', './BrowserTextEditor.js'],
-    ['static', './editorFonts.js']
+    ['static', './text/BrowserTextEditor.js'],
+    ['static', './paragraph/editorFonts.js']
   ],
   'packages/engine/dist/web/editing.d.ts': [
-    ['static', './BrowserTextEditor.js'],
-    ['static', './BrowserTextEditor.js'],
-    ['static', './editorFonts.js'],
-    ['static', './editorFonts.js']
+    ['static', './text/BrowserTextEditor.js'],
+    ['static', './text/BrowserTextEditor.js'],
+    ['static', './paragraph/editorFonts.js'],
+    ['static', './paragraph/editorFonts.js']
   ],
-  'packages/engine/web/editorFonts.ts': [
+  'packages/engine/web/paragraph/editorFonts.ts': [
     ['static', './CanvasKitFontSetProvider.js'],
     ['static', '@egret/engine'],
     ['static', '@egret/engine/resources'],
@@ -1812,11 +1812,11 @@ const nativeEditingLiteralClosure = {
     ['static', '@egret/runtime'],
     ['static', '#egret-text-editor']
   ],
-  'packages/engine/dist/web/editorFonts.js': [
+  'packages/engine/dist/web/paragraph/editorFonts.js': [
     ['static', '@egret/runtime'],
     ['static', '#egret-text-editor']
   ],
-  'packages/engine/dist/web/editorFonts.d.ts': [
+  'packages/engine/dist/web/paragraph/editorFonts.d.ts': [
     ['static', './CanvasKitFontSetProvider.js'],
     ['static', '@egret/engine'],
     ['static', '@egret/engine/resources'],
@@ -1953,9 +1953,9 @@ const uiLayerLiteralClosure = {
     ['static', '@egret/runtime/ui']
   ],
   'packages/engine/dist/ui/uiRoot.d.ts': [['static', './types.js']],
-  'packages/engine/web/BrowserTextEditor.ts': [
-    ['static', './editorFonts.js'],
-    ['static', './editorFonts.js'],
+  'packages/engine/web/text/BrowserTextEditor.ts': [
+    ['static', '../paragraph/editorFonts.js'],
+    ['static', '../paragraph/editorFonts.js'],
     ['static', '@egret/engine/ui'],
     ['static', '@egret/engine/ui/editing'],
     ['static', '@egret/engine/web/keyboard'],
@@ -1963,13 +1963,13 @@ const uiLayerLiteralClosure = {
     ['static', '#egret-text-editor'],
     ['static', '#egret-text-editor']
   ],
-  'packages/engine/dist/web/BrowserTextEditor.js': [
-    ['static', './editorFonts.js'],
+  'packages/engine/dist/web/text/BrowserTextEditor.js': [
+    ['static', '../paragraph/editorFonts.js'],
     ['static', '@egret/runtime'],
     ['static', '#egret-text-editor']
   ],
-  'packages/engine/dist/web/BrowserTextEditor.d.ts': [
-    ['static', './editorFonts.js'],
+  'packages/engine/dist/web/text/BrowserTextEditor.d.ts': [
+    ['static', '../paragraph/editorFonts.js'],
     ['static', '@egret/engine/ui'],
     ['static', '@egret/engine/ui/editing'],
     ['static', '@egret/engine/web/keyboard']
@@ -2403,57 +2403,57 @@ const uiScreenStackLiteralClosure = {
 // The paragraph barrel forwards the canvas provider and the provider choice; the choice imports both providers.
 const paragraphCanvasLiteralClosure = {
   'packages/engine/web/paragraph.ts': [
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js'],
-    ['static', './CanvasParagraphProvider.js'],
-    ['static', './CanvasParagraphProvider.js'],
-    ['static', './ParagraphProviderChoice.js'],
-    ['static', './ParagraphProviderChoice.js']
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js'],
+    ['static', './paragraph/CanvasParagraphProvider.js'],
+    ['static', './paragraph/CanvasParagraphProvider.js'],
+    ['static', './paragraph/ParagraphProviderChoice.js'],
+    ['static', './paragraph/ParagraphProviderChoice.js']
   ],
   'packages/engine/dist/web/paragraph.js': [
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js'],
-    ['static', './CanvasParagraphProvider.js'],
-    ['static', './ParagraphProviderChoice.js']
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js'],
+    ['static', './paragraph/CanvasParagraphProvider.js'],
+    ['static', './paragraph/ParagraphProviderChoice.js']
   ],
   'packages/engine/dist/web/paragraph.d.ts': [
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitFontSetProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js'],
-    ['static', './CanvasKitParagraphProvider.js'],
-    ['static', './CanvasParagraphProvider.js'],
-    ['static', './CanvasParagraphProvider.js'],
-    ['static', './ParagraphProviderChoice.js'],
-    ['static', './ParagraphProviderChoice.js']
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitFontSetProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js'],
+    ['static', './paragraph/CanvasKitParagraphProvider.js'],
+    ['static', './paragraph/CanvasParagraphProvider.js'],
+    ['static', './paragraph/CanvasParagraphProvider.js'],
+    ['static', './paragraph/ParagraphProviderChoice.js'],
+    ['static', './paragraph/ParagraphProviderChoice.js']
   ],
-  'packages/engine/web/CanvasParagraphProvider.ts': [
-    ['static', './browserTextWork.js'],
+  'packages/engine/web/paragraph/CanvasParagraphProvider.ts': [
+    ['static', '../text/browserTextWork.js'],
     ['static', '@egret/contracts'],
     ['static', '@egret/contracts'],
     ['static', '@egret/engine/paragraph'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/CanvasParagraphProvider.js': [
+  'packages/engine/dist/web/paragraph/CanvasParagraphProvider.js': [
     ['static', '@egret/contracts'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/CanvasParagraphProvider.d.ts': [
-    ['static', './browserTextWork.js'],
+  'packages/engine/dist/web/paragraph/CanvasParagraphProvider.d.ts': [
+    ['static', '../text/browserTextWork.js'],
     ['static', '@egret/engine/paragraph']
   ],
-  'packages/engine/web/ParagraphProviderChoice.ts': [
+  'packages/engine/web/paragraph/ParagraphProviderChoice.ts': [
     ['static', './CanvasKitParagraphProvider.js'],
     ['static', './CanvasParagraphProvider.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/ParagraphProviderChoice.js': [
+  'packages/engine/dist/web/paragraph/ParagraphProviderChoice.js': [
     ['static', './CanvasKitParagraphProvider.js'],
     ['static', './CanvasParagraphProvider.js'],
     ['static', '@egret/runtime']
   ],
-  'packages/engine/dist/web/ParagraphProviderChoice.d.ts': [
+  'packages/engine/dist/web/paragraph/ParagraphProviderChoice.d.ts': [
     ['static', './CanvasKitParagraphProvider.js'],
     ['static', './CanvasParagraphProvider.js']
   ]
@@ -2485,14 +2485,16 @@ const currentSceneLiteralClosure = {
 };
 if (hasGLTiming)
   for (const file of ['packages/engine/web/webgl2.ts', 'packages/engine/dist/web/webgl2.d.ts']) {
-    currentSceneLiteralClosure[file] = [...currentSceneLiteralClosure[file], ['static', './webgl2Types.js']].sort(
-      (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))
-    );
+    currentSceneLiteralClosure[file] = [
+      ...currentSceneLiteralClosure[file],
+      ['static', './webgl2/webgl2Types.js']
+    ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   }
-for (const file of ['packages/engine/web/WebGL2Host.ts', 'packages/engine/dist/web/WebGL2Host.js']) {
-  currentSceneLiteralClosure[file] = [...currentSceneLiteralClosure[file], ['static', './sharedHostDeferred.js']].sort(
-    (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))
-  );
+for (const file of ['packages/engine/web/webgl2/WebGL2Host.ts', 'packages/engine/dist/web/webgl2/WebGL2Host.js']) {
+  currentSceneLiteralClosure[file] = [
+    ...currentSceneLiteralClosure[file],
+    ['static', './shared/sharedHostDeferred.js']
+  ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 }
 // Both shared Hosts keep their logical resource observations through one private module of types and counters.
 function reviseClosureEdges(file, add, remove = []) {
@@ -2507,58 +2509,64 @@ function reviseClosureEdges(file, add, remove = []) {
   );
 }
 reviseClosureEdges(
-  'packages/engine/web/WebGL2Host.ts',
-  ['./sharedResourceDiagnostics.js', './sharedResourceDiagnostics.js'],
-  ['../rendering/sharedColor2D.js']
+  'packages/engine/web/webgl2/WebGL2Host.ts',
+  ['../shared/sharedResourceDiagnostics.js', '../shared/sharedResourceDiagnostics.js'],
+  ['../../rendering/sharedColor2D.js']
 );
 reviseClosureEdges(
-  'packages/engine/web/WebGPUHost.ts',
-  ['./sharedResourceDiagnostics.js', './sharedResourceDiagnostics.js'],
-  ['../rendering/sharedColor2D.js', './sharedRetentionLedger.js']
+  'packages/engine/web/webgpu/WebGPUHost.ts',
+  ['../shared/sharedResourceDiagnostics.js', '../shared/sharedResourceDiagnostics.js'],
+  ['../../rendering/sharedColor2D.js', '../shared/sharedRetentionLedger.js']
 );
-for (const file of ['packages/engine/dist/web/WebGL2Host.js', 'packages/engine/dist/web/WebGPUHost.js'])
-  reviseClosureEdges(file, ['./sharedResourceDiagnostics.js']);
+for (const file of ['packages/engine/dist/web/webgl2/WebGL2Host.js', 'packages/engine/dist/web/webgpu/WebGPUHost.js'])
+  reviseClosureEdges(file, ['./shared/sharedResourceDiagnostics.js']);
 for (const [file, targets] of Object.entries({
-  'web/sharedResourceDiagnostics.ts': [
-    '../rendering/sharedColor2D.js',
+  'web/shared/sharedResourceDiagnostics.ts': [
+    '../../rendering/sharedColor2D.js',
     './sharedDeviceSession.js',
     './sharedRetentionLedger.js'
   ],
-  'dist/web/sharedResourceDiagnostics.js': [],
-  'dist/web/sharedResourceDiagnostics.d.ts': [
-    '../rendering/sharedColor2D.js',
+  'dist/web/shared/sharedResourceDiagnostics.js': [],
+  'dist/web/shared/sharedResourceDiagnostics.d.ts': [
+    '../../rendering/sharedColor2D.js',
     './sharedDeviceSession.js',
     './sharedRetentionLedger.js'
   ]
 }))
   currentSceneLiteralClosure['packages/engine/' + file] = targets.map(target => ['static', target]);
 // Both Hosts read kept layers' placements and limits from one module; WebGL2 reaches it through its layer state.
-reviseClosureEdges('packages/engine/web/WebGPUHost.ts', ['./sharedLayers2D.js', './sharedLayers2D.js']);
-reviseClosureEdges('packages/engine/dist/web/WebGPUHost.js', ['./sharedLayers2D.js']);
-reviseClosureEdges('packages/engine/web/webgl2LayerState.ts', [
-  './sharedLayers2D.js',
-  './sharedLayers2D.js',
-  './sharedLayers2D.js'
+reviseClosureEdges('packages/engine/web/webgpu/WebGPUHost.ts', [
+  '../shared/sharedLayers2D.js',
+  '../shared/sharedLayers2D.js'
 ]);
-for (const file of ['packages/engine/dist/web/webgl2LayerState.js', 'packages/engine/dist/web/webgl2LayerState.d.ts'])
-  reviseClosureEdges(file, ['./sharedLayers2D.js', './sharedLayers2D.js']);
+reviseClosureEdges('packages/engine/dist/web/webgpu/WebGPUHost.js', ['../shared/sharedLayers2D.js']);
+reviseClosureEdges('packages/engine/web/webgl2/webgl2LayerState.ts', [
+  '../shared/sharedLayers2D.js',
+  '../shared/sharedLayers2D.js',
+  '../shared/sharedLayers2D.js'
+]);
+for (const file of [
+  'packages/engine/dist/web/webgl2/webgl2LayerState.js',
+  'packages/engine/dist/web/webgl2/webgl2LayerState.d.ts'
+])
+  reviseClosureEdges(file, ['./shared/sharedLayers2D.js', './shared/sharedLayers2D.js']);
 for (const [file, targets] of Object.entries({
-  'web/sharedLayers2D.ts': ['@egret/contracts'],
-  'dist/web/sharedLayers2D.js': [],
-  'dist/web/sharedLayers2D.d.ts': ['@egret/contracts']
+  'web/shared/sharedLayers2D.ts': ['@egret/contracts'],
+  'dist/web/shared/sharedLayers2D.js': [],
+  'dist/web/shared/sharedLayers2D.d.ts': ['@egret/contracts']
 }))
   currentSceneLiteralClosure['packages/engine/' + file] = targets.map(target => ['static', target]);
 // Both Hosts keep the slots, pins and garbage of their kept layers in one ledger.
-for (const file of ['packages/engine/web/WebGPUHost.ts', 'packages/engine/web/WebGL2Host.ts'])
-  reviseClosureEdges(file, ['./sharedLayerLedger2D.js', './sharedLayerLedger2D.js']);
-for (const file of ['packages/engine/dist/web/WebGPUHost.js', 'packages/engine/dist/web/WebGL2Host.js'])
-  reviseClosureEdges(file, ['./sharedLayerLedger2D.js']);
+for (const file of ['packages/engine/web/webgpu/WebGPUHost.ts', 'packages/engine/web/webgl2/WebGL2Host.ts'])
+  reviseClosureEdges(file, ['./shared/sharedLayerLedger2D.js', './shared/sharedLayerLedger2D.js']);
+for (const file of ['packages/engine/dist/web/webgpu/WebGPUHost.js', 'packages/engine/dist/web/webgl2/WebGL2Host.js'])
+  reviseClosureEdges(file, ['./shared/sharedLayerLedger2D.js']);
 for (const file of [
-  'web/sharedLayerLedger2D.ts',
-  'dist/web/sharedLayerLedger2D.js',
-  'dist/web/sharedLayerLedger2D.d.ts'
+  'web/shared/sharedLayerLedger2D.ts',
+  'dist/web/shared/sharedLayerLedger2D.js',
+  'dist/web/shared/sharedLayerLedger2D.d.ts'
 ])
-  currentSceneLiteralClosure['packages/engine/' + file] = [['static', './sharedHostDeferred.js']];
+  currentSceneLiteralClosure['packages/engine/' + file] = [['static', './shared/sharedHostDeferred.js']];
 // A Host-owned fully visible quad is encoded by one shared renderer helper. Its return type edge erases in JS.
 for (const name of [
   'rendering/prepareSharedDraws2D.ts',

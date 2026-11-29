@@ -7,12 +7,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserPlay.ts",
+      "path": "packages/engine/web/play/BrowserPlay.ts",
       "originRole": "First-party play(): canvas, loop, polled keys and pointer, synthesised sound effects, overlap tests, timers, text, tweens and hit effects, built on the public entries; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/playSfx.ts",
+      "path": "packages/engine/web/play/playSfx.ts",
       "originRole": "First-party sound effect recipes and their synthesis to samples; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -40,7 +40,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/playWidgets.ts",
+      "path": "packages/engine/web/play/playWidgets.ts",
       "originRole": "First-party bars, notices, boxes of words with answers, and menus for play, made of the game's own sprites and texts; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -50,12 +50,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/playTouch.ts",
+      "path": "packages/engine/web/play/playTouch.ts",
       "originRole": "First-party stick and buttons on the glass for play, holding keys and moving the axis, one finger to each control; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/playMusic.ts",
+      "path": "packages/engine/web/play/playMusic.ts",
       "originRole": "First-party music written in code from a mood and a seed as four looping parts, with their mix by intensity; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

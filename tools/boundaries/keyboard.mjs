@@ -21,8 +21,8 @@ const keyboardGraph = {
     './input/pointerInput.js',
     './input/pointerInputTypes.js'
   ],
-  'web/BrowserKeyboardInput.ts': ['#egret-keyboard-input', '#egret-keyboard-input', '@egret/runtime'],
-  'web/keyboard.ts': ['#egret-keyboard-input', './BrowserKeyboardInput.js'],
+  'web/input/BrowserKeyboardInput.ts': ['#egret-keyboard-input', '#egret-keyboard-input', '@egret/runtime'],
+  'web/keyboard.ts': ['#egret-keyboard-input', './input/BrowserKeyboardInput.js'],
   'dist/input/keyboardInput.js': [
     '../internal/mouseInputFactoryState.js',
     '../internal/uiFactoryState.js',
@@ -37,10 +37,10 @@ const keyboardGraph = {
     './input/pointerInput.js',
     './input/pointerInputTypes.js'
   ],
-  'dist/web/BrowserKeyboardInput.js': ['#egret-keyboard-input', '@egret/runtime'],
-  'dist/web/BrowserKeyboardInput.d.ts': ['#egret-keyboard-input'],
-  'dist/web/keyboard.js': ['./BrowserKeyboardInput.js'],
-  'dist/web/keyboard.d.ts': ['#egret-keyboard-input', './BrowserKeyboardInput.js']
+  'dist/web/input/BrowserKeyboardInput.js': ['#egret-keyboard-input', '@egret/runtime'],
+  'dist/web/input/BrowserKeyboardInput.d.ts': ['#egret-keyboard-input'],
+  'dist/web/keyboard.js': ['./input/BrowserKeyboardInput.js'],
+  'dist/web/keyboard.d.ts': ['#egret-keyboard-input', './input/BrowserKeyboardInput.js']
 };
 for (const [file, expected] of Object.entries(keyboardGraph)) {
   const body = uiRead('packages/engine/' + file),
@@ -121,8 +121,8 @@ const keyboardAllowed = {
     'dist/ui/layerTypes.d.ts',
     'dist/ui/controlKeys.d.ts'
   ],
-  'web/BrowserKeyboardInput.js': ['web/keyboard.ts'],
-  'dist/web/BrowserKeyboardInput.js': ['dist/web/keyboard.js', 'dist/web/keyboard.d.ts']
+  'web/input/BrowserKeyboardInput.js': ['web/keyboard.ts'],
+  'dist/web/input/BrowserKeyboardInput.js': ['dist/web/keyboard.js', 'dist/web/keyboard.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

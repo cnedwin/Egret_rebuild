@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/WechatKeyboardTextInput.ts",
+      "path": "packages/engine/web/text/WechatKeyboardTextInput.ts",
       "originRole": "First-party text input through WeChat's keyboard, giving the object of the browser text input in a WeChat mini game; independently authored from WeChat's public mini game keyboard documentation with AI assistance; no third-party code; Apache-2.0.",
       "criticalComment": true
     },

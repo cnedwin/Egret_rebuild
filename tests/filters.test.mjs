@@ -9,7 +9,7 @@ import {
   EFFECT_PASSES,
   EFFECT_UNIFORM_BYTES,
   sharedEffectGLSL
-} from '../packages/engine/dist/web/sharedEffectShaders.js';
+} from '../packages/engine/dist/web/shared/sharedEffectShaders.js';
 import { host } from './helpers.mjs';
 
 const coded = code => error => error?.code === code;

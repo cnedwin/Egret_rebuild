@@ -51,8 +51,8 @@ export function collectRecoveryNativeInputs(repository){
         else if(route===WINDOW||route===OBSERVER)assert.ok(target===WINDOW||target===OBSERVER,'C exact fixture module edge');
         else assert.ok(target.startsWith('packages/'+route.split('/')[1]+'/dist/'),'C relative package escape');
       }else{assert.ok(Object.hasOwn(RECOVERY_NATIVE_ENTRIES,specifier),'C unknown bare import: '+specifier);target=RECOVERY_NATIVE_ENTRIES[specifier];
-        if(specifier==='#egret-manifest-resources')assert.equal(route,'packages/engine/dist/web/ManifestByteSource.js','C exact manifest private consumer');
-        if(specifier==='#egret-textured-frame-state')assert.ok(['packages/engine/dist/web/WebGL2Host.js','packages/engine/dist/web/WebGPUHost.js'].includes(route),'C existing exact frame consumer');}
+        if(specifier==='#egret-manifest-resources')assert.equal(route,'packages/engine/dist/web/resources/ManifestByteSource.js','C exact manifest private consumer');
+        if(specifier==='#egret-textured-frame-state')assert.ok(['packages/engine/dist/web/webgl2/WebGL2Host.js','packages/engine/dist/web/webgpu/WebGPUHost.js'].includes(route),'C existing exact frame consumer');}
       row.edges.push({specifier,target});visit(target);}
   }
   for(const name of ['contracts','runtime','engine']){assert.ok(samePhysicalPath(fs.realpathSync(path.join(root,'node_modules/@egret',name)),path.join(root,'packages',name)));const pkg=JSON.parse(retain('repository','packages/'+name+'/package.json').body);assert.equal(pkg.name,'@egret/'+name);

@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/browserGameFamilies.ts",
+      "path": "packages/engine/web/game/browserGameFamilies.ts",
       "originRole": "First-party browser font family candidate validation and CSS family construction; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/browserGameGlyphFont.ts",
+      "path": "packages/engine/web/game/browserGameGlyphFont.ts",
       "originRole": "First-party bounded native bitmap glyph page adapter for BrowserGame; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/browserGameParagraph.ts",
+      "path": "packages/engine/web/game/browserGameParagraph.ts",
       "originRole": "First-party BrowserGame native paragraph adapter using existing canvas paragraph provider/cache; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

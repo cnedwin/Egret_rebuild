@@ -63,12 +63,12 @@ export function isolated(action) {
     assert.deepEqual(readFileSync(path.join(root,bindingEntry)),bindingBytes);
     // The explicit GL facade shares the original Host factory.
     // Bridge only the resolution copy; source and emitted package bytes stay real.
-    for(const name of ['web/WebGL2Host']) {
+    for(const name of ['web/webgl2/WebGL2Host']) {
       const relative='packages/engine/dist/'+name+'.js';
       const actual=readFileSync(path.join(root,relative));
       const resolution='node_modules/@egret/engine/dist/'+name+'.js';
       assert.deepEqual(readFileSync(path.join(root,resolution)),actual);
-      write(resolution,"export * from '../../../../../"+relative+"';\n");
+      write(resolution,"export * from '../../../../../../"+relative+"';\n");
       assert.deepEqual(readFileSync(path.join(root,relative)),actual);
     }
     writeBoundaryChecker(root,readBoundaryChecker(repository));

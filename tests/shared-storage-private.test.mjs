@@ -11,9 +11,9 @@ import {
   withSharedReadbackLayout2D,
   checkSharedCapacity2D,
   materializeSharedPages2D
-} from '../packages/engine/dist/web/sharedSubmissionStorage2D.js';
+} from '../packages/engine/dist/web/shared/sharedSubmissionStorage2D.js';
 import { canonicalPage } from '../tools/shared-rendering/oracle.mjs';
-import * as gpu from '../packages/engine/dist/web/prepareSharedSubmission2D.js';
+import * as gpu from '../packages/engine/dist/web/shared/prepareSharedSubmission2D.js';
 
 const MiB = 1024 * 1024;
 // A Host that admits 16 MiB of pages in a frame: page textures and conversion memory are then

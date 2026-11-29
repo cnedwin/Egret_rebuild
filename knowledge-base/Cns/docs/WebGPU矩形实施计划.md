@@ -31,7 +31,7 @@
 
 下列步骤明确验证五类风险：选项/frame getter 在读取中 close；异步/跨 realm 回调拒绝或回调返回 close；严格非零近共线与精确 no-op 的区别；queue/map 拒绝后的帧/读回生命期；禁用执行器或破坏裁剪/顺序后测试仍通过。
 
-实施文件范围：`packages/engine/rendering/copyFrame2D.ts`、`prepareRectangles2D.ts`、`packages/engine/web/WebGPUHost.ts`、`webgpuPass.ts`、`tests/geometry-webgpu.test.mjs`、`tests/webgpu-host.test.mjs`、`tools/verify-webgpu.mjs`、`examples/webgpu/index.html`、`examples/webgpu/main.mjs`。新建 `packages/engine/web/webgpu.ts`，保持 `web/index.ts`、`CanvasHost.ts`、`copyCanvasFrame.ts` 原样。修改 engine manifest、lockfile，以及编译中立模块和独立 web 入口所需的现有构建/边界配置。向现有正/负 consumer fixtures 加 WebGPU 公共检查，不放松 root DOM 排除。要求完整双语合同/计划/证据记录，无需改写 Engine 所有权机制。
+实施文件范围：`packages/engine/rendering/copyFrame2D.ts`、`prepareRectangles2D.ts`、`packages/engine/web/webgpu/WebGPUHost.ts`、`webgpuPass.ts`、`tests/geometry-webgpu.test.mjs`、`tests/webgpu-host.test.mjs`、`tools/verify-webgpu.mjs`、`examples/webgpu/index.html`、`examples/webgpu/main.mjs`。新建 `packages/engine/web/webgpu.ts`，保持 `web/index.ts`、`CanvasHost.ts`、`copyCanvasFrame.ts` 原样。修改 engine manifest、lockfile，以及编译中立模块和独立 web 入口所需的现有构建/边界配置。向现有正/负 consumer fixtures 加 WebGPU 公共检查，不放松 root DOM 排除。要求完整双语合同/计划/证据记录，无需改写 Engine 所有权机制。
 
 所需 `packages/engine/tsconfig.rendering.json` 严格遵循合同第 1 节：composite、types []、lib [ES2022]、rootDir rendering、outDir dist/rendering、tsBuildInfoFile tsconfig.rendering.tsbuildinfo、include rendering/**/*.ts、仅 reference contracts。在 `tsconfig.web.json` 增加该 reference，不改变 web rootDir/outDir 或 ./web 导出路径，web 导入 ../rendering/*.js。构建顺序及纯源码/声明边界/发布发现登记 rendering，root 仍仅 src。直接导入私有构建 helper 仅用于有理由的几何单测，不能替代公开生命周期/像素验收。已记录编译及负向 DOM consumer 检查证明有界 CPU 边界，实际回执值见证据记录。
 

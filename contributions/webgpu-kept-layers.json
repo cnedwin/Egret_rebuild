@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/sharedLayers2D.ts",
+      "path": "packages/engine/web/shared/sharedLayers2D.ts",
       "originRole": "First-party placement, effect and bake admission rules and limits of kept 2D layers, shared by the WebGL2 and WebGPU shared Hosts; extracted from the existing first-party WebGL2 layer state with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

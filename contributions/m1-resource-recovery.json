@@ -106,12 +106,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserTextureProvider.ts",
+      "path": "packages/engine/web/resources/BrowserTextureProvider.ts",
       "originRole": "First-party existing bitmap binding or browser image provider extended for M1.5 staged resource ownership and bounded loading diagnostics; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/ManifestByteSource.ts",
+      "path": "packages/engine/web/resources/ManifestByteSource.ts",
       "originRole": "First-party M1.5 resource identity, loading, staged upload and device recovery implementation, verification or bilingual documentation; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },
@@ -121,12 +121,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/sharedDeviceSession.ts",
+      "path": "packages/engine/web/shared/sharedDeviceSession.ts",
       "originRole": "First-party M1.5 resource identity, loading, staged upload and device recovery implementation, verification or bilingual documentation; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/sharedFrameUpload.ts",
+      "path": "packages/engine/web/shared/sharedFrameUpload.ts",
       "originRole": "First-party M1.5 resource identity, loading, staged upload and device recovery implementation, verification or bilingual documentation; independently authored with AI assistance and separate review, Apache-2.0.",
       "criticalComment": true
     },

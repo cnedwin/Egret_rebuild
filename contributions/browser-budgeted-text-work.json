@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/browserTextWork.ts",
+      "path": "packages/engine/web/text/browserTextWork.ts",
       "originRole": "First-party optional bounded Canvas text work scheduler with FIFO frame admission, cancellation and scope disposal; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

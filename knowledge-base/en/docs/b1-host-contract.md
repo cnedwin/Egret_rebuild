@@ -8,7 +8,7 @@ Egret's first-party B1 Host joins a bounded 3D mesh pass with the existing 2D re
 
 ## Admission and ownership
 
-The B1 entry in `packages/engine/web/b1.ts` accepts the existing `WebGPUHostOptions`. B1 mode belongs to a private closure; options cannot install a loader, protocol or renderer callback. The Host in `packages/engine/web/WebGPUHost.ts` observes its literal `import('./b1.js')` during B1 startup. Ordinary WebGPU hosts have no scene methods, including on their prototype chain. Importing the explicit B1 entry can already evaluate and cache its dependencies.
+The B1 entry in `packages/engine/web/b1.ts` accepts the existing `WebGPUHostOptions`. B1 mode belongs to a private closure; options cannot install a loader, protocol or renderer callback. The Host in `packages/engine/web/webgpu/WebGPUHost.ts` observes its literal `import('./b1.js')` during B1 startup. Ordinary WebGPU hosts have no scene methods, including on their prototype chain. Importing the explicit B1 entry can already evaluate and cache its dependencies.
 
 The frozen built-in protocol has one version field and seven fixed function references. Protocol and scene admission use actual module-owned identity before reading foreign scene fields. Frozen copies and proxies do not gain that identity. This mechanism assumes the bound module and dependencies; it does not authenticate replacement loaders or modified source.
 

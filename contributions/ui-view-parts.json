@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/viewParts.ts",
+      "path": "packages/engine/web/play/viewParts.ts",
       "originRole": "First-party logic of the parts most game screens need, exported by @egret/engine/web/view: red dots that add up along paths, numbers written short in English and Chinese without Intl, a request sent once at a time, and key cap words; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

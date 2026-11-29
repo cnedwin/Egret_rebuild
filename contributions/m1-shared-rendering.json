@@ -58,27 +58,27 @@
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/prepareSharedSubmission2D.ts",
+      "path": "packages/engine/web/shared/prepareSharedSubmission2D.ts",
       "criticalComment": true,
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/sharedWebGPUOptions.ts",
+      "path": "packages/engine/web/webgpu/sharedWebGPUOptions.ts",
       "criticalComment": true,
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/webgpuRetentionPool.ts",
+      "path": "packages/engine/web/webgpu/webgpuRetentionPool.ts",
       "criticalComment": true,
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/webgpuSharedPass.ts",
+      "path": "packages/engine/web/webgpu/webgpuSharedPass.ts",
       "criticalComment": true,
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/webgpuSharedResolvePass.ts",
+      "path": "packages/engine/web/webgpu/webgpuSharedResolvePass.ts",
       "criticalComment": true,
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWebGPUBindingCache} from '../packages/engine/dist/web/webgpuBindingCache.js';
-import {createWebGPUBufferPool} from '../packages/engine/dist/web/webgpuBufferPool.js';
+import {createWebGPUBindingCache} from '../packages/engine/dist/web/webgpu/webgpuBindingCache.js';
+import {createWebGPUBufferPool} from '../packages/engine/dist/web/webgpu/webgpuBufferPool.js';
 
 // Explicit M1.1 UNIT fixtures consume emitted private helpers. The Host alone
 // proves READY eligibility; these units qualify genuine pool handles beforehand.

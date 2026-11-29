@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/sharedLayerLedger2D.ts",
+      "path": "packages/engine/web/shared/sharedLayerLedger2D.ts",
       "originRole": "First-party bookkeeping that the WebGL2 and WebGPU shared Hosts keep for their kept 2D layers: the slot behind each handle, the revision it shows, frame pins and the revisions waiting to be released; moved out of both existing first-party Hosts with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

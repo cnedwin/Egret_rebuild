@@ -17,7 +17,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserHoverInput.ts",
+      "path": "packages/engine/web/input/BrowserHoverInput.ts",
       "originRole": "First-party browser adapter of hover and wheel for a canvas, built on the logical entry; independently authored with AI assistance; Apache-2.0. No third-party dependency or asset.",
       "criticalComment": true
     },

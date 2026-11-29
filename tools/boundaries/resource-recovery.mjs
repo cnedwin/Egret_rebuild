@@ -190,15 +190,15 @@ const m15ResourceSurfaces = [
       'ManifestContentLoader'
     ],
     {
-      './ManifestFontContentLoader.js': {
+      './resources/ManifestFontContentLoader.js': {
         value: ['createManifestFontContentLoader'],
         type: ['ManifestFontContentLoader']
       },
-      './ManifestByteSource.js': {
+      './resources/ManifestByteSource.js': {
         value: ['requireManifestByteSource', 'createManifestByteSource'],
         type: ['ManifestByteSource', 'ManifestByteSourceOptions', 'ManifestByteSourceStatus']
       },
-      './BrowserTextureProvider.js': {
+      './resources/BrowserTextureProvider.js': {
         value: ['createManifestPngTextureProvider'],
         type: ['BrowserPngPorts', 'ManifestTextureProvider', 'ManifestTextureProviderStatus']
       },
@@ -230,12 +230,12 @@ for (const [entry, source, stem, values, types, rules] of m15ResourceSurfaces) {
       if (code.replace(/\bexport(?:\s+type)?\s*\{[^}]+\}\s*from\s*['"][^'"]+['"]\s*;?/g, '').trim())
         throw new Error('M15: resource barrel contains a local implementation: ' + file);
     } else {
-      sharedForward(code, 'createManifestByteSource', false, './ManifestByteSource.js', file);
+      sharedForward(code, 'createManifestByteSource', false, './resources/ManifestByteSource.js', file);
       if (!emitted) {
         for (const name of ['ManifestByteSource', 'ManifestByteSourceOptions', 'ManifestByteSourceStatus'])
-          sharedForward(code, name, true, './ManifestByteSource.js', file);
+          sharedForward(code, name, true, './resources/ManifestByteSource.js', file);
         for (const name of ['ManifestTextureProvider', 'ManifestTextureProviderStatus'])
-          sharedForward(code, name, true, './BrowserTextureProvider.js', file);
+          sharedForward(code, name, true, './resources/BrowserTextureProvider.js', file);
       }
     }
     if (
@@ -290,8 +290,16 @@ const m15ErasedLeaves = [
     'packages/engine/dist/content/contentTypes',
     ['ContentBinding', 'ContentProviders', 'ContentProviderFactory', 'ContentGroup', 'ContentLoader']
   ],
-  ['packages/engine/web/sharedDeviceSession.ts', 'packages/engine/dist/web/sharedDeviceSession', m15SessionTypes],
-  ['packages/engine/web/sharedFrameUpload.ts', 'packages/engine/dist/web/sharedFrameUpload', m15UploadTypes]
+  [
+    'packages/engine/web/shared/sharedDeviceSession.ts',
+    'packages/engine/dist/web/shared/sharedDeviceSession',
+    m15SessionTypes
+  ],
+  [
+    'packages/engine/web/shared/sharedFrameUpload.ts',
+    'packages/engine/dist/web/shared/sharedFrameUpload',
+    m15UploadTypes
+  ]
 ];
 for (const [source, stem, types] of m15ErasedLeaves) {
   for (const file of [source, stem + '.d.ts']) sceneSurface(sceneRead(file), file, [], types);
@@ -314,8 +322,8 @@ for (const stem of m15HostFacades)
       )
         throw new Error('M15: shared Host types acquired a runtime edge: ' + file);
     } else {
-      for (const name of m15SessionTypes) sharedForward(code, name, true, './sharedDeviceSession.js', file);
-      for (const name of m15UploadTypes) sharedForward(code, name, true, './sharedFrameUpload.js', file);
+      for (const name of m15SessionTypes) sharedForward(code, name, true, './shared/sharedDeviceSession.js', file);
+      for (const name of m15UploadTypes) sharedForward(code, name, true, './shared/sharedFrameUpload.js', file);
     }
   }
 const m15PublicSourceFiles = [
@@ -408,8 +416,8 @@ for (const source of m15PublicSourceFiles) {
 }
 // Ordinary PNG assembly has only an erased edge to manifest ownership.
 for (const [file, names] of [
-  ['packages/engine/web/BrowserTextureProvider.ts', ['ManifestPngOwner', 'ManifestPngJob']],
-  ['packages/engine/dist/web/BrowserTextureProvider.d.ts', ['ManifestPngOwner']]
+  ['packages/engine/web/resources/BrowserTextureProvider.ts', ['ManifestPngOwner', 'ManifestPngJob']],
+  ['packages/engine/dist/web/resources/BrowserTextureProvider.d.ts', ['ManifestPngOwner']]
 ]) {
   const code = sceneRead(file),
     clauses = [...code.matchAll(/\bimport(\s+type)?\s*\{([^}]+)\}\s*from\s*['"]\.\/ManifestByteSource\.js['"]/g)];
@@ -425,7 +433,7 @@ for (const [file, names] of [
 }
 if (
   /\bManifestByteSource\b|['"]\.\/ManifestByteSource\.js['"]/.test(
-    sceneRead('packages/engine/dist/web/BrowserTextureProvider.js')
+    sceneRead('packages/engine/dist/web/resources/BrowserTextureProvider.js')
   )
 )
   throw new Error('M15: ordinary PNG runtime acquired manifest source dependency');

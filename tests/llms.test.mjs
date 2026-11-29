@@ -10,8 +10,8 @@ import { SFX_PRESETS } from '@egret/engine/play';
 
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const page = read('llms.txt'),
-  flat = read('packages/engine/web/BrowserPlay.ts'),
-  sound = read('packages/engine/web/playAudio.ts'),
+  flat = read('packages/engine/web/play/BrowserPlay.ts'),
+  sound = read('packages/engine/web/play/playAudio.ts'),
   deep = read('packages/engine/web/world3d/BrowserPlay3D.ts');
 /** The names of the members of an interface of play or of play3d, from its source. */
 const members = (name, source = flat) => {

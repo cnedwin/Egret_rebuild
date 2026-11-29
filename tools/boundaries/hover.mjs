@@ -68,12 +68,12 @@ const hoverImports = {
   'src/input/hoverInputTypes.ts': ['@egret/runtime', '../core/Engine.js'],
   'dist/input/hoverInputTypes.js': [],
   'dist/input/hoverInputTypes.d.ts': ['@egret/runtime', '../core/Engine.js'],
-  'web/hover.ts': ['./BrowserHoverInput.js', './BrowserHoverInput.js'],
-  'dist/web/hover.js': ['./BrowserHoverInput.js'],
-  'dist/web/hover.d.ts': ['./BrowserHoverInput.js', './BrowserHoverInput.js'],
-  'web/BrowserHoverInput.ts': ['@egret/runtime', '@egret/engine/input/hover', '@egret/engine/input/hover'],
-  'dist/web/BrowserHoverInput.js': ['@egret/runtime', '@egret/engine/input/hover'],
-  'dist/web/BrowserHoverInput.d.ts': ['@egret/engine/input/hover']
+  'web/hover.ts': ['./input/BrowserHoverInput.js', './input/BrowserHoverInput.js'],
+  'dist/web/hover.js': ['./input/BrowserHoverInput.js'],
+  'dist/web/hover.d.ts': ['./input/BrowserHoverInput.js', './input/BrowserHoverInput.js'],
+  'web/input/BrowserHoverInput.ts': ['@egret/runtime', '@egret/engine/input/hover', '@egret/engine/input/hover'],
+  'dist/web/input/BrowserHoverInput.js': ['@egret/runtime', '@egret/engine/input/hover'],
+  'dist/web/input/BrowserHoverInput.d.ts': ['@egret/engine/input/hover']
 };
 for (const [file, expected] of Object.entries(hoverImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -86,8 +86,8 @@ for (const [file, expected] of Object.entries(hoverImports)) {
 const hoverAllowed = {
   'src/input/hoverInput.js': ['src/hover.ts'],
   'dist/input/hoverInput.js': ['dist/hover.js', 'dist/hover.d.ts'],
-  'web/BrowserHoverInput.js': ['web/hover.ts'],
-  'dist/web/BrowserHoverInput.js': ['dist/web/hover.js', 'dist/web/hover.d.ts']
+  'web/input/BrowserHoverInput.js': ['web/hover.ts'],
+  'dist/web/input/BrowserHoverInput.js': ['dist/web/hover.js', 'dist/web/hover.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

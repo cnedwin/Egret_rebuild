@@ -30,7 +30,7 @@ function module(route){if(routes.has(route))return;assert.ok(route.endsWith('.js
  // Emitted ESM uses literal top-level clauses; dynamic imports are not admitted.
  const text=bytes.toString('utf8');
  const dynamic=[...text.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)];
- const allowed=route==='/packages/engine/dist/web/WebGPUHost.js'?['./sharedB1.js','./b1.js']:route==='/packages/engine/dist/web/WebGL2Host.js'?['./sharedWebGL2Scene.js']:[];
+ const allowed=route==='/packages/engine/dist/web/webgpu/WebGPUHost.js'?['./sharedB1.js','./b1.js']:route==='/packages/engine/dist/web/webgl2/WebGL2Host.js'?['./sharedWebGL2Scene.js']:[];
  assert.equal((text.match(/\bimport\s*\(/g)??[]).length,dynamic.length,'Nonliteral dynamic import');
  for(const match of dynamic){assert.ok(allowed.includes(match[1]),'Unreviewed dynamic target');module(new URL(match[1],'http://snapshot'+route).pathname);}
  for(const match of text.matchAll(/^(?:import|export)\s+[^;]*?\sfrom\s*['"]([^'"]+)['"];?/gm)){const specifier=match[1],next=specifier.startsWith('.')?new URL(specifier,'http://snapshot'+route).pathname:aliases[specifier];assert.ok(next,'Unmapped import '+specifier);module(next);}

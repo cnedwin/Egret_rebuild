@@ -51,18 +51,18 @@ const videoImports = {
   'src/video/videoTypes.ts': ['@egret/runtime', '@egret/contracts'],
   'dist/video/videoTypes.js': [],
   'dist/video/videoTypes.d.ts': ['@egret/runtime', '@egret/contracts'],
-  'web/video.ts': ['./BrowserVideo.js', './BrowserVideo.js'],
-  'dist/web/video.js': ['./BrowserVideo.js'],
-  'dist/web/video.d.ts': ['./BrowserVideo.js', './BrowserVideo.js'],
-  'web/BrowserVideo.ts': [
+  'web/video.ts': ['./platform/BrowserVideo.js', './platform/BrowserVideo.js'],
+  'dist/web/video.js': ['./platform/BrowserVideo.js'],
+  'dist/web/video.d.ts': ['./platform/BrowserVideo.js', './platform/BrowserVideo.js'],
+  'web/platform/BrowserVideo.ts': [
     '@egret/runtime',
     '@egret/contracts',
     '@egret/engine/video',
     '@egret/engine/video',
     '@egret/runtime'
   ],
-  'dist/web/BrowserVideo.js': ['@egret/runtime', '@egret/contracts', '@egret/engine/video'],
-  'dist/web/BrowserVideo.d.ts': ['@egret/engine/video', '@egret/runtime']
+  'dist/web/platform/BrowserVideo.js': ['@egret/runtime', '@egret/contracts', '@egret/engine/video'],
+  'dist/web/platform/BrowserVideo.d.ts': ['@egret/engine/video', '@egret/runtime']
 };
 for (const [file, expected] of Object.entries(videoImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -75,8 +75,8 @@ for (const [file, expected] of Object.entries(videoImports)) {
 const videoAllowed = {
   'src/video/videoPlayer.js': ['src/video.ts'],
   'dist/video/videoPlayer.js': ['dist/video.js', 'dist/video.d.ts'],
-  'web/BrowserVideo.js': ['web/video.ts'],
-  'dist/web/BrowserVideo.js': ['dist/web/video.js', 'dist/web/video.d.ts']
+  'web/platform/BrowserVideo.js': ['web/video.ts'],
+  'dist/web/platform/BrowserVideo.js': ['dist/web/video.js', 'dist/web/video.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

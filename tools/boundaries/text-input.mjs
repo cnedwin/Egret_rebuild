@@ -33,12 +33,12 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Text input: leaked to default/other entry: ' + label + '/' + name);
 }
 const textInputImports = {
-  'web/BrowserTextInput.ts': ['@egret/runtime'],
-  'dist/web/BrowserTextInput.js': ['@egret/runtime'],
-  'dist/web/BrowserTextInput.d.ts': [],
-  'web/textInput.ts': ['./BrowserTextInput.js', './BrowserTextInput.js'],
-  'dist/web/textInput.js': ['./BrowserTextInput.js'],
-  'dist/web/textInput.d.ts': ['./BrowserTextInput.js', './BrowserTextInput.js']
+  'web/text/BrowserTextInput.ts': ['@egret/runtime'],
+  'dist/web/text/BrowserTextInput.js': ['@egret/runtime'],
+  'dist/web/text/BrowserTextInput.d.ts': [],
+  'web/textInput.ts': ['./text/BrowserTextInput.js', './text/BrowserTextInput.js'],
+  'dist/web/textInput.js': ['./text/BrowserTextInput.js'],
+  'dist/web/textInput.d.ts': ['./text/BrowserTextInput.js', './text/BrowserTextInput.js']
 };
 for (const [file, expected] of Object.entries(textInputImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -49,27 +49,27 @@ for (const [file, expected] of Object.entries(textInputImports)) {
     throw new Error('Text input: acquired automatic host work: ' + file);
 }
 const textInputAllowed = {
-  'web/BrowserTextInput.js': ['web/textInput.ts', 'web/playView.ts'],
-  'dist/web/BrowserTextInput.js': [
+  'web/text/BrowserTextInput.js': ['web/textInput.ts', 'web/play/playView.ts'],
+  'dist/web/text/BrowserTextInput.js': [
     'dist/web/textInput.js',
     'dist/web/textInput.d.ts',
-    'dist/web/playView.js',
-    'dist/web/playView.d.ts'
+    'dist/web/play/playView.js',
+    'dist/web/play/playView.d.ts'
   ]
 };
 const playTextInputClauses = {
-  'web/playView.ts': [
+  'web/play/playView.ts': [
     { kind: 'value', members: ['createBrowserTextInput'] },
     { kind: 'type', members: ['BrowserTextInput', 'BrowserTextInputRequest'] }
   ],
-  'dist/web/playView.js': [{ kind: 'value', members: ['createBrowserTextInput'] }],
-  'dist/web/playView.d.ts': [{ kind: 'type', members: ['BrowserTextInputRequest'] }]
+  'dist/web/play/playView.js': [{ kind: 'value', members: ['createBrowserTextInput'] }],
+  'dist/web/play/playView.d.ts': [{ kind: 'type', members: ['BrowserTextInputRequest'] }]
 };
 for (const [file, expected] of Object.entries(playTextInputClauses)) {
   const body = uiRead('packages/engine/' + file),
-    target = './BrowserTextInput.js';
+    target = '../text/BrowserTextInput.js';
   const observed = [
-    ...body.matchAll(/\bimport(\s+type)?\s*\{([^}]+)\}\s*from\s*['"]\.\/BrowserTextInput\.js['"]/g)
+    ...body.matchAll(/\bimport(\s+type)?\s*\{([^}]+)\}\s*from\s*['"]\.\.\/text\/BrowserTextInput\.js['"]/g)
   ].map(match => ({
     kind: match[1] ? 'type' : 'value',
     members: match[2]

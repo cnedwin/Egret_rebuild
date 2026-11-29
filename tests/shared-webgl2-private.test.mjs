@@ -2,12 +2,12 @@
 // CPU UNIT only. These private inputs establish no public frame or native authority.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { admitSharedWebGL2Options } from '../packages/engine/dist/web/sharedWebGL2Options.js';
+import { admitSharedWebGL2Options } from '../packages/engine/dist/web/webgl2/sharedWebGL2Options.js';
 import {
   qualifySharedWebGL2Alignment,
   planSharedWebGL2Arenas,
   checkSharedWebGL2ArenaCapacity
-} from '../packages/engine/dist/web/sharedWebGL2Arena.js';
+} from '../packages/engine/dist/web/webgl2/sharedWebGL2Arena.js';
 
 const TOP = [
   'canvas',

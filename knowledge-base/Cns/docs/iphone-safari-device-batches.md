@@ -33,7 +33,7 @@ UI 与媒体批次对 18 个示例执行了 35 项主要检查。34 个图形组
 
 另一个屏幕适配用例在两个后端分别检查了四种适配模式。八组逻辑舞台尺寸均与预期一致。向画布发送的八次点按均未触发按钮。竖屏时，screen-check 示例的 Pause 控件完全位于实测安全区内，Safari 在该布局下报告四边安全区内缩均为零。向 CoreDevice 请求横屏后，实测视口仍为 430 × 775 CSS 像素。[屏幕几何与输入观察](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/iphone-screen-input-20261129.json)
 
-Safari 的两条定点触摸记录显示，带负数指针标识的可信事件已到达产品画布。实测版本的浏览器适配器遇到任意负数标识都会直接返回，因此这两条记录中的触点都没有进入场景路由。Pointer Events 规范为非指针设备产生的事件保留了 −1，其余标识由浏览器选择。这一结论限于已捕获的触点。[实测版本的浏览器适配器](https://github.com/cnedwin/Egret_rebuild/blob/ff3b400b36df8c1f1c560a1975e6ad88534a78c1/packages/engine/web/BrowserPointerInput.ts#L370-L386) · [指针标识规范](https://www.w3.org/TR/pointerevents3/#dom-pointerevent-pointerid)
+Safari 的两条定点触摸记录显示，带负数指针标识的可信事件已到达产品画布。实测版本的浏览器适配器遇到任意负数标识都会直接返回，因此这两条记录中的触点都没有进入场景路由。Pointer Events 规范为非指针设备产生的事件保留了 −1，其余标识由浏览器选择。这一结论限于已捕获的触点。[实测版本的浏览器适配器](https://github.com/cnedwin/Egret_rebuild/blob/ff3b400b36df8c1f1c560a1975e6ad88534a78c1/packages/engine/web/input/BrowserPointerInput.ts#L370-L386) · [指针标识规范](https://www.w3.org/TR/pointerevents3/#dom-pointerevent-pointerid)
 
 在同一台 iPhone 的同一次 SafariDriver 会话中，用 Safari 实际分配的负数指针 ID 对比了原始和修复构建。Mobile 触点区域和 Outfit Studio 动作按钮在两个图形后端都复现了旧版漏掉回调的问题。修复后，负数 ID 在触点生命周期中保留原值。四个场景与后端组合均收到预期的触点通知或游戏动作，完成原生捕获与释放。另一次测试在两个后端各点击修复版 Outfit Studio 动作按钮 100 次。全部 200 个负数 ID 触点均完成原生捕获和释放，各自触发游戏动作并产生完成帧。从浏览器事件到完成帧的第 95 百分位耗时为 WebGL2 75 毫秒、WebGPU 76 毫秒。在修复版 World3D 场景中，两个后端均实测到单个负数 ID 的拖动移动网格并释放原生捕获。记录也保留了正数 ID 的尝试和未能加载测试资源的首次结果。[实测修复提交](https://github.com/cnedwin/Egret_rebuild/commit/af03b682886e407a87964d663ba1aec5f21f50b3) · [修复前后触摸实测](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/iphone-safari-pointer-retest-20261129.json)
 

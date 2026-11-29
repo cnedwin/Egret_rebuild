@@ -14,7 +14,7 @@
       "originRole": "Original double-column Play building viewport with wheel, touch, keyboard and clipped-action controls."
     },
     {
-      "path": "packages/engine/web/playViewScroll.ts",
+      "path": "packages/engine/web/play/playViewScroll.ts",
       "originRole": "Original Play scroll viewport integration built on the existing scroll control and pointer sessions.",
       "criticalComment": true
     }

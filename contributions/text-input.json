@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/BrowserTextInput.ts",
+      "path": "packages/engine/web/text/BrowserTextInput.ts",
       "originRole": "First-party platform text entry over a canvas: a native field placed on a rectangle of the stage, for input methods and on-screen keyboards; independently authored with AI assistance; Apache-2.0. No third-party dependency or asset.",
       "criticalComment": true
     },

@@ -2,7 +2,7 @@
 // CPU UNIT: private layout helper only; public game.confirm is exercised in the browser example.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareConfirmCopy, planConfirmLayout } from '../packages/engine/dist/web/playConfirm.js';
+import { prepareConfirmCopy, planConfirmLayout } from '../packages/engine/dist/web/play/playConfirm.js';
 import { planView } from '@egret/engine/web/view';
 
 // A deterministic measure with wide and narrow glyphs, not a replacement for browser raster evidence.

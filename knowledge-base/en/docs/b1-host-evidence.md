@@ -26,7 +26,7 @@ The revision also exercises two technical regressions: shared CPU image projecti
 
 | Subject | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `packages/engine/web/WebGPUHost.ts` | 66,888 | `ecc99075132e2bd546d50da8d96ff096ba8e6ca33630d192bec66500ccca3bc8` |
+| `packages/engine/web/webgpu/WebGPUHost.ts` | 66,888 | `ecc99075132e2bd546d50da8d96ff096ba8e6ca33630d192bec66500ccca3bc8` |
 | `packages/engine/web/b1.ts` | 2,366 | `9b3e02b47e9328a106783f2ea88baca2066f5bf66b6c66113dd5952872c833b7` |
 | Verified default/full test | 85,984 | `9ac77c5090c1739602fd09c69f9c1a42131573dc02d3f349b73dbc95b7b3eba9` |
 | Historical FOCUSED_6 test | 84,270 | `b4e02cdc48bf59c2cd706a8e7fedb2290736f98d50a9215a1b228b0d4180d2bb` |

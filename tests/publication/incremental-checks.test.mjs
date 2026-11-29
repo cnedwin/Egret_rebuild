@@ -623,7 +623,7 @@ test('M1.1 maintenance keeps three explicit successor owners and cross-owner gra
   const m = await maintenance(),
     f = baselineFixture();
   try {
-    const file = 'packages/engine/web/webgpuBufferPool.ts';
+    const file = 'packages/engine/web/webgpu/webgpuBufferPool.ts';
     f.put(file, 'export {};\n');
     const pin = f.pin(file);
     const owners = [

@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserStorage.ts",
+      "path": "packages/engine/web/platform/BrowserStorage.ts",
       "originRole": "First-party IndexedDB save storage and Cache API bundle cache; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

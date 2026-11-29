@@ -18,32 +18,32 @@
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/WebGL2Host.ts",
+      "path": "packages/engine/web/webgl2/WebGL2Host.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/sharedRetentionLedger.ts",
+      "path": "packages/engine/web/shared/sharedRetentionLedger.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/sharedSubmissionStorage2D.ts",
+      "path": "packages/engine/web/shared/sharedSubmissionStorage2D.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/sharedWebGL2Arena.ts",
+      "path": "packages/engine/web/webgl2/sharedWebGL2Arena.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/sharedWebGL2Options.ts",
+      "path": "packages/engine/web/webgl2/sharedWebGL2Options.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/sharedWebGL2Shaders.ts",
+      "path": "packages/engine/web/webgl2/sharedWebGL2Shaders.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
@@ -53,12 +53,12 @@
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/webgl2Native.ts",
+      "path": "packages/engine/web/webgl2/webgl2Native.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/webgl2Types.ts",
+      "path": "packages/engine/web/webgl2/webgl2Types.ts",
       "criticalComment": true,
       "originRole": "First-party M1.4 shared WebGL2 implementation, finite verification or paired documentation; independently authored with AI assistance and separate source/result review; Apache-2.0."
     },

@@ -16,7 +16,7 @@
 
 `应用 reader → 自有编码副本 → 结构／profile 准入 → 浏览器 ImageBitmap → 临时 Canvas → 自有 ImageData2D → Texture → engine.assets 租约 → SpriteSheet/Bitmap/序列 → 捕获帧`
 
-`packages/engine/web/image.ts` 是可选门面，`packages/engine/web/BrowserTextureProvider.ts` 实现适配器，`packages/engine/package.json` 提供精确的 `./web/image` types/import 映射。既有 contracts/runtime 身份、资源所有权、时钟、渲染命令及依赖仍为依据。适配器不增加运行时依赖或第二套资源缓存；既有 web build 拥有 DOM 类型，默认核心入口继续保持 DOM/Node-free。
+`packages/engine/web/image.ts` 是可选门面，`packages/engine/web/resources/BrowserTextureProvider.ts` 实现适配器，`packages/engine/package.json` 提供精确的 `./web/image` types/import 映射。既有 contracts/runtime 身份、资源所有权、时钟、渲染命令及依赖仍为依据。适配器不增加运行时依赖或第二套资源缓存；既有 web build 拥有 DOM 类型，默认核心入口继续保持 DOM/Node-free。
 
 从 `@egret/engine/web/image` 创建 `createBrowserTextureProvider({ readBytes })`，为真实纹理资源类型登记 provider，再通过 `engine.assets` 获取原 ref。在该 Engine 的 Scope 中保留返回租约，并把同一租约交给既有 SpriteSheet/Bitmap API。应用拥有字节获取及网络策略；provider 在浏览器 callback 开始前拥有精确的私有副本，不实现 URL 下载或重试调度。
 

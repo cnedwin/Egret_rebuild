@@ -39,12 +39,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/CanvasKitFontSetProvider.ts",
+      "path": "packages/engine/web/paragraph/CanvasKitFontSetProvider.ts",
       "originRole": "First-party independently authored font artifact, ownership, runtime generation, example or verification implementation.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/ManifestFontContentLoader.ts",
+      "path": "packages/engine/web/resources/ManifestFontContentLoader.ts",
       "originRole": "First-party independently authored font artifact, ownership, runtime generation, example or verification implementation.",
       "criticalComment": true
     },
