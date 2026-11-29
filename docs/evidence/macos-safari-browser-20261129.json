@@ -1,0 +1,1861 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "repository": "cnedwin/Egret_rebuild",
+  "sourceCommit": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+  "environment": {
+    "macOS": "27.2.1",
+    "architecture": "arm64",
+    "systemWebKitBuild": "22625.2.8.11.9",
+    "installedSafari": "27.2 (22625.2.8.11.9)",
+    "node": "26.7.0"
+  },
+  "surfaces": {
+    "appleSafariDesktop": {
+      "status": "page-observations-and-native-automation-measured",
+      "version": "27.2",
+      "automation": {
+        "status": "verified-after-permission-enabled",
+        "request": {
+          "browserName": "Safari",
+          "platformName": "macOS"
+        },
+        "initialAttempt": {
+          "status": "session-not-created",
+          "request": {
+            "browserName": "Safari",
+            "platformName": "macOS"
+          },
+          "observation": "Apple SafariDriver required Allow remote automation in Safari Settings. A separate request for a new ordinary Safari document timed out before its target window could be confirmed. Neither permission-dependent route supplied results.",
+          "externalAgentProbe": {
+            "transport": "Apple Safari MCP over stdio",
+            "serverVersion": "1.0.0",
+            "listedTools": 17,
+            "operation": "Create a new tab at a unique loopback fixture URL.",
+            "result": "The server returned WebDriverErrorDomain code 6 requiring Safari remote automation. The loopback fixture received no request."
+          }
+        },
+        "followup": "safariDriverAndMcpFollowup"
+      },
+      "launchServices": {
+        "status": "passed",
+        "transport": "open -g -a Safari with a fresh nonce on one loopback URL. Only that URL posts receipts.",
+        "reportedVersionToken": "Version/27.2 Safari/605.1.15",
+        "secureContext": true,
+        "pageVisibility": "visible",
+        "pageHadFocus": false,
+        "devicePixelRatio": 2,
+        "outerViewportCss": [
+          2550,
+          1320
+        ],
+        "pageHandshakeSha256": "6fb2d27bde61796101e4de2465cb34f13dc687c411be5b896a045244b7a22be1",
+        "summarySha256": "83202a5fdc7471375e54156e24dbbae47b3c4d2176b9d55ace4af0a587e1207f",
+        "sourceSha256": "f6e96874468a48d2bc09b63f06290d9f37f36246b4567d9226240c176c1b7cff",
+        "windowCapturePerformed": false,
+        "trustedInputExercised": false
+      }
+    },
+    "playwrightWebKit": {
+      "status": "passed-five-fixtures-on-fix",
+      "earlierAttemptOnOriginalRevision": {
+        "status": "not-run",
+        "reason": "The pinned launcher required a WebKit executable that was absent locally."
+      },
+      "results": "playwrightWebKitFollowup"
+    },
+    "systemWKWebView": {
+      "status": "completed-with-absolute-color-failures",
+      "host": "Dedicated AppKit window with a non-persistent WKWebView, loopback HTTP and no user-agent override. Window screenshots were captured by unique title and owning process.",
+      "viewportCss": [
+        1000,
+        750
+      ],
+      "devicePixelRatio": 2,
+      "secureContext": true,
+      "trustedInputExercised": true,
+      "inputScope": "Separate AppKit-injected native NSEvent mouse inputs were dispatched directly to the WKWebView in the dedicated process. No global event injection or physical mouse was used."
+    }
+  },
+  "fixtureSourceSha256": {
+    "tests/webkit-on-demand-browser.mjs": "8069320e595ef86236b5efa51695e4595580ab76e76832d23da009c065473669",
+    "tests/webkit-2d-resize-browser.mjs": "1ad40e023c634570db5d2b41e1f46083792bcedffed470ed43edc4a6374724f7",
+    "tests/world3d-native-markers-browser.mjs": "bd8883c68aff2255d11496af57f77ca962a4ba374e279fecc3c95251f6a9b469"
+  },
+  "capture": {
+    "method": "Four CSS calibration squares map native window pixels to the fixture viewport. Keep each window PNG with its embedded display profile and use ColorSync via sips to map a copy to sRGB before sampling. Companion CSS color controls occupy separate coordinates in the same capture.",
+    "scope": "The fixed root viewport contains visible CSS-sized child frames. The four marker sizes and the two 2D orientations are CSS viewport/geometry profiles on a Mac.",
+    "windowScreenshots": 30,
+    "windowPixelSize": [
+      2000,
+      1564
+    ],
+    "viewportPixelOrigin": [
+      0,
+      64
+    ],
+    "pixelsPerCssPixel": [
+      2,
+      2
+    ],
+    "rawAndSrgbPngManifestSha256": "0694de765cb7d5605f19346904aa4c433c1be94946e9b72c30a05778b36a9048",
+    "manifestRule": "Hash sorted UTF-8 records consisting of the private capture filename, NUL, lowercase SHA-256 of its exact PNG bytes and LF. The manifest contains the 30 original window PNGs and 30 ColorSync-converted PNGs."
+  },
+  "rawReceiptSha256": {
+    "summary": "0655ebb10b264d307f2473f745cc7150ac6bff9e4cfbf87cbc7e248fb23c9db5",
+    "source": "f64657687fc2a0a9c2e2aae4af087d543652dcc5cef2d32099e899782aaac89e"
+  },
+  "screenColorControls": [
+    {
+      "nominalRgba": [
+        255,
+        0,
+        0,
+        255
+      ],
+      "measuredRgba": [
+        255,
+        2,
+        0,
+        255
+      ],
+      "cssReferenceRgba": [
+        255,
+        2,
+        0,
+        255
+      ],
+      "count": 9
+    },
+    {
+      "nominalRgba": [
+        0,
+        255,
+        0,
+        255
+      ],
+      "measuredRgba": [
+        2,
+        255,
+        0,
+        255
+      ],
+      "cssReferenceRgba": [
+        2,
+        255,
+        0,
+        255
+      ],
+      "count": 12
+    },
+    {
+      "nominalRgba": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "measuredRgba": [
+        7,
+        0,
+        255,
+        255
+      ],
+      "cssReferenceRgba": [
+        7,
+        0,
+        255,
+        255
+      ],
+      "count": 9
+    },
+    {
+      "nominalRgba": [
+        255,
+        255,
+        0,
+        255
+      ],
+      "measuredRgba": [
+        255,
+        255,
+        0,
+        255
+      ],
+      "cssReferenceRgba": [
+        255,
+        255,
+        0,
+        255
+      ],
+      "count": 15
+    },
+    {
+      "nominalRgba": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "measuredRgba": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "cssReferenceRgba": [
+        188,
+        0,
+        188,
+        255
+      ],
+      "count": 10
+    },
+    {
+      "nominalRgba": [
+        18,
+        52,
+        86,
+        255
+      ],
+      "measuredRgba": [
+        18,
+        52,
+        86,
+        255
+      ],
+      "cssReferenceRgba": [
+        18,
+        52,
+        86,
+        255
+      ],
+      "count": 15
+    },
+    {
+      "nominalRgba": [
+        128,
+        0,
+        127,
+        255
+      ],
+      "measuredRgba": [
+        127,
+        0,
+        128,
+        255
+      ],
+      "cssReferenceRgba": [
+        128,
+        1,
+        127,
+        255
+      ],
+      "count": 5
+    }
+  ],
+  "cases": [
+    {
+      "name": "ondemand-game",
+      "status": "failed-absolute-screen-color",
+      "rawReceiptSha256": "d2e31d481c06d3f7ee2f32a7860716199ec400b83a2ef4df14f8a6fba8ca7153",
+      "pageErrors": 0,
+      "stages": [
+        "first-red",
+        "new-green",
+        "idle-green",
+        "late-blue",
+        "idle-blue"
+      ],
+      "presentedPoints": 5,
+      "pointsWithinOriginalScreenshotOracle": 0,
+      "originalTolerance": 0,
+      "pointsWithinThreeOfCssReference": 5,
+      "pointsExactlyEqualToCssReference": 5,
+      "failedAbsoluteToleranceThreeStages": [
+        "late-blue",
+        "idle-blue"
+      ],
+      "exactFramebufferColors": [
+        [
+          255,
+          0,
+          0,
+          255
+        ],
+        [
+          0,
+          255,
+          0,
+          255
+        ],
+        [
+          0,
+          255,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          255,
+          255
+        ],
+        [
+          0,
+          0,
+          255,
+          255
+        ]
+      ],
+      "idleWithoutResubmit": true,
+      "zeroPendingAndRefused": true,
+      "retainedDrawingBuffer": true
+    },
+    {
+      "name": "ondemand-play",
+      "status": "failed-absolute-screen-color",
+      "rawReceiptSha256": "c2d6f4cb49460b6c5a7d8b68a0eb2b80f6278763010cff2bd48cdd994d729df6",
+      "pageErrors": 0,
+      "stages": [
+        "first-red",
+        "new-green",
+        "idle-green",
+        "late-blue",
+        "idle-blue"
+      ],
+      "presentedPoints": 5,
+      "pointsWithinOriginalScreenshotOracle": 0,
+      "originalTolerance": 0,
+      "pointsWithinThreeOfCssReference": 5,
+      "pointsExactlyEqualToCssReference": 5,
+      "failedAbsoluteToleranceThreeStages": [
+        "late-blue",
+        "idle-blue"
+      ],
+      "exactFramebufferColors": [
+        [
+          255,
+          0,
+          0,
+          255
+        ],
+        [
+          0,
+          255,
+          0,
+          255
+        ],
+        [
+          0,
+          255,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          255,
+          255
+        ],
+        [
+          0,
+          0,
+          255,
+          255
+        ]
+      ],
+      "idleWithoutResubmit": true,
+      "zeroPendingAndRefused": true,
+      "retainedDrawingBuffer": true
+    },
+    {
+      "name": "ondemand-overlay",
+      "status": "failed-absolute-screen-color",
+      "rawReceiptSha256": "9e03ba2d0025ce16b29c0a045c8aca85a33f2b7674ed9bc0ddf3103eb412f3c1",
+      "pageErrors": 0,
+      "stages": [
+        "first-red",
+        "new-green",
+        "idle-green",
+        "late-blue",
+        "idle-blue"
+      ],
+      "presentedPoints": 5,
+      "pointsWithinOriginalScreenshotOracle": 0,
+      "originalTolerance": 0,
+      "pointsWithinThreeOfCssReference": 5,
+      "pointsExactlyEqualToCssReference": 5,
+      "failedAbsoluteToleranceThreeStages": [
+        "late-blue",
+        "idle-blue"
+      ],
+      "exactFramebufferColors": [
+        [
+          255,
+          0,
+          0,
+          255
+        ],
+        [
+          0,
+          255,
+          0,
+          255
+        ],
+        [
+          0,
+          255,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          255,
+          255
+        ],
+        [
+          0,
+          0,
+          255,
+          255
+        ]
+      ],
+      "idleWithoutResubmit": true,
+      "zeroPendingAndRefused": true,
+      "retainedDrawingBuffer": true
+    },
+    {
+      "name": "resize-game",
+      "status": "failed-absolute-screen-color",
+      "rawReceiptSha256": "79e2593818336fc2afad83f3fd30cff0d579e5377b90a20ec3d4ca4ca2302634",
+      "pageErrors": 0,
+      "stages": [
+        "portrait-red",
+        "landscape-red",
+        "landscape-green",
+        "portrait-green",
+        "portrait-blue"
+      ],
+      "presentedPoints": 20,
+      "pointsWithinOriginalScreenshotOracle": 19,
+      "originalTolerance": 3,
+      "pointsWithinThreeOfCssReference": 20,
+      "pointsExactlyEqualToCssReference": 20,
+      "failedAbsoluteToleranceThreeStages": [
+        "portrait-blue"
+      ],
+      "cssAndLogicalMatchedEveryViewport": true,
+      "backingStayed393By852": true,
+      "effectDrawsPerStage": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "refusedFramesPerStage": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retainedBuffer": true,
+      "retainedFrameColorStagesPassed": 5
+    },
+    {
+      "name": "resize-play",
+      "status": "failed-absolute-screen-color",
+      "rawReceiptSha256": "f74d0de8f3eee7baa38d920732db73f7a1336cea619740880422063917f9ebc2",
+      "pageErrors": 0,
+      "stages": [
+        "portrait-red",
+        "landscape-red",
+        "landscape-green",
+        "portrait-green",
+        "portrait-blue"
+      ],
+      "presentedPoints": 20,
+      "pointsWithinOriginalScreenshotOracle": 19,
+      "originalTolerance": 3,
+      "pointsWithinThreeOfCssReference": 20,
+      "pointsExactlyEqualToCssReference": 15,
+      "failedAbsoluteToleranceThreeStages": [
+        "portrait-blue"
+      ],
+      "cssAndLogicalMatchedEveryViewport": true,
+      "backingStayed393By852": true,
+      "effectDrawsPerStage": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "refusedFramesPerStage": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retainedBuffer": true,
+      "retainedFrameColorStagesPassed": 5
+    },
+    {
+      "name": "resize-overlay",
+      "status": "failed-absolute-screen-color",
+      "rawReceiptSha256": "cb55b904150dcdacc4e82eac9824c089265af219aae14fc7382cf620f5009ca4",
+      "pageErrors": 0,
+      "stages": [
+        "portrait-red",
+        "landscape-red",
+        "landscape-green",
+        "portrait-green",
+        "portrait-blue"
+      ],
+      "presentedPoints": 20,
+      "pointsWithinOriginalScreenshotOracle": 19,
+      "originalTolerance": 3,
+      "pointsWithinThreeOfCssReference": 20,
+      "pointsExactlyEqualToCssReference": 20,
+      "failedAbsoluteToleranceThreeStages": [
+        "portrait-blue"
+      ],
+      "cssAndLogicalMatchedEveryViewport": true,
+      "backingStayed393By852": true,
+      "effectDrawsPerStage": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "refusedFramesPerStage": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "retainedBuffer": false
+    },
+    {
+      "name": "markers-webgl2",
+      "status": "passed",
+      "rawReceiptSha256": "29f8749e6b78943e6d6762ff36d4b30fd496568f1fe536e690b4d01f5b32dfb6",
+      "pageErrors": 0,
+      "cssSizes": [
+        [
+          852,
+          393
+        ],
+        [
+          393,
+          852
+        ],
+        [
+          873,
+          325
+        ],
+        [
+          884,
+          1104
+        ]
+      ],
+      "markersPerProfile": [
+        48,
+        48,
+        48,
+        48
+      ],
+      "checks": "Projected center within one CSS pixel, clamped visible edge and behind-camera art, hidden lost marker, one exposed control, retained identity, retarget, pool reveal and hide, manual release and teardown."
+    },
+    {
+      "name": "markers-webgpu",
+      "status": "passed",
+      "rawReceiptSha256": "ce55c82a70151dbde119b00d90e16456cc14ade7f1d01e3ef30f33fcedde6267",
+      "pageErrors": 0,
+      "cssSizes": [
+        [
+          852,
+          393
+        ],
+        [
+          393,
+          852
+        ],
+        [
+          873,
+          325
+        ],
+        [
+          884,
+          1104
+        ]
+      ],
+      "markersPerProfile": [
+        48,
+        48,
+        48,
+        48
+      ],
+      "checks": "Projected center within one CSS pixel, clamped visible edge and behind-camera art, hidden lost marker, one exposed control, retained identity, retarget, pool reveal and hide, manual release and teardown."
+    },
+    {
+      "name": "deferred-webgl2",
+      "status": "passed",
+      "rawReceiptSha256": "7ea5ed5fdfc3618cdbca20e8d93bbb3494091928ef9647471bebdb23275c59ff",
+      "pageErrors": 0,
+      "previousPoint": {
+        "x": 411,
+        "y": 186.5
+      },
+      "finalPoint": {
+        "x": 491,
+        "y": 218.5
+      },
+      "beforeCommitRetained": true,
+      "secondCommitKeptRevision": true,
+      "hitAtNewPoint": true,
+      "hitAtOldPoint": false
+    },
+    {
+      "name": "deferred-webgpu",
+      "status": "passed",
+      "rawReceiptSha256": "142536e3007192a2c9cf239df27f3bb9d004559d5d9a5760631a8c169375442e",
+      "pageErrors": 0,
+      "previousPoint": {
+        "x": 411,
+        "y": 186.5
+      },
+      "finalPoint": {
+        "x": 491,
+        "y": 218.5
+      },
+      "beforeCommitRetained": true,
+      "secondCommitKeptRevision": true,
+      "hitAtNewPoint": true,
+      "hitAtOldPoint": false
+    }
+  ],
+  "history": [
+    {
+      "attempt": 1,
+      "surface": "system WKWebView",
+      "result": "Window corner rounding clipped two calibration squares. Six screenshot cases stopped at the first sample; marker geometry and deferred-placement observations completed.",
+      "summarySha256": "d48d172e435ad01b9b266c0afa2e8bc1d6ace15864cedbc3d16fa0f7f1606e27"
+    },
+    {
+      "attempt": 2,
+      "surface": "system WKWebView",
+      "result": "Moved calibration squares 24 CSS pixels inside the frame; all 30 windows were sampled. Nominal pure blue acquired seven red levels in the profile-converted window screenshot.",
+      "summarySha256": "99bfff58557a000113254965d5c6122e5a891f8836da75efb90bd52c578fe608"
+    },
+    {
+      "attempt": 3,
+      "surface": "system WKWebView",
+      "result": "Repeated the full run with in-window CSS references, retaining the original expected channels and the preceding failed observations.",
+      "summarySha256": "0655ebb10b264d307f2473f745cc7150ac6bff9e4cfbf87cbc7e248fb23c9db5"
+    },
+    {
+      "attempt": "input-1",
+      "surface": "system WKWebView",
+      "result": "The initial adapter expected just two pointerdown observations per profile. It saw the two trusted originals and the SDK-forwarded untrusted scene event. UI and scene deltas were both one; both deferred marker activation tests passed.",
+      "summarySha256": "16ca6a8b4311a32fc2a243b28a1e735b5ada34a5ebc4e43a4da31d6711de7e7f"
+    },
+    {
+      "attempt": "input-2",
+      "surface": "system WKWebView",
+      "result": "Checked event provenance and target in the exact observed order. The overlay receives both trusted inputs. The underlay scene receives the explicitly forwarded copy defined in packages/engine/web/world3d/overlay3D.ts. Both backends passed four profiles plus a separately redirected marker activation.",
+      "summarySha256": "f19aaf15d7708600ee7b75d34666596e8e2598f94749faf9eb6bf8d6924a4c36"
+    }
+  ],
+  "reproduction": [
+    "Build the stated source revision with its pinned tools. Serve the public module graph using createExampleServer from tools/serve-example.mjs on loopback. Use the original page initialization from the three source-identified browser fixtures.",
+    "Create a new non-persistent macOS WKWebView in a dedicated 1000 by 750 CSS pixel window, DPR 2. Run game, Play and overlay in separate pages. For on-demand capture initial red, changed green, idle green, awaited blue texture and idle blue at the fixture center. Compare the retained WebGL framebuffer separately from the presented window.",
+    "For resize run linear on-demand game, sRGB on-demand Play and linear continuous overlay at 393 by 852, 852 by 393 and back. Capture the fill, matrix effect, blend and transparent clearance at the four normalized coordinates from the published resize fixture.",
+    "Run the original marker setup at its four stated CSS sizes with each named backend. For the deferred supplement, add one public interactive marker, redirect its point by (+80,+32) using update(resolve,{deferredPlacement:true}), repeat, and compare its previous and final point, display revision and hitTest results.",
+    "Capture only the dedicated window, transform the profile-tagged bytes to sRGB, and preserve nominal and independent same-window CSS values separately. Native desktop Safari requires a separate successful session with browserName Safari and platformName macOS.",
+    "For the separate input run, generate paired AppKit leftMouseDown and leftMouseUp events using viewport-to-window coordinates; deliver them only to the owned WKWebView content view. In each fixture profile click the center and the clamped edge. Observe at window capture phase before the overlay event handler. Require two trusted mouse pointerdowns on the overlay canvas and the one forwarded untrusted scene pointerdown, with one UI activation and one scene down. For the redirected marker, click its committed position and require one trusted mouse pointerdown and one activation.",
+    "For the actual Safari non-input route, open a fresh loopback fixture URL using macOS LaunchServices with Safari explicitly selected. Accept only a nonce-bound callback from that page; retain the Safari version token, visibility/focus state and secure-context status. Run the ten public-SDK cases in visible child pages, inspect retained WebGL pixels only where preservation is enabled, and record no screenshot or trusted-input verdict from this path."
+  ],
+  "limits": [
+    "The first Apple Safari run covered page and retained-framebuffer observations. The later desktop SafariDriver run records compositor screenshots and automated input. The dedicated WKWebView has its own AppKit-injected mouse evidence.",
+    "GPU timings, native context loss, device rotation and iPhone behavior have independent acceptance requirements.",
+    "Display-profile conversions and CSS references are reported separately from the original screenshot oracle. No tolerance was widened to turn an absolute-color discrepancy into a pass."
+  ],
+  "resultTotals": {
+    "screenPoints": 75,
+    "withinThreeOfNominal": 66,
+    "exactlyEqualToCssControl": 70,
+    "withinThreeOfCssControl": 75
+  },
+  "supplementalInput": {
+    "status": "passed",
+    "summarySha256": "f19aaf15d7708600ee7b75d34666596e8e2598f94749faf9eb6bf8d6924a4c36",
+    "sourceSha256": "437d250fab1cf7f0f8a106264944e71837bbd75a2556c7f3237a1491eb00f17b",
+    "cases": [
+      {
+        "name": "markers-webgl2",
+        "receiptSha256": "35f0cbeec58d9a0c3c195b6d22c9592f02490cb58a67d6b7b39e9c237227eeac",
+        "pageErrors": 0,
+        "profiles": 4,
+        "trustedMouseDowns": 8,
+        "sceneForwardedDowns": 4,
+        "uiActivations": 4,
+        "sceneDowns": 4
+      },
+      {
+        "name": "markers-webgpu",
+        "receiptSha256": "09a2e3332398658f2e919aadde9d2b730254c4a3513e703cbc34051844fb0de5",
+        "pageErrors": 0,
+        "profiles": 4,
+        "trustedMouseDowns": 8,
+        "sceneForwardedDowns": 4,
+        "uiActivations": 4,
+        "sceneDowns": 4
+      },
+      {
+        "name": "deferred-webgl2",
+        "receiptSha256": "2ca69f60f90cbf90c91a1662b36c679713f0e4f8110590305da850a728ddd158",
+        "pageErrors": 0,
+        "trustedMouseDowns": 1,
+        "redirectedMarkerActivations": 1
+      },
+      {
+        "name": "deferred-webgpu",
+        "receiptSha256": "30feb034fcf70a9ea2310667aac257737923e004b2435465e7c887ce8a6625e2",
+        "pageErrors": 0,
+        "trustedMouseDowns": 1,
+        "redirectedMarkerActivations": 1
+      }
+    ],
+    "totals": {
+      "trustedMouseDowns": 18,
+      "untrustedForwardedSceneDowns": 8,
+      "centerUiActivations": 8,
+      "sceneDowns": 8,
+      "deferredMarkerActivations": 2
+    }
+  },
+  "appleSafariPageObservations": {
+    "rawFramebufferSamples": 55,
+    "rawFramebufferSamplesExact": 50,
+    "rawFramebufferSamplesWithinThree": 55,
+    "status": "10/10 named page cases passed their bounded checks. No screenshot oracle was executed by this route; the continuous overlay case checks only geometry, draw counts, retention choice and refusals.",
+    "cases": [
+      {
+        "name": "ondemand-game",
+        "status": "passed",
+        "receiptSha256": "e8b5e20945e12ffbbeaffd2f912aeffa71a96770194c9380c2d2e895877f96ee",
+        "pageErrors": 0,
+        "retainedGlRgba": [
+          [
+            255,
+            0,
+            0,
+            255
+          ],
+          [
+            0,
+            255,
+            0,
+            255
+          ],
+          [
+            0,
+            255,
+            0,
+            255
+          ],
+          [
+            0,
+            0,
+            255,
+            255
+          ],
+          [
+            0,
+            0,
+            255,
+            255
+          ]
+        ],
+        "serial": [
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "submitted": [
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "refused": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pending": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "ondemand-play",
+        "status": "passed",
+        "receiptSha256": "6963f0b70d2faab3b52164d4baa90f2b3fb4dcb36a21e55346ef8b92162e4688",
+        "pageErrors": 0,
+        "retainedGlRgba": [
+          [
+            255,
+            0,
+            0,
+            255
+          ],
+          [
+            0,
+            255,
+            0,
+            255
+          ],
+          [
+            0,
+            255,
+            0,
+            255
+          ],
+          [
+            0,
+            0,
+            255,
+            255
+          ],
+          [
+            0,
+            0,
+            255,
+            255
+          ]
+        ],
+        "serial": [
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "submitted": [
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "refused": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pending": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "ondemand-overlay",
+        "status": "passed",
+        "receiptSha256": "2c4da29bc8e0275e51b35c20a6a093d31ae3b1b974454c659a6295f5bfe486b6",
+        "pageErrors": 0,
+        "retainedGlRgba": [
+          [
+            255,
+            0,
+            0,
+            255
+          ],
+          [
+            0,
+            255,
+            0,
+            255
+          ],
+          [
+            0,
+            255,
+            0,
+            255
+          ],
+          [
+            0,
+            0,
+            255,
+            255
+          ],
+          [
+            0,
+            0,
+            255,
+            255
+          ]
+        ],
+        "serial": [
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "submitted": [
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "refused": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "pending": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "resize-game",
+        "status": "passed",
+        "receiptSha256": "319a5e44b5c56c704c4179f35517017c006d0e49375dc2e99651e27c8b814e55",
+        "pageErrors": 0,
+        "orientationCss": [
+          [
+            393,
+            852
+          ],
+          [
+            852,
+            393
+          ],
+          [
+            852,
+            393
+          ],
+          [
+            393,
+            852
+          ],
+          [
+            393,
+            852
+          ]
+        ],
+        "canvasBacking": [
+          393,
+          852
+        ],
+        "cssAndLogicalMatch": true,
+        "drawCalls": [
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "refused": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "retainsDrawingBuffer": true,
+        "measuredBlendRgba": [
+          188,
+          0,
+          188,
+          255
+        ]
+      },
+      {
+        "name": "resize-play",
+        "status": "passed",
+        "receiptSha256": "4456359d11f15f8e3ce84442ccd1b48fc957d424b33a242c191f120eb3a19f2e",
+        "pageErrors": 0,
+        "orientationCss": [
+          [
+            393,
+            852
+          ],
+          [
+            852,
+            393
+          ],
+          [
+            852,
+            393
+          ],
+          [
+            393,
+            852
+          ],
+          [
+            393,
+            852
+          ]
+        ],
+        "canvasBacking": [
+          393,
+          852
+        ],
+        "cssAndLogicalMatch": true,
+        "drawCalls": [
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "refused": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "retainsDrawingBuffer": true,
+        "measuredBlendRgba": [
+          127,
+          0,
+          128,
+          255
+        ]
+      },
+      {
+        "name": "resize-overlay",
+        "status": "passed",
+        "receiptSha256": "8a0f5ef4cfe749523573f9cef1fa8b668930eaf993196c66eba299e246e0b152",
+        "pageErrors": 0,
+        "orientationCss": [
+          [
+            393,
+            852
+          ],
+          [
+            852,
+            393
+          ],
+          [
+            852,
+            393
+          ],
+          [
+            393,
+            852
+          ],
+          [
+            393,
+            852
+          ]
+        ],
+        "canvasBacking": [
+          393,
+          852
+        ],
+        "cssAndLogicalMatch": true,
+        "drawCalls": [
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "refused": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "retainsDrawingBuffer": false
+      },
+      {
+        "name": "markers-webgl2",
+        "status": "passed",
+        "receiptSha256": "1c0938215b9cb1eb77113da38ef9028d0f4425cff9017024f090c63c79802de9",
+        "pageErrors": 0,
+        "cssProfiles": [
+          [
+            852,
+            393
+          ],
+          [
+            393,
+            852
+          ],
+          [
+            873,
+            325
+          ],
+          [
+            884,
+            1104
+          ]
+        ],
+        "retainedMarkersPerProfile": [
+          48,
+          48,
+          48,
+          48
+        ],
+        "centerProjectionToleranceCssPixels": 1,
+        "inspected": [
+          "retained transform",
+          "edge and behind-camera clamping",
+          "hidden marker",
+          "pool",
+          "retarget",
+          "release",
+          "teardown"
+        ]
+      },
+      {
+        "name": "markers-webgpu",
+        "status": "passed",
+        "receiptSha256": "032237f7f62fad6d91fc3cc336fe82c0d98e4527c4b42564786d7e5b1a98fa8e",
+        "pageErrors": 0,
+        "cssProfiles": [
+          [
+            852,
+            393
+          ],
+          [
+            393,
+            852
+          ],
+          [
+            873,
+            325
+          ],
+          [
+            884,
+            1104
+          ]
+        ],
+        "retainedMarkersPerProfile": [
+          48,
+          48,
+          48,
+          48
+        ],
+        "centerProjectionToleranceCssPixels": 1,
+        "inspected": [
+          "retained transform",
+          "edge and behind-camera clamping",
+          "hidden marker",
+          "pool",
+          "retarget",
+          "release",
+          "teardown"
+        ]
+      },
+      {
+        "name": "deferred-webgl2",
+        "status": "passed",
+        "receiptSha256": "acdcbf90a13fbe4e96e51dd8f0fb96af0cda8840892c8474f7f311e8cbf8f20f",
+        "pageErrors": 0,
+        "oldPoint": {
+          "x": 411,
+          "y": 186.5
+        },
+        "newPoint": {
+          "x": 491,
+          "y": 218.5
+        },
+        "finalHit": true,
+        "oldHit": false,
+        "displayRevisionHeldAfterSecondCommit": true
+      },
+      {
+        "name": "deferred-webgpu",
+        "status": "passed",
+        "receiptSha256": "6729d50e6db819d34041dd1815fd70d30e376987828b8fafdaf1d8b642553c72",
+        "pageErrors": 0,
+        "oldPoint": {
+          "x": 411,
+          "y": 186.5
+        },
+        "newPoint": {
+          "x": 491,
+          "y": 218.5
+        },
+        "finalHit": true,
+        "oldHit": false,
+        "displayRevisionHeldAfterSecondCommit": true
+      }
+    ]
+  },
+  "appleSafariSharedWebGpu2D": {
+    "status": "positive-2d-subset-passed",
+    "transport": "Actual Safari 27.2 on macOS, selected through LaunchServices and identified by its own nonce-bound secure loopback callback. Each case used a fresh 256 × 256 CSS-pixel child document and a new default WebGPU device.",
+    "sourcePathsAndSha256": {
+      "tools/shared-rendering/native-window.mjs": "ad1485b22bea29504ca9fd4e5e6f5e58ef4824b9ca637bc8ce4b009f1a22aba5",
+      "tools/shared-rendering/collector.mjs": "d25defcbaa1783017f94a30e2e8d5b5be679ca0175718ac3238c16da953f9621",
+      "tools/shared-rendering/native-cases.json": "61199be5bf2e9a98e306ab659086e80288529d42b2128b5f4c029ece31a12953"
+    },
+    "servedFixtureSha256": "eff204d99919c0ffb258846ad173490d3ec225b754064ea0c46cf1f5e56a9a40",
+    "comparisonCodeSha256": "3b902f8b9d89d6e293dbcc5512db324b6ed9568d9f7962e4ace69bd0fc107969",
+    "summarySha256": "3d58e7721babbea560554bcb311c7084cb5c9b57939deb8d6b95a933198c34c2",
+    "handshakeSha256": "a09e6be81650d886998ac9482c5995c83c51796afb3d50901f502c284ac5ebb9",
+    "observation": "Each public createSharedWebGPUHost used readback enabled and a borrowed native device. The original 2D fixture requested a ticket before render, awaited native RGBA readback, and recorded cleanup. The original compareCase function compared the unmodified catalog values, channel sets, tolerances, bleed limits and full-frame representation.",
+    "counts": {
+      "positive2DCases": 26,
+      "comparisonPoints": 309,
+      "checkedChannels": 1188,
+      "pointsWithAllFourBytesExactlyNominal": 284,
+      "numericPass": 26,
+      "nativeReportsComplete": 26,
+      "hostClosedDeviceDestroyedAndLossSettled": 26,
+      "rawBytesPerFrame": 262144
+    },
+    "preservedPreflightFailure": "At this source revision the registered input collector refused its entry-export precheck before opening a browser. Its test page statically imports two retired scene-specific package entries. The supplemental served 2D fixture removes just those two unused import statements and excludes every scene case. SDK modules and numerical references were unchanged.",
+    "excludedSceneCases": [
+      "G00-linear-b1-ui0",
+      "G01-linear-b1-ui1",
+      "G02-linear-b1-ui2",
+      "G03-linear-b1-ui3"
+    ],
+    "coverageLimit": "This subset has no assigned mutations, healthy-restoration controls, compositor screenshots, hardware timing or historical full-suite verdict.",
+    "reproduce": "Select all 26 entries without scene from the recorded native-cases.json, serve the current public module graph on loopback and execute runSharedNativeCase for each. In the served 2D fixture omit the two static imports for @egret/engine/scene3d and @egret/engine/webgpu/scene3d; positive 2D cases do not enter either optional scene branch. Supply an observation callback that preserves the 262144 raw RGBA bytes before cleanup. Apply compareCase from the recorded collector to the original readback metadata and bytes; independently sample the original catalog coordinates.",
+    "cases": [
+      {
+        "id": "A00-endpoints",
+        "points": 6,
+        "readbackSha256": "aae483b3bf3a413441a0bc3b8a2fdc9457de690c6214c6bf80a1df1ac8b4f08c",
+        "nativeReportSha256": "ffaeab81b949ac71de8ddac97a33e789e58007fb4addc479e939292ecfcacba8"
+      },
+      {
+        "id": "A01-alpha-flat",
+        "points": 18,
+        "readbackSha256": "6668d5e9121a6a6fb0d97118060f4a0d8669fc5beb32e2f07e6179b94f3956c0",
+        "nativeReportSha256": "cc16fa58ab2872a3bdc2d7407b6492c4d25cd48c4df5ec475f44a9e9a9f7169f"
+      },
+      {
+        "id": "A02-alpha-opaque",
+        "points": 18,
+        "readbackSha256": "3dcb944fd923ed81cd03773d93a9f408bf401488ad33c462477d7fa1f4587870",
+        "nativeReportSha256": "b22dad5d2a160aa90bd2b12c39fceb38614d0983715b545908e7b1830a83862f"
+      },
+      {
+        "id": "B00-black-white",
+        "points": 16,
+        "readbackSha256": "4d630693e2f29ced06aa3d53b958687752af1e632a838ef96a1f9472df1e8181",
+        "nativeReportSha256": "99397a151c05ba601d5f6c93b75723ea3f5cbba7fc30958747e4c0be31f99a0a"
+      },
+      {
+        "id": "B01-nongray-equal-alpha",
+        "points": 16,
+        "readbackSha256": "84ef9291f11a00798edf272e63ecef5401851a9254d18670b2e41a57d7de56be",
+        "nativeReportSha256": "ed2e3a6808613c79db53e8f787a4e9a9116ea0dacf6d77818b2b6339553c703c"
+      },
+      {
+        "id": "B02-nongray-vary-alpha",
+        "points": 16,
+        "readbackSha256": "098950d73e37fc213ad81a0348168abdc0d906f3ddef73811d33ebef87249f0a",
+        "nativeReportSha256": "8384882406ccdf716215f3bb7ef14f6f3523b100b94f4221e1f05a04833277f4"
+      },
+      {
+        "id": "B03-two-color-alpha",
+        "points": 4,
+        "readbackSha256": "cc66ef1f3cee7789e0364e5c9c5d255596c7978e09f06a4ed255cac9adaa238d",
+        "nativeReportSha256": "e5b21121b2b6be5083237cc946987a7a4aa8d4352f025952209f69cb7c024138"
+      },
+      {
+        "id": "C00-singleton-trim",
+        "points": 18,
+        "readbackSha256": "cf39c223e492c8149078d45b737c819b14090593751b04832f2b57354798f398",
+        "nativeReportSha256": "9513eaec91f1e1f8f5fe0b6725c6560c38314b868001f276f1f100fb78273d0a"
+      },
+      {
+        "id": "C01-one-by-five",
+        "points": 10,
+        "readbackSha256": "35f48ebc56cd47b0144057510758a61b6dd3165743fa0d02e564419c022518b5",
+        "nativeReportSha256": "67c65e416d83f6aff64ffaa1c18cdcbd8a29c1122e43d03d17b86d21331c486c"
+      },
+      {
+        "id": "C02-odd-all-rotations",
+        "points": 18,
+        "readbackSha256": "e1b57a5371abcd6bd69871b7fdd5cf6d8df1a9db6bfbda6990f88dab93fd037c",
+        "nativeReportSha256": "a1aacc1f7cc3db34af15bd847bc46db04144f94cf3a31a628b22714850bddf76"
+      },
+      {
+        "id": "C03-opposite-contact",
+        "points": 10,
+        "readbackSha256": "1b52562a58ccd325edb1fe614208bcd888e5c2c78b8d954d57c1eee0ac527d75",
+        "nativeReportSha256": "3a5f0200148f4f8be87c7dadffdd56b86806d19a251f1a6a62b3dacf7c48a8b5"
+      },
+      {
+        "id": "D00-domain-choice",
+        "points": 4,
+        "readbackSha256": "85980b247cb9144eeff8e39dbe17cb3f74e947ed66b67db20b1241498a808478",
+        "nativeReportSha256": "43c00953f3b348286bdf7a7e3e901e4cdedc7fe8848c26f68eff67edf3603990"
+      },
+      {
+        "id": "D01-address-seams",
+        "points": 36,
+        "readbackSha256": "9f7f87ffa6ba4a2ca10ac1b0082e18d2580fcfe110ab4077048b73f19320b76b",
+        "nativeReportSha256": "7104caa9377329a83668ac8bd22d0713ea403b314bd6311953094eedbabaa75b"
+      },
+      {
+        "id": "D02-nearest-floor",
+        "points": 6,
+        "readbackSha256": "7cb86b690c3fa39b6996efa623e26584cbe701c39aed55f84a0f603aaf0a03d3",
+        "nativeReportSha256": "453e2c1b7c78f9cd7f5316c81f7f558f8566e56d8b7c5857e0f15a04ad7de96d"
+      },
+      {
+        "id": "E00-region-interpolation",
+        "points": 6,
+        "readbackSha256": "351a286c1ed1fcbc9fefda39a8e2dc6b4af5c6f59e1d5dd23e0882348e843d86",
+        "nativeReportSha256": "8e216edc221d174cd7cc33ea91c09802c7dd40033e129d277643dc65dedd5f9e"
+      },
+      {
+        "id": "E01-page-seam-interpolation",
+        "points": 6,
+        "readbackSha256": "f9423e2224ed6d65132b967847de8dd8b72fd9b56538459fd74510b54ab480ab",
+        "nativeReportSha256": "fa19cac3f41182c5261ba3b51477d5a2856471a9555e045cd5de32e0f8839ffc"
+      },
+      {
+        "id": "E02-nine-slice-seams",
+        "points": 8,
+        "readbackSha256": "2e394996548adb257c0ce31ac837153b23545a68dbc0099d8dd3f4231487bee2",
+        "nativeReportSha256": "7a77ff293fd5e3f7858803ed9f744529b47d475574763eac5bf140ce2815fcc4"
+      },
+      {
+        "id": "E03-nine-slice-zero-center",
+        "points": 6,
+        "readbackSha256": "81d51b6101378ff7da42941679057c90085392696e4000d3b2a9987bd3236ff3",
+        "nativeReportSha256": "1e0c5d85493eb5aa63cd6755c332f92070aa705fbefbbd45a955bd5537915755"
+      },
+      {
+        "id": "E04-clip-coverage",
+        "points": 8,
+        "readbackSha256": "d8e93a0be6bd0a1c5f33475cb5c3f727b7db8677d67a67a757f926955bfa1d2a",
+        "nativeReportSha256": "3c4e0bb225953b8d889a4b1f6a409a4074db292c60df11fb43ecaab97f5069d8"
+      },
+      {
+        "id": "F00-blends-transparent",
+        "points": 12,
+        "readbackSha256": "132984df48fd74c072f1e106bcf756ebb39f5d065095e7e565fa2770469ab239",
+        "nativeReportSha256": "6434fe9df06f95c10ef19b8bdf82d7686340699b4d3b3e8f4aee93909dd5098b"
+      },
+      {
+        "id": "F01-blends-opaque",
+        "points": 15,
+        "readbackSha256": "6d94b553594db549a00e6d1c28b12ef30d7ff1c67c1cf78902ff8cbc9f872a1b",
+        "nativeReportSha256": "3650d6865dd8981601d8a1e14af3d9865c5a2b81a29047ae947dd2a5a005f6a7"
+      },
+      {
+        "id": "F02-order-and-factor",
+        "points": 2,
+        "readbackSha256": "7b8f86b44d6ac62cc1519f2cad7590f4eb2b5881a5fd578cc1530d2a3e515834",
+        "nativeReportSha256": "736c9c573e0b236e5cace5237dd183aea2184af657cdfbf51c064ecc5243c8b4"
+      },
+      {
+        "id": "F03-mixed-opaque",
+        "points": 2,
+        "readbackSha256": "0e9db715f14bcdaf41a177019a62b0d0e09bf15beb4dbf6f0fda71e9ba9e1621",
+        "nativeReportSha256": "cac6bd94fd3c15287ddf4ad38fe037fa0e19fc502b09a95ada8bed861b684769"
+      },
+      {
+        "id": "H00-size-pair",
+        "points": 16,
+        "readbackSha256": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267",
+        "nativeReportSha256": "54f86817f3dd90aa099bab2e9b7dc519e09a4a5743c1c98067cd78a43df537d5"
+      },
+      {
+        "id": "H01-size-pair",
+        "points": 16,
+        "readbackSha256": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267",
+        "nativeReportSha256": "adda90b7c240e45322513e1e0d72817aa3333226d4ddf11a0c12851d4e388cb0"
+      },
+      {
+        "id": "H02-size-pair",
+        "points": 16,
+        "readbackSha256": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267",
+        "nativeReportSha256": "9de29236e0c8c06d6266ea054ae047f9344843ce1d5ae73ef8cddd44b415debf"
+      }
+    ]
+  },
+  "playwrightWebKitFollowup": {
+    "sourceCommit": "af03b682886e407a87964d663ba1aec5f21f50b3",
+    "environment": {
+      "playwright": "1.62.1",
+      "webkitRevision": "2336",
+      "browserVersion": "26.5",
+      "platform": "macOS arm64",
+      "launch": "The original five commands launched the pinned Playwright WebKit browser headlessly with their default options."
+    },
+    "scope": "Each original collector finished with exit code zero. Page resizing and emulated iPhone profiles belong to Playwright WebKit on the Mac. The Apple Safari application and physical iPhone have separate measurement records.",
+    "counts": {
+      "onDemandSamples": 15,
+      "resize2dSamples": 15,
+      "world3dPresentationCases": 15,
+      "optionalHostConfigurations": 3,
+      "numericTextReportPassed": true
+    },
+    "runs": [
+      {
+        "fixture": "tests/webkit-on-demand-browser.mjs",
+        "started": "2026-11-29T09:32:32.301696+00:00",
+        "exit": 0,
+        "raw": {
+          "receipt.json": "0b4739f6f951044b7feeac38748876c1b7139400eb7bfbceaf14a7c539d487a6"
+        },
+        "logSha256": "c4114c83fab5cba8212b658894b7d5306d79f9d6d17c99ef34bc25f870ef9010",
+        "sourceSha256": "8069320e595ef86236b5efa51695e4595580ab76e76832d23da009c065473669"
+      },
+      {
+        "fixture": "tests/webkit-2d-resize-browser.mjs",
+        "started": "2026-11-29T09:32:48.375890+00:00",
+        "exit": 0,
+        "raw": {
+          "receipt.json": "51c836170dc2c161baacbeaf3ffbb704b654756b27bd0a39c7c519646eeec968"
+        },
+        "logSha256": "5628ebdf5626f8010028ab5d2fbebbbfb10afb85848c371585dceb7bcf13ecec",
+        "sourceSha256": "1ad40e023c634570db5d2b41e1f46083792bcedffed470ed43edc4a6374724f7"
+      },
+      {
+        "fixture": "tests/world3d-presentation-resize-browser.mjs",
+        "started": "2026-11-29T09:33:03.517391+00:00",
+        "exit": 0,
+        "raw": {
+          "results.json": "cf100774fa042a485bc2f3164b3a01adc856ce6fc0932f967f7efca55f0095d7"
+        },
+        "logSha256": "204e992755da572b41a9ddcda8899fc2ec53b53ea33987f684634c82c8253d21",
+        "sourceSha256": "c8f8f80c7e84cc1f616a87822259dd73cfaa2c3497eaca1bc3c0953b2d1a0176"
+      },
+      {
+        "fixture": "examples/play/verify-retained-numeric-text.mjs",
+        "started": "2026-11-29T09:33:08.455423+00:00",
+        "exit": 0,
+        "raw": {
+          "report.json": "c7a84f63248efae78cb650261121dec3961eda9f94b7ad060e1192ec612b01eb"
+        },
+        "logSha256": "efc3749c55e9e8b2566b74f3a469968737c25ff01d486daaf53513c7b5d0bd46",
+        "sourceSha256": "86a65c41b4e5ac8726f016c704be947d3df7ea13940e4dfb7d261c6fc0c9dcf7"
+      },
+      {
+        "fixture": "examples/play/verify-optional-hosts.mjs",
+        "started": "2026-11-29T09:33:12.168605+00:00",
+        "exit": 0,
+        "raw": {
+          "receipt.json": "9f044d8c68e2d1a648e06e63443ba921e1d873b34d935724725695139ef2b403"
+        },
+        "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "d80459b6e1e433d8f14dc2b445f7cb21bffd99aa938dfb46f6db596741e8dbca"
+      }
+    ]
+  },
+  "safariDriverAndMcpFollowup": {
+    "sourceCommit": "af03b682886e407a87964d663ba1aec5f21f50b3",
+    "capabilities": {
+      "browserName": "Safari",
+      "browserVersion": "27.2",
+      "platformName": "macOS"
+    },
+    "mcp": {
+      "server": {
+        "name": "Safari",
+        "version": "1.0.0"
+      },
+      "tools": 17,
+      "verifiedOwnedPage": true,
+      "closedTestTab": true
+    },
+    "webDriverControl": {
+      "openedLocalFixture": true,
+      "actualTypedValue": "Egret27",
+      "browserTrustedClick": true,
+      "screenshot": {
+        "png": true,
+        "bytes": 46044,
+        "sha256": "8c1952fe7320703a99fb45ed2940631eb651f8da4a190ae41598005147a599f9"
+      },
+      "closedSession": true
+    },
+    "initialControlRetry": "The first local control page was read by MCP. Cleanup used an incomplete tab handle. The first desktop WebDriver session was created but its local page command timed out. The repeat used the full MCP tab handle and a threaded fixture server.",
+    "fixtureProcedure": "A new desktop-only SafariDriver session loaded the private adapter for the same three sourced WebKit fixtures. The 800 by 600 CSS viewport at device pixel ratio two yielded 1600 by 1200 screenshots. The adapter issued W3C mouse input and retained the genuine forwarded scene events separately.",
+    "initialCollector": {
+      "exitCode": 1,
+      "allChecksPassed": 4,
+      "cases": 10,
+      "caseResults": [
+        {
+          "fixture": "ondemand-game",
+          "allChecksPassed": false,
+          "assertions": 19,
+          "failures": [
+            "first-red presented pixel(s)",
+            "new-green presented pixel(s)",
+            "idle-green presented pixel(s)",
+            "late-blue presented pixel(s)",
+            "idle-blue presented pixel(s)"
+          ],
+          "sha256": "a9270d2e444aba51b5ffd510e3144a8fa9c41aa50ee8cc7631be8ae66e75da03"
+        },
+        {
+          "fixture": "ondemand-play",
+          "allChecksPassed": false,
+          "assertions": 19,
+          "failures": [
+            "first-red presented pixel(s)",
+            "new-green presented pixel(s)",
+            "idle-green presented pixel(s)",
+            "late-blue presented pixel(s)",
+            "idle-blue presented pixel(s)"
+          ],
+          "sha256": "082e0dcf69adee476a353c557d3820814593d3c7c88bb23ebf5c3152d69aac48"
+        },
+        {
+          "fixture": "ondemand-overlay",
+          "allChecksPassed": false,
+          "assertions": 19,
+          "failures": [
+            "first-red presented pixel(s)",
+            "new-green presented pixel(s)",
+            "idle-green presented pixel(s)",
+            "late-blue presented pixel(s)",
+            "idle-blue presented pixel(s)"
+          ],
+          "sha256": "239954748ef14f341b4a56e2602a44563dd44f3670dc7506a16d9651039e7a3c"
+        },
+        {
+          "fixture": "resize-game",
+          "allChecksPassed": false,
+          "assertions": 36,
+          "failures": [
+            "portrait-red presented pixel(s)",
+            "landscape-red presented pixel(s)",
+            "landscape-green presented pixel(s)",
+            "portrait-green presented pixel(s)",
+            "portrait-blue presented pixel(s)"
+          ],
+          "sha256": "e77d39c7eb8cac331d23ebacba86737b752f573923fb26ed0c7f03e08608347a"
+        },
+        {
+          "fixture": "resize-play",
+          "allChecksPassed": false,
+          "assertions": 36,
+          "failures": [
+            "portrait-red presented pixel(s)",
+            "landscape-red presented pixel(s)",
+            "landscape-green presented pixel(s)",
+            "portrait-green presented pixel(s)",
+            "portrait-blue presented pixel(s)"
+          ],
+          "sha256": "d10a958ad6de547bc7336621133ab7fa5859715c2b975334065ba1e958d8a584"
+        },
+        {
+          "fixture": "resize-overlay",
+          "allChecksPassed": false,
+          "assertions": 31,
+          "failures": [
+            "portrait-red presented pixel(s)",
+            "landscape-red presented pixel(s)",
+            "landscape-green presented pixel(s)",
+            "portrait-green presented pixel(s)",
+            "portrait-blue presented pixel(s)"
+          ],
+          "sha256": "37e137a446c2c34e516e3ebe86bdb4cdf484429a29a808d5d02617c23aaa53b1"
+        },
+        {
+          "fixture": "markers-webgl2",
+          "allChecksPassed": true,
+          "assertions": 23,
+          "failures": [],
+          "sha256": "35f0cbeec58d9a0c3c195b6d22c9592f02490cb58a67d6b7b39e9c237227eeac"
+        },
+        {
+          "fixture": "markers-webgpu",
+          "allChecksPassed": true,
+          "assertions": 23,
+          "failures": [],
+          "sha256": "09a2e3332398658f2e919aadde9d2b730254c4a3513e703cbc34051844fb0de5"
+        },
+        {
+          "fixture": "deferred-webgl2",
+          "allChecksPassed": true,
+          "assertions": 5,
+          "failures": [],
+          "sha256": "2ca69f60f90cbf90c91a1662b36c679713f0e4f8110590305da850a728ddd158"
+        },
+        {
+          "fixture": "deferred-webgpu",
+          "allChecksPassed": true,
+          "assertions": 5,
+          "failures": [],
+          "sha256": "30feb034fcf70a9ea2310667aac257737923e004b2435465e7c887ce8a6625e2"
+        }
+      ],
+      "scope": "Six source-profile screenshot rows failed their nominal color checks. All remaining collected assertions passed, including frame, geometry, same-image CSS comparisons and input."
+    },
+    "markerInput": {
+      "backendViewportPairs": 8,
+      "trustedMouseEvents": 16,
+      "forwardedMouseEvents": 8,
+      "uiActivations": 8,
+      "sceneActivations": 8,
+      "deferredMarkerActivations": 2
+    },
+    "colorMeasurement": {
+      "captureCount": 30,
+      "method": "Apple ColorSync source embedded display profile to system sRGB; same recorded image sample and CSS-control positions; maximum absolute difference across all four channels.",
+      "sourceProfileTotals": {
+        "overall": {
+          "samples": 75,
+          "exactNominal": 0,
+          "withinThreeNominal": 0,
+          "exactCss": 70,
+          "withinThreeCss": 75,
+          "maxNominal": 117,
+          "maxCss": 1
+        },
+        "ondemand": {
+          "samples": 15,
+          "exactNominal": 0,
+          "withinThreeNominal": 0,
+          "exactCss": 15,
+          "withinThreeCss": 15,
+          "maxNominal": 117,
+          "maxCss": 0
+        },
+        "resize": {
+          "samples": 60,
+          "exactNominal": 0,
+          "withinThreeNominal": 0,
+          "exactCss": 55,
+          "withinThreeCss": 60,
+          "maxNominal": 117,
+          "maxCss": 1
+        }
+      },
+      "convertedSrgbTotals": {
+        "overall": {
+          "samples": 75,
+          "exactNominal": 40,
+          "withinThreeNominal": 66,
+          "exactCss": 70,
+          "withinThreeCss": 75,
+          "maxNominal": 7,
+          "maxCss": 1
+        },
+        "ondemand": {
+          "samples": 15,
+          "exactNominal": 0,
+          "withinThreeNominal": 9,
+          "exactCss": 15,
+          "withinThreeCss": 15,
+          "maxNominal": 7,
+          "maxCss": 0
+        },
+        "resize": {
+          "samples": 60,
+          "exactNominal": 40,
+          "withinThreeNominal": 57,
+          "exactCss": 55,
+          "withinThreeCss": 60,
+          "maxNominal": 7,
+          "maxCss": 1
+        }
+      },
+      "sRGBProfileSha256": "2b3aa1645779a9e634744faf9b01e9102b0c9b88fd6deced7934df86b949af7e",
+      "captures": [
+        {
+          "name": "ondemand-game-first-red.png",
+          "originalSha256": "18c61cf8bfdfc92d8f5ef28776089892ef1d0d787923f70efb2f657dba3381b1",
+          "srgbSha256": "55f38a6602f235500b510e0b6fb667612864855ca1d4955e99013fbe1450f47e"
+        },
+        {
+          "name": "ondemand-game-new-green.png",
+          "originalSha256": "e674ba00f71c1ee15932a76d97b87f4d81078ba18f5c17b14adb93d88ed28c92",
+          "srgbSha256": "d73518926c2ed3517a6b3f8dd7a726eb9abdd061e31fb15bb58e5aa65edb69e0"
+        },
+        {
+          "name": "ondemand-game-idle-green.png",
+          "originalSha256": "e674ba00f71c1ee15932a76d97b87f4d81078ba18f5c17b14adb93d88ed28c92",
+          "srgbSha256": "d73518926c2ed3517a6b3f8dd7a726eb9abdd061e31fb15bb58e5aa65edb69e0"
+        },
+        {
+          "name": "ondemand-game-late-blue.png",
+          "originalSha256": "7eee7651c4dad4d4694280baed3d0edea86ce0ed5135d38f3f72dcca404e80e6",
+          "srgbSha256": "138a3dcada9f5ac2e8a5b2a88937c4efb5c2fe3304045a0e8965f24f07f4b308"
+        },
+        {
+          "name": "ondemand-game-idle-blue.png",
+          "originalSha256": "7eee7651c4dad4d4694280baed3d0edea86ce0ed5135d38f3f72dcca404e80e6",
+          "srgbSha256": "138a3dcada9f5ac2e8a5b2a88937c4efb5c2fe3304045a0e8965f24f07f4b308"
+        },
+        {
+          "name": "ondemand-play-first-red.png",
+          "originalSha256": "a23c17d181409a9b1768553740383a1806f11677685da8f2917cc4849328a800",
+          "srgbSha256": "3a8b18d19a7a1208a087430ffdf0afb6f80fa83a2fa2c493b193e4e91f6011bb"
+        },
+        {
+          "name": "ondemand-play-new-green.png",
+          "originalSha256": "a89c864266e8e83d2a67111b8753656863968990dbf7930bbd6a3934673b0a9d",
+          "srgbSha256": "2884f303b6bdf6c592f787158796a131a2eb1594d3c94b18b4390f064477dd2e"
+        },
+        {
+          "name": "ondemand-play-idle-green.png",
+          "originalSha256": "a89c864266e8e83d2a67111b8753656863968990dbf7930bbd6a3934673b0a9d",
+          "srgbSha256": "2884f303b6bdf6c592f787158796a131a2eb1594d3c94b18b4390f064477dd2e"
+        },
+        {
+          "name": "ondemand-play-late-blue.png",
+          "originalSha256": "cead1c7e1132cb24b73c2d9cba55e849bc8199ad232031692dd61c29a53cf5dd",
+          "srgbSha256": "a9f2cfaa66cb026f85f6ec5c60ca90bddffffbc9d7ee5ddc836a8eb726e21a39"
+        },
+        {
+          "name": "ondemand-play-idle-blue.png",
+          "originalSha256": "cead1c7e1132cb24b73c2d9cba55e849bc8199ad232031692dd61c29a53cf5dd",
+          "srgbSha256": "a9f2cfaa66cb026f85f6ec5c60ca90bddffffbc9d7ee5ddc836a8eb726e21a39"
+        },
+        {
+          "name": "ondemand-overlay-first-red.png",
+          "originalSha256": "fc5121d9d0d5c8cf2fb3273d3fc1779540935c347c1b2193fefd01b750f9ab43",
+          "srgbSha256": "220795821c38ea33fab555374399eb853f4114b7bd30ef9ee12da56e2e5b9dd2"
+        },
+        {
+          "name": "ondemand-overlay-new-green.png",
+          "originalSha256": "29e19ca7f634dd5fe2c71e87d3c28d4e46b96f29930e840a3bbc3ddfd0c9b281",
+          "srgbSha256": "6e57a134ccf43c6417d3b90b3d1b7ba3af7c2289e4d32f47b4e7f27db76cbc69"
+        },
+        {
+          "name": "ondemand-overlay-idle-green.png",
+          "originalSha256": "29e19ca7f634dd5fe2c71e87d3c28d4e46b96f29930e840a3bbc3ddfd0c9b281",
+          "srgbSha256": "6e57a134ccf43c6417d3b90b3d1b7ba3af7c2289e4d32f47b4e7f27db76cbc69"
+        },
+        {
+          "name": "ondemand-overlay-late-blue.png",
+          "originalSha256": "4b9c899c8dcd61ec5f6907bd61cbd9ef16fe892cc6a6fe3a6b89fa6eaa7eec21",
+          "srgbSha256": "0709a2a2401384acb248745fcaab3e64e1969fc87f4550b7ca94f899aebdd1fa"
+        },
+        {
+          "name": "ondemand-overlay-idle-blue.png",
+          "originalSha256": "4b9c899c8dcd61ec5f6907bd61cbd9ef16fe892cc6a6fe3a6b89fa6eaa7eec21",
+          "srgbSha256": "0709a2a2401384acb248745fcaab3e64e1969fc87f4550b7ca94f899aebdd1fa"
+        },
+        {
+          "name": "resize-game-portrait-red.png",
+          "originalSha256": "8ab3ac0b5976e668365655f8a72361ba9c9017a20a1897d349491f2db347948f",
+          "srgbSha256": "50beb845ad23e273b2258a9a50dca4d129ece788a2cad6e33deb135ebe6c90aa"
+        },
+        {
+          "name": "resize-game-landscape-red.png",
+          "originalSha256": "eb39039dcb6112ff6f5776d136afc703730e4d55d7de3df612647c790588bd29",
+          "srgbSha256": "804140be21129cdf4a08a84c8c01b05046193ea3175bd3ba63ed88b028a49cd8"
+        },
+        {
+          "name": "resize-game-landscape-green.png",
+          "originalSha256": "ede750dcd7d59102b398e5871ccffb69f8e69e31e7f7c23d936eb119216ea42c",
+          "srgbSha256": "a9236b62df7b6c3a3f0163455d6d47ed1d7b67edb4c73b4dbd4a0e9d4e13b8ab"
+        },
+        {
+          "name": "resize-game-portrait-green.png",
+          "originalSha256": "074145adc5cf9275071702ac01f07e79e824c26f3edc046187bf222240e1a504",
+          "srgbSha256": "7c8719d29113bec409ab159d058655a03c16a1165862cde9fa1356c800eeb9bf"
+        },
+        {
+          "name": "resize-game-portrait-blue.png",
+          "originalSha256": "48ffa646cc5577397bb19fe25da6b853fa0be23de58d501b751ff2d72823bd9d",
+          "srgbSha256": "ae613322fa3f6b915e56b145a525dfd7eaaf71a10c8c6597160158002ea93975"
+        },
+        {
+          "name": "resize-play-portrait-red.png",
+          "originalSha256": "edd399e175e15583d4bc93da3e5b23e74fe612b1fa7c9730eae6f0e91aff5108",
+          "srgbSha256": "1a741fcd000829765552b516c3d2a294a916bc82299915ce2497760c18bb6a17"
+        },
+        {
+          "name": "resize-play-landscape-red.png",
+          "originalSha256": "043e2b0087a38c68c94d17454d619cf1e048acb2c47fb94709f01a41df386be8",
+          "srgbSha256": "fabbae45bafed5d09cf24521ed43bafa2e5a8fa7437c52f4dd37dfcc39696818"
+        },
+        {
+          "name": "resize-play-landscape-green.png",
+          "originalSha256": "4171d10ca0fb4c756577c18fda633d938d82af0fff73d84f2916374c2636de83",
+          "srgbSha256": "05ac0f1577335dce3f0a7617db3ef623a01f9fe9a983827275e851c91d8c87d7"
+        },
+        {
+          "name": "resize-play-portrait-green.png",
+          "originalSha256": "4e56e1508e7d436632a742db63026bb0d56b53d5cc74efa3666455fff4f2ae6e",
+          "srgbSha256": "ef84b22e5be9ae321e4f428c6f74325110c570ffd232aaff2262dc7b0abe4690"
+        },
+        {
+          "name": "resize-play-portrait-blue.png",
+          "originalSha256": "f0465818f61e0d2e8811ee5b613cfcc437d597fb5f6be81415846f951713a40d",
+          "srgbSha256": "6b4aff063077a4ab1109c87457c865dd5c19b8394ece473b3edccb45ac892eab"
+        },
+        {
+          "name": "resize-overlay-portrait-red.png",
+          "originalSha256": "5064305b907db2611169b2a95a5047b1c43618573120f40c5ef0f3a7f8a2ae3b",
+          "srgbSha256": "2cf6b5ed13f39e1c7448f87b77efce79bd598c66b66e0a43be3b5f61ea17228f"
+        },
+        {
+          "name": "resize-overlay-landscape-red.png",
+          "originalSha256": "4e95558177d8acc101cd0116e55015b809876e71b913a8957f603763cb856bab",
+          "srgbSha256": "486cd5f2bfe84c0511983a619d3f5fdbc12de70d218a159ec93ab79672ac5808"
+        },
+        {
+          "name": "resize-overlay-landscape-green.png",
+          "originalSha256": "e3558076a1cb12e62783ccad4ae58936cd7e6c727f999d029b9a3c3dff5f5dfd",
+          "srgbSha256": "4653d5032441d5521a82137ff8d1387d31ecce308a1964d769a38c2c1e44bceb"
+        },
+        {
+          "name": "resize-overlay-portrait-green.png",
+          "originalSha256": "d0347a89e0a6fd9429bd4e6365b1eb0a703c954e0650bcd44cd1a64b15a84e63",
+          "srgbSha256": "b481c5830b759622066273718c74166a8f1fbc22ff756c1c3b6b05854756fe0d"
+        },
+        {
+          "name": "resize-overlay-portrait-blue.png",
+          "originalSha256": "bccff6f03254127132bfaa3b6e432bc0ee6bf4b0af88475c28c78d3579c7654a",
+          "srgbSha256": "818901c0dd636786ee5928cb626e7d95fc4bac2a2e7067c0d097e6b6c67aa691"
+        }
+      ],
+      "rawPointRecordSha256": "165dc4955f0614ec43c0d3a3c8629ae8c95a5bcbc9c9b2db69c4e6c78f29de26"
+    },
+    "rawSha256": {
+      "desktop-session.json": "d1f52433ca95e6b1ea9f9709954a5d56ab2683dd107cb0255dace8e2d3ccbc05",
+      "summary.json": "690b83fb0622878b25ffec6dc4e1b815ac25a7c6ef086278906558f9c1b56c0f",
+      "desktop-control-retry.py": "75250faae40c7b0a39be0679fd628e3e8c6e4645fde0256f0889f7d3139f3f6e",
+      "profile-desktop-control.cjs": "e24d3a7d67e800af10bfd33ec306f191b25c79aae7468112adb7dcfd5de9c410",
+      "desktop-control-20261129T093931Z.json": "6538284a97a02dd520d145f5229d92f3344a18c0f21c3985754f7e757ad58300",
+      "desktop-control-20261129T094055Z.json": "e73bd6d050ecf7dc4dc8946621c9a8803ce7f3cb864cce7e2b6930f685c5d2e0"
+    },
+    "fixtureAdapterSha256": {
+      "desktop-safari-driver.py": "84b6beff81c49a65426844c596228832bc9f1a55852c33c1c2f2716d335441e1",
+      "desktop-safari-probe.cjs": "e20f4d3fd1e2af7ba133e2e46d417a3956a4f79d8af3b2eb9b77a67352e1ad10"
+    }
+  }
+}

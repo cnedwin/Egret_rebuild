@@ -349,6 +349,39 @@ async function fixture(run, options = {}) {
   }
 }
 
+test('MP browser admits only WebIDL long pointer IDs other than the non-pointer sentinel', async () =>
+  fixture(({ browser, input }) => {
+    for (const pointerId of [-2147483649, -1, 2147483648]) browser.emit(browser.canvas, 'pointerdown', { pointerId });
+    assert.equal(input.contacts.length, 0);
+    for (const pointerId of [-2147483648, 2147483647]) browser.emit(browser.canvas, 'pointerdown', { pointerId });
+    assert.deepEqual([...browser.captures], [-2147483648, 2147483647]);
+  }));
+
+test('MP browser keeps signed touch IDs intact through native capture and terminal delivery', async () =>
+  fixture(({ browser, input, notifications }) => {
+    const touch = -1850474908;
+    browser.emit(browser.canvas, 'pointerdown', { pointerId: -1 });
+    browser.emit(browser.canvas, 'pointerdown', { pointerId: touch });
+    browser.emit(browser.canvas, 'pointerdown', { pointerId: -touch });
+    assert.deepEqual([...browser.captures], [touch, -touch]);
+    browser.emit(browser.window, 'pointermove', { pointerId: touch });
+    browser.emit(browser.window, 'pointerup', { pointerId: touch, buttons: 0 });
+    assert.deepEqual([...browser.captures], [-touch]);
+    browser.emit(browser.window, 'pointercancel', { pointerId: -touch });
+    assert.deepEqual(
+      notifications.map(n => [n.kind, n.contact.session.pointerId]),
+      [
+        ['begin', touch],
+        ['begin', -touch],
+        ['move', touch],
+        ['end', touch],
+        ['cancel', -touch]
+      ]
+    );
+    assert.equal(browser.captures.size, 0);
+    assert.equal(input.contacts.length, 0);
+  }));
+
 test('MP browser admits both non-primary touches and maps CSS to logical coordinates once', async () =>
   fixture(f => {
     f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 10, clientX: 50, clientY: 60 });

@@ -1,0 +1,3539 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "subject": "Physical iPhone Safari signed pointer ID retest",
+  "fixtureInputsAtEvidenceCheckout": [
+    {
+      "path": "examples/outfit-studio/main.mjs",
+      "bytes": 34754,
+      "sha256": "6be93eda8ccbaa6c34bd6dea53fd8835255bf3388b881b76e2f1b98221e6e35b"
+    },
+    {
+      "path": "examples/outfit-studio/touch.mjs",
+      "bytes": 5072,
+      "sha256": "1c47fad7cd5f8b6a7073c2c5ea672efb556dc84f720dad33721b0b37f7a40525"
+    },
+    {
+      "path": "examples/mobile/pointers.mjs",
+      "bytes": 12092,
+      "sha256": "50ca1dd4cd916a125f19a47233faaefacd82bed708aba1fc4d902782f5c0a3a3"
+    },
+    {
+      "path": "packages/engine/dist/web/BrowserPointerInput.js",
+      "bytes": 25112,
+      "sha256": "f2ac44944ea981520df29f8f3490d4300a9c5e5b5f8faccca42e5e26b08ebced"
+    },
+    {
+      "path": "packages/runtime/dist/input/PointerRouter.js",
+      "bytes": 16095,
+      "sha256": "c770379691c8d15409894f5f4f010589d209412c283af93bd2bdb1a1312b287d"
+    }
+  ],
+  "revisions": {
+    "ff3b400b36df8c1f1c560a1975e6ad88534a78c1": {
+      "actualFetchedBytes": {
+        "examples/outfit-studio/main.mjs": "6be93eda8ccbaa6c34bd6dea53fd8835255bf3388b881b76e2f1b98221e6e35b",
+        "examples/mobile/pointers.mjs": "50ca1dd4cd916a125f19a47233faaefacd82bed708aba1fc4d902782f5c0a3a3",
+        "packages/runtime/dist/input/PointerRouter.js": "c770379691c8d15409894f5f4f010589d209412c283af93bd2bdb1a1312b287d",
+        "packages/engine/dist/web/BrowserPointerInput.js": "f2ac44944ea981520df29f8f3490d4300a9c5e5b5f8faccca42e5e26b08ebced",
+        "examples/outfit-studio/touch.mjs": "1c47fad7cd5f8b6a7073c2c5ea672efb556dc84f720dad33721b0b37f7a40525"
+      },
+      "matchedAgainstCheckout": true,
+      "firstRaw": "baseline-2026-11-29T09-22-21-664Z-identity"
+    },
+    "af03b682886e407a87964d663ba1aec5f21f50b3": {
+      "actualFetchedBytes": {
+        "examples/outfit-studio/main.mjs": "6be93eda8ccbaa6c34bd6dea53fd8835255bf3388b881b76e2f1b98221e6e35b",
+        "examples/mobile/pointers.mjs": "50ca1dd4cd916a125f19a47233faaefacd82bed708aba1fc4d902782f5c0a3a3",
+        "packages/runtime/dist/input/PointerRouter.js": "f7d2ce52e6852551c05ff4dd07ee989e28cb446d34fba9962513bda208326047",
+        "packages/engine/dist/web/BrowserPointerInput.js": "6ae5942779d1f6e4d1baf390d5a28ad1200194d82d50907ed836adcb7dfe1121",
+        "examples/outfit-studio/touch.mjs": "1c47fad7cd5f8b6a7073c2c5ea672efb556dc84f720dad33721b0b37f7a40525"
+      },
+      "matchedAgainstCheckout": true,
+      "firstRaw": "candidate-2026-11-29T09-31-00-639Z-identity"
+    }
+  },
+  "measurement": {
+    "tool": "Apple SafariDriver, physical iPhone USB, W3C touch pointer actions; Safari 27.2",
+    "localOrigin": "Finite private TLS test fixture. Each tested source path was fetched and hashed in physical Safari using Web Crypto and compared with the exact tested checkout.",
+    "input": "A hardware-device automated touch is aimed at the center of the original mobile left region or Outfit Studio action. The page records trusted pointer events, original ID, actual DOM target, CSS bounds, gotpointercapture, lostpointercapture and hasPointerCapture after release.",
+    "receipt": "The mobile fixture reports original begin and end notifications with their pointer IDs. The Studio fixture reports a unique action, exact trusted pointerup timestamp and a later completed frame. Browser-native capture may be implicit for direct touch.",
+    "negativeCriterion": "Both native down and up must land on the original canvas inside the authored control and share the negative raw ID. A corrected result additionally requires the actual matching product callback, native capture sequence and no remaining contact.",
+    "timing": "Studio latency measures the interval between the trusted DOM event timestamp and product-recorded completed frame. Physical contact-to-photon and human input have independent measurement requirements."
+  },
+  "investigation": {
+    "normalRestartsOfTestSafari": 3,
+    "naturalSeedRestarts": 2,
+    "stalledSupplementarySessionCleanup": 1,
+    "rawSha256": "68b31450ccb5c7e455aac92868e87269c8bfffbdd498cb6e20352695610e5fcf",
+    "action": "Natural-seed restarts followed closure of the owned WebDriver session. One additional normal termination retired a stalled supplemental multi-contact test. The operating system selected all raw pointer IDs. All positive, negative and missed-target observations are retained."
+  },
+  "summary": [
+    {
+      "scope": "baseline",
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "backend": "webgl2",
+      "scene": "mobile",
+      "trials": 6,
+      "positiveOnTarget": 2,
+      "negativeOnTarget": 2,
+      "reproducedNegativeFailures": 2,
+      "verifiedNegativeCallbacks": 0
+    },
+    {
+      "scope": "baseline",
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "backend": "webgl2",
+      "scene": "studio",
+      "trials": 6,
+      "positiveOnTarget": 3,
+      "negativeOnTarget": 3,
+      "reproducedNegativeFailures": 3,
+      "verifiedNegativeCallbacks": 0
+    },
+    {
+      "scope": "baseline",
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "backend": "webgpu",
+      "scene": "mobile",
+      "trials": 6,
+      "positiveOnTarget": 2,
+      "negativeOnTarget": 2,
+      "reproducedNegativeFailures": 2,
+      "verifiedNegativeCallbacks": 0
+    },
+    {
+      "scope": "baseline",
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "backend": "webgpu",
+      "scene": "studio",
+      "trials": 6,
+      "positiveOnTarget": 3,
+      "negativeOnTarget": 3,
+      "reproducedNegativeFailures": 3,
+      "verifiedNegativeCallbacks": 0
+    },
+    {
+      "scope": "candidate",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgl2",
+      "scene": "mobile",
+      "trials": 2,
+      "positiveOnTarget": 0,
+      "negativeOnTarget": 2,
+      "reproducedNegativeFailures": 0,
+      "verifiedNegativeCallbacks": 2
+    },
+    {
+      "scope": "candidate",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgl2",
+      "scene": "studio",
+      "trials": 3,
+      "positiveOnTarget": 0,
+      "negativeOnTarget": 102,
+      "reproducedNegativeFailures": 0,
+      "verifiedNegativeCallbacks": 102
+    },
+    {
+      "scope": "candidate",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgpu",
+      "scene": "mobile",
+      "trials": 2,
+      "positiveOnTarget": 0,
+      "negativeOnTarget": 2,
+      "reproducedNegativeFailures": 0,
+      "verifiedNegativeCallbacks": 2
+    },
+    {
+      "scope": "candidate",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgpu",
+      "scene": "studio",
+      "trials": 3,
+      "positiveOnTarget": 0,
+      "negativeOnTarget": 102,
+      "reproducedNegativeFailures": 0,
+      "verifiedNegativeCallbacks": 102
+    }
+  ],
+  "trials": [
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "baseline-2026-11-29T09-22-21-664Z",
+      "started": "2026-11-29T09:22:39.079Z",
+      "ended": "2026-11-29T09:22:41.701Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 1,
+      "verdict": "incomplete-or-inconclusive",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          387
+        ],
+        "acceptedBox": [
+          32,
+          283,
+          175,
+          208
+        ],
+        "rawPointerId": 378859233,
+        "downPoint": [
+          120,
+          230
+        ],
+        "upPoint": [
+          120,
+          230
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": false,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859233,
+            "canvas": false,
+            "hasCapture": false
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859233,
+            "canvas": false,
+            "hasCapture": false
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859233,
+            "canvas": false,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859233,
+            "canvas": false,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-22-21-664Z-identity",
+      "raw": "baseline-2026-11-29T09-22-21-664Z-webgl2-mobile",
+      "harnessSha256": "6c6290ab8a55c844f74472a16a4fa5aebfe777905e51da1d24550991ccc17034",
+      "driverSha256": "f8d3c08e191d7d459d0cc65bc6f7d362124b6d55672be0bc57c76c83dee1bede",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "baseline-2026-11-29T09-22-21-664Z",
+      "started": "2026-11-29T09:22:29.894Z",
+      "ended": "2026-11-29T09:22:39.078Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": 378859232,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859232,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859232,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859232,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859232,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 8,
+          "eventAt": 8568,
+          "latencyMs": 65,
+          "completedAt": 8633,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 65,
+      "sourceIdentity": "baseline-2026-11-29T09-22-21-664Z-identity",
+      "raw": "baseline-2026-11-29T09-22-21-664Z-webgl2-studio",
+      "harnessSha256": "6c6290ab8a55c844f74472a16a4fa5aebfe777905e51da1d24550991ccc17034",
+      "driverSha256": "f8d3c08e191d7d459d0cc65bc6f7d362124b6d55672be0bc57c76c83dee1bede",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "baseline-2026-11-29T09-22-21-664Z",
+      "started": "2026-11-29T09:22:52.463Z",
+      "ended": "2026-11-29T09:22:57.085Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 1,
+      "verdict": "incomplete-or-inconclusive",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          387
+        ],
+        "acceptedBox": [
+          32,
+          283,
+          175,
+          208
+        ],
+        "rawPointerId": 378859235,
+        "downPoint": [
+          120,
+          230
+        ],
+        "upPoint": [
+          120,
+          230
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": false,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859235,
+            "canvas": false,
+            "hasCapture": false
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859235,
+            "canvas": false,
+            "hasCapture": false
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859235,
+            "canvas": false,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859235,
+            "canvas": false,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-22-21-664Z-identity",
+      "raw": "baseline-2026-11-29T09-22-21-664Z-webgpu-mobile",
+      "harnessSha256": "6c6290ab8a55c844f74472a16a4fa5aebfe777905e51da1d24550991ccc17034",
+      "driverSha256": "f8d3c08e191d7d459d0cc65bc6f7d362124b6d55672be0bc57c76c83dee1bede",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "baseline-2026-11-29T09-22-21-664Z",
+      "started": "2026-11-29T09:22:41.701Z",
+      "ended": "2026-11-29T09:22:52.463Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": 378859234,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859234,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859234,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859234,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859234,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 22,
+          "eventAt": 10619,
+          "latencyMs": 65,
+          "completedAt": 10684,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 65,
+      "sourceIdentity": "baseline-2026-11-29T09-22-21-664Z-identity",
+      "raw": "baseline-2026-11-29T09-22-21-664Z-webgpu-studio",
+      "harnessSha256": "6c6290ab8a55c844f74472a16a4fa5aebfe777905e51da1d24550991ccc17034",
+      "driverSha256": "f8d3c08e191d7d459d0cc65bc6f7d362124b6d55672be0bc57c76c83dee1bede",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "baseline-2026-11-29T09-24-16-612Z",
+      "started": "2026-11-29T09:24:37.730Z",
+      "ended": "2026-11-29T09:24:40.288Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": 378859237,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859237,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859237,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859237,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859237,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": 378859237,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": 378859237,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-24-16-612Z-identity",
+      "raw": "baseline-2026-11-29T09-24-16-612Z-webgl2-mobile",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "baseline-2026-11-29T09-24-16-612Z",
+      "started": "2026-11-29T09:24:25.428Z",
+      "ended": "2026-11-29T09:24:37.729Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": 378859236,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859236,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859236,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859236,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859236,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 25,
+          "eventAt": 11731,
+          "latencyMs": 68,
+          "completedAt": 11799,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 68,
+      "sourceIdentity": "baseline-2026-11-29T09-24-16-612Z-identity",
+      "raw": "baseline-2026-11-29T09-24-16-612Z-webgl2-studio",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "baseline-2026-11-29T09-24-16-612Z",
+      "started": "2026-11-29T09:24:49.965Z",
+      "ended": "2026-11-29T09:24:55.361Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": 378859239,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859239,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859239,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859239,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859239,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": 378859239,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": 378859239,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-24-16-612Z-identity",
+      "raw": "baseline-2026-11-29T09-24-16-612Z-webgpu-mobile",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "baseline-2026-11-29T09-24-16-612Z",
+      "started": "2026-11-29T09:24:40.291Z",
+      "ended": "2026-11-29T09:24:49.959Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": 378859238,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 378859238,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 378859238,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 378859238,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 378859238,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 18,
+          "eventAt": 9066,
+          "latencyMs": 71,
+          "completedAt": 9137,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 71,
+      "sourceIdentity": "baseline-2026-11-29T09-24-16-612Z-identity",
+      "raw": "baseline-2026-11-29T09-24-16-612Z-webgpu-studio",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "baseline-2026-11-29T09-25-52-285Z",
+      "started": "2026-11-29T09:26:11.661Z",
+      "ended": "2026-11-29T09:26:15.861Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": 1826089329,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 1826089329,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 1826089329,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 1826089329,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 1826089329,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": 1826089329,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": 1826089329,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-25-52-285Z-identity",
+      "raw": "baseline-2026-11-29T09-25-52-285Z-webgl2-mobile",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "baseline-2026-11-29T09-25-52-285Z",
+      "started": "2026-11-29T09:26:00.204Z",
+      "ended": "2026-11-29T09:26:11.661Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": 1826089328,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 1826089328,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 1826089328,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 1826089328,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 1826089328,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 24,
+          "eventAt": 10845,
+          "latencyMs": 69,
+          "completedAt": 10914,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 69,
+      "sourceIdentity": "baseline-2026-11-29T09-25-52-285Z-identity",
+      "raw": "baseline-2026-11-29T09-25-52-285Z-webgl2-studio",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "baseline-2026-11-29T09-25-52-285Z",
+      "started": "2026-11-29T09:26:27.656Z",
+      "ended": "2026-11-29T09:26:31.124Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": 1826089331,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 1826089331,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 1826089331,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 1826089331,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 1826089331,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": 1826089331,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": 1826089331,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-25-52-285Z-identity",
+      "raw": "baseline-2026-11-29T09-25-52-285Z-webgpu-mobile",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "baseline-2026-11-29T09-25-52-285Z",
+      "started": "2026-11-29T09:26:15.862Z",
+      "ended": "2026-11-29T09:26:27.656Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 1,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "positive-input-control",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": 1826089330,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": 1826089330,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": 1826089330,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": 1826089330,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": 1826089330,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 219,
+          "eventAt": 11191,
+          "latencyMs": 77,
+          "completedAt": 11268,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 77,
+      "sourceIdentity": "baseline-2026-11-29T09-25-52-285Z-identity",
+      "raw": "baseline-2026-11-29T09-25-52-285Z-webgpu-studio",
+      "harnessSha256": "fd6848cf62fc8bbd14ca680e54e586e42e47f390c59d2d7c26efb97cab3bc115",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-27-07-176Z",
+      "started": "2026-11-29T09:27:24.548Z",
+      "ended": "2026-11-29T09:27:29.086Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010695,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010695,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010695,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010695,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010695,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-27-13-836Z-identity",
+      "raw": "baseline-2026-11-29T09-27-13-836Z-webgl2-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-27-07-176Z",
+      "started": "2026-11-29T09:27:14.566Z",
+      "ended": "2026-11-29T09:27:24.548Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010696,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010696,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010696,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010696,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010696,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-27-13-836Z-identity",
+      "raw": "baseline-2026-11-29T09-27-13-836Z-webgl2-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-27-07-176Z",
+      "started": "2026-11-29T09:27:37.562Z",
+      "ended": "2026-11-29T09:27:42.263Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010693,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010693,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010693,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010693,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010693,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-27-13-836Z-identity",
+      "raw": "baseline-2026-11-29T09-27-13-836Z-webgpu-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-27-07-176Z",
+      "started": "2026-11-29T09:27:29.086Z",
+      "ended": "2026-11-29T09:27:37.562Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010694,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010694,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010694,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010694,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010694,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-27-13-836Z-identity",
+      "raw": "baseline-2026-11-29T09-27-13-836Z-webgpu-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:29:22.483Z",
+      "ended": "2026-11-29T09:30:08.611Z",
+      "requested": 1,
+      "recorded": 0,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "incomplete-or-inconclusive",
+      "sourceIdentity": "baseline-2026-11-29T09-29-14-820Z-identity",
+      "raw": "baseline-2026-11-29T09-29-14-820Z-webgl2-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "TypeError: Importing a module script failed.",
+      "error": "Error: Original scene did not reach ready"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:29:14.979Z",
+      "ended": "2026-11-29T09:29:22.482Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010692,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010692,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010692,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010692,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010692,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-29-14-820Z-identity",
+      "raw": "baseline-2026-11-29T09-29-14-820Z-webgl2-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:30:14.612Z",
+      "ended": "2026-11-29T09:31:00.328Z",
+      "requested": 1,
+      "recorded": 0,
+      "negativeOnTarget": 0,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "incomplete-or-inconclusive",
+      "sourceIdentity": "baseline-2026-11-29T09-29-14-820Z-identity",
+      "raw": "baseline-2026-11-29T09-29-14-820Z-webgpu-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "TypeError: Importing a module script failed.",
+      "error": "Error: Original scene did not reach ready"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:30:08.611Z",
+      "ended": "2026-11-29T09:30:14.612Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010691,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010691,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010691,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010691,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010691,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-29-14-820Z-identity",
+      "raw": "baseline-2026-11-29T09-29-14-820Z-webgpu-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:16.092Z",
+      "ended": "2026-11-29T09:36:21.133Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010485,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010485,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010485,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010485,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010485,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-36-06-079Z-identity",
+      "raw": "baseline-2026-11-29T09-36-06-079Z-webgl2-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:06.356Z",
+      "ended": "2026-11-29T09:36:16.092Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010486,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010486,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010486,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010486,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010486,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-36-06-079Z-identity",
+      "raw": "baseline-2026-11-29T09-36-06-079Z-webgl2-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:31.986Z",
+      "ended": "2026-11-29T09:36:35.074Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010483,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010483,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010483,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010483,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010483,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-36-06-079Z-identity",
+      "raw": "baseline-2026-11-29T09-36-06-079Z-webgpu-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+      "scope": "baseline",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:21.133Z",
+      "ended": "2026-11-29T09:36:31.986Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 1,
+      "negativeWithCallbackAndCapture": 0,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "reproduced-signed-failure",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010484,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 0,
+        "matchingProductCallback": false,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010484,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010484,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010484,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010484,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "baseline-2026-11-29T09-36-06-079Z-identity",
+      "raw": "baseline-2026-11-29T09-36-06-079Z-webgpu-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:31:08.414Z",
+      "ended": "2026-11-29T09:31:12.425Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010689,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010689,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010689,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010689,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010689,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": -1848010689,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": -1848010689,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "candidate-2026-11-29T09-31-00-639Z-identity",
+      "raw": "candidate-2026-11-29T09-31-00-639Z-webgl2-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:31:00.991Z",
+      "ended": "2026-11-29T09:31:08.413Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010690,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010690,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010690,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010690,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010690,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 9,
+          "eventAt": 7084,
+          "latencyMs": 55,
+          "completedAt": 7139,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 55,
+      "sourceIdentity": "candidate-2026-11-29T09-31-00-639Z-identity",
+      "raw": "candidate-2026-11-29T09-31-00-639Z-webgl2-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:31:19.051Z",
+      "ended": "2026-11-29T09:31:22.565Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010687,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010687,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010687,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010687,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010687,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": -1848010687,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": -1848010687,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "candidate-2026-11-29T09-31-00-639Z-identity",
+      "raw": "candidate-2026-11-29T09-31-00-639Z-webgpu-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-29-08-356Z",
+      "started": "2026-11-29T09:31:12.425Z",
+      "ended": "2026-11-29T09:31:19.051Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010688,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010688,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010688,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010688,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010688,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 55,
+          "eventAt": 6020,
+          "latencyMs": 78,
+          "completedAt": 6098,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 78,
+      "sourceIdentity": "candidate-2026-11-29T09-31-00-639Z-identity",
+      "raw": "candidate-2026-11-29T09-31-00-639Z-webgpu-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-32-24-635Z",
+      "started": "2026-11-29T09:32:32.061Z",
+      "ended": "2026-11-29T09:34:09.222Z",
+      "requested": 100,
+      "recorded": 100,
+      "negativeOnTarget": 100,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 100,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010686,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010686,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010686,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010686,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010686,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 23,
+          "eventAt": 7123,
+          "latencyMs": 75,
+          "completedAt": 7198,
+          "action": 1
+        }
+      },
+      "last": {
+        "sequence": 100,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010587,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010587,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010587,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010587,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010587,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 221,
+          "eventAt": 96769,
+          "latencyMs": 56,
+          "completedAt": 96825,
+          "action": 100
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 75,
+      "sourceIdentity": "candidate-2026-11-29T09-32-31-695Z-identity",
+      "raw": "candidate-2026-11-29T09-32-31-695Z-webgl2-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-32-24-635Z",
+      "started": "2026-11-29T09:34:09.223Z",
+      "ended": "2026-11-29T09:35:54.460Z",
+      "requested": 100,
+      "recorded": 100,
+      "negativeOnTarget": 100,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 100,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010586,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010586,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010586,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010586,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010586,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 26,
+          "eventAt": 10789,
+          "latencyMs": 58,
+          "completedAt": 10847,
+          "action": 1
+        }
+      },
+      "last": {
+        "sequence": 100,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010487,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010487,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010487,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010487,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010487,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 224,
+          "eventAt": 104966,
+          "latencyMs": 59,
+          "completedAt": 105025,
+          "action": 100
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 76,
+      "sourceIdentity": "candidate-2026-11-29T09-32-31-695Z-identity",
+      "raw": "candidate-2026-11-29T09-32-31-695Z-webgpu-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "mobile",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:46.769Z",
+      "ended": "2026-11-29T09:36:49.322Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010481,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010481,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010481,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010481,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010481,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": -1848010481,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": -1848010481,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "candidate-2026-11-29T09-36-35-466Z-identity",
+      "raw": "candidate-2026-11-29T09-36-35-466Z-webgl2-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "studio",
+      "backend": "webgl2",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:35.642Z",
+      "ended": "2026-11-29T09:36:46.768Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010482,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010482,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010482,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010482,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010482,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 29,
+          "eventAt": 10522,
+          "latencyMs": 66,
+          "completedAt": 10588,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 66,
+      "sourceIdentity": "candidate-2026-11-29T09-36-35-466Z-identity",
+      "raw": "candidate-2026-11-29T09-36-35-466Z-webgl2-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "mobile",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:57.183Z",
+      "ended": "2026-11-29T09:36:59.681Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          119.5,
+          544
+        ],
+        "acceptedBox": [
+          32,
+          440,
+          175,
+          208
+        ],
+        "rawPointerId": -1848010479,
+        "downPoint": [
+          120,
+          544
+        ],
+        "upPoint": [
+          120,
+          544
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010479,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010479,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010479,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010479,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "productPointerIds": [
+          {
+            "kind": "begin",
+            "rawId": -1848010479,
+            "region": "left"
+          },
+          {
+            "kind": "end",
+            "rawId": -1848010479,
+            "region": "left"
+          }
+        ],
+        "presented": null
+      },
+      "sourceIdentity": "candidate-2026-11-29T09-36-35-466Z-identity",
+      "raw": "candidate-2026-11-29T09-36-35-466Z-webgpu-mobile",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    },
+    {
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "scope": "candidate",
+      "scene": "studio",
+      "backend": "webgpu",
+      "pair": "2026-11-29T09-35-59-353Z",
+      "started": "2026-11-29T09:36:49.322Z",
+      "ended": "2026-11-29T09:36:57.183Z",
+      "requested": 1,
+      "recorded": 1,
+      "negativeOnTarget": 1,
+      "positiveOnTarget": 0,
+      "negativeWithoutCallback": 0,
+      "negativeWithCallbackAndCapture": 1,
+      "allUnmatchedOnTarget": 0,
+      "verdict": "verified-signed-retest",
+      "first": {
+        "sequence": 1,
+        "expectedCenter": [
+          359.828125,
+          236.83906249999998
+        ],
+        "acceptedBox": [
+          324.178125,
+          213.44375,
+          71.3,
+          46.790625
+        ],
+        "rawPointerId": -1848010480,
+        "downPoint": [
+          360,
+          237
+        ],
+        "upPoint": [
+          360,
+          237
+        ],
+        "downTrusted": true,
+        "upTrusted": true,
+        "hitOriginalCanvas": true,
+        "gotPointerCapture": true,
+        "lostPointerCapture": true,
+        "captureReleased": true,
+        "productActionDelta": 1,
+        "matchingProductCallback": true,
+        "remainingActiveContacts": 0,
+        "nativeTimeline": [
+          {
+            "kind": "pointerdown",
+            "rawId": -1848010480,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "gotpointercapture",
+            "rawId": -1848010480,
+            "canvas": true,
+            "hasCapture": true
+          },
+          {
+            "kind": "pointerup",
+            "rawId": -1848010480,
+            "canvas": true,
+            "hasCapture": false
+          },
+          {
+            "kind": "lostpointercapture",
+            "rawId": -1848010480,
+            "canvas": true,
+            "hasCapture": false
+          }
+        ],
+        "presented": {
+          "frame": 32,
+          "eventAt": 7257,
+          "latencyMs": 59,
+          "completedAt": 7316,
+          "action": 1
+        }
+      },
+      "p95AutomationToCompletedFrameMs": 59,
+      "sourceIdentity": "candidate-2026-11-29T09-36-35-466Z-identity",
+      "raw": "candidate-2026-11-29T09-36-35-466Z-webgpu-studio",
+      "harnessSha256": "c109bc0718680dd421f75c1585c44e39522d91068b4eb203b1d5fbdf70034a5a",
+      "driverSha256": "1381bc679c30c30483dbe60185ab39a57be54a4d1626f978fbfd57e6748fb980",
+      "close": "closed"
+    }
+  ],
+  "rawEvidence": [
+    {
+      "id": "baseline-2026-11-29T09-22-21-664Z-identity",
+      "bytes": 1542,
+      "sha256": "a4b640a394dd351b4fb6a68fac5ad1c0711d878fbf8344eaeda416711890101d"
+    },
+    {
+      "id": "baseline-2026-11-29T09-22-21-664Z-webgl2-mobile",
+      "bytes": 2715,
+      "sha256": "4d3dbd2d850c92c76436dc13be6d1891b8609cf1093585d3b11b5e32ad0e0087"
+    },
+    {
+      "id": "baseline-2026-11-29T09-22-21-664Z-webgl2-studio",
+      "bytes": 3720,
+      "sha256": "70d596a804db8adff32f48fd792361fd49a28789d379ca4df774b5517717f38d"
+    },
+    {
+      "id": "baseline-2026-11-29T09-22-21-664Z-webgpu-mobile",
+      "bytes": 2715,
+      "sha256": "65560646060df1fc542efd789302d79bfebb209b55d572caf485d93c81eeea3b"
+    },
+    {
+      "id": "baseline-2026-11-29T09-22-21-664Z-webgpu-studio",
+      "bytes": 3732,
+      "sha256": "3381a32da9cb6349a9a97643d8a99f816fa457ecf498674a7beb6e307a302455"
+    },
+    {
+      "id": "baseline-2026-11-29T09-24-16-612Z-identity",
+      "bytes": 1542,
+      "sha256": "2a4836e8ca2a3affd909aff57344b13d57c96fe648785204455e951e28a45272"
+    },
+    {
+      "id": "baseline-2026-11-29T09-24-16-612Z-webgl2-mobile",
+      "bytes": 3358,
+      "sha256": "68b935b0020aee6bf9267681d6b53f40c2df28a53fe79bc9dfedd0eb81f7e32f"
+    },
+    {
+      "id": "baseline-2026-11-29T09-24-16-612Z-webgl2-studio",
+      "bytes": 3732,
+      "sha256": "87675ecb81a80a456c19af3f84b3347f76a98af21cc786f49370529274f49526"
+    },
+    {
+      "id": "baseline-2026-11-29T09-24-16-612Z-webgpu-mobile",
+      "bytes": 3358,
+      "sha256": "6bc9cb5681d1e22d58765d8ef0864f6efa43fc11db8dbce71ae9dd5d4a7c5250"
+    },
+    {
+      "id": "baseline-2026-11-29T09-24-16-612Z-webgpu-studio",
+      "bytes": 3724,
+      "sha256": "a5a8a4d44e4b884394805da43af47a6254609c2eee41adf455bdfcb5e84098da"
+    },
+    {
+      "id": "baseline-2026-11-29T09-25-52-285Z-identity",
+      "bytes": 1542,
+      "sha256": "4f8a90ce07600c6b2684733d2f710f98020acdd8a6df6fec772a0d6c92064f11"
+    },
+    {
+      "id": "baseline-2026-11-29T09-25-52-285Z-webgl2-mobile",
+      "bytes": 3365,
+      "sha256": "ad1a0daf587b0b3c9481d61a9d0afe9d7089a83dae4e15d154e56881be7d368d"
+    },
+    {
+      "id": "baseline-2026-11-29T09-25-52-285Z-webgl2-studio",
+      "bytes": 3737,
+      "sha256": "7ceffa4f87cbad9be67fdd3e4e34b8d1a29e1659454dd286292449252fb8438f"
+    },
+    {
+      "id": "baseline-2026-11-29T09-25-52-285Z-webgpu-mobile",
+      "bytes": 3365,
+      "sha256": "a96df85578ff915b2cd328c271ef6812173692a9c8153f690e831b443c3a9edb"
+    },
+    {
+      "id": "baseline-2026-11-29T09-25-52-285Z-webgpu-studio",
+      "bytes": 3741,
+      "sha256": "7d0535340d9ae45874b39c2924dddee8446d9563757af6567bda0c5e1e15dec1"
+    },
+    {
+      "id": "baseline-2026-11-29T09-27-13-836Z-identity",
+      "bytes": 1585,
+      "sha256": "7e0d6b99a03bcfc75b4ff6877f81c80a5fc3cd037ea0059d51466ed8c58e36c2"
+    },
+    {
+      "id": "baseline-2026-11-29T09-27-13-836Z-webgl2-mobile",
+      "bytes": 2756,
+      "sha256": "13f80ee2114f1770ab7c53c85ba819981ce4fa2a7b575e4f71643e0147ce85f0"
+    },
+    {
+      "id": "baseline-2026-11-29T09-27-13-836Z-webgl2-studio",
+      "bytes": 2930,
+      "sha256": "ffafe96a29948d4fa738f22383ebf12c916b447b71081d29b3099d7ead2de038"
+    },
+    {
+      "id": "baseline-2026-11-29T09-27-13-836Z-webgpu-mobile",
+      "bytes": 2756,
+      "sha256": "e1bf452df263a6c70f4e0585344e0ab50cc24f88b558c6094d915b8bab40b7b4"
+    },
+    {
+      "id": "baseline-2026-11-29T09-27-13-836Z-webgpu-studio",
+      "bytes": 2932,
+      "sha256": "f51c89f330e94faa3d9f208c6700c4b04bc29a7d201da2e15db29461fb31630f"
+    },
+    {
+      "id": "baseline-2026-11-29T09-29-14-820Z-identity",
+      "bytes": 1585,
+      "sha256": "d0542bcad34232c92e02a998f0a53676b89d82a902adccedb85c4f8b8759162f"
+    },
+    {
+      "id": "baseline-2026-11-29T09-29-14-820Z-webgl2-mobile",
+      "bytes": 557,
+      "sha256": "407131e38c7b91ac301396fa5986f885f34e3faee798a7bea7f054777113c338"
+    },
+    {
+      "id": "baseline-2026-11-29T09-29-14-820Z-webgl2-studio",
+      "bytes": 2932,
+      "sha256": "5d14248ea60109de1d9f715440c125ef2263a2fb1ae8b9edce93602413ae693e"
+    },
+    {
+      "id": "baseline-2026-11-29T09-29-14-820Z-webgpu-mobile",
+      "bytes": 557,
+      "sha256": "870f2aae89320bb0edcdb43fd7db6ec222f2915c0efb2575a9977d23f5ababa9"
+    },
+    {
+      "id": "baseline-2026-11-29T09-29-14-820Z-webgpu-studio",
+      "bytes": 2930,
+      "sha256": "58a11af6a3034263d40c3aaccfe6ba8f25b9472c0f34c3e14ad002f18757d64a"
+    },
+    {
+      "id": "baseline-2026-11-29T09-36-06-079Z-identity",
+      "bytes": 1585,
+      "sha256": "31b5857eaddb331f9a3a71db77db4208320b05115a925b59c66b169406f60c6b"
+    },
+    {
+      "id": "baseline-2026-11-29T09-36-06-079Z-webgl2-mobile",
+      "bytes": 2756,
+      "sha256": "4c5b61e1ae3e92d2e7c81cc1e854ec878cf9ffa7a72ac0da9079db348dd172b6"
+    },
+    {
+      "id": "baseline-2026-11-29T09-36-06-079Z-webgl2-studio",
+      "bytes": 2930,
+      "sha256": "518a684c507ca492c03bbf73c84aa3d44caa3ceb1075a8e4aff97c97d7876c91"
+    },
+    {
+      "id": "baseline-2026-11-29T09-36-06-079Z-webgpu-mobile",
+      "bytes": 2756,
+      "sha256": "7e3532101278f557ea259a70c09436f6c98eec631a2ac880924d561e4b2801f9"
+    },
+    {
+      "id": "baseline-2026-11-29T09-36-06-079Z-webgpu-studio",
+      "bytes": 2932,
+      "sha256": "7b600952a108516eea76f189de5db0b9edf2b091427bf26caf1e5adabda0e4f5"
+    },
+    {
+      "id": "candidate-2026-11-29T09-31-00-639Z-identity",
+      "bytes": 1585,
+      "sha256": "983b150ba79229ce588ca2c691fa82da1e5bb71fc47ac5219e2f8b3f58d5b6b3"
+    },
+    {
+      "id": "candidate-2026-11-29T09-31-00-639Z-webgl2-mobile",
+      "bytes": 3413,
+      "sha256": "361521f81ebfc2ed09879b0441215963c1e966865dee7e9d5788359e3af1ef80"
+    },
+    {
+      "id": "candidate-2026-11-29T09-31-00-639Z-webgl2-studio",
+      "bytes": 3771,
+      "sha256": "0c966424bb56d7da7aa7ce6ce07e78840af136cba47462abb533b7da0bdbc053"
+    },
+    {
+      "id": "candidate-2026-11-29T09-31-00-639Z-webgpu-mobile",
+      "bytes": 3413,
+      "sha256": "7df9ffedae7b779b4768043b2dc83e259568482f92a44801bfdf1ba5df3e2b28"
+    },
+    {
+      "id": "candidate-2026-11-29T09-31-00-639Z-webgpu-studio",
+      "bytes": 3775,
+      "sha256": "90daac3fa589377415747a9ca865ebfaee3aa61d91588ea3519ed620a7e6854f"
+    },
+    {
+      "id": "candidate-2026-11-29T09-32-31-695Z-identity",
+      "bytes": 1585,
+      "sha256": "edc90bf68cc34c4424a6fe75cb81086ab0aa407a6895182a0aab7764d26a6812"
+    },
+    {
+      "id": "candidate-2026-11-29T09-32-31-695Z-webgl2-studio",
+      "bytes": 357996,
+      "sha256": "f99e20b1c81d4b3b9d0ef94a86508f435689d179d7dbe3c2c430215e41f2c186"
+    },
+    {
+      "id": "candidate-2026-11-29T09-32-31-695Z-webgpu-studio",
+      "bytes": 358083,
+      "sha256": "86dd26225bdbacc506cf5bf37a2f246eb178f75c83c36e13fb5c37cea4357fd0"
+    },
+    {
+      "id": "candidate-2026-11-29T09-36-35-466Z-identity",
+      "bytes": 1585,
+      "sha256": "6108b5efef3b7c36c558f8aa695d0ac33bb33f56ad4e1c8a0a33ad3cb36f3eb0"
+    },
+    {
+      "id": "candidate-2026-11-29T09-36-35-466Z-webgl2-mobile",
+      "bytes": 3413,
+      "sha256": "2887666a32ea97433dfaa3b0aa3be19c294b067502563650db68203cc51ef294"
+    },
+    {
+      "id": "candidate-2026-11-29T09-36-35-466Z-webgl2-studio",
+      "bytes": 3783,
+      "sha256": "a236c0d4814c10fac612fa50bbb590dcd7c9194341ec9a3dc06a1ffb1902797c"
+    },
+    {
+      "id": "candidate-2026-11-29T09-36-35-466Z-webgpu-mobile",
+      "bytes": 3413,
+      "sha256": "3ef763ba22932c9c4c70d7f413f8fb385e5bb23aaeb405a850abdd6ce442b367"
+    },
+    {
+      "id": "candidate-2026-11-29T09-36-35-466Z-webgpu-studio",
+      "bytes": 3775,
+      "sha256": "c416903c9284417a2e35356f31dc38fccb4248453b20d413c4de4f053f4085c8"
+    },
+    {
+      "id": "gizmo-af03b682-2026-11-29T09-36-59-718Z-webgl2",
+      "bytes": 745,
+      "sha256": "ed7dc8fae17eb9d31148ee4ea864df96f5fa17ba15a3b69741e8c05f08b4bdc6"
+    },
+    {
+      "id": "gizmo-af03b682-2026-11-29T09-36-59-718Z-webgpu",
+      "bytes": 6888,
+      "sha256": "e5ef1474f406a76c69e33b77a87c0f98110bfaeda867c89aab4f176f352047e5"
+    },
+    {
+      "id": "gizmo-af03b682-2026-11-29T09-39-16-967Z-webgl2",
+      "bytes": 4369,
+      "sha256": "0033e46e675434853c8077366e2cc6ef88dacffb6f6e6be7c4c7af6f4d436a2c"
+    },
+    {
+      "id": "gizmo-af03b682-2026-11-29T11-05-33-850Z-webgpu",
+      "bytes": 4412,
+      "sha256": "b52573c353309792a34d5ba9c4c9621fff26b857fbae62b1159f2844038e6bed"
+    }
+  ],
+  "world3d": [
+    {
+      "raw": "gizmo-af03b682-2026-11-29T09-36-59-718Z-webgl2",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgl2",
+      "source": "packages/engine/dist/web/world3d/TransformControls3D.js",
+      "emissionSha256": "2d9d4609bc4ae2811df64130444d7eba325ccfb978bfc416f05f70ae2ecfeca2",
+      "collectorSha256": "87d5c303bb291b82f64711cb69a706ea8cfd285e88b66f485a5d085a3923dbdd",
+      "closed": false,
+      "error": "Error: Original gallery failed to render",
+      "operations": []
+    },
+    {
+      "raw": "gizmo-af03b682-2026-11-29T09-36-59-718Z-webgpu",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgpu",
+      "source": "packages/engine/dist/web/world3d/TransformControls3D.js",
+      "emissionSha256": "2d9d4609bc4ae2811df64130444d7eba325ccfb978bfc416f05f70ae2ecfeca2",
+      "collectorSha256": "87d5c303bb291b82f64711cb69a706ea8cfd285e88b66f485a5d085a3923dbdd",
+      "initialFrames": 31,
+      "initialDrawCalls": 31,
+      "closed": true,
+      "operations": [
+        {
+          "operation": "single",
+          "sourcePointerId": -1848010478,
+          "negative": true,
+          "actualContactCount": 1,
+          "positionBefore": [
+            -26,
+            0.699999988079071,
+            0
+          ],
+          "positionAfter": [
+            -24.889944076538086,
+            0.699999988079071,
+            0
+          ],
+          "deltaX": 1.110055923461914,
+          "draggingAfter": true,
+          "verified": false,
+          "observedTrustedCancel": false,
+          "capturedAndReleased": false
+        },
+        {
+          "operation": "twoContacts",
+          "sourcePointerId": -1848010477,
+          "negative": true,
+          "actualContactCount": 1,
+          "positionBefore": [
+            -24.889944076538086,
+            0.699999988079071,
+            0
+          ],
+          "positionAfter": [
+            -23.77181053161621,
+            0.699999988079071,
+            0
+          ],
+          "deltaX": 1.118133544921875,
+          "draggingAfter": true,
+          "verified": false,
+          "observedTrustedCancel": false,
+          "capturedAndReleased": false
+        },
+        {
+          "operation": "cancel",
+          "negative": false,
+          "actualContactCount": 0,
+          "positionBefore": [
+            -23.77181053161621,
+            0.699999988079071,
+            0
+          ],
+          "positionAfter": [
+            -23.77181053161621,
+            0.699999988079071,
+            0
+          ],
+          "deltaX": 0,
+          "draggingAfter": false,
+          "verified": false,
+          "commandError": "Error: not implemented Pointer actions with subtype 'pointerCancel' are not currently supported.",
+          "observedTrustedCancel": false,
+          "capturedAndReleased": false
+        }
+      ]
+    },
+    {
+      "raw": "gizmo-af03b682-2026-11-29T09-39-16-967Z-webgl2",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgl2",
+      "source": "packages/engine/dist/web/world3d/TransformControls3D.js",
+      "emissionSha256": "2d9d4609bc4ae2811df64130444d7eba325ccfb978bfc416f05f70ae2ecfeca2",
+      "collectorSha256": "fcd45abb5802a518d7dcd32c6e5cb45ac743be30d565ea7a3e875e7e2da9f44d",
+      "initialFrames": 33,
+      "initialDrawCalls": 31,
+      "interruption": {
+        "utc": "2026-11-29T09:41:46.717519+00:00",
+        "stage": "webgl2 second simultaneous W3C gesture",
+        "savedSinglePointer": true,
+        "secondGestureVerdict": "unverified",
+        "reason": "Supplementary W3C request failed to complete. Normal session deletion and normal replacement of the test Safari process preceded handoff to native XCTest. No second-touch or cancellation success is inferred.",
+        "appCleanup": {
+          "appTermination": "Normal CoreDevice termination of the sole test MobileSafari after a stalled two-contact W3C method",
+          "utc": "2026-11-29T09:41:46.717519+00:00",
+          "finalDelete": "URLError"
+        },
+        "sha256": "67a88be86511013c9d81ca756bec15ab9a2731f7e8bbc7fa3486fd910db83ee7"
+      },
+      "operations": [
+        {
+          "operation": "single",
+          "sourcePointerId": -1848010476,
+          "negative": true,
+          "actualContactCount": 1,
+          "positionBefore": [
+            -26,
+            0.699999988079071,
+            0
+          ],
+          "positionAfter": [
+            -24.73371696472168,
+            0.699999988079071,
+            0
+          ],
+          "deltaX": 1.2662830352783203,
+          "draggingAfter": false,
+          "verified": true,
+          "observedTrustedCancel": false,
+          "capturedAndReleased": true
+        }
+      ]
+    },
+    {
+      "raw": "gizmo-af03b682-2026-11-29T11-05-33-850Z-webgpu",
+      "revision": "af03b682886e407a87964d663ba1aec5f21f50b3",
+      "backend": "webgpu",
+      "source": "packages/engine/dist/web/world3d/TransformControls3D.js",
+      "emissionSha256": "2d9d4609bc4ae2811df64130444d7eba325ccfb978bfc416f05f70ae2ecfeca2",
+      "collectorSha256": "f403ee4eda7d4b33e940e7092d682500d4e7b0d984db227b6f4805d3432bd20f",
+      "initialFrames": 22,
+      "initialDrawCalls": 31,
+      "closed": true,
+      "operations": [
+        {
+          "operation": "single",
+          "sourcePointerId": -18334203,
+          "negative": true,
+          "actualContactCount": 1,
+          "positionBefore": [
+            -26,
+            0.699999988079071,
+            0
+          ],
+          "positionAfter": [
+            -24.908485412597656,
+            0.699999988079071,
+            0
+          ],
+          "deltaX": 1.0915145874023438,
+          "draggingAfter": false,
+          "verified": true,
+          "observedTrustedCancel": false,
+          "capturedAndReleased": true
+        }
+      ]
+    }
+  ],
+  "repairSourceComparison": {
+    "originalDeviceBuild": "ff3b400b36df8c1f1c560a1975e6ad88534a78c1",
+    "repairParent": "7c7571cd79316653df74585dd006d28b1ec7bca6",
+    "repairBuild": "af03b682886e407a87964d663ba1aec5f21f50b3",
+    "files": [
+      {
+        "file": "packages/engine/web/BrowserPointerInput.ts",
+        "original": "e7a0a50c120079cfd8810d53722e568080a938f1a32e43ca0f30b708e83331f6",
+        "parentSha256": "e7a0a50c120079cfd8810d53722e568080a938f1a32e43ca0f30b708e83331f6",
+        "candidateSha256": "4dc04421f1bed21e1a9268cac223201525efb331087f8591b5a5b33ff651d869",
+        "originalMatchesRepairParent": true
+      },
+      {
+        "file": "packages/runtime/src/input/PointerRouter.ts",
+        "original": "5354cc092eda15003599ad8dab56d1365297c857dca97e014dffddbf1a053d20",
+        "parentSha256": "5354cc092eda15003599ad8dab56d1365297c857dca97e014dffddbf1a053d20",
+        "candidateSha256": "657cb9e83dd8f8a6e10f58c1c99a450b3a21dad42714cad3d0028432faee6c19",
+        "originalMatchesRepairParent": true
+      },
+      {
+        "file": "packages/engine/web/world3d/TransformControls3D.ts",
+        "original": "1ce84819207814045d5a748fa8a46b96bcb0f54ad5fda56fbc9afd053703bdbd",
+        "parentSha256": "1ce84819207814045d5a748fa8a46b96bcb0f54ad5fda56fbc9afd053703bdbd",
+        "candidateSha256": "efa7ce7ea117f40405735b95b0b0b8002f838d8b850e468f57ad99067a4fc58d",
+        "originalMatchesRepairParent": true
+      },
+      {
+        "file": "examples/mobile/pointers.mjs",
+        "original": "50ca1dd4cd916a125f19a47233faaefacd82bed708aba1fc4d902782f5c0a3a3",
+        "parentSha256": "50ca1dd4cd916a125f19a47233faaefacd82bed708aba1fc4d902782f5c0a3a3",
+        "candidateSha256": "50ca1dd4cd916a125f19a47233faaefacd82bed708aba1fc4d902782f5c0a3a3",
+        "originalMatchesRepairParent": true
+      },
+      {
+        "file": "examples/outfit-studio/main.mjs",
+        "original": "6be93eda8ccbaa6c34bd6dea53fd8835255bf3388b881b76e2f1b98221e6e35b",
+        "parentSha256": "6be93eda8ccbaa6c34bd6dea53fd8835255bf3388b881b76e2f1b98221e6e35b",
+        "candidateSha256": "6be93eda8ccbaa6c34bd6dea53fd8835255bf3388b881b76e2f1b98221e6e35b",
+        "originalMatchesRepairParent": true
+      },
+      {
+        "file": "examples/outfit-studio/touch.mjs",
+        "original": "1c47fad7cd5f8b6a7073c2c5ea672efb556dc84f720dad33721b0b37f7a40525",
+        "parentSha256": "1c47fad7cd5f8b6a7073c2c5ea672efb556dc84f720dad33721b0b37f7a40525",
+        "candidateSha256": "1c47fad7cd5f8b6a7073c2c5ea672efb556dc84f720dad33721b0b37f7a40525",
+        "originalMatchesRepairParent": true
+      }
+    ]
+  },
+  "fixtureRepair": "The initial dedicated service omitted the original mobile viewport.mjs route. Its two page-start failures remain recorded. The route was restored from the pinned checkout. Early scrolling mobile inputs landed above the canvas; later mobile trials kept the viewport at the top and verified both native event coordinates against the original control bounds."
+}

@@ -410,6 +410,8 @@ WebGL2 上，将 `reflection.createPass(camera, hidden)` 作为 `preparePrograms
 
 浏览器入口的 `createTransformControls3D(camera, element)` 提供用指针移动、旋转和缩放物体的手柄。把 `controls.gizmo` 加入场景，调用 `attach(object)`，并在每帧调用一次 `controls.update()`。`mode` 为 `'translate'`、`'rotate'` 或 `'scale'`；`space` 为 `'world'` 或 `'local'`；操纵器上的 `translationSnap`、`rotationSnap` 和 `scaleSnap` 设置步进值。手柄在屏幕上保持固定大小，并绘制在场景之上。按在手柄上的操作不会再传给同一元素上的轨道、飞行和跟随控制器，无论它们谁先创建，因为手柄在捕获阶段监听；按在其他地方则照常传给它们，相机仍可以绕选中物体转动。
 
+抓住手柄的指针会一直拥有此次拖动，直至结束或取消，即使浏览器为它分配的是负数 ID。第二个触点无法打断此次拖动。
+
 在同一个元素上，变换控制要先于轨道或飞行控制创建：这样按在手柄上的操作不会传给它们。`gizmo.onDraggingChanged` 报告拖动的开始和结束，供自行暂停相机控制的应用使用；`gizmo.onChange` 报告每一次改动。
 
 操纵器本身，即核心入口的 `createTransformGizmo3D(camera)`，不接收输入事件。它通过 `hover`、`beginDrag`、`drag`、`endDrag` 和 `cancelDrag` 由世界空间的射线驱动，因此也可以用手柄控制器或测试来操作。
