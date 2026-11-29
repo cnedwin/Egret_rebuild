@@ -6,6 +6,10 @@
       "originRole": "De-identified execution record for the standalone iOS 2D sample, its tested build and the observed device checks. First-party, AI-assisted, Apache-2.0."
     },
     {
+      "path": "verification/devices/ios-advanced-2d-touch-20261130.json",
+      "originRole": "De-identified supplemental physical iPhone record for system-delivered XCTest taps, original screen captures, lifecycle and player/save restoration on the previously signed interactive IPA. First-party, AI-assisted, Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/ios/app/ImageDecoder.h",
       "originRole": "Declares the bounded ImageIO decoder and its JavaScriptCore result adapter. First-party, AI-assisted, Apache-2.0."
     },

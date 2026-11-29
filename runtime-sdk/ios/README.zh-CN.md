@@ -243,6 +243,8 @@ iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG �
 
 [七个场景的测试游戏](examples/advanced-2d/board.mjs) 通过引擎正常的显示对象使用这些接口。在 Mac 上运行 `node runtime-sdk/ios/examples/advanced-2d/prepare.mjs <新的工程目录>`，再按上文开发签名 IPA 命令打包。点击舞台切换场景，当前场景会自动存档。用 `node runtime-sdk/ios/examples/advanced-2d/check-screen.mjs <场景名> <系统截图.png>` 核对画面参考色。场景名依次是 `atlas`、`mesh`、`material`、`effects`、`png`、`patch` 和 `jpeg`。[真机验证记录](../../verification/devices/ios-advanced-2d-device.json)
 
+2026 年 11 月 30 日，在 iPhone 15 Pro Max 上，XCTest 经系统派发七次点按，依次切换画面并回到首个场景。在局部更新画面按下主屏幕键，再激活游戏，截图与切换前相同。在 JPEG 画面终止应用并冷启动，截图也与终止前相同。[系统点按与生命周期验证](../../verification/devices/ios-advanced-2d-touch-20261130.json)
+
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。

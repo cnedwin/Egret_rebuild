@@ -243,6 +243,8 @@ iOS supplies `host.images.decode(bytes, signal?)` for complete single-frame PNG 
 
 The [seven-panel game](examples/advanced-2d/board.mjs) exercises these APIs through ordinary Egret display objects. On a Mac, run `node runtime-sdk/ios/examples/advanced-2d/prepare.mjs <new-project-directory>`, then package that project using the development IPA command above. Tap the stage to advance. The board saves its current panel. Use `node runtime-sdk/ios/examples/advanced-2d/check-screen.mjs <panel> <system-screenshot.png>` to verify the artwork against sampled reference colors. The named panels are `atlas`, `mesh`, `material`, `effects`, `png`, `patch` and `jpeg`. [Device verification](../../verification/devices/ios-advanced-2d-device.json)
 
+On November 30, 2026, seven system-delivered XCTest taps cycled through all seven panels on an iPhone 15 Pro Max. The patch panel matched after pressing Home and reactivating the game. The JPEG panel matched after termination and a cold launch. [Touch and lifecycle verification](../../verification/devices/ios-advanced-2d-touch-20261130.json)
+
 ## Native boundary
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.
