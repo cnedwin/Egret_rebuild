@@ -198,7 +198,7 @@ function planBatches(geometries, acknowledged) {
   const batches = [];
   let batch;
   for (const [geometry, bytes] of geometries) {
-    if (acknowledged?.get(geometry) === bytes) continue;
+    if (acknowledged?.get(geometry.id) === bytes) continue;
     if (!batch || batch.length + bytes.length > TEXTURED_BYTE_LIMIT) {
       batch = { length: BATCH_HEADER, definitions: [] };
       batches.push(batch);
@@ -209,13 +209,24 @@ function planBatches(geometries, acknowledged) {
   return batches;
 }
 
+// Remember only immutable wire images, never an invisible mesh, geometry owner or its scene.
+function mergeStreamDefinitions(visible, base) {
+  let retained = base;
+  for (const [geometry, bytes] of visible) {
+    if (retained?.get(geometry.id) === bytes) continue;
+    if (retained === base) retained = new Map(base);
+    retained.set(geometry.id,bytes);
+  }
+  return retained ?? new Map();
+}
+
 export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true } = {}) {
   const cache = new WeakMap(),
     list = new RenderList3D();
   // This profile draws individual objects and only shares the underlying GPU geometry.
   list.autoInstanceThreshold = 0;
   let previous;
-  function encode({ scene, camera, shadows }, hud, pages, epoch, previousFrameId) {
+  function encode({ scene, camera, shadows }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
@@ -239,10 +250,13 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       reject('unsupported lights or draws');
     const {items, bytes: lighting} = planWorldLighting(scene, list, shadows);
     const lightingBytes = lighting?.byteLength ?? 0;
-    if (portableSkin && (lightingBytes || items.some(({ material }) => material.vertexColors ||
-      material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0))))
+    const streamedMaterials = portableSkin && items.some(({ material }) => material.vertexColors ||
+      material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
+    if (portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
       reject('portable skin profile supports base-color materials and simple lighting');
-    const skinFormat = items.some(({ mesh, material }) =>
+    const retainStream = portableSkin && allowStreaming;
+    const continuedStream = retainStream && previous?.epoch === epoch && previous?.format === STREAM_MAGIC;
+    const skinFormat = continuedStream || items.some(({ mesh, material }) =>
       mesh.skeleton || material.vertexColors || material.normalMap || material.metallicRoughnessMap ||
       material.emissive.some((component) => component !== 0));
     const extended = skinFormat || items.some(({ material }) => material.map || material.side === 'double');
@@ -288,10 +302,24 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     }
     size += paletteBytes;
     // Keep a streamed scene in its resident profile when culling briefly shrinks the visible set.
-    const stream = allowStreaming && skinFormat && (size > limit || (tracked && previous?.epoch === epoch && previous.format === STREAM_MAGIC));
+    const stream = allowStreaming && skinFormat && (size > limit || streamedMaterials ||
+      (tracked && previous?.epoch === epoch && previous.format === STREAM_MAGIC));
     if (!stream && size > limit) reject('HUD and draws exceed ' + limit + ' frame bytes (' + size + ')');
     if (stream && !tracked) reject('streamed geometry requires a device epoch');
-    const streamBase = previous?.format === STREAM_MAGIC ? acknowledged : undefined;
+    let streamBase = previous?.format === STREAM_MAGIC && acknowledged ? previous.retained : undefined;
+    let retained;
+    if (stream) {
+      retained = mergeStreamDefinitions(geometryBytes, retainStream ? streamBase : undefined);
+      if (streamBase && retainStream && retained !== streamBase) {
+        let length = 0;
+        for (const definition of retained.values()) length += definition.byteLength;
+        if (retained.size > 64 || length > RESIDENT_LIMIT) {
+          // Atomic rollover. Reset the receiver to this tick's visible set before acknowledging it.
+          streamBase = undefined;
+          retained = mergeStreamDefinitions(geometryBytes);
+        }
+      }
+    }
     const batches = stream ? planBatches(geometryBytes, streamBase) : undefined;
     const delta = !stream && reusedCount > 0;
     const packetSize = stream ? size - totalGeometry + 12 : delta ? size - reusedBytes + 4 : size;
@@ -329,7 +357,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     vector(v, 148, list.ambient, 3);
     let offset = HEADER;
     if (stream) {
-      v.setUint32(offset, streamBase ? 0 : 1, true);
+      v.setUint32(offset, (streamBase ? 0 : 1) | (retainStream ? 2 : 0), true);
       v.setUint32(offset + 4, streamBase ? previousFrameId : 0, true);
       v.setUint32(offset + 8, batches.length, true);
       offset += 12;
@@ -365,8 +393,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         v.setUint32(offset + 92, (item.material.side === 'double' ? 1 : 0) | (item.material.vertexColors ? 2 : 0), true);
       }
       if (skinFormat) {
-        v.setUint32(offset + 96, texturePage(item.material.metallicRoughnessMap, item.geometry, pages, 'linear'), true);
-        v.setUint32(offset + 100, texturePage(item.material.normalMap, item.geometry, pages, 'linear'), true);
+        v.setUint32(offset + 96, texturePage(item.material.metallicRoughnessMap, item.geometry, dataPages, 'linear'), true);
+        v.setUint32(offset + 100, texturePage(item.material.normalMap, item.geometry, dataPages, 'linear'), true);
         v.setUint32(offset + 104, palettes.get(item.mesh.skeleton) ?? 0, true);
         vector(v, offset + 108, [item.material.normalScale, item.material.normalScale], 2);
         for (let lane = 0; lane < 3; lane++) {
@@ -380,7 +408,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (lighting) { bytes.set(lighting, offset); offset += lightingBytes; }
     bytes.set(hud, offset);
     previous = tracked ? {epoch, id: frameId, format: stream ? STREAM_MAGIC : format, geometry: geometryBytes,
-      streamDraw: stream ? bytes : undefined, batches,
+      streamDraw: stream ? bytes : undefined, batches, retained,
       delta: delta ? bytes : undefined, tailOffset, paletteBytes, fullSize: size} : undefined;
     return bytes;
   }
@@ -408,9 +436,10 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       previous.batches = planBatches(previous.geometry);
       const bytes = previous.streamDraw.slice();
       const view = new DataView(bytes.buffer);
-      view.setUint32(160, 1, true);
+      view.setUint32(160, view.getUint32(160,true) | 1, true);
       view.setUint32(164, 0, true);
       view.setUint32(168, previous.batches.length, true);
+      previous.retained = mergeStreamDefinitions(previous.geometry);
       return bytes;
     }
     if (!previous?.delta || previous.epoch !== epoch || previous.id !== frameId)

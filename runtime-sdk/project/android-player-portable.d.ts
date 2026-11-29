@@ -13,7 +13,9 @@ declare module '@egret/android-player-portable' {
     readonly assets: PlayerAssets;
   };
   export type PortablePage = Readonly<{slot:number;width:number;height:number;pixels:()=>Uint8Array}> &
-    (Readonly<{source:ImageData2D;worldColor?:false}> | Readonly<{source:Texture3D['source'];worldColor:true}>);
+    (Readonly<{source:ImageData2D;worldColor?:false;worldData?:false}> |
+     Readonly<{source:Texture3D['source'];worldColor:true;worldData?:boolean}> |
+     Readonly<{source:Texture3D['source'];worldColor?:false;worldData:true}>);
   export interface PortableGame {
     readonly width:number;
     readonly height:number;
@@ -35,9 +37,11 @@ declare module '@egret/native-world3d' {
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
-    encode(hud:Uint8Array,pages:ReadonlyMap<object,number>,epoch?:number,previousFrameId?:number):Uint8Array;
+    encode(hud:Uint8Array,pages:ReadonlyMap<object,number>,epoch?:number,previousFrameId?:number,dataPages?:ReadonlyMap<object,number>):Uint8Array;
     /** Reconstruct the current delta at the original tick after the host loses its geometry. */
     recover?(epoch:number,frameId:number):Uint8Array;
+    /** Retrieve an immutable batch for this captured draw. Ordinals start at zero. */
+    geometryBatch?(epoch:number,frameId:number,ordinal:number):Uint8Array;
   }
   /** Composite a native World3D view with the game's transparent EGR2 HUD. */
   export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D},
@@ -45,9 +49,13 @@ declare module '@egret/native-world3d' {
       skinning?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
       residentGeometry?:boolean;
+      /** Stage large geometry and rich opaque materials through bounded batches. Requires skinning and residentGeometry. */
+      streamGeometry?:boolean;
     }>):PortableWorldView;
   /** Keep this owner alive while its fixed pages are in use; dispose it when the view closes. */
   export function loadPortableGlb(assets:PlayerAssets,path:string,options?:Readonly<{
     firstPage?:number;signal?:AbortSignal;onProgress?:(bytesRead:number,totalBytes:number)=>void;
+    /** Admit linear normal and metallic-roughness views for the streamed material profile. */
+    streamGeometry?:boolean;
   }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
 }

@@ -10,16 +10,22 @@ constexpr size_t MAX_SCRIPT_BYTES = 16 * 1024 * 1024;
 constexpr size_t MAX_PAGE_BYTES = 16 * 1024 * 1024;
 constexpr size_t MAX_ATLAS_BYTES = 64 * 1024 * 1024;
 constexpr size_t MAX_FRAME_BYTES = 2 * 1024 * 1024;
+uint32_t Word(const uint8_t* bytes) {
+    return uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
+           (uint32_t(bytes[2]) << 16) | (uint32_t(bytes[3]) << 24);
+}
 }
 
 // Scope handles are never persisted across native calls. All values and ArrayBuffer
 // pointers remain on the opening thread, and are retired before leaving each scope.
 class JsScene::Scope {
 public:
-    explicit Scope(JsScene& owner) : scene_(owner) {
+    explicit Scope(JsScene& owner, bool handlesOnly = false) : scene_(owner) {
         try {
-            scene_.Require(OH_JSVM_OpenVMScope(scene_.vm_, &vm_), "open VM scope");
-            scene_.Require(OH_JSVM_OpenEnvScope(scene_.env_, &env_), "open env scope");
+            if (!handlesOnly) {
+                scene_.Require(OH_JSVM_OpenVMScope(scene_.vm_, &vm_), "open VM scope");
+                scene_.Require(OH_JSVM_OpenEnvScope(scene_.env_, &env_), "open env scope");
+            }
             scene_.Require(OH_JSVM_OpenHandleScope(scene_.env_, &handles_), "open handle scope");
         } catch (...) { End(); throw; }
     }
@@ -153,7 +159,7 @@ bool JsScene::Ready(uint32_t& width, uint32_t& height) {
     return true;
 }
 
-void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool)>& upload) {
+void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool)>& upload) {
     Scope active(*this);
     auto pages = Call("EgretHarmonyPages");
     uint32_t count = 0;
@@ -165,10 +171,13 @@ void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, con
         JSVM_Value page;
         Require(OH_JSVM_GetElement(env_, pages, index, &page), "page");
         const uint32_t slot = Unsigned(Get(page, "slot")), w = Unsigned(Get(page, "width")), h = Unsigned(Get(page, "height"));
-        bool worldColor = false;
-        bool tagged = false;
-        Require(OH_JSVM_HasNamedProperty(env_, page, "worldColor", &tagged), "check page usage");
-        if (tagged) Require(OH_JSVM_GetValueBool(env_, Get(page, "worldColor"), &worldColor), "read page usage");
+        const auto usage = [&](const char* key) {
+            bool tagged = false, value = false;
+            Require(OH_JSVM_HasNamedProperty(env_, page, key, &tagged), "check page usage");
+            if (tagged) Require(OH_JSVM_GetValueBool(env_, Get(page, key), &value), "read page usage");
+            return value;
+        };
+        const bool worldColor = usage("worldColor"), worldData = usage("worldData");
         void* data = nullptr;
         size_t length = 0;
         Require(OH_JSVM_GetArraybufferInfo(env_, Get(page, "data"), &data, &length), "page bytes");
@@ -177,30 +186,69 @@ void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, con
             length > MAX_ATLAS_BYTES - total) throw std::runtime_error("Invalid Harmony page");
         slots[slot] = true;
         total += length;
-        upload(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor);
+        upload(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData);
     }
 }
 
-void JsScene::Frame(uint32_t tick, uint32_t epoch, int64_t previous, const DrawPacket& draw) {
+int32_t JsScene::Frame(uint32_t tick, uint32_t epoch, int64_t previous, const DrawPacket& draw) {
     Scope active(*this);
     const JSVM_Value args[] = { Number(tick), Number(epoch), Number(static_cast<double>(previous)) };
-    DrawBuffer(Call("EgretHarmonyFrame", args, 3), draw);
+    return DrawSequence(Call("EgretHarmonyFrame", args, 3), epoch, 0, 0, 0, draw);
 }
 
-void JsScene::RecoverFrame(uint32_t epoch, uint32_t frameId, const DrawPacket& draw) {
+int32_t JsScene::RecoverFrame(uint32_t epoch, uint32_t frameId, uint8_t expectedFormat, uint32_t resetFlags, const DrawPacket& draw) {
     Scope active(*this);
     const JSVM_Value args[] = { Number(epoch), Number(frameId) };
-    DrawBuffer(Call("EgretHarmonyRecoverWorldFrame", args, 2), draw);
+    return DrawSequence(Call("EgretHarmonyRecoverWorldFrame", args, 2), epoch, frameId, expectedFormat, resetFlags, draw);
 }
 
-void JsScene::DrawBuffer(JSVM_Value packet, const DrawPacket& draw) {
+int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameId,
+                              uint8_t recoveryFormat, uint32_t resetFlags, const DrawPacket& draw) {
+    uint32_t count = 0, target = 0, flags = 0, previous = 0;
+    const auto headerStatus = DrawBuffer(packet, [&](const uint8_t* bytes, size_t length) {
+        if (std::memcmp(bytes, "E3G1", 4) == 0) return 1;
+        if (recoveryFormat && (std::memcmp(bytes, "E3D", 3) || bytes[3] != recoveryFormat ||
+                               Word(bytes + 4) != frameId)) return 1;
+        if (std::memcmp(bytes, "E3D7", 4) != 0) return draw(bytes, length);
+        if (length < 176) return 1;
+        target = Word(bytes + 4);
+        flags = Word(bytes + 160);
+        previous = Word(bytes + 164);
+        count = Word(bytes + 168);
+        if (count > 64 || flags > 3 || (recoveryFormat && flags != resetFlags)) return 1;
+        return count ? 0 : draw(bytes, length);
+    });
+    if (headerStatus || !count) return headerStatus;
+
+    // Reenter JS for just one upload at a time. Only integers and the rooted
+    // draw handle survive these calls. Reacquire its bytes before the final draw.
+    for (uint32_t ordinal = 0; ordinal < count; ++ordinal) {
+        Scope batchScope(*this, true);
+        const JSVM_Value args[] = { Number(epoch), Number(target), Number(ordinal) };
+        const auto status = DrawBuffer(Call("EgretHarmonyWorldGeometryBatch", args, 3),
+            [&](const uint8_t* bytes, size_t length) {
+                if (length < 24 || std::memcmp(bytes, "E3G1", 4) || Word(bytes + 4) != target ||
+                    Word(bytes + 8) != ordinal || Word(bytes + 12) != count) return 1;
+                return draw(bytes, length);
+            });
+        if (status) return status;
+    }
+    return DrawBuffer(packet, [&](const uint8_t* bytes, size_t length) {
+        if (length < 176 || std::memcmp(bytes, "E3D7", 4) || Word(bytes + 4) != target ||
+            Word(bytes + 160) != flags || Word(bytes + 164) != previous ||
+            Word(bytes + 168) != count) return 1;
+        return draw(bytes, length);
+    });
+}
+
+int32_t JsScene::DrawBuffer(JSVM_Value packet, const DrawPacket& draw) {
     void* data = nullptr;
     size_t length = 0;
     Require(OH_JSVM_GetArraybufferInfo(env_, packet, &data, &length), "frame bytes");
     // Native admission and palette validation happen once on the parsed frame.
     if (!data || length < 20 || length > MAX_FRAME_BYTES)
         throw std::runtime_error("Unsupported or oversized Harmony frame packet");
-    draw(static_cast<const uint8_t*>(data), length);
+    return draw(static_cast<const uint8_t*>(data), length);
 }
 
 std::vector<HarmonyAssetRead> JsScene::ReadRequests(uint32_t capacity) {

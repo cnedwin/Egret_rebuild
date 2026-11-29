@@ -7,12 +7,17 @@
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
 @property(nonatomic,readonly) NSUInteger meshCount, wireGeometryBytes, uploadedGeometryBytes;
 - (void)finishSubmission:(BOOL)accepted;
+- (BOOL)stage:(const EgretGeometry3D *)geometries count:(size_t)count error:(NSError **)error;
+- (void)discardBatches;
 - (BOOL)encode:(const EgretDecoded3D *)world
          delta:(BOOL)delta
+      streamed:(BOOL)streamed
+  retainHidden:(BOOL)retainHidden
        decoder:(const EgretWorld3D *)decoder
         target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command
          pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages
+     dataPages:(NSDictionary<NSNumber *,id<MTLTexture>> *)dataPages
          clear:(MTLClearColor)clear
          error:(NSError **)error;
 @end

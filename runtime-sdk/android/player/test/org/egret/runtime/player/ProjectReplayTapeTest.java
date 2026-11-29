@@ -491,6 +491,18 @@ public final class ProjectReplayTapeTest {
         invalidBatch(() -> batches.add(6, second, second.array()));
         draw.putInt(168, 0).putInt(160, 0);
         require(WorldProjectPacket.incremental(draw) && batches.finish(6, draw).length == 0);
+        ByteBuffer reset = ByteBuffer.allocate(176).order(ByteOrder.LITTLE_ENDIAN);
+        reset.putInt(0, WorldProjectPacket.STREAM_MAGIC).putInt(160, 1);
+        require(WorldProjectPacket.recovers(draw, reset));
+        draw.putInt(160, 2);
+        require(WorldProjectPacket.incremental(draw) && !WorldProjectPacket.recovers(draw, reset));
+        require(WorldProjectPacket.batchCount(draw) == 0);
+        reset.putInt(160, 3);
+        require(!WorldProjectPacket.incremental(reset) && WorldProjectPacket.recovers(draw, reset));
+        reset.putInt(4, 1);
+        require(!WorldProjectPacket.recovers(draw, reset));
+        reset.putInt(4, 0).putInt(0, WorldProjectPacket.SKINNED_MAGIC);
+        require(!WorldProjectPacket.recovers(draw, reset));
         ProjectReplayTape.Recorder recorder = new ProjectReplayTape.Recorder(W, H);
         PlayerGraphics.Frame streamed = new PlayerGraphics.Frame(6, draw.array(), Collections.emptyMap(), packets);
         reject(() -> recorder.add(streamed));

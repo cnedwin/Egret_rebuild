@@ -2,6 +2,9 @@
 #import "GameHost.h"
 #import "MetalFrame.h"
 #import "AssetReads.h"
+#if EGRET_DUEL_DIAGNOSTICS
+#import "StreamDuelCheck.h"
+#endif
 #import "egret_frame2d.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -37,6 +40,15 @@ static NSString *digest(NSData *data) {
     for (NSUInteger i=0; i<sizeof(value); i++) [text appendFormat:@"%02x",value[i]];
     return text;
 }
+// All callers check packet length first. World3D words are little-endian on Apple targets.
+static uint32_t packetWord(NSData *data,NSUInteger offset) {
+    uint32_t value;
+    memcpy(&value,(const uint8_t *)data.bytes+offset,sizeof(value));
+    return value;
+}
+static BOOL streamDraw(NSData *packet) {
+    return packet.length >= 4 && !memcmp(packet.bytes,"E3D7",4);
+}
 // Read the owning ArrayBuffer length first. Copy its temporary data pointer before entering JSC again.
 static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     JSContextRef ctx = value.context.JSGlobalContextRef;
@@ -51,6 +63,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     return !exception && bytes ? [NSData dataWithBytes:bytes length:length] : nil;
 }
 
+#if EGRET_DUEL_DIAGNOSTICS
+@interface GameHost () <EgretDuelCheckHost>
+@end
+#endif
 @interface GameHost () <MTKViewDelegate>
 - (BOOL)routeContact:(NSString *)phase contact:(NSObject *)contact point:(CGPoint)point;
 - (void)cancelContacts;
@@ -71,6 +87,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSUInteger _timerGeneration;
     uint32_t _tick;
     uint32_t _rendererEpoch;
+#if EGRET_DUEL_DIAGNOSTICS
+    NSUInteger _streamBatches, _streamBatchBytes, _largestBatch;
+#endif
     CGSize _stageSize;
     BOOL _ready, _suspended, _closed, _diagnose, _finished, _awaitingPresentation;
 }
@@ -271,11 +290,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host = owner;
         if (host) [host->_timers removeObjectForKey:@(identifier)];
     };
-    bridge[@"upload"] = ^BOOL(int slot, int width, int height, JSValue *data, BOOL worldColor) {
+    bridge[@"upload"] = ^BOOL(int slot, int width, int height, JSValue *data, BOOL worldColor, BOOL worldData) {
         GameHost *host = owner;
         NSData *pixels = bufferData(data,16*1024*1024);
         if (!host || !pixels || !host->_frame) return NO;
-        return [host->_frame upload:pixels slot:slot width:width height:height worldColor:worldColor];
+        return [host->_frame upload:pixels slot:slot width:width height:height worldColor:worldColor worldData:worldData];
     };
     for (NSString *name in @[@"bootstrap",@"scene"]) {
         NSURL *url = [NSBundle.mainBundle URLForResource:name withExtension:@"js"];
@@ -312,10 +331,57 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         withArguments:@[@(_rendererEpoch),@(index)]];
     return bufferData(full,2 * 1024 * 1024);
 }
+- (NSData *)batchFor:(uint32_t)frameId ordinal:(uint32_t)ordinal {
+    JSValue *value = [_context[@"EgretIosScene"] invokeMethod:@"worldGeometryBatch"
+        withArguments:@[@(_rendererEpoch),@(frameId),@(ordinal)]];
+    return bufferData(value,2 * 1024 * 1024);
+}
+- (BOOL)deliverPacket:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable
+                error:(NSError **)error {
+#if EGRET_DUEL_DIAGNOSTICS
+    _streamBatches = _streamBatchBytes = _largestBatch = 0;
+#endif
+    if (streamDraw(packet)) {
+        if (packet.length < 176 || packetWord(packet,160) > 3 || packetWord(packet,168) > 64) {
+            [_frame discardBatches];
+            if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
+                userInfo:@{NSLocalizedDescriptionKey:@"Invalid World3D stream envelope"}];
+            return NO;
+        }
+        uint32_t frameId = packetWord(packet,4), count = packetWord(packet,168);
+        NSError *stageError = nil;
+        uint32_t i=0;
+        for (; i<count; ++i) @autoreleasepool {
+            // Copy one JS-owned buffer, admit and upload it, then retire the temporary copy.
+            // No drawable command is encoded until every batch validates against this draw.
+            NSData *batch = [self batchFor:frameId ordinal:i];
+            if (batch.length < 24 || memcmp(batch.bytes,"E3G1",4) || packetWord(batch,4)!=frameId ||
+                packetWord(batch,8)!=i || packetWord(batch,12)!=count) {
+                stageError = [NSError errorWithDomain:@"EgretFrame" code:1
+                    userInfo:@{NSLocalizedDescriptionKey:@"Unexpected World3D geometry batch"}];
+                break;
+            }
+            if (![_frame stageBatch:batch error:&stageError]) break;
+#if EGRET_DUEL_DIAGNOSTICS
+            _streamBatchBytes += batch.length;
+            _largestBatch = MAX(_largestBatch,batch.length);
+#endif
+        }
+#if EGRET_DUEL_DIAGNOSTICS
+        _streamBatches=i;
+#endif
+        if (i != count) {
+            [_frame discardBatches];
+            if (error) *error = stageError;
+            return NO;
+        }
+    }
+    return [_frame draw:packet target:target drawable:drawable error:error];
+}
 - (BOOL)submitPacket:(NSData *)packet target:(id<MTLTexture>)target
             drawable:(id<CAMetalDrawable>)drawable recovery:(NSData **)recovery error:(NSError **)error {
     NSError *reason = nil;
-    if (packet && [_frame draw:packet target:target drawable:drawable error:&reason]) return YES;
+    if (packet && [self deliverPacket:packet target:target drawable:drawable error:&reason]) return YES;
     if ([reason.domain isEqual:@"EgretFrame"] && reason.code == 4 && packet.length >= 8) {
         // Rust refused the predecessor. Recover this capture, without another update or input poll.
         uint8_t header[8];
@@ -323,16 +389,18 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         uint32_t frameId;
         memcpy(&frameId,header+4,sizeof(frameId));
         NSData *full = [self recoveryPacket:frameId];
-        const char *expected = header[3] == '3' ? "E3D1" : header[3] == '4' ? "E3D2" : "E3D5";
+        const char *expected = header[3] == '7' ? "E3D7" :
+            (header[3] == '3' ? "E3D1" : header[3] == '4' ? "E3D2" : "E3D5");
         if (full.length < 8 || memcmp(full.bytes,expected,4) ||
-            memcmp((const uint8_t *)full.bytes+4,header+4,sizeof(frameId))) {
+            memcmp((const uint8_t *)full.bytes+4,header+4,sizeof(frameId)) ||
+            (header[3]=='7' && (full.length<176 || packetWord(full,160)!=(1 | packetWord(packet,160)) || packetWord(full,164)!=0))) {
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
                 userInfo:@{NSLocalizedDescriptionKey:@"Recovery returned the wrong World3D frame"}];
             return NO;
         }
         if (recovery) *recovery = full;
         reason = nil;
-        if (full && [_frame draw:full target:target drawable:drawable error:&reason]) return YES;
+        if ([self deliverPacket:full target:target drawable:drawable error:&reason]) return YES;
     }
     if (error) *error = reason;
     return NO;
@@ -368,6 +436,21 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     else _surface.paused = NO;
 }
 - (void)beginDiagnostics {
+#if EGRET_DUEL_DIAGNOSTICS
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--egret-duel"]) {
+        if (!_device || !CGSizeEqualToSize(_stageSize,CGSizeMake(768,432))) { [self fail:@"Wrong native duel surface"]; return; }
+        EgretCheckStreamDuel(self,_device,^(NSDictionary *result,NSError *error) {
+            if (self->_closed) return;
+            if (!result) { [self fail:error.localizedDescription ?: @"Duel check failed"]; return; }
+            self->_receipt[@"profile"]=@"stream-duel";
+            self->_receipt[@"streamDuel"]=result;
+            self->_tick=306;
+            self->_awaitingPresentation=YES;
+            self->_surface.paused=NO;
+        });
+        return;
+    }
+#endif
     NSData *initial = [self packet:0], *animated = [self packet:7];
     if (!initial || !animated) { [self fail:@"JavaScriptCore did not return two frame packets"]; return; }
     if (initial.length >= 4 && !memcmp(initial.bytes,"E3D",3)) {
@@ -481,6 +564,34 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     return [self routeContact:@"down" contact:finger point:point] &&
            [self routeContact:@"up" contact:finger point:point];
 }
+#if EGRET_DUEL_DIAGNOSTICS
+- (MetalFrame *)duelRenderer { return _frame; }
+- (BOOL)republishDuelPages {
+    return [[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool];
+}
+- (MetalFrame *)independentDuelRenderer:(NSError **)error {
+    MetalFrame *active=_frame;
+    MetalFrame *reference=[[MetalFrame alloc] initWithDevice:_device error:error];
+    _frame=reference;
+    BOOL ok=reference && [self republishDuelPages];
+    _frame=active;
+    return ok ? reference : nil;
+}
+- (BOOL)reference:(MetalFrame *)reference draw:(NSData *)full target:(id<MTLTexture>)target error:(NSError **)error {
+    MetalFrame *active=_frame;
+    _frame=reference;
+    BOOL ok=[self deliverPacket:full target:target drawable:nil error:error];
+    _frame=active;
+    return ok;
+}
+- (BOOL)duelContact:(NSString *)phase finger:(NSObject *)finger {
+    CGSize size=_surface.bounds.size;
+    return [self routeContact:phase contact:finger point:CGPointMake(576*size.width/768,398*size.height/432)];
+}
+- (void)batchCount:(NSUInteger *)count bytes:(NSUInteger *)bytes largest:(NSUInteger *)largest {
+    *count=_streamBatches; *bytes=_streamBatchBytes; *largest=_largestBatch;
+}
+#endif
 - (BOOL)verifyResidentWorld:(id<MTLTexture>)target originalPixels:(NSData *)originalPixels {
     [_frame releasePages];
     if (![self restoreRenderer]) return NO;
@@ -612,23 +723,35 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)finishDiagnostic:(NSString *)status {
     _surface.paused = YES;
+#if EGRET_DUEL_DIAGNOSTICS
+    NSDictionary *before=_receipt[@"streamDuel"] ? [_frame liveWorldResources] : nil;
+#endif
     [_frame releasePages];
+#if EGRET_DUEL_DIAGNOSTICS
+    if (before) _receipt[@"duelNativeClose"]=@{@"before":before,@"after":[_frame liveWorldResources]};
+#endif
     _frame = nil;
     __weak GameHost *owner = self;
-    _context[@"EgretApple"][@"closed"] = ^(int releases, JSValue *input, JSValue *storage, JSValue *assets, JSValue *skin) {
+    _context[@"EgretApple"][@"closed"] = ^(JSValue *result) {
         GameHost *host = owner;
         if (!host) return;
+        int releases=[result[@"releases"] toInt32];
         host->_receipt[@"releasedAtlases"] = @(releases);
-        if (!input.isNull && !input.isUndefined) host->_receipt[@"inputReceipt"] = input.toObject;
-        if (!storage.isNull && !storage.isUndefined) host->_receipt[@"storageReceipt"] = storage.toObject;
-        if (!assets.isNull && !assets.isUndefined) host->_receipt[@"assetReceipt"] = assets.toObject;
-        if (!skin.isNull && !skin.isUndefined) host->_receipt[@"skinReceipt"] = skin.toObject;
+        NSArray *keys=@[@"inputReceipt",@"storageReceipt",@"assetReceipt",@"skinReceipt"
+#if EGRET_DUEL_DIAGNOSTICS
+            ,@"duelReceipt"
+#endif
+        ];
+        for (NSString *key in keys) {
+            JSValue *value=result[key];
+            if (!value.isNull && !value.isUndefined) host->_receipt[key]=value.toObject;
+        }
         if (host->_diagnose) host->_receipt[@"nativeAssetReads"] = [host->_assetReads diagnostics];
         [host->_assetReads close];
         if (releases != 1) [host fail:@"Unexpected scene release count"];
         else [host writeResult:status];
     };
-    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x.releases,x.inputReceipt??null,x.storageReceipt??null,x.assetReceipt??null,x.skinReceipt??null),e=>EgretApple.fail(String(e)))"];
+    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x),e=>EgretApple.fail(String(e)))"];
 }
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {}
 - (void)drawInMTKView:(MTKView *)view {

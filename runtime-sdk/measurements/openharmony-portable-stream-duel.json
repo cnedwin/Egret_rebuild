@@ -1,0 +1,325 @@
+{
+  "date": "2026-11-29",
+  "base": "8164b755",
+  "fixture": {
+    "repository": "cnedwin/PortedGamesEgret",
+    "commit": "4172514ea4369fd9aaf433403423340e8db072ee",
+    "directory": "SnowTemple",
+    "preparation": "runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs"
+  },
+  "game": {
+    "host": "Final HAP scene.js evaluated in Node 26.7.0 bare VM through the Harmony session, scripted held thrust at (576,398).",
+    "assetPartReads": 100,
+    "sourceBytesRead": 6385864,
+    "pages": [
+      {
+        "slot": 1,
+        "width": 148,
+        "height": 5,
+        "worldColor": false,
+        "worldData": false
+      },
+      {
+        "slot": 200,
+        "width": 768,
+        "height": 768,
+        "worldColor": true,
+        "worldData": false
+      },
+      {
+        "slot": 201,
+        "width": 256,
+        "height": 256,
+        "worldColor": false,
+        "worldData": true
+      },
+      {
+        "slot": 202,
+        "width": 384,
+        "height": 384,
+        "worldColor": false,
+        "worldData": true
+      },
+      {
+        "slot": 204,
+        "width": 512,
+        "height": 512,
+        "worldColor": true,
+        "worldData": false
+      },
+      {
+        "slot": 205,
+        "width": 256,
+        "height": 256,
+        "worldColor": false,
+        "worldData": true
+      },
+      {
+        "slot": 206,
+        "width": 256,
+        "height": 256,
+        "worldColor": false,
+        "worldData": true
+      }
+    ],
+    "final": {
+      "tick": 303,
+      "heroHp": 120,
+      "bladeHp": 0,
+      "phase": "victory",
+      "events": [
+        {
+          "tick": 101,
+          "type": "hit",
+          "attacker": "lin",
+          "target": "blade",
+          "amount": 13,
+          "before": 84,
+          "after": 71
+        },
+        {
+          "tick": 128,
+          "type": "hit",
+          "attacker": "lin",
+          "target": "blade",
+          "amount": 15,
+          "before": 71,
+          "after": 56
+        },
+        {
+          "tick": 162,
+          "type": "hit",
+          "attacker": "lin",
+          "target": "blade",
+          "amount": 26,
+          "before": 56,
+          "after": 30
+        },
+        {
+          "tick": 197,
+          "type": "hit",
+          "attacker": "lin",
+          "target": "blade",
+          "amount": 13,
+          "before": 30,
+          "after": 17
+        },
+        {
+          "tick": 224,
+          "type": "hit",
+          "attacker": "lin",
+          "target": "blade",
+          "amount": 15,
+          "before": 17,
+          "after": 2
+        },
+        {
+          "tick": 258,
+          "type": "hit",
+          "attacker": "lin",
+          "target": "blade",
+          "amount": 26,
+          "before": 2,
+          "after": 0
+        }
+      ],
+      "heroJoints": 47,
+      "bladeJoints": 19,
+      "heroPose": "2d046d61",
+      "bladePose": "d70e3c18",
+      "pages": 7,
+      "released": true
+    }
+  },
+  "stream": {
+    "frames": 304,
+    "firstDrawBytes": 9296,
+    "firstBatchBytes": [
+      2001236,
+      1540608
+    ],
+    "initialDefinitions": [
+      5,
+      3
+    ],
+    "initialReset": 3,
+    "followingDelta": 2,
+    "packetByteLimit": 2097152,
+    "geometryByteLimit": 16777216,
+    "geometryDefinitionLimit": 64,
+    "visibleOnlyE3G1Bytes": 3926748,
+    "retainedE3G1Bytes": 3541844,
+    "visibleOnlyUploadTicks": [
+      0,
+      159,
+      255
+    ],
+    "retainedUploadTicks": [
+      0
+    ],
+    "framesWithHigherResidency": 12,
+    "visibleOnlyMinimumVertexIndexBytes": 3349284,
+    "retainedMinimumVertexIndexBytes": 3541700,
+    "peakVertexIndexBytesBoth": 3541700
+  },
+  "desktopGles": {
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "physicalPixels": [
+      768,
+      432
+    ],
+    "portableDrawsSubmitted": 304,
+    "sameAndroidDrawsSubmitted": 304,
+    "hardwareSampleHashes": {
+      "0": "591eb630701dad369438be5c24d428ab936cd8adbd83ba0cd095d922d3d714af",
+      "1": "bef66296f2798493b5511c20325cb3d4b681a996d5a242cf5fdc772df8c83c2e",
+      "100": "1887d8c06deaafd28288e755665d57d918bd64c50b275989719ca48017513249",
+      "101": "79fffe1aa5f128b64551825c478c67b74c2504d149f5a7fbec65d1189e900783",
+      "128": "100eaa2a39ad82ee6c5274b04e761fa8fcd4223cd73749f72275597ae00cc5ef",
+      "162": "02039796f23fc832d437179fb3723468c8c018cc4b7a1f6a74ebeeebeb5fb0a1",
+      "197": "3f71396883b8e0c55019d10b04f9cf688388a58ed991dc931c66e7dd30e9dbd0",
+      "224": "6aa796909c8e23a6d04e8664cc616ac0f2c7977924a77d04d4d29e598b4deea8",
+      "258": "b3b100ceed6f8726191d69c3d8ae09065bdde4784b65f72fbc344b5518459867",
+      "303": "2ec64431513de371c68b6fb73b3b5ad014cab40c3d613fc2ada74b3cda40409b"
+    },
+    "independentCompleteResetMatch": true,
+    "androidEntryMatch": true,
+    "missingLinearViewBeforeFirstDraw": true,
+    "duplicateStageRejected": true,
+    "missingStageRejected": true,
+    "wrongPredecessorKeptPixels": true,
+    "freshEGLRecoveredPixels": true,
+    "hudOnlyReleasedGeometry": true,
+    "residentBytes": {
+      "0": 3541700,
+      "1": 3541700,
+      "100": 3541700,
+      "101": 3541700,
+      "128": 3541700,
+      "162": 3541700,
+      "197": 3541700,
+      "224": 3541700,
+      "258": 3541700,
+      "303": 3541700
+    },
+    "materialAblationAtTick101": {
+      "normal": {
+        "sha256": "50b1d9ddec8744e396e38fb0e0c94142a71c525b046ffe394ae30fe22c2c28b1",
+        "changedPixels": 4370
+      },
+      "metalRough": {
+        "sha256": "f51f0e9b100ab15186c0856f0dda019505dfcc690a9dcdaa143b946ecbf6b753",
+        "changedPixels": 23752
+      },
+      "tint": {
+        "sha256": "5ef2114013f2a73acb4d88462fe7b34a8bc2a887b4b1389adbc15225a883d124",
+        "changedPixels": 6357
+      },
+      "emissive": {
+        "sha256": "7bfbd5069e96a74e462f7445ce865b2c6be02eb1a9e88cfc5ee15763c1bfc964",
+        "changedPixels": 27936
+      }
+    },
+    "method": "Native Windows Rust GLES C entry on actual ANGLE D3D11/EGL pbuffer. Compared portable and Android commands and per-tick independent reset renders at ten checkpoints. All 304 original visible-only and retained submissions yielded identical hardware RGBA8 pixels.",
+    "distinctPictures": 304,
+    "concatenatedFrameHashesSha256": "b9b810c7df29367e5c224d459c3592a183e200c12840e98e67fd4d2cd47dfbda"
+  },
+  "openHarmony": {
+    "sdk": "OpenHarmony 6.0 Release, API 20, public component manifests 6.0.0.47 Beta1",
+    "hvigor": "5.8.9 + @ohos/hvigor-ohos-plugin 5.8.9",
+    "rust": "1.100.0",
+    "jdk": 17,
+    "minApi": 12,
+    "targetApi": 20,
+    "architecture": "arm64-v8a",
+    "flavor": "release, unsigned",
+    "file": "Egret-Fodder-Yard-Duel-Retained-OpenHarmony-API20-arm64-release-unsigned.hap",
+    "bytes": 9886379,
+    "sha256": "23969a74dfb2517407ef40d5c2ac53aa53b05f5886f1613f5f744646c78df080",
+    "zipEntries": 122,
+    "verifiedInputFiles": 14,
+    "verifiedInputParts": 108,
+    "buildId": "0195040514523a8d0360191a14f4340a2d2136eb",
+    "files": [
+      {
+        "name": "hero-low.egret-model",
+        "bytes": 3793552,
+        "parts": 58,
+        "sha256": "93868ece6897ba360cc1a9d03d473c015bd4fcc4e5b7be654e22390353c273c0"
+      },
+      {
+        "name": "blade-low.egret-model",
+        "bytes": 2173584,
+        "parts": 34,
+        "sha256": "e482349a8214eb01bbdf41bdf71a51d919975ac722385cdc4f1ee339c0cdf730"
+      },
+      {
+        "name": "spear.bin",
+        "bytes": 183856,
+        "parts": 3,
+        "sha256": "28e6e860425921ab8494ddedb01428a5962ce98ddcc0fce5445834e3c98b04d4"
+      },
+      {
+        "name": "spearEdge.bin",
+        "bytes": 52276,
+        "parts": 1,
+        "sha256": "13f8b31e10798d9290e704240b203cc4ba78569f34c03e8ecd411f6bbe1c2200"
+      },
+      {
+        "name": "sabre.bin",
+        "bytes": 41276,
+        "parts": 1,
+        "sha256": "105ebedc144a959db68e6710adbd84601a0ec86aa0ea447c930e43efdf47efec"
+      },
+      {
+        "name": "sabreEdge.bin",
+        "bytes": 141320,
+        "parts": 3,
+        "sha256": "39493b7a5d002b834904e59d08f1d11c14dfcba038591937a6336403210e85c7"
+      },
+      {
+        "name": "libs/arm64-v8a/libegret_runtime.so",
+        "bytes": 1456640,
+        "sha256": "49bf092e15a280bd96f6aa3154d3e57e3b709dd659739b547ce879d48336b1a4"
+      },
+      {
+        "name": "libs/arm64-v8a/libc++_shared.so",
+        "bytes": 1262248,
+        "sha256": "b0455e6756bc102afa17b6bbfc934d941bbfb7db4d7d5e74ef453fb770274230"
+      },
+      {
+        "name": "ets/modules.abc",
+        "bytes": 18448,
+        "sha256": "fc0f80b3f177f9c09c565603e3385bac1c6b2dc064d481909d817c9e26ef817a"
+      },
+      {
+        "name": "resources.index",
+        "bytes": 487,
+        "sha256": "db3f62d3c16c6fd55b595030b7a89d7d1219ad64d8b94998041233f458033d1b"
+      },
+      {
+        "name": "resources/rawfile/scene.js",
+        "bytes": 601036,
+        "sha256": "949833783e837a2e7b74e7c91093118ab6a02d459564ed4397ade4671784239d"
+      }
+    ],
+    "checks": [
+      "All ZIP entries passed CRC, every rawfile reconstructed its local source exactly, and the archived JS matched the measured script.",
+      "llvm-readelf confirmed the ARM64 ELF, portable GLES entry, linear data page preparation, JSVM, eglSwapBuffers and glDrawElements.",
+      "Official ark_disasm decoded the module. The official signature verifier reported no HAP signing block."
+    ]
+  },
+  "rustTests": {
+    "pass": 45,
+    "fail": 0
+  },
+  "outsideCoverage": [
+    "Huawei commercial SDK, signing and physical HarmonyOS device execution",
+    "Device JSVM/EGL lifecycle, thermal behavior, frame pacing, and input latency",
+    "iPhone results are recorded separately. The Windows Android-entry control uses the same GPU and is not an Android handset run."
+  ]
+}

@@ -2,7 +2,7 @@
 //! Descriptor views of the Android World3D wire format for non-GLES hosts.
 use crate::frame::MAX_DIMENSION;
 use crate::frame_ffi::{decode_quads, EgretDecoded2D, EgretFrame2D};
-use crate::world_frame::{WorldFrame, TEXTURED_LIMIT};
+use crate::world_frame::{Geometry, StagedMeshes, WorldFrame, TEXTURED_LIMIT};
 use std::{collections::BTreeMap, slice};
 
 #[derive(Default)]
@@ -14,10 +14,12 @@ struct GeometryReceipt {
 
 #[derive(Default)]
 pub struct EgretWorld3D {
+    staged: StagedMeshes<(usize, usize)>,
     confirmed: GeometryReceipt,
     pending: Option<GeometryReceipt>,
     geometries: Vec<EgretGeometry3D>,
     draws: Vec<EgretDraw3D>,
+    materials: Vec<EgretMaterial3D>,
     draw_palettes: Vec<Option<usize>>,
     palettes: Vec<Vec<[f32; 16]>>,
 }
@@ -30,6 +32,22 @@ pub struct EgretGeometry3D {
     indices: *const u8,
     vertex_bytes: usize,
     index_bytes: usize,
+}
+
+impl From<&Geometry<'_>> for EgretGeometry3D {
+    fn from(g: &Geometry<'_>) -> Self {
+        Self { id: g.id, stride: g.stride as u32, vertices: g.vertices.as_ptr(),
+            indices: g.indices.as_ptr(), vertex_bytes: g.vertices.len(), index_bytes: g.indices.len() }
+    }
+}
+
+#[repr(C)]
+pub struct EgretMaterial3D {
+    vertex_colors: u32,
+    normal_page: u32,
+    metal_rough_page: u32,
+    normal_scale: [f32; 2],
+    emissive: [f32; 3],
 }
 
 #[repr(C)]
@@ -100,6 +118,49 @@ pub unsafe extern "C" fn egret_world3d_decode_resident(
     decode(world, pages, packet, length, width, height, out, Profile::Resident)
 }
 
+/// Decode one independently bounded upload. Only metadata survives this call;
+/// Metal must copy the borrowed packet spans into its unconfirmed buffer set.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_stage_batch(
+    world: *mut EgretWorld3D, packet: *const u8, length: usize,
+    geometries: *mut *const EgretGeometry3D, count: *mut usize,
+) -> i32 {
+    if let Some(out) = geometries.as_mut() { *out = std::ptr::null(); }
+    if let Some(count) = count.as_mut() { *count = 0; }
+    let Some(state) = world.as_mut() else { return 1; };
+    state.pending = None;
+    state.geometries.clear();
+    if packet.is_null() || !(24..=TEXTURED_LIMIT).contains(&length)
+        || geometries.is_null() || count.is_null() {
+        state.staged = StagedMeshes::default();
+        return 1;
+    }
+    let result = state.staged.stage(slice::from_raw_parts(packet, length), |geometry| {
+        state.geometries.push(EgretGeometry3D::from(geometry));
+        Some((geometry.vertices.len() + geometry.indices.len(), geometry.required_joints))
+    }, |_| {});
+    if result.is_err() { state.geometries.clear(); return 1; }
+    *geometries = state.geometries.as_ptr();
+    *count = state.geometries.len();
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_discard_batches(world: *mut EgretWorld3D) {
+    if let Some(state) = world.as_mut() {
+        state.staged = StagedMeshes::default();
+        state.geometries.clear();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_material(
+    world: *const EgretWorld3D, draw_index: usize,
+) -> *const EgretMaterial3D {
+    world.as_ref().and_then(|state| state.materials.get(draw_index))
+        .map_or(std::ptr::null(), |material| material)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_finish_resident(world: *mut EgretWorld3D, accepted: u32) {
     if let Some(state) = world.as_mut() {
@@ -114,6 +175,8 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
     if let Some(state) = world.as_mut() {
         state.pending = None;
         state.confirmed = GeometryReceipt::default();
+        state.staged = StagedMeshes::default();
+        state.geometries.clear();
     }
 }
 
@@ -136,9 +199,12 @@ unsafe fn decode(
 ) -> i32 {
     // Each call ends the lifetime of the preceding palette, including rejected frames.
     let mut state = world.as_mut();
+    // Every final draw consumes its staged chain, including a malformed or refused draw.
+    let staged = state.as_deref_mut().map(|s| std::mem::take(&mut s.staged)).unwrap_or_default();
     if let Some(state) = state.as_deref_mut() {
         state.pending = None;
         if profile != Profile::Resident { state.confirmed = GeometryReceipt::default(); }
+        state.materials.clear();
         state.draw_palettes.clear();
         state.palettes.clear();
     }
@@ -154,19 +220,23 @@ unsafe fn decode(
     let allowed = match &bytes[..4] {
         b"E3D1" | b"E3D2" => true,
         b"E3D5" => profile != Profile::Rigid,
-        b"E3D3" | b"E3D4" | b"E3D6" => profile == Profile::Resident,
+        b"E3D3" | b"E3D4" | b"E3D6" | b"E3D7" => profile == Profile::Resident,
         _ => false,
     };
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
     if profile == Profile::Resident {
         let base = &state.confirmed;
+        if frame.batches.is_some() && !staged.complete(&frame) { return 1; }
+        let mesh = |id| staged.meshes.get(&id).filter(|_| frame.batches.is_some())
+            .or_else(|| base.meshes.get(&id).filter(|_| frame.base.is_some()));
         if let Err(status) = frame.validate_portable_resident(base.predecessor,
-            |id| base.meshes.get(&id).map(|m| m.0), |id| base.meshes.get(&id).map(|m| m.1)) {
+            |id| mesh(id).map(|m| m.0), |id| mesh(id).map(|m| m.1),
+            base.meshes.iter().map(|(&id, &(bytes, _))| (id, bytes))) {
             return status;
         }
     } else if !frame.supports_portable() { return 1; }
-    if frame.draws.iter().any(|draw| !pages.has_page(draw.page)) { return 2; }
+    if frame.draws.iter().any(|d| [d.page, d.normal_page, d.metal_rough_page].iter().any(|&p| !pages.has_page(p))) { return 2; }
     let mut hud = EgretDecoded2D::default();
     let status = decode_quads(pages, frame.overlay, width, height, 0, &mut hud);
     if status != 0 { return status; }
@@ -174,10 +244,10 @@ unsafe fn decode(
     // Vertex/index spans borrow the caller's packet, so large meshes are not
     // copied through a second staging buffer on the way to Metal.
     state.geometries.clear();
-    state.geometries.extend(frame.geometry.iter().map(|g| EgretGeometry3D {
-        id: g.id, stride: g.stride as u32,
-        vertices: g.vertices.as_ptr(), indices: g.indices.as_ptr(),
-        vertex_bytes: g.vertices.len(), index_bytes: g.indices.len(),
+    state.geometries.extend(frame.geometry.iter().map(EgretGeometry3D::from));
+    state.materials.extend(frame.draws.iter().map(|d| EgretMaterial3D {
+        vertex_colors: u32::from(d.vertex_colors), normal_page: d.normal_page as u32,
+        metal_rough_page: d.metal_rough_page as u32, normal_scale: d.normal_scale, emissive: d.emissive,
     }));
     state.draws.clear();
     state.draws.extend(frame.draws.iter().map(|d| EgretDraw3D {
@@ -188,8 +258,9 @@ unsafe fn decode(
         let mut meshes = BTreeMap::new();
         if frame.base.is_some() {
             meshes.extend(state.confirmed.meshes.iter()
-                .filter(|(id, _)| frame.live_ids.contains(id)).map(|(&id, &info)| (id, info)));
+                .filter(|(id, _)| frame.retain_undrawn || frame.live_ids.contains(id)).map(|(&id, &info)| (id, info)));
         }
+        if frame.batches.is_some() { meshes.extend(staged.meshes); }
         meshes.extend(frame.geometry.iter().map(|g|
             (g.id, (g.vertices.len() + g.indices.len(), g.required_joints))));
         state.pending = Some(GeometryReceipt { predecessor: Some((frame.id, frame.format)), meshes });
@@ -381,6 +452,125 @@ mod tests {
             assert_eq!(decode(&delta, &mut out), 1);
             egret_world3d_reset_resident(world);
             assert_eq!(decode(&delta, &mut out), 4);
+            egret_world3d_destroy(world);
+            egret_frame2d_destroy(pages);
+        }
+    }
+
+    #[test]
+    fn batched_skin_and_materials_commit_together_and_rejections_release_only_the_candidate() {
+        use crate::world_frame::tests::{batch_packet, resident_frame};
+        let world = egret_world3d_create();
+        let pages = egret_frame2d_create();
+        let mut out = EgretDecoded3D::default();
+        let stage = |b: &[u8]| unsafe {
+            let mut count = 100;
+            let mut geometries = std::ptr::null();
+            let status = egret_world3d_stage_batch(world, b.as_ptr(), b.len(), &mut geometries, &mut count);
+            if status == 0 {
+                assert_eq!(count, 1);
+                assert_eq!((*geometries).stride, 68);
+                assert_eq!((*geometries).vertices, b[36..].as_ptr());
+            } else {
+                assert_eq!(count, 0);
+                assert!(geometries.is_null());
+            }
+            status
+        };
+        let decode = |b: &[u8], out: &mut _| unsafe {
+            egret_world3d_decode_resident(world, pages, b.as_ptr(), b.len(), 320, 192, out)
+        };
+        let batch = batch_packet(38, 0, 1, 17);
+        let reset = resident_frame(true, 1);
+        let mut next = resident_frame(false, 0);
+        next[4..8].copy_from_slice(&39u32.to_le_bytes());
+        let hud_id = next.len() - 20;
+        next[hud_id..hud_id+4].copy_from_slice(&39u32.to_le_bytes());
+        next[164..168].copy_from_slice(&38u32.to_le_bytes());
+        unsafe {
+            for page in [7, 8] { assert_eq!(egret_frame2d_page(pages, page, 2, 2), 0); }
+            assert_eq!(stage(&batch), 0);
+            assert_eq!(decode(&reset, &mut out), 2); // Missing normal-view source.
+            assert_eq!(egret_frame2d_page(pages, 9, 2, 2), 0);
+            assert_eq!(decode(&reset, &mut out), 1); // Every final attempt consumes staged uploads.
+            assert_eq!(stage(&batch), 0);
+            assert_eq!(stage(&batch), 1); // Duplicate ordinal rolls back the whole candidate.
+            assert_eq!(decode(&reset, &mut out), 1);
+            assert_eq!(stage(&batch), 0);
+            egret_world3d_discard_batches(world);
+            assert_eq!(decode(&reset, &mut out), 1);
+            assert_eq!(stage(&batch), 0);
+            assert_eq!(decode(&reset, &mut out), 0);
+            assert_eq!((out.draw_count, out.geometry_count), (1, 0));
+            let material = &*egret_world3d_get_material(world, 0);
+            assert_eq!((material.vertex_colors, material.normal_page, material.metal_rough_page), (1, 9, 8));
+            assert_eq!(material.emissive, [2., 0., 0.]);
+            assert_eq!(material.normal_scale, [1., 0.5]);
+            assert!(egret_world3d_get_material(world, 1).is_null());
+            egret_world3d_finish_resident(world, 0);
+            assert_eq!(decode(&next, &mut out), 4);
+            assert!(egret_world3d_get_material(world, 0).is_null());
+            assert_eq!(stage(&batch), 0);
+            assert_eq!(decode(&reset, &mut out), 0);
+            egret_world3d_finish_resident(world, 1);
+            assert_eq!(decode(&next, &mut out), 0);
+            egret_world3d_finish_resident(world, 0);
+            let mut bad_joint = batch.clone();
+            bad_joint[36 + 35] = 1;
+            assert_eq!(stage(&bad_joint), 0);
+            assert_eq!(decode(&reset, &mut out), 1);
+            assert_eq!(decode(&next, &mut out), 0); // Accepted frame 38 survived the bad reset.
+            egret_world3d_reset_resident(world);
+            assert_eq!(decode(&next, &mut out), 4);
+            assert_eq!(stage(&batch), 0);
+            assert_eq!(decode(&reset, &mut out), 0);
+            egret_world3d_destroy(world);
+            egret_frame2d_destroy(pages);
+        }
+    }
+
+    #[test]
+    fn hidden_stream_geometry_survives_only_an_opted_in_delta_until_reset() {
+        use crate::world_frame::tests::{batch_packet, resident_frame};
+        let world = egret_world3d_create();
+        let pages = egret_frame2d_create();
+        let mut out = EgretDecoded3D::default();
+        let frame = |id: u32, base: u32, flags: u32, count: u32, visible: bool| {
+            let mut packet = resident_frame(flags & 1 != 0, count);
+            if !visible {
+                let hud = packet.split_off(packet.len() - 24);
+                packet.truncate(176);
+                packet[16..20].fill(0); // no draws or extended lights
+                packet[172..176].fill(0); // no palettes
+                packet.extend(hud);
+            }
+            let hud_id = packet.len() - 20;
+            for (at, value) in [(4,id),(160,flags),(164,base),(hud_id,id)] {
+                packet[at..at+4].copy_from_slice(&value.to_le_bytes());
+            }
+            packet
+        };
+        let apply = |b: Vec<u8>, out: &mut _| unsafe {
+            let result = egret_world3d_decode_resident(world, pages, b.as_ptr(), b.len(), 320, 192, out);
+            egret_world3d_finish_resident(world, u32::from(result == 0));
+            result
+        };
+        let batch = batch_packet(38, 0, 1, 17);
+        unsafe {
+            for page in [7, 8, 9] { egret_frame2d_page(pages, page, 2, 2); }
+            let mut count = 0;
+            let mut definitions = std::ptr::null();
+            assert_eq!(egret_world3d_stage_batch(world, batch.as_ptr(), batch.len(), &mut definitions, &mut count), 0);
+            assert_eq!(apply(frame(38,0,3,1,true), &mut out), 0);
+            assert_eq!(apply(frame(39,38,2,0,false), &mut out), 0);
+            assert_eq!(apply(frame(40,39,2,0,true), &mut out), 0);
+            assert_eq!((out.geometry_count,out.draw_count),(0,1));
+            assert_eq!(apply(frame(41,40,0,0,false), &mut out), 0);
+            assert_eq!(apply(frame(42,41,2,0,true), &mut out), 4);
+            assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut definitions,&mut count), 0);
+            assert_eq!(apply(frame(38,0,3,1,true), &mut out), 0);
+            assert_eq!(apply(frame(43,0,3,0,false), &mut out), 0);
+            assert_eq!(apply(frame(44,43,2,0,true), &mut out), 4);
             egret_world3d_destroy(world);
             egret_frame2d_destroy(pages);
         }

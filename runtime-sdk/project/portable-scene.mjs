@@ -21,6 +21,7 @@ function bindGame(game,platform) {
       ['input', 'pause', 'resume'].some(key => game[key] !== undefined && typeof game[key] !== 'function')) throw Error(`Invalid ${platform} game contract`);
   const bindings = new Map();
   const worldBindings = new Map();
+  const worldDataBindings = new Map();
   const slots = new Set();
   const pages = [];
   let total = 0;
@@ -28,16 +29,19 @@ function bindGame(game,platform) {
     if (!page || !Number.isInteger(page.slot) || page.slot < 1 || page.slot > 255 || slots.has(page.slot)
         || !page.source || bindings.has(page.source) || !dimension(page.width) || !dimension(page.height)
         || page.width * page.height * 4 > 16*1024*1024 || typeof page.pixels !== 'function'
-        || (page.worldColor !== undefined && typeof page.worldColor !== 'boolean')) throw Error(`Invalid ${platform} atlas page`);
+        || (page.worldColor !== undefined && typeof page.worldColor !== 'boolean')
+        || (page.worldData !== undefined && typeof page.worldData !== 'boolean')) throw Error(`Invalid ${platform} atlas page`);
     total += page.width * page.height * 4;
     if (total > 64*1024*1024) throw Error(`${platform} atlas set exceeds 64 MiB`);
     const worldColor = page.worldColor === true;
-    pages.push({slot:page.slot,width:page.width,height:page.height,pixels:() => page.pixels(),worldColor});
+    const worldData = page.worldData === true;
+    pages.push({slot:page.slot,width:page.width,height:page.height,pixels:() => page.pixels(),worldColor,worldData});
     slots.add(page.slot);
     bindings.set(page.source,page.slot);
     if (worldColor) worldBindings.set(page.source,page.slot);
+    if (worldData) worldDataBindings.set(page.source,page.slot);
   }
-  return {bindings,worldBindings,pages,width:game.width,height:game.height};
+  return {bindings,worldBindings,worldDataBindings,pages,width:game.width,height:game.height};
 }
 
 // The game owns the immutable atlas set for this open. Recoveries fetch its bytes again after GPU loss.
@@ -116,7 +120,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
     for (const page of layout.pages) {
       const data = page.pixels();
       if (!(data instanceof Uint8Array) || data.byteLength !== page.width*page.height*4) throw Error(`Invalid ${platform} atlas pixels`);
-      if (!bridge.upload(page.slot,page.width,page.height,bridgeBuffer(data),page.worldColor)) return false;
+      if (!bridge.upload(page.slot,page.width,page.height,bridgeBuffer(data),page.worldColor,page.worldData)) return false;
     }
     return true;
   }
@@ -144,7 +148,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
       const expectedAlpha = transparent ? 0 : 255;
       if (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true) !== PROJECT_FRAME_MAGIC || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
-      if (transparent) return bridgeBuffer(game.world3D.encode(bytes,layout.worldBindings,epoch,previousFrameId));
+      if (transparent) return bridgeBuffer(game.world3D.encode(bytes,layout.worldBindings,epoch,previousFrameId,layout.worldDataBindings));
       return bridgeBuffer(bytes);
     },
     recoverWorldFrame(epoch, frameId) {
@@ -153,6 +157,11 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
       // The encoder retains immutable definitions and draws for the rejected
       // tick. Retrying must not advance animation or dispatch input again.
       return bridgeBuffer(game.world3D.recover(epoch, frameId));
+    },
+    worldGeometryBatch(epoch, frameId, ordinal) {
+      if (!game || paused || closing || typeof game.world3D?.geometryBatch !== 'function')
+        throw new Error(`${platform} geometry batch unavailable`);
+      return bridgeBuffer(game.world3D.geometryBatch(epoch,frameId,ordinal));
     },
     close() {
       if (!closing) lifetime.abort();

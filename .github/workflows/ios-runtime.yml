@@ -12,6 +12,7 @@ on:
       - 'runtime-sdk/examples/portable-world3d/**'
       - 'runtime-sdk/examples/portable-model/**'
       - 'runtime-sdk/examples/portable-skin/**'
+      - 'runtime-sdk/examples/snowtemple/**'
       - 'runtime-sdk/project/portable-*.mjs'
       - 'runtime-sdk/project/player-storage.mjs'
       - 'runtime-sdk/project/player-text-assets.mjs'
@@ -32,6 +33,18 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          persist-credentials: false
+      - name: Check out the pinned duel inputs for local preparation
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: cnedwin/PortedGamesEgret
+          ref: 4172514ea4369fd9aaf433403423340e8db072ee
+          path: work/ios-duel-source
+          sparse-checkout: |
+            SnowTemple/src
+            SnowTemple/docs
+            SnowTemple/vendor
+            SnowTemple/assets/characters
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -64,6 +77,9 @@ jobs:
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/model-project" --out "$RUNNER_TEMP/model-scene"
           node runtime-sdk/examples/portable-skin/prepare.mjs "$RUNNER_TEMP/skin-project"
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/skin-project" --out "$RUNNER_TEMP/skin-scene"
+          export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+          node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs work/ios-duel-source/SnowTemple "$RUNNER_TEMP/duel-project"
+          node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/duel-project" --out "$RUNNER_TEMP/duel-scene"
       - name: Build both Apple targets using Xcode
         env:
           RUSTUP_TOOLCHAIN: 1.100.0
@@ -76,6 +92,7 @@ jobs:
           EGRET_BUNDLE_ID=org.egret.runtime.ios.world bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/world" "$RUNNER_TEMP/world-scene"
           EGRET_BUNDLE_ID=org.egret.runtime.ios.model bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/model" "$RUNNER_TEMP/model-scene"
           EGRET_BUNDLE_ID=org.egret.runtime.ios.skin bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/skin" "$RUNNER_TEMP/skin-scene"
+          EGRET_BUNDLE_ID=org.egret.runtime.ios.duel bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/duel" "$RUNNER_TEMP/duel-scene"
           bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/ios" "$RUNNER_TEMP/scene"
           EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=org.egret.runtime.ios.qa bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/qa" "$RUNNER_TEMP/model-scene"
           /usr/libexec/PlistBuddy -c "Print :UIFileSharingEnabled" "$RUNNER_TEMP/qa/device/product/EgretPlayer.app/Info.plist" | grep -x true
@@ -102,6 +119,23 @@ jobs:
           done
           ditto -c -k --keepParent "$skin_archive" "$RUNNER_TEMP/EgretRuntime-iOS-skin-unsigned.xcarchive.zip"
           (cd "$RUNNER_TEMP" && shasum -a 256 EgretRuntime-iOS-skin-unsigned.xcarchive.zip > EgretRuntime-iOS-skin-unsigned.sha256)
+          # Verify the playable arm64 archive locally. Do not redistribute its third-party game assets.
+          EGRET_BUNDLE_ID=org.egret.runtime.ios.duel bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/duel" "$RUNNER_TEMP/duel-scene"
+          duel_archive="$RUNNER_TEMP/duel/duel.xcarchive"
+          xcodebuild archive -project "$RUNNER_TEMP/duel/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
+            -configuration Release -destination 'generic/platform=iOS' -archivePath "$duel_archive" CODE_SIGNING_ALLOWED=NO
+          duel_app="$duel_archive/Products/Applications/EgretPlayer.app"
+          lipo "$duel_app/EgretPlayer" -verify_arch arm64
+          if LC_ALL=C grep -aq 'EgretDuelRun' "$duel_app/EgretPlayer"; then
+            echo "Playable device archive contains the duel QA class" >&2
+            exit 1
+          fi
+          LC_ALL=C grep -aq 'EgretDuelRun' "$RUNNER_TEMP/duel/simulator/product/EgretPlayer.app/EgretPlayer"
+          LC_ALL=C grep -aq 'EgretDuelRun' "$RUNNER_TEMP/qa/device/product/EgretPlayer.app/EgretPlayer"
+          cmp "$RUNNER_TEMP/duel-scene/assets.json" "$duel_app/assets.json"
+          cmp "$RUNNER_TEMP/duel-scene/scene.js" "$duel_app/scene.js"
+          for asset in "$RUNNER_TEMP"/duel-scene/asset-*.data; do cmp "$asset" "$duel_app/$(basename "$asset")"; done
+          (cd "$duel_app" && shasum -a 256 EgretPlayer scene.js assets.json asset-*.data) > "$RUNNER_TEMP/duel-archive.sha256"
       - name: Keep the unsigned iPhone archive
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -113,11 +147,12 @@ jobs:
             ${{ runner.temp }}/EgretRuntime-iOS-model-QA-unsigned.sha256
             ${{ runner.temp }}/EgretRuntime-iOS-skin-unsigned.xcarchive.zip
             ${{ runner.temp }}/EgretRuntime-iOS-skin-unsigned.sha256
+            ${{ runner.temp }}/duel-archive.sha256
           compression-level: 0
           if-no-files-found: error
       - name: Run JavaScriptCore and report simulator Metal availability
         run: |
-          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --world-app "$RUNNER_TEMP/world/simulator/product/EgretPlayer.app" --model-app "$RUNNER_TEMP/model/simulator/product/EgretPlayer.app" --skin-app "$RUNNER_TEMP/skin/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
+          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --world-app "$RUNNER_TEMP/world/simulator/product/EgretPlayer.app" --model-app "$RUNNER_TEMP/model/simulator/product/EgretPlayer.app" --skin-app "$RUNNER_TEMP/skin/simulator/product/EgretPlayer.app" --duel-app "$RUNNER_TEMP/duel/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
           node runtime-sdk/ios/check-receipt.mjs "$RUNNER_TEMP/evidence/receipt.json" "$RUNNER_TEMP/evidence/restart-receipt.json"
           cat "$RUNNER_TEMP/evidence/receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

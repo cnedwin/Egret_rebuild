@@ -79,6 +79,10 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
       return scene.recoverWorldFrame(epoch,frameId);
     },
+    worldGeometryBatch(epoch, frameId, ordinal) {
+      if (!ready || stopped) throw new Error('Android portable project unavailable');
+      return scene.worldGeometryBatch(epoch,frameId,ordinal);
+    },
     input(event) {
       // Android MotionEvent uses IDs starting at zero. The portable project owns
       // the common positive IDs and derives deltas from lifetime-tracked contacts.

@@ -55,6 +55,7 @@ pub(crate) struct WorldFrame<'a> {
     pub base: Option<u32>,
     pub format: u32,
     pub batches: Option<u32>,
+    pub retain_undrawn: bool,
     pub palettes: Vec<Vec<[f32; 16]>>,
     pose_bytes: usize,
     pub live_ids: BTreeSet<u32>,
@@ -228,7 +229,15 @@ pub(crate) enum DeltaError { MissingBase, OverBudget }
 
 impl<'a> WorldFrame<'a> {
     /// Validate references and the size of the equivalent full packet before issuing any GL calls.
+    #[cfg(test)]
     pub fn validate_delta(&self, previous: Option<(u32, u32)>, resident_bytes: impl Fn(u32) -> Option<usize>) -> Result<(), DeltaError> {
+        self.validate_residency(previous, resident_bytes, std::iter::empty())
+    }
+
+    /// A retained delta includes the previous hidden definitions in the same
+    /// 16 MiB / 64-mesh ceiling. Replaced mesh IDs are counted only once.
+    pub fn validate_residency(&self, previous: Option<(u32, u32)>, resident_bytes: impl Fn(u32) -> Option<usize>,
+                              confirmed: impl Iterator<Item = (u32, usize)>) -> Result<(), DeltaError> {
         if let Some(base) = self.base {
             if previous != Some((base, self.format)) { return Err(DeltaError::MissingBase); }
         } else if self.batches.is_none() { return Ok(()); }
@@ -237,6 +246,14 @@ impl<'a> WorldFrame<'a> {
         let mut size = FRAME_HEADER + self.pose_bytes + self.overlay.len() + self.draws.len() * draw_bytes;
         // E3D7 has separate wire and residency limits and never rebuilds an oversized packet.
         if self.batches.is_some() { size = 0; }
+        if self.retain_undrawn {
+            let mut count = self.live_ids.len();
+            for (_, bytes) in confirmed.filter(|(id, _)| !self.live_ids.contains(id)) {
+                count += 1;
+                size = size.checked_add(12).and_then(|s| s.checked_add(bytes)).ok_or(DeltaError::OverBudget)?;
+                if count > MAX_GEOMETRIES || size > limit { return Err(DeltaError::OverBudget); }
+            }
+        }
         for &id in &self.live_ids {
             let payload = match self.geometry.iter().find(|g| g.id == id) {
                 Some(g) => g.vertices.len() + g.indices.len(),
@@ -249,21 +266,22 @@ impl<'a> WorldFrame<'a> {
     }
 
     fn portable_layout(&self) -> bool {
-        self.batches.is_none() && !self.lighting.enabled && self.overlay.starts_with(b"EGR2")
-            && self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
-                && d.metal_rough_page == 0 && d.emissive == [0.; 3])
+        !self.lighting.enabled && self.overlay.starts_with(b"EGR2")
+            && (self.batches.is_some() || self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
+                && d.metal_rough_page == 0 && d.emissive == [0.; 3]))
     }
 
     /// Keep the original standalone decoder independent of previous packets.
     pub fn supports_portable(&self) -> bool {
-        self.base.is_none() && self.portable_layout() && self.valid_palettes(|_| None)
+        self.batches.is_none() && self.base.is_none() && self.portable_layout() && self.valid_palettes(|_| None)
     }
 
     /// Metal and GLES consult the same predecessor, material, HUD and palette rules.
     pub fn validate_portable_resident(&self, previous: Option<(u32, u32)>,
-        bytes: impl Fn(u32) -> Option<usize>, joints: impl Fn(u32) -> Option<usize>) -> Result<(), i32> {
+        bytes: impl Fn(u32) -> Option<usize>, joints: impl Fn(u32) -> Option<usize>,
+        confirmed: impl Iterator<Item = (u32, usize)>) -> Result<(), i32> {
         if !self.portable_layout() { return Err(1); }
-        self.validate_delta(previous, bytes).map_err(|e| match e {
+        self.validate_residency(previous, bytes, confirmed).map_err(|e| match e {
             DeltaError::MissingBase => 4, DeltaError::OverBudget => 1,
         })?;
         if !self.valid_palettes(joints) { return Err(1); }
@@ -321,16 +339,20 @@ impl<'a> WorldFrame<'a> {
             Some(previous)
         } else { None };
         let mut batches = None;
+        let mut retain_undrawn = false;
         let base = if format == RESIDENT_MAGIC {
             let (header, tail) = rest.split_at_checked(12)?;
             let flags = word(header, 0);
             let prior = word(header, 4);
             let count = word(header, 8);
-            if geometry_count != 0 || flags > 1 || count as usize > MAX_GEOMETRIES ||
-                (flags == 1 && prior != 0) || (flags == 0 && prior == id) { return None; }
+            let reset = flags & 1 != 0;
+            if geometry_count != 0 || flags > 3 || count as usize > MAX_GEOMETRIES ||
+                (reset && prior != 0) || (!reset && prior == id) { return None; }
+            // Every reset replaces the entire generation, including an opt-in retained reset.
+            retain_undrawn = !reset && flags & 2 != 0;
             batches = Some(count);
             rest = tail;
-            if flags == 0 { Some(prior) } else { None }
+            if reset { None } else { Some(prior) }
         } else { base };
         let mut palettes = Vec::new();
         let mut pose_bytes = 0;
@@ -380,7 +402,7 @@ impl<'a> WorldFrame<'a> {
             if !defined.is_subset(&live_ids) { return None; }
         } else { live_ids = defined; }
         Some(Self {
-            id, base, format, batches, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
+            id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
             ambient: radiance(bytes, 148)?, geometry, draws, overlay,
@@ -551,7 +573,7 @@ pub(crate) mod tests {
 
     // An E3D7 reset is a compact scene description: it cannot become visible
     // until every definition has arrived via ordered, independently bounded batches.
-    fn batch_packet(target: u32, ordinal: u32, count: u32, geometry_id: u32) -> Vec<u8> {
+    pub(crate) fn batch_packet(target: u32, ordinal: u32, count: u32, geometry_id: u32) -> Vec<u8> {
         let full = pose_fixture(false);
         let mut bytes = Vec::new();
         for field in [GEOMETRY_BATCH_MAGIC, target, ordinal, count, 1, SKIN_MAGIC] {
@@ -562,7 +584,7 @@ pub(crate) mod tests {
         bytes
     }
 
-    fn resident_frame(reset: bool, count: u32) -> Vec<u8> {
+    pub(crate) fn resident_frame(reset: bool, count: u32) -> Vec<u8> {
         let compact = pose_fixture(true);
         let mut bytes = compact[..FRAME_HEADER].to_vec();
         set(&mut bytes, 0, RESIDENT_MAGIC);
@@ -639,11 +661,31 @@ pub(crate) mod tests {
         assert_eq!(scene.validate_delta(Some((37, RESIDENT_MAGIC)), |_| None), Err(DeltaError::MissingBase));
         let reset_bytes = resident_frame(true, 0);
         assert!(!UploadSequence::default().complete(&WorldFrame::parse(&reset_bytes).unwrap()));
-        for (at, bad) in [(12, 1), (160, 2), (164, 38), (168, 65)] {
+        for (at, bad) in [(12, 1), (160, 4), (164, 38), (168, 65)] {
             let mut invalid = bytes.clone();
             set(&mut invalid, at, bad);
             assert!(WorldFrame::parse(&invalid).is_none());
         }
+    }
+
+    #[test]
+    fn retained_budget_counts_hidden_ids_and_charges_only_the_new_visible_payload() {
+        let mut bytes = resident_frame(false, 0);
+        set(&mut bytes, 160, 2);
+        let frame = WorldFrame::parse(&bytes).unwrap();
+        assert!(frame.retain_undrawn);
+        let prior = Some((37, RESIDENT_MAGIC));
+        let old = [(17, 300), (18, GEOMETRY_LIMIT - 25)];
+        // ID 17 is replaced; its original 300 bytes must not remain billed.
+        assert_eq!(frame.validate_residency(prior, |_| Some(1), old.into_iter()), Ok(()));
+        assert_eq!(frame.validate_residency(prior, |_| Some(2), old.into_iter()), Err(DeltaError::OverBudget));
+        assert_eq!(frame.validate_residency(prior, |_| Some(0), (100..164).map(|id| (id, 1))), Err(DeltaError::OverBudget));
+        assert_eq!(frame.validate_residency(prior, |_| Some(0), (100..163).map(|id| (id, 1))), Ok(()));
+        set(&mut bytes, 160, 3);
+        set(&mut bytes, 164, 0);
+        let reset = WorldFrame::parse(&bytes).unwrap();
+        assert!(!reset.retain_undrawn);
+        assert_eq!(reset.validate_residency(None, |_| Some(100), old.into_iter()), Ok(()));
     }
 
     #[test]

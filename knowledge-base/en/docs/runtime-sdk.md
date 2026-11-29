@@ -2,11 +2,11 @@
 
 English | [简体中文](../../Cns/docs/runtime-sdk.md)
 
-The portable EGR2 and full E3D1/E3D2 and opt-in skinned E3D5 profiles keep the same game entry across Android, iOS and HarmonyOS exports. Assets and host services have platform-specific admission and availability; the richer player profiles are not automatically portable. The packager resolves host services at export time. It should identify the offending import and capability when game code depends on DOM elements, a browser-owned graphics context or an unavailable platform service. The public `@egret/runtime` TypeScript package retains its existing role. The native SDK has its own binary interface and compatibility profile.
+The portable EGR2 and full E3D1/E3D2, opt-in E3D5 skinning and E3D7 streamed geometry profiles keep the same game entry across Android, iOS and HarmonyOS exports. Assets and host services have platform-specific admission and availability; the richer player profiles are not automatically portable. The packager resolves host services at export time. It should identify the offending import and capability when game code depends on DOM elements, a browser-owned graphics context or an unavailable platform service. The public `@egret/runtime` TypeScript package retains its existing role. The native SDK has its own binary interface and compatibility profile.
 
 For a shared game entry with 2D and textured, depth-tested 3D and its three export paths, see the [portable native game guide](native-portable-project.md). For the richer Android AAR, game export and Activity integration, see the [Android project player guide](android-project-player.md).
 
-A GLB with an embedded base-color PNG can now be prepared as one resource for all three native hosts. The game can cancel a model read, retry it and release the model through its scope. [Portable model packaging](native-portable-model.md)
+Skinned GLBs with embedded PNG or JPEG maps can be prepared offline for all three native hosts. In the Fodder Yard duel, Lin Chong and the swordsman share the scene and stream unchanged weapon and character geometry once per surface generation within the resident budget. The game can cancel a model read, retry it and release the model through its scope. [Portable model packaging](native-portable-model.md)
 
 ## Platform plan
 

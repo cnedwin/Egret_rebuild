@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -67,12 +68,12 @@ def wait_boot_ready(udid, evidence):
     raise RuntimeError("SpringBoard did not become ready during bounded simulator preflight")
 
 
-def wait_receipt(report):
-    deadline = time.monotonic() + 90
+def wait_receipt(report, timeout=90):
+    deadline = time.monotonic() + timeout
     while not report.is_file() and time.monotonic() < deadline:
         time.sleep(1)
     if not report.is_file():
-        raise RuntimeError("The installed app produced no verification receipt within 90 seconds")
+        raise RuntimeError(f"The installed app produced no verification receipt within {timeout} seconds")
     return report.read_text(encoding="utf-8")
 
 
@@ -84,6 +85,7 @@ def main():
     parser.add_argument("--world-app", type=Path, help="Also install the textured World3D reference on this same boot")
     parser.add_argument("--model-app", type=Path, help="Also install the chunked model reference on this same boot")
     parser.add_argument("--skin-app", type=Path, help="Verify the authored two-bone animation on this same boot")
+    parser.add_argument("--duel-app", type=Path, help="Run the pinned streamed duel on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
     parser.add_argument("--device-name", help="Exact available iPhone simulator model name")
     args = parser.parse_args()
@@ -186,6 +188,41 @@ def main():
                     world_report.unlink()
             subprocess.run(["node", str(world_verify), str(world_out / "receipt.json"),
                             str(world_out / "restart-receipt.json"), *extra], check=True)
+        if args.duel_app:
+            stage = "duel-install"
+            bundle_id = "org.egret.runtime.ios.duel"
+            out = args.out / "duel"
+            out.mkdir()
+            sim("install", udid, str(args.duel_app.resolve()))
+            report = Path(sim("get_app_container", udid, bundle_id, "data")) / "Documents/egret-ios-receipt.json"
+            verify = Path(__file__).with_name("check-duel-receipt.mjs")
+            # Game assets stay on the runner. Only the measurements and pixel hashes are published.
+            with tempfile.TemporaryDirectory() as tmp:
+                screen = str(Path(tmp) / "screen.png")
+                for filename in ("receipt.json", "restart-receipt.json"):
+                    stage = "duel-" + filename
+                    sim("launch", udid, bundle_id, "--egret-verify", "--egret-duel")
+                    payload = json.loads(wait_receipt(report, timeout=240))
+                    shutil.copyfile(report, out / filename)
+                    if payload.get("status") != "passed":
+                        raise RuntimeError(f"Streamed duel receipt: {payload}")
+                    subprocess.run(["node", str(verify), str(out / filename)], check=True)
+                    if filename == "receipt.json":
+                        stage = "duel-composited-frame"
+                        deadline = time.monotonic() + 15
+                        while True:
+                            sim("io", udid, "screenshot", "--type=png", screen)
+                            check = subprocess.run(["node", str(verify), str(out / filename), "--screen", screen],
+                                                   capture_output=True, text=True)
+                            if not check.returncode:
+                                break
+                            if time.monotonic() >= deadline:
+                                raise RuntimeError(check.stderr or "Composited duel frame differs")
+                            time.sleep(0.5)
+                        sim("terminate", udid, bundle_id)
+                        report.unlink()
+                subprocess.run(["node", str(verify), str(out / "receipt.json"), str(out / "restart-receipt.json")],
+                               check=True)
     except Exception as error:
         failure = error
         diagnostic = {"stage": stage, "runtime": runtime, "deviceType": device, "udid": udid,
