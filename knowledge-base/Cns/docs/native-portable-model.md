@@ -57,7 +57,7 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: tru
 | Galaxy Z Fold7 真机，裁剪 V8 与 GLES3 | 完整帧和驻留版 APK 的六组 1,099 × 824 画面逐像素一致，覆盖切后台恢复和关闭重开。每次关闭均释放了图页。[桥接记录及画面摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) |
 | iPhone 16 模拟器，iOS 26.2 与 Metal | 两次启动时，各步骤画面都与完整帧渲染一致。移动镜头、改变骨骼姿态时，Metal 的网格上传均为零。修改背景仅上传 296 字节。拒绝增量帧后，宿主用同一时刻的 1,416 字节完整帧恢复画面。关闭释放图页后，未完成的资源读取为零。[CI 和两次运行记录](https://github.com/cnedwin/Egret_rebuild/actions/runs/46225244254) |
 | Windows 显卡，运行鸿蒙共用的 GLES3 渲染器 | 五张离屏画面均与完整帧逐像素一致。新 EGL 上下文拒绝了旧增量帧，从完整帧恢复画面。移除 3D 场景后，原有的 752 字节网格缓冲全部释放。[硬件结果](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json) |
-| 面向真机的构建 | Xcode 生成了 362,882 字节的未签名 arm64 旗帜归档；公开 OpenHarmony API 20 生成了 3,274,361 字节的未签名 arm64 Release HAP。实体 iPhone 和商用鸿蒙手机上的签名安装、GPU 性能及系统生命周期仍待验证。 |
+| 面向真机的构建 | 未签名 arm64 旗帜归档 `.xcarchive.zip` 的压缩下载大小为 362,882 字节。公开 OpenHarmony API 20 生成了 3,274,361 字节的未签名 arm64 Release HAP。实体 iPhone 和商用鸿蒙手机上的签名安装、GPU 性能及系统生命周期仍待验证。 |
 
 ## 静态模型参考工程
 

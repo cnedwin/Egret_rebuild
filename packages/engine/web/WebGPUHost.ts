@@ -75,6 +75,8 @@ import {
   sharedLayerBakeRefusal2D
 } from './sharedLayers2D.js';
 import type { SharedLayerRead2D } from './sharedLayers2D.js';
+import { SharedLayerLedger2D } from './sharedLayerLedger2D.js';
+import type { SharedLayerSlot2D, SharedLayerWrite2D } from './sharedLayerLedger2D.js';
 import { createWebGPURetentionPool } from './webgpuRetentionPool.js';
 import type {
   RetentionHandle,
@@ -378,18 +380,8 @@ interface LayerRevision {
   pins: number;
   retained: boolean;
 }
-interface LayerSlot {
-  ready: LayerRevision | undefined;
-  pending: LayerWrite | undefined;
-  wasReady: boolean;
-  disposed: boolean;
-}
-interface LayerWrite {
-  readonly slot: LayerSlot;
-  readonly done: ReturnType<typeof deferred<void>>;
-  submitted: boolean;
-  revision: LayerRevision | undefined;
-}
+type LayerSlot = SharedLayerSlot2D<LayerRevision>;
+type LayerWrite = SharedLayerWrite2D<LayerRevision>;
 type LayerInput = { readonly write: LayerWrite } | { readonly placements: readonly SharedWebGPULayerPlacement2D[] };
 type LayerRead = SharedLayerRead2D<LayerRevision>;
 /** `regions` is the region table as its buffer holds it, present when a draw of the frame has a region. */
@@ -601,8 +593,7 @@ class WebGPUHostImplementation {
   private effectPipelines = new Map<SharedEffectPass, { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout }>();
   /** The layer pipelines of a Host made with layers, without and with an effect. */
   private readonly layerPipelines = new Map<boolean, { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout }>();
-  private readonly layers = new Map<SharedWebGPULayer2D, LayerSlot>();
-  private readonly layerGarbage = new Set<LayerRevision>();
+  private readonly layers = new SharedLayerLedger2D<SharedWebGPULayer2D, LayerRevision>();
   private layerBytes = 0;
   private resolvePipeline: GPURenderPipeline | undefined;
   private resolveLayout: GPUBindGroupLayout | undefined;
@@ -721,53 +712,36 @@ class WebGPUHostImplementation {
     this.active();
     if (this.busy) throw error('WEBGPU_REENTRANT');
     if (!SHARED_OPTIONS.get(this)?.enableLayers) throw error('WEBGPU_LAYER_DISABLED');
-    if (this.layers.size >= MAX_LAYER_HANDLES) throw error('WEBGPU_LAYER_BUDGET');
-    const slot: LayerSlot = { ready: undefined, pending: undefined, wasReady: false, disposed: false };
+    if (this.layers.slots.size >= MAX_LAYER_HANDLES) throw error('WEBGPU_LAYER_BUDGET');
+    const slot = this.layers.open();
     const host = this;
     const handle: SharedWebGPULayer2D = Object.freeze({
       get state() {
-        if (slot.disposed || host.state === 'closing' || host.state === 'closed') return 'disposed';
-        if (host.state === 'active' && host.layerReady(slot.ready)) return 'ready';
-        return slot.wasReady ? 'stale' : 'empty';
+        return host.layers.state(slot, host.state, revision => host.layerReady(revision));
       },
       update: (frame: SharedRenderFrame2D) => this.updateLayer(slot, frame),
       dispose: () => this.disposeLayer(handle, slot)
     });
-    this.layers.set(handle, slot);
+    this.layers.slots.set(handle, slot);
     return handle;
   }
   private layerStatus(): SharedWebGPULayerStatus {
-    let readyLayers = 0,
-      pendingLayers = 0;
     // A ready handle is one whose state says so: the Host is active on the generation that baked it.
-    for (const slot of this.layers.values()) {
-      if (this.state === 'active' && this.layerReady(slot.ready)) readyLayers++;
-      if (slot.pending) pendingLayers++;
-    }
-    return Object.freeze({ readyLayers, pendingLayers, residentBytes: this.layerBytes });
+    return this.layers.status(revision => this.state === 'active' && this.layerReady(revision), this.layerBytes);
   }
   private updateLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
-    const done = deferred<void>();
-    const write: LayerWrite = { slot, done, submitted: false, revision: undefined };
-    try {
-      if (slot.disposed) throw error('WEBGPU_LAYER_DISPOSED');
-      this.active();
-      if (this.busy) throw error('WEBGPU_REENTRANT');
-      if (slot.pending) throw error('WEBGPU_LAYER_PENDING');
-      slot.pending = write;
-      this.renderSharedOwnedFrame(frame, undefined, { write });
-    } catch (cause) {
-      if (!write.submitted && slot.pending === write) slot.pending = undefined;
-      done.reject(cause);
-    }
-    return done.promise;
+    return this.layers.write(slot, {
+      disposed: () => error('WEBGPU_LAYER_DISPOSED'),
+      admit: () => {
+        this.active();
+        if (this.busy) throw error('WEBGPU_REENTRANT');
+      },
+      pending: () => error('WEBGPU_LAYER_PENDING'),
+      render: write => this.renderSharedOwnedFrame(frame, undefined, { write })
+    });
   }
   private disposeLayer(handle: SharedWebGPULayer2D, slot: LayerSlot): void {
-    if (slot.disposed) return;
-    slot.disposed = true;
-    this.layers.delete(handle);
-    slot.pending?.done.reject(error('WEBGPU_LAYER_DISPOSED'));
-    this.dropLayer(slot);
+    if (!this.layers.retire(handle, slot, () => error('WEBGPU_LAYER_DISPOSED'))) return;
     if (!this.busy) {
       this.busy = true;
       this.cpu = deferred<void>();
@@ -779,22 +753,9 @@ class WebGPUHostImplementation {
       }
     }
   }
-  /** The slot lets go of its ready revision; the revision is released once no frame samples it. */
-  private dropLayer(slot: LayerSlot): void {
-    const revision = slot.ready;
-    slot.ready = undefined;
-    if (revision) {
-      revision.retained = false;
-      if (revision.pins === 0) this.layerGarbage.add(revision);
-    }
-  }
-  private unpinLayer(revision: LayerRevision): void {
-    revision.pins--;
-    if (revision.pins === 0 && !revision.retained) this.layerGarbage.add(revision);
-  }
   private sweepLayers(): void {
-    for (const revision of this.layerGarbage) {
-      this.layerGarbage.delete(revision);
+    for (const revision of this.layers.garbage) {
+      this.layers.garbage.delete(revision);
       this.layerBytes -= revision.bytes;
       const failures = cleanupWebGPUTexture(revision.resource);
       if (failures.length) {
@@ -834,7 +795,7 @@ class WebGPUHostImplementation {
               effectInvalid
             );
       this.active();
-      const slot = this.layers.get(layer);
+      const slot = this.layers.slots.get(layer);
       if (!slot) invalid();
       const revision = slot.ready;
       if (!this.layerReady(revision)) refuse('WEBGPU_LAYER_NOT_READY');
@@ -850,7 +811,7 @@ class WebGPUHostImplementation {
   private finishLayerRecord(record: Submission): void {
     const reads = record.layerReads;
     record.layerReads = undefined;
-    for (const read of reads ?? []) this.unpinLayer(read.revision);
+    for (const read of reads ?? []) this.layers.unpin(read.revision);
     const write = record.layerWrite;
     record.layerWrite = undefined;
     if (!write) {
@@ -865,14 +826,8 @@ class WebGPUHostImplementation {
     if (revision) {
       const index = record.textures.indexOf(revision.resource);
       if (index >= 0) record.textures.splice(index, 1);
-      if (!failure) {
-        // Readers of the old revision keep their own pins.
-        this.dropLayer(slot);
-        revision.retained = true;
-        slot.ready = revision;
-        slot.wasReady = true;
-      }
-      this.unpinLayer(revision);
+      if (!failure) this.layers.publish(slot, revision);
+      this.layers.unpin(revision);
     }
     this.sweepLayers();
     if (slot.pending === write) slot.pending = undefined;
@@ -1235,7 +1190,7 @@ class WebGPUHostImplementation {
     // Otherwise context-invalidated settlement reaches a still-active ledger.
     this.invalidateImageResidency();
     // Kept layers of the lost generation become stale; their targets went with the device.
-    for (const slot of this.layers.values()) this.dropLayer(slot);
+    this.layers.dropAll();
     this.sweepLayers();
     this.revokeStages(refused);
     this.cancelTicket(refused);
@@ -1396,7 +1351,7 @@ class WebGPUHostImplementation {
           this.proofFailed(cause);
         }
       }
-    for (const slot of this.layers.values()) this.dropLayer(slot);
+    this.layers.dropAll();
     this.sweepLayers();
     this.closeBuffers();
     this.closeImageResidency();
@@ -4171,8 +4126,8 @@ class WebGPUHostImplementation {
     this.revokeStages(error('WEBGPU_CLOSED'));
     this.cancelTicket(error('WEBGPU_CLOSED'));
     // Close disposes every kept layer; a revision a frame still samples is released when that frame retires.
-    for (const slot of this.layers.values()) this.dropLayer(slot);
-    this.layers.clear();
+    this.layers.dropAll();
+    this.layers.slots.clear();
     this.cleanup().then(barrier.resolve, barrier.reject);
     return barrier.promise;
   }
