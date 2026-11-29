@@ -56,6 +56,8 @@ test('PL02 options that cannot make a game are refused before a page is touched,
     [{ width: 480, height: 270, onError: {} }, 'onError'],
     [{ width: 480, height: 270, onFrameTiming: 7 }, 'onFrameTiming'],
     [{ width: 480, height: 270, audio: 'false' }, 'audio'],
+    [{ width: 480, height: 270, webgl2PageBatching: 'bogus' }, 'webgl2PageBatching'],
+    [{ width: 480, height: 270, webgl2PageBatching: null }, 'webgl2PageBatching'],
     [{ width: 480, height: 270, uiScale: 1 }, 'uiScale'],
     [{ width: 480, height: 270, uiScale: { min: 0 } }, 'uiScale'],
     [{ width: 480, height: 270, uiScale: { min: 2, max: 1 } }, 'uiScale']
@@ -312,4 +314,12 @@ test('PL12 the pad always plays, then the bass, the drums and the tune as intens
   assert.ok(half.bass === 1 && half.drums > 0 && half.drums < 1 && half.tune === 0);
   assert.deepEqual(musicMix(Number.NaN), musicMix(0));
   assert.deepEqual(musicMix(7), musicMix(1));
+});
+
+test('Play permits both WebGL2 page policies before a page is required', async () => {
+  for (const webgl2PageBatching of ['single-page', 'multi-page']) {
+    const error = await refusal(() => play({ width: 480, height: 270, webgl2PageBatching }));
+    assert.equal(error?.code, 'PLAY_OPTIONS_INVALID');
+    assert.match(error.message, /needs a page$/);
+  }
 });
