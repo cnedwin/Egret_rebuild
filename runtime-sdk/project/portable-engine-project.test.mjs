@@ -85,3 +85,23 @@ test('closing an opening engine project retires the pending factory', async () =
   await assert.rejects(opening, {name:'AbortError'});
   await assert.rejects(closing, {name:'AbortError'});
 });
+
+test('engine projects consume the portable host authority and own cached raster pages', async () => {
+  const authority = Object.freeze({call: async (action, value) => ({action, value})});
+  const nativeRaster = { drawText(width,height) {
+    return createImageData2D({width,height,pixels:new Uint8Array(width*height*4)});
+  }};
+  const controller = new AbortController();
+  let observed;
+  const game = await openEngineProject({width:8,height:8,async create({host,raster}) {
+    const response = await host.call('network.request',{op:'test'});
+    const lease = await raster.acquireText(2,2,[{text:'A',size:1,x:0,y:1,maxWidth:2,color:'#ffffff'}]);
+    observed = {response,usage:raster.textPageUsage()};
+    return {close(){lease.release();}};
+  }},{signal:controller.signal,host:authority,raster:nativeRaster});
+  try {
+    assert.equal(observed.response.action,'network.request');
+    assert.equal(observed.usage.occupied,1);
+    assert.equal(game.currentPages().length,1);
+  } finally { await game.close(); }
+});

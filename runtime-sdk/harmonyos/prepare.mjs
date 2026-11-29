@@ -115,6 +115,8 @@ try {
     // A clean source kit must not silently bundle a parent's dependency tree.
     const owners = await Promise.all([root,path.resolve(values.project),stage].map(owner => realpath(owner)));
     for (const input of Object.keys(result.metafile.inputs)) {
+      // This flag is generated here, not read from a source path.
+      if (input === 'egret-harmony:network-flag') continue;
       const physical = await realpath(path.resolve(input));
       if (!owners.some(owner => {
         const relative = path.relative(owner,physical);

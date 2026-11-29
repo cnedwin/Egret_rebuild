@@ -12,7 +12,7 @@ test('Harmony captures EGR3–6 and EGR2, replaces/releases atlas pages and repu
   try{
     assert.equal(session.pages()[0].slot,1);
     const versions=['EGR3','EGR4','EGR5','EGR6','EGR2'];
-    const operations=[[],[['upload',1]],[['release',1]],[],[['upload',1]]];
+    const operations=[[],[['release',1],['upload',1]],[['release',1]],[],[['upload',1]]];
     function capture(tick,expected){
       const output=session.frame(tick,1,tick-1);
       const packet=Buffer.from(output.packet??output);

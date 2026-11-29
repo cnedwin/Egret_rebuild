@@ -37,7 +37,7 @@ for (const file of [
 ]) common.add('runtime-sdk/examples/snowtemple/' + file);
 for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
-for (const file of ['glb-container', 'input-files', 'player-storage', 'player-text-assets', 'portable-model',
+for (const file of ['glb-container', 'input-files', 'host-services', 'player-storage', 'player-text-assets', 'portable-model',
   'portable-model-format', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting'])
   common.add('runtime-sdk/project/' + file + '.mjs');
 
@@ -45,14 +45,17 @@ const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package
   'scene.mjs', 'glyphs.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
   'observe-project.mjs'].map(file => 'runtime-sdk/ios/' + file));
 const harmonyos = new Set([
-  'runtime-sdk/ios/packaged-assets.mjs',
-  ...['portable-engine-project', 'player-project', 'host-services', 'player-raster', 'player-text-pages']
+  'runtime-sdk/ios/packaged-assets.mjs', 'runtime-sdk/ios/images.mjs',
+  ...['portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'portable-android-text', 'network', 'network-profile']
     .map(file => 'runtime-sdk/project/' + file + '.mjs'),
   ...['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 'portable-raster.mjs', 'portable-lettering.java',
     'assets-jpeg.java', 'assets-lettering.mjs', 'assets-prepare.mjs', 'assets.mjs',
     'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file),
   ...['README.md', 'README.zh-CN.md', 'prepare.mjs', 'build.mjs', 'entry.mjs', 'session.mjs',
     'clock.mjs', 'asset-layout.mjs', 'asset-reads.mjs', 'packaged-assets.mjs',
+    'raster.mjs', 'network-mailbox.mjs', 'network/NetworkProvider.ets',
+    'examples/advanced-2d.mjs', 'examples/network-probe.mjs', 'examples/raster-panel.mjs',
+    'examples/prepare-raster-panel.mjs', 'examples/audio-probe.mjs', 'examples/prepare-audio-probe.mjs',
     'examples/touch-square.mjs', 'examples/save-lantern.mjs',
     'project/.gitignore', 'project/build-profile.json5', 'project/oh-package.json5',
     'project/hvigorfile.ts', 'project/openharmony-sdk.mjs', 'project/commercial-sdk.mjs',

@@ -15,10 +15,12 @@ export async function openEngineProject(definition, host, {
     ...services,
     assets: host.assets,
     storage: host.storage,
-    raster,
+    ...(host.host && {host:host.host}),
+    ...(host.images && {images:host.images}),
+    ...(host.text && {text:host.text}),
     ...(host.audio && {audio: host.audio}),
     ...(host.network && {network: host.network})
-  }), true);
+  }), true, raster);
   let opened = false;
   // Before open returns, the outer host has not yet acquired the game object.
   // Afterwards it owns contact cancellation and invokes close itself.

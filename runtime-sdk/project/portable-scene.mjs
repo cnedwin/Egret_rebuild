@@ -48,7 +48,7 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
@@ -150,7 +150,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const replacement = next.slots.get(slot);
       // Standalone Metal uploads retain the old slot until the replacement is admitted.
       // A refused upload can then retry the very same captured game state.
-      if (replacement === page || (advanced2D && !game.world3D && replacement)) continue;
+      if (replacement === page || (atomicPageReplacement && !game.world3D && replacement)) continue;
       if (!bridge.release?.(slot)) return false;
       resident.delete(slot);
     }

@@ -38,7 +38,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, networkEnab
       (published ??= []).push({ slot, release: true });
       return true;
     }
-  }, host => openGame(Object.freeze({...host,...createHarmonyMedia(globalThis.EgretHarmonyRaster,host)})), 'HarmonyOS', {advanced2D:true});
+  }, host => openGame(Object.freeze({...host,...createHarmonyMedia(globalThis.EgretHarmonyRaster,host)})), 'HarmonyOS', {advanced2D:true,atomicPageReplacement:false});
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,

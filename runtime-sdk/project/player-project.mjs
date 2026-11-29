@@ -10,7 +10,7 @@ import { createPlayerAssets } from './player-text-assets.mjs';
 
 import { createPlayerStorage } from './player-storage.mjs';
 
-export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false) {
+export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster) {
   // Ask the installed native library once. Older player archives have no probe.
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
   const capabilities = Object.freeze({ subtreeEffects: Number.isInteger(version) && version >= 6 });
@@ -168,7 +168,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
           } });
           if (stopped) return;
           scope = engine.createScope();
-          const raster = createPlayerRaster(native, lifetime.signal);
+          const raster = portableCapture && portableRaster ? portableRaster : createPlayerRaster(native, lifetime.signal);
           const services = {
             engine, scope, assets, host, capabilities, publishPage, signal: lifetime.signal,
             publishTransientPage(image) {
