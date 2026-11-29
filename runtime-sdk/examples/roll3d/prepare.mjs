@@ -6,7 +6,7 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeWav } from '../../../packages/engine/dist/kit.js';
-import { SFX_PRESETS, synthesizeSfx } from '../../../packages/engine/dist/web/playSfx.js';
+import { SFX_PRESETS, synthesizeSfx } from '../../../packages/engine/dist/web/play/playSfx.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '../../..');

@@ -7,7 +7,7 @@ local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/graphics-backends-and-native-runtime-selection.md, line: 77, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/product-requirements.md, line: 45, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/BrowserGamepadInput.ts, line: 111, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/input/BrowserGamepadInput.ts, line: 111, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
 engine: 235adee022a90308ee10d50081b8b49aa7313467
 ---
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional browser frame loop entry keeps the display's frame callback out of the default Engine graph.
-export { createBrowserFrameLoop } from './BrowserFrameLoop.js';
+export { createBrowserFrameLoop } from './platform/BrowserFrameLoop.js';
 export type {
   BrowserFrameLoop,
   BrowserFrameLoopOptions,
@@ -9,4 +9,4 @@ export type {
   BrowserFrameLoopState,
   FrameLoopEngine,
   FrameLoopHost
-} from './BrowserFrameLoop.js';
+} from './platform/BrowserFrameLoop.js';

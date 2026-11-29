@@ -72,7 +72,7 @@ export function collectSharedNativeInputs(repository){
       }else{
         assert.ok(Object.hasOwn(SHARED_NATIVE_ENTRIES,specifier),'unknown bare import: '+specifier);
         target=SHARED_NATIVE_ENTRIES[specifier];
-        if(specifier==='#egret-textured-frame-state')assert.equal(route,'packages/engine/dist/web/WebGL2Host.js','private bridge consumer');
+        if(specifier==='#egret-textured-frame-state')assert.equal(route,'packages/engine/dist/web/webgl2/WebGL2Host.js','private bridge consumer');
       }
       module.edges.push({specifier,target});visit(target);
     }

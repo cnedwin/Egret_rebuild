@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional entry for a game in a page: one call that puts together what the Host, loop and input entries make, and a
 // panel of what a frame takes.
-export { createBrowserGame } from './BrowserGame.js';
-export type { StaticGraphicsTextureOptions } from './staticGraphicsTexture.js';
+export { createBrowserGame } from './game/BrowserGame.js';
+export type { StaticGraphicsTextureOptions } from './shared/staticGraphicsTexture.js';
 export type {
   BrowserGame,
   BrowserGameAtlasLabel,
@@ -17,17 +17,17 @@ export type {
   BrowserGameRenderMode,
   BrowserGameStartupTiming,
   BrowserGameWarning
-} from './BrowserGame.js';
+} from './game/BrowserGame.js';
 export type {
   BrowserGameParagraphLabel,
   BrowserGameParagraphLabelCreateOptions,
   BrowserGameParagraphLabelOptions
-} from './browserGameParagraph.js';
-export type { BrowserGameGlyphFont, BrowserGameGlyphFontOptions } from './browserGameGlyphFont.js';
-export { createBrowserStatsPanel } from './BrowserStatsPanel.js';
+} from './game/browserGameParagraph.js';
+export type { BrowserGameGlyphFont, BrowserGameGlyphFontOptions } from './game/browserGameGlyphFont.js';
+export { createBrowserStatsPanel } from './game/BrowserStatsPanel.js';
 export type {
   BrowserStatsPanel,
   BrowserStatsPanelOptions,
   BrowserStatsSample,
   BrowserStatsSnapshot
-} from './BrowserStatsPanel.js';
+} from './game/BrowserStatsPanel.js';

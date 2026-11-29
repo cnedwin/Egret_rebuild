@@ -12,7 +12,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserKeyboardInput.ts",
+      "path": "packages/engine/web/input/BrowserKeyboardInput.ts",
       "originRole": "First-party optional keyboard/focus state, native adapter, behavior/type/package coverage and documentation, independently authored with AI assistance using existing Egret ownership and display primitives; Apache-2.0. No new third-party dependency or asset.",
       "criticalComment": true
     },

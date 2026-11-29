@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/playText.ts",
+      "path": "packages/engine/web/play/playText.ts",
       "originRole": "First-party texts of the play entry: the PlayText sprite and game.text, drawn on pages shared with the game's other texts and hidden while off the stage; moved out of the existing first-party play with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

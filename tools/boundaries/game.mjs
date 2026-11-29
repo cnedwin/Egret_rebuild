@@ -48,143 +48,143 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Browser game: leaked to default/other entry: ' + label + '/' + name);
 }
 const gameEntries = [
-  './browserTextWork.js',
+  '../text/browserTextWork.js',
   './browserGameLabels.js',
   './browserGameParagraph.js',
   './browserGameGlyphFont.js',
-  './browserStaticLayers.js',
-  './loop.js',
-  './pointer.js',
-  './keyboard.js',
-  './hover.js',
+  '../shared/browserStaticLayers.js',
+  '../loop.js',
+  '../pointer.js',
+  '../keyboard.js',
+  '../hover.js',
   './BrowserGameTextures.js',
   './browserGameScreen.js',
   './browserGameFrameUsage.js',
-  './text.js',
+  '../text.js',
   './BrowserStatsPanel.js',
-  './screen.js',
-  './webgpu.js',
-  './webgl2.js',
+  '../screen.js',
+  '../webgpu.js',
+  '../webgl2.js',
   '@egret/runtime',
   '@egret/engine',
   '@egret/engine/text'
 ];
 const gameImports = {
   'web/game.ts': [
-    './BrowserGame.js',
-    './BrowserStatsPanel.js',
-    './browserGameParagraph.js',
-    './browserGameGlyphFont.js',
-    './staticGraphicsTexture.js'
+    './game/BrowserGame.js',
+    './game/BrowserStatsPanel.js',
+    './game/browserGameParagraph.js',
+    './game/browserGameGlyphFont.js',
+    './shared/staticGraphicsTexture.js'
   ],
-  'dist/web/game.js': ['./BrowserGame.js', './BrowserStatsPanel.js'],
+  'dist/web/game.js': ['./game/BrowserGame.js', './game/BrowserStatsPanel.js'],
   'dist/web/game.d.ts': [
-    './BrowserGame.js',
-    './BrowserStatsPanel.js',
-    './browserGameParagraph.js',
-    './browserGameGlyphFont.js',
-    './staticGraphicsTexture.js'
+    './game/BrowserGame.js',
+    './game/BrowserStatsPanel.js',
+    './game/browserGameParagraph.js',
+    './game/browserGameGlyphFont.js',
+    './shared/staticGraphicsTexture.js'
   ],
-  'web/BrowserGame.ts': [...gameEntries, './staticGraphicsTexture.js'],
-  'dist/web/BrowserGame.js': gameEntries,
-  'dist/web/BrowserGame.d.ts': [
-    './staticGraphicsTexture.js',
-    './browserTextWork.js',
+  'web/game/BrowserGame.ts': [...gameEntries, '../shared/staticGraphicsTexture.js'],
+  'dist/web/game/BrowserGame.js': gameEntries,
+  'dist/web/game/BrowserGame.d.ts': [
+    '../shared/staticGraphicsTexture.js',
+    '../text/browserTextWork.js',
     './browserGameLabels.js',
     './browserGameFrameUsage.js',
     './browserGameParagraph.js',
     './browserGameGlyphFont.js',
-    './browserStaticLayers.js',
-    './loop.js',
-    './pointer.js',
-    './keyboard.js',
-    './hover.js',
+    '../shared/browserStaticLayers.js',
+    '../loop.js',
+    '../pointer.js',
+    '../keyboard.js',
+    '../hover.js',
     './BrowserStatsPanel.js',
-    './screen.js',
-    './webgl2.js',
+    '../screen.js',
+    '../webgl2.js',
     '@egret/engine',
     '@egret/engine/text'
   ],
   // The labels of a game: the text entry's fields, and the types of the two optional text paths the game loads.
-  'web/browserGameLabels.ts': [
+  'web/game/browserGameLabels.ts': [
     '@egret/runtime',
     '@egret/engine',
     '@egret/engine/text',
-    './browserTextWork.js',
+    '../text/browserTextWork.js',
     './browserGameParagraph.js',
     './browserGameGlyphFont.js'
   ],
-  'dist/web/browserGameLabels.js': ['@egret/runtime', '@egret/engine', '@egret/engine/text'],
-  'dist/web/browserGameLabels.d.ts': [
+  'dist/web/game/browserGameLabels.js': ['@egret/runtime', '@egret/engine', '@egret/engine/text'],
+  'dist/web/game/browserGameLabels.d.ts': [
     '@egret/engine',
     '@egret/engine/text',
-    './browserTextWork.js',
+    '../text/browserTextWork.js',
     './browserGameParagraph.js',
     './browserGameGlyphFont.js'
   ],
-  'web/browserGameParagraph.ts': [
-    './browserTextWork.js',
+  'web/game/browserGameParagraph.ts': [
+    '../text/browserTextWork.js',
     '@egret/engine/paragraph',
     '@egret/engine',
     '@egret/runtime',
-    './CanvasParagraphProvider.js',
+    '../paragraph/CanvasParagraphProvider.js',
     './browserGameFamilies.js'
   ],
-  'dist/web/browserGameParagraph.js': [
+  'dist/web/game/browserGameParagraph.js': [
     '@egret/engine/paragraph',
     '@egret/runtime',
-    './CanvasParagraphProvider.js',
+    '../paragraph/CanvasParagraphProvider.js',
     './browserGameFamilies.js'
   ],
-  'dist/web/browserGameParagraph.d.ts': [
-    './browserTextWork.js',
+  'dist/web/game/browserGameParagraph.d.ts': [
+    '../text/browserTextWork.js',
     '@egret/engine/paragraph',
     '@egret/engine',
     '@egret/runtime'
   ],
-  'web/browserGameGlyphFont.ts': ['@egret/engine/bitmapfont', '@egret/runtime', './browserGameFamilies.js'],
-  'dist/web/browserGameGlyphFont.js': ['@egret/engine/bitmapfont', '@egret/runtime', './browserGameFamilies.js'],
-  'dist/web/browserGameGlyphFont.d.ts': ['@egret/engine/bitmapfont', '@egret/runtime'],
-  'web/browserGameFamilies.ts': ['@egret/runtime'],
-  'dist/web/browserGameFamilies.js': ['@egret/runtime'],
-  'dist/web/browserGameFamilies.d.ts': [],
+  'web/game/browserGameGlyphFont.ts': ['@egret/engine/bitmapfont', '@egret/runtime', './browserGameFamilies.js'],
+  'dist/web/game/browserGameGlyphFont.js': ['@egret/engine/bitmapfont', '@egret/runtime', './browserGameFamilies.js'],
+  'dist/web/game/browserGameGlyphFont.d.ts': ['@egret/engine/bitmapfont', '@egret/runtime'],
+  'web/game/browserGameFamilies.ts': ['@egret/runtime'],
+  'dist/web/game/browserGameFamilies.js': ['@egret/runtime'],
+  'dist/web/game/browserGameFamilies.d.ts': [],
   // The game's textures: images it loads, decoded by their bytes, and pixels painted in code.
-  'web/BrowserGameTextures.ts': [
+  'web/game/BrowserGameTextures.ts': [
     '@egret/runtime',
     '@egret/engine',
-    './image.js',
-    './BrowserImageTextures.js',
+    '../image.js',
+    '../resources/BrowserImageTextures.js',
     './GameImageAdmission.js',
-    './staticGraphicsTexture.js',
+    '../shared/staticGraphicsTexture.js',
     '#egret-textured-frame-state'
   ],
-  'dist/web/BrowserGameTextures.js': [
+  'dist/web/game/BrowserGameTextures.js': [
     '@egret/runtime',
     '@egret/engine',
-    './image.js',
-    './BrowserImageTextures.js',
+    '../image.js',
+    '../resources/BrowserImageTextures.js',
     './GameImageAdmission.js',
-    './staticGraphicsTexture.js',
+    '../shared/staticGraphicsTexture.js',
     '#egret-textured-frame-state'
   ],
-  'dist/web/BrowserGameTextures.d.ts': ['@egret/engine', './staticGraphicsTexture.js'],
+  'dist/web/game/BrowserGameTextures.d.ts': ['@egret/engine', '../shared/staticGraphicsTexture.js'],
   // How the game's canvas fills its element; it reads only the screen plan's types.
-  'web/browserGameScreen.ts': ['./screen.js'],
-  'dist/web/browserGameScreen.js': [],
-  'dist/web/browserGameScreen.d.ts': ['./screen.js'],
+  'web/game/browserGameScreen.ts': ['../screen.js'],
+  'dist/web/game/browserGameScreen.js': [],
+  'dist/web/game/browserGameScreen.d.ts': ['../screen.js'],
   // What the game's frames hold of a frame's images, and its two frame warnings; it reads only a frame's type.
-  'web/browserGameFrameUsage.ts': ['@egret/engine'],
-  'dist/web/browserGameFrameUsage.js': [],
-  'dist/web/browserGameFrameUsage.d.ts': ['@egret/engine'],
-  'web/GameImageAdmission.ts': ['@egret/contracts', '@egret/runtime'],
-  'dist/web/GameImageAdmission.js': ['@egret/runtime'],
-  'dist/web/GameImageAdmission.d.ts': ['@egret/contracts'],
-  'web/browserStaticLayers.ts': ['@egret/runtime', '@egret/contracts'],
-  'dist/web/browserStaticLayers.js': ['@egret/runtime'],
-  'dist/web/browserStaticLayers.d.ts': ['@egret/contracts'],
-  'web/BrowserStatsPanel.ts': ['@egret/runtime', '@egret/engine'],
-  'dist/web/BrowserStatsPanel.js': ['@egret/runtime'],
-  'dist/web/BrowserStatsPanel.d.ts': ['@egret/engine']
+  'web/game/browserGameFrameUsage.ts': ['@egret/engine'],
+  'dist/web/game/browserGameFrameUsage.js': [],
+  'dist/web/game/browserGameFrameUsage.d.ts': ['@egret/engine'],
+  'web/game/GameImageAdmission.ts': ['@egret/contracts', '@egret/runtime'],
+  'dist/web/game/GameImageAdmission.js': ['@egret/runtime'],
+  'dist/web/game/GameImageAdmission.d.ts': ['@egret/contracts'],
+  'web/shared/browserStaticLayers.ts': ['@egret/runtime', '@egret/contracts'],
+  'dist/web/shared/browserStaticLayers.js': ['@egret/runtime'],
+  'dist/web/shared/browserStaticLayers.d.ts': ['@egret/contracts'],
+  'web/game/BrowserStatsPanel.ts': ['@egret/runtime', '@egret/engine'],
+  'dist/web/game/BrowserStatsPanel.js': ['@egret/runtime'],
+  'dist/web/game/BrowserStatsPanel.d.ts': ['@egret/engine']
 };
 for (const [file, expected] of Object.entries(gameImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -195,7 +195,7 @@ for (const [file, expected] of Object.entries(gameImports)) {
   let automatic = body;
   // This private adapter delegates the Host's already-owned cancellation timer.
   // The exact forwarding body is the only timer spelling admitted here.
-  if (file === 'web/browserStaticLayers.ts' || file === 'dist/web/browserStaticLayers.js') {
+  if (file === 'web/shared/browserStaticLayers.ts' || file === 'dist/web/shared/browserStaticLayers.js') {
     const forwarding = file.endsWith('.ts')
       ? /setTimeout\(callback: \(\) => void, delayMs: number\)\s*\{\s*return host\.setTimeout\(callback, delayMs\);\s*\}/g
       : /setTimeout\(callback, delayMs\)\s*\{\s*return host\.setTimeout\(callback, delayMs\);\s*\}/g;
@@ -214,9 +214,9 @@ for (const [file, expected] of Object.entries(gameImports)) {
 }
 // The opt-in text budget owns only its browser frame/task scheduling and cancellation.
 const textWorkImports = {
-  'web/browserTextWork.ts': ['@egret/contracts', '@egret/runtime'],
-  'dist/web/browserTextWork.js': ['@egret/runtime'],
-  'dist/web/browserTextWork.d.ts': ['@egret/contracts']
+  'web/text/browserTextWork.ts': ['@egret/contracts', '@egret/runtime'],
+  'dist/web/text/browserTextWork.js': ['@egret/runtime'],
+  'dist/web/text/browserTextWork.d.ts': ['@egret/contracts']
 };
 for (const [file, expected] of Object.entries(textWorkImports)) {
   const body = uiRead('packages/engine/' + file);
@@ -229,13 +229,13 @@ for (const [file, expected] of Object.entries(textWorkImports)) {
 const staticGraphicsEdges = [
   '@egret/contracts',
   '@egret/runtime',
-  '../rendering/prepareSharedDraws2D.js',
-  '../rendering/sharedColor2D.js'
+  '../../rendering/prepareSharedDraws2D.js',
+  '../../rendering/sharedColor2D.js'
 ];
 for (const [file, expected] of [
-  ['web/staticGraphicsTexture.ts', staticGraphicsEdges],
-  ['dist/web/staticGraphicsTexture.js', staticGraphicsEdges],
-  ['dist/web/staticGraphicsTexture.d.ts', ['@egret/contracts']]
+  ['web/shared/staticGraphicsTexture.ts', staticGraphicsEdges],
+  ['dist/web/shared/staticGraphicsTexture.js', staticGraphicsEdges],
+  ['dist/web/shared/staticGraphicsTexture.d.ts', ['@egret/contracts']]
 ]) {
   const code = uiRead('packages/engine/' + file);
   if (!mouseSame([...new Set(uiGraphEdges(code).map(([, target]) => target))], expected))
@@ -250,64 +250,67 @@ for (const [file, expected] of [
     throw new Error('Browser game: static Graphics acquired unrelated host work: ' + file);
 }
 const gameAllowed = {
-  'web/browserTextWork.js': [
-    'web/BrowserGame.ts',
-    'web/browserGameLabels.ts',
-    'web/CanvasTextRasterProvider.ts',
-    'web/CanvasParagraphProvider.ts',
-    'web/browserGameParagraph.ts'
+  'web/text/browserTextWork.js': [
+    'web/game/BrowserGame.ts',
+    'web/game/browserGameLabels.ts',
+    'web/text/CanvasTextRasterProvider.ts',
+    'web/paragraph/CanvasParagraphProvider.ts',
+    'web/game/browserGameParagraph.ts'
   ],
-  'dist/web/browserTextWork.js': [
-    'dist/web/BrowserGame.js',
-    'dist/web/BrowserGame.d.ts',
-    'dist/web/browserGameLabels.d.ts',
-    'dist/web/CanvasTextRasterProvider.d.ts',
-    'dist/web/CanvasParagraphProvider.d.ts',
-    'dist/web/browserGameParagraph.d.ts'
+  'dist/web/text/browserTextWork.js': [
+    'dist/web/game/BrowserGame.js',
+    'dist/web/game/BrowserGame.d.ts',
+    'dist/web/game/browserGameLabels.d.ts',
+    'dist/web/text/CanvasTextRasterProvider.d.ts',
+    'dist/web/paragraph/CanvasParagraphProvider.d.ts',
+    'dist/web/game/browserGameParagraph.d.ts'
   ],
-  'web/browserGameParagraph.js': ['web/BrowserGame.ts', 'web/browserGameLabels.ts', 'web/game.ts'],
-  'dist/web/browserGameParagraph.js': [
-    'dist/web/BrowserGame.js',
-    'dist/web/BrowserGame.d.ts',
-    'dist/web/browserGameLabels.d.ts',
+  'web/game/browserGameParagraph.js': ['web/game/BrowserGame.ts', 'web/game/browserGameLabels.ts', 'web/game.ts'],
+  'dist/web/game/browserGameParagraph.js': [
+    'dist/web/game/BrowserGame.js',
+    'dist/web/game/BrowserGame.d.ts',
+    'dist/web/game/browserGameLabels.d.ts',
     'dist/web/game.d.ts'
   ],
-  'web/browserGameGlyphFont.js': ['web/BrowserGame.ts', 'web/browserGameLabels.ts', 'web/game.ts'],
-  'dist/web/browserGameGlyphFont.js': [
-    'dist/web/BrowserGame.js',
-    'dist/web/BrowserGame.d.ts',
-    'dist/web/browserGameLabels.d.ts',
+  'web/game/browserGameGlyphFont.js': ['web/game/BrowserGame.ts', 'web/game/browserGameLabels.ts', 'web/game.ts'],
+  'dist/web/game/browserGameGlyphFont.js': [
+    'dist/web/game/BrowserGame.js',
+    'dist/web/game/BrowserGame.d.ts',
+    'dist/web/game/browserGameLabels.d.ts',
     'dist/web/game.d.ts'
   ],
-  'web/browserGameLabels.js': ['web/BrowserGame.ts'],
-  'dist/web/browserGameLabels.js': ['dist/web/BrowserGame.js', 'dist/web/BrowserGame.d.ts'],
-  'web/browserGameFamilies.js': ['web/browserGameParagraph.ts', 'web/browserGameGlyphFont.ts'],
-  'dist/web/browserGameFamilies.js': ['dist/web/browserGameParagraph.js', 'dist/web/browserGameGlyphFont.js'],
-  'web/GameImageAdmission.js': ['web/BrowserGameTextures.ts'],
-  'dist/web/GameImageAdmission.js': ['dist/web/BrowserGameTextures.js'],
-  'web/BrowserGameTextures.js': ['web/BrowserGame.ts'],
-  'dist/web/BrowserGameTextures.js': ['dist/web/BrowserGame.js'],
-  'web/staticGraphicsTexture.js': ['web/game.ts', 'web/BrowserGame.ts', 'web/BrowserGameTextures.ts'],
-  'dist/web/staticGraphicsTexture.js': [
+  'web/game/browserGameLabels.js': ['web/game/BrowserGame.ts'],
+  'dist/web/game/browserGameLabels.js': ['dist/web/game/BrowserGame.js', 'dist/web/game/BrowserGame.d.ts'],
+  'web/game/browserGameFamilies.js': ['web/game/browserGameParagraph.ts', 'web/game/browserGameGlyphFont.ts'],
+  'dist/web/game/browserGameFamilies.js': [
+    'dist/web/game/browserGameParagraph.js',
+    'dist/web/game/browserGameGlyphFont.js'
+  ],
+  'web/game/GameImageAdmission.js': ['web/game/BrowserGameTextures.ts'],
+  'dist/web/game/GameImageAdmission.js': ['dist/web/game/BrowserGameTextures.js'],
+  'web/game/BrowserGameTextures.js': ['web/game/BrowserGame.ts'],
+  'dist/web/game/BrowserGameTextures.js': ['dist/web/game/BrowserGame.js'],
+  'web/shared/staticGraphicsTexture.js': ['web/game.ts', 'web/game/BrowserGame.ts', 'web/game/BrowserGameTextures.ts'],
+  'dist/web/shared/staticGraphicsTexture.js': [
     'dist/web/game.d.ts',
-    'dist/web/BrowserGame.d.ts',
-    'dist/web/BrowserGameTextures.js',
-    'dist/web/BrowserGameTextures.d.ts'
+    'dist/web/game/BrowserGame.d.ts',
+    'dist/web/game/BrowserGameTextures.js',
+    'dist/web/game/BrowserGameTextures.d.ts'
   ],
-  'web/browserGameScreen.js': ['web/BrowserGame.ts'],
-  'dist/web/browserGameScreen.js': ['dist/web/BrowserGame.js'],
-  'web/browserGameFrameUsage.js': ['web/BrowserGame.ts'],
-  'dist/web/browserGameFrameUsage.js': ['dist/web/BrowserGame.js', 'dist/web/BrowserGame.d.ts'],
-  'web/browserStaticLayers.js': ['web/BrowserGame.ts'],
-  'dist/web/browserStaticLayers.js': ['dist/web/BrowserGame.js', 'dist/web/BrowserGame.d.ts'],
-  'web/BrowserGame.js': ['web/game.ts'],
-  'dist/web/BrowserGame.js': ['dist/web/game.js', 'dist/web/game.d.ts'],
-  'web/BrowserStatsPanel.js': ['web/game.ts', 'web/BrowserGame.ts'],
-  'dist/web/BrowserStatsPanel.js': [
+  'web/game/browserGameScreen.js': ['web/game/BrowserGame.ts'],
+  'dist/web/game/browserGameScreen.js': ['dist/web/game/BrowserGame.js'],
+  'web/game/browserGameFrameUsage.js': ['web/game/BrowserGame.ts'],
+  'dist/web/game/browserGameFrameUsage.js': ['dist/web/game/BrowserGame.js', 'dist/web/game/BrowserGame.d.ts'],
+  'web/shared/browserStaticLayers.js': ['web/game/BrowserGame.ts'],
+  'dist/web/shared/browserStaticLayers.js': ['dist/web/game/BrowserGame.js', 'dist/web/game/BrowserGame.d.ts'],
+  'web/game/BrowserGame.js': ['web/game.ts'],
+  'dist/web/game/BrowserGame.js': ['dist/web/game.js', 'dist/web/game.d.ts'],
+  'web/game/BrowserStatsPanel.js': ['web/game.ts', 'web/game/BrowserGame.ts'],
+  'dist/web/game/BrowserStatsPanel.js': [
     'dist/web/game.js',
     'dist/web/game.d.ts',
-    'dist/web/BrowserGame.js',
-    'dist/web/BrowserGame.d.ts'
+    'dist/web/game/BrowserGame.js',
+    'dist/web/game/BrowserGame.d.ts'
   ]
 };
 for (const file of [

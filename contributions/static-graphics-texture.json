@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/staticGraphicsTexture.ts",
+      "path": "packages/engine/web/shared/staticGraphicsTexture.ts",
       "originRole": "First-party bounded static Graphics raster preparation using the existing authenticated native detached capture and prepared polygon pipeline; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

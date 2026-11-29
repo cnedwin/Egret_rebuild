@@ -137,7 +137,7 @@ Inspector helper 曾因错误相对模块 URL 在几何运行前失败，修正�
 | 历史原生尝试 6 | 9f3d12543d6e39b94b7cbd45589c352aaad3fdf4137627e691061bf06e7197fc |
 | 历史 native-third 日志 | 56266723d7472810bdef88edea601b229e762a20d985f4d9b12c67a18972613f |
 
-当前公开源码引用：RenderFrame2D (`packages/contracts/src/RenderFrame2D.ts`)、准备 (`packages/engine/rendering/prepareRectangles2D.ts`)、GPU host (`packages/engine/web/WebGPUHost.ts`)、pass (`packages/engine/web/webgpuPass.ts`)、数值回归 (`tests/geometry-webgpu-numeric.test.mjs`)、原生 harness (`tools/verify-webgpu.mjs`)、独立 oracle (`tools/webgpu-oracle.mjs`)。这些引用标识已记录源码对象；完整实施接受仍取决于实际审查。
+当前公开源码引用：RenderFrame2D (`packages/contracts/src/RenderFrame2D.ts`)、准备 (`packages/engine/rendering/prepareRectangles2D.ts`)、GPU host (`packages/engine/web/webgpu/WebGPUHost.ts`)、pass (`packages/engine/web/webgpuPass.ts`)、数值回归 (`tests/geometry-webgpu-numeric.test.mjs`)、原生 harness (`tools/verify-webgpu.mjs`)、独立 oracle (`tools/webgpu-oracle.mjs`)。这些引用标识已记录源码对象；完整实施接受仍取决于实际审查。
 
 ## 依赖证据与来源引用边界
 

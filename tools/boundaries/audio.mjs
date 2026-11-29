@@ -69,12 +69,12 @@ const audioImports = {
   'src/audio/audioTypes.ts': [],
   'dist/audio/audioTypes.js': [],
   'dist/audio/audioTypes.d.ts': [],
-  'web/audio.ts': ['./BrowserAudio.js', './BrowserAudio.js'],
-  'dist/web/audio.js': ['./BrowserAudio.js'],
-  'dist/web/audio.d.ts': ['./BrowserAudio.js', './BrowserAudio.js'],
-  'web/BrowserAudio.ts': ['@egret/runtime', '@egret/engine/audio', '@egret/engine/audio'],
-  'dist/web/BrowserAudio.js': ['@egret/runtime', '@egret/engine/audio'],
-  'dist/web/BrowserAudio.d.ts': ['@egret/engine/audio']
+  'web/audio.ts': ['./platform/BrowserAudio.js', './platform/BrowserAudio.js'],
+  'dist/web/audio.js': ['./platform/BrowserAudio.js'],
+  'dist/web/audio.d.ts': ['./platform/BrowserAudio.js', './platform/BrowserAudio.js'],
+  'web/platform/BrowserAudio.ts': ['@egret/runtime', '@egret/engine/audio', '@egret/engine/audio'],
+  'dist/web/platform/BrowserAudio.js': ['@egret/runtime', '@egret/engine/audio'],
+  'dist/web/platform/BrowserAudio.d.ts': ['@egret/engine/audio']
 };
 for (const [file, expected] of Object.entries(audioImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -87,8 +87,8 @@ for (const [file, expected] of Object.entries(audioImports)) {
 const audioAllowed = {
   'src/audio/audioMixer.js': ['src/audio.ts'],
   'dist/audio/audioMixer.js': ['dist/audio.js', 'dist/audio.d.ts'],
-  'web/BrowserAudio.js': ['web/audio.ts'],
-  'dist/web/BrowserAudio.js': ['dist/web/audio.js', 'dist/web/audio.d.ts']
+  'web/platform/BrowserAudio.js': ['web/audio.ts'],
+  'dist/web/platform/BrowserAudio.js': ['dist/web/audio.js', 'dist/web/audio.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

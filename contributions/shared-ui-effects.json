@@ -12,7 +12,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/sharedEffectShaders.ts",
+      "path": "packages/engine/web/shared/sharedEffectShaders.ts",
       "originRole": "Independently authored first-party shared Alpha masks, bounded box blur, existing UI integration and procedural references; Apache-2.0. Existing attributed font/runtime assets unchanged.",
       "criticalComment": true
     },

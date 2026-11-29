@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/playConfirm.ts",
+      "path": "packages/engine/web/play/playConfirm.ts",
       "originRole": "First-party internal responsive confirmation copy and layout for the Play web host; independently authored with AI assistance from the existing view contracts; Apache-2.0.",
       "criticalComment": true
     },

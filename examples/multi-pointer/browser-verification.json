@@ -467,7 +467,7 @@
       "sha256": "21c63bfa56adb5126a3850b0522a4d25db5dad74164255e46f52a9e596548030"
     },
     {
-      "path": "packages/engine/dist/web/imageProjections2D.js",
+      "path": "packages/engine/dist/web/shared/imageProjections2D.js",
       "bytes": 6102,
       "sha256": "f7e8ec0c7d13cef5050bfc087297ea02c893775ad1773603b7ca643d64c8f14c"
     },
@@ -487,7 +487,7 @@
       "sha256": "1823f6dcc495e1a630268c233e1b22a616d64cd917a1b2c3396aa94c98abc287"
     },
     {
-      "path": "packages/engine/dist/web/BrowserPointerInput.js",
+      "path": "packages/engine/dist/web/input/BrowserPointerInput.js",
       "bytes": 20216,
       "sha256": "0fd5ef63c9053833adad3b67b18d5c7f40901431966f4ae7a685de296d2273ac"
     },
@@ -914,7 +914,7 @@
       "sha256": "03e8d3110915aac30fcd6908c4a5d6f15cfc37f4f9e4697baeadd2f769ca67ef"
     },
     {
-      "path": "packages/engine/web/imageProjections2D.ts",
+      "path": "packages/engine/web/shared/imageProjections2D.ts",
       "bytes": 7164,
       "sha256": "937bfc89c93b941a78cc37242544e3d7b2ecd94454148006a0ff52e9ed3cfd17"
     },
@@ -934,7 +934,7 @@
       "sha256": "ee0372b3f7a681db810bb40e8083fb3d51ae1571be68198c89ee0c326c9b2610"
     },
     {
-      "path": "packages/engine/web/BrowserPointerInput.ts",
+      "path": "packages/engine/web/input/BrowserPointerInput.ts",
       "bytes": 17991,
       "sha256": "03ce6f72524e814f7c0f6949670e238f69988fe3826bb1b070430da1eb03adca"
     },
@@ -1407,11 +1407,11 @@
     "packages/engine/dist/core/startEngine.js",
     "packages/engine/dist/core/surfaceOwnership.js",
     "packages/engine/dist/time/tween.js",
-    "packages/engine/dist/web/BrowserPointerInput.js",
+    "packages/engine/dist/web/input/BrowserPointerInput.js",
     "packages/engine/dist/web/CanvasHost.js",
     "packages/engine/dist/web/canvasImageProjection.js",
     "packages/engine/dist/web/copyCanvasFrame.js",
-    "packages/engine/dist/web/imageProjections2D.js",
+    "packages/engine/dist/web/shared/imageProjections2D.js",
     "packages/engine/dist/web/index.js",
     "packages/engine/dist/web/pointer.js",
     "packages/runtime/dist/AssetLease.js",

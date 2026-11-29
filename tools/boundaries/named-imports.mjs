@@ -22,7 +22,7 @@ const m15DeepClauses = {
       'target': '@egret/engine/ui'
     }
   ],
-  'packages/engine/web/BrowserPlay.ts': [
+  'packages/engine/web/play/BrowserPlay.ts': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -36,7 +36,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/BrowserPlay.js': [
+  'packages/engine/dist/web/play/BrowserPlay.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -44,7 +44,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/BrowserPlay.d.ts': [
+  'packages/engine/dist/web/play/BrowserPlay.d.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
     {
       'operation': 'import',
@@ -53,47 +53,47 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/web/playWidgets.ts': [
+  'packages/engine/web/play/playWidgets.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playWidgets.js': [
+  'packages/engine/dist/web/play/playWidgets.js': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playWidgets.d.ts': [
+  'packages/engine/dist/web/play/playWidgets.d.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/playText.ts': [
+  'packages/engine/web/play/playText.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
     { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Scope'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playText.js': [
+  'packages/engine/dist/web/play/playText.js': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playText.d.ts': [
+  'packages/engine/dist/web/play/playText.d.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
     { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Scope'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/playAudio.ts': [
+  'packages/engine/web/play/playAudio.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Scope'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playAudio.js': [],
-  'packages/engine/dist/web/playAudio.d.ts': [
+  'packages/engine/dist/web/play/playAudio.js': [],
+  'packages/engine/dist/web/play/playAudio.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Scope'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/playOverlap.ts': [
+  'packages/engine/web/play/playOverlap.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playOverlap.js': [],
-  'packages/engine/dist/web/playOverlap.d.ts': [
+  'packages/engine/dist/web/play/playOverlap.js': [],
+  'packages/engine/dist/web/play/playOverlap.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/playTouch.ts': [
+  'packages/engine/web/play/playTouch.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playTouch.js': [
+  'packages/engine/dist/web/play/playTouch.js': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playTouch.d.ts': [
+  'packages/engine/dist/web/play/playTouch.d.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
   'packages/engine/web/world3d/app3D.ts': [
@@ -106,7 +106,7 @@ const m15DeepClauses = {
   'packages/engine/dist/web/world3d/app3D.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/BrowserGame.ts': [
+  'packages/engine/web/game/BrowserGame.ts': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -130,7 +130,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/BrowserGame.js': [
+  'packages/engine/dist/web/game/BrowserGame.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -138,7 +138,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/BrowserGame.d.ts': [
+  'packages/engine/dist/web/game/BrowserGame.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -156,7 +156,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/web/BrowserGameTextures.ts': [
+  'packages/engine/web/game/BrowserGameTextures.ts': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -170,7 +170,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/BrowserGameTextures.js': [
+  'packages/engine/dist/web/game/BrowserGameTextures.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -178,7 +178,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/BrowserGameTextures.d.ts': [
+  'packages/engine/dist/web/game/BrowserGameTextures.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -186,14 +186,14 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/web/browserGameFrameUsage.ts': [
+  'packages/engine/web/game/browserGameFrameUsage.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/browserGameFrameUsage.js': [],
-  'packages/engine/dist/web/browserGameFrameUsage.d.ts': [
+  'packages/engine/dist/web/game/browserGameFrameUsage.js': [],
+  'packages/engine/dist/web/game/browserGameFrameUsage.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/browserGameLabels.ts': [
+  'packages/engine/web/game/browserGameLabels.ts': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -216,7 +216,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/browserGameLabels.js': [
+  'packages/engine/dist/web/game/browserGameLabels.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -233,7 +233,7 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/dist/web/browserGameLabels.d.ts': [
+  'packages/engine/dist/web/game/browserGameLabels.d.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
     {
       'operation': 'import',
@@ -242,10 +242,10 @@ const m15DeepClauses = {
       'target': '@egret/engine'
     }
   ],
-  'packages/engine/web/BrowserStatsPanel.ts': [
+  'packages/engine/web/game/BrowserStatsPanel.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/BrowserStatsPanel.d.ts': [
+  'packages/engine/dist/web/game/BrowserStatsPanel.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
   ],
   'packages/engine/src/content/fontContentLoader.ts': [
@@ -278,7 +278,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/web/ManifestFontContentLoader.ts': [
+  'packages/engine/web/resources/ManifestFontContentLoader.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' },
     {
       'operation': 'import',
@@ -294,7 +294,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/web/ManifestFontContentLoader.js': [
+  'packages/engine/dist/web/resources/ManifestFontContentLoader.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -302,7 +302,7 @@ const m15DeepClauses = {
       'target': '@egret/engine/resources'
     }
   ],
-  'packages/engine/dist/web/ManifestFontContentLoader.d.ts': [
+  'packages/engine/dist/web/resources/ManifestFontContentLoader.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' },
     { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' },
     {
@@ -312,7 +312,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/web/CanvasKitFontSetProvider.ts': [
+  'packages/engine/web/paragraph/CanvasKitFontSetProvider.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -320,7 +320,7 @@ const m15DeepClauses = {
       'target': '@egret/engine/resources'
     }
   ],
-  'packages/engine/dist/web/CanvasKitFontSetProvider.d.ts': [
+  'packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' }
   ],
   // M2.1: bounded content assembly and public, explicit browser composition only.
@@ -609,7 +609,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/dist/web/ManifestByteSource.d.ts': [
+  'packages/engine/dist/web/resources/ManifestByteSource.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -618,7 +618,7 @@ const m15DeepClauses = {
     },
     { 'operation': 'import', 'kind': 'type', 'members': ['ManifestBinding'], 'target': '#egret-manifest-resources' }
   ],
-  'packages/engine/dist/web/ManifestByteSource.js': [
+  'packages/engine/dist/web/resources/ManifestByteSource.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -668,7 +668,7 @@ const m15DeepClauses = {
       'target': '@egret/contracts/resources'
     }
   ],
-  'packages/engine/web/ManifestByteSource.ts': [
+  'packages/engine/web/resources/ManifestByteSource.ts': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -774,16 +774,15 @@ const m15DeepClauses = {
 Object.assign(
   m15DeepClauses,
   Object.fromEntries(
-    ['packages/engine/web/browserGameParagraph.ts', 'packages/engine/dist/web/browserGameParagraph.d.ts'].map(file => [
-      file,
-      [{ operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' }]
-    ])
+    ['packages/engine/web/game/browserGameParagraph.ts', 'packages/engine/dist/web/game/browserGameParagraph.d.ts'].map(
+      file => [file, [{ operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' }]]
+    )
   )
 );
 const m15ClauseKey = row => JSON.stringify([row.operation, row.kind, row.target, [...row.members].sort()]);
 // M3.2: exact optional protocol clauses; no same-package value/deep-import wildcard.
 const m32ParagraphDeepClauses = {
-  'packages/engine/web/CanvasKitFontSetProvider.ts': [
+  'packages/engine/web/paragraph/CanvasKitFontSetProvider.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -791,10 +790,10 @@ const m32ParagraphDeepClauses = {
       'target': '@egret/engine/paragraph'
     }
   ],
-  'packages/engine/dist/web/CanvasKitFontSetProvider.d.ts': [
+  'packages/engine/dist/web/paragraph/CanvasKitFontSetProvider.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['ParagraphProvider'], 'target': '@egret/engine/paragraph' }
   ],
-  'packages/engine/web/canvasKitParagraphGeometry.ts': [
+  'packages/engine/web/paragraph/canvasKitParagraphGeometry.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -808,7 +807,7 @@ const m32ParagraphDeepClauses = {
       'target': '@egret/engine/paragraph'
     }
   ],
-  'packages/engine/dist/web/canvasKitParagraphGeometry.d.ts': [
+  'packages/engine/dist/web/paragraph/canvasKitParagraphGeometry.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -852,7 +851,7 @@ const m32ParagraphDeepClauses = {
       'target': '@egret/runtime/paragraph'
     }
   ],
-  'packages/engine/web/CanvasKitParagraphProvider.ts': [
+  'packages/engine/web/paragraph/CanvasKitParagraphProvider.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -860,7 +859,7 @@ const m32ParagraphDeepClauses = {
       'target': '@egret/engine/paragraph'
     }
   ],
-  'packages/engine/dist/web/CanvasKitParagraphProvider.d.ts': [
+  'packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -919,7 +918,7 @@ const nativeEditingDeepClauses = {
     },
     { 'operation': 'export', 'kind': 'type', 'members': ['TextEditSelection'], 'target': '@egret/runtime/ui/editing' }
   ],
-  'packages/engine/web/BrowserTextEditor.ts': [
+  'packages/engine/web/text/BrowserTextEditor.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['KeyboardInput'], 'target': '@egret/engine/web/keyboard' },
     { 'operation': 'import', 'kind': 'type', 'members': ['UiRoot'], 'target': '@egret/engine/ui' },
     {
@@ -941,7 +940,7 @@ const nativeEditingDeepClauses = {
       'target': '#egret-text-editor'
     }
   ],
-  'packages/engine/dist/web/BrowserTextEditor.js': [
+  'packages/engine/dist/web/text/BrowserTextEditor.js': [
     {
       'operation': 'import',
       'kind': 'value',
@@ -949,7 +948,7 @@ const nativeEditingDeepClauses = {
       'target': '#egret-text-editor'
     }
   ],
-  'packages/engine/dist/web/BrowserTextEditor.d.ts': [
+  'packages/engine/dist/web/text/BrowserTextEditor.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['KeyboardInput'], 'target': '@egret/engine/web/keyboard' },
     { 'operation': 'import', 'kind': 'type', 'members': ['UiRoot'], 'target': '@egret/engine/ui' },
     {
@@ -959,7 +958,7 @@ const nativeEditingDeepClauses = {
       'target': '@egret/engine/ui/editing'
     }
   ],
-  'packages/engine/web/editorFonts.ts': [
+  'packages/engine/web/paragraph/editorFonts.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -969,10 +968,10 @@ const nativeEditingDeepClauses = {
     { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' },
     { 'operation': 'import', 'kind': 'value', 'members': ['requireEditorEngine'], 'target': '#egret-text-editor' }
   ],
-  'packages/engine/dist/web/editorFonts.js': [
+  'packages/engine/dist/web/paragraph/editorFonts.js': [
     { 'operation': 'import', 'kind': 'value', 'members': ['requireEditorEngine'], 'target': '#egret-text-editor' }
   ],
-  'packages/engine/dist/web/editorFonts.d.ts': [
+  'packages/engine/dist/web/paragraph/editorFonts.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' },
     { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
   ]
@@ -981,7 +980,7 @@ for (const [file, clauses] of Object.entries(nativeEditingDeepClauses))
   m15DeepClauses[file] = [...(m15DeepClauses[file] ?? []), ...clauses];
 // Text input through WeChat's keyboard gives the object of the browser text input: its types alone.
 Object.assign(m15DeepClauses, {
-  'packages/engine/web/WechatKeyboardTextInput.ts': [
+  'packages/engine/web/text/WechatKeyboardTextInput.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -995,7 +994,7 @@ Object.assign(m15DeepClauses, {
       'target': '@egret/engine/web/text-input'
     }
   ],
-  'packages/engine/dist/web/WechatKeyboardTextInput.d.ts': [
+  'packages/engine/dist/web/text/WechatKeyboardTextInput.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['BrowserTextInput'], 'target': '@egret/engine/web/text-input' }
   ]
 });
@@ -1014,22 +1013,22 @@ Object.assign(m15DeepClauses, {
 });
 // Views of play draw with the game's own sprites: the type of one is all they take from the root entry.
 Object.assign(m15DeepClauses, {
-  'packages/engine/web/playView.ts': [
+  'packages/engine/web/play/playView.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playView.d.ts': [
+  'packages/engine/dist/web/play/playView.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/playViewParts.ts': [
+  'packages/engine/web/play/playViewParts.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/dist/web/playViewParts.d.ts': [
+  'packages/engine/dist/web/play/playViewParts.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
   ],
-  'packages/engine/web/playViewScroll.ts': [
+  'packages/engine/web/play/playViewScroll.ts': [
     { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
   ],
-  'packages/engine/dist/web/playViewScroll.js': [
+  'packages/engine/dist/web/play/playViewScroll.js': [
     { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
   ]
 });
@@ -1071,7 +1070,7 @@ for (const [file, clauses] of Object.entries({
 // Rich Play views opt into paragraph layout. The plain view remains a cold import.
 // The canvas paragraph provider takes the provider protocol's types, as the CanvasKit provider does.
 Object.assign(m32ParagraphDeepClauses, {
-  'packages/engine/web/CanvasParagraphProvider.ts': [
+  'packages/engine/web/paragraph/CanvasParagraphProvider.ts': [
     {
       'operation': 'import',
       'kind': 'type',
@@ -1086,32 +1085,34 @@ Object.assign(m32ParagraphDeepClauses, {
       'target': '@egret/engine/paragraph'
     }
   ],
-  'packages/engine/dist/web/CanvasParagraphProvider.d.ts': [
+  'packages/engine/dist/web/paragraph/CanvasParagraphProvider.d.ts': [
     { 'operation': 'import', 'kind': 'type', 'members': ['ParagraphProvider'], 'target': '@egret/engine/paragraph' }
   ]
 });
 Object.assign(m32ParagraphDeepClauses, {
-  'packages/engine/web/playView.ts': [
+  'packages/engine/web/play/playView.ts': [
     { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
   ],
-  'packages/engine/dist/web/playView.d.ts': [
+  'packages/engine/dist/web/play/playView.d.ts': [
     { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
   ],
-  'packages/engine/web/playViewParts.ts': [
+  'packages/engine/web/play/playViewParts.ts': [
     { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
   ],
-  'packages/engine/dist/web/playViewParts.d.ts': [
+  'packages/engine/dist/web/play/playViewParts.d.ts': [
     { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
   ],
   ...Object.fromEntries(
-    ['web/playViewParagraph.ts', 'dist/web/playViewParagraph.js', 'dist/web/playViewParagraph.d.ts'].map(file => [
-      'packages/engine/' + file,
-      [{ operation: 'export', kind: 'value', members: ['createParagraph'], target: '@egret/engine/paragraph' }]
-    ])
+    ['web/play/playViewParagraph.ts', 'dist/web/play/playViewParagraph.js', 'dist/web/play/playViewParagraph.d.ts'].map(
+      file => [
+        'packages/engine/' + file,
+        [{ operation: 'export', kind: 'value', members: ['createParagraph'], target: '@egret/engine/paragraph' }]
+      ]
+    )
   )
 });
 Object.assign(m32ParagraphDeepClauses, {
-  'packages/engine/web/browserGameParagraph.ts': [
+  'packages/engine/web/game/browserGameParagraph.ts': [
     {
       operation: 'import',
       kind: 'value',
@@ -1125,7 +1126,7 @@ Object.assign(m32ParagraphDeepClauses, {
       target: '@egret/engine/paragraph'
     }
   ],
-  'packages/engine/dist/web/browserGameParagraph.js': [
+  'packages/engine/dist/web/game/browserGameParagraph.js': [
     {
       operation: 'import',
       kind: 'value',
@@ -1133,7 +1134,7 @@ Object.assign(m32ParagraphDeepClauses, {
       target: '@egret/engine/paragraph'
     }
   ],
-  'packages/engine/dist/web/browserGameParagraph.d.ts': [
+  'packages/engine/dist/web/game/browserGameParagraph.d.ts': [
     {
       operation: 'import',
       kind: 'type',

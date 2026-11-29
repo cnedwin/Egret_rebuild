@@ -129,7 +129,7 @@ Preserve the following complete-package requirements:
 7. Use existing resource and Host recovery. Font-generation changes invalidate dependent CPU plans; device-generation changes rebuild GPU materialization without changing text/selection identity. Required scripts, formats and devices stay open until observed.
 8. Measure required provider/glue/Unicode/font transfer, initialization, owned CPU/Wasm storage, raster/Host residence and overlapping generations in the first M4.1 integration. The historical approximately 25.85 MB raw paragraph payload is not compressed transfer or a passing first-interaction budget. Preserve X ceilings and full-language readiness; qualify any necessary profile revision before measurement.
 
-Implementation entries are packages/runtime/src/paragraph/, packages/engine/src/paragraph.ts, packages/engine/web/CanvasKitParagraphProvider.ts and CanvasKitFontSetProvider.ts, plus existing UI/content resource owners. New input consumes these results; it does not reimplement paragraph layout.
+Implementation entries are packages/runtime/src/paragraph/, packages/engine/src/paragraph.ts, packages/engine/web/paragraph/CanvasKitParagraphProvider.ts and CanvasKitFontSetProvider.ts, plus existing UI/content resource owners. New input consumes these results; it does not reimplement paragraph layout.
 
 Read the [readonly SDK](readonly-paragraph-sdk.md), [final-line bidi](paragraph-line-bidi.md), [layout controls](paragraph-layout-controls.md), [styled runs](paragraph-styled-runs.md), [text geometry](paragraph-text-geometry.md) and [font generations](font-resource-generations.md). Each retains its exact feature, budget, source and verification scope.
 

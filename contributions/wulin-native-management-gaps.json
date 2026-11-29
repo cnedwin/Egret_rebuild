@@ -6,7 +6,7 @@
       "originRole": "First-party native rich-view paragraph cache browser regression with original generated labels; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/BrowserFileExchange.ts",
+      "path": "packages/engine/web/platform/BrowserFileExchange.ts",
       "originRole": "First-party optional browser text file exchange adapter, user-initiated picker, bounded text read and download lifecycle; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

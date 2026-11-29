@@ -166,11 +166,11 @@ for (const [name, allowed] of Object.entries(expected)) {
     const glKindLiterals =
       name === 'engine'
         ? {
-            'web/webgl2Native.ts': 2,
-            'dist/web/webgl2Native.js': 1,
-            'dist/web/webgl2Native.d.ts': 1,
-            'web/WebGL2Host.ts': 3,
-            'dist/web/WebGL2Host.js': 3
+            'web/webgl2/webgl2Native.ts': 2,
+            'dist/web/webgl2/webgl2Native.js': 1,
+            'dist/web/webgl2/webgl2Native.d.ts': 1,
+            'web/webgl2/WebGL2Host.ts': 3,
+            'dist/web/webgl2/WebGL2Host.js': 3
           }[path.relative(dir, file).split(path.sep).join('/')]
         : undefined;
     let ambientCode = code;
@@ -197,23 +197,24 @@ for (const [name, allowed] of Object.entries(expected)) {
             .split(path.sep)
             .join('/');
           const relative = path.relative(dir, file).split(path.sep).join('/');
-          const providerTarget = ['web/CanvasTextRasterProvider.js', 'dist/web/CanvasTextRasterProvider.js'].includes(
-            target
-          );
+          const providerTarget = [
+            'web/text/CanvasTextRasterProvider.js',
+            'dist/web/text/CanvasTextRasterProvider.js'
+          ].includes(target);
           const providerBarrel = ['web/text.ts', 'dist/web/text.js', 'dist/web/text.d.ts'].includes(relative);
           // The browser game entry loads the barrel itself, and only when a label is first asked for.
           const gameLabel =
-            ['web/BrowserGame.ts', 'dist/web/BrowserGame.js'].includes(relative) &&
-            new RegExp('import\\(\\s*[\'"]\\./text\\.js[\'"]\\s*\\)').test(code) &&
-            !new RegExp('from\\s*[\'"]\\./text\\.js[\'"]').test(code);
+            ['web/game/BrowserGame.ts', 'dist/web/game/BrowserGame.js'].includes(relative) &&
+            new RegExp('import\\(\\s*[\'"]\\.\\./text\\.js[\'"]\\s*\\)').test(code) &&
+            !new RegExp('from\\s*[\'"]\\.\\./text\\.js[\'"]').test(code);
           if (
             (providerTarget && !providerBarrel) ||
             (['web/text.js', 'dist/web/text.js'].includes(target) && !gameLabel)
           )
             throw new Error(`${file}: Canvas text opt-in module imported outside its barrel`);
           const paragraphProviderTarget = [
-            'web/CanvasKitParagraphProvider.js',
-            'dist/web/CanvasKitParagraphProvider.js'
+            'web/paragraph/CanvasKitParagraphProvider.js',
+            'dist/web/paragraph/CanvasKitParagraphProvider.js'
           ].includes(target);
           // The provider choice creates either provider, and is itself forwarded by the barrel alone.
           if (
@@ -222,12 +223,12 @@ for (const [name, allowed] of Object.entries(expected)) {
               'web/paragraph.ts',
               'dist/web/paragraph.js',
               'dist/web/paragraph.d.ts',
-              'web/CanvasKitFontSetProvider.ts',
-              'dist/web/CanvasKitFontSetProvider.js',
-              'dist/web/CanvasKitFontSetProvider.d.ts',
-              'web/ParagraphProviderChoice.ts',
-              'dist/web/ParagraphProviderChoice.js',
-              'dist/web/ParagraphProviderChoice.d.ts'
+              'web/paragraph/CanvasKitFontSetProvider.ts',
+              'dist/web/paragraph/CanvasKitFontSetProvider.js',
+              'dist/web/paragraph/CanvasKitFontSetProvider.d.ts',
+              'web/paragraph/ParagraphProviderChoice.ts',
+              'dist/web/paragraph/ParagraphProviderChoice.js',
+              'dist/web/paragraph/ParagraphProviderChoice.d.ts'
             ].includes(relative)
           )
             throw new Error(`${file}: paragraph provider imported outside its optional barrel`);
@@ -294,9 +295,11 @@ for (const [name, allowed] of Object.entries(expected)) {
         const relative = path.relative(dir, file).split(path.sep).join('/');
         if (
           name !== 'engine' ||
-          !['web/BrowserHoverInput.ts', 'dist/web/BrowserHoverInput.js', 'dist/web/BrowserHoverInput.d.ts'].includes(
-            relative
-          )
+          ![
+            'web/input/BrowserHoverInput.ts',
+            'dist/web/input/BrowserHoverInput.js',
+            'dist/web/input/BrowserHoverInput.d.ts'
+          ].includes(relative)
         )
           throw new Error('Hover: logical hover entry imported outside the named browser module: ' + relative);
       } else if (imported === '@egret/engine/kit') {
@@ -305,20 +308,20 @@ for (const [name, allowed] of Object.entries(expected)) {
         if (
           name !== 'engine' ||
           ![
-            'web/BrowserInputActions.ts',
-            'dist/web/BrowserInputActions.js',
-            'dist/web/BrowserInputActions.d.ts',
-            'web/BrowserAssetBundle.ts',
-            'dist/web/BrowserAssetBundle.js',
-            'dist/web/BrowserAssetBundle.d.ts',
-            'web/BrowserStorage.ts',
-            'dist/web/BrowserStorage.js',
-            'dist/web/BrowserStorage.d.ts',
-            'web/BrowserPlay.ts',
-            'dist/web/BrowserPlay.js',
-            'dist/web/BrowserPlay.d.ts',
-            'web/playAudio.ts',
-            'dist/web/playAudio.js'
+            'web/input/BrowserInputActions.ts',
+            'dist/web/input/BrowserInputActions.js',
+            'dist/web/input/BrowserInputActions.d.ts',
+            'web/resources/BrowserAssetBundle.ts',
+            'dist/web/resources/BrowserAssetBundle.js',
+            'dist/web/resources/BrowserAssetBundle.d.ts',
+            'web/platform/BrowserStorage.ts',
+            'dist/web/platform/BrowserStorage.js',
+            'dist/web/platform/BrowserStorage.d.ts',
+            'web/play/BrowserPlay.ts',
+            'dist/web/play/BrowserPlay.js',
+            'dist/web/play/BrowserPlay.d.ts',
+            'web/play/playAudio.ts',
+            'dist/web/play/playAudio.js'
           ].includes(relative)
         )
           throw new Error('Game kit: DOM-free kit entry imported outside the named browser module: ' + relative);
@@ -328,9 +331,9 @@ for (const [name, allowed] of Object.entries(expected)) {
         if (
           name !== 'engine' ||
           ![
-            'web/BrowserGamepadInput.ts',
-            'dist/web/BrowserGamepadInput.js',
-            'dist/web/BrowserGamepadInput.d.ts'
+            'web/input/BrowserGamepadInput.ts',
+            'dist/web/input/BrowserGamepadInput.js',
+            'dist/web/input/BrowserGamepadInput.d.ts'
           ].includes(relative)
         )
           throw new Error('Gamepad: logical entry imported outside the named browser module: ' + relative);
@@ -339,7 +342,11 @@ for (const [name, allowed] of Object.entries(expected)) {
         const relative = path.relative(dir, file).split(path.sep).join('/');
         if (
           name !== 'engine' ||
-          !['web/BrowserVideo.ts', 'dist/web/BrowserVideo.js', 'dist/web/BrowserVideo.d.ts'].includes(relative)
+          ![
+            'web/platform/BrowserVideo.ts',
+            'dist/web/platform/BrowserVideo.js',
+            'dist/web/platform/BrowserVideo.d.ts'
+          ].includes(relative)
         )
           throw new Error('Video: video entry imported outside the named browser module: ' + relative);
       } else if (imported === '@egret/engine/audio') {
@@ -347,7 +354,11 @@ for (const [name, allowed] of Object.entries(expected)) {
         const relative = path.relative(dir, file).split(path.sep).join('/');
         if (
           name !== 'engine' ||
-          !['web/BrowserAudio.ts', 'dist/web/BrowserAudio.js', 'dist/web/BrowserAudio.d.ts'].includes(relative)
+          ![
+            'web/platform/BrowserAudio.ts',
+            'dist/web/platform/BrowserAudio.js',
+            'dist/web/platform/BrowserAudio.d.ts'
+          ].includes(relative)
         )
           throw new Error('Audio: mixer entry imported outside the named browser module: ' + relative);
       } else if (imported === '@egret/engine/ui/semantics') {
@@ -357,14 +368,14 @@ for (const [name, allowed] of Object.entries(expected)) {
         if (
           name !== 'engine' ||
           ![
-            'web/BrowserSemantics.ts',
-            'dist/web/BrowserSemantics.d.ts',
-            'web/BrowserPlay.ts',
-            'dist/web/BrowserPlay.d.ts',
-            'web/playView.ts',
-            'dist/web/playView.d.ts',
-            'web/playViewParts.ts',
-            'dist/web/playViewParts.d.ts',
+            'web/platform/BrowserSemantics.ts',
+            'dist/web/platform/BrowserSemantics.d.ts',
+            'web/play/BrowserPlay.ts',
+            'dist/web/play/BrowserPlay.d.ts',
+            'web/play/playView.ts',
+            'dist/web/play/playView.d.ts',
+            'web/play/playViewParts.ts',
+            'dist/web/play/playViewParts.d.ts',
             'web/world3d/markers3D.ts',
             'dist/web/world3d/markers3D.d.ts'
           ].includes(relative)
@@ -376,11 +387,11 @@ for (const [name, allowed] of Object.entries(expected)) {
           name !== 'engine' ||
           ![
             'web/keyboard.ts',
-            'web/BrowserKeyboardInput.ts',
+            'web/input/BrowserKeyboardInput.ts',
             'dist/web/keyboard.js',
             'dist/web/keyboard.d.ts',
-            'dist/web/BrowserKeyboardInput.js',
-            'dist/web/BrowserKeyboardInput.d.ts'
+            'dist/web/input/BrowserKeyboardInput.js',
+            'dist/web/input/BrowserKeyboardInput.d.ts'
           ].includes(relative)
         )
           throw new Error('M3.3: keyboard assembly import outside the named browser modules: ' + relative);
@@ -390,13 +401,13 @@ for (const [name, allowed] of Object.entries(expected)) {
           name !== 'engine' ||
           ![
             'web/pointer.ts',
-            'web/BrowserPointerInput.ts',
+            'web/input/BrowserPointerInput.ts',
             'dist/web/pointer.js',
             'dist/web/pointer.d.ts',
-            'dist/web/BrowserPointerInput.js',
-            'dist/web/BrowserPointerInput.d.ts',
-            'web/screenControlGeometry.ts',
-            'dist/web/screenControlGeometry.js'
+            'dist/web/input/BrowserPointerInput.js',
+            'dist/web/input/BrowserPointerInput.d.ts',
+            'web/screen/screenControlGeometry.ts',
+            'dist/web/screen/screenControlGeometry.js'
           ].includes(relative)
         )
           throw new Error('M3: pointer assembly import outside the named browser modules: ' + relative);
@@ -406,24 +417,29 @@ for (const [name, allowed] of Object.entries(expected)) {
           name !== 'engine' ||
           ![
             'web/input.ts',
-            'web/MouseInput.ts',
+            'web/input/MouseInput.ts',
             'dist/web/input.js',
             'dist/web/input.d.ts',
-            'dist/web/MouseInput.js',
-            'dist/web/MouseInput.d.ts'
+            'dist/web/input/MouseInput.js',
+            'dist/web/input/MouseInput.d.ts'
           ].includes(relative)
         )
           throw new Error('MI1: private mouse input alias imported outside exact browser ports: ' + relative);
       } else if (imported === '#egret-textured-frame-state') {
         // Hosts retain their existing frame-reader authority; only the named texture owner receives detached capture.
         const relative = path.relative(dir, file).split(path.sep).join('/');
-        const staticOwner = ['web/BrowserGameTextures.ts', 'dist/web/BrowserGameTextures.js'].includes(relative);
+        const staticOwner = ['web/game/BrowserGameTextures.ts', 'dist/web/game/BrowserGameTextures.js'].includes(
+          relative
+        );
         if (
           name !== 'engine' ||
           (!staticOwner &&
-            !['web/WebGPUHost.ts', 'web/WebGL2Host.ts', 'dist/web/WebGPUHost.js', 'dist/web/WebGL2Host.js'].includes(
-              relative
-            ))
+            ![
+              'web/webgpu/WebGPUHost.ts',
+              'web/webgl2/WebGL2Host.ts',
+              'dist/web/webgpu/WebGPUHost.js',
+              'dist/web/webgl2/WebGL2Host.js'
+            ].includes(relative))
         )
           throw new Error(`${file}: private textured registry import outside approved adapters`);
         const clause = code.slice(0, match.index).match(/\b(import|export)(\s+type)?\s*\{([^{}]+)\}\s*$/);
@@ -463,9 +479,9 @@ for (const [name, allowed] of Object.entries(expected)) {
         if (
           name !== 'engine' ||
           !(clause?.[1]
-            ? ['web/browserGameGlyphFont.ts', 'dist/web/browserGameGlyphFont.d.ts'].includes(relative) &&
+            ? ['web/game/browserGameGlyphFont.ts', 'dist/web/game/browserGameGlyphFont.d.ts'].includes(relative) &&
               member === 'BitmapFont'
-            : ['web/browserGameGlyphFont.ts', 'dist/web/browserGameGlyphFont.js'].includes(relative) &&
+            : ['web/game/browserGameGlyphFont.ts', 'dist/web/game/browserGameGlyphFont.js'].includes(relative) &&
               member === 'parseBitmapFont')
         )
           throw new Error('Bitmapfont: browser glyph builder dependency outside its exact entry: ' + relative);
@@ -500,12 +516,12 @@ for (const [name, allowed] of Object.entries(expected)) {
         const gameText =
           name === 'engine' &&
           [
-            'web/BrowserGame.ts',
-            'dist/web/BrowserGame.js',
-            'dist/web/BrowserGame.d.ts',
-            'web/browserGameLabels.ts',
-            'dist/web/browserGameLabels.js',
-            'dist/web/browserGameLabels.d.ts'
+            'web/game/BrowserGame.ts',
+            'dist/web/game/BrowserGame.js',
+            'dist/web/game/BrowserGame.d.ts',
+            'web/game/browserGameLabels.ts',
+            'dist/web/game/browserGameLabels.js',
+            'dist/web/game/browserGameLabels.d.ts'
           ].includes(relative) &&
           gameNames !== undefined &&
           gameNames.length !== 0 &&
@@ -518,7 +534,9 @@ for (const [name, allowed] of Object.entries(expected)) {
         if (
           !gameText &&
           (name !== 'engine' ||
-            !['web/CanvasTextRasterProvider.ts', 'dist/web/CanvasTextRasterProvider.d.ts'].includes(relative) ||
+            !['web/text/CanvasTextRasterProvider.ts', 'dist/web/text/CanvasTextRasterProvider.d.ts'].includes(
+              relative
+            ) ||
             !names?.length ||
             names.some(value => !types.includes(value)) ||
             new Set(names).size !== names.length)

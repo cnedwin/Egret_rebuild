@@ -174,7 +174,7 @@ test('PL05 what is not a recipe is told apart', () => {
 // Break caught: hand the Engine the promise of an `async` tap, which it refuses and which ends pointer input; or
 // lose what a tap's function threw.
 test('PL06 the listener of a tap returns nothing, and what its function throws or rejects with is told', async () => {
-  const { tapListener } = await import('../packages/engine/dist/web/BrowserPlay.js');
+  const { tapListener } = await import('../packages/engine/dist/web/play/BrowserPlay.js');
   const told = [],
     fail = cause => told.push(cause);
   let calls = 0;

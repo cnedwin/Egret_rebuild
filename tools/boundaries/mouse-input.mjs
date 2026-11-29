@@ -79,7 +79,7 @@ for (const [file, hasTypes] of [
     throw new Error('MI1: exact optional export surface mismatch: ' + file);
   const clauses = mouseEdges(code, file);
   const expectedClauses = [
-    { kind: 'value', target: './MouseInput.js', names: ['createMouseInput'] },
+    { kind: 'value', target: './input/MouseInput.js', names: ['createMouseInput'] },
     ...(hasTypes ? [{ kind: 'type', target: '#egret-mouse-input', names: mousePublicTypes }] : []),
     { kind: 'value', target: '#egret-mouse-input', names: ['createBitmapButton'] },
     ...(hasTypes ? [{ kind: 'type', target: '#egret-mouse-input', names: buttonPublicTypes }] : [])
@@ -188,9 +188,9 @@ const mouseBrowserRules = {
   }
 };
 for (const file of [
-  'packages/engine/web/MouseInput.ts',
-  'packages/engine/dist/web/MouseInput.js',
-  'packages/engine/dist/web/MouseInput.d.ts'
+  'packages/engine/web/input/MouseInput.ts',
+  'packages/engine/dist/web/input/MouseInput.js',
+  'packages/engine/dist/web/input/MouseInput.d.ts'
 ]) {
   for (const clause of mouseEdges(mouseRead(file), file)) {
     const allowed = mouseBrowserRules[clause.target]?.[clause.kind];

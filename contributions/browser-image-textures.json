@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/BrowserImageTextures.ts",
+      "path": "packages/engine/web/resources/BrowserImageTextures.ts",
       "originRole": "First-party forgiving browser picture route: format sniffing, fitting to the 2D image limits, canvas readback with an image-element fallback, and an asset provider; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/GameImageAdmission.ts",
+      "path": "packages/engine/web/game/GameImageAdmission.ts",
       "originRole": "First-party bounded, cancellable browser-game image admission queue; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

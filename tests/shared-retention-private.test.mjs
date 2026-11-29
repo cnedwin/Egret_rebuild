@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWebGPURetentionPool } from '../packages/engine/dist/web/webgpuRetentionPool.js';
+import { createWebGPURetentionPool } from '../packages/engine/dist/web/webgpu/webgpuRetentionPool.js';
 
 // Explicit metadata UNIT controls for the shared buffer/color/depth retention ledger.
 // These owned-resource records are inert ports, not a native GPU or Host proof.

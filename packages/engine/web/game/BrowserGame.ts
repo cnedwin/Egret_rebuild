@@ -1,0 +1,884 @@
+// SPDX-License-Identifier: Apache-2.0
+// A game in a page from one call: a Host chosen for the browser, an Engine, a scope, pointer and keyboard input and
+// a frame loop, each made the way its own entry makes it, and all of them ended by one dispose.
+import { EgretError } from '@egret/runtime';
+import { createEngineForProfile, SHARED_FRAME_PROFILE_2D } from '@egret/engine';
+import type {
+  AssetLease,
+  DisplayObject,
+  DiagnosticHandler,
+  Engine,
+  Scope,
+  Stage,
+  SharedFrameOptions2D,
+  SharedRenderFrame2D,
+  Texture
+} from '@egret/engine';
+import { createBrowserTextWork } from '../text/browserTextWork.js';
+import type { CanvasWorkSchedule } from '../text/browserTextWork.js';
+import { createBrowserStaticLayers } from '../shared/browserStaticLayers.js';
+import type { BrowserGameStaticLayers } from '../shared/browserStaticLayers.js';
+import { createGameTextures } from './BrowserGameTextures.js';
+import { createGameFrameUsage } from './browserGameFrameUsage.js';
+import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
+import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
+import { createTextRasterCache } from '@egret/engine/text';
+import type { TextRasterCache } from '@egret/engine/text';
+import { createGameLabels } from './browserGameLabels.js';
+import type { BrowserGameAtlasLabel, BrowserGameLabel, BrowserGameLabelCreateOptions } from './browserGameLabels.js';
+import type { BrowserGameParagraphLabel, BrowserGameParagraphLabelCreateOptions } from './browserGameParagraph.js';
+import type { BrowserGameGlyphFont, BrowserGameGlyphFontOptions } from './browserGameGlyphFont.js';
+import { createBrowserFrameLoop } from '../loop.js';
+import type { BrowserFrameLoop, BrowserFrameLoopOptions, BrowserFrameTiming } from '../loop.js';
+import { createBrowserPointerInput } from '../pointer.js';
+import type { PointerInput } from '../pointer.js';
+import { createBrowserKeyboardInput } from '../keyboard.js';
+import type { KeyboardInput } from '../keyboard.js';
+import type { createBrowserHoverInput } from '../hover.js';
+
+/** The hover and wheel input of the page, as `createBrowserHoverInput` of `@egret/engine/web/hover` makes it. */
+type BrowserGameHoverInput = ReturnType<typeof createBrowserHoverInput>;
+import { createBrowserStatsPanel } from './BrowserStatsPanel.js';
+import type { BrowserStatsPanel } from './BrowserStatsPanel.js';
+import { planScreen } from '../screen.js';
+import { fitGameCanvas } from './browserGameScreen.js';
+import type { ScreenFit, ScreenInsets, ScreenPlan, ScreenSize, ScreenUiScale } from '../screen.js';
+import type { SharedWebGL2StartupTiming, SharedWebGL2PageBatching } from '../webgl2.js';
+
+export type {
+  BrowserGameAtlasLabel,
+  BrowserGameLabel,
+  BrowserGameLabelCreateOptions,
+  BrowserGameLabelOptions
+} from './browserGameLabels.js';
+export type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
+/** Which GPU interface a browser game draws with. */
+export type BrowserGameBackend = 'webgpu' | 'webgl2';
+/**
+ * How the canvas fills the element it is in: not at all, whole inside it, covering it, stretched to it, filling it with
+ * a stage that grows around the design (`'expand'`), or filling it as the stage scale modes of Egret 5 did
+ * (`'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'`, `'fixedWide'`; see `planScreen` of `@egret/engine/web/screen`).
+ */
+export type BrowserGameFit = 'none' | 'cover' | 'stretch' | ScreenFit;
+const GAME_FITS: readonly BrowserGameFit[] = [
+  'none',
+  'contain',
+  'cover',
+  'stretch',
+  'expand',
+  'fixedWidth',
+  'fixedHeight',
+  'fixedNarrow',
+  'fixedWide'
+];
+/** The fits of which the stage follows the plan of the screen, its size included. */
+const plannedFit = (fit: BrowserGameFit): ScreenFit | undefined =>
+  fit === 'none' || fit === 'cover' || fit === 'stretch' ? undefined : fit;
+/** A browser game to make: its canvas and size, its backend and colors, its update, its input and stats, and how it fits the page. */
+/** Continuous presentation or a retained frame, with the same simulation clock in either mode. */
+export type BrowserGameRenderMode = 'continuous' | 'on-demand';
+/** Wall-clock preparation durations, and the first accepted SDK submission (not GPU completion or presentation). */
+export interface BrowserGameStartupTiming {
+  readonly backendSelectMs: number;
+  readonly backendModuleMs: number;
+  readonly hostCreateMs: number;
+  readonly engineOpenMs: number;
+  readonly setupMs: number;
+  readonly readyMs: number;
+  readonly firstSubmitMs?: number;
+  readonly webgl2?: SharedWebGL2StartupTiming;
+}
+/** A loop sample with the game's image-budget refusal distinguished from a submitted frame. */
+export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
+  readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
+}
+export interface BrowserGameOptions {
+  /** The canvas the game is drawn on. The page gives it its size on the screen. */
+  readonly canvas: HTMLCanvasElement;
+  /** The size of the stage, in the game's own units, whatever the size of the canvas on the page. */
+  readonly width: number;
+  readonly height: number;
+  /** "auto", unless given: WebGPU where the browser gives an adapter, WebGL2 otherwise. */
+  readonly backend?: 'auto' | BrowserGameBackend;
+  /**
+   * Canvas pixels for each unit of the canvas's own width. The device's ratio unless given, and then never more than 2;
+   * 1 with `wholeScale`, which takes no other.
+   */
+  readonly pixelRatio?: number;
+  /**
+   * With a fit other than "none", "cover" and "stretch": a stage unit covers a whole number of the device's pixels, the
+   * canvas is drawn at a pixel a unit and enlarged without smoothing, and what the whole steps leave of the element is
+   * bars. For pixel art. False unless given.
+   */
+  readonly wholeScale?: boolean;
+  /** What a frame is cleared to before the stage is drawn: 0x000000 and 1 unless given. */
+  readonly clearColor?: number;
+  readonly clearAlpha?: number;
+  /**
+   * Where translucent draws mix with what is under them: "linear" light unless given, or the stored "srgb"
+   * codes, as a 2D canvas and Egret 5 mix them, so a faint white over a dark ground stays faint.
+   */
+  readonly blendSpace?: 'linear' | 'srgb';
+  /**
+   * Whether render effects are drawn: blurs, colour matrices, glows, outlines, and masks of images or of shapes.
+   * Off unless given; a frame with an effect is refused without it.
+   */
+  readonly effects?: boolean;
+  /** Opt into explicit retained GPU background placements, on either backend. */
+  readonly staticLayers?: boolean;
+  /** On demand retains the last frame until visual, screen, native-generation or explicit invalidation changes. */
+  readonly renderMode?: BrowserGameRenderMode;
+  /** Opt-in Canvas text work budget (milliseconds between display frames, > 0 and <= 16). */
+  readonly textWorkBudgetMs?: number;
+  /** With a budget, pace new Canvas jobs only while this predicate returns true. */
+  readonly textWorkBudgetWhen?: () => boolean;
+  /** Opt-in CPU frame timing; submitted does not mean GPU complete or presented. */
+  readonly onFrameTiming?: (sample: BrowserGameFrameTiming) => void;
+  /** Enable the existing bounded shared WebGL2 Host phase samples (available on game.host). */
+  readonly measureSharedFrames?: boolean;
+  /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
+  readonly webgl2PageBatching?: SharedWebGL2PageBatching;
+  /** One step of the game, called before each frame with the seconds since the step before. */
+  readonly update?: (deltaSeconds: number) => void;
+  /** Presentation-only work after frame admission, before capture. */
+  readonly beforeRender?: BrowserFrameLoopOptions<unknown>['beforeRender'];
+  /** Synchronous presentation work after this turn's primary submission or retention. */
+  readonly afterFrame?: BrowserFrameLoopOptions<unknown>['afterFrame'];
+  /** Optional bounded recovery of a render failure. Game logic and preparation errors still stop the loop. */
+  readonly renderRetry?: BrowserFrameLoopOptions<unknown>['renderRetry'];
+  /** Told once of what stopped the game's loop. Without it the failure is thrown where the console shows it. */
+  readonly onError?: (error: unknown) => void;
+  /**
+   * Told of what a game should know before it shows: a frame near its limit of images, a frame not drawn for holding
+   * more, a label whose words could not be drawn. Each is told when it begins, not on every frame. Without it they are
+   * not told: the engine writes nothing to the console.
+   */
+  readonly onWarning?: (warning: BrowserGameWarning) => void;
+  /** Touch, mouse and pen on display objects, and the keyboard. Both are made unless false is given. */
+  readonly pointer?: boolean;
+  readonly keyboard?: boolean;
+  /**
+   * Hover and the mouse wheel over display objects, as `createBrowserHoverInput` makes them: what a scroll control's
+   * `wheel` and a button's hover look need. Made only when true is given; its module is loaded only then.
+   */
+  readonly hover?: boolean;
+  /** A panel over the canvas with frames a second, what a frame holds and how busy the Host is. Not made unless true is given. */
+  readonly stats?: boolean;
+  /**
+   * "none" unless given. The canvas is sized inside `fitTo`, or its parent element, and again whenever that changes
+   * size. With "expand" the stage keeps the scale at which `width` × `height` fits whole and grows to fill the element,
+   * so `game.screen` gives a stage at least that size, and the design in its middle.
+   */
+  readonly fit?: BrowserGameFit;
+  readonly fitTo?: HTMLElement;
+  /**
+   * The stage's size while the element is taller than it is wide, with a fit other than "none", "cover" and
+   * "stretch". `width` × `height` otherwise. The stage changes size when the element changes shape;
+   * `game.onScreenChange` tells of it.
+   */
+  readonly portrait?: ScreenSize;
+  /**
+   * What covers the edges of the element, in CSS pixels, for `game.screen.safe`. The page's own `safe-area-inset`
+   * values unless given, which the page has when its viewport meta tag says `viewport-fit=cover`. A page whose
+   * `globalThis.__egretAgent` has `insets` (`{ top, right, bottom, left }`, CSS pixels of the window) takes those as the
+   * window's instead: a tool stands in that way for the notch and the home bar of a phone a headless browser lacks.
+   */
+  readonly insets?: ScreenInsets;
+  /** Bounds CSS pixels per interface unit for the filling fits. The stage and all input follow the new plan. */
+  readonly uiScale?: ScreenUiScale;
+  /** The loop starts at once unless false is given; then `game.loop.start()` starts it. */
+  readonly autoStart?: boolean;
+}
+/** A game in a canvas: its Engine, host and stage, its frame loop and input, and calls that load textures and make labels. */
+export interface BrowserGame {
+  /** Request a new frame in on-demand mode; useful for presentation data outside the display tree. */
+  invalidate(): void;
+  getStartupTiming(): BrowserGameStartupTiming;
+  readonly backend: BrowserGameBackend;
+  readonly engine: Engine;
+  /** The Host that draws: its status says what it holds and what last went wrong. It ends with the game. */
+  readonly host: { getStatus(): { readonly pendingFrames: number }; whenIdle(): Promise<void> };
+  /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
+  readonly staticLayers?: BrowserGameStaticLayers;
+  /** The stage of the Engine: what is added to it is drawn. */
+  readonly stage: Stage;
+  /** A scope for what the game creates. It is disposed with the game. */
+  readonly scope: Scope;
+  /** The frame the loop draws: the stage's size and what it is cleared to. */
+  readonly frame: SharedFrameOptions2D;
+  /**
+   * Where the stage is on the screen now: its size in stage units, the scale, the design's place on it and the part
+   * no notch or home bar covers. With a fit other than "none", "cover" and "stretch" it follows the element;
+   * otherwise the stage is `width` × `height` and all of it is safe.
+   */
+  readonly screen: ScreenPlan;
+  /** Calls `listener` with the new plan after the stage size, CSS scale or safe part changes. Returns its removal. */
+  onScreenChange(listener: (screen: ScreenPlan) => void): () => void;
+  readonly loop: BrowserFrameLoop;
+  readonly pointer: PointerInput | undefined;
+  readonly keyboard: KeyboardInput | undefined;
+  /** The hover and wheel input, when `hover: true` was given. */
+  readonly hover: BrowserGameHoverInput | undefined;
+  readonly stats: BrowserStatsPanel | undefined;
+  /**
+   * Loads a PNG, JPEG, WebP, GIF or AVIF image and gives the lease of its texture, for `new Bitmap(lease)` or
+   * `graphics.beginBitmapFill(lease)`. The lease belongs to the game's scope. The same address loaded twice is one texture.
+   */
+  loadTexture(url: string): Promise<AssetLease<Texture>>;
+  /**
+   * The lease of a texture of pixels painted in code: `width` × `height` pixels of 4 bytes each, red, green, blue and
+   * alpha, rows from the top, alpha not multiplied in (as `ImageData` holds them). The bytes are copied, so the array can
+   * be changed after. At most 4,096 pixels on an edge and 4,194,304 in all. The lease belongs to the game's scope; each
+   * call is a texture of its own, ended with its lease.
+   */
+  textureFromPixels(
+    width: number,
+    height: number,
+    pixels: Uint8Array | Uint8ClampedArray
+  ): Promise<AssetLease<Texture>>;
+  /**
+   * The lease of a texture of what a canvas holds now, as `textureFromPixels` of its pixels. A canvas with a 2D context,
+   * or none yet, is read with that context; one drawn by WebGL or WebGPU is copied through a 2D canvas first. To scale
+   * down a larger picture, or read an image or bitmap, `textureFromCanvas` of `@egret/engine/web/kit` gives a texture.
+   */
+  textureFromCanvas(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
+  /** Bake a genuine detached solid Graphics tree into an independent texture lease. One pending bake per game. */
+  textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
+  /** A line of text for the stage. The first call loads the page's text rasterizer. */
+  createLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameLabel>;
+  /**
+   * A line of text drawn on a page of images it shares with other such labels, so that many short labels on one screen
+   * take a few of the 64 images a frame may hold, and give back their place in the text cache once drawn. The words
+   * are drawn as `createLabel` draws them. A label's display, its parent or an ancestor disposed ends it.
+   */
+  createAtlasLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameAtlasLabel>;
+  /** The same optional budget for a caller-owned Canvas paragraph provider; owned by the game. */
+  readonly scheduleTextWork?: CanvasWorkSchedule;
+  /** Measured, width-wrapped text using the existing Canvas paragraph provider and cache. */
+  createParagraphLabel(options: BrowserGameParagraphLabelCreateOptions): Promise<BrowserGameParagraphLabel>;
+  /** Build one reusable immutable page of fixed-advance glyphs for ordinary BitmapText counters. */
+  createGlyphFont(options: BrowserGameGlyphFontOptions): Promise<BrowserGameGlyphFont>;
+  /** What the last frame drawn held of a frame's images. */
+  getFrameUsage(): BrowserGameFrameUsage;
+  /**
+   * Draws one frame as the game's loop draws it, for a loop of the game's own: it ends labels whose display is gone,
+   * measures what the frame holds, and leaves a frame of more images than a frame may hold undrawn, with a warning, and
+   * gives undefined for it. Other failures are thrown.
+   */
+  drawFrame(frame: SharedFrameOptions2D): SharedRenderFrame2D | undefined;
+  /**
+   * Text scheduler and logical cache accounting. Available before the first label is prepared. A label whose display
+   * was disposed, or taken off a parent that was then disposed, is ended first, so its place in the cache is counted
+   * as given back.
+   */
+  getLabelStatus(): Readonly<{
+    drawing: number;
+    queued: number;
+    refusals: number;
+    releasedRasters: number;
+    cache: ReturnType<TextRasterCache['getStatus']> | undefined;
+    /** Labels of `createAtlasLabel` that are drawn, the shared pages that hold them, and those still being drawn. */
+    atlasLabels: number;
+    atlasPages: number;
+    atlasPending: number;
+  }>;
+  /**
+   * Stage units in one CSS pixel as the canvas is shown now, the larger of across and down: `44 * game.unitsPerCssPixel`
+   * is a touch target a finger can hit. 1 before the canvas is laid out.
+   */
+  readonly unitsPerCssPixel: number;
+  /**
+   * Gives a display object a hit area at least `cssPixels` (44 unless given) square as the canvas is shown now, centred
+   * on what it draws and never smaller than it, so a small icon is as easy to press as a finger needs. Call it again
+   * after the node, its ancestors or the canvas change transform or size. Returns the area, in the node's own units.
+   */
+  padHitArea(
+    node: DisplayObject,
+    cssPixels?: number
+  ): { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  /** A place in the page, as a pointer event gives it in `clientX` and `clientY`, as a place on the stage. */
+  toStage(clientX: number, clientY: number): { x: number; y: number };
+  /** Stops the loop and ends the input, the scope, the Engine and its Host. */
+  dispose(): Promise<void>;
+}
+
+const invalid = (): EgretError => new EgretError('BROWSER_GAME_OPTIONS_INVALID');
+const whole = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+// WebKit may discard a one-off frame or stop presenting after a backing resize. Chromium also advertises
+// AppleWebKit in its compatibility UA; these presentation policies apply only to WebKit.
+function isWebKitBrowser(): boolean {
+  const userAgent = globalThis.navigator?.userAgent ?? '';
+  return /AppleWebKit\//.test(userAgent) && !/(?:Chrome|Chromium|Edg|OPR|SamsungBrowser)\//.test(userAgent);
+}
+
+/** WebGPU where the browser has it and gives an adapter. Asking for an adapter does not touch the canvas, which can hold one kind of context only. */
+async function chooseBackend(asked: 'auto' | BrowserGameBackend): Promise<BrowserGameBackend> {
+  if (asked !== 'auto') return asked;
+  const gpu = (globalThis.navigator as { readonly gpu?: { requestAdapter(): Promise<unknown> } } | undefined)?.gpu;
+  if (gpu === undefined || gpu === null) return 'webgl2';
+  try {
+    return (await gpu.requestAdapter()) ? 'webgpu' : 'webgl2';
+  } catch {
+    return 'webgl2';
+  }
+}
+
+/** Tells a tool's `globalThis.__egretAgent.warning`, where a page has one, of a warning; what it throws is the tool's. */
+function tellAgent(warning: BrowserGameWarning): void {
+  const agent = (globalThis as { readonly __egretAgent?: { readonly warning?: unknown } }).__egretAgent;
+  if (typeof agent?.warning !== 'function') return;
+  try {
+    (agent.warning as (warning: BrowserGameWarning) => void)(warning);
+  } catch {
+    /* The tool's own failure, not the game's. */
+  }
+}
+
+/**
+ * What a game does with the diagnostics of its Engine. An error the Engine can only report, such as a listener of
+ * pointer input that threw, which ends that input, is told as a failure of the loop is: to `onError`, or to the page,
+ * where the console shows it. Without this it was told to no one, and the game went on without its input.
+ */
+export function gameDiagnostics(onError: ((error: unknown) => void) | undefined): DiagnosticHandler {
+  return diagnostic => {
+    if (diagnostic.severity !== 'error') return;
+    const error = diagnostic.cause ?? new EgretError(diagnostic.code);
+    if (onError !== undefined) {
+      onError(error);
+      return;
+    }
+    const tell = (globalThis as { reportError?: (error: unknown) => void }).reportError;
+    if (typeof tell === 'function') tell(error);
+    // A page without reportError still shows a promise that nothing handled.
+    else void Promise.reject(error);
+  };
+}
+
+/**
+ * The options of a game, read in the order they always were and refused together with `BROWSER_GAME_OPTIONS_INVALID`
+ * before anything is made. The plan of the stage is refused here too, when the portrait size or the insets are not
+ * valid; each plan reads the options it needs again.
+ */
+function readGameOptions(options: BrowserGameOptions) {
+  if (options === null || typeof options !== 'object') throw invalid();
+  const { canvas, width, height, update, onError, onWarning, onFrameTiming } = options;
+  const asked = options.backend ?? 'auto',
+    clearColor = options.clearColor ?? 0,
+    clearAlpha = options.clearAlpha ?? 1,
+    blendSpace = options.blendSpace ?? 'linear',
+    enableEffects = options.effects ?? false,
+    renderMode = options.renderMode ?? 'continuous';
+  const deviceRatio = (): number => {
+    const ratio = Number((globalThis as { readonly devicePixelRatio?: unknown }).devicePixelRatio);
+    return ratio > 0 && Number.isFinite(ratio) ? ratio : 1;
+  };
+  const wholeScale = options.wholeScale ?? false,
+    pixelRatio = options.pixelRatio ?? (wholeScale ? 1 : Math.min(deviceRatio(), 2));
+  if (
+    canvas === null ||
+    typeof canvas !== 'object' ||
+    typeof canvas.getBoundingClientRect !== 'function' ||
+    !whole(width) ||
+    !whole(height) ||
+    (asked !== 'auto' && asked !== 'webgpu' && asked !== 'webgl2') ||
+    typeof pixelRatio !== 'number' ||
+    !(pixelRatio > 0) ||
+    !Number.isFinite(pixelRatio) ||
+    !Number.isInteger(clearColor) ||
+    clearColor < 0 ||
+    clearColor > 0xffffff ||
+    typeof clearAlpha !== 'number' ||
+    !(clearAlpha >= 0 && clearAlpha <= 1) ||
+    (blendSpace !== 'linear' && blendSpace !== 'srgb') ||
+    typeof enableEffects !== 'boolean' ||
+    (renderMode !== 'continuous' && renderMode !== 'on-demand') ||
+    (options.textWorkBudgetMs !== undefined &&
+      (!Number.isFinite(options.textWorkBudgetMs) || options.textWorkBudgetMs <= 0 || options.textWorkBudgetMs > 16)) ||
+    (options.textWorkBudgetWhen !== undefined &&
+      (options.textWorkBudgetMs === undefined || typeof options.textWorkBudgetWhen !== 'function')) ||
+    (options.webgl2PageBatching !== undefined &&
+      options.webgl2PageBatching !== 'single-page' &&
+      options.webgl2PageBatching !== 'multi-page') ||
+    (options.uiScale !== undefined && (plannedFit(options.fit ?? 'none') === undefined || wholeScale)) ||
+    (update !== undefined && typeof update !== 'function') ||
+    (onError !== undefined && typeof onError !== 'function') ||
+    (options.beforeRender !== undefined && typeof options.beforeRender !== 'function') ||
+    (options.afterFrame !== undefined && typeof options.afterFrame !== 'function') ||
+    (onFrameTiming !== undefined && typeof onFrameTiming !== 'function') ||
+    (options.measureSharedFrames !== undefined && typeof options.measureSharedFrames !== 'boolean') ||
+    (options.renderRetry !== undefined &&
+      (options.renderRetry === null ||
+        typeof options.renderRetry !== 'object' ||
+        !Number.isSafeInteger(options.renderRetry.maxConsecutive) ||
+        options.renderRetry.maxConsecutive < 1 ||
+        options.renderRetry.maxConsecutive > 8 ||
+        typeof options.renderRetry.shouldRetry !== 'function')) ||
+    (onWarning !== undefined && typeof onWarning !== 'function') ||
+    [options.pointer, options.keyboard, options.hover, options.autoStart, options.stats, options.staticLayers].some(
+      flag => flag !== undefined && typeof flag !== 'boolean'
+    ) ||
+    !GAME_FITS.includes(options.fit ?? 'none') ||
+    typeof wholeScale !== 'boolean' ||
+    (wholeScale && (plannedFit(options.fit ?? 'none') === undefined || pixelRatio !== 1)) ||
+    (options.fitTo !== undefined && (options.fitTo === null || typeof options.fitTo !== 'object'))
+  )
+    throw invalid();
+  const planFor = (box: ScreenSize, insets?: ScreenInsets): ScreenPlan =>
+    planScreen({
+      box,
+      design: { width, height },
+      ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
+      fit: plannedFit(options.fit ?? 'none') ?? 'contain',
+      ...(wholeScale ? { wholeScale, pixelRatio: deviceRatio() } : {}),
+      ...(insets === undefined ? {} : { insets }),
+      ...(options.uiScale === undefined ? {} : { uiScale: options.uiScale })
+    });
+  try {
+    planFor({ width, height }, options.insets);
+  } catch {
+    throw invalid();
+  }
+  return {
+    canvas,
+    width,
+    height,
+    update,
+    onError,
+    onWarning,
+    onFrameTiming,
+    asked,
+    clearColor,
+    clearAlpha,
+    blendSpace,
+    enableEffects,
+    renderMode,
+    wholeScale,
+    pixelRatio,
+    planFor
+  };
+}
+
+/**
+ * Makes a game ready to draw: `await createBrowserGame({ canvas, width, height, update })`, then add display objects
+ * to `game.stage`. Everything it makes is what the separate entries make; a game that outgrows it takes them apart.
+ */
+export async function createBrowserGame(options: BrowserGameOptions): Promise<BrowserGame> {
+  const started = performance.now();
+  const {
+    canvas,
+    width,
+    height,
+    update,
+    onError,
+    onWarning,
+    onFrameTiming,
+    asked,
+    clearColor,
+    clearAlpha,
+    blendSpace,
+    enableEffects,
+    renderMode,
+    wholeScale,
+    pixelRatio,
+    planFor
+  } = readGameOptions(options);
+  let screen = planFor({ width, height });
+  const backend = await chooseBackend(asked),
+    backendReady = performance.now();
+  // Measure the selected module and native host separately. Neither needs to load the other backend.
+  let moduleReady = backendReady;
+  const host =
+    backend === 'webgpu'
+      ? await import('../webgpu.js').then(module => {
+          moduleReady = performance.now();
+          return module.createSharedWebGPUHost({
+            canvas,
+            pixelRatio,
+            blendSpace,
+            enableEffects,
+            ...(options.staticLayers === true ? { enableLayers: true } : {})
+          });
+        })
+      : await import('../webgl2.js').then(module => {
+          moduleReady = performance.now();
+          return module.createSharedWebGL2Host({
+            canvas,
+            pixelRatio,
+            blendSpace,
+            enableEffects,
+            ...(isWebKitBrowser()
+              ? { presentationResize: 'stable', ...(renderMode === 'on-demand' ? { preserveDrawingBuffer: true } : {}) }
+              : {}),
+            ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
+            ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching }),
+            ...(options.staticLayers === true ? { prepareLayerPrograms: true } : {})
+          });
+        });
+  const hostCreated = performance.now();
+  const staticCache =
+    options.staticLayers === true && 'createSharedLayer2D' in host ? createBrowserStaticLayers(host) : undefined;
+  let engine: Engine;
+  try {
+    engine = await createEngineForProfile(
+      { host: staticCache?.adapter ?? host, onDiagnostic: gameDiagnostics(onError) },
+      SHARED_FRAME_PROFILE_2D
+    );
+  } catch (cause) {
+    try {
+      await host.close();
+    } catch {
+      /* The first failure is the one to tell. */
+    }
+    throw cause;
+  }
+  const engineOpened = performance.now();
+  const webgl2Startup = 'getStartupTiming' in host ? host.getStartupTiming() : undefined;
+  let ready = engineOpened,
+    firstSubmit: number | undefined;
+  let loop: BrowserFrameLoop | undefined, stats: BrowserStatsPanel | undefined, disposal: Promise<void> | undefined;
+  try {
+    const scope = engine.createScope(),
+      initialFrame: SharedFrameOptions2D = Object.freeze({ width, height, clearColor, clearAlpha });
+    const textWork =
+      options.textWorkBudgetMs === undefined
+        ? undefined
+        : scope.use(createBrowserTextWork(options.textWorkBudgetMs, options.textWorkBudgetWhen));
+    const scheduleTextWork = textWork?.schedule;
+    let frame = initialFrame;
+    const revision = renderMode === 'on-demand' ? engine.watchDisplayRevision(scope) : undefined;
+    let lastFrame: SharedFrameOptions2D | undefined,
+      lastScreen: ScreenPlan | undefined,
+      lastRevision = -1,
+      lastLayerRevision = -1,
+      lastGeneration = -1,
+      redraw = 0,
+      shownRedraw = -1;
+    const invalidate = (): void => {
+      if (revision !== undefined) redraw++;
+    };
+    const frameNow = (): SharedFrameOptions2D => frame;
+    const stageSize = (): { readonly width: number; readonly height: number } => frame;
+    const pointer =
+      options.pointer === false
+        ? undefined
+        : createBrowserPointerInput({ engine, scope, width, height, size: stageSize });
+    const keyboard = options.keyboard === false ? undefined : createBrowserKeyboardInput({ engine, scope });
+    const hover =
+      options.hover === true
+        ? scope.use(
+            (await import('../hover.js')).createBrowserHoverInput({
+              engine,
+              scope,
+              canvas,
+              width,
+              height,
+              size: stageSize,
+              ...(onError === undefined ? {} : { onError })
+            })
+          )
+        : undefined;
+    const panel = (stats = options.stats === true ? createBrowserStatsPanel({ canvas, label: backend }) : undefined);
+    let drawn: SharedRenderFrame2D | undefined;
+    let lastDrawAccepted = false;
+    const warn = (warning: BrowserGameWarning): void => {
+      tellAgent(Object.freeze(warning));
+      if (onWarning === undefined) return;
+      try {
+        onWarning(Object.freeze(warning));
+      } catch (cause) {
+        // A warning handler that throws stops the game, as an update that throws does.
+        made.stop();
+        if (onError === undefined) throw cause;
+        onError(cause);
+      }
+    };
+    // What the last frame drawn held of a frame's images, and the frames not drawn for holding more.
+    const frameUsage = createGameFrameUsage(warn);
+    // Each frame is drawn through this, which ends the labels whose display is gone, keeps the frame for the usage and
+    // the panel, and lets a frame that holds more images than a frame may go undrawn, with a warning, rather than stop
+    // the game.
+    const drawFrame = (given: SharedFrameOptions2D): SharedRenderFrame2D | undefined => {
+      // Only the running on-demand loop prepares labels before deciding whether to draw. External draws
+      // (including Play, whose own clock drives this game) must still perform that maintenance here.
+      if (revision === undefined || loop?.state !== 'running') {
+        labels.sweep();
+        labels.waitAtlas();
+      }
+      const pending = redraw,
+        nextRevision = revision?.revision,
+        nextLayer = staticCache?.api.revision ?? 0,
+        nextScreen = screen,
+        nextGeneration = revision === undefined ? -1 : host.getSessionStatus().generation;
+      {
+        let frame: SharedRenderFrame2D;
+        try {
+          frame = engine.renderSharedFrame(given);
+        } catch (cause) {
+          if (!(cause instanceof EgretError) || cause.code !== 'FRAME_IMAGE_BUDGET') throw cause;
+          frameUsage.refuse(cause);
+          return undefined;
+        }
+        drawn = frame;
+        if (firstSubmit === undefined) firstSubmit = performance.now();
+        // A refused frame leaves the dirty request pending; a late mutation after capture is not acknowledged.
+        if (nextRevision !== undefined) {
+          lastFrame = given;
+          lastScreen = nextScreen;
+          lastRevision = nextRevision;
+          lastLayerRevision = nextLayer;
+          lastGeneration = nextGeneration;
+          shownRedraw = pending;
+        }
+        frameUsage.measure(frame);
+        return frame;
+      }
+    };
+    const drawing = {
+      clock: engine.clock,
+      advanceTime: (seconds: number) => engine.advanceTime(seconds),
+      renderSharedFrame:
+        onFrameTiming === undefined
+          ? drawFrame
+          : (given: SharedFrameOptions2D) => {
+              const result = drawFrame(given);
+              lastDrawAccepted = result !== undefined;
+              return result;
+            }
+    };
+    // With a panel, each step tells it what the last one did.
+    const made: BrowserFrameLoop = (loop = createBrowserFrameLoop({
+      engine: drawing,
+      host,
+      frame: frameNow,
+      ...(revision === undefined
+        ? {}
+        : {
+            shouldRender: () => {
+              // Raster packing/disposal is work that must settle even when a static frame is retained.
+              labels.sweep();
+              labels.waitAtlas();
+              return (
+                lastRevision !== revision.revision ||
+                lastLayerRevision !== (staticCache?.api.revision ?? 0) ||
+                lastGeneration !== host.getSessionStatus().generation ||
+                shownRedraw !== redraw ||
+                lastFrame !== frame ||
+                lastScreen !== screen
+              );
+            }
+          }),
+      ...(onFrameTiming === undefined
+        ? {}
+        : {
+            onFrameTiming: (sample: BrowserFrameTiming) => {
+              const outcome =
+                sample.outcome === 'rendered' ? (lastDrawAccepted ? 'submitted' : 'refused') : sample.outcome;
+              onFrameTiming(Object.freeze({ ...sample, outcome }));
+            }
+          }),
+      ...(options.beforeRender === undefined ? {} : { beforeRender: options.beforeRender }),
+      ...(options.afterFrame === undefined ? {} : { afterFrame: options.afterFrame }),
+      ...(options.renderRetry === undefined ? {} : { renderRetry: options.renderRetry }),
+      ...(onError === undefined ? {} : { onError }),
+      update(seconds: number): void {
+        if (panel !== undefined) {
+          const now = made.snapshot();
+          panel.sample({
+            ...(drawn === undefined ? {} : { frame: drawn }),
+            pendingFrames: host.getStatus().pendingFrames,
+            drawCalls: host.getFrameDrawCalls(),
+            frames: now.frames,
+            skipped: now.skipped
+          });
+        }
+        drawn = undefined;
+        update?.(seconds);
+      }
+    }));
+    // Images the game loads, and pixels painted in code; each texture is leased for a scope.
+    const textures = createGameTextures(engine, scope),
+      leasePixels = textures.leasePixels;
+    // The canvas in its element: sized now and whenever the element changes size. With the planned fits the
+    // stage follows the plan of the screen: its size, and, with a portrait size, its shape.
+    const screenListeners = new Set<(screen: ScreenPlan) => void>();
+    const unfit = fitGameCanvas({
+      canvas,
+      holder: options.fitTo ?? canvas.parentElement,
+      fit: options.fit ?? 'none',
+      width,
+      height,
+      wholeScale,
+      insets: options.insets,
+      plan: planFor,
+      current: () => screen,
+      follow: next => {
+        screen = next;
+        if (next.width !== frame.width || next.height !== frame.height)
+          frame = Object.freeze({ width: next.width, height: next.height, clearColor, clearAlpha });
+      },
+      movedTo: next => {
+        for (const listener of [...screenListeners]) listener(next);
+      }
+    });
+    // Labels: one text cache for the Engine, made with the page's rasterizer when the first label is asked for.
+    const labels = createGameLabels({
+      engine,
+      scope,
+      pixelRatio,
+      scheduleTextWork,
+      page: () => canvas.ownerDocument,
+      warn,
+      leasePixels,
+      openTextCache: adopt =>
+        import('../text.js').then(text => {
+          const cache = createTextRasterCache(engine.assets, {
+            provider: text.createCanvasTextRasterProvider({
+              compatibility: 'game-labels',
+              ...(scheduleTextWork === undefined ? {} : { schedule: scheduleTextWork })
+            })
+          });
+          adopt(cache);
+          return cache;
+        }),
+      // The two extra text paths load only on first use; ordinary labels keep the existing T1 provider and identity.
+      loadParagraphs: () => import('./browserGameParagraph.js'),
+      loadGlyphFont: () => import('./browserGameGlyphFont.js')
+    });
+    const game: BrowserGame = Object.freeze({
+      invalidate,
+      getStartupTiming: () =>
+        Object.freeze({
+          backendSelectMs: backendReady - started,
+          backendModuleMs: moduleReady - backendReady,
+          hostCreateMs: hostCreated - moduleReady,
+          engineOpenMs: engineOpened - hostCreated,
+          setupMs: ready - engineOpened,
+          readyMs: ready - started,
+          ...(firstSubmit === undefined ? {} : { firstSubmitMs: firstSubmit - started }),
+          ...(webgl2Startup === undefined ? {} : { webgl2: webgl2Startup })
+        }),
+      backend,
+      engine,
+      host,
+      ...(staticCache === undefined ? {} : { staticLayers: staticCache.api }),
+      stage: engine.stage,
+      scope,
+      get frame() {
+        return frame;
+      },
+      get screen() {
+        return screen;
+      },
+      onScreenChange(listener: (screen: ScreenPlan) => void) {
+        if (typeof listener !== 'function') throw invalid();
+        screenListeners.add(listener);
+        return () => {
+          screenListeners.delete(listener);
+        };
+      },
+      loop: made,
+      pointer,
+      keyboard,
+      hover,
+      stats: panel,
+      createLabel: labels.createLabel,
+      ...(scheduleTextWork === undefined ? {} : { scheduleTextWork }),
+      getLabelStatus() {
+        return labels.status();
+      },
+      createAtlasLabel: labels.createAtlasLabel,
+      createParagraphLabel: labels.createParagraphLabel,
+      createGlyphFont: labels.createGlyphFont,
+      getFrameUsage: () => frameUsage.current(),
+      drawFrame,
+      loadTexture: textures.loadTexture,
+      textureFromPixels: (width: number, height: number, pixels: Uint8Array | Uint8ClampedArray) =>
+        leasePixels(width, height, pixels),
+      textureFromCanvas: textures.textureFromCanvas,
+      textureFromStaticGraphics: textures.textureFromStaticGraphics,
+      padHitArea(node: DisplayObject, cssPixels = 44) {
+        if (
+          node === null ||
+          typeof node !== 'object' ||
+          typeof node.getBounds !== 'function' ||
+          !(typeof cssPixels === 'number' && cssPixels >= 0 && Number.isFinite(cssPixels))
+        )
+          throw invalid();
+        const drawn = node.getBounds(),
+          box = canvas.getBoundingClientRect();
+        const laidOut = box.width > 0 && box.height > 0;
+        const halfX = (cssPixels / 2) * (laidOut ? frame.width / box.width : 1);
+        const halfY = (cssPixels / 2) * (laidOut ? frame.height / box.height : 1);
+        let wide = drawn.width,
+          tall = drawn.height;
+        if (cssPixels > 0) {
+          const cx = drawn.x + drawn.width / 2,
+            cy = drawn.y + drawn.height / 2;
+          const center = node.localToGlobal(cx, cy);
+          try {
+            // Opposite corners are symmetric. Two adjacent corners give the local extents of the entire CSS square.
+            const top = node.globalToLocal(center.x + halfX, center.y - halfY);
+            const bottom = node.globalToLocal(center.x + halfX, center.y + halfY);
+            wide = Math.max(wide, 2 * Math.abs(top.x - cx), 2 * Math.abs(bottom.x - cx));
+            tall = Math.max(tall, 2 * Math.abs(top.y - cy), 2 * Math.abs(bottom.y - cy));
+          } catch (cause) {
+            if (!(cause instanceof EgretError) || cause.code !== 'COORDINATE_TRANSFORM_SINGULAR') throw cause;
+            // A collapsed node cannot receive a two-dimensional hit. Keep a finite area until it is laid out again.
+            const perCss = laidOut ? Math.max(frame.width / box.width, frame.height / box.height) : 1;
+            wide = Math.max(wide, (cssPixels * perCss) / (Math.abs(node.scaleX) || 1));
+            tall = Math.max(tall, (cssPixels * perCss) / (Math.abs(node.scaleY) || 1));
+          }
+        }
+        const area = Object.freeze({
+          x: drawn.x - (wide - drawn.width) / 2,
+          y: drawn.y - (tall - drawn.height) / 2,
+          width: wide,
+          height: tall
+        });
+        node.hitArea = area;
+        return area;
+      },
+      get unitsPerCssPixel() {
+        const box = canvas.getBoundingClientRect();
+        // Before the page lays the canvas out, one unit is one pixel.
+        return box.width > 0 && box.height > 0 ? Math.max(frame.width / box.width, frame.height / box.height) : 1;
+      },
+      toStage(clientX: number, clientY: number) {
+        const box = canvas.getBoundingClientRect();
+        return {
+          x: ((clientX - box.left) * frame.width) / box.width,
+          y: ((clientY - box.top) * frame.height) / box.height
+        };
+      },
+      dispose() {
+        // The scope ends the input it was given; the Engine ends its scopes and its Host.
+        return (disposal ??= (async () => {
+          made.dispose();
+          panel?.dispose();
+          unfit();
+          screenListeners.clear();
+          // The scope ends the labels; then the cache they were drawn from can end, before the Engine does.
+          scope.dispose();
+          await labels.close();
+          await engine.dispose();
+          await textures.close();
+        })());
+      }
+    });
+    ready = performance.now();
+    if (options.autoStart !== false) made.start();
+    return game;
+  } catch (cause) {
+    loop?.dispose();
+    stats?.dispose();
+    try {
+      await engine.dispose();
+    } catch {
+      /* The first failure is the one to tell. */
+    }
+    throw cause;
+  }
+}

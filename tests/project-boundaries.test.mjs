@@ -24,8 +24,8 @@ test('actual package copies with one contracts identity bridge preserve approved
 
 // The fresh genuine baseline must share the factory before testing duplicate identity.
 test('copied WebGL2 Host identity refuses an unbridged resolution copy and restores the baseline',()=>isolated(({root,write,check})=>{
-  const relative='node_modules/@egret/engine/dist/web/WebGL2Host.js';
-  const canonical=path.join(root,'packages/engine/dist/web/WebGL2Host.js');
+  const relative='node_modules/@egret/engine/dist/web/webgl2/WebGL2Host.js';
+  const canonical=path.join(root,'packages/engine/dist/web/webgl2/WebGL2Host.js');
   const original=readFileSync(canonical),bridge=readFileSync(path.join(root,relative));
   const baseline=check();assert.ifError(baseline.error);assert.equal(baseline.status,0,baseline.stdout+baseline.stderr);
   try {

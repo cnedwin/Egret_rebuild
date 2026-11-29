@@ -24,21 +24,21 @@ const engineLayerTargets = {
 // Each lazily loaded module, by the file that loads it. Type-position import() in sources and
 // declarations is listed too, because it names a module the same way.
 const engineLazyImports = new Set([
-  ...['web/BrowserGame.ts', 'dist/web/BrowserGame.js'].flatMap(file =>
+  ...['web/game/BrowserGame.ts', 'dist/web/game/BrowserGame.js'].flatMap(file =>
     [
-      './webgpu.js',
-      './webgl2.js',
-      './hover.js',
-      './text.js',
+      '../webgpu.js',
+      '../webgl2.js',
+      '../hover.js',
+      '../text.js',
       './browserGameParagraph.js',
       './browserGameGlyphFont.js'
     ].map(target => file + ' -> ' + target)
   ),
-  'web/playView.ts -> ./playViewParagraph.js',
-  'dist/web/playView.js -> ./playViewParagraph.js',
+  'web/play/playView.ts -> ./playViewParagraph.js',
+  'dist/web/play/playView.js -> ./playViewParagraph.js',
   // Static baking is optional: importing the game or Play alone must not load geometric preparation.
-  'web/staticGraphicsTexture.ts -> ../rendering/prepareSharedDraws2D.js',
-  'dist/web/staticGraphicsTexture.js -> ../rendering/prepareSharedDraws2D.js',
+  'web/shared/staticGraphicsTexture.ts -> ../../rendering/prepareSharedDraws2D.js',
+  'dist/web/shared/staticGraphicsTexture.js -> ../../rendering/prepareSharedDraws2D.js',
   ...['web/world3d/app3D.ts', 'dist/web/world3d/app3D.js'].flatMap(file =>
     ['./WebGPURenderer3D.js', './WebGL2Renderer3D.js'].map(target => file + ' -> ' + target)
   ),

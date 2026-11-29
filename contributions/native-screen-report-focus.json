@@ -6,7 +6,7 @@
       "originRole": "First-party browser verification of the real keyboard focus owner and its valid owned active descendant; independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/screenClipGeometry.ts",
+      "path": "packages/engine/web/screen/screenClipGeometry.ts",
       "originRole": "First-party shared exact transformed convex clipping geometry for native UI semantic projection and screen-control diagnostics; extracted and independently adapted from existing first-party Play geometry with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

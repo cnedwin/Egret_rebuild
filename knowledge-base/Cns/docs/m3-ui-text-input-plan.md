@@ -129,7 +129,7 @@ M3.4 包含明确的共享渲染交付，由渲染维护者在 UI 集成前评�
 7. 复用资源与 Host 恢复；字体代次变化使依赖 CPU 计划失效，设备代次只重建 GPU 物化，不改变文字／选区身份。必需文字、格式和设备实际观察前继续开放。
 8. 在首轮 M4.1 整合中测量必需 provider／胶水／Unicode／字体传输、初始化、自有 CPU／Wasm 存储、栅格／Host 驻留和重叠代次。历史约 25.85 MB 原始段落负载不是压缩传输或已通过首次交互预算。保留 X 上限及完整语言就绪，必要档位修订在测量前验收。
 
-实现入口为 packages/runtime/src/paragraph/、packages/engine/src/paragraph.ts、packages/engine/web/CanvasKitParagraphProvider.ts、CanvasKitFontSetProvider.ts 及既有 UI／内容资源所有者。新输入消费这些结果，不重写段落布局。
+实现入口为 packages/runtime/src/paragraph/、packages/engine/src/paragraph.ts、packages/engine/web/paragraph/CanvasKitParagraphProvider.ts、CanvasKitFontSetProvider.ts 及既有 UI／内容资源所有者。新输入消费这些结果，不重写段落布局。
 
 参阅[只读 SDK](readonly-paragraph-sdk.md)、[最终行双向排版](paragraph-line-bidi.md)、[布局控制](paragraph-layout-controls.md)、[多样式](paragraph-styled-runs.md)、[文字几何](paragraph-text-geometry.md)和[字体代次](font-resource-generations.md)，各自保留准确功能、预算、来源和验证范围。
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRetentionLedger } from '../packages/engine/dist/web/sharedRetentionLedger.js';
+import { createRetentionLedger } from '../packages/engine/dist/web/shared/sharedRetentionLedger.js';
 
 // Metadata UNIT: inert resource identities establish no native cleanup proof.
 const MiB = 1024 * 1024;

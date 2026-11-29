@@ -5,7 +5,7 @@ applies: [play, play3d, engine, web]
 triggers: ["web game", "browser game", "h5 game", "html5 game", "game in a link", "share link", "itch.io", "game portal", "embed in a page", "iframe", "host the game", "publish the game", "where to ship", "release target", "网页游戏", "h5 游戏", "分享链接", "嵌入网页", "发布平台", "发布到哪里", "上线"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/BrowserPlay.ts, line: 637, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 637, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
   - { repo: cnedwin/Egret_rebuild, path: guide/cards/assets/fast-startup.txt, line: 18, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
   - { repo: cnedwin/Egret_rebuild, path: guide/cards/input/mobile-viewport.txt, line: 15, commit: 235adee022a90308ee10d50081b8b49aa7313467, pin: 235adee022a90308ee10d50081b8b49aa7313467 }
 engine: 235adee022a90308ee10d50081b8b49aa7313467

@@ -18,12 +18,12 @@
       "originRole": "First-party warm-submission contract and evidence, authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "packages/engine/web/webgpuBindingCache.ts",
+      "path": "packages/engine/web/webgpu/webgpuBindingCache.ts",
       "originRole": "First-party private WebGPU reuse implementation, independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/webgpuBufferPool.ts",
+      "path": "packages/engine/web/webgpu/webgpuBufferPool.ts",
       "originRole": "First-party private WebGPU reuse implementation, independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

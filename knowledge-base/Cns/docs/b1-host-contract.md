@@ -8,7 +8,7 @@
 
 ## 准入与所有权
 
-`packages/engine/web/b1.ts` 接受既有 `WebGPUHostOptions`。B1 模式由私有闭包选择，选项不能安装加载器、协议或渲染回调。`packages/engine/web/WebGPUHost.ts` 在 B1 启动时立即观察字面调用 `import('./b1.js')` 的结果。普通 WebGPU 主机及其原型链没有场景方法。显式导入 B1 入口时，其依赖可能已经求值并进入缓存。
+`packages/engine/web/b1.ts` 接受既有 `WebGPUHostOptions`。B1 模式由私有闭包选择，选项不能安装加载器、协议或渲染回调。`packages/engine/web/webgpu/WebGPUHost.ts` 在 B1 启动时立即观察字面调用 `import('./b1.js')` 的结果。普通 WebGPU 主机及其原型链没有场景方法。显式导入 B1 入口时，其依赖可能已经求值并进入缓存。
 
 冻结的内置协议包含一个版本字段和七个固定函数引用。协议与场景准入先检查实际模块持有的真实身份，再读取场景字段；冻结副本和代理对象不能取得该身份。这一机制以绑定的模块和依赖为前提，不认证替换加载器或修改后的源码。
 

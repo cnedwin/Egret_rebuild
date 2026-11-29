@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/input/MouseInput.ts",
+      "originRole": "First-party independent primary mouse implementation, bounded verification, paired public reading or derived register.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shared/imageProjections2D.ts",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/text/CanvasTextRasterProvider.ts",
+      "originRole": "Independent first-party Canvas text implementation, bounded verification or paired public documentation; version and environment-bound subset.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/webgpu/WebGPUHost.ts",
+      "originRole": "Independent first-party WebGPU implementation, tests, tooling or public documentation; previous original hashes retain historical scope.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/webgpu/webgpuLifetime.ts",
+      "originRole": "Independent first-party WebGPU implementation, tests, tooling or public documentation; previous original hashes retain historical scope.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/Cns/docs/浏览器PNG实施计划.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/browser-png-implementation-plan.md",
+      "originRole": "First-party bilingual reading document of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

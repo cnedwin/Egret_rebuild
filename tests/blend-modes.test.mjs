@@ -3,8 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
-import { sharedWebGL2BlendFactors } from '../packages/engine/dist/web/sharedWebGL2Shaders.js';
-import { createSharedWebGPUPipeline, SHARED_BLENDS } from '../packages/engine/dist/web/webgpuSharedPass.js';
+import { sharedWebGL2BlendFactors } from '../packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js';
+import { createSharedWebGPUPipeline, SHARED_BLENDS } from '../packages/engine/dist/web/webgpu/webgpuSharedPass.js';
 import { host } from './helpers.mjs';
 
 const coded = code => error => error?.code === code;
