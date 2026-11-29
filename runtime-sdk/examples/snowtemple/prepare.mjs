@@ -119,7 +119,7 @@ try {
     await cp(path.join(here, 'check-duel.mjs'), path.join(tmp, 'check-duel.mjs'));
     await writeFile(path.join(tmp, 'profile.mjs'), "export { duelControls as controls, openDuel as openScene } from './yard.mjs';\n");
   } else await cp(path.join(here, yard ? 'yard.mjs' : 'solo.mjs'), path.join(tmp, 'profile.mjs'));
-  for (const file of ['main.mjs', 'actors.mjs', 'hero.mjs', 'browser.mjs', 'browser.html']) await cp(path.join(here, file), path.join(tmp, file));
+  for (const file of ['main.mjs', 'actors.mjs', 'hero.mjs', 'browser.mjs', 'browser.html','read-equipment.mjs']) await cp(path.join(here, file), path.join(tmp, file));
   await cp(path.resolve(here, '../roll3d/hud.mjs'), path.join(tmp, 'hud.mjs'));
   for (const [from, to] of [
     ['README.md', 'game.md'], ['assets/characters/README.md', 'character.md'],

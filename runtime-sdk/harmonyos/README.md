@@ -45,11 +45,11 @@ Use an existing portable project directory for `--project`, or generate the penn
 
 ## Customer game entry
 
-Use `--entry <local-es-module>` to include a different game. Export `openGame(host)` as in the [iOS portable EGR2 scene contract](../ios/README.md#package-your-own-game). Return logical `width` and `height`, fixed immutable atlas `pages`, synchronous `capture(tick)` and an idempotent `close()`. A game can additionally expose the same `input({type,id,x,y,dx,dy})`, `pause()` and `resume()` callbacks as on iOS. Input is in logical stage coordinates and deltas; type is down/move/up/cancel; touch IDs are positive. The common input session tracks up to 10 pointers; pause, layout changes and surface loss cancel old contacts before resuming. The example uses a single controlling pointer and ignores subsequent contacts until it ends.
+Use `--entry <local-es-module>` to include a different game. Export `openGame(host)` as in the [iOS portable EGR2 scene contract](../ios/README.md#package-your-own-game). Return logical `width` and `height`, initial atlas `pages`, synchronous `capture(tick)` and an idempotent `close()`. A game can additionally expose the same `input({type,id,x,y,dx,dy})`, `pause()` and `resume()` callbacks as on iOS. Input is in logical stage coordinates and deltas; type is down/move/up/cancel; touch IDs are positive. The common input session tracks up to 10 pointers; pause, layout changes and surface loss cancel old contacts before resuming. The example uses a single controlling pointer and ignores subsequent contacts until it ends.
 
 At this profile boundary:
 
-- Logical dimensions are 1–16,384, at most 255 unique page slots; straight packed RGBA8 pages have a 16 MiB/page and 64 MiB/set limit. The fixed atlas is re-published from the game after renderer recreation.
+- Logical dimensions are 1–16,384, at most 255 unique page slots; straight packed RGBA8 pages have a 16 MiB/page and 64 MiB/set limit. Recreating the renderer republishes the current page set.
 - The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts full indexed E3D1/E3D2 frames and opt-in E3D5 frames with skinned and rigid draws. Each draw may use a base-color map. Depth and a transparent EGR2 HUD share the frame. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
@@ -60,6 +60,14 @@ At this profile boundary:
 Pass `{skinning: true, residentGeometry: true}` as the second argument to `createPortableWorld3D`. The first draw in each EGL generation receives a complete E3D1/2/5 packet. After a successful buffer swap, E3D3/4/6 can reference that frame’s unchanged geometry. A camera or pose change still sends the current view, transforms, palettes, draw order and HUD. Editing a mesh sends its changed definition. A missing predecessor triggers a full snapshot of the same tick. Pausing and recreating the surface starts a new generation.
 
 The pennant sent 1,416 bytes initially, 644 each for camera and pose, and 952 for one edited mesh. Geometry definitions contributed 776, 0, 0 and 308 bytes respectively. The shared Rust GLES entry on a Windows RTX 5090 Laptop matched complete-frame pixels, preserved the last valid geometry after a refused packet and recovered after a new EGL context. The public API 20 unsigned ARM64 Release HAP contains the updated JSVM host and renderer. Physical HarmonyOS execution remains open. [Measurement and HAP receipt](../measurements/openharmony-portable-resident.json).
+
+### Bring a second party into an encounter
+
+A game that streams textures can expose `currentPages()`. Return the same array and page objects while ownership is unchanged. Return a new array when a group joins or leaves, and a new page object when replacing a slot. The host releases removed pages, uploads changes before drawing, and restores the whole current set after GPU loss. Call `world3D.trimResidentGeometry()` after disposing a group to retire now-invisible geometry at the next successful presentation.
+
+SnowTemple's first and second parties share blade and archer models. Only the shield joins the atlas at the choice. Restart removes its three pages. The Windows GLES3 control presented 2,455 frames and matched thirteen complete reconstructions pixel for pixel. The public OpenHarmony API 20 build produced an unsigned ARM64 HAP. Commercial signing and physical HarmonyOS testing remain open. [Build, GPU measurements and device boundaries](../measurements/openharmony-portable-yard-chain.json).
+
+Prepare the pinned game with `node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs <SnowTemple> <game> --encounters`, then use that game in the HAP build above. Run `node runtime-sdk/harmonyos/check-prepared.mjs --project <prepared-stage-project> --target openharmony-api20 --encounters` to replay the packaged JavaScript and check ownership.
 
 ## Package a textured 3D level
 

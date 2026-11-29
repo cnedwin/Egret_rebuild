@@ -1,0 +1,50 @@
+{
+  "schema": "egret-portable-encounters-android/1",
+  "build": {
+    "host": "Trimmed V8 / GLES3",
+    "abi": "arm64-v8a",
+    "stage": [
+      768,
+      432
+    ],
+    "releaseApk": {
+      "bytes": 70254976,
+      "sha256": "6fa72819883b0b8f16cc67cc3d18b63125ceab49e539dc9a7d2e5a036280efe0",
+      "signature": "APK Signature Scheme v2 verified; local QA key"
+    },
+    "aar": {
+      "bytes": 17612709,
+      "sha256": "42a03a9d6f5ef1d6956b5cdddc77621d1583e0ccbf7267792a9ac5289c7d6033"
+    },
+    "gameSource": "4172514ea4369fd9aaf433403423340e8db072ee",
+    "instrumentation": "The QA copy exposes the sample checkpoint to an observation-only log every twelve submitted frames and on geometry batches. The installer and game controls use the normal Android player."
+  },
+  "currentAndroidRun": {
+    "status": "unavailable",
+    "device": "Samsung Galaxy Z Fold7",
+    "evidence": "adb devices -l returned an empty list. Windows present-device enumeration found no Android, ADB, Fold or Samsung phone; the Samsung disk is local PC storage.",
+    "installed": false,
+    "launched": false,
+    "deviceInputs": false,
+    "devicePixels": false,
+    "devicePerformance": false
+  },
+  "independentHostGameCheck": {
+    "kind": "Node, locally prepared original game assets and logic",
+    "command": "node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs <prepared-project> <esbuild-directory>",
+    "firstChoiceTick": 1060,
+    "secondPartyTick": 1124,
+    "secondPartyFirstHitTick": 1132,
+    "defeatTick": 2408,
+    "settledTick": 2453,
+    "sharedPages": 10,
+    "sideGroupPages": 3,
+    "retiredPrivateInstancesAcrossTestRounds": 4,
+    "retiredEquipment": 3,
+    "disconnectedFold7IsNotDeviceAcceptance": true
+  },
+  "previousAndroidEvidence": {
+    "reference": "portable-stream-duel-fold7.json",
+    "scope": "Earlier two-character duel; different package and encounter. No Android hardware result for current dynamic pages, phase transition, restart, pause or close."
+  }
+}

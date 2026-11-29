@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "docs/evidence/portable-encounters-fold7.json",
+      "originRole": "First-party. Android release build, present device inventory and reusable original-rules evidence. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-portable-encounters.mjs",
+      "originRole": "First-party. Executable checks of the playable portable chapter, paused reads, restart and close. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/portable-encounters.mjs",
+      "originRole": "First-party. Portable two-party gameplay entry and scoped model and equipment ownership. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/read-equipment.mjs",
+      "originRole": "First-party. Bounded whole-file and chunked equipment reads for the native example. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/YardChainCheck.m",
+      "originRole": "First-party. Simulator diagnostics using the actual Metal host, game input and per-slot resource identities. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/check-yard-receipt.mjs",
+      "originRole": "First-party. Check the Metal scene transition, system lifecycle and composited shield pixels. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/observe-project.mjs",
+      "originRole": "First-party. Read-only simulator checkpoint bridge for a prepared diagnostic game project. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/openharmony-portable-yard-chain.json",
+      "originRole": "First-party. OpenHarmony package verification and Windows desktop GLES3 renderer results. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/portable-yard-chain-ios.json",
+      "originRole": "First-party. Apple simulator results and unsigned arm64 device archive identities. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-pages.test.mjs",
+      "originRole": "First-party. Regressions for page ownership, partial publication and recovery. Apache-2.0."
+    }
+  ]
+}

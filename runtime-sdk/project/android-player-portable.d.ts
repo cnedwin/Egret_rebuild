@@ -20,6 +20,8 @@ declare module '@egret/android-player-portable' {
     readonly width:number;
     readonly height:number;
     readonly pages:readonly PortablePage[];
+    /** Return the same immutable array and descriptors until the owned atlas pages change. */
+    currentPages?():readonly PortablePage[];
     readonly world3D?:PortableWorldView;
     capture(tick:number):ReturnType<Engine['captureSharedFrame']>;
     input?(event:NativeTouch):void;
@@ -42,6 +44,8 @@ declare module '@egret/native-world3d' {
     recover?(epoch:number,frameId:number):Uint8Array;
     /** Retrieve an immutable batch for this captured draw. Ordinals start at zero. */
     geometryBatch?(epoch:number,frameId:number,ordinal:number):Uint8Array;
+    /** Drop offscreen resident definitions at the next streamed draw. */
+    trimResidentGeometry?():void;
   }
   /** Composite a native World3D view with the game's transparent EGR2 HUD. */
   export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D},

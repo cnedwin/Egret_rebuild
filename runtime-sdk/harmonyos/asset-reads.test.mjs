@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createPlayerAssets } from '../project/player-text-assets.mjs';
 import { PART_BYTES, rawPart } from './asset-layout.mjs';
+import { createHarmonySession } from './session.mjs';
 import { createHarmonyAssetReads } from './asset-reads.mjs';
 import { stageRawAssets } from './packaged-assets.mjs';
 
@@ -129,4 +130,40 @@ test('optional direct bytes obey the same whole and chunk result limits as Base6
     textResult(captured, '');
     await assert.rejects(promise, size ? RangeError : /Missing project asset chunk/);
   }
+});
+
+test('frame publishes only changed atlas ownership and a new renderer receives the current complete atlas', async () => {
+  const page = (slot, value) => ({
+    slot, source: {}, width: 1, height: 1, worldColor: true,
+    pixels: () => new Uint8Array([value, 0, 0, 255])
+  });
+  const hero = page(1, 24), shield = page(9, 40), replacement = page(9, 96);
+  let pages = [hero];
+  const session = createHarmonySession(async () => ({
+    width: 20, height: 20, pages,
+    currentPages: () => pages,
+    capture: () => ({
+      profile: 'egret.shared-frame2d/1', colorRecipe: 'egret.linear-srgb-pma/1',
+      targetRepresentation: 'egret.srgb-pma8-target/1', width: 20, height: 20, outputAlpha: 'opaque',
+      clearColor: 0, clearAlpha: 1, commands: [], regions: [], pages: [], materials: []
+    }),
+    close: async () => {}
+  }));
+  await session.ready;
+  const summary = changes => changes.map(change => change.release ? [change.slot, 'release'] :
+    [change.slot, new Uint8Array(change.data)[0]]);
+  assert.deepEqual(summary(session.pages()), [[1, 24]]);
+  assert.ok(session.frame(0) instanceof ArrayBuffer);
+  pages = [hero, shield];
+  const addition = session.frame(1);
+  assert.ok(addition.packet instanceof ArrayBuffer);
+  assert.deepEqual(summary(addition.pages), [[9, 40]]);
+  assert.ok(session.frame(2) instanceof ArrayBuffer);
+  pages = [hero, replacement];
+  assert.deepEqual(summary(session.frame(3).pages), [[9, 'release'], [9, 96]]);
+  assert.deepEqual(summary(session.pages()), [[1, 24], [9, 96]]);
+  pages = [hero];
+  assert.deepEqual(summary(session.frame(4).pages), [[9, 'release']]);
+  assert.deepEqual(summary(session.pages()), [[1, 24]]);
+  await session.close();
 });
