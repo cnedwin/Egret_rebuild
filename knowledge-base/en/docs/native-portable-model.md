@@ -24,7 +24,7 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }));
 
 Reserve consecutive page slots starting at `firstPage` (1–255). Combine the model's fixed pages with the other pages returned by the game. Keep the scoped model alive through rendering and reconstruction. Closing the game releases the scope. A canceled load returns the abort reason, publishes no pages and can be retried. Native streams request at most 64 KiB at a time. The progress callback reports completed input bytes.
 
-The compiler accepts one internal binary buffer, uncompressed geometry, no glTF extensions and embedded noninterlaced RGB/RGBA8 PNGs within the existing content decoder's color profile. JPEG, external images and advanced material rendering have separate support requirements. Both the input and the prepared container must fit in 8 MiB. Raw pixels replace compressed PNG views, so check the output byte count before packaging. The existing 2 MiB textured draw-packet limit applies independently.
+The compiler accepts one internal binary buffer, uncompressed geometry, no glTF extensions and embedded noninterlaced RGB/RGBA8 PNGs within the content decoder's color profile. To prepare embedded JPEGs, pass a build-time `decodeJpeg(encoded, remainingRgbaBytes)` to `preparePortableGlb` or `preparePortableGlbFile`. The decoder returns `{width, height, rgba}` and must check the dimensions before allocating. Both the input and the prepared container must fit in 8 MiB. External image URIs are unsupported. The 2 MiB bridge limit applies to each draw or geometry packet.
 
 ## Playing a skeletal animation
 
@@ -40,7 +40,7 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: tru
 // On close: action.stop() and release the model's scope.
 ```
 
-Each skeleton supports up to 56 bones with four joint indices and weights per vertex. The portable profile draws opaque base-color materials with repeat wrapping, linear filtering and mipmaps, basic lighting and a transparent EGR2 HUD. Vertex colors, normal or metallic/roughness maps, emissive colors and extended lighting require a different renderer profile. Each E3D5 packet includes geometry, joint palettes and draw order so it can reconstruct the frame after a surface loss.
+Each skeleton supports up to 56 bones with four joint indices and weights per vertex. The complete-frame E3D5 profile draws opaque base-color materials with repeat wrapping, linear filtering and mipmaps, basic lighting and a transparent EGR2 HUD. Each packet includes geometry, joint palettes and draw order so it can reconstruct the frame after a surface loss. The streamed profile below also supports the material channels used in the duel.
 
 With `residentGeometry: true`, the first frame supplies all current meshes. After a successful draw, subsequent frames on that surface reference unchanged meshes by ID. The encoder checks attribute versions when deciding which definitions to send. Moving the camera or posing the skeleton still sends transforms, palettes and draw order. After editing vertices in place, call the attribute’s `touch()` to upload the changed mesh. A missing predecessor requests the complete frame for the same game tick. A new surface republishes its texture pages and starts from a complete frame. Closing releases the mesh buffers and texture pages.
 
@@ -61,6 +61,8 @@ The same 2,468-byte pennant was used at implementation commit `909e97e7`.
 
 ## Static model reference
 
+For two fighters whose combined geometry exceeds one draw packet, see [streaming the Fodder Yard duel](#streaming-the-fodder-yard-duel).
+
 Generate the reference project with the following command. Its original 9,409-vertex, 55,296-index gate uses one embedded PNG. The fixture cancels during opening, loads the same model again, draws a transparent HUD and moves the nearer gate on touch. The platform packagers accept the generated project directory.
 
 ```sh
@@ -69,3 +71,26 @@ node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
 ```
 
 On a Galaxy Z Fold7 running Android 17, the trimmed V8 Release APK canceled at 131,072 bytes, then loaded all 413,028 bytes in seven chunks. Moving the front panel exposed the rear panel. The 1,099 × 824 game surface matched pixel for pixel after Android recreated its EGL context. Closing released the single texture page and reopening restored the initial view. [Physical device results](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-streamed-model-fold7.json)
+
+## Streaming the Fodder Yard duel
+
+Load each fighter with `loadPortableGlb(assets, name, {firstPage, streamGeometry: true})`. Give each model its own page range. Create the world with `createPortableWorld3D(view, {skinning: true, residentGeometry: true, streamGeometry: true})`. The model loader publishes base color as sRGB and normal and metallic/roughness maps as linear data. The draw also carries vertex color and emissive values for the weapons. The HUD has its own page.
+
+The first E3D7 draw requests ordered E3G1 batches. Each batch and draw fits in 2 MiB. A complete mesh definition must fit in one batch. The draw becomes eligible for presentation after all its definitions validate. Subsequent draws in the same generation reference acknowledged geometry, including a weapon that was briefly culled. The retained table is bounded to 64 definitions and 16 MiB. When it no longer fits, the encoder sends a complete reset for the current visible set. Recovery can request that same complete set and the HUD at the same game tick. Closing releases the pages and retained buffers.
+
+Prepare a fresh project using Node 26.7.0, JDK 17 and the [pinned game source](https://github.com/cnedwin/PortedGamesEgret/tree/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple). The preparer verifies the source hashes and keeps the original license notices. Pass the output to either platform's regular packager with `--project`.
+
+```sh
+node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs ../PortedGamesEgret/SnowTemple ./work/fodder-yard-duel
+node --expose-gc --test runtime-sdk/project/portable-model.test.mjs runtime-sdk/project/portable-stream.test.mjs
+```
+
+The fixture uses Lin Chong's 47 joints, the swordsman's 19 joints and four weapon pieces. Holding thrust closes the gap and delivers six hits. A first draw of 9,296 bytes references eight definitions across two packets of 2,001,236 and 1,540,608 bytes. In a Windows execution of the packaged scene, every one of the next 305 draws sent zero geometry bytes, including the spear edge's return at ticks 159 and 255. The swordsman's HP reached zero at tick 258 and the fall animation settled at tick 303. The checks compare a recovered frame against a complete draw at the same tick.
+
+On Windows, the shared Harmony GLES3 renderer and the Android GLES3 entry drew the same 304 frames at 768 × 432 on an RTX 5090 Laptop GPU. Retaining the spear edge removed two uploads. All 304 frames matched the visible-set-only baseline pixel for pixel. Twelve frames retained an extra 192,416 bytes of mesh payload. Peak mesh payload stayed at 3,541,700 bytes. Creating a fresh EGL context restored the victory image; removing the world released the mesh buffers. The public OpenHarmony API 20 toolchain produced a 9,886,379-byte unsigned arm64 Release HAP. A signed installation and OS background/foreground test on a commercial HarmonyOS handset remain open. [GLES control, recovery and build receipt](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-stream-duel.json)
+
+On a physical Galaxy Z Fold7 (Android 17, trimmed V8, GLES3), holding thrust won at game tick 303 with 120 HP remaining. A separate single-thrust run lost at tick 2,081 after eleven counterattacks. Across 2,649 win-path draws and 2,587 loss-path draws after the initial upload, the phone received no geometry batches. The 1,465 × 824 victory image matched exactly after Android recreated the surface. Closing each game released all seven native pages; reopening restored the initial image. Touches were injected into the installed app. The run measured bridge traffic and pixels. [Fold7 device receipt](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-stream-duel-fold7.json)
+
+The Apple workflow runs the packaged duel twice on the iPhone 16 simulator. It compares complete and incremental Metal output, checks the two fighters separately in the final composed window, replaces the renderer and counts the seven native pages and eight meshes before and after close. Its device build verifies the arm64 archive and publishes a hash manifest. The simulator receipts and archive manifest are separate artifacts. A signed physical iPhone run remains open. [Apple and platform CI results](https://github.com/cnedwin/Egret_rebuild/pull/608/checks)
+
+In the recorded Metal run, the first draw uploaded 3,541,700 bytes of mesh data to the GPU. All 303 combat draws reused this geometry. The victory pixels matched after both a rejected predecessor and a renderer replacement. Closing reduced seven pages and eight meshes to zero, with no outstanding asset reads. The final thrust dealt 26 damage at 2 remaining HP. The original game clamps HP to zero. [Simulator measurements and device build identity](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-stream-duel-ios.json)

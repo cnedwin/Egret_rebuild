@@ -56,12 +56,15 @@ function unpack(input) {
   return { doc, binary: binary.subarray(0, size) };
 }
 
-function imagePayload(png, remaining) {
-  if (png.length < 24) invalid('truncated PNG');
-  const bytes = png.readUInt32BE(16) * png.readUInt32BE(20) * 4;
-  if (!Number.isSafeInteger(bytes) || bytes > remaining - IMAGE_HEADER)
+function imagePayload(input, mimeType, remaining, decodeJpeg) {
+  const budget = remaining - IMAGE_HEADER;
+  if (mimeType === 'image/png' && input.length < 24) invalid('truncated PNG image');
+  if (budget < 4 || (mimeType === 'image/png' && input.readUInt32BE(16) * input.readUInt32BE(20) * 4 > budget))
     invalid('decoded base-color pages exceed the 8 MiB container');
-  const { width, height, rgba } = decodeContentPng(png);
+  const {width, height, rgba} = mimeType === 'image/png' ? decodeContentPng(input) : decodeJpeg(input, budget);
+  if (![width, height].every(value => Number.isInteger(value) && value >= 1 && value <= 4096) ||
+      !(rgba instanceof Uint8Array) || rgba.byteLength !== width * height * 4 || rgba.byteLength > budget)
+    invalid('invalid or oversized decoded RGBA page');
   const payload = Buffer.alloc(IMAGE_HEADER + rgba.length);
   payload.writeUInt32LE(IMAGE_MAGIC);
   payload.writeUInt32LE(width, 4);
@@ -70,17 +73,19 @@ function imagePayload(png, remaining) {
   return payload;
 }
 
-/** Replace embedded PNG views in a private GLB-derived package. Never rewrite the source file. */
-export function preparePortableGlb(source) {
+/** Decode embedded images offline. A supplied JPEG decoder must respect the remaining RGBA byte budget. */
+export function preparePortableGlb(source, {decodeJpeg} = {}) {
   if (!(source instanceof Uint8Array) || source.byteLength > MAX_GLB_BYTES) invalid('expected at most 8 MiB of GLB bytes');
   const input = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
   const { doc, binary } = unpack(input);
-  const images = new Set();
+  const images = new Map();
   for (const image of doc.images ?? []) {
-    if (image.mimeType !== 'image/png' || image.uri !== undefined ||
+    if ((image.mimeType !== 'image/png' && !(image.mimeType === 'image/jpeg' && typeof decodeJpeg === 'function')) || image.uri !== undefined ||
         !Number.isInteger(image.bufferView) || !doc.bufferViews[image.bufferView])
-      invalid('only embedded PNG images are supported');
-    images.add(image.bufferView);
+      invalid('expected an embedded PNG or an embedded JPEG with an offline decoder');
+    if (images.has(image.bufferView) && images.get(image.bufferView) !== image.mimeType)
+      invalid('conflicting image types on one bufferView');
+    images.set(image.bufferView, image.mimeType);
     image.mimeType = PORTABLE_IMAGE;
   }
   for (const access of doc.accessors ?? []) {
@@ -96,7 +101,7 @@ export function preparePortableGlb(source) {
     // Keep the original alignment seen by every accessor using this view.
     const offset = align4(size) + start % 4;
     const original = binary.subarray(start, start + length);
-    const payload = images.has(i) ? imagePayload(original, MAX_GLB_BYTES - offset) : original;
+    const payload = images.has(i) ? imagePayload(original, images.get(i), MAX_GLB_BYTES - offset, decodeJpeg) : original;
     size = offset + payload.length;
     if (size > MAX_GLB_BYTES) invalid('prepared buffer exceeds 8 MiB');
     view.byteOffset = offset;
@@ -117,7 +122,7 @@ export function preparePortableGlb(source) {
   return out;
 }
 
-export async function preparePortableGlbFile(input, output) {
+export async function preparePortableGlbFile(input, output, options) {
   if (!output.endsWith('.egret-model')) invalid('use a new .egret-model output file');
   const file = await open(input, 'r');
   let source;
@@ -133,7 +138,7 @@ export async function preparePortableGlbFile(input, output) {
     }
     if ((await file.stat()).size !== source.length) invalid('source size changed during preparation');
   } finally { await file.close(); }
-  const bytes = preparePortableGlb(source);
+  const bytes = preparePortableGlb(source, options);
   const destination = await open(output, 'wx');
   try { await destination.writeFile(bytes); }
   catch (error) { await destination.close(); await unlink(output); throw error; }

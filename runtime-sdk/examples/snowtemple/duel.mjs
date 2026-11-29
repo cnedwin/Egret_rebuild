@@ -71,12 +71,14 @@ export function createDuel() {
     if (phase === 'settling' && tick - result.tick >= 45)
       phase = result.winner === 'lin' ? 'victory' : 'defeat';
   }
-  function state(tick) {
-    const message = result ? (result.winner === 'lin' ? 'Victory' : 'Defeat')
+  function message(tick) {
+    return result ? (result.winner === 'lin' ? 'Victory' : 'Defeat')
       : phase === 'ready' ? 'Ready'
       : lastDamage && tick - lastDamage.tick < 30 ? (lastDamage.target === 'lin' ? 'Lin wounded' : 'Spear hit') : 'Fight';
-    return { round, phase, result, events: blows.slice(), message };
   }
-  return { reset, press, release, releaseAll, command, observe, state,
+  function state(tick) {
+    return { round, phase, result, events: blows.slice(), message: message(tick) };
+  }
+  return { reset, press, release, releaseAll, command, observe, state, message,
     running: () => phase === 'fighting' || phase === 'settling' };
 }

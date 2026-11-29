@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-宿主用 JavaScriptCore、Rust 和 Metal 运行随应用打包的白鹭 7 游戏。纯 2D 场景，以及带 2D 界面的静态索引 World3D 场景，共用舞台、输入、包内资源和应用生命周期。默认的 320 × 192 示例用一张图集驱动 40 张卡片。
+宿主用 JavaScriptCore、Rust 和 Metal 运行随应用打包的白鹭 7 游戏。纯 2D 场景，以及带骨骼动画、分批几何和 2D 界面的索引 World3D 场景，共用舞台、输入、包内资源和应用生命周期。默认的 320 × 192 示例用一张图集驱动 40 张卡片。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示两个带贴图角色在同一场景交战。
 
 ## 在 Mac 上构建
 

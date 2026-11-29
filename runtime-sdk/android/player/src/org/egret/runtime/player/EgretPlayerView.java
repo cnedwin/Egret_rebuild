@@ -288,7 +288,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         if (!isPlaying() || !gpuReady || !busy || frame.epoch != epoch) return;
         if (rejectedWorldFrame != null) {
             java.nio.ByteBuffer header = java.nio.ByteBuffer.wrap(frame.bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            if (frame.id() != rejectedWorldFrame.id() || !WorldProjectPacket.isWorld(header.getInt(0)) || WorldProjectPacket.incremental(header)) {
+            java.nio.ByteBuffer rejected = java.nio.ByteBuffer.wrap(rejectedWorldFrame.bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            if (!WorldProjectPacket.recovers(rejected, header)) {
                 fail("World3D retry must supply the same complete frame");
                 return;
             }

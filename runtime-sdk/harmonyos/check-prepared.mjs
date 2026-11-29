@@ -11,8 +11,8 @@ import { createHash } from 'node:crypto';
 import { createScene, PAGE } from '../scene/scene.mjs';
 import { encodeProjectFrame } from '../scene/project-frame.mjs';
 
-const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' } } });
-if (!values.project || [values.atlas,values.world3d,values.skin,values.model].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model]');
+const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' }, duel: { type: 'boolean' } } });
+if (!values.project || [values.atlas,values.world3d,values.skin,values.model,values.duel].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model | --duel]');
 if (values.target) {
   assert.ok(['harmonyos', 'openharmony-api20'].includes(values.target), 'Unknown package target');
   const projectRequire = createRequire(path.resolve(values.project, 'package.json'));
@@ -43,7 +43,7 @@ function openSession() {
 const context = openSession();
 const files = [];
 const streams = new Map();
-for (let tick = 0; tick < 20 && context.EgretHarmonyStatus.state === 'opening'; tick++) {
+for (let tick = 0; tick < (values.duel ? 512 : 20) && context.EgretHarmonyStatus.state === 'opening'; tick++) {
   context.EgretHarmonyTick(tick * 16);
   for (const { id, resource } of context.EgretHarmonyReadRequests(8)) {
     assert.match(resource, /^asset-[a-f0-9]{64}(-[0-9]+)?\.data$/);
@@ -63,7 +63,48 @@ const frames = [];
 let pageBytes = 0;
 let resident;
 const hash = value => createHash('sha256').update(Buffer.from(value)).digest('hex');
-if (values.world3d || values.skin || values.model) {
+if (values.duel) {
+  const pages = context.EgretHarmonyPages();
+  assert.deepEqual([...pages].map(p => [p.slot, !!p.worldColor, !!p.worldData]), [
+    [1,false,false], [200,true,false], [201,false,true], [202,false,true],
+    [204,true,false], [205,false,true], [206,false,true]
+  ]);
+  pageBytes = [...pages].reduce((sum,p) => sum + p.data.byteLength,0);
+  const wireLimit = 2 * 1024 * 1024;
+  function submission(tick, packet, epoch) {
+    assert.equal(packet.toString('ascii',0,4),'E3D7');
+    assert.equal(packet.readUInt32LE(4),tick);
+    assert.ok(packet.length <= wireLimit);
+    const sizes = [];
+    for (let i = 0, count = packet.readUInt32LE(168); i < count; ++i) {
+      const batch = Buffer.from(context.EgretHarmonyWorldGeometryBatch(epoch,tick,i));
+      assert.equal(batch.toString('ascii',0,4),'E3G1');
+      assert.deepEqual([batch.readUInt32LE(4),batch.readUInt32LE(8),batch.readUInt32LE(12)], [tick,i,count]);
+      assert.ok(batch.length <= wireLimit);
+      sizes.push(batch.length);
+    }
+    return sizes;
+  }
+  const uploads = [];
+  for (let tick = 0; tick <= 303; ++tick) {
+    if (tick === 1) assert.equal(context.EgretHarmonyPointer('down',1,576,398),true);
+    const packet = Buffer.from(context.EgretHarmonyFrame(tick,1,tick-1));
+    const batches = submission(tick,packet,1);
+    if (batches.length) uploads.push({tick,batches});
+    if ([0,101,258,303].includes(tick)) frames.push(hash(packet));
+  }
+  assert.deepEqual(uploads.map(event => [event.tick,event.batches.length]), [[0,2]]);
+  assert.ok(uploads[0].batches.reduce((a,b) => a+b,0) > wireLimit);
+  const last = Buffer.from(context.EgretHarmonyRecoverWorldFrame(1,303));
+  const reloaded = submission(303,last,1);
+  assert.equal(last.readUInt32LE(160),3);
+  context.EgretHarmonyPause();
+  context.EgretHarmonyResume();
+  const fresh = Buffer.from(context.EgretHarmonyFrame(303,2,-1));
+  assert.deepEqual(fresh,last);
+  assert.deepEqual(submission(303,fresh,2),reloaded);
+  resident = {frames:304,uploads,recoveryBatchBytes:reloaded};
+} else if (values.world3d || values.skin || values.model) {
   if (values.model) {
     const manifest = JSON.parse(await readFile(path.join(raw, 'assets.json'), 'utf8'));
     const {resource, bytes} = manifest['gate.egret-model'];
@@ -179,7 +220,14 @@ if (values.world3d || values.skin || values.model) {
   for (const frame of [before, moved]) assert.equal(Buffer.from(frame).subarray(0,4).toString(), 'EGR2');
 }
 const dimensions = [context.EgretHarmonyStatus.width, context.EgretHarmonyStatus.height];
-context.EgretHarmonyClose();
+const closed = await context.EgretHarmonyClose();
+if (values.duel) {
+  assert.equal(closed.releases,1);
+  const { tick, heroHp, bladeHp, phase, events, heroJoints, bladeJoints, released } = closed.duelReceipt;
+  assert.deepEqual([tick,heroHp,bladeHp,phase,heroJoints,bladeJoints,released],[303,120,0,'victory',47,19,true]);
+  assert.deepEqual([...events].map(hit => [hit.tick,hit.after]),
+    [[101,71],[128,56],[162,30],[197,17],[224,2],[258,0]]);
+}
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(context.EgretHarmonyStatus.state, 'closed');
 assert.equal(context.EgretHarmonyReadRequests(8).length, 0);

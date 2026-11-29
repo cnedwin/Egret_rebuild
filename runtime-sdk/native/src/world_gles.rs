@@ -213,6 +213,10 @@ impl WorldPipeline {
         self.meshes.get(&id).map(|m| m.vertices.len() + m.indices.len())
     }
 
+    pub(super) fn mesh_sizes(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
+        self.meshes.iter().map(|(&id, mesh)| (id, mesh.vertices.len() + mesh.indices.len()))
+    }
+
     pub(super) fn resident_bytes(&self) -> usize {
         self.meshes.values().map(|m| m.vertices.len() + m.indices.len()).sum()
     }
@@ -222,7 +226,7 @@ impl WorldPipeline {
             if let Some(retired) = self.meshes.insert(id, mesh) { retired.destroy(); }
         }
         self.meshes.retain(|id, mesh| {
-            let live = frame.live_ids.contains(id);
+            let live = frame.retain_undrawn || frame.live_ids.contains(id);
             if !live { mesh.destroy(); }
             live
         });
