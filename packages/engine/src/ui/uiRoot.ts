@@ -9,8 +9,7 @@ import { requireUiEngine } from '../internal/uiFactoryState.js';
 import { registerUiRoot } from '../internal/uiRootState.js';
 import type { UiRootLayerPresentation, UiRootTarget } from '../internal/uiRootState.js';
 import type { PointerInput } from '../pointerInputTypes.js';
-import type { KeyboardFocusOptions } from '../keyboardInputTypes.js';
-import { captureSource, captureReveal } from './virtualList.js';
+import { captureSource } from './virtualList.js';
 import { createUiKeyboardFocus } from './keyboardFocus.js';
 import type { CapturedSource, RevealIntent } from './virtualList.js';
 import { captureUiTree } from './leafContent.js';
@@ -25,7 +24,6 @@ import type {
   UiInvalidationKind,
   VirtualDataSource,
   VirtualListHandle,
-  VirtualListRevealOptions,
   RowUnbindInfo
 } from './types.js';
 import { withoutSources, preparationError, fail, failBusy, next, number, viewport, origin } from './uiRootModel.js';
@@ -33,6 +31,7 @@ import type { ScopePort, Binding, LeafBinding, Shell, WindowState, Candidate, To
 import { createUiRootBindings } from './uiRootBindings.js';
 import { createUiRootPreparation } from './uiRootPreparation.js';
 import { createUiRootCommit } from './uiRootCommit.js';
+import { createUiRootList } from './uiRootList.js';
 
 type InputPort = ReturnType<ReturnType<typeof requireUiEngine>['requireInput']>;
 const freeze = Object.freeze;
@@ -468,120 +467,34 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       });
     });
   }
-  const handle: VirtualListHandle<unknown> = freeze({
-    setSource(value: VirtualDataSource<unknown>) {
-      admit('source', () => {
-        const revision = desired;
-        const captured = captureSource(value);
-        keyboard?.validate(captured.byKey.keys());
-        check(revision);
-        if (source?.identity === value && source.revision === captured.revision) {
-          if (
-            source.bind !== captured.bind ||
-            source.unbind !== captured.unbind ||
-            source.records.length !== captured.records.length ||
-            source.records.some((r, i) => {
-              const other = captured.records[i]!;
-              return (
-                r.key !== other.key ||
-                r.contentVersion !== other.contentVersion ||
-                r.estimatedHeight !== other.estimatedHeight ||
-                r.value !== other.value
-              );
-            })
-          )
-            fail('UI_SOURCE_REVISION');
-          return;
-        }
-        if (source !== undefined && captured.revision <= source.revision) fail('UI_SOURCE_REVISION');
-        for (const key of retentions.keys())
-          if (
-            !captured.byKey.has(key) ||
-            (bindingLocked(key) && captured.byKey.get(key)?.contentVersion !== bindings.get(key)?.version)
-          )
-            fail('UI_ROW_RETAINED');
-        source = captured;
-        revealIntent = undefined;
-        change();
-      });
+  // The handle of the root's virtual list, made in its own module; it reads and sets the list's state through the root.
+  const handle: VirtualListHandle<unknown> = createUiRootList({
+    keyboard,
+    retentions,
+    heightUpdates,
+    bindingLocked,
+    desired: () => desired,
+    committed: () => committed,
+    snapshot: () => snapshot,
+    bindings: () => bindings,
+    source: () => source,
+    setListSource: value => {
+      source = value;
     },
-    reveal(key: string | undefined, options?: VirtualListRevealOptions) {
-      admit('reveal', () => {
-        const revision = desired,
-          intent = captureReveal(key, options);
-        check(revision);
-        if (intent !== undefined && !source?.byKey.has(intent.key)) fail('UI_UNKNOWN_KEY');
-        if (intent === undefined && revealIntent === undefined) return;
-        revealIntent = intent;
-        // Cancelling restores ordinary committed-anchor preservation, never a staged offset.
-        explicitScroll = undefined;
-        change();
-      });
+    revealIntent: () => revealIntent,
+    setRevealIntent: value => {
+      revealIntent = value;
     },
-    setScrollOffset(value: number) {
-      admit('scroll', () => {
-        const scroll = number(value, -Number.MAX_VALUE, Number.MAX_VALUE);
-        // A scroll to where the list is changes nothing while nothing else waits. After a new source in the same turn it is not
-        // nothing: the list would follow its anchor to another offset, and this says where it is to be instead.
-        if (
-          revealIntent === undefined &&
-          (explicitScroll === scroll ||
-            (explicitScroll === undefined && snapshot.scrollOffset === scroll && desired === committed))
-        )
-          return;
-        revealIntent = undefined;
-        explicitScroll = scroll;
-        change();
-      });
+    explicitScroll: () => explicitScroll,
+    setExplicitScroll: value => {
+      explicitScroll = value;
     },
-    updateHeights(
-      values: readonly {
-        key: string;
-        height: number;
-        contentVersion: number;
-      }[]
-    ) {
-      admit('heights', () => {
-        const revision = desired,
-          seen = new Set<string>(),
-          accepted: {
-            key: string;
-            height: number;
-            contentVersion: number;
-          }[] = [];
-        for (const v of values) {
-          const key = v.key,
-            height = number(v.height, 1, 1048576),
-            contentVersion = v.contentVersion;
-          if (seen.has(key) || !source?.byKey.has(key)) fail('UI_VALUE_INVALID');
-          seen.add(key);
-          if (source.byKey.get(key)!.contentVersion === contentVersion)
-            accepted.push({
-              key,
-              height,
-              contentVersion
-            });
-        }
-        check(revision);
-        if (accepted.length === 0) return;
-        for (const v of accepted) heightUpdates.set(v.key, v);
-        change();
-      });
-    },
-    focus(key: string | undefined, options?: KeyboardFocusOptions) {
-      open();
-      if (keyboard === undefined) fail('UI_KEYBOARD_UNAVAILABLE');
-      keyboard.focus(key, options);
-    },
-    getFocus() {
-      return keyboard?.getFocus() ?? freeze({ key: undefined, focusVisible: false });
-    },
-    retain(key: string, reason: 'focus' | 'composition') {
-      return retainRow(key, reason);
-    },
-    snapshot() {
-      return api.snapshot();
-    }
+    admit,
+    open,
+    check,
+    change,
+    retainRow,
+    currentSnapshot: () => api.snapshot()
   });
   const api: UiRoot = {
     id,

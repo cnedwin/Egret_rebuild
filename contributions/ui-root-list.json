@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/uiRootList.ts",
+      "originRole": "First-party handle of a managed UI root's virtual list: its source, reveal, scroll offset, measured heights, keyboard focus and retention, each wanted by the root's next revision; moved out of the existing first-party createUiRoot with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
