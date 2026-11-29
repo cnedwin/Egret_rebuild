@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { deferred } from './sharedHostDeferred.js';
+import { SharedLayerLedger2D } from './sharedLayerLedger2D.js';
+import type { SharedLayerSlot2D, SharedLayerWrite2D } from './sharedLayerLedger2D.js';
 import { sharedEffectGLSL, walkSharedEffects2D, EFFECT_PASSES, EFFECT_UNIFORM_BYTES } from './sharedEffectShaders.js';
 import type { SharedEffectPass } from './sharedEffectShaders.js';
 import type { PreparedEffect2D } from '../rendering/sharedEffects2D.js';
@@ -177,18 +179,8 @@ const whitePixel = (source: ImageData2D, pixels: Uint8Array): boolean =>
   pixels[1] === 255 &&
   pixels[2] === 255 &&
   pixels[3] === 255;
-interface LayerSlot {
-  ready: LayerRevision | undefined;
-  pending: LayerWrite | undefined;
-  wasReady: boolean;
-  disposed: boolean;
-}
-interface LayerWrite {
-  readonly slot: LayerSlot;
-  readonly done: ReturnType<typeof deferred<void>>;
-  submitted: boolean;
-  revision: LayerRevision | undefined;
-}
+type LayerSlot = SharedLayerSlot2D<LayerRevision>;
+type LayerWrite = SharedLayerWrite2D<LayerRevision>;
 type LayerInput = { readonly write: LayerWrite } | { readonly placements: readonly SharedWebGL2LayerPlacement2D[] };
 const DRAW_UNIFORM_MEMBERS = [
   'viewport',
@@ -373,8 +365,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly records = new Set<Record2D>();
   private readonly settledHandles = new WeakSet<object>();
   private readonly pages = new Map<ImageData2D, Page>();
-  private readonly layers = new Map<SharedWebGL2Layer2D, LayerSlot>();
-  private readonly layerGarbage = new Set<LayerRevision>();
+  private readonly layers = new SharedLayerLedger2D<SharedWebGL2Layer2D, LayerRevision>();
   private layerBytes = 0;
   private layerProgram: LayerProgram | undefined;
   private layerEffectProgram: LayerProgram | undefined;
@@ -707,7 +698,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.lossToken = this.token;
     const cause = this.note('WEBGL2_CONTEXT_LOST', undefined, 'context');
     this.native?.lose();
-    for (const slot of this.layers.values()) this.dropLayer(slot);
+    this.layers.dropAll();
     this.pool.invalidate();
     this.pages.clear();
     this.resourceReadyBytes = 0;
@@ -1009,29 +1000,21 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   public createSharedLayer2D(): SharedWebGL2Layer2D {
     this.active();
     if (this.busy) throw glFailure('WEBGL2_REENTRANT');
-    if (this.layers.size >= MAX_LAYER_HANDLES) throw glFailure('WEBGL2_LAYER_BUDGET');
-    const slot: LayerSlot = { ready: undefined, pending: undefined, wasReady: false, disposed: false };
+    if (this.layers.slots.size >= MAX_LAYER_HANDLES) throw glFailure('WEBGL2_LAYER_BUDGET');
+    const slot = this.layers.open();
     const host = this;
     const handle: SharedWebGL2Layer2D = Object.freeze({
       get state() {
-        if (slot.disposed || host.state === 'closing' || host.state === 'closed') return 'disposed';
-        if (host.state === 'active' && slot.ready?.owner.outcome === 'owned') return 'ready';
-        return slot.wasReady ? 'stale' : 'empty';
+        return host.layers.state(slot, host.state, revision => revision?.owner.outcome === 'owned');
       },
       update: (frame: SharedRenderFrame2D) => this.updateLayer(slot, frame),
       dispose: () => this.disposeLayer(handle, slot)
     });
-    this.layers.set(handle, slot);
+    this.layers.slots.set(handle, slot);
     return handle;
   }
   public getSharedLayerStatus(): SharedWebGL2LayerStatus {
-    let readyLayers = 0,
-      pendingLayers = 0;
-    for (const slot of this.layers.values()) {
-      if (slot.ready?.owner.outcome === 'owned') readyLayers++;
-      if (slot.pending) pendingLayers++;
-    }
-    return Object.freeze({ readyLayers, pendingLayers, residentBytes: this.layerBytes });
+    return this.layers.status(revision => revision?.owner.outcome === 'owned', this.layerBytes);
   }
   public renderSharedFrameWithLayers(
     frame: SharedRenderFrame2D,
@@ -1040,27 +1023,18 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     return this.renderOwned(frame, undefined, { placements: layers });
   }
   private updateLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
-    const done = deferred<void>();
-    const write: LayerWrite = { slot, done, submitted: false, revision: undefined };
-    try {
-      if (slot.disposed) throw glFailure('WEBGL2_LAYER_DISPOSED');
-      this.active();
-      if (this.busy) throw glFailure('WEBGL2_REENTRANT');
-      if (slot.pending) throw glFailure('WEBGL2_LAYER_PENDING');
-      slot.pending = write;
-      this.renderOwned(frame, undefined, { write });
-    } catch (cause) {
-      if (!write.submitted && slot.pending === write) slot.pending = undefined;
-      done.reject(cause);
-    }
-    return done.promise;
+    return this.layers.write(slot, {
+      disposed: () => glFailure('WEBGL2_LAYER_DISPOSED'),
+      admit: () => {
+        this.active();
+        if (this.busy) throw glFailure('WEBGL2_REENTRANT');
+      },
+      pending: () => glFailure('WEBGL2_LAYER_PENDING'),
+      render: write => this.renderOwned(frame, undefined, { write })
+    });
   }
   private disposeLayer(handle: SharedWebGL2Layer2D, slot: LayerSlot): void {
-    if (slot.disposed) return;
-    slot.disposed = true;
-    this.layers.delete(handle);
-    slot.pending?.done.reject(glFailure('WEBGL2_LAYER_DISPOSED'));
-    this.dropLayer(slot);
+    if (!this.layers.retire(handle, slot, () => glFailure('WEBGL2_LAYER_DISPOSED'))) return;
     if (!this.busy) {
       this.busy = true;
       this.cpu = deferred<void>();
@@ -1075,17 +1049,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       }
     }
   }
-  private dropLayer(slot: LayerSlot): void {
-    const revision = slot.ready;
-    slot.ready = undefined;
-    if (revision) {
-      revision.retained = false;
-      if (revision.pins === 0) this.layerGarbage.add(revision);
-    }
-  }
   private sweepLayers(): void {
-    for (const revision of this.layerGarbage) {
-      this.layerGarbage.delete(revision);
+    for (const revision of this.layers.garbage) {
+      this.layers.garbage.delete(revision);
       this.layerBytes -= revision.owner.bytes;
       const native = revision.native;
       if (!native.cleanup(revision.owner)) {
@@ -1117,7 +1083,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       const light =
         effect === undefined ? undefined : readWebGL2LayerEffect(this.options, effect, frameWidth, frameHeight);
       this.active();
-      const slot = this.layers.get(layer);
+      const slot = this.layers.slots.get(layer);
       if (!slot) throw glFailure('WEBGL2_LAYER_INVALID');
       const revision = slot.ready;
       if (!revision || revision.native !== this.native || revision.owner.outcome !== 'owned')
@@ -1130,7 +1096,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   }
 
   private finishLayerRecord(record: Record2D): void {
-    for (const read of record.layerReads ?? []) this.unpinLayer(read.revision);
+    for (const read of record.layerReads ?? []) this.layers.unpin(read.revision);
     const write = record.layerWrite;
     if (!write) {
       this.sweepLayers();
@@ -1142,14 +1108,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (!failure && (this.state !== 'active' || record.native.invalidated)) failure = this.stateError();
     if (!failure && this.unsafe) failure = glFailure('WEBGL2_CLOSE_UNSAFE', record.native.cleanupFailure?.cause);
     if (!failure && revision?.owner.outcome !== 'owned') failure = glFailure('WEBGL2_RENDER_FAILED');
-    if (!failure && revision) {
-      // Publish after the completion proof. Readers of the old revision keep their own pins.
-      this.dropLayer(slot);
-      revision.retained = true;
-      slot.ready = revision;
-      slot.wasReady = true;
-    }
-    if (revision) this.unpinLayer(revision);
+    // Publish after the completion proof.
+    if (!failure && revision) this.layers.publish(slot, revision);
+    if (revision) this.layers.unpin(revision);
     this.sweepLayers();
     if (!failure && this.unsafe) failure = glFailure('WEBGL2_CLOSE_UNSAFE', record.native.cleanupFailure?.cause);
     if (!failure && (this.state !== 'active' || record.native.invalidated)) failure = this.stateError();
@@ -1157,10 +1118,6 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (!failure && slot.disposed) failure = glFailure('WEBGL2_LAYER_DISPOSED');
     if (failure) write.done.reject(failure);
     else write.done.resolve();
-  }
-  private unpinLayer(revision: LayerRevision): void {
-    revision.pins--;
-    if (revision.pins === 0 && !revision.retained) this.layerGarbage.add(revision);
   }
 
   public renderSharedFrame(input: SharedRenderFrame2D): undefined {
@@ -2817,8 +2774,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.ready?.reject(failure);
     this.rejectUnbound(failure);
     this.revokeUploads(failure);
-    for (const slot of this.layers.values()) this.dropLayer(slot);
-    this.layers.clear();
+    this.layers.dropAll();
+    this.layers.slots.clear();
     const cpu = this.cpu.promise;
     void cpu.then(async () => {
       await Promise.allSettled([...this.records].map(record => record.done.promise));
