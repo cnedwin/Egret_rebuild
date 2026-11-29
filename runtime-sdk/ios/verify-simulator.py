@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run the iOS sample on a temporary simulator and export its actual receipt."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -86,6 +87,7 @@ def main():
     parser.add_argument("--model-app", type=Path, help="Also install the chunked model reference on this same boot")
     parser.add_argument("--skin-app", type=Path, help="Verify the authored two-bone animation on this same boot")
     parser.add_argument("--duel-app", type=Path, help="Run the pinned streamed duel on this same boot")
+    parser.add_argument("--full-app", type=Path, help="Play into the second yard party in the full native game")
     parser.add_argument("--yard-app", type=Path, help="Run the original two-party yard transition on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
     parser.add_argument("--device-name", help="Exact available iPhone simulator model name")
@@ -282,6 +284,28 @@ def main():
             if json.loads(report.read_text(encoding="utf-8")).get("yard", {}).get("lifecycle", {}).get("pid") != pid:
                 raise RuntimeError("Receipt came from a different process")
             subprocess.run(["node", str(verify), str(report)], check=True)
+        if args.full_app:
+            stage = "full-campaign-second-party"
+            bundle_id = "org.egret.runtime.ios.campaign"
+            sim("install", udid, str(args.full_app.resolve()))
+            data = Path(sim("get_app_container", udid, bundle_id, "data"))
+            key = hashlib.sha256(b"snow-temple-device-playtest").hexdigest()
+            local = data / "Library/Application Support/egret-project-saves-v1" / (key + ".save")
+            sim("launch", udid, bundle_id, "--egret-audio-meter")
+            deadline = time.monotonic() + 240
+            while time.monotonic() < deadline:
+                if local.is_file():
+                    record = json.loads(local.read_bytes())
+                    if record.get("status") == "failed":
+                        raise RuntimeError(record.get("error", "Full campaign failed"))
+                    second = next((row for row in record["milestones"] if row["id"] == "tier1-party2"), None)
+                    if second and second["party"] == 2 and second["heroHp"] > 0 and record["contacts"]["down"] > 0:
+                        shutil.copyfile(local, args.out / "full-game-second-party.json")
+                        break
+                time.sleep(0.5)
+            else:
+                raise RuntimeError("Full game did not reach the second party")
+            sim("terminate", udid, bundle_id)
     except Exception as error:
         failure = error
         diagnostic = {"stage": stage, "runtime": runtime, "deviceType": device, "udid": udid,

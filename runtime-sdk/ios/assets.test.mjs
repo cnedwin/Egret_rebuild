@@ -10,6 +10,19 @@ import {createIosScene} from './scene.mjs';
 import {openGame as openAssets} from './examples/packaged-assets.mjs';
 import {createPlayerAssets} from '../project/player-text-assets.mjs';
 
+test('native games can request portrait or landscape for the generated app', async () => {
+  const source=await mkdtemp(path.join(tmpdir(),'egret-orientation-'));
+  try {
+    await writeFile(path.join(source,'main.mjs'),'export const entry=1;');
+    for (const orientation of ['landscape','portrait',undefined]) {
+      await writeFile(path.join(source,'project.json'),JSON.stringify({orientation}));
+      assert.equal((await readProject(source)).orientation,orientation);
+    }
+    await writeFile(path.join(source,'project.json'),JSON.stringify({orientation:'diagonal'}));
+    await assert.rejects(readProject(source),/orientation/);
+  } finally { await rm(source,{recursive:true,force:true}); }
+});
+
 test('prepare enumerates exact allowlisted assets and prevents path/case-conflicting staging', async () => {
   const dir=await mkdtemp(path.join(tmpdir(),'egret-ios-assets-'));
   try {

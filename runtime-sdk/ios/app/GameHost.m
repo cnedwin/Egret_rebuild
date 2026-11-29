@@ -2,6 +2,8 @@
 #import "GameHost.h"
 #import "MetalFrame.h"
 #import "AssetReads.h"
+#import "GlyphAtlas.h"
+#import "GameAudio.h"
 #if EGRET_DUEL_DIAGNOSTICS
 #import "StreamDuelCheck.h"
 #endif
@@ -76,6 +78,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 @implementation GameHost {
     JSContext *_context;
     AssetReads *_assetReads;
+    GameAudio *_audio;
     id<MTLDevice> _device;
     MetalFrame *_frame;
     EgretTouchSurface *_surface;
@@ -210,6 +213,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)fail:(NSString *)reason {
     _surface.paused = YES;
+    [_audio close];
     _receipt[@"failure"] = reason ?: @"Unknown error";
     _label.hidden = NO;
     _label.text = _receipt[@"failure"];
@@ -272,6 +276,21 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _context[@"EgretApple"] = bridge;
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
+    bridge[@"rasterizeGlyphs"] = ^BOOL(NSString *characters, int cell, int fontSize, JSValue *destination) {
+        GameHost *host = owner;
+        if (!host || host->_closed) return NO;
+        NSData *pixels = EgretGlyphAtlas(characters,cell,fontSize);
+        if (!pixels || !destination.isObject) return NO;
+        JSContextRef context = destination.context.JSGlobalContextRef;
+        JSValueRef exception = NULL, value = destination.JSValueRef;
+        if (JSValueGetTypedArrayType(context,value,&exception) != kJSTypedArrayTypeArrayBuffer || exception) return NO;
+        JSObjectRef buffer = JSValueToObject(context,value,&exception);
+        if (!buffer || exception || JSObjectGetArrayBufferByteLength(context,buffer,&exception) != pixels.length || exception) return NO;
+        void *target = JSObjectGetArrayBufferBytesPtr(context,buffer,&exception);
+        if (!target || exception) return NO;
+        memcpy(target,pixels.bytes,pixels.length);
+        return YES;
+    };
     _assetReads=[[AssetReads alloc] initWithBundle:NSBundle.mainBundle diagnostics:_diagnose completion:^(int identifier, NSString *status) {
         GameHost *host=owner;
         if (host && !host->_closed) [host->_context[@"EgretIosScene"] invokeMethod:@"textResult" withArguments:@[@(identifier),status]];
@@ -282,6 +301,15 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"nextChunk"] = ^BOOL(int identifier) { GameHost *host=owner; return host && [host->_assetReads next:identifier]; };
     bridge[@"takeTextResult"] = ^NSString *(int identifier) { GameHost *host=owner; return host ? [host->_assetReads take:identifier] : nil; };
     bridge[@"cancelReadText"] = ^(int identifier) { GameHost *host=owner; if (host) [host->_assetReads cancel:identifier]; };
+    _audio=[[GameAudio alloc] initWithAssets:_assetReads meter:[NSProcessInfo.processInfo.arguments containsObject:@"--egret-audio-meter"]];
+    GameAudio *audio=_audio;
+    bridge[@"audioPlay"] = ^int(NSString *path,double first,double count,BOOL loop,double gain,double pan) {
+        return [audio play:path first:first count:count loop:loop gain:gain pan:pan];
+    };
+    bridge[@"audioGain"] = ^BOOL(int voice,double gain) { return [audio gain:gain voice:voice]; };
+    bridge[@"audioStop"] = ^BOOL(int voice) { return [audio stop:voice]; };
+    bridge[@"audioAlive"] = ^BOOL(int voice) { return [audio alive:voice]; };
+    bridge[@"audioMaster"] = ^BOOL(double volume) { return [audio setMaster:volume]; };
     bridge[@"saveRead"] = ^NSString *(NSString *key) { return [owner readSave:key]; };
     bridge[@"saveWrite"] = ^BOOL(NSString *key, NSString *value) { return [owner writeSave:key value:value]; };
     bridge[@"saveRemove"] = ^BOOL(NSString *key) { return [owner removeSave:key]; };
@@ -791,6 +819,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
             if (!value.isNull && !value.isUndefined) host->_receipt[key]=value.toObject;
         }
         if (host->_diagnose) host->_receipt[@"nativeAssetReads"] = [host->_assetReads diagnostics];
+        [host->_audio close];
         [host->_assetReads close];
         if (releases != 1) [host fail:@"Unexpected scene release count"];
         else [host writeResult:status];
@@ -835,6 +864,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)suspendGame {
     if (_suspended || _closed) return;
     _suspended = YES;
+    [_audio suspend];
     _surface.paused = YES;
     [self pauseInput];
     __unused MTLCommandBufferStatus lastCommand = [_frame waitForLastScheduledCommand];
@@ -850,6 +880,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)resumeGame {
     if (!_suspended || _closed) return;
     _suspended = NO;
+    [_audio resume];
     if (!_ready || !_device) { [self resumeInput]; if (_ready && _diagnose && !_finished) [self beginDiagnostics]; return; }
     if (_device && !_finished && [self restoreRenderer]) {
         [self resumeInput];
@@ -874,6 +905,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)closeGame {
     if (_closed) return;
     _closed = YES;
+    [_audio close];
     [_assetReads close];
     _surface.contact = nil;
     [_touchIds removeAllObjects];

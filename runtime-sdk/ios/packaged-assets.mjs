@@ -18,7 +18,11 @@ export async function readProject(project) {
     names.add(name.toLowerCase());
     assets.push({name,source:await inputFile(project,name)});
   }
-  return {entry,assets};
+  const orientation=desc.orientation;
+  if (orientation !== undefined && orientation !== 'landscape' && orientation !== 'portrait') {
+    throw Error('Project orientation must be landscape or portrait');
+  }
+  return {entry,assets,orientation};
 }
 
 const fileName=name=>'asset-'+createHash('sha256').update(name,'utf8').digest('hex')+'.data';

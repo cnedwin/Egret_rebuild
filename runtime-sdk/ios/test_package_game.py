@@ -151,6 +151,24 @@ else:
                 with self.assertRaisesRegex(ValueError, "signed display name"):
                     module.verify_app(app, "org.example.game", "EXAMPLE123", app, self.root, None, wanted, True)
 
+    def test_landscape_game_requires_both_signed_landscape_orientations(self):
+        spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        app = self.root / "orientation.app"
+        app.mkdir()
+        (self.project / "orientation.txt").write_text("landscape\n", encoding="utf-8")
+        for orientations in (None, ["UIInterfaceOrientationPortrait"], ["UIInterfaceOrientationLandscapeLeft"]):
+            with self.subTest(orientations=orientations):
+                info = {"CFBundleIdentifier": "org.example.game"}
+                if orientations is not None:
+                    info["UISupportedInterfaceOrientations"] = orientations
+                (app / "Info.plist").write_bytes(plistlib.dumps(info))
+                with patch.object(module.subprocess, "check_output") as codesign:
+                    with self.assertRaisesRegex(ValueError, "signed game orientation"):
+                        module.verify_app(app, "org.example.game", "EXAMPLE123", self.project, self.root, None)
+                    codesign.assert_not_called()
+
     def test_archiving_compiled_plist_does_not_expand_xcode_variables_in_the_name(self):
         literal = '庭院 & <Gate> "$(PRODUCT_NAME)"'
         info = self.root / "Game Info.plist"

@@ -4,6 +4,7 @@
 @interface AssetReads : NSObject
 - (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int, NSString *))completion;
 - (NSDictionary *)diagnostics;
+- (NSURL *)URLForAsset:(NSString *)path bytes:(NSUInteger *)bytes;
 - (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format;
 - (BOOL)next:(int)identifier;
 - (NSString *)take:(int)identifier;

@@ -45,6 +45,9 @@ jobs:
             SnowTemple/docs
             SnowTemple/vendor
             SnowTemple/assets/characters
+            SnowTemple/assets/audio
+            SnowTemple/assets/dialogue
+            SnowTemple/test
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -91,6 +94,26 @@ jobs:
         run: |
           python3 -B -m unittest discover -s runtime-sdk/ios -p test_package_game.py
           node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs "$RUNNER_TEMP/yard-project" "$RUNNER_TEMP/bundler/node_modules/esbuild"
+      - name: Prepare the complete SnowTemple game and exercise its playable controls
+        run: |
+          export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+          game=runtime-sdk/examples/snowtemple
+          source=work/ios-duel-source/SnowTemple
+          project="$RUNNER_TEMP/full-project"
+          bundler="$RUNNER_TEMP/bundler/node_modules/esbuild"
+          node --test runtime-sdk/ios/glyphs.test.mjs "$game"/full-*.test.mjs
+          xcrun clang -Wall -Werror -fobjc-arc -framework Foundation -framework CoreText -framework CoreGraphics runtime-sdk/ios/test-glyph-atlas.m runtime-sdk/ios/app/GlyphAtlas.m -o "$RUNNER_TEMP/glyphs"
+          "$RUNNER_TEMP/glyphs"
+          node "$game/prepare-portable-duel.mjs" "$source" "$project" --full
+          node "$game/check-full-project.mjs" "$project" "$source"
+          node "$game/check-full-game.mjs" "$project" "$source" "$bundler"
+          node "$game/check-full-checkpoint.mjs" "$project" "$source" "$bundler"
+          node "$game/full-scene-check.mjs" "$project" "$bundler" "$source"
+          node "$game/check-full-playtest-preparation.mjs" "$project" "$source"
+          node "$game/prepare-full-playtest.mjs" "$project" "$source" "$RUNNER_TEMP/full-qa-project"
+          node "$game/full-scene-check.mjs" "$RUNNER_TEMP/full-qa-project" "$bundler" --qa-receipt "$RUNNER_TEMP/full-route.json"
+          node runtime-sdk/ios/prepare.mjs --esbuild "$bundler" --project "$project" --out "$RUNNER_TEMP/full-scene"
+          node runtime-sdk/ios/prepare.mjs --esbuild "$bundler" --project "$RUNNER_TEMP/full-qa-project" --out "$RUNNER_TEMP/full-qa-scene"
       - name: Build both Apple targets using Xcode
         env:
           RUSTUP_TOOLCHAIN: 1.100.0
@@ -99,6 +122,21 @@ jobs:
           [[ $(uname -m) == arm64 ]] || target=x86_64-apple-ios
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$target,aarch64-apple-ios"
           cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
+          EGRET_BUNDLE_ID=org.egret.runtime.ios.campaign bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/full-qa" "$RUNNER_TEMP/full-qa-scene"
+          EGRET_BUNDLE_ID=org.egret.runtime.ios.campaign bash runtime-sdk/ios/build.sh device "$RUNNER_TEMP/full" "$RUNNER_TEMP/full-scene"
+          full_app="$RUNNER_TEMP/full/device/product/EgretPlayer.app"
+          lipo "$full_app/EgretPlayer" -verify_arch arm64
+          cmp "$RUNNER_TEMP/full-scene/scene.js" "$full_app/scene.js"
+          cmp "$RUNNER_TEMP/full-scene/assets.json" "$full_app/assets.json"
+          full_sim="$RUNNER_TEMP/full-qa/simulator/product/EgretPlayer.app"
+          cmp "$RUNNER_TEMP/full-qa-scene/scene.js" "$full_sim/scene.js"
+          cmp "$full_app/assets.json" "$full_sim/assets.json"
+          for asset in "$RUNNER_TEMP"/full-scene/asset-*.data; do
+            cmp "$asset" "$full_app/$(basename "$asset")"
+            cmp "$asset" "$full_sim/$(basename "$asset")"
+          done
+          if grep -aq snow-temple-device-playtest "$full_app/scene.js"; then exit 1; fi
+          (cd "$full_app" && shasum -a 256 EgretPlayer scene.js assets.json asset-*.data) > "$RUNNER_TEMP/full-game.sha256"
           bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/ios" "$RUNNER_TEMP/scene"
           EGRET_BUNDLE_ID=org.egret.runtime.ios.world bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/world" "$RUNNER_TEMP/world-scene"
           EGRET_BUNDLE_ID=org.egret.runtime.ios.model bash runtime-sdk/ios/build.sh simulator "$RUNNER_TEMP/model" "$RUNNER_TEMP/model-scene"
@@ -182,11 +220,12 @@ jobs:
             ${{ runner.temp }}/EgretRuntime-iOS-skin-unsigned.sha256
             ${{ runner.temp }}/duel-archive.sha256
             ${{ runner.temp }}/yard-archive.sha256
+            ${{ runner.temp }}/full-game.sha256
           compression-level: 0
           if-no-files-found: error
       - name: Run JavaScriptCore and report simulator Metal availability
         run: |
-          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --world-app "$RUNNER_TEMP/world/simulator/product/EgretPlayer.app" --model-app "$RUNNER_TEMP/model/simulator/product/EgretPlayer.app" --skin-app "$RUNNER_TEMP/skin/simulator/product/EgretPlayer.app" --duel-app "$RUNNER_TEMP/duel/simulator/product/EgretPlayer.app" --yard-app "$RUNNER_TEMP/yard/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
+          python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --world-app "$RUNNER_TEMP/world/simulator/product/EgretPlayer.app" --model-app "$RUNNER_TEMP/model/simulator/product/EgretPlayer.app" --skin-app "$RUNNER_TEMP/skin/simulator/product/EgretPlayer.app" --duel-app "$RUNNER_TEMP/duel/simulator/product/EgretPlayer.app" --yard-app "$RUNNER_TEMP/yard/simulator/product/EgretPlayer.app" --full-app "$RUNNER_TEMP/full-qa/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
           node runtime-sdk/ios/check-receipt.mjs "$RUNNER_TEMP/evidence/receipt.json" "$RUNNER_TEMP/evidence/restart-receipt.json"
           cat "$RUNNER_TEMP/evidence/receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -36,8 +36,22 @@
     "assets/characters/lu-low.glb": "4b731c74977b8633a3f99c4b1042b1a855a2b484f5dac3c870cdb5268c2f570c",
     "src/dialogue.mjs": "1990e021ac0f0f35d4f9bd8eac16693f44f859b898015512f13826dcf5a3cf4c"
   },
+  "fullCampaign": {
+    "src/main.mjs": "09ae20d0ad4556248813f94b7ca14d440daaa7cadc62f8728069d43203fe5538",
+    "src/chapter.mjs": "025f50251945ad1ed59319d682da456ad9732e6e6b75f38bffca41de951d4a79",
+    "src/progress.mjs": "39143ce8a9a80fe67e67d93011b2017a0d8394b02e4795c11b0d949a1a30dd94",
+    "src/saves.mjs": "9f9940ef14770f8a083df33b50f1a0543e72f6f020c0281920d2cec581e1f09a",
+    "src/lessons.mjs": "28190100899e9af186d230796fe5f2c79d95a4578af3f23db257bb4ba574352a",
+    "src/view/scenery.mjs": "9ccaf9798b04dc5f6ce22018313b589100a290309ded54f959d5ef356dc75d9e",
+    "src/view/build.mjs": "189aea46937b8931b161487fcba4fe3f8f6202af1166559465837c2fd49b94d0",
+    "src/view/effects.mjs": "198b570a0e09c4551c0e6409ac064f73beac99160b63d2e452822b315c7856a2",
+    "src/view/view.mjs": "2dad0d6818b8caea057ef1613f9c035e97bef3603c8387599a871fb3fde75fbd"
+  },
   "browserVendor": {
     "files": 273,
     "sha256": "990822efe87e32f445e6930cf4d27e7ac6acac4bf125b76e98079ed621e505ff"
+  },
+  "playtest": {
+    "test/bot.mjs": "a67ac1de1f3dc70fb751010ff61dab51997ba338bd5f574fc4416b6b3cafc9d1"
   }
 }

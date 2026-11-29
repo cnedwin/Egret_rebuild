@@ -96,11 +96,8 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     return YES;
 }
 
-- (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format {
-    if (_closed || identifier<1 || _requests[@(identifier)] || _requests.count>=PendingMaximum ||
-        ![path isKindOfClass:NSString.class] || path.length>1024 ||
-        ![@[@"text",@"bytes",@"chunks"] containsObject:format]) return NO;
-    AssetRequest *request=[AssetRequest new];
+- (NSURL *)URLForAsset:(NSString *)path bytes:(NSUInteger *)bytes {
+    if (_closed || ![path isKindOfClass:NSString.class] || path.length>1024) return nil;
     id entry=_manifest[path];
     if ([entry isKindOfClass:NSDictionary.class]) {
         NSString *resource=entry[@"resource"];
@@ -112,11 +109,21 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
             id actual=nil;
             if ([url getResourceValue:&actual forKey:NSURLFileSizeKey error:nil] && [actual isKindOfClass:NSNumber.class] &&
                 [actual unsignedLongLongValue]==size.unsignedLongLongValue) {
-                request.url=url;
-                request.bytes=[actual unsignedLongLongValue];
+                if (bytes) *bytes=[actual unsignedLongLongValue];
+                return url;
             }
         }
     }
+    return nil;
+}
+- (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format {
+    if (_closed || identifier<1 || _requests[@(identifier)] || _requests.count>=PendingMaximum ||
+        ![path isKindOfClass:NSString.class] || path.length>1024 ||
+        ![@[@"text",@"bytes",@"chunks"] containsObject:format]) return NO;
+    AssetRequest *request=[AssetRequest new];
+    NSUInteger size=0;
+    request.url=[self URLForAsset:path bytes:&size];
+    request.bytes=size;
     request.format=format;
     _requests[@(identifier)]=request;
     if ([self begin:identifier request:request]) {

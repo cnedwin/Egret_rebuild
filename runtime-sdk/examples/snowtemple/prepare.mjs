@@ -2,6 +2,8 @@
 // Only the adapter belongs to the SDK. The game owner's unmodified model, motion
 // capture, rules and equipment are staged locally from the pinned browser game.
 import { createHash } from 'node:crypto';
+import { fingerprintFile } from '../../../tools/lib/file-identity.mjs';
+import { realpath } from 'node:fs/promises';
 import { prepareLitYard } from './prepare-yard.mjs';
 import { cp, mkdir, mkdtemp, readFile, writeFile, rename, rm, lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -10,13 +12,14 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [input, output, mode] = process.argv.slice(2);
 const duel = mode === '--duel';
-const litTemple = mode === '--lit-temple';
+const full = mode === '--full';
+const litTemple = mode === '--lit-temple' || full;
 const temple = mode === '--temple-gate' || litTemple;
 const encounters = mode === '--encounters' || temple;
 const yard = mode === '--yard' || duel || encounters;
 if (!input || !output || process.argv.length !== (yard ? 5 : 4))
-  throw new Error('Usage: node prepare.mjs <PortedGamesEgret/SnowTemple> <new-directory> [--yard | --duel | --encounters | --temple-gate | --lit-temple]');
-const source = path.resolve(input), destination = path.resolve(output);
+  throw new Error('Usage: node prepare.mjs <PortedGamesEgret/SnowTemple> <new-directory> [--yard | --duel | --encounters | --temple-gate | --lit-temple | --full]');
+const source = await realpath(input), destination = path.resolve(output);
 try {
   await lstat(destination);
   throw new Error('Use a fresh output directory.');
@@ -25,9 +28,12 @@ try {
 }
 const pins = JSON.parse(await readFile(path.join(here, 'source.json'), 'utf8'));
 async function checked(file) {
+  // The complete game uses the original byte identities of the pinned checkout.
+  const expected = pins.files[file] ?? pins.fullCampaign[file];
+  if (full && fingerprintFile(source,file).sha256 !== expected) throw Error('Unexpected original SnowTemple file: ' + file);
   const bytes = await readFile(path.join(source, file));
-  const data = /\.(bin|glb)$/.test(file) ? bytes : Buffer.from(bytes.toString('utf8').replaceAll('\r\n', '\n'));
-  if (createHash('sha256').update(data).digest('hex') !== pins.files[file]) throw new Error('Unexpected game input: ' + file);
+  const data = full || /\.(bin|glb)$/.test(file) ? bytes : Buffer.from(bytes.toString('utf8').replaceAll('\r\n', '\n'));
+  if (createHash('sha256').update(data).digest('hex') !== expected) throw new Error('Unexpected game input: ' + file);
   return data;
 }
 // Hash portable names and the bytes actually staged. The pinned vendor consists
@@ -47,7 +53,7 @@ async function stageBrowserVendor(tmp) {
   const hash = createHash('sha256');
   for (const name of rows.sort()) {
     const file = await readFile(path.join(source, 'vendor', name));
-    const bytes = Buffer.from(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file).replaceAll('\r\n', '\n'));
+    const bytes = full ? file : Buffer.from(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file).replaceAll('\r\n', '\n'));
     hash.update(name + '\0' + createHash('sha256').update(bytes).digest('hex') + '\n');
     const target = path.join(tmp, 'vendor', name);
     await mkdir(path.dirname(target), { recursive: true });
@@ -71,6 +77,17 @@ try {
     if (file.startsWith('src/view/') && !['models', 'characters'].includes(path.basename(file, '.mjs')))
       await writeFile(path.join(original, path.basename(file)), await checked(file));
   }
+  if (full) {
+    for (const file of Object.keys(pins.fullCampaign)) {
+      const bytes = await checked(file);
+      if (['src/chapter.mjs','src/progress.mjs','src/saves.mjs','src/lessons.mjs'].includes(file)) {
+        await writeFile(path.join(original,file.slice(4)),bytes);
+      }
+    }
+    const scenery = (await checked('src/view/scenery.mjs')).toString('utf8');
+    const floor = section(scenery,'export function paved(','function pavingSnow(');
+    await writeFile(path.join(original,'foley-terrain.mjs'),"import { edge } from './rules/arena.mjs';\n" + floor);
+  }
   const characters = (await checked('src/view/characters.mjs')).toString();
   await writeFile(path.join(original, 'body.mjs'), "import { Mesh3D } from '@egret/engine/world3d';\nexport " +
     section(characters, 'function bodyParts(', 'async function loadCharacter('));
@@ -87,6 +104,7 @@ try {
   if (temple) {
     assets.push('lu-low.glb');
     equipment.push('glaive', 'glaiveEdge');
+    if (full) equipment.push('gate','gateRoof','temple','lion','stele','censer','pine','stack','lantern','rock');
     await writeFile(path.join(original, 'dialogue.mjs'), await checked('src/dialogue.mjs'));
   }
   for (const model of assets) await writeFile(path.join(tmp, model), await checked('assets/characters/' + model));

@@ -59,6 +59,12 @@ def verify_app(app, bundle, team, scene, temporary, log, expected_name=None, nam
         info = plistlib.load(source)
     if info["CFBundleIdentifier"] != bundle or info.get("UIFileSharingEnabled"):
         raise ValueError("The application identity or production file-sharing settings differ.")
+    if (scene / "orientation.txt").is_file():
+        orientation = (scene / "orientation.txt").read_text(encoding="utf-8").strip()
+        expected = {"landscape": ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
+                    "portrait": ["UIInterfaceOrientationPortrait"]}
+        if orientation not in expected or info.get("UISupportedInterfaceOrientations") != expected[orientation]:
+            raise ValueError("The signed game orientation differs from the prepared project.")
     display_name = info.get("CFBundleDisplayName") if named_project else info.get("CFBundleDisplayName", info.get("CFBundleName"))
     if expected_name is not None and display_name != expected_name:
         raise ValueError("The application's signed display name differs from the game project.")
