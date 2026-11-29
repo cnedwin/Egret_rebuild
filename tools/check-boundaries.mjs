@@ -881,7 +881,8 @@ privateSharedGPU.push("SharedResourcePending2D","SharedResourceImages2D","Shared
 privateSharedGPU.push("attachSharedSceneCardSources2D","attachSharedSceneSources2D","packSharedSceneCardUniform3D","createSharedWebGPUCardPipeline","createSharedWebGPUTexturedMeshPipeline","packSharedSceneLambertUniform3D","createSharedWebGPULambertMeshPipeline");
 privateSharedGPU.push("sharedFrameProfileRefusal2D","sharedBackingExtent2D","sharedEffectSlots2D","walkSharedEffects2D","SharedEffectWalk2D");
 privateSharedGPU.push("SharedLayerEffectInput2D","SharedLayerEffect2D","SharedLayerRead2D","readSharedLayerEffect2D","readSharedLayerPlacement2D","sharedLayerBakeRefusal2D","createSharedWebGPULayerPipeline","SHARED_LAYER_UNIFORM_BYTES");
-const privateSharedModules = ["sharedSubmissionStorage2D","sharedRetentionLedger","sharedResourceDiagnostics","sharedLayers2D","packSharedDraws2D","packSharedMeshGeometry3D","prepareSharedDraws2D","prepareSharedSubmission2D","preparedSharedBatches2D","sharedB1","sharedColor2D","sharedHostDeferred","sharedWebGPUOptions","webgpuRetentionPool","webgpuSharedMeshPass","webgpuSharedPass","webgpuSharedResolvePass"];
+privateSharedGPU.push("SharedLayerRevision2D","SharedLayerSlot2D","SharedLayerWrite2D","SharedLayerWritePort2D","SharedLayerLedger2D");
+const privateSharedModules = ["sharedSubmissionStorage2D","sharedRetentionLedger","sharedResourceDiagnostics","sharedLayers2D","sharedLayerLedger2D","packSharedDraws2D","packSharedMeshGeometry3D","prepareSharedDraws2D","prepareSharedSubmission2D","preparedSharedBatches2D","sharedB1","sharedColor2D","sharedHostDeferred","sharedWebGPUOptions","webgpuRetentionPool","webgpuSharedMeshPass","webgpuSharedPass","webgpuSharedResolvePass"];
 for(const [entry,values,stem]of meshEntries) {
   const text=readFileSync(path.join(root,stem+'.d.ts'),'utf8')+'\n'+readFileSync(path.join(root,stem+'.js'),'utf8');
   for(const name of [...privateSharedGPU,...privateSharedModules])if(name in values||new RegExp('\\b'+name+'\\b').test(text))throw new Error('M13: private shared helper leaked: '+entry+'/'+name);
@@ -4754,6 +4755,13 @@ for (const [file, targets] of Object.entries({
   'dist/web/sharedLayers2D.d.ts':['@egret/contracts']
 }))
   currentSceneLiteralClosure['packages/engine/' + file] = targets.map(target => ['static', target]);
+// Both Hosts keep the slots, pins and garbage of their kept layers in one ledger.
+for (const file of ['packages/engine/web/WebGPUHost.ts','packages/engine/web/WebGL2Host.ts'])
+  reviseClosureEdges(file, ['./sharedLayerLedger2D.js','./sharedLayerLedger2D.js']);
+for (const file of ['packages/engine/dist/web/WebGPUHost.js','packages/engine/dist/web/WebGL2Host.js'])
+  reviseClosureEdges(file, ['./sharedLayerLedger2D.js']);
+for (const file of ['web/sharedLayerLedger2D.ts','dist/web/sharedLayerLedger2D.js','dist/web/sharedLayerLedger2D.d.ts'])
+  currentSceneLiteralClosure['packages/engine/' + file] = [['static', './sharedHostDeferred.js']];
 // A Host-owned fully visible quad is encoded by one shared renderer helper. Its return type edge erases in JS.
 for (const name of ['rendering/prepareSharedDraws2D.ts','dist/rendering/prepareSharedDraws2D.js','dist/rendering/prepareSharedDraws2D.d.ts']) {
   const file='packages/engine/'+name;

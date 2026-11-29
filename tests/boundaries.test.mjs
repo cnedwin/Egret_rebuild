@@ -757,6 +757,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
         ['packages/engine/web/webgl2LayerState.ts',['./sharedLayers2D.js','./sharedLayers2D.js','./sharedLayers2D.js'],[]],
         ['packages/engine/dist/web/webgl2LayerState.js',['./sharedLayers2D.js','./sharedLayers2D.js'],[]],
         ['packages/engine/dist/web/webgl2LayerState.d.ts',['./sharedLayers2D.js','./sharedLayers2D.js'],[]],
+        // Both Hosts keep the slots, pins and garbage of their kept layers in one ledger.
+        ['packages/engine/web/WebGPUHost.ts',['./sharedLayerLedger2D.js','./sharedLayerLedger2D.js'],[]],
+        ['packages/engine/web/WebGL2Host.ts',['./sharedLayerLedger2D.js','./sharedLayerLedger2D.js'],[]],
+        ['packages/engine/dist/web/WebGPUHost.js',['./sharedLayerLedger2D.js'],[]],
+        ['packages/engine/dist/web/WebGL2Host.js',['./sharedLayerLedger2D.js'],[]],
       ]){
         if(!Object.hasOwn(graph,file))continue;
         const edges=[...graph[file]];
@@ -772,6 +777,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       'packages/engine/web/sharedLayers2D.ts':[['static','@egret/contracts']],
       'packages/engine/dist/web/sharedLayers2D.js':[],
       'packages/engine/dist/web/sharedLayers2D.d.ts':[['static','@egret/contracts']],
+      'packages/engine/web/sharedLayerLedger2D.ts':[['static','./sharedHostDeferred.js']],
+      'packages/engine/dist/web/sharedLayerLedger2D.js':[['static','./sharedHostDeferred.js']],
+      'packages/engine/dist/web/sharedLayerLedger2D.d.ts':[['static','./sharedHostDeferred.js']],
     });
     // The tree records and engine affinity live in two leaf modules, so the visual and managed state read them without importing the tree operations or ownership back.
     for(const file of ['packages/runtime/src/ownership.ts','packages/runtime/dist/ownership.js'])reviseFixtureEdges(m15FixtureGraph,file,['./engineAffinity.js','./engineAffinity.js']);
@@ -2186,6 +2194,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       'packages/engine/web/sharedLayers2D.ts':[['static','@egret/contracts']],
       'packages/engine/dist/web/sharedLayers2D.js':[],
       'packages/engine/dist/web/sharedLayers2D.d.ts':[['static','@egret/contracts']],
+      'packages/engine/web/sharedLayerLedger2D.ts':[['static','./sharedHostDeferred.js']],
+      'packages/engine/dist/web/sharedLayerLedger2D.js':[['static','./sharedHostDeferred.js']],
+      'packages/engine/dist/web/sharedLayerLedger2D.d.ts':[['static','./sharedHostDeferred.js']],
     });
     for(const [file,edges]of Object.entries(effectFixtureGraph)){
       const original=existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'';
