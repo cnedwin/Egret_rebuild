@@ -30,8 +30,13 @@ import {
   createViewPainter,
   describeSemanticPart,
   endOf,
+  makeBadge,
+  newMade,
+  partTextOptions,
   prepareRowReplacement,
   readBinding,
+  relative,
+  retainsLastText,
   richStyle,
   semanticParentOf,
   semanticRoleOf
@@ -429,14 +434,17 @@ export function createPlayViews(
       item.part.type === 'toggle' ||
       (item.part.type === 'panel' && bindingOf(item)?.tap !== undefined);
     const pointerOnly = (item: Made): boolean => bindingOf(item)?.pointerOnly === true;
-    const { paint, paintParagraph, requestImage } = createViewPainter({
+    const { paint, requestImage, attachParagraph } = createViewPainter({
       game,
       skin: () => plan.skin,
       hasAction,
       made: () => made,
       ended: () => ended,
       queueImage,
-      failed: cause => hooks.failed(cause)
+      failed: cause => hooks.failed(cause),
+      paragraphCache,
+      paragraphScope: () => (paragraphScope ??= game.engine.createScope()),
+      paragraphModule: () => (paragraphModule ??= import('./playViewParagraph.js'))
     });
     const isShown = (): boolean => !ended && shown && visibleOnStage(root, game.browser.stage);
     const allowsInput = (): boolean => active && isShown() && inView(record);
@@ -540,92 +548,22 @@ export function createPlayViews(
           : undefined;
       const start =
         part.type === 'text' || part.type === 'button' || part.type === 'toggle' ? String(part.text ?? '') : '';
-      const textBinding = part.name === undefined ? undefined : bind[part.name];
-      const retainLastText = (): boolean => {
-        if (part.type !== 'text' || part.paragraph !== undefined) return false;
-        if (textBinding?.retainLastText !== undefined) return textBinding.retainLastText;
-        if (textBinding?.pick === undefined) return false;
-        for (let at = planned.parent; at >= 0; at = plan.parts[at]!.parent) {
-          const ancestor = plan.parts[at]!.part;
-          if (
-            ancestor.type === 'button' ||
-            ancestor.type === 'toggle' ||
-            (ancestor.type === 'panel' && ancestor.name !== undefined && bind[ancestor.name]?.tap !== undefined)
-          )
-            return false;
-        }
-        return true;
-      };
-      const words =
-        (part.type === 'text' && part.paragraph === undefined) || part.type === 'button' || part.type === 'toggle'
-          ? game.text(start, {
-              layer: node,
-              size: part.size ?? (part.type === 'text' ? plan.skin.size : Math.round(plan.skin.size * 0.9)),
-              align: part.type === 'button' ? 'center' : part.type === 'text' ? (part.align ?? 'left') : 'left',
-              baseline: 'middle',
-              ...(part.type === 'text' ? { retainLastText: retainLastText() } : {}),
-              ...(part.type === 'text' && part.bold !== undefined ? { bold: part.bold } : {}),
-              ...(part.type === 'button' ? { bold: true } : {}),
-              ...(part.fontFamily !== undefined ? { fontFamily: part.fontFamily } : {}),
-              ...(part.fontWeight !== undefined ? { fontWeight: part.fontWeight } : {}),
-              ...(part.italic !== undefined ? { italic: part.italic } : {})
-            })
-          : undefined;
+      const textOptions = partTextOptions(part, node, plan.skin, () => retainsLastText(planned, plan, bind));
+      const words = textOptions === undefined ? undefined : game.text(start, textOptions);
       const previous = restoreRoll ? rolls.get(part.name ?? '') : undefined;
-      const item: Made = {
-        part,
+      const item = newMade(
+        planned,
+        plan,
         node,
         scroll,
-        scrollParent: container?.scroll === undefined ? container?.scrollParent : container,
+        container,
         words,
-        paragraph: undefined,
-        image: undefined,
-        rect: relative(planned.rect, planned.parent < 0 ? undefined : plan.parts[planned.parent]!.rect),
-        visible: part.visible ?? true,
-        disabled: false,
-        checked: part.type === 'toggle' ? (part.checked ?? false) : false,
-        selected: part.type === 'button' && part.role === 'tab' ? (part.selected ?? false) : false,
-        value: part.type === 'bar' ? (part.value ?? 1) : 0,
-        color: undefined,
-        text: previous !== undefined ? String(previous.shown) : start,
-        semanticLabel: undefined,
-        badge: false,
-        dot: undefined,
-        focusMark: undefined
-      };
-      if (richStyle(part) !== undefined) {
-        paragraphScope ??= game.engine.createScope();
-        const box = game.sprite(undefined, node);
-        const owner = paragraphScope;
-        paragraphModule ??= import('./playViewParagraph.js');
-        void paragraphModule
-          .then(({ createParagraph }) => {
-            if (ended || !made.includes(item) || owner.state !== 'open') return;
-            const text = createParagraph(game.engine, owner, paragraphCache!);
-            box.addChild(text);
-            item.paragraph = { box, text, key: undefined };
-            paintParagraph(item);
-          })
-          .catch(cause => {
-            if (!ended && made.includes(item)) hooks.failed(cause);
-          });
-      }
+        previous !== undefined ? String(previous.shown) : start
+      );
+      if (richStyle(part) !== undefined) attachParagraph(item, node);
       if (part.type === 'image' && (part.name === undefined || bind[part.name]?.src === undefined))
         requestImage(item, part.src);
-      if (part.name !== undefined && bind[part.name]?.badge !== undefined) {
-        const dot = game.sprite(undefined, node);
-        item.dot = {
-          node: dot,
-          words: game.text('', {
-            layer: dot,
-            size: 13,
-            align: 'center',
-            baseline: 'middle',
-            bold: true,
-            color: 0xffffff
-          })
-        };
-      }
+      if (part.name !== undefined && bind[part.name]?.badge !== undefined) item.dot = makeBadge(game, node);
       node.x = item.rect.x;
       node.y = item.rect.y;
       const binding = part.name === undefined ? undefined : bind[part.name];
@@ -1288,10 +1226,3 @@ function visibleOnStage(node: DisplayObject, stage: DisplayObject, input = false
 
 const visibleRect = (node: DisplayObject, area: ViewRect, screen: ViewRect): ViewRect | undefined =>
   clippedDisplayRect(node, area, screen);
-
-/** A rectangle measured from the corner of the one it is in. */
-function relative(rect: ViewRect, parent: ViewRect | undefined): ViewRect {
-  return parent === undefined
-    ? rect
-    : { x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height };
-}
