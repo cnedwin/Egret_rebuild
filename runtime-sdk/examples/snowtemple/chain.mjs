@@ -17,7 +17,7 @@ const kinds = ['hero', 'blade', 'bow', 'shield'];
 const weapons = ['spear', 'spearEdge', 'sabre', 'sabreEdge', 'short', 'shortEdge', 'rattan', 'longbow'];
 const troop = (game, foe) => foe !== game.boss;
 
-export async function openScene({ glb, bytes }, temple) {
+export async function openScene({ glb, bytes, shield }, temple) {
   const parts = {}, gear = {}, figures = new Map(), arrows = new Map();
   const run = createEncounters({ throughGate: Boolean(temple) }), { scene, camera } = createActorStage({ defaultLights: !temple?.createLighting });
   let lighting;
@@ -31,8 +31,11 @@ export async function openScene({ glb, bytes }, temple) {
   const travels = new Map();
   let pending = 0, paused = false, poseSequence = 0, sampledTick = -1, heroHash;
   const heroKey = 'lin';
-  // Keep each figure and its skeleton until the round ends. Every actor of a
-  // given role shares its loaded geometry and textures while posing separately.
+  const hidden = new Set(), pendingJobs = new Set();
+  let pendingShield, preparedShield, shieldGroup, queuedCommand, loadError, lastRound;
+  let retiredActors = 0, cancelledLoads = 0;
+  // A live actor owns its pose and material instances. Models and weapon
+  // geometry remain shared between all actors of that role.
   function bind(key, actor, kind) {
     if (figures.has(key)) return figures.get(key);
     const figure = createFigure(kind, gear, 'low', parts[kind]);
@@ -51,11 +54,53 @@ export async function openScene({ glb, bytes }, temple) {
   function clearRound() {
     for (const figure of figures.values()) figure.dispose();
     for (const mesh of arrows.values()) mesh.removeFromParent();
-    arrows.clear(); figures.clear(); travels.clear();
+    arrows.clear(); figures.clear(); travels.clear(); hidden.clear();
     sampledTick = -1; pending = 0; lighting?.reset();
   }
+  function releaseShield() {
+    if (pendingShield) { pendingShield.abort(); pendingShield=undefined; cancelledLoads++; }
+    if (preparedShield) { preparedShield.group.dispose(); preparedShield=undefined; }
+    queuedCommand=loadError=undefined;
+    if (!shieldGroup) return;
+    delete parts.shield;
+    for (const name of Object.keys(shieldGroup.gear)) delete gear[name];
+    shieldGroup.dispose();
+    shieldGroup=undefined;
+  }
+  function commitShield(group,pick) {
+    try {
+      parts.shield = bodyParts(group.model.scene,YARD_BONES);
+      Object.assign(gear, group.gear);
+      shieldGroup = group;
+      group.publish();
+      next(pick);
+      if (queuedCommand !== undefined) run.command(queuedCommand);
+    } catch (error) {
+      delete parts.shield;
+      for (const name of Object.keys(group.gear)) delete gear[name];
+      shieldGroup = undefined;
+      group.dispose();
+      loadError = error;
+    } finally { queuedCommand=undefined; }
+  }
+  function prepareShield(pick) {
+    const controller = new AbortController();
+    pendingShield = controller;
+    loadError = undefined;
+    const job = shield.load(controller.signal).then(group => {
+      if (controller.signal.aborted || pendingShield !== controller) { group.dispose(); return; }
+      if (paused) preparedShield = {group,pick};
+      else commitShield(group,pick);
+    }).catch(error => {
+      if (!controller.signal.aborted) { loadError = error; queuedCommand=undefined; }
+    }).finally(() => {
+      if (pendingShield === controller) pendingShield = undefined;
+      pendingJobs.delete(job);
+    });
+    pendingJobs.add(job);
+  }
   function close() {
-    clearRound(); scene.removeChildren();
+    clearRound(); releaseShield(); scene.removeChildren();
     for (const geometry of Object.values(gear)) geometry.dispose();
     gateway?.close(); lighting?.close();
     floor.dispose(); floorMaterial.dispose(); arrow.dispose(); arrowMaterial.dispose();
@@ -66,10 +111,20 @@ export async function openScene({ glb, bytes }, temple) {
     gateway?.update(g.bars);
     lighting?.update(g, events, run.tick ? DT : 0);
     for (const f of g.foes) {
-      if (!visibleFoe(g, f)) continue;
+      if (!visibleFoe(g, f) || hidden.has(f.id)) continue;
       const figure = bind(f.id, f, f.kind);
       const [target, rate] = foePose(f, g.time, travel(f.id, f), figure.gait, DT);
-      figure.root.setPosition(f.x, 0, f.z).setRotation(0, f.face, 0);
+      if (shield) {
+        // Match the chapter view: the dead remain in its roster. Their fall
+        // stays visible until they have sunk completely below the terrain.
+        figure.sink = f.state === 'dead' && f.t > 2.6 ? Math.min(1.4,figure.sink+DT*0.5) : 0;
+        if (figure.sink >= 1.4) {
+          figure.dispose(); figures.delete(f.id); travels.delete(f.id);
+          hidden.add(f.id); retiredActors++;
+          continue;
+        }
+      }
+      figure.root.setPosition(f.x, -figure.sink, f.z).setRotation(0, f.face, 0);
       pose(figure, target, poseRate(f, rate, true), DT);
       if (events.some(e => e.type === 'hit' && e.id === f.id)) figure.flash = 1;
       figure.flash = Math.max(0, figure.flash - DT * 7);
@@ -94,7 +149,7 @@ export async function openScene({ glb, bytes }, temple) {
   }
   function next(pick) { const events = run.advance(pick); if (events) updateView(events); }
   function update(dt) {
-    if (paused || lighting?.held(run.tick) || !['fighting','settling'].includes(run.phase)) return;
+    if (paused || pendingShield || lighting?.held(run.tick) || !['fighting','settling'].includes(run.phase)) return;
     pending += Math.max(0, Math.min(0.1,dt));
     while (pending >= DT && !lighting?.held(run.tick) && ['fighting','settling'].includes(run.phase)) { next(); pending -= DT; }
     if (lighting?.held(run.tick)) pending = 0;
@@ -103,10 +158,22 @@ export async function openScene({ glb, bytes }, temple) {
   function input({ type, x, y }) {
     if (paused || type !== 'down' || x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) return;
     if (lighting?.diagnostic(x, y, run)) return;
-    if (Math.abs(x-384) <= 75 && Math.abs(y-26) <= 18) { clearRound(); run.reset(); updateView(); return; }
+    if (Math.abs(x-384) <= 75 && Math.abs(y-26) <= 18) {
+      if (shield) lastRound=state();
+      clearRound(); releaseShield(); run.reset(); updateView(); return;
+    }
     const button = controls.slice(1).findIndex(([,cx,cy,width]) => Math.abs(cx-x) <= width/2 && Math.abs(cy-y) <= 18);
     if (button < 0) return;
-    if (run.phase === 'choice') next(button); else run.command(button);
+    if (pendingShield || preparedShield) { queuedCommand=button; return; }
+    if (run.phase === 'choice' && shield && !shieldGroup) prepareShield(button);
+    else if (run.phase === 'choice') next(button);
+    else run.command(button);
+  }
+  function checkpoint() {
+    const g=run.game, foe=run.target() ?? g.foes.filter(f=>troop(g,f)).at(-1);
+    return {tick:run.tick, round:run.round, phase:run.phase, party:g.party, heroHp:g.hero.hp, enemyHp:foe?.hp??0,
+      loading:Boolean(pendingShield || preparedShield), stagedShield:Boolean(preparedShield), loadError:loadError?.message, liveActors:figures.size, retiredActors,cancelledLoads,
+      message:loadError ? 'Retry lesson' : pendingShield || preparedShield ? 'Loading shield' : run.caption(), choices:g.choice?.options};
   }
   function state() {
     const g = run.game, h = g.hero, foes = g.foes.filter(f => troop(g, f));
@@ -122,15 +189,27 @@ export async function openScene({ glb, bytes }, temple) {
   }
   try {
     for (const [i,kind] of (temple ? [...kinds, 'lu'] : kinds).entries()) {
+      if (shield && kind==='shield') continue;
       const model = await glb(kind + '-low.glb',200+i*8);
       parts[kind] = bodyParts(model.scene, kind === 'hero' || kind === 'lu' ? BONES : YARD_BONES);
     }
-    for (const name of (temple ? [...weapons, 'glaive', 'glaiveEdge'] : weapons)) gear[name] = equipment(name,await bytes(name+'.bin'));
+    for (const name of (temple ? [...weapons, 'glaive', 'glaiveEdge'] : weapons)) {
+      if (shield && shield.weapons.includes(name)) continue;
+      gear[name] = equipment(name,await bytes(name+'.bin'));
+    }
     if (temple?.createLighting) lighting = await temple.createLighting(scene, bytes);
     camera.far = 100;
     camera.updateProjectionMatrix();
     updateView();
-    return { scene, camera, input, update, state, close, shadows: lighting?.shadows, probeControls: lighting?.controls, messages:temple ? [...messages, ...temple.messages] : messages, choiceLabels:Object.values(BOONS).map(b=>b.name),
-      pause(){paused=true;pending=0;}, resume(){paused=false;pending=0;} };
+    return { scene, camera, input, update, state, close, checkpoint, get lastRound(){return lastRound;},
+      settle:()=>Promise.all([...pendingJobs]),shadows: lighting?.shadows, probeControls: lighting?.controls, messages:temple ? [...messages, ...temple.messages] : messages, choiceLabels:Object.values(BOONS).map(b=>b.name),
+      pause(){paused=true;pending=0;}, resume(){
+        paused=false;pending=0;
+        if (preparedShield) {
+          const {group,pick}=preparedShield;
+          preparedShield=undefined;
+          commitShield(group,pick);
+        }
+      } };
   } catch(error) { close(); throw error; }
 }

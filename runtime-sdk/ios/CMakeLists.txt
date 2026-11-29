@@ -30,7 +30,7 @@ add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFram
 # simulator. Only the simulator and explicitly configured QA bundle carry its duel oracle.
 string(TOLOWER "${CMAKE_OSX_SYSROOT}" egret_apple_sdk)
 if(egret_apple_sdk MATCHES "iphonesimulator" OR EGRET_QA_RECEIPT)
-  target_sources(EgretPlayer PRIVATE app/StreamDuelCheck.m)
+  target_sources(EgretPlayer PRIVATE app/StreamDuelCheck.m app/YardChainCheck.m)
   target_compile_definitions(EgretPlayer PRIVATE EGRET_DUEL_DIAGNOSTICS=1)
 else()
   target_compile_definitions(EgretPlayer PRIVATE EGRET_DUEL_DIAGNOSTICS=0)

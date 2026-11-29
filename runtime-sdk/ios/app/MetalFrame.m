@@ -34,6 +34,10 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_dataPages;
     NSUInteger _residentBytes;
     NSUInteger _residentGeneration;
+#if EGRET_DUEL_DIAGNOSTICS
+    NSMutableDictionary<NSNumber *,NSNumber *> *_pageVersions;
+    NSUInteger _pageSerial;
+#endif
 }
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
     if (!(self = [super init])) return nil;
@@ -63,6 +67,9 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     _pages = [NSMutableDictionary new];
     _worldPages = [NSMutableDictionary new];
     _dataPages = [NSMutableDictionary new];
+#if EGRET_DUEL_DIAGNOSTICS
+    _pageVersions=[NSMutableDictionary new];
+#endif
     const uint8_t white[4] = {255,255,255,255};
     id<MTLTexture> solid = [self texture:[NSData dataWithBytes:white length:4] width:1 height:1 mipmapped:NO linearData:NO];
     if (!solid) { if (error) *error = failure(@"Cannot allocate the solid page"); return nil; }
@@ -113,12 +120,18 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if (oldData) _residentBytes -= pageBytes(oldData.width,oldData.height,YES);
     _dataPages[@(slot)] = maps;
     _pages[@(slot)] = replacement;
+#if EGRET_DUEL_DIAGNOSTICS
+    _pageVersions[@(slot)]=@(++_pageSerial);
+#endif
     if (worldColor) _worldPages[@(slot)] = replacement;
     else [_worldPages removeObjectForKey:@(slot)];
     return YES;
 }
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
 #if EGRET_DUEL_DIAGNOSTICS
+- (NSDictionary<NSNumber *,NSNumber *> *)pageVersions { return [_pageVersions copy]; }
+- (NSArray<NSNumber *> *)residentMeshIds { return [_world residentMeshIds] ?: @[]; }
+- (NSArray<NSNumber *> *)lastDefinitions { return [_world lastDefinitions] ?: @[]; }
 - (NSDictionary *)liveWorldResources {
     // Slot zero is the renderer-owned white fallback and survives page retirement.
     return @{@"pages":@(_pages.count-1), @"color":@(_worldPages.count-1),
@@ -150,14 +163,25 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     _confirmedFrameId = -1;
     _world = nil;
 }
+- (BOOL)releasePage:(NSUInteger)slot {
+    if (!slot || slot>255) return NO;
+    NSNumber *key=@(slot);
+    id<MTLTexture> page=_pages[key], linearPage=_dataPages[key];
+    if (!page) return YES;
+    if (egret_frame2d_page(_decoder,(uint32_t)slot,0,0)) return NO;
+    _residentBytes-=pageBytes(page.width,page.height,page.mipmapLevelCount>1);
+    if (linearPage) _residentBytes-=pageBytes(linearPage.width,linearPage.height,YES);
+    // Earlier command buffers retain their textures until their work completes.
+    [_pages removeObjectForKey:key];
+#if EGRET_DUEL_DIAGNOSTICS
+    [_pageVersions removeObjectForKey:key];
+#endif
+    [_worldPages removeObjectForKey:key];
+    [_dataPages removeObjectForKey:key];
+    return YES;
+}
 - (void)releasePages {
-    for (NSNumber *slot in _pages.allKeys) {
-        if (slot.unsignedIntValue == 0) continue;
-        egret_frame2d_page(_decoder, slot.unsignedIntValue, 0, 0);
-        [_pages removeObjectForKey:slot];
-        [_worldPages removeObjectForKey:slot];
-        [_dataPages removeObjectForKey:slot];
-    }
+    for (NSNumber *slot in _pages.allKeys) if (slot.unsignedIntValue) [self releasePage:slot.unsignedIntValue];
     _residentBytes = 0;
     [self resetResidency];
 }

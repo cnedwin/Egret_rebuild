@@ -7,6 +7,9 @@
 @property(nonatomic,readonly) NSUInteger residentMeshCount, wireGeometryBytes, uploadedGeometryBytes;
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSDictionary *)liveWorldResources;
+- (NSDictionary<NSNumber *,NSNumber *> *)pageVersions;
+- (NSArray<NSNumber *> *)residentMeshIds;
+- (NSArray<NSNumber *> *)lastDefinitions;
 #endif
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor;
@@ -19,4 +22,5 @@
 - (BOOL)discardPreparedWorld:(NSData *)packet target:(id<MTLTexture>)target error:(NSError **)error;
 - (NSData *)readback:(id<MTLTexture>)target;
 - (void)releasePages;
+- (BOOL)releasePage:(NSUInteger)slot;
 @end

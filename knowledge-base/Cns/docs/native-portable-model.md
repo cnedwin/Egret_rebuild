@@ -94,3 +94,19 @@ Windows 上用 RTX 5090 Laptop 显卡，以 768 × 432 运行鸿蒙共用的 GLE
 Apple 工作流在 iPhone 16 模拟器上两次启动这场首战，对照 Metal 的完整与增量画面，在最终合成窗口分别核对林冲与刀手，替换渲染器，并读取关闭前后七张原生图页和八个网格的数量。设备构建另行校验 arm64 归档并发布文件摘要。模拟器回执与归档清单分别保留；签名安装到实体 iPhone 的结果仍待验证。[Apple 与各平台 CI 记录](https://github.com/cnedwin/Egret_rebuild/pull/608/checks)
 
 在已记录的 Metal 模拟器运行中，首帧向 GPU 上传 3,541,700 字节网格数据，之后 303 次战斗绘制均复用原有几何。拒绝失效前序帧和替换渲染器两种情况下，胜利画面的像素均与原画面一致。关场后，七张图页和八个网格全部归零，未完成的资源读取为零。最后一枪在刀手只剩 2 点生命时造成 26 点伤害，原作将生命值限制在零。[模拟器测量和设备构建标识](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-stream-duel-ios.json)
+
+## 草料场两队连续交战
+
+使用同一份固定版本的游戏源码，准备工程时加上 `--encounters` 即可连续打两队。用 **Fight party** 打完首战，选择招式，再用 **Single thrust** 出一枪或用 **Fight party** 连续交战。**Restart** 从新一轮开始。林冲的血量、所选招式、背包、掉落物和关门状态均由原作章节保管。读取盾兵较慢时，游戏时钟停在选招处。读取失败后可重试选招。若在后台读完，则回到前台再应用选择。重开和关闭会取消尚未交付的资源。
+
+```sh
+node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs ../PortedGamesEgret/SnowTemple ./work/fodder-yard-parties --encounters
+npm install --prefix ./work/yard-tools --no-save --ignore-scripts esbuild@0.28.2
+node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs ./work/fodder-yard-parties ./work/yard-tools/node_modules/esbuild
+```
+
+首队的 HUD、林冲、刀手和弓手共用十页。敌人倒地并完全沉入地面后，场景释放该角色的显示对象，原作保留其战斗记录。第二队沿用刀手和弓手资源，另行加载盾兵模型、三张贴图页及其武器。重开时释放盾兵专用页和专属几何。设备重建后，宿主按当前在用页和分批几何恢复本场交战。
+
+在对照路线中，林冲第 1060 步以 104 点血量选招。选定 `parryBreath` 后，第 1124 步遭遇一名盾兵、一名刀手和两名弓手。第 1132 步出枪把敌人血量从 58 打到 45，第 1272 步林冲受到 12 点伤害。源码回归还覆盖盾兵资源读取取消、失败重试，以及仍有读取时关闭游戏。
+
+连续游玩时，第二队新增的几何分成两包，分别为 2,064,444 和 984,652 字节。在沿途额外请求完整恢复快照的对照路线中，入场时发送三包。Windows 的 RTX 5090 Laptop 显卡用共用的 GLES3 渲染器绘制了 2455 帧。13 个检查点分别新建上下文，恢复画面均逐像素一致。几何数据从 1,850,992 字节增至 7,798,688 字节，重开后回到 1,850,992 字节。本地已构建并核对 OpenHarmony API 20 的 arm64 Release HAP，也构建了 Android 裁剪 V8 Release APK；当时 Fold7 未连接。Apple 工作流分别记录 iPhone 16 模拟器的系统切后台与返回，以及未签名的 arm64 设备归档。实体 iPhone 和商用鸿蒙手机的签名安装仍待验收。[OpenHarmony 构建与桌面显卡测量](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-yard-chain.json) · [Android 构建与设备状态](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-encounters-fold7.json)

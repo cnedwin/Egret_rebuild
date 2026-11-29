@@ -15,7 +15,11 @@ export function createHarmonySession(openGame, manifest = {}, saves) {
       saveRemove: key => saves.remove(key)
     }),
     upload(slot, width, height, data, worldColor = false, worldData = false) {
-      published.push({ slot, width, height, data, ...(worldColor && { worldColor }), ...(worldData && { worldData }) });
+      (published ??= []).push({ slot, width, height, data, ...(worldColor && { worldColor }), ...(worldData && { worldData }) });
+      return true;
+    },
+    release(slot) {
+      (published ??= []).push({ slot, release: true });
       return true;
     }
   }, openGame, 'HarmonyOS');
@@ -38,7 +42,14 @@ export function createHarmonySession(openGame, manifest = {}, saves) {
     },
     frame(index, epoch, previous) {
       if (!layout || closing) throw Error('Harmony session unavailable');
-      return scene.frame(index, epoch, previous);
+      try {
+        const packet = scene.frame(index, epoch, previous);
+        // Ordinary frames cross as one ArrayBuffer. Only a changed ownership
+        // snapshot carries page operations, consumed before the first draw.
+        return published ? { packet, pages: published } : packet;
+      } finally {
+        published = undefined;
+      }
     },
     worldGeometryBatch(epoch, frameId, ordinal) {
       if (!layout || closing) throw Error('Harmony session unavailable');

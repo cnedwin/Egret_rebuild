@@ -45,11 +45,11 @@ node build.mjs --hap --sdk /path/to/public-sdk
 
 ## 客户游戏入口
 
-通过 `--entry <本地 ES 模块>` 配置其他游戏。导出 `openGame(host)`，沿用 [iOS 的可移植 EGR2 场景契约](../ios/README.zh-CN.md)：返回逻辑 `width`、`height`、固定不可变图集 `pages`、同步 `capture(tick)`、幂等 `close()`。游戏还可沿用 iOS 的 `input({type,id,x,y,dx,dy})`、`pause()` 和 `resume()` 回调。触点类型为 down/move/up/cancel，坐标及变化量为逻辑舞台单位，触点编号为正整数。公共输入会话最多跟踪 10 个触点，暂停、布局变化与 Surface 销毁取消旧触点。方块示例只接受第一个控制触点，直到它结束。
+通过 `--entry <本地 ES 模块>` 配置其他游戏。导出 `openGame(host)`，沿用 [iOS 的可移植 EGR2 场景契约](../ios/README.zh-CN.md)：返回逻辑 `width`、`height`、初始图集 `pages`、同步 `capture(tick)`、幂等 `close()`。游戏还可沿用 iOS 的 `input({type,id,x,y,dx,dy})`、`pause()` 和 `resume()` 回调。触点类型为 down/move/up/cancel，坐标及变化量为逻辑舞台单位，触点编号为正整数。公共输入会话最多跟踪 10 个触点，暂停、布局变化与 Surface 销毁取消旧触点。方块示例只接受第一个控制触点，直到它结束。
 
 此方案的能力边界：
 
-- 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页 16 MiB、合计 64 MiB 上限。重建渲染器后由游戏重新发布固定图集。
+- 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页 16 MiB、合计 64 MiB 上限。重建渲染器后由游戏重新发布当前仍在使用的全部图集。
 - 2D 支持普通混合、最近邻采样和不透明输出的 EGR2 四边形。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
@@ -60,6 +60,14 @@ node build.mjs --hap --sdk /path/to/public-sdk
 在调用 `createPortableWorld3D` 时，将第二个参数设为 `{skinning: true, residentGeometry: true}`。每次创建 EGL 上下文时，首帧发送完整的 E3D1/2/5 命令。上一帧成功交换缓冲区后，E3D3/4/6 增量帧即可引用其中未变化的几何。移动相机或改变姿态时仍会传送当前视图、变换、骨骼矩阵、绘制顺序和 HUD。修改网格时只重新发送变化的几何定义。若找不到上一帧，宿主会请求同一帧的完整快照。暂停后重建绘图表面会开启新的 EGL 代次。
 
 旗帜示例的首帧传送 1,416 字节，移动相机和改变姿态各传送 644 字节，修改一个网格时传送 952 字节。四帧中的几何定义分别占 776、0、0 和 308 字节。Windows RTX 5090 Laptop 上的共享 Rust GLES 入口与逐帧完整提交的像素一致，拒绝错误帧后保留上一次有效几何，重建 EGL 上下文后也能恢复画面。使用 OpenHarmony API 20 构建的未签名 ARM64 Release HAP 已包含新的 JSVM 宿主和渲染器，鸿蒙真机运行仍待验收。[测量记录及 HAP 校验](../measurements/openharmony-portable-resident.json)
+
+### 在交战中接入第二队角色
+
+动态加载纹理的游戏可提供 `currentPages()`。资源持有关系没变化时，返回相同的数组和页对象。资源组入场或退场时返回新数组，替换同一槽位时使用新页对象。宿主先释放退场的页并上传变化，再绘制当前帧。设备恢复时重新发布当前全部页。释放资源组后调用 `world3D.trimResidentGeometry()`，下一次成功呈现时即可清理已不可见的几何。
+
+《风雪山神庙》的两队敌人共用刀手和弓手模型。选定招式后增加盾手的三页图集，重开后释放这三页。Windows GLES3 对照呈现了 2,455 帧，在 13 个阶段与完整重建逐像素一致。公开 OpenHarmony API 20 已构建未签名的 ARM64 HAP，商业签名和鸿蒙真机测试仍待完成。[构建、GPU 测量与设备范围](../measurements/openharmony-portable-yard-chain.json)。
+
+使用 `node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs <SnowTemple> <游戏目录> --encounters` 准备固定版本的游戏，然后在上文的 HAP 构建中指定该目录。运行 `node runtime-sdk/harmonyos/check-prepared.mjs --project <生成的Stage工程> --target openharmony-api20 --encounters` 可回放包内 JavaScript 并核对资源持有关系。
 
 ## 打包含贴图的 3D 关卡
 

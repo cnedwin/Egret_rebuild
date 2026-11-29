@@ -70,8 +70,22 @@ void RuntimeHost::Pointer(const char* phase, int32_t id, double x, double y) {
         scene_.Pointer(phase, id, x, y);
 }
 
-void RuntimeHost::Attach() {
-    if (renderer_) return;
+int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear) {
+    if (!data) return egret_renderer_release(renderer_, slot);
+    auto status = egret_renderer_upload(renderer_, slot, w, h, data, bytes);
+    if (!status && linear) status = egret_renderer_prepare_world_data_page(renderer_, slot, data, bytes);
+    if (!status && color) status = egret_renderer_prepare_world_page(renderer_, slot, data, bytes);
+    return status;
+}
+
+JsScene::ApplyPage RuntimeHost::PageWriter() {
+    return [this](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear) {
+        return ApplyPage(slot, w, h, data, bytes, color, linear);
+    };
+}
+
+bool RuntimeHost::Attach() {
+    if (renderer_) return true;
     try {
         if (OH_NativeWindow_CreateNativeWindowFromSurfaceId(surfaceId_, &window_) != 0 || !window_)
             throw std::runtime_error("Cannot create Harmony NativeWindow");
@@ -95,14 +109,12 @@ void RuntimeHost::Attach() {
         if (!renderer_) throw std::runtime_error("Cannot create Rust renderer");
         ++epoch_;
         presentedWorld_ = -1;
-        scene_.Publish([&](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool worldColor, bool worldData) {
-            if (egret_renderer_upload(renderer_, slot, w, h, data, bytes) != 0)
-                throw std::runtime_error("Atlas page upload failed");
-            if (worldData && egret_renderer_prepare_world_data_page(renderer_, slot, data, bytes) != 0)
-                throw std::runtime_error("World material data page preparation failed");
-            if (worldColor && egret_renderer_prepare_world_page(renderer_, slot, data, bytes) != 0)
-                throw std::runtime_error("World3D base-color mip chain upload failed");
-        });
+        if (!scene_.Publish(PageWriter())) {
+            Detach();
+            if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony atlas recovery exhausted");
+            return false;
+        }
+        return true;
     } catch (...) { Detach(); throw; }
 }
 
@@ -141,7 +153,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     if (!ready_) return false;
     width = width_; height = height_;
     if (!surfaceId_) return true;
-    Attach();
+    if (!Attach()) return true;
     if ((eglGetCurrentContext() != context_ || eglGetCurrentSurface(EGL_DRAW) != surface_) &&
         !eglMakeCurrent(display_, surface_, surface_, context_)) {
         Detach(eglGetError() == EGL_CONTEXT_LOST);
@@ -170,13 +182,15 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         return egret_renderer_draw_portable_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
     };
     try {
-        drawStatus = scene_.Frame(tick_, epoch_, presentedWorld_, draw);
+        drawStatus = scene_.Frame(tick_, epoch_, presentedWorld_, PageWriter(), draw);
         if (drawStatus == 4 && candidate >= 0) {
             const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : format == '7' ? '7' : '5';
             drawStatus = scene_.RecoverFrame(epoch_, static_cast<uint32_t>(candidate), expected, resetFlags, draw);
         }
     } catch (...) {
-        egret_renderer_discard_world_batches(renderer_);
+        // Malformed input might follow partially applied page changes. Never
+        // reuse that generation or acknowledge the candidate draw.
+        Detach();
         throw;
     }
     if (drawStatus != 0 && drawStatus != 3) egret_renderer_discard_world_batches(renderer_);
