@@ -1,0 +1,1146 @@
+// SPDX-License-Identifier: Apache-2.0
+// Which names each file imports from another package entry, clause by clause: the M15 metadata port and its browser
+// bridge, the M3.2 paragraph protocol, M3.3 native editing, and the entries built on them (WeChat text input, gestures,
+// Play views).
+
+// M15: exact named metadata port and one private browser bridge. No deep-path wildcard.
+const m15DeepClauses = {
+  'packages/engine/web/world3d/markers3D.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createActionControl', 'createControlKeys'],
+      'target': '@egret/engine/ui'
+    },
+    { 'operation': 'import', 'kind': 'type', 'members': ['ActionControl', 'ControlKeys'], 'target': '@egret/engine/ui' }
+  ],
+  'packages/engine/dist/web/world3d/markers3D.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createActionControl', 'createControlKeys'],
+      'target': '@egret/engine/ui'
+    }
+  ],
+  'packages/engine/web/BrowserPlay.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['Bitmap', 'Sprite', 'animate', 'createSharedMaterial2D'],
+      'target': '@egret/engine'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['DisplayObject', 'Engine', 'Graphics', 'Motion', 'Scope'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/BrowserPlay.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['Bitmap', 'Sprite', 'animate', 'createSharedMaterial2D'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/BrowserPlay.d.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['DisplayObject', 'Engine', 'Graphics', 'Motion', 'Scope'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/web/playWidgets.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playWidgets.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playWidgets.d.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/playText.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Scope'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playText.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playText.d.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Scope'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/playAudio.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Scope'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playAudio.js': [],
+  'packages/engine/dist/web/playAudio.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Scope'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/playOverlap.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playOverlap.js': [],
+  'packages/engine/dist/web/playOverlap.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['DisplayObject', 'Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/playTouch.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playTouch.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playTouch.d.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/world3d/app3D.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['createEngine'], 'target': '@egret/engine' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/world3d/app3D.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['createEngine'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/world3d/app3D.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/BrowserGame.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createEngineForProfile', 'SHARED_FRAME_PROFILE_2D'],
+      'target': '@egret/engine'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': [
+        'AssetLease',
+        'DisplayObject',
+        'DiagnosticHandler',
+        'Engine',
+        'Scope',
+        'Stage',
+        'SharedFrameOptions2D',
+        'SharedRenderFrame2D',
+        'Texture'
+      ],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/BrowserGame.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createEngineForProfile', 'SHARED_FRAME_PROFILE_2D'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/BrowserGame.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': [
+        'AssetLease',
+        'DisplayObject',
+        'DiagnosticHandler',
+        'Engine',
+        'Scope',
+        'Stage',
+        'SharedFrameOptions2D',
+        'SharedRenderFrame2D',
+        'Texture'
+      ],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/web/BrowserGameTextures.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createAssetRef', 'createAssetType', 'createImageData2D', 'createTexture', 'isTexture'],
+      'target': '@egret/engine'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AssetLease', 'DisplayObject', 'Engine', 'Scope', 'Texture'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/BrowserGameTextures.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createAssetRef', 'createAssetType', 'createImageData2D', 'createTexture', 'isTexture'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/BrowserGameTextures.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AssetLease', 'DisplayObject', 'Engine', 'Scope', 'Texture'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/web/browserGameFrameUsage.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/browserGameFrameUsage.js': [],
+  'packages/engine/dist/web/browserGameFrameUsage.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/browserGameLabels.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': [
+        'Bitmap',
+        'copyImageData2DPixels',
+        'createAssetRef',
+        'createAssetType',
+        'createImageData2D',
+        'createTexture',
+        'isTexture',
+        'Sprite'
+      ],
+      'target': '@egret/engine'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AssetLease', 'DisplayObject', 'Engine', 'Scope', 'Texture'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/browserGameLabels.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': [
+        'Bitmap',
+        'copyImageData2DPixels',
+        'createAssetRef',
+        'createAssetType',
+        'createImageData2D',
+        'createTexture',
+        'isTexture',
+        'Sprite'
+      ],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/dist/web/browserGameLabels.d.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['Sprite'], 'target': '@egret/engine' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AssetLease', 'Engine', 'Scope', 'Texture'],
+      'target': '@egret/engine'
+    }
+  ],
+  'packages/engine/web/BrowserStatsPanel.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/BrowserStatsPanel.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['SharedRenderFrame2D'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/src/fontContentLoader.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest', 'inspectFontArtifact'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceManifestEntry'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/fontContentLoader.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest', 'inspectFontArtifact'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/fontContentLoader.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/web/ManifestFontContentLoader.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' },
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createFontContentLoader'],
+      'target': '@egret/engine/resources'
+    },
+    { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/web/ManifestFontContentLoader.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createFontContentLoader'],
+      'target': '@egret/engine/resources'
+    }
+  ],
+  'packages/engine/dist/web/ManifestFontContentLoader.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/web/CanvasKitFontSetProvider.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['FontContentLoader', 'FontContentGroup'],
+      'target': '@egret/engine/resources'
+    }
+  ],
+  'packages/engine/dist/web/CanvasKitFontSetProvider.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' }
+  ],
+  // M2.1: bounded content assembly and public, explicit browser composition only.
+  'packages/engine/src/contentLoader.ts': [
+    {
+      operation: 'import',
+      kind: 'value',
+      members: ['isAdmittedResourceManifest'],
+      target: '@egret/contracts/resources'
+    },
+    {
+      operation: 'import',
+      kind: 'type',
+      members: ['AdmittedResourceManifest', 'ResourceManifestEntry'],
+      target: '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/contentLoader.js': [
+    {
+      operation: 'import',
+      kind: 'value',
+      members: ['isAdmittedResourceManifest'],
+      target: '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/contentLoader.d.ts': [
+    { operation: 'import', kind: 'type', members: ['AdmittedResourceManifest'], target: '@egret/contracts/resources' }
+  ],
+  'packages/engine/src/internal/contentFactoryState.ts': [
+    { operation: 'import', kind: 'type', members: ['AdmittedResourceManifest'], target: '@egret/contracts/resources' }
+  ],
+  'packages/engine/dist/internal/contentFactoryState.d.ts': [
+    { operation: 'import', kind: 'type', members: ['AdmittedResourceManifest'], target: '@egret/contracts/resources' }
+  ],
+  'packages/engine/web/resources.ts': [
+    { operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' },
+    { operation: 'import', kind: 'value', members: ['createContentLoader'], target: '@egret/engine/resources' },
+    {
+      operation: 'import',
+      kind: 'type',
+      members: ['ContentGroup', 'ContentLoader', 'ManifestGroupOptions'],
+      target: '@egret/engine/resources'
+    },
+    { operation: 'import', kind: 'type', members: ['AdmittedResourceManifest'], target: '@egret/contracts/resources' }
+  ],
+  'packages/engine/dist/web/resources.js': [
+    { operation: 'import', kind: 'value', members: ['createContentLoader'], target: '@egret/engine/resources' }
+  ],
+  'packages/engine/dist/web/resources.d.ts': [
+    { operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' },
+    { operation: 'import', kind: 'type', members: ['ContentLoader'], target: '@egret/engine/resources' },
+    { operation: 'import', kind: 'type', members: ['AdmittedResourceManifest'], target: '@egret/contracts/resources' }
+  ],
+  // M3.2: ordinary UI content keeps exact numeric runtime imports.
+  'packages/engine/src/ui/virtualList.ts': [
+    { operation: 'import', kind: 'type', members: ['UiHeightView'], target: '@egret/runtime/ui' }
+  ],
+  'packages/engine/dist/ui/virtualList.d.ts': [
+    { operation: 'import', kind: 'type', members: ['UiHeightView'], target: '@egret/runtime/ui' }
+  ],
+  'packages/engine/src/ui/leafContent.ts': [
+    { operation: 'import', kind: 'value', members: ['captureUiLayout'], target: '@egret/runtime/ui' },
+    {
+      operation: 'import',
+      kind: 'type',
+      members: ['UiLayoutNode', 'UiLayoutTree', 'UiMeasurement'],
+      target: '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/ui/leafContent.js': [
+    { operation: 'import', kind: 'value', members: ['captureUiLayout'], target: '@egret/runtime/ui' }
+  ],
+  'packages/engine/dist/ui/leafContent.d.ts': [
+    { operation: 'import', kind: 'type', members: ['UiLayoutNode', 'UiLayoutTree'], target: '@egret/runtime/ui' }
+  ],
+  // M3.4: explicit pure theme numeric imports; no resource or host authority.
+  'packages/engine/src/ui/theme.ts': [
+    { operation: 'import', kind: 'value', members: ['captureUiLayout'], target: '@egret/runtime/ui' },
+    { operation: 'import', kind: 'type', members: ['UiLayoutTree', 'UiLayoutNode'], target: '@egret/runtime/ui' }
+  ],
+  'packages/engine/dist/ui/theme.js': [
+    { operation: 'import', kind: 'value', members: ['captureUiLayout'], target: '@egret/runtime/ui' }
+  ],
+  'packages/engine/dist/ui/theme.d.ts': [
+    { operation: 'import', kind: 'type', members: ['UiLayoutTree'], target: '@egret/runtime/ui' }
+  ],
+  // M3.1: exact optional UI value and erased assembly clauses only.
+  'packages/engine/src/internal/uiFactoryState.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['createUiDisplayOperations', 'UiDisplayOperations'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/internal/uiFactoryState.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['createUiDisplayOperations', 'UiDisplayOperations'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/src/ui/types.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiLayoutNode', 'UiDirtyKind', 'UiLayoutBox'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/ui/types.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiLayoutNode', 'UiDirtyKind', 'UiLayoutBox'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/src/ui/uiRoot.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['captureUiLayout', 'planUiLayout', 'createUiDisplayOperations'],
+      'target': '@egret/runtime/ui'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiHeightIndex', 'UiLayoutTree', 'UiLayoutPlan'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/ui/uiRoot.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['captureUiLayout', 'planUiLayout', 'createUiDisplayOperations'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/src/ui/uiRootModel.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['captureUiLayout'], 'target': '@egret/runtime/ui' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiHeightIndex', 'UiLayoutTree', 'UiLayoutNode', 'UiLayoutPlan', 'UiLayoutBox'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/ui/uiRootModel.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['captureUiLayout'], 'target': '@egret/runtime/ui' }
+  ],
+  'packages/engine/dist/ui/uiRootModel.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiHeightIndex', 'UiLayoutTree', 'UiLayoutNode', 'UiLayoutPlan', 'UiLayoutBox'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/src/ui/uiRootDisplay.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiDisplayOperations', 'UiDisplayUpdate', 'UiHeightIndex', 'UiLayoutTree'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/ui/uiRootDisplay.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiDisplayOperations', 'UiDisplayUpdate', 'UiHeightIndex', 'UiLayoutTree'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/src/ui/uiRootBindings.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiDisplayOperations', 'UiHeightIndex'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/ui/uiRootBindings.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiDisplayOperations', 'UiHeightIndex'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/src/ui/uiRootPreparation.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['UiHeightIndex'], 'target': '@egret/runtime/ui' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiDisplayOperations', 'UiLayoutNode', 'UiLayoutPlan', 'UiLayoutTree', 'planUiLayout'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/dist/ui/uiRootPreparation.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['UiHeightIndex'], 'target': '@egret/runtime/ui' }
+  ],
+  'packages/engine/dist/ui/uiRootPreparation.d.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['UiHeightIndex'], 'target': '@egret/runtime/ui' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiDisplayOperations', 'UiLayoutPlan', 'UiLayoutTree', 'planUiLayout'],
+      'target': '@egret/runtime/ui'
+    }
+  ],
+  'packages/engine/src/ui/uiRootCommit.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['UiDisplayOperations'], 'target': '@egret/runtime/ui' }
+  ],
+  'packages/engine/dist/ui/uiRootCommit.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['UiDisplayOperations'], 'target': '@egret/runtime/ui' }
+  ],
+  // M2.1: exact optional content adapter clauses; no general deep-import allowance.
+  'packages/project/src/resources/content.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': [
+        'AdmittedResourceManifest',
+        'ResourceBuildPlanDescription',
+        'ResourceBuildSourceEntry',
+        'ResourceManifestResult'
+      ],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['buildResourceManifest', 'evaluateResourceBuildKeys', 'validateResourceBuildPlanDescription'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/project/dist/resources/content.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['buildResourceManifest', 'evaluateResourceBuildKeys', 'validateResourceBuildPlanDescription'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/project/dist/resources/content.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceBuildPlanDescription'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/Engine.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/manifestAssetGroup.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/manifestResourceState.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceManifestEntry'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/manifestResourceState.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/dist/web/ManifestByteSource.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceManifestEntry'],
+      'target': '@egret/contracts/resources'
+    },
+    { 'operation': 'import', 'kind': 'type', 'members': ['ManifestBinding'], 'target': '#egret-manifest-resources' }
+  ],
+  'packages/engine/dist/web/ManifestByteSource.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['requireManifestBinding', 'requireManifestAssetRef'],
+      'target': '#egret-manifest-resources'
+    }
+  ],
+  'packages/engine/src/Engine.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/src/manifestAssetGroup.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceManifestEntry'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/src/manifestResourceState.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceManifestEntry'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/engine/web/ManifestByteSource.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['isAdmittedResourceManifest'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceManifestEntry'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['requireManifestBinding', 'requireManifestAssetRef'],
+      'target': '#egret-manifest-resources'
+    },
+    { 'operation': 'import', 'kind': 'type', 'members': ['ManifestBinding'], 'target': '#egret-manifest-resources' }
+  ],
+  'packages/project/dist/resources/index.d.ts': [
+    {
+      'operation': 'export',
+      'kind': 'type',
+      'members': ['ResourceBuildPlanDescription'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'export',
+      'kind': 'type',
+      'members': [
+        'ResourceBuildDescription',
+        'ResourceBuildEntry',
+        'ResourceManifestEntry',
+        'AdmittedResourceManifest'
+      ],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/project/dist/resources/manifest.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['AdmittedResourceManifest', 'ResourceBuildDescription'],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/project/dist/resources/manifest.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': [
+        'admitResourceManifest',
+        'serializeResourceManifest as encodeManifest',
+        'validateResourceBuildDescription'
+      ],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/project/src/resources/index.ts': [
+    {
+      'operation': 'export',
+      'kind': 'type',
+      'members': ['ResourceBuildPlanDescription'],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'export',
+      'kind': 'type',
+      'members': [
+        'ResourceBuildDescription',
+        'ResourceBuildEntry',
+        'ResourceManifestEntry',
+        'AdmittedResourceManifest'
+      ],
+      'target': '@egret/contracts/resources'
+    }
+  ],
+  'packages/project/src/resources/manifest.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': [
+        'AdmittedResourceManifest',
+        'ResourceBuildDescription',
+        'ResourceBuildEntry',
+        'ResourceManifestResult'
+      ],
+      'target': '@egret/contracts/resources'
+    },
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': [
+        'admitResourceManifest',
+        'serializeResourceManifest as encodeManifest',
+        'validateResourceBuildDescription'
+      ],
+      'target': '@egret/contracts/resources'
+    }
+  ]
+};
+Object.assign(
+  m15DeepClauses,
+  Object.fromEntries(
+    ['packages/engine/web/browserGameParagraph.ts', 'packages/engine/dist/web/browserGameParagraph.d.ts'].map(file => [
+      file,
+      [{ operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' }]
+    ])
+  )
+);
+const m15ClauseKey = row => JSON.stringify([row.operation, row.kind, row.target, [...row.members].sort()]);
+// M3.2: exact optional protocol clauses; no same-package value/deep-import wildcard.
+const m32ParagraphDeepClauses = {
+  'packages/engine/web/CanvasKitFontSetProvider.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['ParagraphProvider', 'ParagraphRequest'],
+      'target': '@egret/engine/paragraph'
+    }
+  ],
+  'packages/engine/dist/web/CanvasKitFontSetProvider.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['ParagraphProvider'], 'target': '@egret/engine/paragraph' }
+  ],
+  'packages/engine/web/canvasKitParagraphGeometry.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': [
+        'ParagraphMetrics',
+        'ParagraphRequest',
+        'ParagraphTextCluster',
+        'ParagraphTextGeometryData',
+        'ParagraphTextLine'
+      ],
+      'target': '@egret/engine/paragraph'
+    }
+  ],
+  'packages/engine/dist/web/canvasKitParagraphGeometry.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['ParagraphMetrics', 'ParagraphRequest', 'ParagraphTextGeometryData'],
+      'target': '@egret/engine/paragraph'
+    }
+  ],
+  'packages/engine/src/paragraph.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['Paragraph', 'ParagraphCache'],
+      'target': '@egret/runtime/paragraph'
+    },
+    {
+      'operation': 'export',
+      'kind': 'value',
+      'members': ['createParagraphCache'],
+      'target': '@egret/runtime/paragraph'
+    }
+  ],
+  'packages/engine/dist/paragraph.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['Paragraph', 'ParagraphCache'],
+      'target': '@egret/runtime/paragraph'
+    },
+    {
+      'operation': 'export',
+      'kind': 'value',
+      'members': ['createParagraphCache'],
+      'target': '@egret/runtime/paragraph'
+    }
+  ],
+  'packages/engine/dist/paragraph.js': [
+    {
+      'operation': 'export',
+      'kind': 'value',
+      'members': ['createParagraphCache'],
+      'target': '@egret/runtime/paragraph'
+    }
+  ],
+  'packages/engine/web/CanvasKitParagraphProvider.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['ParagraphProvider', 'ParagraphRaster', 'ParagraphRequest'],
+      'target': '@egret/engine/paragraph'
+    }
+  ],
+  'packages/engine/dist/web/CanvasKitParagraphProvider.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['ParagraphProvider'],
+      'target': '@egret/engine/paragraph'
+    }
+  ]
+};
+// M3.3: exact optional native-edit clauses; no new package or private wildcard.
+const nativeEditingDeepClauses = {
+  'packages/engine/src/ui/textEditor.ts': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createTextEditState'],
+      'target': '@egret/runtime/ui/editing'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['TextEditState', 'TextEditSession', 'TextEditSample', 'TextEditSelection', 'TextEditResult'],
+      'target': '@egret/runtime/ui/editing'
+    }
+  ],
+  'packages/engine/dist/ui/textEditor.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['createTextEditState'],
+      'target': '@egret/runtime/ui/editing'
+    }
+  ],
+  'packages/engine/dist/ui/textEditor.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['TextEditState', 'TextEditSession', 'TextEditSample', 'TextEditResult'],
+      'target': '@egret/runtime/ui/editing'
+    }
+  ],
+  'packages/engine/src/ui/textEditorTypes.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['TextEditSelection', 'TextEditSnapshot'],
+      'target': '@egret/runtime/ui/editing'
+    },
+    { 'operation': 'export', 'kind': 'type', 'members': ['TextEditSelection'], 'target': '@egret/runtime/ui/editing' }
+  ],
+  'packages/engine/dist/ui/textEditorTypes.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['TextEditSelection', 'TextEditSnapshot'],
+      'target': '@egret/runtime/ui/editing'
+    },
+    { 'operation': 'export', 'kind': 'type', 'members': ['TextEditSelection'], 'target': '@egret/runtime/ui/editing' }
+  ],
+  'packages/engine/web/BrowserTextEditor.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['KeyboardInput'], 'target': '@egret/engine/web/keyboard' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['UiRoot'], 'target': '@egret/engine/ui' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiTextEditor', 'UiTextEditorTarget', 'TextEditSelection'],
+      'target': '@egret/engine/ui/editing'
+    },
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['bindTextEditorHost', 'requireEditorEngine'],
+      'target': '#egret-text-editor'
+    },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['TextEditorHostPort', 'EditorPresentation'],
+      'target': '#egret-text-editor'
+    }
+  ],
+  'packages/engine/dist/web/BrowserTextEditor.js': [
+    {
+      'operation': 'import',
+      'kind': 'value',
+      'members': ['bindTextEditorHost', 'requireEditorEngine'],
+      'target': '#egret-text-editor'
+    }
+  ],
+  'packages/engine/dist/web/BrowserTextEditor.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['KeyboardInput'], 'target': '@egret/engine/web/keyboard' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['UiRoot'], 'target': '@egret/engine/ui' },
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['UiTextEditor', 'UiTextEditorTarget'],
+      'target': '@egret/engine/ui/editing'
+    }
+  ],
+  'packages/engine/web/editorFonts.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['FontContentLoader', 'FontContentGroup'],
+      'target': '@egret/engine/resources'
+    },
+    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' },
+    { 'operation': 'import', 'kind': 'value', 'members': ['requireEditorEngine'], 'target': '#egret-text-editor' }
+  ],
+  'packages/engine/dist/web/editorFonts.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['requireEditorEngine'], 'target': '#egret-text-editor' }
+  ],
+  'packages/engine/dist/web/editorFonts.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['FontContentLoader'], 'target': '@egret/engine/resources' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
+  ]
+};
+for (const [file, clauses] of Object.entries(nativeEditingDeepClauses))
+  m15DeepClauses[file] = [...(m15DeepClauses[file] ?? []), ...clauses];
+// Text input through WeChat's keyboard gives the object of the browser text input: its types alone.
+Object.assign(m15DeepClauses, {
+  'packages/engine/web/WechatKeyboardTextInput.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': [
+        'BrowserTextInput',
+        'BrowserTextInputEnterHint',
+        'BrowserTextInputRectangle',
+        'BrowserTextInputRequest',
+        'BrowserTextInputSnapshot'
+      ],
+      'target': '@egret/engine/web/text-input'
+    }
+  ],
+  'packages/engine/dist/web/WechatKeyboardTextInput.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['BrowserTextInput'], 'target': '@egret/engine/web/text-input' }
+  ]
+});
+// Gestures are made of the engine's root entry: its timer and its types.
+Object.assign(m15DeepClauses, {
+  'packages/engine/web/gestures.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['after'], 'target': '@egret/engine' },
+    { 'operation': 'import', 'kind': 'type', 'members': ['Delayed', 'Engine'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/gestures.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['after'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/gestures.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
+  ]
+});
+// Views of play draw with the game's own sprites: the type of one is all they take from the root entry.
+Object.assign(m15DeepClauses, {
+  'packages/engine/web/playView.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playView.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/playViewParts.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/dist/web/playViewParts.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
+  ],
+  'packages/engine/web/playViewScroll.ts': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
+  ],
+  'packages/engine/dist/web/playViewScroll.js': [
+    { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
+  ]
+});
+for (const [file, clauses] of Object.entries({
+  'packages/engine/src/ui/textEditor.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['Paragraph', 'ParagraphTextGeometry'],
+      'target': '@egret/runtime/paragraph'
+    }
+  ],
+  'packages/engine/dist/ui/textEditor.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['ParagraphTextGeometry'],
+      'target': '@egret/runtime/paragraph'
+    }
+  ],
+  'packages/engine/src/ui/textEditorTypes.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['ParagraphCache', 'ParagraphTextGeometry'],
+      'target': '@egret/runtime/paragraph'
+    }
+  ],
+  'packages/engine/dist/ui/textEditorTypes.d.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': ['ParagraphCache', 'ParagraphTextGeometry'],
+      'target': '@egret/runtime/paragraph'
+    }
+  ]
+}))
+  m32ParagraphDeepClauses[file] = [...(m32ParagraphDeepClauses[file] ?? []), ...clauses];
+// Rich Play views opt into paragraph layout. The plain view remains a cold import.
+// The canvas paragraph provider takes the provider protocol's types, as the CanvasKit provider does.
+Object.assign(m32ParagraphDeepClauses, {
+  'packages/engine/web/CanvasParagraphProvider.ts': [
+    {
+      'operation': 'import',
+      'kind': 'type',
+      'members': [
+        'ParagraphLine',
+        'ParagraphProvider',
+        'ParagraphRaster',
+        'ParagraphRequest',
+        'ParagraphTextCluster',
+        'ParagraphTextLine'
+      ],
+      'target': '@egret/engine/paragraph'
+    }
+  ],
+  'packages/engine/dist/web/CanvasParagraphProvider.d.ts': [
+    { 'operation': 'import', 'kind': 'type', 'members': ['ParagraphProvider'], 'target': '@egret/engine/paragraph' }
+  ]
+});
+Object.assign(m32ParagraphDeepClauses, {
+  'packages/engine/web/playView.ts': [
+    { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
+  ],
+  'packages/engine/dist/web/playView.d.ts': [
+    { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
+  ],
+  'packages/engine/web/playViewParts.ts': [
+    { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
+  ],
+  'packages/engine/dist/web/playViewParts.d.ts': [
+    { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
+  ],
+  ...Object.fromEntries(
+    ['web/playViewParagraph.ts', 'dist/web/playViewParagraph.js', 'dist/web/playViewParagraph.d.ts'].map(file => [
+      'packages/engine/' + file,
+      [{ operation: 'export', kind: 'value', members: ['createParagraph'], target: '@egret/engine/paragraph' }]
+    ])
+  )
+});
+Object.assign(m32ParagraphDeepClauses, {
+  'packages/engine/web/browserGameParagraph.ts': [
+    {
+      operation: 'import',
+      kind: 'value',
+      members: ['createParagraph', 'createParagraphCache'],
+      target: '@egret/engine/paragraph'
+    },
+    {
+      operation: 'import',
+      kind: 'type',
+      members: ['Paragraph', 'ParagraphMetrics', 'ParagraphRequestInput', 'ParagraphTextAlign'],
+      target: '@egret/engine/paragraph'
+    }
+  ],
+  'packages/engine/dist/web/browserGameParagraph.js': [
+    {
+      operation: 'import',
+      kind: 'value',
+      members: ['createParagraph', 'createParagraphCache'],
+      target: '@egret/engine/paragraph'
+    }
+  ],
+  'packages/engine/dist/web/browserGameParagraph.d.ts': [
+    {
+      operation: 'import',
+      kind: 'type',
+      members: ['Paragraph', 'ParagraphMetrics', 'ParagraphTextAlign'],
+      target: '@egret/engine/paragraph'
+    }
+  ]
+});
+
+export { m15ClauseKey, m15DeepClauses, m32ParagraphDeepClauses, nativeEditingDeepClauses };

@@ -8,6 +8,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {ownerRelativePath,samePhysicalPath} from '../../tools/lib/file-identity.mjs';
+import { readBoundaryChecker, writeBoundaryChecker } from './boundary-checker.mjs';
 
 export const repository=fileURLToPath(new URL('../..',import.meta.url));
 export const parent=path.join(repository,'work');
@@ -70,7 +71,7 @@ export function isolated(action) {
       write(resolution,"export * from '../../../../../"+relative+"';\n");
       assert.deepEqual(readFileSync(path.join(root,relative)),actual);
     }
-    write('tools/check-boundaries.mjs',readFileSync(path.join(repository,'tools/check-boundaries.mjs'),'utf8'));
+    writeBoundaryChecker(root,readBoundaryChecker(repository));
     return action({root,write,edit,check:()=>run(['tools/check-boundaries.mjs'],root)});
   } finally {
     const resolved=realpathSync(root);
