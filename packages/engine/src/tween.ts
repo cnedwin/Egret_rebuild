@@ -1,4 +1,5 @@
 import { EgretError, Scope } from '@egret/runtime';
+import { observeRejectedResult } from './internal/observeRejection.js';
 import type { GameClock, GameClockHandler, GameClockSubscription, GameClockTick } from './gameClockTypes.js';
 import type { Tween, TweenEasing, TweenOptions, TweenState } from './tweenTypes.js';
 
@@ -145,20 +146,6 @@ function retire(record: TweenRecord, terminal: 'completed' | 'stopped' | 'failed
 function scopeIsOpen(record: TweenRecord): boolean {
   const scope = record.scope;
   return scope !== undefined && record.context.isEngineScope(scope) && Reflect.apply(scopeState, scope, []) === 'open';
-}
-
-/** Forbidden asynchronous results are observed without becoming an idle barrier. */
-function observeRejectedResult(result: unknown): void {
-  const ignoreRejection = (): void => {};
-  try {
-    void Reflect.apply(Promise.prototype.then, result, [undefined, ignoreRejection]);
-  } catch {
-    try {
-      void Promise.resolve(result).then(undefined, ignoreRejection);
-    } catch {
-      /* Observation cannot replace TWEEN_CALLBACK_RETURN_INVALID. */
-    }
-  }
 }
 
 function invokeCallback(
