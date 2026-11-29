@@ -179,6 +179,14 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
             format = candidate >= 0 ? bytes[3] : 0;
             if (format == '7' && length >= 164) resetFlags = (bytes[160] & 2u) | 1u;
         }
+        // Standalone advanced 2D uses the shared GLES project executor. Keep
+        // World3D and EGR2 on the existing portable-resident profile, with its
+        // material and predecessor admission checks unchanged.
+        if (bytes[0] == 'E' && bytes[1] == 'G' && bytes[2] == 'R' &&
+            bytes[3] >= '3' && bytes[3] <= '6') {
+            if (bytes[16] != 255) return int32_t{1}; // Opaque standalone target only.
+            return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
+        }
         return egret_renderer_draw_portable_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
     };
     try {

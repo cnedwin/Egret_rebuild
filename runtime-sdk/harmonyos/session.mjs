@@ -22,7 +22,7 @@ export function createHarmonySession(openGame, manifest = {}, saves) {
       (published ??= []).push({ slot, release: true });
       return true;
     }
-  }, openGame, 'HarmonyOS');
+  }, openGame, 'HarmonyOS', {advanced2D:true});
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,

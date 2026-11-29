@@ -40,13 +40,15 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
-          node --test tests/runtime-sdk-harmony-session.test.mjs runtime-sdk/harmonyos/asset-reads.test.mjs runtime-sdk/harmonyos/public-sdk.test.mjs runtime-sdk/project/portable-android.test.mjs
+          node --test tests/runtime-sdk-harmony-session.test.mjs runtime-sdk/harmonyos/asset-reads.test.mjs runtime-sdk/harmonyos/public-sdk.test.mjs runtime-sdk/harmonyos/advanced-2d.test.mjs runtime-sdk/project/portable-android.test.mjs
           node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/harmony"
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony" --target harmonyos
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/examples/portable-square/game.mjs --out "$RUNNER_TEMP/harmony-portable"
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-portable"
+          node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/harmonyos/examples/advanced-2d.mjs --out "$RUNNER_TEMP/harmony-advanced-2d"
+          node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-advanced-2d" --advanced-2d
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project runtime-sdk/examples/portable-world3d --out "$RUNNER_TEMP/harmony-world"
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-world" --world3d
           node runtime-sdk/examples/portable-model/prepare.mjs "$RUNNER_TEMP/gate"

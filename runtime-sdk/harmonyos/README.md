@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-The HarmonyOS NEXT Stage application runs a bundled game in the system JSVM and presents it through an ArkTS XComponent, NativeWindow and EGL/GLES3. It shares Android's Rust GLES renderer for EGR2 and portable World3D. The default 320 × 192 example moves a square on touch. The [Fodder Yard duel](../../knowledge-base/en/docs/native-portable-model.md#streaming-the-fodder-yard-duel) streams two skinned fighters into the same scene.
+The HarmonyOS NEXT Stage application runs a bundled game in the system JSVM and presents it through an ArkTS XComponent, NativeWindow and EGL/GLES3. It shares Android's Rust GLES renderer for EGR2–EGR6 and portable World3D. The default 320 × 192 example moves a square on touch. The [Fodder Yard duel](../../knowledge-base/en/docs/native-portable-model.md#streaming-the-fodder-yard-duel) streams two skinned fighters into the same scene.
 
 ## Build a HAP project
 
@@ -45,15 +45,31 @@ Use an existing portable project directory for `--project`, or generate the penn
 
 ## Customer game entry
 
-Use `--entry <local-es-module>` to include a different game. Export `openGame(host)` as in the [iOS portable EGR2 scene contract](../ios/README.md#package-your-own-game). Return logical `width` and `height`, initial atlas `pages`, synchronous `capture(tick)` and an idempotent `close()`. A game can additionally expose the same `input({type,id,x,y,dx,dy})`, `pause()` and `resume()` callbacks as on iOS. Input is in logical stage coordinates and deltas; type is down/move/up/cancel; touch IDs are positive. The common input session tracks up to 10 pointers; pause, layout changes and surface loss cancel old contacts before resuming. The example uses a single controlling pointer and ignores subsequent contacts until it ends.
+Use `--entry <local-es-module>` to include a different game. Export `openGame(host)` as in the [iOS portable scene contract](../ios/README.md#package-your-own-game). Return logical `width` and `height`, initial atlas `pages`, synchronous `capture(tick)` and an idempotent `close()`. A game can additionally expose the same `input({type,id,x,y,dx,dy})`, `pause()` and `resume()` callbacks as on iOS. Input is in logical stage coordinates and deltas; type is down/move/up/cancel; touch IDs are positive. The common input session tracks up to 10 pointers; pause, layout changes and surface loss cancel old contacts before resuming. The example uses a single controlling pointer and ignores subsequent contacts until it ends.
 
 At this profile boundary:
 
 - Logical dimensions are 1–16,384, at most 255 unique page slots; straight packed RGBA8 pages have a 16 MiB/page and 64 MiB/set limit. Recreating the renderer republishes the current page set.
-- The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts full indexed E3D1/E3D2 frames and opt-in E3D5 frames with skinned and rigid draws. Each draw may use a base-color map. Depth and a transparent EGR2 HUD share the frame. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
+- The 2D profile accepts opaque standalone EGR2–EGR6 project frames. The 3D profile accepts full indexed E3D1/E3D2 frames and opt-in E3D5 frames with skinned and rigid draws. Each draw may use a base-color map. Depth and a transparent EGR2 HUD share the frame. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
-- The streamed profile accepts E3G1 geometry batches and E3D7 draws with normal and metallic/roughness maps, vertex colors and emissive color. Extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside this profile. Frame pacing awaits native device testing.
+- The streamed profile accepts E3G1 geometry batches and E3D7 draws with normal and metallic/roughness maps, vertex colors and emissive color. Extended lighting, advanced mixed World3D overlays, network, audio, IME and Egret 5 compatibility remain outside this profile. Frame pacing awaits native device testing.
+
+## Standalone advanced 2D
+
+The same standalone `openGame(host)` contract accepts opaque project frames with the shared GLES3 renderer. EGR3 carries trimmed and rotated atlas regions, EGR4 interleaves indexed textured meshes with quads in paint order, EGR5 adds supported multiply/add blending, linear filtering and per-vertex color, and EGR6 brackets supported isolated subtree effects such as color matrices and glow. Ordinary EGR2 captures retain their preceding path. A mixed World3D scene continues to require a transparent EGR2 overlay. The renderer uses the existing 2 MiB per-packet, page count and page-byte limits.
+
+A game may publish a new immutable `currentPages()` snapshot. A changed standalone slot uses the normal native upload to replace the texture, and removed slots are released before drawing. On a new EGL generation the complete current snapshot is uploaded before the next frame.
+
+The authored advanced-2D fixture exercises atlas mapping, an animated indexed mesh with UI drawn above it, blending, nested clipped effects and return to an ordinary sprite. Touch the center of the stage to advance through the five panels, indicated by the white step marker. The mesh panel intentionally animates with the logical tick. Choose a static panel to compare screenshots before and after backgrounding.
+
+```sh
+node --test runtime-sdk/harmonyos/advanced-2d.test.mjs
+node runtime-sdk/harmonyos/prepare.mjs --entry runtime-sdk/harmonyos/examples/advanced-2d.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-advanced-2d
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-advanced-2d --advanced-2d
+```
+
+The actual prepared JavaScript bundle passed in a bare Node context. It produced EGR3/EGR4/EGR5/EGR6/EGR2 packets of 752/884/908/1,180/728 bytes respectively, changed the indexed mesh with the logical tick, replaced and released slot 1, refused a stale touch after pause, and republished matching page and frame bytes on recovery. DevEco Studio 26.0.1 Beta1 (API 26) built and linked a commercial HarmonyOS ARM64 debug HAP without signing. The signed 3,238,473-byte debug HAP then ran on a HUAWEI Pura 70 Ultra (HarmonyOS 7, API 26). System-injected touches visited all five panels and returned to the first one. All 79 artwork and 70 selection probes passed across 14 full-screen captures; three distinct indexed mesh poses were visible. Four seconds in the system background preserved the application process, and the 1,190,700-pixel effects panel matched exactly after return. Returning to the atlas reproduced its initial stage exactly. This is a native device pixel and lifecycle check; frame time, human touch and other devices still have separate acceptance obligations. [Signed device record](../../verification/devices/harmony-advanced-2d-20261130.json).
 
 ## Reuse geometry across frames
 

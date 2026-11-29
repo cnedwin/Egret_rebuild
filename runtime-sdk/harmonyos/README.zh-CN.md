@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-HarmonyOS NEXT Stage 应用在系统 JSVM 中运行客户游戏，通过 ArkTS XComponent、NativeWindow 和 EGL/GLES3 显示画面。EGR2 与便携 World3D 共用 Android 的 Rust GLES 渲染器。默认示例使用 320 × 192 舞台，触屏可移动方块。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示分批载入两名蒙皮角色并在同一场景交战。
+HarmonyOS NEXT Stage 应用在系统 JSVM 中运行客户游戏，通过 ArkTS XComponent、NativeWindow 和 EGL/GLES3 显示画面。EGR2–EGR6 与便携 World3D 共用 Android 的 Rust GLES 渲染器。默认示例使用 320 × 192 舞台，触屏可移动方块。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示分批载入两名蒙皮角色并在同一场景交战。
 
 ## 构建 HAP 工程
 
@@ -45,15 +45,31 @@ node build.mjs --hap --sdk /path/to/public-sdk
 
 ## 客户游戏入口
 
-通过 `--entry <本地 ES 模块>` 配置其他游戏。导出 `openGame(host)`，沿用 [iOS 的可移植 EGR2 场景契约](../ios/README.zh-CN.md)：返回逻辑 `width`、`height`、初始图集 `pages`、同步 `capture(tick)`、幂等 `close()`。游戏还可沿用 iOS 的 `input({type,id,x,y,dx,dy})`、`pause()` 和 `resume()` 回调。触点类型为 down/move/up/cancel，坐标及变化量为逻辑舞台单位，触点编号为正整数。公共输入会话最多跟踪 10 个触点，暂停、布局变化与 Surface 销毁取消旧触点。方块示例只接受第一个控制触点，直到它结束。
+通过 `--entry <本地 ES 模块>` 配置其他游戏。导出 `openGame(host)`，沿用 [iOS 的可移植场景契约](../ios/README.zh-CN.md)：返回逻辑 `width`、`height`、初始图集 `pages`、同步 `capture(tick)`、幂等 `close()`。游戏还可沿用 iOS 的 `input({type,id,x,y,dx,dy})`、`pause()` 和 `resume()` 回调。触点类型为 down/move/up/cancel，坐标及变化量为逻辑舞台单位，触点编号为正整数。公共输入会话最多跟踪 10 个触点，暂停、布局变化与 Surface 销毁取消旧触点。方块示例只接受第一个控制触点，直到它结束。
 
 此方案的能力边界：
 
 - 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页 16 MiB、合计 64 MiB 上限。重建渲染器后由游戏重新发布当前仍在使用的全部图集。
-- 2D 支持普通混合、最近邻采样和不透明输出的 EGR2 四边形。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
+- 2D 支持不透明输出的独立 EGR2–EGR6 项目帧。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
-- 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照、通用 EGR3–EGR6 界面、网络、音频、输入法及白鹭 5 兼容仍待补齐，帧调度性能待鸿蒙真机验证。
+- 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照、混合 World3D 高级界面、网络、音频、输入法及白鹭 5 兼容仍待补齐，帧调度性能待鸿蒙真机验证。
+
+## 独立高级 2D
+
+独立的 `openGame(host)` 入口可使用共享 GLES3 渲染器执行不透明的项目帧。EGR3 处理裁边与旋转图集，EGR4 按绘制顺序交错索引贴图网格及四边形，EGR5 增加已支持的相乘／相加混合、线性采样及逐顶点颜色，EGR6 为颜色矩阵及光晕等已支持的隔离子树特效提供边界。普通 EGR2 保留原路径。混合 World3D 场景仍使用透明 EGR2 界面。渲染器沿用单包 2 MiB、图集页数及页字节上限。
+
+游戏可通过 `currentPages()` 发布新的不可变快照。独立 2D 的变化槽位由原生上传替换纹理，移除的槽位在绘制前释放。进入新 EGL 代次后，下一帧之前重新上传完整的当前快照。
+
+自制高级 2D 夹具覆盖图集映射、上方叠加 UI 的动态索引网格、混合模式、嵌套裁剪特效，以及返回普通精灵。每次点击舞台中心进入下一页，白色进度条指示当前页。网格页随逻辑步动态变形；对照切后台前后的画面时选择静态页。
+
+```sh
+node --test runtime-sdk/harmonyos/advanced-2d.test.mjs
+node runtime-sdk/harmonyos/prepare.mjs --entry runtime-sdk/harmonyos/examples/advanced-2d.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-advanced-2d
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-advanced-2d --advanced-2d
+```
+
+实际打包的 JavaScript 在裸 Node 环境中通过验证。EGR3/EGR4/EGR5/EGR6/EGR2 包分别为 752/884/908/1,180/728 字节；索引网格随逻辑步变化，槽位 1 完成替换和释放，暂停后旧触点失效；恢复时重新发布相同的图页及帧字节。DevEco Studio 26.0.1 Beta1（API 26）完成商业 HarmonyOS ARM64 未签名调试 HAP 的构建和链接。随后将 3,238,473 字节的签名 Debug HAP 安装到华为 Pura 70 Ultra（HarmonyOS 7、API 26）。系统触控注入依次经过五页并返回首页；14 张全屏截图的 79 个图像颜色点及 70 个选择指示点全部通过，确认实际显示了三个不同的索引网格姿态。进入系统后台四秒后进程保持不变，返回时 1,190,700 个特效页像素完全相同。循环返回图集首页也复现相同的舞台像素。此结果为真机像素及生命周期验证，帧时、真人触控及其他机型仍需单独验收。[签名真机记录](../../verification/devices/harmony-advanced-2d-20261130.json)。
 
 ## 跨帧复用几何
 

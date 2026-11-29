@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/harmonyos/examples/advanced-2d.mjs",
+      "originRole": "Original five-panel HarmonyOS fixture using public Egret display objects, generated atlas pixels, dynamic indexed geometry and input-controlled texture ownership. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/advanced-2d.test.mjs",
+      "originRole": "Tests the genuine advanced 2D game captures, shared project packet bytes, dynamic page ownership and lifecycle refusal and recovery. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "verification/devices/harmony-advanced-2d-20261130.json",
+      "originRole": "De-identified commercial HarmonyOS signed HAP record for the five-panel fixture, source and artifact digests, system input, device frame pixels and lifecycle observations. First-party, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}
