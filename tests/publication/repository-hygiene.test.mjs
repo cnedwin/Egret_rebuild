@@ -323,9 +323,10 @@ test('the retired docs/ directory takes no file again', { concurrency: false }, 
     const gate = await loadGate();
     assert.deepEqual((await inspect(gate, root)).issues, []);
     put(root, 'docs/evidence/run.json', Buffer.from('{}\n'));
-    assert.deepEqual((await inspect(gate, root)).issues.filter(issue => issue.startsWith('retired docs/')), [
-      'retired docs/ directory: docs/evidence/run.json'
-    ]);
+    assert.deepEqual(
+      (await inspect(gate, root)).issues.filter(issue => issue.startsWith('retired docs/')),
+      ['retired docs/ directory: docs/evidence/run.json']
+    );
   })
 );
 
