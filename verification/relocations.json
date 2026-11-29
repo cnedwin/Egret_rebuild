@@ -1,0 +1,440 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "scope": "Files moved out of docs/ and reorganized within verification/. Each row gives the earlier path and the identity the file had there. Evidence files moved with their bytes unchanged, so a path recorded inside an older record can be followed here; rows with \"changed\" name what was edited on the way.",
+  "moved": [
+    {
+      "from": "EXPORT-MANIFEST.json",
+      "to": "verification/releases/EXPORT-MANIFEST.json",
+      "bytes": 173112,
+      "sha256": "119dde63f08bf7b75ca9a4ae679f4607c023f0307a59bdbbc3ead69ea3c93fc2"
+    },
+    {
+      "from": "docs/evidence/android-native-release-20261129.json",
+      "to": "verification/devices/android-native-release-20261129.json",
+      "bytes": 6905,
+      "sha256": "de0df32738ab289788a9ce1c8fdc9682fc3f4fbb2fc349b4dc38164c0dfe6fcb"
+    },
+    {
+      "from": "docs/evidence/fold7-model-gallery-startup.json",
+      "to": "verification/devices/fold7-model-gallery-startup.json",
+      "bytes": 31577,
+      "sha256": "5bdba4a75715d7ccc3dacae7b257ff2127e32034359d7741dfb0ab1740fb39bb"
+    },
+    {
+      "from": "docs/evidence/ios-snowtemple-game-package-20261129.json",
+      "to": "verification/devices/ios-snowtemple-game-package-20261129.json",
+      "bytes": 20169,
+      "sha256": "4211d38e6d96f2814ff4ff41334b4cd479c426fdc8377fbdc23244c091b955c0"
+    },
+    {
+      "from": "docs/evidence/iphone-runtime-device-20261129.json",
+      "to": "verification/devices/iphone-runtime-device-20261129.json",
+      "bytes": 39494,
+      "sha256": "4fe9699cfd7c8ad185700c4c1fe9cfca88561a60262dc8d934e3d555e287b3cb"
+    },
+    {
+      "from": "docs/evidence/iphone-safari-browser-20261129.json",
+      "to": "verification/devices/iphone-safari-browser-20261129.json",
+      "bytes": 731354,
+      "sha256": "c3d6bb25ac706e81f5430995548ecaef29250d6ef5b4839a520bc2aa73228884"
+    },
+    {
+      "from": "docs/evidence/iphone-safari-pointer-retest-20261129.json",
+      "to": "verification/devices/iphone-safari-pointer-retest-20261129.json",
+      "bytes": 106711,
+      "sha256": "3258987ca9288b66bb121c7ddc7366af4faa750d2e7b98c599c439a76f024619"
+    },
+    {
+      "from": "docs/evidence/iphone-screen-input-20261129.json",
+      "to": "verification/devices/iphone-screen-input-20261129.json",
+      "bytes": 147249,
+      "sha256": "0435d744ef81c3b9caa44387cda780ebeedd22e3e8c98d29a25f79a36104aa88"
+    },
+    {
+      "from": "docs/evidence/iphone-ui-media-20261129.json",
+      "to": "verification/devices/iphone-ui-media-20261129.json",
+      "bytes": 33670,
+      "sha256": "800dc6f1ae041478b2fcbb7a5226d5096f376bf322dda7feab36e9f43f3e5a5e"
+    },
+    {
+      "from": "docs/evidence/macos-safari-browser-20261129.json",
+      "to": "verification/devices/macos-safari-browser-20261129.json",
+      "bytes": 60651,
+      "sha256": "50cd24582e98da07e2c37022f72b22ce8b828b339d54164867db726f67fbce2e"
+    },
+    {
+      "from": "docs/evidence/migrate-paged-movie-edge.json",
+      "to": "verification/devices/migrate-paged-movie-edge.json",
+      "bytes": 660,
+      "sha256": "3fff987b7a5fb48a7910d7ed9f8f9e272eeeddb2855a43646026bb141eb02eb1"
+    },
+    {
+      "from": "docs/evidence/native-portable-project-20261129.json",
+      "to": "verification/devices/native-portable-project-20261129.json",
+      "bytes": 8407,
+      "sha256": "f7238b45c33fc666eaf55a6d1beaee6821d3c619a13d3eafd0e31a22cc94e157"
+    },
+    {
+      "from": "docs/evidence/november-27-claude-hardware.json",
+      "to": "verification/devices/november-27-claude-hardware.json",
+      "bytes": 725956,
+      "sha256": "af248b306f17705e8e2f0451e2a6241b34b67d6e779f4460f912272e9efb346b"
+    },
+    {
+      "from": "docs/evidence/november-29-claude-hardware.json",
+      "to": "verification/devices/november-29-claude-hardware.json",
+      "bytes": 68186,
+      "sha256": "c44e129ad37625375e583cc71ff8a5d67241c7c5a863bdb952b3bacf9d999535"
+    },
+    {
+      "from": "docs/evidence/november-browser-hardware.json",
+      "to": "verification/devices/november-browser-hardware.json",
+      "bytes": 139128,
+      "sha256": "148f4abd1ad8012417bd5eb7aa70c119f8e68eb5c763a82ad054cdfb265f1f5c"
+    },
+    {
+      "from": "docs/evidence/portable-encounters-fold7.json",
+      "to": "verification/devices/portable-encounters-fold7.json",
+      "bytes": 1998,
+      "sha256": "d13591eebd0e0471d903e1f7749d183233f5d7c4a4765e0dfd52c1a36e894a08"
+    },
+    {
+      "from": "docs/evidence/portable-resident-geometry-fold7.json",
+      "to": "verification/devices/portable-resident-geometry-fold7.json",
+      "bytes": 8031,
+      "sha256": "c2dc32dc1cc1bd8d72824c7cf9016f5aea50936605c654f2d743cbcdff18f543"
+    },
+    {
+      "from": "docs/evidence/portable-skinned-model-fold7.json",
+      "to": "verification/devices/portable-skinned-model-fold7.json",
+      "bytes": 3626,
+      "sha256": "81360d6706a835b3a5345691eee3329be0c41e852746191d89ffe6000b46ad3e"
+    },
+    {
+      "from": "docs/evidence/portable-stream-duel-fold7.json",
+      "to": "verification/devices/portable-stream-duel-fold7.json",
+      "bytes": 5085,
+      "sha256": "e9af9663ac777651912c4e197f8bc7a7034b34005f2881e3fb638c4417bdff41"
+    },
+    {
+      "from": "docs/evidence/portable-streamed-model-fold7.json",
+      "to": "verification/devices/portable-streamed-model-fold7.json",
+      "bytes": 2609,
+      "sha256": "14129d80573fa080277c1c593994f6a8d3c0af0c0bd64ca1a3f6ba3a2922a33c"
+    },
+    {
+      "from": "docs/evidence/portable-world3d-gate.json",
+      "to": "verification/devices/portable-world3d-gate.json",
+      "bytes": 1282,
+      "sha256": "43461038b091374cfc588dbdfd56ba61db91d6e3d1f8853cf85f1e792d43483f"
+    },
+    {
+      "from": "docs/evidence/texture-a1.md",
+      "to": "knowledge-base/en/docs/texture-a1-evidence.md",
+      "bytes": 22916,
+      "sha256": "4de8175b675519d65756ec6ebff5c251d3197fc8396478b5bc0ddfb2024f736b",
+      "changed": "relative links and the language line"
+    },
+    {
+      "from": "docs/evidence/texture-a1.zh-CN.md",
+      "to": "knowledge-base/Cns/docs/texture-a1-evidence.md",
+      "bytes": 20141,
+      "sha256": "de4bc2c62e7049208c75b336cbe4adc2df1ed4820f979cd55a7bde97212d25fd",
+      "changed": "relative links and the language line"
+    },
+    {
+      "from": "docs/texture-a1.md",
+      "to": "knowledge-base/en/docs/texture-a1.md",
+      "bytes": 15189,
+      "sha256": "2425340d3c0e4a9f9c4a17aaab1c2f86a5689c9b419bd7e26d1d2ac4e5be0a00",
+      "changed": "relative links and the language line"
+    },
+    {
+      "from": "docs/texture-a1.zh-CN.md",
+      "to": "knowledge-base/Cns/docs/texture-a1.md",
+      "bytes": 13149,
+      "sha256": "122e2db26b7e37591b1b9d74ff867491cb0ddd1894f24cfe93a9413b7a077051",
+      "changed": "relative links and the language line"
+    },
+    {
+      "from": "verification/android-device/2026-11-06.json",
+      "to": "verification/devices/android-device/2026-11-06.json",
+      "bytes": 66270,
+      "sha256": "55544fd8e2a1893834e4b10114c6f61eebe4d47c7d3fb3c0ec99632d164c7464"
+    },
+    {
+      "from": "verification/android-device/2026-11-07.json",
+      "to": "verification/devices/android-device/2026-11-07.json",
+      "bytes": 50339,
+      "sha256": "8092fcfd645f91841ba944c0d31aa1c3bb0d53b19a2a974323da1f0117b6855a"
+    },
+    {
+      "from": "verification/android-device/native-text-editing-2026-11-07.json",
+      "to": "verification/devices/android-device/native-text-editing-2026-11-07.json",
+      "bytes": 24644,
+      "sha256": "49a921c2409e474840ed6940de86ffea0fdd6a991758e70342611ceba15c2d89"
+    },
+    {
+      "from": "verification/audited-export-manifest.json",
+      "to": "verification/releases/audited-export-manifest.json",
+      "bytes": 141758,
+      "sha256": "e88de921cb63214140e4c89dde8b9c566ebc5564f930877f09ee8e99bbdb24b5"
+    },
+    {
+      "from": "verification/bilingual-audited-manifest.json",
+      "to": "verification/releases/bilingual-audited-manifest.json",
+      "bytes": 152839,
+      "sha256": "953c7eee40c61cb68199257f4e82ae6469dcad6cfc1585bed54b0794b867c501"
+    },
+    {
+      "from": "verification/bilingual-publication-verification.json",
+      "to": "verification/releases/bilingual-publication-verification.json",
+      "bytes": 11192,
+      "sha256": "810d64ec5d6e558bee7170e3b0cb07f032d1028dafb930eda2f34821c98f779c"
+    },
+    {
+      "from": "verification/bilingual-review.json",
+      "to": "verification/releases/bilingual-review.json",
+      "bytes": 75280,
+      "sha256": "c6d9439126aacfe34b89a646f4ce71ff1610ddb351e6404b3cd3ccf0038bd476"
+    },
+    {
+      "from": "verification/code-export-stage.json",
+      "to": "verification/releases/code-export-stage.json",
+      "bytes": 37021,
+      "sha256": "ef3a6b6971f7e6ffcb2d26c4eaa3df4d1f26974a4eb8cb68603943e06ebfd79e"
+    },
+    {
+      "from": "verification/community-integrity.json",
+      "to": "verification/releases/community-integrity.json",
+      "bytes": 504,
+      "sha256": "18a6fb7246cc2e31de290a5f31a8d5ff1b07380171162766de7539faa6ea22c0"
+    },
+    {
+      "from": "verification/d60-shared-frame-desktop-20261128.json",
+      "to": "verification/devices/d60-shared-frame-desktop-20261128.json",
+      "bytes": 27335,
+      "sha256": "d336666c581fc4d3084e3d686f37b1d0d1c309c7999091e9915eef44ffeb034f"
+    },
+    {
+      "from": "verification/d60-shared-frame-final-20261128.json",
+      "to": "verification/devices/d60-shared-frame-final-20261128.json",
+      "bytes": 31008,
+      "sha256": "f76fc4245904636aff2844d47ecb283fb768d998e60bd388cb3c77671058cf95"
+    },
+    {
+      "from": "verification/d60-shared-frame-main-integration-20261128.json",
+      "to": "verification/devices/d60-shared-frame-main-integration-20261128.json",
+      "bytes": 11204,
+      "sha256": "37a5a80680c41c66fbaebc26e8abd2a06c1d77df4de14e3c680156c37db1ec81"
+    },
+    {
+      "from": "verification/english-comment-provenance.json",
+      "to": "verification/releases/english-comment-provenance.json",
+      "bytes": 12255,
+      "sha256": "ffec1f123f588e5765cdb54991f4a082cd225e0764738880402b61378134b855"
+    },
+    {
+      "from": "verification/history/asset-core-review-initial.json",
+      "to": "verification/releases/history/asset-core-review-initial.json",
+      "bytes": 8647,
+      "sha256": "d1f4f9eb926c49c374696e5fe4e2575f58d6297d5c595da9c5d6ce5ed02faea3"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/contracts/src/CancellationSignal.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/CancellationSignal.ts",
+      "bytes": 507,
+      "sha256": "6a9e5f07b549ec50c2a5c50915309e8de6fba2d943f59a0d7b54b079e14584b3"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/contracts/src/Diagnostic.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/Diagnostic.ts",
+      "bytes": 459,
+      "sha256": "bb788eed680e77497845d9ca95621683c616c773c13a61b42bcabad608c10461"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/contracts/src/Disposable.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/Disposable.ts",
+      "bytes": 399,
+      "sha256": "76d74cd41b6e136ea840c7d8d05273520ce7d41031a7820dd4ddabc73be947db"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/contracts/src/HostAdapter.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/contracts/src/HostAdapter.ts",
+      "bytes": 840,
+      "sha256": "3c8289a85e04e34be3782156244cc253792eff1b41629758d54cd1692c64c2ae"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/engine/src/Engine.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/engine/src/Engine.ts",
+      "bytes": 4019,
+      "sha256": "471f78e5f01bfdbb0492d6be3f1f3c5ed9daa7cc8e20068c47fef49e21acac56"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/engine/src/closeHost.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/engine/src/closeHost.ts",
+      "bytes": 2307,
+      "sha256": "9fac806cc0d19265ec6956cc19305a9ff2ae03ff0e49700d64c39be88ba3244f"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/engine/src/createEngine.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/engine/src/createEngine.ts",
+      "bytes": 1178,
+      "sha256": "f0ae30646b03bdd9539e54223a98519e8afed8bee696dc378586c8128924e9d1"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/engine/src/surfaceOwnership.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/engine/src/surfaceOwnership.ts",
+      "bytes": 579,
+      "sha256": "604df51eb03f8dbb7965100e06667c09bb311f0e26e0ee752b2404c899e5a320"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/CancellationController.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/CancellationController.ts",
+      "bytes": 2414,
+      "sha256": "3cfdb217804b282c4a422420ce5efa63ced25a6bb215bff254e7f947c4942e28"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/DisplayObject.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/DisplayObject.ts",
+      "bytes": 1224,
+      "sha256": "d64dde4b35ca2cf929ae14a2f99b59f7e0efbb02cb5a363ff0ff6975b5aadebd"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/DisplayObjectContainer.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/DisplayObjectContainer.ts",
+      "bytes": 4629,
+      "sha256": "f0cdb820b26b06d304fd925e81367776a8f2c4824670be44da47d97953aa173e"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/EgretError.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/EgretError.ts",
+      "bytes": 652,
+      "sha256": "f647ab0f675a5e0d460f1e7b04bce603d06998096f460371035f23826eed7f08"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/Event.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/Event.ts",
+      "bytes": 3379,
+      "sha256": "de5671dcddbde4637c22b5ea2bff9ebb520c7aed503608e670d0efc08cf9539c"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/EventDispatcher.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/EventDispatcher.ts",
+      "bytes": 6498,
+      "sha256": "141051a7aede922c0d8d73aa2b509c75cbe209118ba0bb48b3869765b9c5a82d"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/Scope.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/Scope.ts",
+      "bytes": 4700,
+      "sha256": "29e9d5da9232ed8347b2a829e069d33daabb1bad296798492a45c7950f43e8ea"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/Stage.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/Stage.ts",
+      "bytes": 1019,
+      "sha256": "08eb1599d9c75c70add22558f28e214ec31fe4305ccdf2638a8f7d35ec61bb0f"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/diagnostics.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/diagnostics.ts",
+      "bytes": 601,
+      "sha256": "c330f5d9083d84ee5b23b947d0d8534e7050a92f8b76a7e5259a1bad92395294"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/displayTreeState.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/displayTreeState.ts",
+      "bytes": 3363,
+      "sha256": "8aaf5f5dfc8d62f3b1bc4effe819e7718e3ed72fcf0a8fc25e3b08410f980e50"
+    },
+    {
+      "from": "verification/history/comment-source-0.10.0/packages/runtime/src/ownership.ts",
+      "to": "verification/releases/history/comment-source-0.10.0/packages/runtime/src/ownership.ts",
+      "bytes": 3239,
+      "sha256": "8c8c40e465002882dac1bf054fa49248c99df62da337cf75f50168f0a6748c62"
+    },
+    {
+      "from": "verification/history/comment-source-binding-0.10.0.json",
+      "to": "verification/releases/history/comment-source-binding-0.10.0.json",
+      "bytes": 5316,
+      "sha256": "04289d8f6f2e60de5a71d880f010302daed9f410fd3e92693c420cebc44960c4"
+    },
+    {
+      "from": "verification/history/export-0.10.0.json",
+      "to": "verification/releases/history/export-0.10.0.json",
+      "bytes": 153954,
+      "sha256": "bd28ccb8d5b33a47fd1043134bfd30ab21da7f4b2fd506de9c4cb0c55dc127d5"
+    },
+    {
+      "from": "verification/history/export-0.11.0.json",
+      "to": "verification/releases/history/export-0.11.0.json",
+      "bytes": 157596,
+      "sha256": "8ebd57b9a7dcf8491352a9c5637b87884a7dea4591d41cc0e847e1bbca3e67ac"
+    },
+    {
+      "from": "verification/history/export-0.12.0.json",
+      "to": "verification/releases/history/export-0.12.0.json",
+      "bytes": 173112,
+      "sha256": "119dde63f08bf7b75ca9a4ae679f4607c023f0307a59bdbbc3ead69ea3c93fc2"
+    },
+    {
+      "from": "verification/history/knowledge-base-validation-0.11.0.json",
+      "to": "verification/releases/history/knowledge-base-validation-0.11.0.json",
+      "bytes": 103653,
+      "sha256": "5946477d9b5c55c7babd12fd11b274fee68a5d60def40c1d317ffae1d42ae624"
+    },
+    {
+      "from": "verification/history/knowledge-base-validation-0.12.0.json",
+      "to": "verification/releases/history/knowledge-base-validation-0.12.0.json",
+      "bytes": 102510,
+      "sha256": "4952a4b00a9097a60f1ede3379ffb059f755fae1c6211aa91f006c581de59003"
+    },
+    {
+      "from": "verification/history/source-origin-0.10.0.json",
+      "to": "verification/releases/history/source-origin-0.10.0.json",
+      "bytes": 38599,
+      "sha256": "3b29b2949da2c22e5461fdc85ca9f37771135b0b3de036a4288ef6fb8b15de5e"
+    },
+    {
+      "from": "verification/history/source-origin-0.11.0.json",
+      "to": "verification/releases/history/source-origin-0.11.0.json",
+      "bytes": 50485,
+      "sha256": "394aadeb0e3e2d3a7488ec16277f25a6ba92e95dc154e236d2d715fda2d6b98d"
+    },
+    {
+      "from": "verification/history/source-origin-0.12.0.json",
+      "to": "verification/releases/history/source-origin-0.12.0.json",
+      "bytes": 64485,
+      "sha256": "19df20f3f3c4ec50c59f0b0858188f4f94d9a17bbe81b1a46a155efc6e8c8eb9"
+    },
+    {
+      "from": "verification/release-audit.json",
+      "to": "verification/releases/release-audit.json",
+      "bytes": 167607,
+      "sha256": "c1741b1ceab40b311282a47f03bf043305389cd5130c94b4d6200d03679ea714"
+    },
+    {
+      "from": "verification/repository-hygiene-baseline.json",
+      "to": "tools/repository-hygiene-baseline.json",
+      "bytes": 31507,
+      "sha256": "d3d06572499c2b3d6df9696eb9ca58f493817313aaf6b63441e0ffc6aad5d10b",
+      "changed": "the paths of the four moved legacy-text exceptions"
+    }
+  ],
+  "removed": [
+    {
+      "from": "verification/asset-core-review.json",
+      "identicalTo": "knowledge-base/evidence/asset-core-review.json",
+      "bytes": 23370,
+      "sha256": "2e1e7a452f67ddb92fbe6bbba85aa58774a026c29e04dcbc6eb397aa372078f5"
+    },
+    {
+      "from": "verification/asset-core-verification.json",
+      "identicalTo": "knowledge-base/evidence/asset-core-verification.json",
+      "bytes": 7426,
+      "sha256": "46f83356e85a69231aeeae3bd2cdb6c75e6a8d5349e12cdd5cb3b570df41ad2b"
+    }
+  ]
+}

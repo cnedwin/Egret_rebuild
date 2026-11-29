@@ -1,5 +1,7 @@
 # Texture A1: immutable CPU images and attributed geometry
 
+English | [简体中文](../../Cns/docs/texture-a1.md)
+
 This document records A1's original CPU-only contract: CPU values, borrowed display nodes, saved frames and private geometry preparation. At that cutoff, production Canvas and WebGPU hosts rejected image commands before resize, draw or queue mutation. A1 establishes no sampled image rendering, browser certification or GPU lifetime certification. The A2 gates below are UNRUN within this historical A1 record.
 
 ## Ownership and identity
@@ -10,7 +12,7 @@ Identity authentication uses module-local private state. Lookalikes, proxies and
 
 Bitmap borrows one exact AssetLease<Texture>; construction never acquires or releases it. Assignments validate completely before committing. Clearing/disposal drops the borrow and zeros cached natural sizes, retains Engine affinity, and does not release the caller's lease. A released entitlement prevents future visible capture; independent active leases remain independent. Last-release provider disposal may invalidate their shared Texture wrapper. Cached natural sizes do not change merely because a lease/Texture dies. Saved frames retain immutable values without leases or wrappers and replay to another compatible CPU host after release, invalidation and Engine shutdown. Reachability retains CPU bytes; GC timing and global memory are not bounded.
 
-The later [Bitmap region contract](../knowledge-base/en/docs/bitmap-region-contract.md) now implements `Bitmap.sourceRect`: the Texture's original view stays immutable, while each borrower owns its effective crop and matching natural sizes. Its [CPU evidence](../knowledge-base/en/docs/bitmap-region-evidence.md) and the separate [first-four texture collection](../knowledge-base/en/docs/texture-first-four-evidence.md) retain their own source/case scopes; the latter's numeric bounds remain UNKNOWN. The original A1 description and A2 obligations below are historical.
+The later [Bitmap region contract](bitmap-region-contract.md) now implements `Bitmap.sourceRect`: the Texture's original view stays immutable, while each borrower owns its effective crop and matching natural sizes. Its [CPU evidence](bitmap-region-evidence.md) and the separate [first-four texture collection](texture-first-four-evidence.md) retain their own source/case scopes; the latter's numeric bounds remain UNKNOWN. The original A1 description and A2 obligations below are historical.
 
 ## Fixed limits and priorities
 
@@ -36,7 +38,7 @@ A2 must implement crop/full-copy/premultiply scratch reservations, fixed pending
 
 ## Provenance and evidence
 
-This is first-party implementation and narrowly reviewed extraction from existing rectangle geometry/webgpuPass. The existing robust-predicates dependency supplies orientation; no new dependencies or upstream code copies were added. Primary future interface references: [GPUWeb](https://gpuweb.github.io/gpuweb/), [WGSL](https://www.w3.org/TR/WGSL/), [Canvas standard](https://html.spec.whatwg.org/multipage/canvas.html). These references define future A2 interfaces, not A1 test results. See [CPU evidence](evidence/texture-a1.md). Independent review and publication validation remain separate from CPU tests.
+This is first-party implementation and narrowly reviewed extraction from existing rectangle geometry/webgpuPass. The existing robust-predicates dependency supplies orientation; no new dependencies or upstream code copies were added. Primary future interface references: [GPUWeb](https://gpuweb.github.io/gpuweb/), [WGSL](https://www.w3.org/TR/WGSL/), [Canvas standard](https://html.spec.whatwg.org/multipage/canvas.html). These references define future A2 interfaces, not A1 test results. See [CPU evidence](texture-a1-evidence.md). Independent review and publication validation remain separate from CPU tests.
 
 ## Public declarations
 

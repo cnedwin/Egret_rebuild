@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "docs/evidence/ios-snowtemple-game-package-20261129.json",
+      "path": "verification/devices/ios-snowtemple-game-package-20261129.json",
       "originRole": "First-party, AI-assisted observation of a locally signed SnowTemple yard development IPA on a provisioned physical iPhone. Derived from Xcode export, CoreDevice installation, independent system touches, composed display screenshots and the app-private checkpoint. Raw signing material and personal device identifiers remain local. Apache-2.0."
     }
   ],

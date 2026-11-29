@@ -44,7 +44,7 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: tru
 
 启用 `residentGeometry: true` 后，第一帧发送全部当前网格。渲染成功后，同一表面上的后续帧按编号引用未变的网格，编码器根据属性版本决定哪些定义需要重发。移动镜头或改变骨骼姿态时仍提交变换、骨骼矩阵和绘制顺序。原地修改顶点后，调用属性的 `touch()` 以重新上传该网格。如果找不到前一帧的几何，宿主会请求同一游戏时刻的完整帧。重建表面后重新发布图页、提交完整帧；关闭游戏时释放网格缓冲和图页。
 
-带贴图的双骨骼旗帜完整帧为 1,416 字节，其中网格定义占 776 字节。单独移动镜头或改变姿态时，每帧为 644 字节，几何传输为零。只修改刚性背景时，952 字节的帧中包含一份 308 字节的网格定义。这些数字计量穿过宿主桥接的帧命令，纹理页发布和帧时另行测量。[Fold7 完整帧对照](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) · [桌面 GLES 和构建证据](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json)
+带贴图的双骨骼旗帜完整帧为 1,416 字节，其中网格定义占 776 字节。单独移动镜头或改变姿态时，每帧为 644 字节，几何传输为零。只修改刚性背景时，952 字节的帧中包含一份 308 字节的网格定义。这些数字计量穿过宿主桥接的帧命令，纹理页发布和帧时另行测量。[Fold7 完整帧对照](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-resident-geometry-fold7.json) · [桌面 GLES 和构建证据](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json)
 
 `node runtime-sdk/examples/portable-skin/prepare.mjs <新工程目录>` 生成一面有两根骨骼的小旗。点按可通过 GLB 中的原始动画升起或放下旗面，移动后的旗尖会露出背景颜色。运行 `node --test runtime-sdk/project/portable-skin.test.mjs` 可核对两个姿态的绘制数据。
 
@@ -54,7 +54,7 @@ const world3D = createPortableWorld3D(() => ({ scene, camera }), { skinning: tru
 
 | 环境 | 实测结果 |
 | --- | --- |
-| Galaxy Z Fold7 真机，裁剪 V8 与 GLES3 | 完整帧和驻留版 APK 的六组 1,099 × 824 画面逐像素一致，覆盖切后台恢复和关闭重开。每次关闭均释放了图页。[桥接记录及画面摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-resident-geometry-fold7.json) |
+| Galaxy Z Fold7 真机，裁剪 V8 与 GLES3 | 完整帧和驻留版 APK 的六组 1,099 × 824 画面逐像素一致，覆盖切后台恢复和关闭重开。每次关闭均释放了图页。[桥接记录及画面摘要](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-resident-geometry-fold7.json) |
 | iPhone 16 模拟器，iOS 26.2 与 Metal | 两次启动时，各步骤画面都与完整帧渲染一致。移动镜头、改变骨骼姿态时，Metal 的网格上传均为零。修改背景仅上传 296 字节。拒绝增量帧后，宿主用同一时刻的 1,416 字节完整帧恢复画面。关闭释放图页后，未完成的资源读取为零。[CI 和两次运行记录](https://github.com/cnedwin/Egret_rebuild/actions/runs/46225244254) |
 | Windows 显卡，运行鸿蒙共用的 GLES3 渲染器 | 五张离屏画面均与完整帧逐像素一致。新 EGL 上下文拒绝了旧增量帧，从完整帧恢复画面。移除 3D 场景后，原有的 752 字节网格缓冲全部释放。[硬件结果](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-resident.json) |
 | 面向真机的构建 | 未签名 arm64 旗帜归档 `.xcarchive.zip` 的压缩下载大小为 362,882 字节。公开 OpenHarmony API 20 生成了 3,274,361 字节的未签名 arm64 Release HAP。实体 iPhone 和商用鸿蒙手机上的签名安装、GPU 性能及系统生命周期仍待验证。 |
@@ -70,7 +70,7 @@ node runtime-sdk/examples/portable-model/prepare.mjs <new-project-directory>
 node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
 ```
 
-在运行 Android 17 的 Galaxy Z Fold7 上，裁剪 V8 的 Release APK 在读到 131,072 字节时取消，重试后分七块读完 413,028 字节。移动前面板后能看见后面板。Android 重建 EGL 上下文后，1,099 × 824 的游戏画面逐像素一致。关闭后唯一的纹理页已释放，重开后回到初始画面。[真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-streamed-model-fold7.json)
+在运行 Android 17 的 Galaxy Z Fold7 上，裁剪 V8 的 Release APK 在读到 131,072 字节时取消，重试后分七块读完 413,028 字节。移动前面板后能看见后面板。Android 重建 EGL 上下文后，1,099 × 824 的游戏画面逐像素一致。关闭后唯一的纹理页已释放，重开后回到初始画面。[真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-streamed-model-fold7.json)
 
 ## 草料场首战的分批上传
 
@@ -89,7 +89,7 @@ node --expose-gc --test runtime-sdk/project/portable-model.test.mjs runtime-sdk/
 
 Windows 上用 RTX 5090 Laptop 显卡，以 768 × 432 运行鸿蒙共用的 GLES3 渲染器和 Android GLES3 入口。保留枪刃后消除了两次重传，全部 304 帧与只保留可见网格的旧路径逐像素一致。枪刃离开视野的 12 帧多驻留 192,416 字节网格数据，整场网格峰值仍为 3,541,700 字节。重建 EGL 上下文后胜利画面一致，撤下 3D 场景后网格缓冲释放。公开 OpenHarmony API 20 工具链生成了 9,886,379 字节的未签名 arm64 Release HAP。商用鸿蒙手机的签名安装和系统前后台恢复仍待真机验证。[GLES 对照、恢复和构建记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-stream-duel.json)
 
-在 Galaxy Z Fold7 真机上（Android 17、裁剪 V8、GLES3），按住出枪后林冲在第 303 个逻辑帧以 120 点生命获胜。另开一局只出一枪，遭遇 11 次反击后在第 2,081 帧落败。首帧上传之后，胜局观察的 2,649 次绘制和败局的 2,587 次绘制都没有再上传几何。Android 重建渲染表面前后，1,465 × 824 的胜利画面逐像素一致。两次关闭各释放全部七个原生图页，重新打开后起始画面一致。触控由测试工具注入已安装的应用，本轮测量了桥接流量和像素。[Fold7 真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-stream-duel-fold7.json)
+在 Galaxy Z Fold7 真机上（Android 17、裁剪 V8、GLES3），按住出枪后林冲在第 303 个逻辑帧以 120 点生命获胜。另开一局只出一枪，遭遇 11 次反击后在第 2,081 帧落败。首帧上传之后，胜局观察的 2,649 次绘制和败局的 2,587 次绘制都没有再上传几何。Android 重建渲染表面前后，1,465 × 824 的胜利画面逐像素一致。两次关闭各释放全部七个原生图页，重新打开后起始画面一致。触控由测试工具注入已安装的应用，本轮测量了桥接流量和像素。[Fold7 真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-stream-duel-fold7.json)
 
 Apple 工作流在 iPhone 16 模拟器上两次启动这场首战，对照 Metal 的完整与增量画面，在最终合成窗口分别核对林冲与刀手，替换渲染器，并读取关闭前后七张原生图页和八个网格的数量。设备构建另行校验 arm64 归档并发布文件摘要。模拟器回执与归档清单分别保留；签名安装到实体 iPhone 的结果仍待验证。[Apple 与各平台 CI 记录](https://github.com/cnedwin/Egret_rebuild/pull/608/checks)
 
@@ -109,12 +109,12 @@ node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs ./work/fodder
 
 点右下角的 **Fight party** 打完首场。出现选招提示后，点左侧的 **Parry breath**。屏幕出现 **Party 2** 时，游戏将第二场的开局写入应用私有存储。界面显示当前招式和林冲的血量。关闭并重新启动同一已安装应用后，游戏恢复这一检查点的招式、血量和敌方队伍。出现 **TAP A COMMAND** 时，可以先看清画面。点 **Fight party**（迎战）、**Stand**（站定）或 **Single thrust**（刺一枪）才会推进第二场战斗。若只是切到主屏幕，只要系统保留了游戏进程，回来后就能继续当前进度。
 
-第二场开始时点 **Fight party**。战斗可能直接以 **Yard cleared** 通关。如果再次出现选招提示，选择左侧招式。**Single thrust** 只出一枪，之后敌人仍能反击。胜利或失败都会保留第二场的检查点，供下次启动时重试。点顶部的 **Restart** 会清除该存档，并以 120 点血量重新开局。[构建真机开发版 IPA](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#构建可在真机游玩的开发版-ipa) · [iPhone 打包与游玩记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/ios-snowtemple-game-package-20261129.json)
+第二场开始时点 **Fight party**。战斗可能直接以 **Yard cleared** 通关。如果再次出现选招提示，选择左侧招式。**Single thrust** 只出一枪，之后敌人仍能反击。胜利或失败都会保留第二场的检查点，供下次启动时重试。点顶部的 **Restart** 会清除该存档，并以 120 点血量重新开局。[构建真机开发版 IPA](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#构建可在真机游玩的开发版-ipa) · [iPhone 打包与游玩记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/ios-snowtemple-game-package-20261129.json)
 
 首队的 HUD、林冲、刀手和弓手共用十页。敌人倒地并完全沉入地面后，场景释放该角色的显示对象，原作保留其战斗记录。第二队沿用刀手和弓手资源，另行加载盾兵模型、三张贴图页及其武器。重开时释放盾兵专用页和专属几何。设备重建后，宿主按当前在用页和分批几何恢复本场交战。
 
 在对照路线中，林冲第 1060 步以 104 点血量选招。选定 `parryBreath` 后，第 1124 步遭遇一名盾兵、一名刀手和两名弓手。第 1132 步出枪把敌人血量从 58 打到 45，第 1272 步林冲受到 12 点伤害。源码回归还覆盖盾兵资源读取取消、失败重试，以及仍有读取时关闭游戏。
 
-连续游玩时，第二队新增的几何分成两包，分别为 2,064,444 和 984,652 字节。在沿途额外请求完整恢复快照的对照路线中，入场时发送三包。Windows 的 RTX 5090 Laptop 显卡用共用的 GLES3 渲染器绘制了 2455 帧。13 个检查点分别新建上下文，恢复画面均逐像素一致。几何数据从 1,850,992 字节增至 7,798,688 字节，重开后回到 1,850,992 字节。本地已构建并核对 OpenHarmony API 20 的 arm64 Release HAP，也构建了 Android 裁剪 V8 Release APK；当时 Fold7 未连接。Apple 工作流分别记录 iPhone 16 模拟器的系统切后台与返回，以及未签名的 arm64 设备归档。该次记录中，实体 iPhone 和商用鸿蒙手机的签名安装仍待验收。[OpenHarmony 构建与桌面显卡测量](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-yard-chain.json) · [Android 构建与设备状态](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-encounters-fold7.json)
+连续游玩时，第二队新增的几何分成两包，分别为 2,064,444 和 984,652 字节。在沿途额外请求完整恢复快照的对照路线中，入场时发送三包。Windows 的 RTX 5090 Laptop 显卡用共用的 GLES3 渲染器绘制了 2455 帧。13 个检查点分别新建上下文，恢复画面均逐像素一致。几何数据从 1,850,992 字节增至 7,798,688 字节，重开后回到 1,850,992 字节。本地已构建并核对 OpenHarmony API 20 的 arm64 Release HAP，也构建了 Android 裁剪 V8 Release APK；当时 Fold7 未连接。Apple 工作流分别记录 iPhone 16 模拟器的系统切后台与返回，以及未签名的 arm64 设备归档。该次记录中，实体 iPhone 和商用鸿蒙手机的签名安装仍待验收。[OpenHarmony 构建与桌面显卡测量](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-yard-chain.json) · [Android 构建与设备状态](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-encounters-fold7.json)
 
 在 iPhone 16 模拟器（iOS 26.2）上，第二场交战时将系统设置切到前台，再返回原游戏进程。游戏恢复到第 1272 步，画面逐像素一致，系统合成画面中可见盾兵。原生图页及网格数在开局为 10/5、第二队为 13/19、后台为 0/0、回到前台为 13/19、重开为 10/5、关闭后为 0/0。此轮有 1443 次绘制没有新增网格上传。未签名的设备归档保留可玩工程，模拟器观察代码只进入验收版本。[模拟器结果与设备归档标识](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-yard-chain-ios.json)

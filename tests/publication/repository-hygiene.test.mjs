@@ -138,7 +138,7 @@ async function fixture(autocrlf, body) {
         { path: 'third-party/upstream.LICENSE', bytes: licenseBytes.length, sha256: sha(licenseBytes) }
       ]
     };
-    put(root, 'verification/repository-hygiene-baseline.json', Buffer.from(JSON.stringify(policy, null, 2) + '\n'));
+    put(root, 'tools/repository-hygiene-baseline.json', Buffer.from(JSON.stringify(policy, null, 2) + '\n'));
     gitRead(root, ['add', '--', '.']);
     gitRead(root, [
       '-c',
@@ -260,9 +260,9 @@ for (const autocrlf of ['true', 'false']) {
         assert.deepEqual(committed.issues, []);
         assert.ok(committed.stagedCompared >= 5);
         // Exercise the default only-staged-modified lane without checkout normalization.
-        put(root, 'docs/new.md', Buffer.from('authored LF  \n'));
-        gitRead(root, ['add', '--', 'docs/new.md']);
-        assert.deepEqual(gitRead(root, ['show', ':docs/new.md']), Buffer.from('authored LF  \n'));
+        put(root, 'notes/new.md', Buffer.from('authored LF  \n'));
+        gitRead(root, ['add', '--', 'notes/new.md']);
+        assert.deepEqual(gitRead(root, ['show', ':notes/new.md']), Buffer.from('authored LF  \n'));
         const staged = await inspect(gate, root);
         assert.deepEqual(staged.issues, []);
         assert.ok(staged.stagedCompared >= 1);
@@ -279,8 +279,8 @@ for (const [name, bytes] of [
     fixture('true', async root => {
       const gate = await loadGate();
       assert.deepEqual((await inspect(gate, root)).issues, []);
-      put(root, 'docs/new.md', bytes);
-      hasIssue(await inspect(gate, root), /docs\/new\.md/);
+      put(root, 'notes/new.md', bytes);
+      hasIssue(await inspect(gate, root), /notes\/new\.md/);
     })
   );
 }
@@ -313,8 +313,19 @@ test('a matching basename never borrows another full-path legacy exception', { c
   fixture('false', async root => {
     const gate = await loadGate();
     assert.deepEqual((await inspect(gate, root)).issues, []);
-    put(root, 'docs/original.txt', legacyBytes);
-    hasIssue(await inspect(gate, root), /docs\/original\.txt/);
+    put(root, 'notes/original.txt', legacyBytes);
+    hasIssue(await inspect(gate, root), /notes\/original\.txt/);
+  })
+);
+
+test('the retired docs/ directory takes no file again', { concurrency: false }, async () =>
+  fixture('false', async root => {
+    const gate = await loadGate();
+    assert.deepEqual((await inspect(gate, root)).issues, []);
+    put(root, 'docs/evidence/run.json', Buffer.from('{}\n'));
+    assert.deepEqual((await inspect(gate, root)).issues.filter(issue => issue.startsWith('retired docs/')), [
+      'retired docs/ directory: docs/evidence/run.json'
+    ]);
   })
 );
 
@@ -351,7 +362,7 @@ test('committed mode requires a clean whole Git status, including legal untracke
     await fixture('false', async root => {
       const gate = await loadGate();
       assert.deepEqual((await inspect(gate, root, true)).issues, []);
-      put(root, mutation === 'modified' ? 'src/owned.ts' : 'docs/new.md', Buffer.from('legal changed text\n'));
+      put(root, mutation === 'modified' ? 'src/owned.ts' : 'notes/new.md', Buffer.from('legal changed text\n'));
       const status = gitRead(root, ['status', '--porcelain=v1', '-z', '-uall']);
       assert.ok(status.length > 0);
       assert.ok((await inspect(gate, root, true)).issues.length > 0);
@@ -367,7 +378,7 @@ test('fixed private and generated exclusions do not excuse visible invalid text'
     put(root, 'work/ignored.md', Buffer.from('private\r\n'));
     put(root, 'packages/engine/dist/ignored.js', Buffer.from('generated\r\n'));
     assert.deepEqual((await inspect(gate, root)).issues, []);
-    put(root, 'docs/visible.md', Buffer.from('visible\r\n'));
-    hasIssue(await inspect(gate, root), /docs\/visible\.md/);
+    put(root, 'notes/visible.md', Buffer.from('visible\r\n'));
+    hasIssue(await inspect(gate, root), /notes\/visible\.md/);
   })
 );

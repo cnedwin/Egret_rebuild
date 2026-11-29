@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/november-29-claude-hardware.md)
 
 This follow-up checks the 21 PRs from the `claude/` source branches between [#520](https://github.com/cnedwin/Egret_rebuild/pull/520) and [#580](https://github.com/cnedwin/Egret_rebuild/pull/580) on the first-parent history of main. The frozen engine is [`fdf5783f`](https://github.com/cnedwin/Egret_rebuild/commit/fdf5783fd63261b43afc7de832abddd96588c774). The earlier [November 27 review](november-27-claude-hardware.md) records #516. Its view-level scaling check is repeated in this portable fixture; #517 concerns formatting. PR #579 and later main changes fall outside the frozen input. Two follow-up engine changes, the mesh-bound validation and the opt-in layer-program readiness repair, use the frozen input with their respective candidate changes.
 
-The [measurement record](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/november-29-claude-hardware.json) contains commit identities, PR-to-verification mapping, observed results, original report digests and remaining conditions.
+The [measurement record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/november-29-claude-hardware.json) contains commit identities, PR-to-verification mapping, observed results, original report digests and remaining conditions.
 
 ## Devices and method
 

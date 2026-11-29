@@ -26,7 +26,7 @@ E3D1 携带索引、位置和法线，E3D2 增加 UV、基础色贴图页和双�
 
 模型的基础色贴图若是内嵌 PNG，可以在构建时转换一次 GLB，再让三个宿主读取同一文件。加载器分块读取，失败或取消时释放读取器，只在完整加载后交付图集。[模型的准备与加载](native-portable-model.md)
 
-同一份双骨骼 GLB 已在 iOS 26.2 模拟器的 Metal 和 Fold7 真机运行。检查覆盖移动的骨骼末端、保持原位的根部、后方网格、透明界面和释放后的画面重建。[iOS 记录和截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46214766221/artifacts/15291691783) · [Fold7 真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-skinned-model-fold7.json)
+同一份双骨骼 GLB 已在 iOS 26.2 模拟器的 Metal 和 Fold7 真机运行。检查覆盖移动的骨骼末端、保持原位的根部、后方网格、透明界面和释放后的画面重建。[iOS 记录和截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46214766221/artifacts/15291691783) · [Fold7 真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-skinned-model-fold7.json)
 
 ### Android
 
@@ -60,9 +60,9 @@ installAndroidPortableProject({width:160,height:120,openGame});
 | 原生 3D | 完整帧、驻留几何、分批几何及 Android 扩展配置 | Rust 与 Metal 绘制完整帧和已确认的 E3D3/E3D4/E3D6 增量帧和 E3D7 分批绘制，叠加 EGR2 界面 | 共享 Rust GLES3 绘制完整帧和已确认的 E3D3/E3D4/E3D6 增量帧和 E3D7 分批绘制，叠加 EGR2 界面 |
 | 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 无项目方签名时设备归档未签名，尚未验证实体安装 | 未执行厂商 HAP 编译、签名、实体安装 |
 
-在 Android 17 的 Galaxy Z Fold7 上，本地测试签名的门板 APK 中心显示前方红色网格（225、28、11），后方网格为蓝色（19、73、225）。触摸移开前景后，中心变蓝。切后台再返回，1,099 × 824 的整个游戏画面逐像素一致。关闭释放贴图，存活页数降到零，重开时中心恢复红色。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-world3d-gate.json)
+在 Android 17 的 Galaxy Z Fold7 上，本地测试签名的门板 APK 中心显示前方红色网格（225、28、11），后方网格为蓝色（19、73、225）。触摸移开前景后，中心变蓝。切后台再返回，1,099 × 824 的整个游戏画面逐像素一致。关闭释放贴图，存活页数降到零，重开时中心恢复红色。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-world3d-gate.json)
 
-同一游戏源码分别导出三份脚本，在裸 Node VM 执行。使用相同帧号，三端 tick 7 以及触屏后的 tick 8 的 88 字节 EGR2 数据完全一致，过期触点被拒绝并正确关闭。合并相关测试打包前 44/44 通过。独立 Android 工具包完成 972 个文件和 TypeScript 声明配置验证，启用交付输入检查导出同一外部源码，生成签名 64,299,449 字节 APK，并在 Galaxy Z Fold7 真机安装。触点中心 RGBA 为 (243,160,81,255)，背景为 (18,24,38,255)，上下文重建后方块画布逐字节相同，关闭驻留页零，重开成功。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/native-portable-project-20261129.json)。组合候选再生成三份脚本，Android game.js 和已安装 APK 的输入逐字节一致，帧协议对照精确复现。独立组合源码复审的 58/58 项相关测试通过，包含实际 esbuild 导出与 iOS 包内资源。这不是 iPhone/鸿蒙原生真机或性能验收。
+同一游戏源码分别导出三份脚本，在裸 Node VM 执行。使用相同帧号，三端 tick 7 以及触屏后的 tick 8 的 88 字节 EGR2 数据完全一致，过期触点被拒绝并正确关闭。合并相关测试打包前 44/44 通过。独立 Android 工具包完成 972 个文件和 TypeScript 声明配置验证，启用交付输入检查导出同一外部源码，生成签名 64,299,449 字节 APK，并在 Galaxy Z Fold7 真机安装。触点中心 RGBA 为 (243,160,81,255)，背景为 (18,24,38,255)，上下文重建后方块画布逐字节相同，关闭驻留页零，重开成功。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/native-portable-project-20261129.json)。组合候选再生成三份脚本，Android game.js 和已安装 APK 的输入逐字节一致，帧协议对照精确复现。独立组合源码复审的 58/58 项相关测试通过，包含实际 esbuild 导出与 iOS 包内资源。这不是 iPhone/鸿蒙原生真机或性能验收。
 
 三个示例均已生成后，可复跑帧协议对照：
 
