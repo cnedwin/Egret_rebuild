@@ -16,8 +16,13 @@
             recovery:(NSData **)recovery error:(NSError **)error;
 - (BOOL)reference:(MetalFrame *)reference draw:(NSData *)full target:(id<MTLTexture>)target error:(NSError **)error;
 - (BOOL)duelContact:(NSString *)phase finger:(NSObject *)finger;
+- (BOOL)tapStageX:(unsigned)x y:(unsigned)y;
+- (NSDictionary *)yardCheckpoint;
+- (BOOL)awaitYardBackgroundRoundTrip:(void (^)(NSDictionary *lifecycle))completion error:(NSError **)error;
+- (void)presentYardFrame:(uint32_t)frame completion:(void (^)(NSArray *viewport))completion;
 - (void)batchCount:(NSUInteger *)count bytes:(NSUInteger *)bytes largest:(NSUInteger *)largest;
 @end
 
 typedef void (^EgretDuelResult)(NSDictionary *receipt, NSError *error);
 void EgretCheckStreamDuel(id<EgretDuelCheckHost> host,id<MTLDevice> device,EgretDuelResult result);
+void EgretCheckYardChain(id<EgretDuelCheckHost> host,id<MTLDevice> device,EgretDuelResult result);

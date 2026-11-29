@@ -40,6 +40,9 @@ static vector_float4 direction(const float value[3]) {
     NSUInteger _pendingWireBytes, _pendingUploadBytes;
     NSMutableDictionary<NSNumber *, EgretMetalMesh *> *_stagedMeshes;
     NSUInteger _stagedWireBytes, _stagedUploadBytes;
+#if EGRET_DUEL_DIAGNOSTICS
+    NSArray<NSNumber *> *_lastDefinitions;
+#endif
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
@@ -75,8 +78,15 @@ static vector_float4 direction(const float value[3]) {
 }
 
 - (NSUInteger)meshCount { return _meshes.count; }
+#if EGRET_DUEL_DIAGNOSTICS
+- (NSArray<NSNumber *> *)residentMeshIds { return [_meshes.allKeys sortedArrayUsingSelector:@selector(compare:)] ?: @[]; }
+- (NSArray<NSNumber *> *)lastDefinitions { return _lastDefinitions ?: @[]; }
+#endif
 - (void)finishSubmission:(BOOL)accepted {
     if (accepted) {
+#if EGRET_DUEL_DIAGNOSTICS
+        _lastDefinitions=[_stagedMeshes.allKeys sortedArrayUsingSelector:@selector(compare:)];
+#endif
         _meshes = _pendingMeshes;
         _wireGeometryBytes = _pendingWireBytes;
         _uploadedGeometryBytes = _pendingUploadBytes;

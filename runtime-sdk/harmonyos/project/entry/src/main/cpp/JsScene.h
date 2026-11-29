@@ -22,11 +22,12 @@ public:
     void Open(const uint8_t* source, size_t length, const std::string& filesDirectory);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
-    void Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool)>& upload);
+    using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool)>;
+    bool Publish(const ApplyPage& apply);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
-    int32_t Frame(uint32_t tick, uint32_t epoch, int64_t previous, const DrawPacket& draw);
+    int32_t Frame(uint32_t tick, uint32_t epoch, int64_t previous, const ApplyPage& apply, const DrawPacket& draw);
     int32_t RecoverFrame(uint32_t epoch, uint32_t frameId, uint8_t expectedFormat, uint32_t resetFlags, const DrawPacket& draw);
     void Pointer(const char* phase, int32_t id, double x, double y);
     void CancelPointers();
@@ -43,6 +44,7 @@ private:
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
     JSVM_Value Get(JSVM_Value owner, const char* name);
+    int32_t ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& apply);
     int32_t DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameId, uint8_t recoveryFormat, uint32_t resetFlags, const DrawPacket& draw);
     int32_t DrawBuffer(JSVM_Value packet, const DrawPacket& draw);
     JSVM_Value Global(const char* name);

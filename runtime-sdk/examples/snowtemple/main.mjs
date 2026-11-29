@@ -3,23 +3,7 @@ import { installWorld3DPlayerProject } from '@egret/android-player-world3d';
 import { createRollHud } from './hud.mjs';
 import { WIDTH, HEIGHT } from './actors.mjs';
 import { controls, openScene } from './profile.mjs';
-import equipmentSizes from './equipment-sizes.mjs';
-
-async function readEquipment({ assets, signal }, file) {
-  const size = equipmentSizes[file];
-  if (!Number.isSafeInteger(size) || size < 0) throw new Error('Unknown equipment: ' + file);
-  if (size <= 256 * 1024) return assets.readBytes(file, signal);
-  // Large equipment uses the same cancellable chunk reader as packaged GLBs.
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for await (const chunk of assets.readChunks(file, signal)) {
-    if (chunk.length > size - offset) throw new Error('Oversized equipment: ' + file);
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  if (offset !== size) throw new Error('Incomplete equipment: ' + file);
-  return bytes;
-}
+import {readEquipment} from './read-equipment.mjs';
 
 installWorld3DPlayerProject({
   width: WIDTH, height: HEIGHT,

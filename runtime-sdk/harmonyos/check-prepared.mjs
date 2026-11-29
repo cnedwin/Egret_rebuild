@@ -11,8 +11,8 @@ import { createHash } from 'node:crypto';
 import { createScene, PAGE } from '../scene/scene.mjs';
 import { encodeProjectFrame } from '../scene/project-frame.mjs';
 
-const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' }, duel: { type: 'boolean' } } });
-if (!values.project || [values.atlas,values.world3d,values.skin,values.model,values.duel].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model | --duel]');
+const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' }, duel: { type: 'boolean' }, encounters: { type: 'boolean' } } });
+if (!values.project || [values.atlas,values.world3d,values.skin,values.model,values.duel,values.encounters].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model | --duel | --encounters]');
 if (values.target) {
   assert.ok(['harmonyos', 'openharmony-api20'].includes(values.target), 'Unknown package target');
   const projectRequire = createRequire(path.resolve(values.project, 'package.json'));
@@ -43,7 +43,7 @@ function openSession() {
 const context = openSession();
 const files = [];
 const streams = new Map();
-for (let tick = 0; tick < (values.duel ? 512 : 20) && context.EgretHarmonyStatus.state === 'opening'; tick++) {
+for (let tick = 0; tick < (values.duel || values.encounters ? 512 : 20) && context.EgretHarmonyStatus.state === 'opening'; tick++) {
   context.EgretHarmonyTick(tick * 16);
   for (const { id, resource } of context.EgretHarmonyReadRequests(8)) {
     assert.match(resource, /^asset-[a-f0-9]{64}(-[0-9]+)?\.data$/);
@@ -63,7 +63,54 @@ const frames = [];
 let pageBytes = 0;
 let resident;
 const hash = value => createHash('sha256').update(Buffer.from(value)).digest('hex');
-if (values.duel) {
+if (values.encounters) {
+  const stage = context.EgretHarmonyPages();
+  assert.deepEqual(Array.from(stage, p => p.slot),[1,200,201,202,208,209,210,216,217,218]);
+  pageBytes = Array.from(stage).reduce((sum, p) => sum + p.data.byteLength, 0);
+  const tap = (x, y) => {
+    assert.ok(context.EgretHarmonyPointer('down', 1, x, y));
+    assert.ok(context.EgretHarmonyPointer('up', 1, x, y));
+  };
+  const changes = [], newGeometry = [];
+  for (let tick = 0; tick <= 2454; ++tick) {
+    if (tick === 1) tap(576, 398);
+    if (tick === 1061) {
+      tap(192, 398);
+      tap(192, 398);
+      // Drain the real packaged shield group without advancing the combat clock.
+      let quiet = 0;
+      for (let slice = 0; slice < 512 && quiet < 4; ++slice) {
+        const jobs = context.EgretHarmonyReadRequests(8);
+        quiet = jobs.length ? 0 : quiet + 1;
+        for (const {id,resource} of jobs) {
+          const data = await readFile(path.join(raw, resource));
+          files.push(data.length);
+          context.EgretHarmonyReadResult(id, Uint8Array.from(data).buffer);
+        }
+        await new Promise(resolve => setImmediate(resolve));
+      }
+    }
+    if (tick === 2454) tap(384, 26);
+    const output = context.EgretHarmonyFrame(tick, 1, tick - 1);
+    if (output.pages) changes.push([tick, Array.from(output.pages, p => p.release ? -p.slot : p.slot)]);
+    const draw = Buffer.from(output.packet ?? output);
+    assert.equal(draw.toString('ascii',0,4),'E3D7');
+    assert.ok(draw.length <= 2 * 1024 * 1024);
+    const count = draw.readUInt32LE(168);
+    if (count) newGeometry.push(tick);
+    for (let ordinal=0; ordinal<count; ++ordinal) {
+      const batch = Buffer.from(context.EgretHarmonyWorldGeometryBatch(1,tick,ordinal));
+      assert.ok(batch.length <= 2 * 1024 * 1024);
+      assert.deepEqual([batch.toString('ascii',0,4),batch.readUInt32LE(4),batch.readUInt32LE(8),batch.readUInt32LE(12)],
+        ['E3G1',tick,ordinal,count]);
+    }
+    if ([0,1060,1124,2408,2454].includes(tick)) frames.push(hash(draw));
+  }
+  assert.deepEqual(changes,[[1061,[224,225,226]],[2454,[-224,-225,-226]]]);
+  assert.ok(newGeometry.some(tick => tick >= 1061 && tick <= 1124));
+  assert.equal(context.EgretHarmonyPages().length,10);
+  resident = {frames:2455,changes,newGeometry};
+} else if (values.duel) {
   const pages = context.EgretHarmonyPages();
   assert.deepEqual([...pages].map(p => [p.slot, !!p.worldColor, !!p.worldData]), [
     [1,false,false], [200,true,false], [201,false,true], [202,false,true],
@@ -221,6 +268,14 @@ if (values.duel) {
 }
 const dimensions = [context.EgretHarmonyStatus.width, context.EgretHarmonyStatus.height];
 const closed = await context.EgretHarmonyClose();
+if (values.encounters) {
+  const {lastRound, state, ownership, retiredEquipment} = closed.encounterReceipt;
+  assert.equal(closed.releases,1);
+  assert.deepEqual([lastRound.tick,lastRound.encounter.phase,lastRound.encounter.result.tick,lastRound.hero.hp],
+    [2453,'defeat',2408,0]);
+  assert.deepEqual([state.tick,state.hero.hp,ownership.shieldLoads,ownership.shieldReleases,retiredEquipment],
+    [0,120,1,1,3]);
+}
 if (values.duel) {
   assert.equal(closed.releases,1);
   const { tick, heroHp, bladeHp, phase, events, heroJoints, bladeJoints, released } = closed.duelReceipt;

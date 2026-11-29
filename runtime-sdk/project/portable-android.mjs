@@ -9,7 +9,7 @@ const nativeServices = [
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
-/** Export one fixed-page EGR2 game through the existing Android player bridge. */
+/** Export a portable EGR2 game through the Android player bridge. */
 export function createAndroidPortableProject({width,height,openGame},native) {
   if (!dimension(width) || !dimension(height) || typeof openGame !== 'function' || !native)
     throw new TypeError('Invalid Android portable project');
@@ -22,6 +22,11 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       // after an EGL generation changes; the JS game must not republish every frame.
       native.page(slot,w,h,encoded);
       resident.add(slot);
+      return true;
+    },
+    release(slot) {
+      native.releasePage(slot);
+      resident.delete(slot);
       return true;
     }
   };

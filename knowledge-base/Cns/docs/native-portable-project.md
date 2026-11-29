@@ -2,7 +2,7 @@
 
 [English](../../en/docs/native-portable-project.md) | 简体中文
 
-Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定范围的 World3D。游戏持有场景、CPU 资源和固定图集直到关闭，宿主管理原生纹理、几何缓冲和渲染表面的重建。
+Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定范围的 World3D。游戏持有场景、CPU 资源和图集页描述，宿主管理原生纹理、几何缓冲和渲染表面的重建。
 
 ## 同一份源码
 
@@ -11,6 +11,10 @@ Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定
 输入使用正整数触点 ID、`type: 'down' | 'move' | 'up' | 'cancel'` 和逻辑 `x, y, dx, dy` 坐标。舞台内开始的触点可以移出；暂停取消现有触点，过期 move/up 不会创建新触点。支持可选的 `pause()`、`resume()`。该配置接收不透明输出、normal 混合、最近采样的 EGR2 四边形、固定图集槽 1–255 及受限物理裁剪。游戏资源和可选服务取决于对应平台；不能使用的存档或读取操作报告 `NotSupportedError`。
 
 ### 带索引的 3D 场景与 2D 界面
+
+固定图集只需返回初始 `pages` 数组。需要在交战期间加载资源的游戏还可以提供 `currentPages()`。在用页集发生变化时才返回新的不可变数组。仍在使用的页保留原描述对象、来源和槽位。同槽替换也需要返回新的描述对象。在用期间，`pixels()` 必须能再次提供像素，以便设备恢复。宿主在捕获后检查页变化，在绘制前应用。最多支持 255 个槽位，RGBA 总量上限为 64 MiB，单页上限为 16 MiB。
+
+几何暂时移出视野时默认继续驻留。一场交战结束并释放模型后，可在启用了 `streamGeometry: true` 的场景调用 `world3D.trimResidentGeometry()`。下一次绘制保留当帧可见几何，同时释放其他驻留定义。之前隐藏的网格如再次出现，会按需上传。每个几何批次和绘制包仍须在 2 MiB 以内。
 
 [三维门板示例](https://github.com/cnedwin/Egret_rebuild/tree/main/runtime-sdk/examples/portable-world3d) 包含自制 GLB、一张 8 × 8 的 RGBA 纹理和一份游戏源码。游戏按清单读取两个资源，导入一次网格，用同一份几何绘制前后两块不透明门板。触摸移开近处门板，可以看见后方门板。3D 深度测试结束后，2D 界面叠加到已绘制的颜色缓冲上。
 

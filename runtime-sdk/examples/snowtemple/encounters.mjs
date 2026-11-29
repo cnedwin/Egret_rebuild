@@ -118,18 +118,20 @@ export function createEncounters({ throughGate = false } = {}) {
     if (phase === 'settling' && tick - result.tick >= 45) phase = result.winner === 'lin' ? 'victory' : 'defeat';
     return events;
   }
-  function state() {
-    const message = result ? (result.winner === 'lin' ? (throughGate ? 'Chapter cleared' : 'Yard cleared') : 'Defeat') :
+  function caption() {
+    return result ? (result.winner === 'lin' ? (throughGate ? 'Chapter cleared' : 'Yard cleared') : 'Defeat') :
       phase === 'ready' ? 'Ready' : phase === 'choice' ? 'Choose a lesson' :
       throughGate && game.stage === 'gate' ? 'Gate open' :
       throughGate && game.stage === 'boss' ? (milestones.meet && !milestones.resumed ? 'Meet Lu Qian' : 'Lu Qian') : game.party === 0 ? 'Party 1' : 'Party 2';
+  }
+  function state() {
     return { round, phase, party: game.party, stage: game.stage, roster: troops(game).map(stateOf),
       damage: damage.slice(), deaths: deaths.slice(), arrivals: arrivals.slice(), result, pageChoice,
       choice: (game.choice?.options ?? []).map(id => ({ id, name: BOONS[id].name })),
-      boons: [...game.boons], message,
+      boons: [...game.boons], message:caption(),
       ...(throughGate ? { cine: game.cine, boss: stateOf(game.boss), milestones: { ...milestones },
         choices: choices.slice(), pickups: pickups.slice() } : {}) };
   }
-  return { reset, command, advance, state, target,
-    get game() { return game; }, get tick() { return tick; }, get phase() { return phase; } };
+  return { reset, command, advance, state, target, caption,
+    get game() { return game; }, get tick() { return tick; }, get phase() { return phase; }, get round() { return round; } };
 }

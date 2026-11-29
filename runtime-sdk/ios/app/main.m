@@ -14,7 +14,12 @@
     [self.window makeKeyAndVisible];
 }
 - (void)sceneWillResignActive:(UIScene *)scene { [self.game suspendGame]; }
-- (void)sceneDidEnterBackground:(UIScene *)scene { [self.game suspendGame]; }
+- (void)sceneDidEnterBackground:(UIScene *)scene {
+    [self.game suspendGame];
+#if EGRET_DUEL_DIAGNOSTICS
+    [self.game yardDidEnterBackground];
+#endif
+}
 - (void)sceneDidBecomeActive:(UIScene *)scene { [self.game resumeGame]; }
 - (void)sceneDidDisconnect:(UIScene *)scene { [self.game closeGame]; self.game = nil; self.window = nil; }
 @end

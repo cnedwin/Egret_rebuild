@@ -48,6 +48,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
       }
     }),
     ...(streamGeometry && {
+      trimResidentGeometry: compose.trimResidentGeometry,
       geometryBatch(epoch, frameId, ordinal) {
         if (!streamed) throw new RangeError('Portable World3D geometry batch unavailable');
         return compose.geometryBatch(epoch,frameId,ordinal);

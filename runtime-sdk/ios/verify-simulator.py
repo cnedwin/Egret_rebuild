@@ -86,6 +86,7 @@ def main():
     parser.add_argument("--model-app", type=Path, help="Also install the chunked model reference on this same boot")
     parser.add_argument("--skin-app", type=Path, help="Verify the authored two-bone animation on this same boot")
     parser.add_argument("--duel-app", type=Path, help="Run the pinned streamed duel on this same boot")
+    parser.add_argument("--yard-app", type=Path, help="Run the original two-party yard transition on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
     parser.add_argument("--device-name", help="Exact available iPhone simulator model name")
     args = parser.parse_args()
@@ -223,6 +224,64 @@ def main():
                         report.unlink()
                 subprocess.run(["node", str(verify), str(out / "receipt.json"), str(out / "restart-receipt.json")],
                                check=True)
+        if args.yard_app:
+            stage = "yard-install"
+            bundle_id = "org.egret.runtime.ios.yard"
+            out = args.out / "yard"
+            out.mkdir()
+            sim("install", udid, str(args.yard_app.resolve()))
+            docs = Path(sim("get_app_container", udid, bundle_id, "data")) / "Documents"
+            presented = docs / "yard-presented.json"
+            report = docs / "egret-ios-receipt.json"
+            verify = Path(__file__).with_name("check-yard-receipt.mjs")
+            launch = sim("launch", udid, bundle_id, "--egret-verify", "--egret-yard")
+            pid = int(launch.rsplit(":", 1)[1].strip())
+            stage = "yard-second-party"
+            deadline = time.monotonic() + 420
+            while not (docs / "yard-ready-for-background").is_file():
+                if report.is_file():
+                    shutil.copyfile(report, out / "receipt.json")
+                    raise RuntimeError("Yard stopped before presentation: " + report.read_text(encoding="utf-8"))
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Second-party gameplay timed out before lifecycle handoff")
+                time.sleep(0.5)
+            stage = "yard-system-background"
+            sim("launch", udid, "com.apple.Preferences")
+            wait_receipt(docs / "yard-entered-background", timeout=30)
+            stage = "yard-system-foreground"
+            resume = sim("launch", udid, bundle_id)
+            if int(resume.rsplit(":", 1)[1].strip()) != pid:
+                raise RuntimeError("The OS restarted the app instead of resuming its scene")
+            deadline = time.monotonic() + 45
+            while not presented.is_file():
+                if report.is_file():
+                    shutil.copyfile(report, out / "receipt.json")
+                    raise RuntimeError("Yard failed to restore: " + report.read_text(encoding="utf-8"))
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Resumed app did not present the second party")
+                time.sleep(0.5)
+            stage = "yard-composited-shield"
+            shutil.copyfile(presented, out / "presented.json")
+            # Keep the shield pixel probe, never the game artwork, in public evidence.
+            with tempfile.TemporaryDirectory() as tmp:
+                screen = str(Path(tmp) / "screen.png")
+                deadline = time.monotonic() + 20
+                while True:
+                    sim("io", udid, "screenshot", "--type=png", screen)
+                    check = subprocess.run(["node", str(verify), str(presented), "--screen", screen],
+                                           capture_output=True, text=True)
+                    if check.returncode == 0:
+                        break
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(check.stderr or "Composited shield differs from the rendered mesh")
+                    time.sleep(0.5)
+            (docs / "yard-screen-verified").write_text("verified\n", encoding="ascii")
+            stage = "yard-hot-restart"
+            wait_receipt(report, timeout=60)
+            shutil.copyfile(report, out / "receipt.json")
+            if json.loads(report.read_text(encoding="utf-8")).get("yard", {}).get("lifecycle", {}).get("pid") != pid:
+                raise RuntimeError("Receipt came from a different process")
+            subprocess.run(["node", str(verify), str(report)], check=True)
     except Exception as error:
         failure = error
         diagnostic = {"stage": stage, "runtime": runtime, "deviceType": device, "udid": udid,

@@ -6,6 +6,10 @@
 @interface MetalWorld : NSObject
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
 @property(nonatomic,readonly) NSUInteger meshCount, wireGeometryBytes, uploadedGeometryBytes;
+#if EGRET_DUEL_DIAGNOSTICS
+- (NSArray<NSNumber *> *)residentMeshIds;
+- (NSArray<NSNumber *> *)lastDefinitions;
+#endif
 - (void)finishSubmission:(BOOL)accepted;
 - (BOOL)stage:(const EgretGeometry3D *)geometries count:(size_t)count error:(NSError **)error;
 - (void)discardBatches;
