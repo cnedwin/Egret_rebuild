@@ -36,7 +36,7 @@
 - **用 RSDK 构建 Android 应用。** 导出 arm64 Gradle 工程，用裁剪 V8 运行游戏逻辑，由 Rust／GLES3 绘制，生成本地签名的 APK 或 AAB。交接指南覆盖独立重建、两个发行包比对和升级后读回存档。[游戏播放器](knowledge-base/Cns/docs/android-project-player.md) · [打包与交接](knowledge-base/Cns/docs/android-migration-build-kit.md)
 - **维护白鹭 5 老游戏。** 用 Egret Migrate 检查原工程并选路。符合支持范围的工程可迁到白鹭 7 网页版，部分 5.3 游戏也可保留原版引擎模块，用 RSDK 在 Android 上运行。[迁移工具](tools/egret-migrate/README.zh-CN.md) · [兼容实测](knowledge-base/Cns/docs/original5-atlas-verification.md)
 - **用 Agent 做游戏。** 从接口索引出发，先做出一个可玩的循环，再用试玩工具核对首次有效操作和重开。集成可视化创作平台仍在产品规划中。[Agent 创作入口](llms.txt) · [产品需求](knowledge-base/Cns/docs/产品需求说明书.md)
-- **其他宿主。** iOS Metal 与鸿蒙 GLES3 宿主已接入带索引的 World3D 网格、基础色贴图及 2D 界面。鸿蒙源码工程的 arm64 Rust 构建及打包帧协议已验证，厂商 HAP 编译和真机仍待验收。微信导出器已在模拟 wx 宿主运行。签名实体 iPhone 安装和微信客户端实测仍待完成。[RSDK 各平台进度](knowledge-base/Cns/docs/runtime-sdk.md) · [微信导出](knowledge-base/Cns/docs/wechat-minigame.md)
+- **其他宿主。** iOS Metal 与鸿蒙 GLES3 共用贴图模型、四权重骨骼动画和 2D 界面的游戏入口。游戏可以分块加载包内模型、取消读取，并把进度存入应用私有目录。鸿蒙 arm64 宿主已使用公开 OpenHarmony SDK 完成链接。iPhone 签名安装、鸿蒙商用 HAP 和两端真机验收仍待完成。微信导出器已在模拟 wx 宿主运行。[原生模型指南](knowledge-base/Cns/docs/native-portable-model.md) · [RSDK 各平台进度](knowledge-base/Cns/docs/runtime-sdk.md) · [微信导出](knowledge-base/Cns/docs/wechat-minigame.md)
 
 ## 开发与社区参与
 

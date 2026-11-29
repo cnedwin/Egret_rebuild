@@ -127,5 +127,14 @@
     ],
     "explanation": "Two definitions accompany each full frame. The clip changes the tip matrix. Geometry remains in each complete packet."
   },
-  "limits": "One authored rig, opaque base color, basic lighting and quad HUD. No comparative frame time or memory measurements."
+  "limits": "One authored rig, opaque base color, basic lighting and quad HUD. No comparative frame time or memory measurements.",
+  "androidRebuild": {
+    "change": "aa7b7853",
+    "gameJsSha256": "5e0bb0ce8047d20fde7d6a3a602bfbe32a8b52746c6db947546986a97362680b",
+    "nativeLibrarySha256": {
+      "libegret_player.so": "04e1147d6c4afc187a43f58a2fa00086e0417a541788198e4b4ca8ae962aadb0",
+      "libjavet-v8-android.v.6.0.4.so": "4fc524cd48e21b64eafd31f8bb8332f6a7d59cfd8ba5edfe7012a9b27d086310"
+    },
+    "comparison": "The rebuilt Android arm64 libraries and freshly exported game.js matched the installed test APK byte for byte. The Fold7 results above apply to these inputs."
+  }
 }
