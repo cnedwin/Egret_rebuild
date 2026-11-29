@@ -87,6 +87,10 @@ jobs:
             node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/yard-project" \
               "${observer[@]}" --out "$RUNNER_TEMP/$profile-scene"
           done
+      - name: Verify local development packaging and saved yard progression
+        run: |
+          python3 -B -m unittest discover -s runtime-sdk/ios -p test_package_game.py
+          node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs "$RUNNER_TEMP/yard-project" "$RUNNER_TEMP/bundler/node_modules/esbuild"
       - name: Build both Apple targets using Xcode
         env:
           RUSTUP_TOOLCHAIN: 1.100.0

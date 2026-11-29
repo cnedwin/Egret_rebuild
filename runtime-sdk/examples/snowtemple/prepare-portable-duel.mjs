@@ -36,6 +36,7 @@ try {
   }
   manifest.portableEntry = 'game.mjs';
   await copyFile(path.join(here,encounters ? 'portable-encounters.mjs' : 'portable-duel.mjs'),path.join(project,'game.mjs'));
+  if (encounters) await copyFile(path.join(here,'yard-save.mjs'),path.join(project,'yard-save.mjs'));
   await copyFile(path.join(here,'portable-hud.mjs'),path.join(project,'portable-hud.mjs'));
   await writeFile(path.join(project,'main.mjs'),[
     "import { installAndroidPortableProject } from '@egret/android-player-portable';",

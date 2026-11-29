@@ -69,3 +69,25 @@ test('changing the live atlas set retains shared slots and never returns a draw 
     assert.equal(captures,4,'retrying a read, invalid pixels or a refused upload must not advance combat twice');
   } finally { await scene.close(); }
 });
+
+test('the frozen portable host exposes the scene lifetime during asynchronous opening', async () => {
+  let started;
+  const observed = new Promise(resolve => { started = resolve; });
+  const scene = createPortableScene({}, host => {
+    started(host);
+    return new Promise((_, reject) => {
+      host.signal?.addEventListener('abort', () => reject(host.signal.reason), {once:true});
+    });
+  });
+  const opening = scene.start();
+  const host = await observed;
+  assert.ok(Object.isFrozen(host));
+  assert.ok(host.signal instanceof AbortSignal, 'The portable game must receive the scene lifetime.');
+  scene.pause();
+  scene.resume();
+  assert.equal(host.signal.aborted, false);
+  const closing = scene.close();
+  assert.ok(host.signal.aborted);
+  const reason = host.signal.reason;
+  await Promise.all([opening, closing].map(result => assert.rejects(result, error => error === reason)));
+});

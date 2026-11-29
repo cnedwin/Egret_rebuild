@@ -51,10 +51,12 @@ export async function createDuelHud(engine, scope, controls, foeName = 'Blade') 
     set(title);
     return set;
   });
-  const lin=label(95,18,3), blade=label(673,18,3), status=label(384,55,3);
+  const lin=label(95,18,3), blade=label(673,18,3), status=label(384,55,3), lesson=label(384,78,2), prompt=label(384,96,2);
   return {page:{slot:1,source,width,height:5,pixels:()=>pixels},
-    update(heroHp,bladeHp,message, choices) {
+    update(heroHp,bladeHp,message, choices, currentLesson, awaitingCommand) {
       lin('Lin HP '+Math.ceil(heroHp)); blade(foeName+' HP '+Math.ceil(bladeHp)); status(message);
+      lesson(currentLesson ? 'Lesson '+currentLesson : '');
+      prompt(awaitingCommand ? 'Tap a command' : '');
       if (choices) for (let i=1;i<buttons.length;i++) buttons[i](choices[i-1] ?? controls[i][0]);
     }};
 }

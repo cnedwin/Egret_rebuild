@@ -6,6 +6,7 @@ import {WIDTH,HEIGHT,DT} from './actors.mjs';
 import {equipment} from './original/equipment.mjs';
 import {readEquipment} from './read-equipment.mjs';
 import {createDuelHud} from './portable-hud.mjs';
+import {openYardSave} from './yard-save.mjs';
 
 // Display the same choice IDs as the original rules using the packaged ASCII atlas.
 const lessonNames = {
@@ -71,12 +72,14 @@ export async function openGame(host) {
     }
   }
   try {
-    game=await openScene({shield,async glb(file,slot) {
+    hud=await createDuelHud(engine,scope,controls,'Foe');
+    const yardSave = await openYardSave(host);
+    game=await openScene({shield, yardSave, async glb(file,slot) {
       const model=scope.use(await readModel(file,slot,host.signal));
       models.set(role(file),model);
       return model;
     },bytes:file=>readEquipment(host,file)});
-    hud=await createDuelHud(engine,scope,controls,'Foe');
+
     world3D=createPortableWorld3D(()=>({scene:game.scene,camera:game.camera}),{skinning:true,residentGeometry:true,streamGeometry:true});
     publishPages();
     return {width:WIDTH,height:HEIGHT,pages,currentPages:()=>pages,world3D,checkpoint,
@@ -85,7 +88,7 @@ export async function openGame(host) {
         if (previous!==undefined && previous!==frame) game.update(DT);
         previous=frame;
         const s=game.checkpoint();
-        hud.update(s.heroHp,s.enemyHp,s.message,s.choices?.map(id=>lessonNames[id])??[]);
+        hud.update(s.heroHp,s.enemyHp,s.message,s.choices?.map(id=>lessonNames[id])??[],s.party===1 ? lessonNames[s.lesson] : undefined,s.awaitingCommand);
         return engine.captureSharedFrame({width:WIDTH,height:HEIGHT,clearAlpha:0,outputAlpha:'premultiplied'});
       },
       async close() {

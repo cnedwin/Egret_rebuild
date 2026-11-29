@@ -40,8 +40,8 @@ function approachCourt(input, hero) {
 
 // One original chapter instance owns both parties, all drops and the transition
 // timer. The controls only select inputs to step(); the roster is read-only here.
-export function createEncounters({ throughGate = false } = {}) {
-  let game, tick, round = 0, phase, intent, attackParty, result, damage, deaths, arrivals, pageChoice;
+export function createEncounters({ throughGate = false, initialRound = 1, onControl } = {}) {
+  let game, tick, round = initialRound - 1, phase, intent, attackParty, result, damage, deaths, arrivals, pageChoice;
   let milestones, choices, pickups;
   function target() { return nearest(game, throughGate && game.stage === 'boss'); }
   function reset() {
@@ -53,6 +53,7 @@ export function createEncounters({ throughGate = false } = {}) {
   reset();
   function command(button) {
     if (!['ready','fighting'].includes(phase)) return;
+    onControl?.(tick, button);
     phase = 'fighting';
     intent = ['single','stand',throughGate ? 'onward' : 'party'][button];
     attackParty = game.party;
@@ -61,7 +62,7 @@ export function createEncounters({ throughGate = false } = {}) {
     if (phase === 'choice' && !(Number.isInteger(pick) && game.choice?.options[pick])) return;
     if (!['fighting','choice','settling'].includes(phase)) return;
     const input = quiet(), h = game.hero, foe = target();
-    if (phase === 'choice') input.pick = pick;
+    if (phase === 'choice') { onControl?.(tick, pick); input.pick = pick; }
     else if (phase === 'fighting' && !game.cine && game.stage === 'gate' && intent === 'onward') {
       approachCourt(input, h);
     } else if (phase === 'fighting' && !game.cine && foe && intent !== 'stand') {
