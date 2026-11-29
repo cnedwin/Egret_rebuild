@@ -41,7 +41,7 @@ test('copied WebGL2 Host identity refuses an unbridged resolution copy and resto
 }));
 const manifest=(fixture,name,mutate)=>fixture.edit(`packages/${name}/package.json`,raw=>{const pkg=JSON.parse(raw);mutate(pkg);return JSON.stringify(pkg);});
 const mutations=[
-  ['unknown UI named import',f=>f.edit('packages/engine/src/ui/uiRoot.ts',raw=>raw.replace('captureUiLayout, planUiLayout, UiHeightIndex, createUiDisplayOperations','captureUiLayout, planUiLayout, UiHeightIndex, createUiDisplayOperations, hiddenUiAuthority')),/unapproved named resource dependency/],
+  ['unknown UI named import',f=>f.edit('packages/engine/src/ui/uiRoot.ts',raw=>raw.replace('captureUiLayout, planUiLayout, createUiDisplayOperations','captureUiLayout, planUiLayout, createUiDisplayOperations, hiddenUiAuthority')),/unapproved named resource dependency/],
   ['unapproved UI importer',f=>f.write('packages/engine/src/uiProbe.ts',"import type {UiLayoutNode} from '@egret/runtime/ui';\n"),/unapproved named resource dependency/],
   ['UI private deep package',f=>f.write('packages/engine/src/uiProbe.ts',"import '@egret/runtime/ui/managedState';\n"),/unapproved\/deep package import/],
   ['eager runtime UI logic',f=>f.write('packages/runtime/src/uiProbe.ts',"import type {UiLayoutTree} from './ui/types.js';\n"),/M3.1: root runtime acquired optional UI logic/],
