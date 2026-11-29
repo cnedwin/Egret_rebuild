@@ -7,11 +7,11 @@
   },
   "host": "arm64-v8a, trimmed V8, GLES3",
   "release": {
-    "apkBytes": 64366854,
-    "apkSha256": "e0ae96ead6a726691da2961d84f5e3a69103c64a4d52f959c4a62d25715fd7bb",
+    "apkBytes": 64366970,
+    "apkSha256": "24c61f863b58d280b0af66e02407c237ad63a480f544c77648e5c70541f0ea91",
     "standaloneAarSha256": "4c7525dc747c00e4573a0da4a8a9770d2c4b1243f8d375ad4cb50b184b43f788",
     "rustArchiveSha256": "513dd4c6b069dd7b4ad5a179d730b5c023153157d149f0aefdc013b3db113aca",
-    "bundledGameSha256": "e37e5a1cc8bc8cf55ecaf00e56ce1d9d07b3e8c003f4784481747b83d676c7e4",
+    "bundledGameSha256": "5e0bb0ce8047d20fde7d6a3a602bfbe32a8b52746c6db947546986a97362680b",
     "asset": "pennant.egret-model",
     "assetBytes": 2468,
     "assetSha256": "fd1aa46efd3b634d083d9062804703c228a3567475f0b6728c5df186238c1a03"

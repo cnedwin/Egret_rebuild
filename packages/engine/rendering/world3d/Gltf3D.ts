@@ -649,9 +649,11 @@ class GltfReader {
     const cached = this.geometryCache.get(key);
     if (cached) return cached;
     const attributes: Json = primitive.attributes ?? fail('primitive attributes');
-    if (this.options.strictFourInfluences &&
-        (Object.keys(attributes).some(key => /^(?:JOINTS|WEIGHTS)_[1-9]\d*$/.test(key)) ||
-         (attributes.JOINTS_0 === undefined) !== (attributes.WEIGHTS_0 === undefined)))
+    if (
+      this.options.strictFourInfluences &&
+      (Object.keys(attributes).some(key => /^(?:JOINTS|WEIGHTS)_[1-9]\d*$/.test(key)) ||
+        (attributes.JOINTS_0 === undefined) !== (attributes.WEIGHTS_0 === undefined))
+    )
       throw new World3DError('WORLD3D_GLTF_UNSUPPORTED', 'expected one paired set of four joint influences');
     if (attributes.POSITION === undefined) fail('primitive without POSITION');
     const geometry = new Geometry3D();
