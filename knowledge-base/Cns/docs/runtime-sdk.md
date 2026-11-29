@@ -2,23 +2,47 @@
 
 [English](../../en/docs/runtime-sdk.md) | 简体中文
 
-开发者保留一份 TypeScript 游戏入口和资源清单，导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
+便携原生 EGR2 配置的 Android、iOS、HarmonyOS 导出共用同一份游戏入口。资产和宿主服务按平台准入，能力更丰富的播放器并不自动跨平台。导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
 
-Android AAR、游戏导出与 Activity 接入方法见[Android 游戏项目播放器指南](android-project-player.md)。
+三端共用的二维游戏入口及导出方式见 [跨平台原生游戏指南](native-portable-project.md)；更丰富的 Android AAR、导出与 Activity 接入见 [Android 游戏项目播放器指南](android-project-player.md)。
 
 ## 五个平台的发布路径
 
 | 目标 | 构建产物 | 宿主与首轮验收 |
 | --- | --- | --- |
 | Android | AAR 及生成的 Gradle 工程，可外部签名构建面向 API 36 的 arm64 APK／AAB。 | Fold7 已验证分包安装与覆盖升级恢复存档，GLES3 播放器已运行选定的 2D 和含 2D HUD 的 World3D 游戏，并从驻留几何恢复回放。《风雪山神庙》草料场中，蒙皮角色会投下月影，命中点光会照亮周围表面。更多图形档位及 Vulkan 待验证。[场景、包体与宿主选型](android-project-player.md#草料场光照) · [播放器与测量](android-project-player.md) |
-| iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。实体 iPhone 签名安装、输入与前后台切换仍待验收。[构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
-| 原生鸿蒙 | 原生库和可构建签名应用包的 DevEco Studio 工程 | ArkTS 通过 C ABI 对接 XComponent 原生窗口。实机验证窗口替换和图形后端后再设为默认。 |
+| iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。宿主新增 UIKit 触点路由和应用私有字符串存档；实体 iPhone 签名安装、系统实际触摸与前后台切换仍待验收。[构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
+| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | JSVM 经 XComponent/NativeWindow、EGL/GLES3 和共享 Rust 渲染器执行便携 EGR2 游戏。三份实际生成脚本与原生 API 头文件语法核对通过；厂商 SDK 编译、签名及真机仍需验收。[鸿蒙指南](runtime-sdk-harmonyos.md) |
 | 微信小游戏 | 仓库工具导出 WebGL2 所需的 JS 入口、适配层、包内资产和工程配置。 | 2D 游戏已在模拟 wx 宿主进入玩法。微信开发者工具、客户端真机及平台提交待验证。[导出方法与限制](wechat-minigame.md) |
 | 抖音小游戏 | 含 JS 入口、平台配置和资源分包的抖音工程 | 使用宿主图形接口和一个上屏画布。各支持宿主分别验证画面合成和可选的 TTWebAssembly。 |
 
 普通小游戏采用公开平台接口。手机厂商或应用运营方内置原生 SDK 属于单独合作，需约定设备和分发条件。原生后端候选包括 wgpu，选择依据为所需能力、包体和设备实测成本。[Android 游戏宿主](https://developer.android.com/games/agdk/game-activity/get-started) · [Apple Metal](https://developer.apple.com/metal/) · [华为 XComponent](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [微信接口](https://github.com/wechat-miniprogram/minigame-api-typings) · [抖音运行环境](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game) · [抖音 Wasm](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/guide/minigame/optimization)
 
 Rust 渲染器、Android 宿主和程序生成的场景均为本项目原创。APK 随附项目及内置依赖的许可声明。[来源登记](https://github.com/cnedwin/Egret_rebuild/blob/main/contributions/android-runtime-sdk.json)
+
+## 原生移动产品覆盖范围
+
+RSDK 原生产品目标为 Android、iOS 和 HarmonyOS。发行验收优先覆盖存量较大的手机和较新的操作系统。按照过去五年内首次商业发售的机型范围，以活跃存量设备量选取 Top 20 机型。按目标发行市场与支持平台分别冻结机型标识、数据源及快照日期，再决定真机矩阵。排名使用具有明确统计周期及分母的活跃设备量。出货量或零售销量可用于预判新增用户，但不是活跃存量的同一个口径。登记国家／地区、数据周期、提供方、平台、机型标识、发售时间、活跃占比及排序方法。若缺少适用的存量数据，明确排名未确定，工程推进可先用代表性设备，正式验收仍记录该缺口。
+
+所选机型的系统版本优先覆盖厂商仍支持的当前正式稳定版，以及该机型广泛使用的较新正式稳定版本。每次发行冻结具体系统构建版本，随系统采用情况、平台 SDK 或商店规则变化持续更新矩阵。不为特别老旧机型和特别低版本操作系统设置单独的适配验收档。支持范围内 Android 宿主保留原版白鹭 5.3 工程兼容适配，这与设备和操作系统支持策略是两项独立要求。
+
+### 平台及工具链边界
+
+| 平台 | 已实现产物及限制 | 发布规则和验收 |
+| --- | --- | --- |
+| Android | arm64-v8a、V8、GLES3 发行播放器，提供 AAR 与生成的 Gradle APK/AAB 工程。目前消费端构建 compile/target API 36。WebView 配置最低准入 API 26，内嵌 V8 配置最低准入 API 29。此为构建准入值，已有真机证据限定在 Fold7。 | Google Play 自 2026 年 8 月 31 日起要求新手机应用及更新 target API 36 或以上。target 与设备最低系统版本分别管理。发行时复核适用 Play 规则及工具链。 |
+| iOS | JavaScriptCore、Rust EGR2、Metal，使用 Xcode；现有示例部署目标 16.4，模拟器与 arm64 真机目标分别编译。该 EGR2 配置已实现 UIKit 触点、私有存档及 QA 回执导出。实际原生手机安装、系统触摸、前后台及扩展帧格式仍开放。 | Apple 当前要求上传以 Xcode 26／iOS 26 SDK 或以上构建，自 2026 年 9 月 9 日起要求部署目标为 iOS 13 或以上。Apple 已公布从 2027 年 4 月起上传需 iOS 27 SDK 且部署目标为 iOS 15 或以上。发行时核对实际可接受 Xcode 版本、签名团队、描述文件、导出方式及真机 OS。商店的最低要求并不证明白鹭已支持该系统范围。 |
+| HarmonyOS | 原生 ArkTS/JSVM、XComponent/EGL/GLES3、Rust EGR2 源码配置；实际 arm64 OHOS Rust 交叉编译通过。HAP 构建及签名需要厂商 SDK，安装及实机验收待完成。 | Huawei 区分编译、目标及最低兼容 SDK。选用较新的适用 SDK 和分发规则，需在真机实测 JSVM、原生窗口、输入、ABI 和签名包。API 版本分布不能代替 Top 20 机型排名。 |
+
+2026 年 11 月 29 日核对的官方规则：[Google Play target API](https://developer.android.com/google/play/requirements/target-sdk) · [Apple 当前和即将实施的要求](https://developer.apple.com/news/upcoming-requirements/) · [Apple 未来提交要求](https://developer.apple.com/app-store/submitting/) · [Xcode SDK 与部署范围](https://developer.apple.com/xcode/system-requirements/) · [Huawei 兼容性因素](https://developer.huawei.com/consumer/en/doc/harmonyos-releases/app-compatibility-influence-factor/) · [Huawei API 版本分布](https://developer.huawei.com/consumer/en/doc/harmonyos-releases/sdk-version-percentage/) · [Huawei SDK 版本](https://developer.huawei.com/consumer/en/doc/harmonyos-releases/overview-allversion/)。
+
+### 真机验收与分期交付
+
+1. 先让 Android 与 iOS 复用同一自制游戏和资源生命周期输入，完整打通二维场景。登记真实签名安装、启动、触控及安全区／视口映射、暂停恢复、画面、存档跨进程与升级、资源回收和受支持的错误恢复。明确已准入帧格式和不支持的输入、存档、资源、渲染能力；二维收口后按依赖顺序扩展 Android/iOS 原生三维配置。
+2. 构建具备明确版本及能力协商的 HarmonyOS 原生宿主和签名本地应用。使用同一验收场景，先验证窗口替换、触控、资源及存档服务，再按硬件实测准入剩余渲染配置。
+3. 按目标市场／平台补齐活跃存量 Top 20 真机矩阵。以 GPU、内存及存储档、CPU/ABI 与 OS 配置聚类安排验证顺序，保留具体机型的独立结论。执行冷安装和启动、实际玩法、生命周期及升级、代表性 UI 和已准入三维画面、声明负载及屏幕模式下的内存与帧时测量和热状态记录。每行包括精确机型、系统构建、可获取的 GPU 与驱动、引擎／SDK／VM 版本、签名产物身份、场景及结果，分别标记已实现、模拟器已验、真机通过、真机失败、不可用或受阻。现有 Fold7 和 iOS 模拟器记录继续作为相应真实配置的基线，不能据此覆盖整个排名范围。
+
+存量机型排名、正式支持的系统范围及对应签名真机结果全部落实后才能完成矩阵验收。商店审核、运营服务和签名资质属于独立发行条件。
 
 ## 资源与执行职责
 
@@ -51,4 +75,8 @@ Windows Edge 和 Fold7 已用八个 5.3 标签运行原版图集／EUI 样例。
 
 Android 采用上游 Javet 6.0.4 嵌入 V8 15.8.62.52。依赖 `Intl` 的游戏应选带国际化的构建。独立分发的 Release APK 可压缩原生库，安装时再展开。在同场景对照中，裁剪版 APK 直接映射原生库时为 64,305,415 字节，压缩模式为 17,670,631 字节。两者安装使用的 V8 动态库都是 62,039,024 字节。游戏依赖仍可使用 WebAssembly。游戏如果会动态加载脚本，裁掉虚拟机功能前需要先声明并实际运行相应依赖。[V8 验收记录](https://github.com/cnedwin/Egret_rebuild/pull/531)
 
-iOS 宿主用 Apple JavaScriptCore 执行包内的白鹭 7 二维场景，经共享 Rust 解码器处理 EGR2，由 Metal 呈现。macOS/Xcode 已编译模拟器和真机目标，并核对模拟器的合成画面和资源重建。真机归档安装需要客户的 Apple 签名。iPhone 实机性能、Android 的其余帧格式和白鹭 5 原版输入仍需在 iOS 分别验证。[iOS 宿主与构建说明](https://github.com/cnedwin/Egret_rebuild/pull/530)
+iOS 游戏工程可显式打包具名文件，复用 Android 的可取消 PlayerAssets 接口。原生宿主以后台队列读取，整个文件至多 256 KiB、单块至多 64 KiB，取消后丢弃过期结果，每个会话最多八个请求。生成的客户游戏样例读取 UTF-8 关卡和五块地图数据，检查由其驱动的 EGR2 位置及颜色。独立 iOS 入口约定见打包文档。
+
+iOS 宿主用 Apple JavaScriptCore 执行包内的白鹭 7 二维场景，经共享 Rust 解码器处理 EGR2，由 Metal 呈现。macOS/Xcode 已编译模拟器和真机目标，并核对模拟器的合成画面和资源重建。输入回调沿用 Android 触点结构及同步存档接口。PR #584 的 695435c 首轮 macOS 在 simctl launch 超时；同一提交定向重跑（[141088843724](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/job/141088843724)）在 iOS 26.2 模拟器和 Apple iOS simulator GPU 通过。两次进程的四处参考像素、合成截图、恢复像素一致且贴图释放数为 1；受控原生桥接记录七条触点事件，拒绝已取消触点并接受恢复后新触点；第二次进程读回并删除中文和 emoji 存档。[模拟器回执](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15277177398) · [未签名真机归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/artifacts/15276974566)。这些是模拟器与构建证据，不是 iPhone 实际安装和真人触摸实测。独立真机 QA 配置可导出回执。真机归档仍需要客户的 Apple 签名及描述文件。iPhone 实机性能、Android 的其余帧格式和白鹭 5 原版输入仍需在 iOS 分别验证。[iOS 宿主与构建说明](https://github.com/cnedwin/Egret_rebuild/pull/530)
+
+组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。 同提交的 [HarmonyOS 源码与 Rust 交叉构建 CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449675/job/141101093794) 也通过，不代表厂商 HAP 或手机实测。

@@ -144,3 +144,33 @@ g.beginFill(0xe05050).drawCircle(60, 60, 40).endFill();
 绘图完全相同的 sprite 共用一份绘图，无论有多少个：300 颗画成同一个圆的子弹只算一份。各自画不同内容的 sprite 则各算一份。实际上先用完的是三角形：一帧 65,536 个，大约是 2,000 个半径 40 的圆，或 500 个半径 600 的圆。一份绘图无论被多少个 sprite 显示都只算一份，但它的三角形按显示它的每个 sprite 各算一次。
 
 `getBounds()` 涵盖形状及其线条的宽度。开启 `touchEnabled` 且没有 `hitArea` 的 sprite 按它的绘图命中：点要落在形状的某个三角形内，所以圆不会在其边界矩形的角上被命中，孔也不会被命中。设置了 `hitArea` 时改用那个矩形。
+
+## 将大型静态绘图准备为纹理
+
+对于模态面板里的密集棋盘等多数内容静止的原生 Graphics，可用 `game.browser.textureFromStaticGraphics` 将已有绘图准备为普通引擎纹理。这与保留的 GPU **背景**图层不同：它执行一次 CPU 栅格准备，生成的 Bitmap 遵守原生显示树的绘制顺序、裁剪和图片预算。不创建 Canvas2D 绘图或第二个渲染器。
+
+```js
+const drawingScope = game.engine.createScope();
+const drawing = drawingScope.use(new Sprite()); // 真实对象，绑定当前 Engine，尚未挂到舞台
+drawing.graphics.beginFill(0x557760).drawRoundRect(0, 0, 800, 470, 12).endFill();
+const abort = new AbortController();
+let lease;
+try {
+  lease = await game.browser.textureFromStaticGraphics(drawing, {
+    width: 800, height: 470, density: 1.5, signal: abort.signal
+  });
+} finally {
+  drawingScope.dispose();
+}
+const bitmap = game.scope.use(new Bitmap(lease));
+bitmap.scaleX = bitmap.scaleY = 1 / 1.5;
+panel.addChild(bitmap);
+```
+
+- 宽高为从 (0,0) 开始的正逻辑尺寸，density 为 0.25 至 4（默认 1），物理尺寸向上取整，单边最多 2,048 像素，合计最多 2,097,152 像素；返回至多 8 MiB 直通 RGBA 像素，浮点工作累加器至多 32 MiB（不含捕获、临时几何及资源的其他复制）。取整后可显式设置 Bitmap 的逻辑宽高。
+- 使用同一个真实 Engine 所拥有的脱离舞台的显示子树；每个节点仍按通常捕获规则认证并计入 65,536 网格三角形及其他限制。内部由 Engine 私有能力生成对应的不可变脱离树快照，含根本身的变换、不继承舞台或祖先状态；不挂载、不绘制源节点，公开 Engine 类型不变。回到当前请求动作的调用栈之外再捕获，准备完成前请保持源树真实存活、脱离舞台。
+- 原生纯色填充、彩色几何、线条、渐变、平滑边缘、层叠变换/透明度及矩形裁剪使用正式几何准备，按选择的混合空间使用正常 source-over 材质。图片、位图填充、其他网格、非正常混合及显示效果明确被拒绝；隐藏节点仍经过捕获认证。栅格按像素中心及指定密度采样，边缘在缩放或抗锯齿方面可能与实时 GPU 图形不同。烘焙后的子树已经完成合成：后来给整个 Bitmap 设置透明度并不等于将同一透明度分别施加到每个原来重叠的绘图。
+- 一个 BrowserGame 同时只允许一个准备任务，第二个请求以 `STATIC_GRAPHICS_PENDING` 拒绝。取消可选 signal 或结束游戏可中止（`STATIC_GRAPHICS_CANCELED`），不会返回新租约。准备及逐行绘制在有界步骤之间协作让出任务，有浏览器任务调度器则使用它，否则采用计时器。一次捕获或单个准备步骤内不能被抢占，约 4 ms 的让出阈值不是帧时间上限保证。较大的形状内部按每块至多 2,048 三角形准备；整次捕获及总准备顶点（1,048,576）、裁剪谓词（16,777,216）、元组比较（8,388,608）、栅格候选像素（48 Mi）均有界。预算拒绝在相关情形标明绘制序号、分段和分类；动态帧的保护原样保留。
+- 不是自动缓存失效机制：内容或像素密度变更时重新请求纹理，采用最新成功租约、使用结束后释放旧租约，关闭视图时释放最后的租约。游戏作用域也拥有结果租约。可交互控件、点击范围与动态标记独立于静态像素，结果纹理不会保留源子树的生命期。
+
+原始 [308 格棋盘实浏览器示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/play/verify-static-graphics.mjs) 比较普通 Play 模态中的直接 Graphics、本接口和等价 Canvas2D 对照。在本地实际 Edge 158 WebGL2 SwiftShader 一次测量中，20,068 个已捕获三角形耗尽实时宿主几何准备预算（不是捕获三角形上限），零次提交；缓存版仅余 32 个三角形（包括界面和动态内容），得到实际可见的 1,200×705 纹理（RGBA 3,384,000 字节），持续提交且未出现几何拒绝。内部采样点 RGBA 与 Canvas 对照相同。较早 1.8 秒软件样本的原生绘图构建 10.7 ms、首次烘焙 208.8 ms，Canvas 对照 3.4/157.1 ms。最终约 4 秒样本原生构建/烘焙 11.9/253.3 ms，首次提交回调 392.3 ms；Canvas 4.2/148.0 ms、284.7 ms。两种缓存模式的首张可见图是在均已观察到四次接受帧时取得，不是严格的第一帧像素断言。原生/Canvas 的 RAF p95/max 均约 45.9/75.0 ms（106/112 个间隔），渲染提交 CPU p95 为 46.1/46.2 ms；Long Tasks 观察者在平移期间各记录一个 76/77 ms 长任务。平移前最大任务 246/250 ms 包含初始化、首次绘制与截图等操作，不将其单独归因于烘焙。上述有界软件样本包含首次准备和纹理租约取得，证明相对直接 Graphics 可成功提交，原生首次仍比 Canvas 慢，未证实相对 Canvas 有稳态提速；也不是 GPU 驻留渲染目标。本示例不证明实际 GPU 时长、实体手机或其他宿主自动缓存恢复。

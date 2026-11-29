@@ -29,7 +29,8 @@ export interface TriangleMeshBuffers3D {
  * Whether `buffers` are the arrays of a shape as `TriangleMeshShape3D` builds them: views of their own types over
  * buffers that are not detached or shared, finite positions, indices within them, and a hierarchy laid out as the
  * constructor lays it, each child after its parent, each node's triangles split exactly between its two children, no
- * leaf over the limit and no path deeper than the query's stack. Throws WORLD3D_INPUT_INVALID otherwise.
+ * leaf over the limit, conservative boxes covering their children and triangles, and no path deeper than the query's
+ * stack. Throws WORLD3D_INPUT_INVALID otherwise.
  */
 function checkMeshBuffers(buffers: unknown): asserts buffers is TriangleMeshBuffers3D {
   const invalid = (): World3DError => new World3DError('WORLD3D_INPUT_INVALID', 'prepared mesh buffers');
@@ -88,6 +89,15 @@ function checkMeshBuffers(buffers: unknown): asserts buffers is TriangleMeshBuff
     }
     if (child === -1) {
       if (size > PHYSICS_MESH3D_LIMITS.leafTriangles) throw invalid();
+      // Positions and bounds are both Float32. The constructor uses min/max of those exact coordinates, so no
+      // tolerance is needed. Conservative enclosing boxes are safe, but a smaller one can lose a collision.
+      for (let i = first * 3; i < (first + size) * 3; i++) {
+        const vertex = order[i]! * 3;
+        for (let axis = 0; axis < 3; axis++) {
+          const coordinate = p[vertex + axis]!;
+          if (coordinate < bounds[node * 6 + axis]! || coordinate > bounds[node * 6 + 3 + axis]!) throw invalid();
+        }
+      }
       continue;
     }
     if (
@@ -101,6 +111,19 @@ function checkMeshBuffers(buffers: unknown): asserts buffers is TriangleMeshBuff
       count[child]! + count[child + 1]! !== size
     )
       throw invalid();
+    // Each child must be inside the parent's box. Every node is reached once, so this remains linear in the
+    // number of nodes and leaf indices, without rebuilding or copying any of the transferred arrays.
+    for (let axis = 0; axis < 3; axis++) {
+      const low = bounds[node * 6 + axis]!,
+        high = bounds[node * 6 + 3 + axis]!;
+      if (
+        bounds[child * 6 + axis]! < low ||
+        bounds[child * 6 + 3 + axis]! > high ||
+        bounds[(child + 1) * 6 + axis]! < low ||
+        bounds[(child + 1) * 6 + 3 + axis]! > high
+      )
+        throw invalid();
+    }
     depth[child] = depth[child + 1] = depth[node]! + 1;
   }
 }

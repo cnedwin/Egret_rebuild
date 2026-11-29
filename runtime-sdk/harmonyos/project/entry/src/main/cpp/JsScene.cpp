@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "JsScene.h"
+#include <mutex>
+#include <stdexcept>
+#include <cstring>
+
+namespace {
+std::once_flag vmInit;
+constexpr size_t MAX_SCRIPT_BYTES = 16 * 1024 * 1024;
+constexpr size_t MAX_PAGE_BYTES = 16 * 1024 * 1024;
+constexpr size_t MAX_ATLAS_BYTES = 64 * 1024 * 1024;
+constexpr size_t MAX_FRAME_BYTES = 2 * 1024 * 1024;
+}
+
+// Scope handles are never persisted across native calls. All values and ArrayBuffer
+// pointers remain on the opening thread, and are retired before leaving each scope.
+class JsScene::Scope {
+public:
+    explicit Scope(JsScene& owner) : scene_(owner) {
+        try {
+            scene_.Require(OH_JSVM_OpenVMScope(scene_.vm_, &vm_), "open VM scope");
+            scene_.Require(OH_JSVM_OpenEnvScope(scene_.env_, &env_), "open env scope");
+            scene_.Require(OH_JSVM_OpenHandleScope(scene_.env_, &handles_), "open handle scope");
+        } catch (...) { End(); throw; }
+    }
+    ~Scope() { End(); }
+private:
+    JsScene& scene_;
+    JSVM_VMScope vm_ = nullptr;
+    JSVM_EnvScope env_ = nullptr;
+    JSVM_HandleScope handles_ = nullptr;
+    void End() noexcept {
+        if (handles_) OH_JSVM_CloseHandleScope(scene_.env_, handles_);
+        if (env_) OH_JSVM_CloseEnvScope(scene_.env_, env_);
+        if (vm_) OH_JSVM_CloseVMScope(scene_.vm_, vm_);
+    }
+};
+
+JsScene::~JsScene() { Dispose(); }
+
+void JsScene::Require(JSVM_Status status, const char* operation) {
+    if (status != JSVM_OK) {
+        if (env_ && status == JSVM_PENDING_EXCEPTION) {
+            // Clear a failed invocation so that teardown can still retire the scene.
+            JSVM_Value exception = nullptr;
+            OH_JSVM_GetAndClearLastException(env_, &exception);
+        }
+        throw std::runtime_error(std::string("Harmony JSVM ") + operation + ": " + std::to_string(status));
+    }
+}
+
+JSVM_Value JsScene::String(const char* value, size_t length) {
+    JSVM_Value result;
+    Require(OH_JSVM_CreateStringUtf8(env_, value, length, &result), "create string");
+    return result;
+}
+
+JSVM_Value JsScene::Number(double value) {
+    JSVM_Value result;
+    Require(OH_JSVM_CreateDouble(env_, value, &result), "create number");
+    return result;
+}
+
+JSVM_Value JsScene::Get(JSVM_Value owner, const char* name) {
+    JSVM_Value result;
+    Require(OH_JSVM_GetNamedProperty(env_, owner, name, &result), "get property");
+    return result;
+}
+
+JSVM_Value JsScene::Global(const char* name) {
+    JSVM_Value global;
+    Require(OH_JSVM_GetGlobal(env_, &global), "get global");
+    return Get(global, name);
+}
+
+JSVM_Value JsScene::Call(const char* name, const JSVM_Value* args, size_t count) {
+    JSVM_Value global, result;
+    Require(OH_JSVM_GetGlobal(env_, &global), "get global");
+    Require(OH_JSVM_CallFunction(env_, global, Get(global, name), count, args, &result), name);
+    return result;
+}
+
+std::string JsScene::Text(JSVM_Value value) {
+    size_t length = 0;
+    Require(OH_JSVM_GetValueStringUtf8(env_, value, nullptr, 0, &length), "get string size");
+    if (length > 4096) throw std::runtime_error("Harmony status exceeds 4 KiB");
+    std::string result(length + 1, '\0');
+    Require(OH_JSVM_GetValueStringUtf8(env_, value, result.data(), result.size(), &length), "read string");
+    result.resize(length);
+    return result;
+}
+
+uint32_t JsScene::Unsigned(JSVM_Value value) {
+    uint32_t result;
+    Require(OH_JSVM_GetValueUint32(env_, value, &result), "get unsigned integer");
+    return result;
+}
+
+void JsScene::Open(const uint8_t* source, size_t length) {
+    if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
+    try {
+        std::call_once(vmInit, [&] {
+            JSVM_InitOptions init{};
+            Require(OH_JSVM_Init(&init), "initialize");
+        });
+        JSVM_CreateVMOptions options{};
+        Require(OH_JSVM_CreateVM(&options, &vm_), "create VM");
+        JSVM_VMScope scope = nullptr;
+        Require(OH_JSVM_OpenVMScope(vm_, &scope), "initialize scope");
+        const auto status = OH_JSVM_CreateEnv(vm_, 0, nullptr, &env_);
+        OH_JSVM_CloseVMScope(vm_, scope);
+        Require(status, "create environment");
+
+        Scope active(*this);
+        JSVM_Script script = nullptr;
+        JSVM_Value result;
+        bool rejected = false;
+        Require(OH_JSVM_CompileScript(env_, String(reinterpret_cast<const char*>(source), length),
+                                      nullptr, 0, false, &rejected, &script), "compile packaged scene");
+        Require(OH_JSVM_RunScript(env_, script, &result), "run packaged scene");
+        Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "initial microtasks");
+    } catch (...) {
+        Dispose();
+        throw;
+    }
+}
+
+void JsScene::Advance(double elapsedMs) {
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(elapsedMs) };
+    Call("EgretHarmonyTick", args, 1);
+    bool processed = false;
+    // Only a bounded number of host jobs is serviced per animation iteration.
+    for (int i = 0; i < 8; ++i) {
+        Require(OH_JSVM_PumpMessageLoop(vm_, &processed), "pump JSVM");
+        if (!processed) break;
+    }
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "tick microtasks");
+}
+
+bool JsScene::Ready(uint32_t& width, uint32_t& height) {
+    Scope active(*this);
+    auto state = Global("EgretHarmonyStatus");
+    auto label = Text(Get(state, "state"));
+    if (label == "error") throw std::runtime_error(Text(Get(state, "message")));
+    if (label == "opening") return false;
+    if (label != "ready") throw std::runtime_error("Unexpected Harmony scene state");
+    width = Unsigned(Get(state, "width"));
+    height = Unsigned(Get(state, "height"));
+    if (!width || !height || width > 16384 || height > 16384) throw std::runtime_error("Invalid Harmony stage");
+    return true;
+}
+
+void JsScene::Publish(const std::function<void(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t)>& upload) {
+    Scope active(*this);
+    auto pages = Call("EgretHarmonyPages");
+    uint32_t count = 0;
+    Require(OH_JSVM_GetArrayLength(env_, pages, &count), "page count");
+    if (count > 255) throw std::runtime_error("Too many Harmony pages");
+    size_t total = 0;
+    bool slots[256]{};
+    for (uint32_t index = 0; index < count; ++index) {
+        JSVM_Value page;
+        Require(OH_JSVM_GetElement(env_, pages, index, &page), "page");
+        const uint32_t slot = Unsigned(Get(page, "slot")), w = Unsigned(Get(page, "width")), h = Unsigned(Get(page, "height"));
+        void* data = nullptr;
+        size_t length = 0;
+        Require(OH_JSVM_GetArraybufferInfo(env_, Get(page, "data"), &data, &length), "page bytes");
+        if (!slot || slot > 255 || slots[slot] || !w || !h || w > 16384 || h > 16384 ||
+            !data || length != static_cast<size_t>(w) * h * 4 || length > MAX_PAGE_BYTES ||
+            length > MAX_ATLAS_BYTES - total) throw std::runtime_error("Invalid Harmony page");
+        slots[slot] = true;
+        total += length;
+        upload(slot, w, h, static_cast<const uint8_t*>(data), length);
+    }
+}
+
+void JsScene::Frame(uint32_t tick, const std::function<void(const uint8_t*, size_t)>& draw) {
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(tick) };
+    auto packet = Call("EgretHarmonyFrame", args, 1);
+    void* data = nullptr;
+    size_t length = 0;
+    Require(OH_JSVM_GetArraybufferInfo(env_, packet, &data, &length), "frame bytes");
+    if (!data || length < 20 || length > MAX_FRAME_BYTES || std::memcmp(data, "EGR2", 4) != 0)
+        throw std::runtime_error("Harmony accepts only bounded EGR2 frame packets");
+    draw(static_cast<const uint8_t*>(data), length);
+}
+
+void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {
+    Scope active(*this);
+    const JSVM_Value args[] = { String(phase, std::strlen(phase)), Number(id), Number(x), Number(y) };
+    Call("EgretHarmonyPointer", args, 4);
+}
+
+void JsScene::CancelPointers() {
+    if (!env_) return;
+    Scope active(*this);
+    Call("EgretHarmonyCancel");
+}
+
+void JsScene::Pause() {
+    Scope active(*this);
+    Call("EgretHarmonyPause");
+}
+
+void JsScene::Resume() {
+    Scope active(*this);
+    Call("EgretHarmonyResume");
+}
+
+void JsScene::Close() {
+    if (!env_) return;
+    try {
+        {
+            Scope active(*this);
+            Call("EgretHarmonyClose");
+            Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "close microtasks");
+            auto state = Global("EgretHarmonyStatus");
+            auto label = Text(Get(state, "state"));
+            if (label == "error") throw std::runtime_error(Text(Get(state, "message")));
+            if (label != "closed") throw std::runtime_error("Harmony game close did not settle; native host retired");
+        }
+    } catch (...) {
+        Dispose();
+        throw;
+    }
+    Dispose();
+}
+
+void JsScene::Dispose() noexcept {
+    if (!vm_) return;
+    if (env_) {
+        JSVM_VMScope scope = nullptr;
+        if (OH_JSVM_OpenVMScope(vm_, &scope) == JSVM_OK) {
+            OH_JSVM_DestroyEnv(env_);
+            OH_JSVM_CloseVMScope(vm_, scope);
+        }
+        env_ = nullptr;
+    }
+    OH_JSVM_DestroyVM(vm_);
+    vm_ = nullptr;
+}

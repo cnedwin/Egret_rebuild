@@ -1,0 +1,48 @@
+name: HarmonyOS Runtime SDK source build
+on:
+  pull_request:
+    paths:
+      - 'runtime-sdk/harmonyos/**'
+      - 'runtime-sdk/native/**'
+      - 'runtime-sdk/scene/**'
+      - 'runtime-sdk/project/portable-scene.mjs'
+      - 'runtime-sdk/project/player-storage.mjs'
+      - 'runtime-sdk/project/player-text-assets.mjs'
+      - 'runtime-sdk/examples/portable-square/**'
+      - 'tests/runtime-sdk-harmony-session.test.mjs'
+      - '.github/workflows/harmony-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-profile:
+    name: Prepare HarmonyOS game project and cross-build Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Verify shared portable game profile
+        run: |
+          npm install --global pnpm@11.25.0 --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
+          node tools/build.mjs
+          node --test tests/runtime-sdk-harmony-session.test.mjs runtime-sdk/project/portable-android.test.mjs
+          npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
+          node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/harmony"
+          node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony"
+          node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/examples/portable-square/game.mjs --out "$RUNNER_TEMP/harmony-portable"
+          node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-portable"
+      - name: Cross-build shared Rust renderer (not a HAP build)
+        env:
+          RUSTUP_TOOLCHAIN: 1.100.0
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-unknown-linux-ohos
+          cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
+          cd "$RUNNER_TEMP/harmony"
+          node build.mjs --native
+          test -s entry/src/main/cpp/prebuilt/arm64-v8a/libegret_runtime_native.a

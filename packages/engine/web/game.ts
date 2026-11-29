@@ -2,6 +2,7 @@
 // Optional entry for a game in a page: one call that puts together what the Host, loop and input entries make, and a
 // panel of what a frame takes.
 export { createBrowserGame } from './BrowserGame.js';
+export type { StaticGraphicsTextureOptions } from './staticGraphicsTexture.js';
 export type {
   BrowserGame,
   BrowserGameAtlasLabel,

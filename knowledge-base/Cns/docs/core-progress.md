@@ -22,7 +22,10 @@
 | Play 与 AI 智能体 | 单次调用的 [Play](play.md) 与 [Play3D](play3d.md)、[单文件](single-file.md)、[智能体接口索引](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt)和无头浏览器玩法检查器。选定示例在 Fold7 的两个浏览器后端均已通关和重开。[真机记录](november-browser-hardware.md) | 实体手柄、真人输入与听音、更多设备以及持续性能仍待验证。 |
 | Android RSDK | 裁剪 V8 与 Rust GLES3 播放器可生成 arm64、目标 API 36 的本地 APK 和 AAB。Fold7 已跑通含 Spine 和滚动 UI 的 2D 关卡、带贴图 GLB 的赛车及 210 帧驾驶录像回放。自制签名样例完成覆盖升级并恢复存档。11 月 28 日的源码构建还在[草料场](android-project-player.md#草料场光照)实测了角色月影和命中点光。[播放器](android-project-player.md) · [构建与交接](android-migration-build-kit.md) | 目前集中于一款手机的选定场景。发行前需验证实际游戏的着色器、其他 GPU 的持续性能、渠道登录／支付回调，以及客户自行构建的升级包。 |
 | 原版白鹭 5 的 Android 打包 | 同一个 RSDK 用八个 5.3 标签运行了图集／EUI 样例。真实 5.3.10 工程的 Release APK 打开原登录界面，接受系统文字输入，进入选服并在重启后恢复输入。[兼容实测](original5-atlas-verification.md) · [原工程实测](android-migration-build-kit.md) | 提供的构建没有可连接的服务端，缺一张渠道图片，按已有源码编译了 935 个已声明皮肤中的 929 个。完整联网玩法、渠道回调及其他 5.x 工程仍需验证。 |
-| iOS 与小游戏宿主 | JavaScriptCore、Rust 帧解码器与 Metal 在 iOS 26.2 模拟器绘制了 40 卡片场景。微信导出器能生成 WebGL2 工程。[iOS 及各平台进度](runtime-sdk.md) · [微信导出](wechat-minigame.md) | iPhone 签名真机安装、原生输入及前后台切换待验证。微信仍缺开发者工具与客户端实测。鸿蒙、抖音宿主处于规划阶段。 |
+| iOS RSDK | JavaScriptCore、Rust EGR2、Metal 在 iOS 26.2 模拟器绘制 40 卡片场景；[PR #584 模拟器复验](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/job/141088843724) 验证受控 UIKit 触点、资源重建与跨进程私有存档。源码还实现具名文本、二进制与分块打包读取。[iOS 说明](runtime-sdk.md) | 签名实体 iPhone 安装、系统实际触摸与前后台切换、原生 GPU 性能和更多帧配置待验收。 |
+| HarmonyOS RSDK | ArkTS Stage/XComponent、JSVM、EGL/GLES3 和共享 Rust EGR2 源码工程；实际 arm64 Rust 交叉构建、裸 VM 脚本与官方原生 API 头文件语法通过。[鸿蒙指南](runtime-sdk-harmonyos.md) | 厂商 HAP 编译、签名及真机暂未验收；存档、通用资源及固定 EGR2 之外的配置尚未支持。 |
+| 跨平台便携原生配置 | [同源码触控方块](native-portable-project.md) 的三份生成脚本输出完全相同的 EGR2 数据；独立 Android 移交工具包与 Fold7 签名 APK 操作通过。 | 其他原生图形及宿主能力依平台而异；裸 VM 一致不等于实体设备验收。 |
+| 小游戏宿主 | 微信可导出本地 WebGL2 工程。[微信](wechat-minigame.md) | 微信开发者工具和客户端真机待验，抖音仍规划。 |
 | 工程与迁移工具 | 已有版本化快照与事务、浏览器内编辑工程、Egret Migrate、首次有效操作与重开的试玩验证。联网卡牌旧作的原版与迁移版分别使用相同的本地服务端实现完成五个回合，命令、扣血、胜负和下一局发牌一致。[迁移指南](旧工程迁移.md) · [迁移工具](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) | 对照在 Windows 软件 WebGL2 完成，限于双人玩法。各张卡牌、技能、原版动态桌面皮肤及手机实操仍待覆盖。下一局有客户端退出后，原服务端发生清理错误。通用自动转换、集成编辑器和 Agent 扩展商店仍为产品目标。 |
 
 ## 游戏内容兼容范围
@@ -184,3 +187,7 @@ M0 的[独立新贡献者演练 #52](https://github.com/cnedwin/Egret_rebuild/is
 ## 11 月 27 日真机补验
 
 11 月 27 日集中补验近期屏幕适配、视图、触摸手势、标签、文字回退和 World3D 材质/LOD 的真机缺口。32 个 PR 的验收清单区分硬件观测、工具测试、原失败和平台限制。正式性能及真人/设备专项验收仍按原口径。 [真机观测及剩余范围](november-27-claude-hardware.md).
+
+## 11 月 29 日真机补验
+
+[11 月 29 日真机验收](november-29-claude-hardware.md)覆盖冻结主干 `fdf5783f` 上近期合并的 21 个 PR。Windows、Fold7 与 iPhone 在两个硬件后端验证缓存图层、输入／叠加层和密集标签消费者；Worker 网格接管校验保守包围体，WebGL2 可选图层程序现纳入启动与恢复就绪。报告保留原始失败和工具专属检查，真人操作与正式持续性能另行验收。

@@ -38,7 +38,7 @@
 | 声音与视频 | [2D 游戏的声音](docs/audio.md) · [视频](docs/video.md) |
 | 手柄 | [手柄](docs/gamepad.md) |
 | 2D 世界 | [绘图](docs/graphics.md) · [相机](docs/camera-2d.md) · [瓦片地图](docs/tilemap.md) · [粒子](docs/particles.md) · [碰撞与物理](docs/physics-2d.md) · [位图字体](docs/bitmap-font.md) · [混合模式](docs/blend-modes.md) · [滤镜](docs/filters.md) |
-| Runtime SDK | [五个平台的架构与交付](docs/runtime-sdk.md) · [Android 2D 基线](docs/runtime-sdk-fold7.md) · [Android V8 配置](docs/runtime-sdk-v8-fold7.md) |
+| Runtime SDK | [平台架构与交付](docs/runtime-sdk.md) · [跨平台原生游戏](docs/native-portable-project.md) · [Android 发行验收](docs/android-native-release-20261129.md) · [鸿蒙宿主](docs/runtime-sdk-harmonyos.md) · [Android V8 配置](docs/runtime-sdk-v8-fold7.md) |
 | 混合整合 | [M4](docs/m4-core-acceptance-plan.md) · [Android 范围](docs/android-device-validation.md) · [干净消费者](docs/clean-consumer.md) |
 | 3D | [有界 3D 与 2D 合成](docs/authored-scene3d.md) · [独立 World3D](docs/world3d.md) |
 | 后续工具／兼容 | [工程事务](docs/工程事务核心合同.md) · [AI／工程接口](docs/AI创作与工程接口.md) · [完整迁移](docs/旧工程迁移.md) |
@@ -48,6 +48,7 @@
 - [共享二维真机结果](docs/shared-2d-hardware-results.md)记录原生像素、压力与 SharedFrame2D 成对计时。
 - [11 月桌面与 Android 显卡验收](docs/november-browser-hardware.md)
 - [11 月 27 日近期合并内容真机验收](docs/november-27-claude-hardware.md)
+- [11 月 29 日 Windows、Fold7 与 iPhone 真机验收](docs/november-29-claude-hardware.md)
 
 ## 阅读状态与证据
 

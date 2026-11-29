@@ -56,7 +56,7 @@ Those of [`play`](play.md#options), without `canvas`: `play3d` makes its two can
 | `game.remove(thing)` | Takes it out of the world |
 | `game.group([a, b, c], { x, y, z })` | Makes things one: a group placed, turned, scaled, tweened and tested as one thing. The things stay where they are within it, their places now counted from the group's place, which is `at`, 0 unless given. Test the group, not its parts; removing it removes them. A thing is in one group at most |
 | `game.lamp(color, { x, y, z }, { intensity: 4, range: 8 })` | A lamp: light from a point that fades out by its range. Its `x`, `y`, `z`, `color`, `intensity`, `range` and `visible` can be set and tweened; `game.remove(lamp)` puts it out. Eight are lit fully, more by a coarser way |
-| `game.onTap(thing, () => …)` | Calls the function when the thing is tapped or clicked: a ray from the camera through the pointer, and the nearest thing it meets with a tap gets it. A press on a thing is still `game.pointer.pressed`. A sprite of the interface is given to `onTap` as in `play` |
+| `game.onTap(thing, () => …)` | Calls the function when the thing is tapped or clicked: a ray from the camera through where the pointer went down, and the nearest thing it meets with a tap gets it, even if the mouse has moved on by the next update. A press on a thing is still `game.pointer.pressed`. A sprite of the interface is given to `onTap` as in `play` |
 
 A model of your own can be shaped in code, from rounded parts joined smoothly, and added as a thing; see [models shaped from distance fields](world3d-app.md#models-shaped-from-distance-fields):
 

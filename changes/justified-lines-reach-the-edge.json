@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Justified paragraph lines end at the right edge",
+    "body": "With `textAlign: 'justify'`, the canvas paragraph provider of `@egret/engine/web/paragraph` now ends every line but the last at the right edge. A line after the first used to find where its trailing spaces start from the characters at the start of the paragraph, so it could share its room with a trailing space and stop a few units short. The first line, the last line and every other alignment are unchanged."
+  },
+  "zh": {
+    "title": "两端对齐的段落行到达右边",
+    "body": "使用 `textAlign: 'justify'` 时，`@egret/engine/web/paragraph` 的画布段落提供者现在让除最后一行外的每一行都到达右边。此前第一行之后的行会从段落开头的字符去找自己行尾空格的起点，因而可能把余量分给行尾空格，结束时差几个单位。第一行、最后一行以及其他对齐方式都不变。"
+  }
+}

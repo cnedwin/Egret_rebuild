@@ -21,6 +21,7 @@ import type { BrowserGameStaticLayers } from './browserStaticLayers.js';
 import { createGameTextures } from './BrowserGameTextures.js';
 import { createGameFrameUsage } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
+import type { StaticGraphicsTextureOptions } from './staticGraphicsTexture.js';
 import { createTextRasterCache } from '@egret/engine/text';
 import type { TextRasterCache } from '@egret/engine/text';
 import { createGameLabels } from './browserGameLabels.js';
@@ -241,6 +242,8 @@ export interface BrowserGame {
    * down a larger picture, or read an image or bitmap, `textureFromCanvas` of `@egret/engine/web/kit` gives a texture.
    */
   textureFromCanvas(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
+  /** Bake a genuine detached solid Graphics tree into an independent texture lease. One pending bake per game. */
+  textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
   /** A line of text for the stage. The first call loads the page's text rasterizer. */
   createLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameLabel>;
   /**
@@ -510,7 +513,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               ? { presentationResize: 'stable', ...(renderMode === 'on-demand' ? { preserveDrawingBuffer: true } : {}) }
               : {}),
             ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
-            ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching })
+            ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching }),
+            ...(options.staticLayers === true ? { prepareLayerPrograms: true } : {})
           });
         });
   const hostCreated = performance.now();
@@ -794,6 +798,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       textureFromPixels: (width: number, height: number, pixels: Uint8Array | Uint8ClampedArray) =>
         leasePixels(width, height, pixels),
       textureFromCanvas: textures.textureFromCanvas,
+      textureFromStaticGraphics: textures.textureFromStaticGraphics,
       padHitArea(node: DisplayObject, cssPixels = 44) {
         if (
           node === null ||

@@ -2,9 +2,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Egret Engine 7.0 is an open-source TypeScript game engine for animated 2D games, complex UI and lightweight 3D.** Play games in a browser with WebGPU or WebGL2, or package supported scenes for Android with the Egret Runtime SDK (RSDK).
+**Egret Engine 7.0 is an open-source TypeScript game engine for animated 2D games, complex UI and lightweight 3D.** Play games in a browser with WebGPU or WebGL2, or use the Egret Runtime SDK (RSDK) for native mobile packaging. Android has a release player, iOS a Metal host and signing/export path, and HarmonyOS a native source project with an explicit qualification boundary.
 
-[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Create a game](#run-an-example) · [Build an Android APK/AAB with RSDK](knowledge-base/en/docs/android-migration-build-kit.md) · [Documentation](DOCUMENTATION.md) · [Project board](https://github.com/users/cnedwin/projects/2)
+[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Create a game](#run-an-example) · [Native packaging: Android, iOS and HarmonyOS](knowledge-base/en/docs/native-portable-project.md) · [Android build kit](knowledge-base/en/docs/android-migration-build-kit.md) · [Documentation](DOCUMENTATION.md) · [Project board](https://github.com/users/cnedwin/projects/2)
 
 ## A note from Edwin / 创始人寄语
 
@@ -40,7 +40,7 @@ The [starter](examples/starter/README.md) is a small game entry point you can co
 - **Android apps with RSDK.** Export a Gradle project for arm64, run game code in trimmed V8 and render with Rust/GLES3. Generate a locally signed APK or AAB. The receiver guide covers rebuilding, comparing two releases and preserving a save across an update. [Game player](knowledge-base/en/docs/android-project-player.md) · [Packaging and handoff](knowledge-base/en/docs/android-migration-build-kit.md)
 - **Existing Egret 5 games.** Use Egret Migrate to inspect the original project and select a route. Supported projects can migrate to Egret 7 on the web. Selected original 5.3 games can retain their engine modules and run in RSDK on Android. [Egret Migrate](tools/egret-migrate/README.md) · [Compatibility evidence](knowledge-base/en/docs/original5-atlas-verification.md)
 - **Creating with an Agent.** Start with the API index, build a small playable loop, then run the gameplay checker against the first action and restart. The integrated visual creator remains a product goal. [Agent entry point](llms.txt) · [Product requirements](knowledge-base/en/docs/product-requirements.md)
-- **Other hosts.** The iOS JavaScriptCore/Metal project runs a 2D fixture in the simulator. The WeChat exporter runs against a simulated wx host. Physical iPhone installation of RSDK and testing in the WeChat client remain open. [RSDK platform status](knowledge-base/en/docs/runtime-sdk.md) · [WeChat guide](knowledge-base/en/docs/wechat-minigame.md)
+- **Other hosts.** The iOS JavaScriptCore/Metal project runs a 2D fixture in the simulator. The HarmonyOS JSVM/GLES3 source project builds its arm64 Rust core and verifies portable packets; vendor HAP compilation and devices are not yet qualified. The WeChat exporter runs against a simulated wx host. Signed iPhone installation and testing in the WeChat client remain open. [RSDK platform status](knowledge-base/en/docs/runtime-sdk.md) · [WeChat guide](knowledge-base/en/docs/wechat-minigame.md)
 
 ## Development and community
 

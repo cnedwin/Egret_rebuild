@@ -144,3 +144,33 @@ g.beginFill(0xe05050).drawCircle(60, 60, 40).endFill();
 Sprites that draw exactly the same thing share one drawing, however many they are: 300 bullets drawn as the same circle count once. Sprites that each draw something different count each. In practice the triangles are what runs out first: 65,536 in a frame is some 2,000 circles of radius 40, or 500 of radius 600. A drawing is counted once however many sprites show it, but its triangles are counted for each sprite that shows it.
 
 `getBounds()` covers the shapes and the width of their lines. A sprite with `touchEnabled` and no `hitArea` is hit on its drawing: inside a triangle of its shapes, so a circle is not hit in the corners of its bounds and a hole is not hit at all. With a `hitArea` that rectangle is used instead.
+
+## Preparing a static texture for a large drawing
+
+For a dense, mostly static native drawing such as a board inside a modal, `game.browser.textureFromStaticGraphics` prepares an ordinary engine texture from the existing authored Graphics. It is separate from the retained GPU **background** layers: it does CPU raster preparation once, and the resulting Bitmap participates in the normal display tree, clips, order and image budgets. It creates neither a Canvas2D drawing nor another renderer.
+
+```js
+const drawingScope = game.engine.createScope();
+const drawing = drawingScope.use(new Sprite()); // genuine, bound to this Engine, never attached
+drawing.graphics.beginFill(0x557760).drawRoundRect(0, 0, 800, 470, 12).endFill();
+const abort = new AbortController();
+let lease;
+try {
+  lease = await game.browser.textureFromStaticGraphics(drawing, {
+    width: 800, height: 470, density: 1.5, signal: abort.signal
+  });
+} finally {
+  drawingScope.dispose();
+}
+const bitmap = game.scope.use(new Bitmap(lease));
+bitmap.scaleX = bitmap.scaleY = 1 / 1.5;
+panel.addChild(bitmap);
+```
+
+- Width and height are positive logical units starting at (0,0); density is 0.25 to 4 (1 unless given). Physical dimensions round up to pixels and are at most 2,048 on each side and 2,097,152 pixels, with up to 8 MiB of returned straight RGBA data and 32 MiB of working float accumulation (excluding capture, temporary geometry, and other asset copies). Choose the Bitmap's actual logical dimensions explicitly if the rounded pixel extent differs.
+- The drawing is a genuine detached same-Engine display tree; each node is still authenticated and charged against the normal 65,536 captured-mesh-triangle and other capture limits. The Engine-owned private capture produces an immutable detached snapshot with the root's own transform and no Stage/ancestor state. It does not attach or render the source; the public Engine type is unchanged. Bake captures after the requesting action returns; keep the source live and detached until the preparation settles.
+- Solid native fills, colored geometry, lines, gradients, smoothing, nested transforms/alpha and rectangular clipping follow the actual prepared polygons and normal source-over material in the selected blend space. Sampled images, bitmap fills, other meshes, non-normal blending and display effects are explicitly refused; hidden nodes are still admitted by capture. Rasterization uses pixel centers and the selected density, so scaled or antialiased edges can differ from fresh GPU drawing. The baked subtree is already composed: a later group alpha is not the same as applying that alpha separately to each originally overlapping draw.
+- One bake is admitted per BrowserGame; another request rejects with `STATIC_GRAPHICS_PENDING`. Abort the optional signal, or dispose the game, to cancel (`STATIC_GRAPHICS_CANCELED`); no new lease is returned. Preparation and scanline work yield cooperatively between bounded steps, using the browser task scheduler where supported or a timer otherwise. A capture or single preparation step is not interruptible, and the approximately 4 ms yielding threshold is not a frame-time guarantee. Large shapes are prepared in up to 2,048-triangle pieces; the complete source capture and total prepared vertices (1,048,576), clipping predicates (16,777,216), tuple comparisons (8,388,608), and raster pixel candidates (48 Mi) are bounded. Budget refusals identify draw/part and category where relevant; normal live-frame protections remain unchanged.
+- This is not automatic cache invalidation: when art or density changes, request another texture, publish the accepted new lease, release the replaced lease after use, and release the final lease on view disposal. The game scope also owns all returned leases. Keep real controls, hit areas and changing markers separate from cached pixels. No source display is kept alive by the resulting texture.
+
+The original [308-cell board browser fixture](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/play/verify-static-graphics.mjs) compares direct native Graphics, this bake and an equivalent Canvas2D reference inside an ordinary Play modal. In an actual local Edge 158 WebGL2 SwiftShader run, 20,068 captured triangles exceeded the live Host's preparation budget (not its capture triangle cap), with zero submissions; the cached version retained 32 triangles including its dynamic and UI content, produced a visible 1,200 × 705 texture (3,384,000 RGBA bytes) and submitted frames without geometry failures. An initial matched interior pixel agreed exactly with the Canvas reference. The earlier 1.8 s software sample had a native bake of 208.8 ms after 10.7 ms of authoring, versus 157.1 ms after 3.4 ms for the Canvas reference. In the final 4 s sample, native authoring/bake took 11.9/253.3 ms and the first submitted callback arrived after 392.3 ms; Canvas took 4.2/148.0 ms and 284.7 ms. The first available screenshot was captured after four accepted frames in each cached mode, not an assertion about the literal first frame. The native/Canvas RAF p95/max were both about 45.9/75.0 ms (106/112 intervals); the same rendered-frame CPU p95 was 46.1/46.2 ms, and the Long Tasks observer recorded one qualifying task of 76/77 ms during each pan. The pre-pan task maxima of 246/250 ms include setup, first rendering and screenshot activity; they are not attributed solely to the bake. These bounded software-host observations include first preparation and texture lease admission; they show improved admission over direct Graphics, a slower first native bake than Canvas, and no established steady-state speedup over Canvas. This is not a GPU-resident render target. Actual GPU timing, physical phones, and automatic cache recovery on other hosts are not established by this fixture.

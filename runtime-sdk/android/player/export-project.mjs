@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -13,29 +13,8 @@ const require = createRequire(import.meta.url);
 const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'));
 const spineNotice = 'spine-core-4.3.13.LICENSE';
 
-function relativeName(name) {
-  if (typeof name !== 'string' || !name.split('/').every(part =>
-    /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part) && !part.endsWith('.') &&
-    !/^(?:con|prn|aux|nul|(?:com|lpt)[1-9])(?:\.|$)/i.test(part))) {
-    throw new Error('Expected a portable project-relative filename: ' + name);
-  }
-  return name;
-}
-
-// Validate each component, including its authored case, before following any path.
-export async function inputFile(project, name) {
-  const parts = relativeName(name).split('/');
-  let source = project;
-  for (const [index, part] of parts.entries()) {
-    if (!(await readdir(source)).includes(part)) throw new Error('Missing project file: ' + name);
-    source = path.join(source, part);
-    const stat = await lstat(source);
-    if (index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory()) {
-      throw new Error('Project path must contain regular directories and files: ' + name);
-    }
-  }
-  return source;
-}
+import {inputFile, relativeName} from '../../project/input-files.mjs';
+export {inputFile};
 
 // The bundled entry runs last. Additional files are already-compiled classic
 // scripts: copying them verbatim preserves legacy globals and manifest order.
@@ -132,6 +111,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   workspace.set('@egret/android-player-network', path.join(root, 'runtime-sdk/project/network.mjs'));
   workspace.set('@egret/android-original5', path.join(root, 'runtime-sdk/project/original5-player.mjs'));
   workspace.set('@egret/android-player-project', path.join(root, 'runtime-sdk/project/player-project.mjs'));
+  workspace.set('@egret/android-player-portable', path.join(root, 'runtime-sdk/project/portable-android.mjs'));
   await mkdir(path.dirname(output), {recursive: true});
   // A new destination makes a failed export unable to replace a previously shipped project.
   try { await lstat(output); throw new Error('Export destination already exists'); }

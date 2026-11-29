@@ -242,7 +242,7 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 建这个包围体层次的耗时与三角形数量成正比。在主线程上建一个大网格（例如流式加载进来的一块地形）会卡住当前帧。可以改在 Worker 里建好再交回来：
 
 - **交出。** `shape.exportBuffers()` 给出形状自己的数组（顶点、索引和层次的四个数组），不是副本，所以可以用 `postMessage` 转移。转移之后，Worker 里的那个形状就空了。
-- **接收。** `TriangleMeshShape3D.fromBuffers(buffers)` 用这些数组原样建出形状，不复制、不重建。建之前会检查它们是不是按构造函数的方式排好的形状：数组类型、顶点都是有限数、索引不越界，层次里子节点排在父节点之后、正好平分父节点的三角形。不符合的以 `WORLD3D_INPUT_INVALID` 拒绝。
+- **接收。** `TriangleMeshShape3D.fromBuffers(buffers)` 用这些数组原样建出形状，不复制、不重建。建之前会检查它们是不是按构造函数的方式排好的形状：数组类型、顶点都是有限数、索引不越界，层次里子节点排在父节点之后、正好平分父节点的三角形。不符合的以 `WORLD3D_INPUT_INVALID` 拒绝。 每个叶节点包围体须保守包含其索引三角形的顶点，父节点包围体须包含两个子节点。保守扩大的包围体仍合法，原数组及层次继续零复制且无需重建。[真机观察](november-29-claude-hardware.md)。
 
 ```js
 // Worker 里

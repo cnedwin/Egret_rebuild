@@ -1,0 +1,10 @@
+# Vendor outputs and local signing material
+/.hvigor/
+/.ohpm/
+/oh_modules/
+/local.properties
+/entry/.cxx/
+/entry/build/
+/entry/oh_modules/
+/entry/src/main/cpp/prebuilt/
+/rust-target/

@@ -279,6 +279,57 @@ await scenario(
   480,
   320,
   async (page, stage, row) => {
+    const BRICKS = [0xff4d6d, 0xffa64d, 0xffe14d, 0x7be069],
+      PADDLE = 0x8fa8ff,
+      brick = (look, r, c) => look(40 + c * 57, 40 + r * 20);
+    // The ball has been in play since the page opened, so a brick may be gone: each row is its colour, and most of the
+    // bricks are there.
+    const standing = look =>
+      BRICKS.reduce(
+        (sum, colour, r) => sum + [...Array(8).keys()].filter(c => alike(brick(look, r, c), colour)).length,
+        0
+      );
+    assert.ok(standing(await stage.look()) >= 24, 'the bricks are drawn');
+    // Held down, the pointer carries the paddle; let go, the arrows move it.
+    await stage.move(110, 200);
+    await page.mouse.down();
+    // A lost ball flashes the stage for a moment, so each is looked for until it is seen.
+    await until(page, stage, look => alike(look(110, 300), PADDLE), 'the paddle coming under the pointer', 3);
+    await page.mouse.up();
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('ArrowRight');
+    await until(page, stage, look => alike(look(90, 300), 0x101828), 'the arrows moving the paddle away', 3);
+    // The ball breaks a brick of the lowest row, and the game makes a sound of it.
+    await until(
+      page,
+      stage,
+      look => [0, 1, 2, 3, 4, 5, 6, 7].some(c => !alike(brick(look, 3, c), BRICKS[3])),
+      'a brick breaking'
+    );
+    assert.ok((await sounds(page)) > 0, 'a sound was started');
+    // The paddle is kept at the end the ball is not at, so each ball is lost. The ball is the only white under the bricks.
+    await page.mouse.down();
+    const ended = look => alike(look(170, 200), BUTTON);
+    for (const end = Date.now() + 90000; ; ) {
+      const look = await stage.look();
+      if (ended(look)) break;
+      assert.ok(Date.now() < end, 'three balls were not lost in 90 seconds');
+      let ball;
+      for (let y = 120; y < 285 && ball === undefined; y += 4)
+        for (let x = 4; x < 480; x += 4) if (alike(look(x, y), 0xffffff, 6)) ball = x;
+      await stage.move((ball ?? 240) < 240 ? 440 : 40, 200);
+      await page.waitForTimeout(60);
+    }
+    await page.mouse.up();
+    row.note = 'the game ended with its button shown';
+    await page.waitForTimeout(200);
+    await stage.tap(240, 200);
+    await page.waitForTimeout(500);
+    const again = await stage.look();
+    assert.ok(standing(again) === 32 && !ended(again), 'the button started the game again with every brick');
+    // The engine checks that share this page come after the game. Run first, they took longer than three balls left
+    // alone last, and their clicks carried the paddle aside, so the game had ended before it was played.
     row.asyncLifecycle = await page.evaluate(async () => {
       const { runPlayLifecycle } = await import('./verify-async-lifecycle.mjs');
       return runPlayLifecycle('webgl2');
@@ -360,55 +411,6 @@ await scenario(
         await game.dispose();
       }
     });
-    const BRICKS = [0xff4d6d, 0xffa64d, 0xffe14d, 0x7be069],
-      PADDLE = 0x8fa8ff,
-      brick = (look, r, c) => look(40 + c * 57, 40 + r * 20);
-    // The ball has been in play through the checks above, so a few bricks may be gone: each row is its colour, and
-    // most of the bricks are there.
-    const standing = look =>
-      BRICKS.reduce(
-        (sum, colour, r) => sum + [...Array(8).keys()].filter(c => alike(brick(look, r, c), colour)).length,
-        0
-      );
-    assert.ok(standing(await stage.look()) >= 24, 'the bricks are drawn');
-    // Held down, the pointer carries the paddle; let go, the arrows move it.
-    await stage.move(110, 200);
-    await page.mouse.down();
-    // A lost ball flashes the stage for a moment, so each is looked for until it is seen.
-    await until(page, stage, look => alike(look(110, 300), PADDLE), 'the paddle coming under the pointer', 3);
-    await page.mouse.up();
-    await page.keyboard.down('ArrowRight');
-    await page.waitForTimeout(500);
-    await page.keyboard.up('ArrowRight');
-    await until(page, stage, look => alike(look(90, 300), 0x101828), 'the arrows moving the paddle away', 3);
-    // The ball breaks a brick of the lowest row, and the game makes a sound of it.
-    await until(
-      page,
-      stage,
-      look => [0, 1, 2, 3, 4, 5, 6, 7].some(c => !alike(brick(look, 3, c), BRICKS[3])),
-      'a brick breaking'
-    );
-    assert.ok((await sounds(page)) > 0, 'a sound was started');
-    // The paddle is kept at the end the ball is not at, so each ball is lost. The ball is the only white under the bricks.
-    await page.mouse.down();
-    const ended = look => alike(look(170, 200), BUTTON);
-    for (const end = Date.now() + 90000; ; ) {
-      const look = await stage.look();
-      if (ended(look)) break;
-      assert.ok(Date.now() < end, 'three balls were not lost in 90 seconds');
-      let ball;
-      for (let y = 120; y < 285 && ball === undefined; y += 4)
-        for (let x = 4; x < 480; x += 4) if (alike(look(x, y), 0xffffff, 6)) ball = x;
-      await stage.move((ball ?? 240) < 240 ? 440 : 40, 200);
-      await page.waitForTimeout(60);
-    }
-    await page.mouse.up();
-    row.note = 'the game ended with its button shown';
-    await page.waitForTimeout(200);
-    await stage.tap(240, 200);
-    await page.waitForTimeout(500);
-    const again = await stage.look();
-    assert.ok(standing(again) === 32 && !ended(again), 'the button started the game again with every brick');
   }
 );
 

@@ -2,27 +2,78 @@
 """Run the iOS sample on a temporary simulator and export its actual receipt."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 
 
 def sim(*args, timeout=120):
-    return subprocess.run(["xcrun", "simctl", *args], check=True, timeout=timeout,
-                          text=True, stdout=subprocess.PIPE).stdout.strip()
+    command = ["xcrun", "simctl", *args]
+    started = time.monotonic()
+    print(f"simctl {args[0]} (timeout {timeout}s)", file=sys.stderr, flush=True)
+    try:
+        result = subprocess.run(command, check=True, timeout=timeout, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.stderr:
+            print(result.stderr, file=sys.stderr, flush=True)
+        return result.stdout.strip()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        for output in (error.stdout, error.stderr):
+            if output:
+                print(output.decode("utf-8", "replace") if isinstance(output, bytes) else output,
+                      file=sys.stderr, flush=True)
+        raise
+    finally:
+        print(f"simctl {args[0]} elapsed {time.monotonic()-started:.1f}s", file=sys.stderr, flush=True)
 
 
-def choose_simulator():
+def choose_simulator(runtime_version=None, device_name=None):
     installed = json.loads(sim("list", "devices", "available", "--json"))["devices"]
     runtimes = json.loads(sim("list", "runtimes", "--json"))["runtimes"]
-    ios = [r for r in runtimes if r.get("isAvailable") and ".iOS-" in r["identifier"]]
+    ios = [r for r in runtimes if r.get("isAvailable") and ".iOS-" in r["identifier"]
+           and (runtime_version is None or r["version"] == runtime_version)]
     ios.sort(key=lambda r: tuple(int(n) for n in r["version"].split(".")), reverse=True)
     for runtime in ios:
         for phone in installed.get(runtime["identifier"], []):
-            if phone.get("isAvailable") and "iPhone" in phone["name"] and phone.get("deviceTypeIdentifier"):
+            if (phone.get("isAvailable") and "iPhone" in phone["name"] and phone.get("deviceTypeIdentifier")
+                    and (device_name is None or phone["name"] == device_name)):
                 return phone["deviceTypeIdentifier"], runtime["identifier"]
-    raise RuntimeError("No installed iOS Simulator runtime with an available iPhone device type")
+    raise RuntimeError(f"No available iOS Simulator pair: runtime={runtime_version or 'any'}, device={device_name or 'any iPhone'}")
+
+
+def wait_boot_ready(udid, evidence):
+    # Boot status may complete before SpringBoard is live. Only poll this preflight;
+    # each app installation and launch is still attempted once. The existing screen wait is unchanged.
+    with evidence.open("w", encoding="utf-8") as report:
+        for attempt in range(1, 7):
+            report.write(f"attempt {attempt}\n")
+            try:
+                services = sim("spawn", udid, "launchctl", "list", timeout=15)
+                report.write(services + "\n")
+                for line in services.splitlines():
+                    parts = line.split()
+                    if (len(parts) >= 3 and parts[0].isdigit() and int(parts[0]) > 0
+                            and parts[2].casefold() == "com.apple.springboard"):
+                        print(f"SpringBoard ready (attempt {attempt})", flush=True)
+                        return
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                report.write(str(error) + "\n")
+            report.flush()
+            if attempt < 6:
+                time.sleep(2)
+    raise RuntimeError("SpringBoard did not become ready during bounded simulator preflight")
+
+
+def wait_receipt(report):
+    deadline = time.monotonic() + 90
+    while not report.is_file() and time.monotonic() < deadline:
+        time.sleep(1)
+    if not report.is_file():
+        raise RuntimeError("The installed app produced no verification receipt within 90 seconds")
+    return report.read_text(encoding="utf-8")
 
 
 def main():
@@ -30,28 +81,41 @@ def main():
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--id", default="org.egret.runtime.ios.sample")
+    parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
+    parser.add_argument("--device-name", help="Exact available iPhone simulator model name")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
-    device, runtime = choose_simulator()
-    udid = sim("create", "Egret Runtime Verification", device, runtime)
+    stage = "choose-simulator"
+    device = runtime = udid = failure = None
     try:
+        device, runtime = choose_simulator(args.runtime_version, args.device_name)
+        print(f"Simulator runtime {runtime}; device type {device}", flush=True)
+        stage = "create"
+        udid = sim("create", "Egret Runtime Verification", device, runtime)
+        stage = "boot"
         sim("boot", udid)
-        sim("bootstatus", udid, "-b", timeout=360)
+        stage = "bootstatus"
+        print(sim("bootstatus", udid, "-b", timeout=360), flush=True)
+        stage = "boot-readiness"
+        wait_boot_ready(udid, args.out / "boot-launchd.txt")
+        stage = "install"
         sim("install", udid, str(args.app.resolve()))
+        stage = "installed-app-container"
+        installed = Path(sim("get_app_container", udid, args.id, "app"))
+        if not installed.is_absolute() or not installed.is_dir():
+            raise RuntimeError("Installed simulator application container is missing")
+        stage = "first-launch"
         sim("launch", udid, args.id, "--egret-verify")
+        stage = "first-receipt"
         data = Path(sim("get_app_container", udid, args.id, "data"))
         report = data / "Documents" / "egret-ios-receipt.json"
-        deadline = time.monotonic() + 90
-        while not report.is_file() and time.monotonic() < deadline:
-            time.sleep(1)
-        if not report.is_file():
-            raise RuntimeError("The installed app produced no verification receipt within 90 seconds")
+        result = wait_receipt(report)
         shutil.copyfile(report, args.out / "receipt.json")
-        result = report.read_text(encoding="utf-8")
         print(result)
         if json.loads(result).get("status") == "passed":
             # The submitted drawable travels through Core Animation. Observe the composed display
             # after that transfer and retain the first screenshot that matches the game probes.
+            stage = "screen-probes"
             deadline = time.monotonic() + 15
             verify = Path(__file__).with_name("check-receipt.mjs")
             while True:
@@ -63,8 +127,39 @@ def main():
                 if time.monotonic() >= deadline:
                     raise RuntimeError(check.stderr or "Simulator screenshot differs from the expected frame")
                 time.sleep(0.5)
+        if json.loads(result).get("status") in ("passed", "metal-unavailable"):
+            # Keep the installed app and its data. Terminate and relaunch the same bundle
+            # to distinguish a persistent save from a value stored in its JS realm.
+            stage = "terminate"
+            sim("terminate", udid, args.id)
+            report.unlink()
+            stage = "restart-launch"
+            sim("launch", udid, args.id, "--egret-verify")
+            stage = "restart-receipt"
+            print(wait_receipt(report))
+            shutil.copyfile(report, args.out / "restart-receipt.json")
+    except Exception as error:
+        failure = error
+        diagnostic = {"stage": stage, "runtime": runtime, "deviceType": device, "udid": udid,
+                      "developerDir": os.environ.get("DEVELOPER_DIR"), "error": str(error)}
+        (args.out / "simulator-failure.json").write_text(json.dumps(diagnostic, indent=2) + "\n", encoding="utf-8")
+        # Do not turn a timeout into a pass. Keep bounded OS service evidence before deleting the device.
+        if udid:
+            try:
+                services = sim("spawn", udid, "launchctl", "list", timeout=15)
+                (args.out / "failure-launchd.txt").write_text(services + "\n", encoding="utf-8")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as diagnostic_error:
+                print(f"Simulator diagnostic failed: {diagnostic_error}", file=sys.stderr)
+        raise
     finally:
-        sim("delete", udid)
+        if udid:
+            try:
+                sim("delete", udid)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as cleanup_error:
+                # Cleanup failure must not overwrite the stage and exception that caused the test to fail.
+                if failure is None:
+                    raise
+                print(f"Simulator cleanup failed: {cleanup_error}", file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -88,6 +88,8 @@ The script VM is an independently replaceable module. V8 suits targets prioritiz
 
 For Android/desktop, a maintained V8 is recommended for initial candidate comparisons; check HarmonyOS against host JSVM interfaces. Evaluate system JSC or permitted execution modes separately for iOS; desktop JIT configurations cannot establish store eligibility. QuickJS/Hermes remain comparisons for explicit package/startup/memory or binding needs, without immediately adding formal support for every VM. Pin actual dependencies, build parameters, release binaries, and security-update mechanisms; record performance and base runtime package tests separately. See the [native Runtime research summary](../../evidence/backend-native-research.json).
 
+Native mobile release qualification follows the [RSDK coverage policy](runtime-sdk.md#native-mobile-release-coverage): Android, iOS and HarmonyOS; active installed-base Top 20 models released during the preceding five years, with newer stable OS versions. Toolchain admission, store submission rules, device support and native renderer evidence are tracked as different decisions.
+
 ## GPU AI integration space
 
 Put AI first in creation and builds, using real diagnostics to propose changes to resource compression, LOD, texture atlases, shader variants, and caching strategies. Changes must revalidate behavior, visuals, and actual cost. Per-frame LLM calls stay outside core scheduling.

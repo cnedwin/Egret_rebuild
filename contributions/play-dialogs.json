@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/playDialogs.ts",
+      "originRole": "First-party ready-made views of the play entry: confirm, select, hints and loading, each a view made from a description, with questions asked one at a time; moved out of the existing first-party createPlayViews with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include "JsScene.h"
+#include "egret_runtime.h"
+#include <EGL/egl.h>
+#include <native_window/external_window.h>
+#include <chrono>
+#include <thread>
+
+class RuntimeHost {
+public:
+    RuntimeHost();
+    ~RuntimeHost();
+    void Open(const uint8_t* script, size_t length);
+    void Surface(uint64_t id);
+    void ClearSurface(uint64_t id);
+    void Active(bool active);
+    void CancelPointers();
+    void Pointer(const char* phase, int32_t id, double x, double y);
+    bool Tick(uint32_t& width, uint32_t& height);
+    void Close();
+private:
+    JsScene scene_;
+    std::thread::id owner_;
+    bool open_ = false, active_ = false, ready_ = false;
+    uint32_t tick_ = 0, width_ = 0, height_ = 0, recoveryFailures_ = 0;
+    uint64_t surfaceId_ = 0;
+    double elapsed_ = 0;
+    std::chrono::steady_clock::time_point last_{};
+    OHNativeWindow* window_ = nullptr;
+    EGLDisplay display_ = EGL_NO_DISPLAY;
+    EGLContext context_ = EGL_NO_CONTEXT;
+    EGLSurface surface_ = EGL_NO_SURFACE;
+    EgretRenderer* renderer_ = nullptr;
+    void CheckThread() const;
+    void Attach();
+    void Detach(bool lost = false) noexcept;
+};

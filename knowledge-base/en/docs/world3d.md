@@ -243,7 +243,7 @@ Level geometry collides as a triangle mesh: `world.createBody({shape: {type: 'me
 Building that hierarchy takes time in proportion to the triangles, and on the main thread a large mesh, such as a terrain tile streamed in, holds the frame while it is built. A worker can build the shape instead and hand it back:
 
 - **Hand it over.** `shape.exportBuffers()` gives the shape's own arrays (positions, indices and the hierarchy's four arrays), not copies, so they can be transferred with `postMessage`. Once transferred, the worker's shape is empty.
-- **Adopt it.** `TriangleMeshShape3D.fromBuffers(buffers)` makes a shape of them as they are, with no copy and no rebuild, after checking that they are a shape as the constructor lays one out: their types, finite positions, indices within them, and a hierarchy whose children follow their parents and split their triangles exactly. Arrays that are not are refused with `WORLD3D_INPUT_INVALID`.
+- **Adopt it.** `TriangleMeshShape3D.fromBuffers(buffers)` makes a shape of them as they are, with no copy and no rebuild, after checking that they are a shape as the constructor lays one out: their types, finite positions, indices within them, and a hierarchy whose children follow their parents and split their triangles exactly. Arrays that are not are refused with `WORLD3D_INPUT_INVALID`. Every leaf box must conservatively enclose its indexed triangle vertices, and every parent box must enclose both children. A larger enclosing box remains valid. The adopted arrays and hierarchy are still kept without copying or rebuilding. [Device observations](november-29-claude-hardware.md).
 
 ```js
 // worker

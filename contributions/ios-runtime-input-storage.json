@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/player-storage.mjs",
+      "originRole": "Common native game storage validation reused by the Android and iOS hosts. First-party work with AI assistance, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/package-device.sh",
+      "originRole": "Builds and exports signed iOS archives using a caller-owned signing team and export options. First-party work with AI assistance, Apache-2.0."
+    }
+  ],
+  "documents": []
+}
