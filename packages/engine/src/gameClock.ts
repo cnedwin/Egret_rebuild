@@ -1,5 +1,6 @@
 import type { Diagnostic } from '@egret/contracts';
 import { EgretError, Scope } from '@egret/runtime';
+import { observeRejectedResult } from './internal/observeRejection.js';
 import type {
   GameClock,
   GameClockHandler,
@@ -58,20 +59,6 @@ interface SubscriptionRecord {
   readonly slot: number;
   disposed: boolean;
   handler: GameClockHandler | undefined;
-}
-
-/** Invalid asynchronous returns are observed, never awaited or accepted. */
-function observeRejectedResult(result: unknown): void {
-  const ignoreRejection = (): void => {};
-  try {
-    void Reflect.apply(Promise.prototype.then, result, [undefined, ignoreRejection]);
-  } catch {
-    try {
-      void Promise.resolve(result).then(undefined, ignoreRejection);
-    } catch {
-      /* Observation cannot replace CLOCK_CALLBACK_RETURN_INVALID. */
-    }
-  }
 }
 
 /** Private owner; public facades supply observation and receiver-checked service. */

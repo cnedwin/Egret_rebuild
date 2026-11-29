@@ -5,6 +5,7 @@
 import { World3DError, requireCount3D } from './core3D.js';
 import { linearToSrgb, srgbToLinear } from './math3D.js';
 import { CubeTexture3D } from './Texture3D.js';
+import { cubeFaceDirection3D } from './cubeFace3D.js';
 import type { TexturePixels3D } from './Texture3D.js';
 
 /** The largest HDR image read. */
@@ -151,6 +152,7 @@ export function createCubeTextureFromEquirect3D(
       sample[2]! += srgbToLinear(source[o + 2]! / 255) * weight;
     }
   };
+  const direction: [number, number, number] = [0, 0, 0];
   for (let face = 0; face < 6; face++) {
     const data = new Uint8Array(edge * edge * 4);
     for (let y = 0; y < edge; y++)
@@ -158,34 +160,8 @@ export function createCubeTextureFromEquirect3D(
         // Texel center on the cube surface, following the OpenGL cube-map face layout.
         const s = ((x + 0.5) / edge) * 2 - 1,
           t = ((y + 0.5) / edge) * 2 - 1;
-        let dx = 0,
-          dy = 0,
-          dz = 0;
-        if (face === 0) {
-          dx = 1;
-          dy = -t;
-          dz = -s;
-        } else if (face === 1) {
-          dx = -1;
-          dy = -t;
-          dz = s;
-        } else if (face === 2) {
-          dx = s;
-          dy = 1;
-          dz = t;
-        } else if (face === 3) {
-          dx = s;
-          dy = -1;
-          dz = -t;
-        } else if (face === 4) {
-          dx = s;
-          dy = -t;
-          dz = 1;
-        } else {
-          dx = -s;
-          dy = -t;
-          dz = -1;
-        }
+        cubeFaceDirection3D(face, s, t, direction);
+        const [dx, dy, dz] = direction;
         const length = Math.hypot(dx, dy, dz);
         // Longitude wraps around +Y with -Z at the image center; latitude runs top to bottom.
         const u = (Math.atan2(dx, -dz) / (Math.PI * 2) + 0.5) * width - 0.5,

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/cubeFace3D.ts",
+      "originRole": "First-party direction through a point of a cube-map face, in the OpenGL face layout, shared by the gradient and equirectangular cube textures; moved out of the existing first-party Texture3D and Hdr3D with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/internal/observeRejection.ts",
+      "originRole": "First-party observation of an asynchronous value returned where none is accepted, shared by the Engine render port, the game clock and tweens; moved out of the existing first-party Engine, gameClock and tween with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/shared3D.ts",
+      "originRole": "First-party list of the exports the WebGL2 and WebGPU world3d entries share, everything but the renderer; moved out of the existing first-party entries with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
