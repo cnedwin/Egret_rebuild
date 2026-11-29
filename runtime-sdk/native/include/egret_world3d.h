@@ -35,6 +35,16 @@ void egret_world3d_destroy(EgretWorld3D *world);
 int32_t egret_world3d_decode(EgretWorld3D *world, EgretFrame2D *pages,
                             const uint8_t *packet, size_t length, uint32_t width,
                             uint32_t height, EgretDecoded3D *out);
+/* Adds full E3D5 with four joint influences, up to 56 matrices per palette,
+ * and opaque base-color draws. Preserves the descriptor layouts above.
+ * Status, borrowed geometry and serialization follow egret_world3d_decode. */
+int32_t egret_world3d_decode_portable(EgretWorld3D *world, EgretFrame2D *pages,
+                                     const uint8_t *packet, size_t length, uint32_t width,
+                                     uint32_t height, EgretDecoded3D *out);
+/* A borrowed array of column-major float32 matrices for this draw. A rigid or
+ * absent draw returns NULL and sets count to zero. Every decode (including a
+ * failure) or destroy invalidates all prior palette pointers from this decoder. */
+const float *egret_world3d_get_palette(const EgretWorld3D *world, size_t draw_index, size_t *count);
 #ifdef __cplusplus
 }
 #endif

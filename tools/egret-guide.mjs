@@ -93,7 +93,8 @@ function flowValue(text, where) {
  * This small form is all a card uses, so no YAML library is needed.
  */
 export function parseCard(text, file = 'card') {
-  const lines = text.split('\n');
+  // A consumer checkout may use CRLF; parse logical lines without changing the original text returned below.
+  const lines = text.split(/\r?\n/);
   if (lines[0] !== '---') throw new Error(file + ': a card starts with a front matter line ---');
   const end = lines.indexOf('---', 1);
   if (end < 0) throw new Error(file + ': the front matter is not closed');

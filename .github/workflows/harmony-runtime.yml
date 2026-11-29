@@ -5,8 +5,8 @@ on:
       - 'runtime-sdk/harmonyos/**'
       - 'runtime-sdk/native/**'
       - 'runtime-sdk/scene/**'
-      - 'runtime-sdk/project/portable-scene.mjs'
-      - 'runtime-sdk/project/portable-world3d.mjs'
+      - 'runtime-sdk/project/portable-*.mjs'
+      - 'runtime-sdk/project/glb-container.mjs'
       - 'runtime-sdk/project/world3d-frame.mjs'
       - 'runtime-sdk/project/world3d-lighting.mjs'
       - 'runtime-sdk/project/input-files.mjs'
@@ -15,6 +15,9 @@ on:
       - 'runtime-sdk/project/player-text-assets.mjs'
       - 'runtime-sdk/examples/portable-square/**'
       - 'runtime-sdk/examples/portable-world3d/**'
+      - 'runtime-sdk/examples/portable-skin/**'
+      - 'runtime-sdk/examples/portable-model/**'
+      - 'runtime-sdk/project/prepare-portable-glb.mjs'
       - 'tests/runtime-sdk-harmony-session.test.mjs'
       - '.github/workflows/harmony-runtime.yml'
   workflow_dispatch:
@@ -37,14 +40,21 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
-          node --test tests/runtime-sdk-harmony-session.test.mjs runtime-sdk/harmonyos/asset-reads.test.mjs runtime-sdk/project/portable-android.test.mjs
+          node --test tests/runtime-sdk-harmony-session.test.mjs runtime-sdk/harmonyos/asset-reads.test.mjs runtime-sdk/harmonyos/public-sdk.test.mjs runtime-sdk/project/portable-android.test.mjs
+          node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/harmony"
-          node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony"
+          node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony" --target harmonyos
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/examples/portable-square/game.mjs --out "$RUNNER_TEMP/harmony-portable"
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-portable"
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project runtime-sdk/examples/portable-world3d --out "$RUNNER_TEMP/harmony-world"
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-world" --world3d
+          node runtime-sdk/examples/portable-model/prepare.mjs "$RUNNER_TEMP/gate"
+          node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/gate" --out "$RUNNER_TEMP/harmony-model"
+          node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-model" --model
+          node runtime-sdk/examples/portable-skin/prepare.mjs "$RUNNER_TEMP/pennant"
+          node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --target openharmony-api20 --project "$RUNNER_TEMP/pennant" --out "$RUNNER_TEMP/harmony-skin"
+          node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-skin" --target openharmony-api20 --skin
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/harmonyos/examples/save-lantern.mjs --out "$RUNNER_TEMP/harmony-save"
           node runtime-sdk/harmonyos/check-save-entry.mjs "$RUNNER_TEMP/harmony-save"
       - name: Cross-build shared Rust renderer (not a HAP build)

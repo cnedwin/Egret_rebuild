@@ -4,25 +4,55 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createScene, PAGE } from '../scene/scene.mjs';
 import { encodeProjectFrame } from '../scene/project-frame.mjs';
 
-const { values } = parseArgs({ options: { project: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' } } });
-if (!values.project || (values.atlas && values.world3d)) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d]');
+const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' } } });
+if (!values.project || [values.atlas,values.world3d,values.skin,values.model].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model]');
+if (values.target) {
+  assert.ok(['harmonyos', 'openharmony-api20'].includes(values.target), 'Unknown package target');
+  const projectRequire = createRequire(path.resolve(values.project, 'package.json'));
+  const loadConfig = async file => {
+    const source = await readFile(path.resolve(values.project, file), 'utf8');
+    try { return JSON.parse(source); } catch { return projectRequire('json5').parse(source); }
+  };
+  const product = (await loadConfig('build-profile.json5')).app.products.find(entry => entry.name === 'default');
+  assert.ok(product, 'Missing default product');
+  const module = (await loadConfig('entry/src/main/module.json5')).module;
+  if (values.target === 'openharmony-api20') {
+    assert.deepEqual([product.runtimeOS, product.compileSdkVersion, product.compatibleSdkVersion], ['OpenHarmony', 20, 12]);
+    assert.deepEqual(module.deviceTypes, ['default']);
+    assert.deepEqual((await loadConfig('package.json')).devDependencies,
+      { '@ohos/hvigor': '5.8.9', '@ohos/hvigor-ohos-plugin': '5.8.9', json5: '2.2.3' });
+  } else {
+    assert.deepEqual([product.runtimeOS, product.compatibleSdkVersion], ['HarmonyOS', '5.0.0(12)']);
+    assert.deepEqual(module.deviceTypes, ['phone', 'tablet']);
+  }
+}
 const raw = path.resolve(values.project, 'entry/src/main/resources/rawfile');
 const source = await readFile(path.join(raw, 'scene.js'), 'utf8');
-const context = vm.createContext({});
-vm.runInContext(source, context, { timeout: 10000 });
+function openSession() {
+  const context = vm.createContext({});
+  vm.runInContext(source, context, { timeout: 10000 });
+  return context;
+}
+const context = openSession();
 const files = [];
+const streams = new Map();
 for (let tick = 0; tick < 20 && context.EgretHarmonyStatus.state === 'opening'; tick++) {
   context.EgretHarmonyTick(tick * 16);
   for (const { id, resource } of context.EgretHarmonyReadRequests(8)) {
     assert.match(resource, /^asset-[a-f0-9]{64}(-[0-9]+)?\.data$/);
     const data = await readFile(path.join(raw, resource));
     files.push(data.length);
+    if (values.model) {
+      if (!streams.has(id)) streams.set(id, []);
+      streams.get(id).push({resource, bytes:data.length});
+    }
     context.EgretHarmonyReadResult(id, Uint8Array.from(data).buffer);
   }
   await Promise.resolve();
@@ -32,8 +62,21 @@ assert.equal(context.EgretHarmonyStatus.state, 'ready', context.EgretHarmonyStat
 const frames = [];
 let pageBytes = 0;
 const hash = value => createHash('sha256').update(Buffer.from(value)).digest('hex');
-if (values.world3d) {
-  assert.deepEqual(files.toSorted((a,b) => a-b), [256,908]);
+if (values.world3d || values.skin || values.model) {
+  if (values.model) {
+    const manifest = JSON.parse(await readFile(path.join(raw, 'assets.json'), 'utf8'));
+    const {resource, bytes} = manifest['gate.egret-model'];
+    assert.equal(bytes, 413028);
+    const expected = Array.from({length:Math.ceil(bytes / 65536)}, (_, part) => ({
+      resource: resource.slice(0, -5) + '-' + part + '.data',
+      bytes: Math.min(65536, bytes - part * 65536)
+    }));
+    // Cancel after two delivered parts. The reopened stream must have a new ID
+    // and request every part from zero before the game can publish its texture.
+    assert.deepEqual([...streams.values()], [expected.slice(0, 2), expected]);
+  } else {
+    assert.deepEqual(files.toSorted((a,b) => a-b), values.skin ? [2468] : [256,908]);
+  }
   const pages = context.EgretHarmonyPages();
   assert.equal(pages.length, 1);
   const page = pages[0];
@@ -41,9 +84,13 @@ if (values.world3d) {
   pageBytes = page.data.byteLength;
   const capture = () => {
     const packet = Buffer.from(context.EgretHarmonyFrame(7));
-    assert.equal(packet.toString('ascii', 0, 4), 'E3D2');
-    assert.equal(packet.readUInt32LE(12), 1); // Shared indexed geometry.
-    assert.equal(packet.readUInt32LE(16), 2); // Textured near gate, then blue rear.
+    assert.equal(packet.toString('ascii', 0, 4), values.skin ? 'E3D5' : 'E3D2');
+    assert.equal(packet.readUInt32LE(12), values.skin ? 2 : 1);
+    assert.equal(packet.readUInt32LE(16), 2); // Front textured mesh and rear panel.
+    if (values.model) {
+      assert.equal(packet.readUInt32LE(164), 9409);
+      assert.equal(packet.readUInt32LE(168), 55296);
+    }
     const hud = packet.subarray(-packet.readUInt32LE(8));
     assert.equal(hud.toString('ascii', 0, 4), 'EGR2');
     assert.equal(hud[16], 0);
@@ -53,6 +100,19 @@ if (values.world3d) {
   assert.equal(context.EgretHarmonyPointer('down', 1, 80, 60), true);
   const moved = capture();
   assert.notDeepEqual(moved, before);
+  if (values.skin) {
+    const drawStart = before.length - before.readUInt32LE(8) - 2 * 128;
+    const poseStart = drawStart - before.readUInt32LE(160);
+    assert.equal(before.readUInt32LE(poseStart), 2);
+    assert.equal(before.readUInt32LE(drawStart + 104), 1);
+    assert.equal(before.readUInt32LE(drawStart + 128 + 104), 0);
+    const tipY = poseStart + 4 + 64 + 13 * 4; // Translation Y of the second bone.
+    assert.equal(before.readFloatLE(tipY), 0);
+    assert.equal(moved.readFloatLE(tipY), Math.fround(0.6));
+    const neutralized = Buffer.from(moved);
+    neutralized.writeFloatLE(0, tipY);
+    assert.deepEqual(neutralized, before); // Geometry, material, HUD and all other pose data.
+  }
   context.EgretHarmonyPause();
   assert.throws(capture, /unavailable/);
   context.EgretHarmonyResume();
@@ -96,5 +156,28 @@ const dimensions = [context.EgretHarmonyStatus.width, context.EgretHarmonyStatus
 context.EgretHarmonyClose();
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(context.EgretHarmonyStatus.state, 'closed');
+assert.equal(context.EgretHarmonyReadRequests(8).length, 0);
 assert.throws(() => context.EgretHarmonyFrame(0), /unavailable/);
+if (values.model) {
+  // An independent launch closes with the second native read actually outstanding.
+  const interrupted = openSession();
+  const pull = async () => {
+    await new Promise(resolve => setImmediate(resolve));
+    const requests = interrupted.EgretHarmonyReadRequests(8);
+    assert.equal(requests.length, 1);
+    const {id, resource} = requests[0];
+    return {id, data:Uint8Array.from(await readFile(path.join(raw,resource))).buffer};
+  };
+  const first = await pull();
+  interrupted.EgretHarmonyReadResult(first.id,first.data);
+  const second = await pull();
+  assert.equal(first.id,second.id);
+  interrupted.EgretHarmonyClose();
+  interrupted.EgretHarmonyReadResult(second.id,second.data);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(interrupted.EgretHarmonyStatus.state,'error');
+  assert.match(interrupted.EgretHarmonyStatus.message,/AbortError/);
+  assert.equal(interrupted.EgretHarmonyReadRequests(8).length,0);
+  assert.throws(() => interrupted.EgretHarmonyPages(),/unavailable/);
+}
 console.log(JSON.stringify({ host: 'Node bare JS context', dimensions, files, pageBytes, frames, closed: true }, null, 2));

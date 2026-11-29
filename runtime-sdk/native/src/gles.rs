@@ -226,9 +226,10 @@ impl EgretRenderer {
         }
     }
 
-    unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32) -> i32 {
+    unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32, portable: bool) -> i32 {
         let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7")) {
             let Some(scene) = crate::world_frame::WorldFrame::parse(bytes) else { return INVALID; };
+            if portable && !scene.supports_portable() { return INVALID; }
             let world = self.project.as_ref().and_then(|p| p.world.as_ref());
             let inherit = scene.batches.is_none() || scene.base.is_some();
             if scene.batches.is_some() && !self.world_uploads.complete(&scene) { return INVALID; }
@@ -240,7 +241,7 @@ impl EgretRenderer {
                     crate::world_frame::DeltaError::OverBudget => INVALID,
                 };
             }
-            if (scene.format == crate::world_frame::SKIN_MAGIC || scene.batches.is_some()) &&
+            if !portable && (scene.format == crate::world_frame::SKIN_MAGIC || scene.batches.is_some()) &&
                 !scene.valid_palettes(|id| self.world_uploads.mesh_joints(id).or_else(|| preceding.and_then(|w| w.mesh_joints(id)))) {
                 return INVALID;
             }
@@ -419,6 +420,21 @@ pub unsafe extern "C" fn egret_renderer_world_geometry_bytes(ptr: *const EgretRe
 pub unsafe extern "C" fn egret_renderer_draw(
     ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32,
 ) -> i32 {
+    draw_packet(ptr, bytes, length, width, height, false)
+}
+
+/// The portable JSVM host submits one complete frame at a time. Reuse the GPU
+/// executor and parsed WorldFrame just once, with the same feature gate as Metal.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_draw_portable(
+    ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32,
+) -> i32 {
+    draw_packet(ptr, bytes, length, width, height, true)
+}
+
+unsafe fn draw_packet(
+    ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32, portable: bool,
+) -> i32 {
     let Some(renderer) = ptr.as_mut() else { return INVALID; };
     if bytes.is_null() || !(frame::HEADER_BYTES..=crate::world_frame::TEXTURED_LIMIT).contains(&length)
         || !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height)
@@ -427,6 +443,7 @@ pub unsafe extern "C" fn egret_renderer_draw(
         return INVALID;
     }
     let frame = slice::from_raw_parts(bytes, length);
+    if portable && !matches!(frame.get(..4), Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5")) { return INVALID; }
     if frame.starts_with(b"E3G1") {
         use crate::world_frame::StageError;
         let result = renderer.world_uploads.stage(frame, |g| crate::world_gles::Mesh::upload(g), |m| m.destroy());
@@ -439,7 +456,7 @@ pub unsafe extern "C" fn egret_renderer_draw(
     let resident = frame.starts_with(b"E3D7");
     if !resident { renderer.world_uploads.clear(); }
     if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7")) { return INVALID; }
-    let result = renderer.draw(frame, width, height);
+    let result = renderer.draw(frame, width, height, portable);
     if resident && result != 0 {
         renderer.world_uploads.clear();
         return result; // Previously presented declared geometry is still the valid predecessor.

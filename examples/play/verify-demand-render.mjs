@@ -88,6 +88,45 @@ try {
     probe.getExtension('WEBGL_lose_context')?.loseContext();
     return { vendor, renderer };
   }, backend);
+  // Whether this browser shows a WebGPU canvas at all: a plain one, cleared to one colour without the engine, then a
+  // screenshot of it. Some software browsers draw WebGPU but never show its canvas. There every frame case is still
+  // checked, and the check ends INCOMPLETE, since what reached the display could not be seen.
+  if (backend === 'webgpu' && report.adapter !== null) {
+    await page.evaluate(async () => {
+      const adapter = await navigator.gpu.requestAdapter();
+      const device = await adapter.requestDevice();
+      const canvas = Object.assign(document.createElement('canvas'), { id: 'display-probe', width: 8, height: 8 });
+      canvas.style.cssText = 'position:fixed;left:0;top:0;width:8px;height:8px;z-index:2147483647';
+      document.body.append(canvas);
+      const context = canvas.getContext('webgpu');
+      context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+      const encoder = device.createCommandEncoder();
+      encoder
+        .beginRenderPass({
+          colorAttachments: [
+            {
+              view: context.getCurrentTexture().createView(),
+              loadOp: 'clear',
+              storeOp: 'store',
+              clearValue: { r: 17 / 255, g: 239 / 255, b: 97 / 255, a: 1 }
+            }
+          ]
+        })
+        .end();
+      device.queue.submit([encoder.finish()]);
+      await device.queue.onSubmittedWorkDone();
+      for (let i = 0; i < 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      window.displayProbe = device;
+    });
+    const shown = [
+      ...PNG.sync.read(await page.screenshot({ clip: { x: 4, y: 4, width: 1, height: 1 } })).data.slice(0, 4)
+    ];
+    await page.evaluate(() => {
+      document.querySelector('#display-probe').remove();
+      window.displayProbe.destroy();
+    });
+    report.display = { plainWebGPUCanvas: shown, observable: shown.join() === '17,239,97,255' };
+  }
 
   const frames = count =>
     page.evaluate(
@@ -104,6 +143,27 @@ try {
       count
     );
   const snapshot = () => page.evaluate(() => window.fixture.game.browser.loop.snapshot());
+  // A frame asked for while the Host is still busy with the last one is drawn once the Host is free, which a slow
+  // Host (software WebGPU) can put off for many animation frames. A window that should be idle is measured once the
+  // loop has gone four animation frames without drawing or putting off a frame.
+  const settle = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          let last,
+            quiet = 0,
+            waited = 0;
+          const step = () => {
+            const { frames, skipped } = window.fixture.game.browser.loop.snapshot();
+            quiet = frames + ',' + skipped === last ? quiet + 1 : 0;
+            last = frames + ',' + skipped;
+            if (quiet >= 4) resolve(waited);
+            else if (++waited > 600) reject(new Error('the frame loop did not settle in 600 animation frames'));
+            else requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        })
+    );
   const recordIdle = async () => {
     const before = await snapshot(),
       intervals = await frames(30),
@@ -227,8 +287,10 @@ try {
     const box = window.fixture.game.canvas.getBoundingClientRect();
     return [Math.round(box.left + box.width * (300 / 640)), Math.round(box.top + box.height * (100 / 400))];
   });
-  const displayed = PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } }));
-  assert.deepEqual([...displayed.data.slice(0, 4)], [17, 239, 97, 255], 'the async texture reached the display');
+  const displayed = [...PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } })).data.slice(0, 4)];
+  report.cases.imageDisplayed = displayed;
+  if (report.display?.observable !== false)
+    assert.deepEqual(displayed, [17, 239, 97, 255], 'the async texture reached the display');
   await expectDrawing('text', async () =>
     page.evaluate(() => {
       window.fixture.label.text = 'The measured words changed';
@@ -246,7 +308,7 @@ try {
     f.game.pause();
     return f.mark.x;
   });
-  await frames(4);
+  await settle();
   report.cases.pausedAnimation = await recordIdle();
   assert.equal(report.cases.pausedAnimation.submissions, 0);
   assert.equal(await page.evaluate(() => window.fixture.mark.x), pauseX);
@@ -259,14 +321,21 @@ try {
   report.cases.animation = { frames: last.frames - first.frames, steps: last.steps - first.steps };
   assert.ok(last.frames - first.frames >= 4, 'animation should draw several frames');
   assert.equal(await page.evaluate(() => window.fixture.mark.x), 540);
-  await frames(10);
+  await settle();
   report.cases.idleAfterAnimation = await recordIdle();
   assert.equal(report.cases.idleAfterAnimation.submissions, 0);
   assert.deepEqual(report.errors, []);
   await page.evaluate(() => window.fixture.game.dispose());
+  if (report.display?.observable === false)
+    throw Object.assign(
+      new Error(
+        'every frame case passed, but this browser showed no plain WebGPU canvas in a screenshot, so what reached the display could not be checked'
+      ),
+      { incomplete: true }
+    );
   report.status = 'PASS';
 } catch (error) {
-  report.status = 'FAIL';
+  report.status = error.incomplete === true ? 'INCOMPLETE' : 'FAIL';
   report.failure = String(error.message);
   throw error;
 } finally {

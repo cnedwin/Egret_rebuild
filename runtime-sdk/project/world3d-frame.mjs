@@ -209,7 +209,7 @@ function planBatches(geometries, acknowledged) {
   return batches;
 }
 
-export function createWorldProjectEncoder() {
+export function createWorldProjectEncoder({ portableSkin = false } = {}) {
   const cache = new WeakMap(),
     list = new RenderList3D();
   // This profile draws individual objects and only shares the underlying GPU geometry.
@@ -239,6 +239,9 @@ export function createWorldProjectEncoder() {
       reject('unsupported lights or draws');
     const {items, bytes: lighting} = planWorldLighting(scene, list, shadows);
     const lightingBytes = lighting?.byteLength ?? 0;
+    if (portableSkin && (lightingBytes || items.some(({ material }) => material.vertexColors ||
+      material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0))))
+      reject('portable skin profile supports base-color materials and simple lighting');
     const skinFormat = items.some(({ mesh, material }) =>
       mesh.skeleton || material.vertexColors || material.normalMap || material.metallicRoughnessMap ||
       material.emissive.some((component) => component !== 0));

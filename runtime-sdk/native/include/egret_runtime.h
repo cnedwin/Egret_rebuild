@@ -53,6 +53,12 @@ int32_t egret_renderer_draw(EgretRenderer *renderer, const uint8_t *frame,
                             size_t length, uint32_t physical_width,
                             uint32_t physical_height);
 
+/* Portable profile: EGR2 and full E3D1/2/5 only, with the shared Metal/GLES
+ * material, joint and HUD checks. No predecessor or staged geometry is accepted. */
+int32_t egret_renderer_draw_portable(EgretRenderer *renderer, const uint8_t *frame,
+                                     size_t length, uint32_t physical_width,
+                                     uint32_t physical_height);
+
 #ifdef __cplusplus
 }
 #endif
