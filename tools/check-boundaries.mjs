@@ -329,6 +329,8 @@ Object.assign(m15DeepClauses, {
 Object.assign(m15DeepClauses, {
   "packages/engine/web/playView.ts": [{"operation":"import","kind":"type","members":["Sprite"],"target":"@egret/engine"}],
   "packages/engine/dist/web/playView.d.ts": [{"operation":"import","kind":"type","members":["Sprite"],"target":"@egret/engine"}],
+  "packages/engine/web/playViewParts.ts": [{"operation":"import","kind":"type","members":["Sprite"],"target":"@egret/engine"}],
+  "packages/engine/dist/web/playViewParts.d.ts": [{"operation":"import","kind":"type","members":["Sprite"],"target":"@egret/engine"}],
   "packages/engine/web/playViewScroll.ts": [{"operation":"import","kind":"value","members":["createScrollControl"],"target":"@egret/engine/ui"}],
   "packages/engine/dist/web/playViewScroll.js": [{"operation":"import","kind":"value","members":["createScrollControl"],"target":"@egret/engine/ui"}]
 });
@@ -340,8 +342,10 @@ Object.assign(m32ParagraphDeepClauses, {
   "packages/engine/dist/web/CanvasParagraphProvider.d.ts": [{"operation":"import","kind":"type","members":["ParagraphProvider"],"target":"@egret/engine/paragraph"}]
 });
 Object.assign(m32ParagraphDeepClauses, {
-  "packages/engine/web/playView.ts": [{operation:"import",kind:"type",members:["Paragraph","ParagraphCache"],target:"@egret/engine/paragraph"}],
+  "packages/engine/web/playView.ts": [{operation:"import",kind:"type",members:["ParagraphCache"],target:"@egret/engine/paragraph"}],
   "packages/engine/dist/web/playView.d.ts": [{operation:"import",kind:"type",members:["ParagraphCache"],target:"@egret/engine/paragraph"}],
+  "packages/engine/web/playViewParts.ts": [{operation:"import",kind:"type",members:["Paragraph","ParagraphCache"],target:"@egret/engine/paragraph"}],
+  "packages/engine/dist/web/playViewParts.d.ts": [{operation:"import",kind:"type",members:["Paragraph","ParagraphCache"],target:"@egret/engine/paragraph"}],
   ...Object.fromEntries(["web/playViewParagraph.ts","dist/web/playViewParagraph.js","dist/web/playViewParagraph.d.ts"].map(file => [
     "packages/engine/"+file, [{operation:"export",kind:"value",members:["createParagraph"],target:"@egret/engine/paragraph"}]
   ]))
