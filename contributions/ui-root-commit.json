@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/uiRootCommit.ts",
+      "originRole": "First-party commit of a managed UI root preparation: whether it is still the one to publish, its publication, and the keyboard, input, retirement and attach steps that follow; moved out of the existing first-party createUiRoot with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

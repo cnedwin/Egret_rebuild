@@ -12,7 +12,6 @@ import type { PointerInput } from '../pointerInputTypes.js';
 import type { KeyboardFocusOptions } from '../keyboardInputTypes.js';
 import { captureSource, captureReveal } from './virtualList.js';
 import { createUiKeyboardFocus } from './keyboardFocus.js';
-import type { KeyboardRow } from './keyboardFocus.js';
 import type { CapturedSource, RevealIntent } from './virtualList.js';
 import { captureUiTree } from './leafContent.js';
 import type {
@@ -33,6 +32,7 @@ import { withoutSources, preparationError, fail, failBusy, next, number, viewpor
 import type { ScopePort, Binding, LeafBinding, Shell, WindowState, Candidate, TokenState } from './uiRootModel.js';
 import { createUiRootBindings } from './uiRootBindings.js';
 import { createUiRootPreparation } from './uiRootPreparation.js';
+import { createUiRootCommit } from './uiRootCommit.js';
 
 type InputPort = ReturnType<ReturnType<typeof requireUiEngine>['requireInput']>;
 const freeze = Object.freeze;
@@ -348,6 +348,55 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
     makeBinding,
     makeLeafBinding
   });
+  // The commit of a prepared revision, made in its own module; it reads the root's state when it needs it.
+  const commitPreparation = createUiRootCommit({
+    port,
+    display,
+    keyboard,
+    tokens,
+    candidates,
+    candidateEntries,
+    closed: () => closed,
+    busy: () => busy,
+    committing: () => committing,
+    setCommitting: value => {
+      committing = value;
+    },
+    desired: () => desired,
+    committed: () => committed,
+    inputGeneration: () => inputGeneration,
+    layerGeneration: () => layerGeneration,
+    leafBindings: () => leafBindings,
+    clearCandidate,
+    result,
+    publish,
+    sync,
+    retire,
+    retireLeaf
+  });
+  // A committed candidate becomes the root's state: its rows, shells, bindings, layout and snapshot, at the revision
+  // that was wanted, with nothing waiting. Nothing here calls a callback.
+  function publish(c: Candidate): void {
+    pool = c.nextPool;
+    bindings = c.bindings;
+    shells = c.shells;
+    fills = c.fillScopes;
+    leafBindings = c.preparedWindow.leafBindings;
+    committed = desired;
+    committedTree = tree;
+    committedIndex = c.preparedWindow.index;
+    committedSource = c.preparedWindow.source;
+    plan = c.preparedWindow.plan;
+    snapshot = c.snapshot;
+    committedTheme = c.preparedWindow.theme;
+    paintCommitted = c.preparedWindow.paintOnly;
+    paintThemeOnly = false;
+    preparedWindow = undefined;
+    explicitScroll = undefined;
+    revealIntent = undefined;
+    heightUpdates.clear();
+    dirty.clear();
+  }
   function token(status: UiPreparation['status'], candidate?: Candidate): UiPreparation {
     const result = freeze({
       status,
@@ -744,129 +793,7 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
       }
     },
     commit(preparation) {
-      const entry = tokens.get(preparation);
-      if (entry === undefined || entry.used) fail('UI_PREPARATION_INVALID');
-      if (preparation.status === 'pending') fail('UI_NOT_READY');
-      if (closed) {
-        entry.used = true;
-        if (entry.candidate !== undefined) clearCandidate(entry.candidate);
-        return result('closed', []);
-      }
-      port.assertIdle();
-      if (busy || committing) failBusy(busy);
-      display.assertStage();
-      if (
-        entry.retired === true ||
-        (entry.candidate !== undefined && !candidates.has(entry.candidate)) ||
-        preparation.desiredRevision !== desired ||
-        preparation.baseCommittedRevision !== committed ||
-        (entry.candidate !== undefined &&
-          (entry.candidate.inputGeneration !== inputGeneration || entry.candidate.layerGeneration !== layerGeneration))
-      ) {
-        entry.used = true;
-        if (entry.candidate !== undefined) clearCandidate(entry.candidate);
-        return result('stale', []);
-      }
-      if (preparation.status === 'unchanged') {
-        entry.used = true;
-        return result('unchanged', []);
-      }
-      const c = entry.candidate!;
-      committing = true;
-      const errors: unknown[] = [];
-      // All child arrays, pool membership, retire lists and the snapshot already exist.
-      // Runtime publication and index/reference assignment contain no user callbacks.
-      try {
-        const keyboardRows: KeyboardRow[] = c.rows.map(row => ({
-          key: row.key,
-          content: c.bindings.get(row.key)!.content!,
-          visible: row.visible
-        }));
-        const freshLeaves = [...c.preparedWindow.leafBindings.values()].filter(
-          leaf => leafBindings.get(leaf.id) !== leaf
-        );
-        const restoreFocus = keyboard?.before(keyboardRows);
-        // Cancellation callbacks may change or close the UI. Never publish their obsolete proposal.
-        if (closed || desired !== preparation.desiredRevision || committed !== preparation.baseCommittedRevision) {
-          entry.used = true;
-          clearCandidate(c, errors);
-          return result(closed ? 'closed' : 'stale', errors);
-        }
-        display.commit(c.displayToken);
-        c.indexJournal?.apply();
-        candidates.delete(c);
-        candidateEntries.delete(c);
-        delete entry.candidate;
-        entry.used = true;
-        pool = c.nextPool;
-        bindings = c.bindings;
-        shells = c.shells;
-        fills = c.fillScopes;
-        leafBindings = c.preparedWindow.leafBindings;
-        committed = desired;
-        committedTree = tree;
-        committedIndex = c.preparedWindow.index;
-        committedSource = c.preparedWindow.source;
-        plan = c.preparedWindow.plan;
-        snapshot = c.snapshot;
-        committedTheme = c.preparedWindow.theme;
-        paintCommitted = c.preparedWindow.paintOnly;
-        paintThemeOnly = false;
-        preparedWindow = undefined;
-        explicitScroll = undefined;
-        revealIntent = undefined;
-        heightUpdates.clear();
-        dirty.clear();
-        try {
-          keyboard?.commit(keyboardRows, restoreFocus);
-        } catch (cause) {
-          errors.push(cause);
-        }
-        // Observers see the new complete revision before any old binding is retired.
-        sync(errors);
-        for (const leaf of c.retiringLeaves) retireLeaf(leaf, errors);
-        for (const item of c.retiring) retire(item.binding, item.reason, errors);
-        for (const s of c.discardedShells) {
-          try {
-            s.scope.dispose();
-          } catch (e) {
-            errors.push(e);
-          }
-        }
-        for (const s of c.oldFills) {
-          try {
-            s.dispose();
-          } catch (e) {
-            errors.push(e);
-          }
-        }
-        // These hooks are post-publication, so native keyboard targets are genuine attached descendants.
-        // Old registrations have already been retired; replacing a leaf can safely reuse their IDs.
-        for (const leaf of freshLeaves) {
-          if (closed) break;
-          const source = leaf.source;
-          if (leaf.terminal || source?.onAttach === undefined) continue;
-          try {
-            source.onAttach.call(
-              source.identity,
-              freeze({
-                theme: leaf.theme,
-                scope: leaf.scope.scope,
-                signal: leaf.scope.signal,
-                width: leaf.width,
-                density: leaf.density,
-                content: leaf.content!,
-                committedRevision: committed
-              })
-            );
-          } catch (cause) {
-            errors.push(cause);
-          }
-        }
-        return result('committed', errors);
-      } finally {
-        committing = false;
-      }
+      return commitPreparation(preparation);
     },
     snapshot() {
       return freeze({

@@ -169,6 +169,8 @@ const m15DeepClauses = {
   "packages/engine/src/ui/uiRootPreparation.ts": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiDisplayOperations","UiLayoutNode","UiLayoutPlan","UiLayoutTree","planUiLayout"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootPreparation.js": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"}],
   "packages/engine/dist/ui/uiRootPreparation.d.ts": [{"operation":"import","kind":"value","members":["UiHeightIndex"],"target":"@egret/runtime/ui"},{"operation":"import","kind":"type","members":["UiDisplayOperations","UiLayoutPlan","UiLayoutTree","planUiLayout"],"target":"@egret/runtime/ui"}],
+  "packages/engine/src/ui/uiRootCommit.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations"],"target":"@egret/runtime/ui"}],
+  "packages/engine/dist/ui/uiRootCommit.d.ts": [{"operation":"import","kind":"type","members":["UiDisplayOperations"],"target":"@egret/runtime/ui"}],
   // M2.1: exact optional content adapter clauses; no general deep-import allowance.
   "packages/project/src/resources/content.ts": [{"operation":"import","kind":"type","members":["AdmittedResourceManifest","ResourceBuildPlanDescription","ResourceBuildSourceEntry","ResourceManifestResult"],"target":"@egret/contracts/resources"},{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
   "packages/project/dist/resources/content.js": [{"operation":"import","kind":"value","members":["buildResourceManifest","evaluateResourceBuildKeys","validateResourceBuildPlanDescription"],"target":"@egret/contracts/resources"}],
@@ -5337,6 +5339,8 @@ const uiRootFactoryTypes = {
   'dist/ui/uiRootBindings.d.ts': 'UiEnginePort',
   'src/ui/uiRootPreparation.ts': 'UiEnginePort',
   'dist/ui/uiRootPreparation.d.ts': 'UiEnginePort',
+  'src/ui/uiRootCommit.ts': 'UiEnginePort',
+  'dist/ui/uiRootCommit.d.ts': 'UiEnginePort',
 };
 const managedStateAllowed=['DisplayObject','DisplayObjectContainer','Scope','displayHitState','displayVisualState','preparedDisplaySubtree','paragraph/Paragraph'];
 for(const pkg of ['runtime','engine'])for(const file of [...files(path.join(root,'packages',pkg,'src')),...files(path.join(root,'packages',pkg,'dist'))]){
