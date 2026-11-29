@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "MetalFrame.h"
+#import "MetalWorld.h"
 #import "egret_frame2d.h"
 #import <simd/simd.h>
 #import <math.h>
+#include <string.h>
 
 static NSError *failure(NSString *reason) {
     return [NSError errorWithDomain:@"EgretMetal" code:1 userInfo:@{NSLocalizedDescriptionKey:reason}];
@@ -11,12 +13,24 @@ static double linear(uint8_t code) {
     double c = code / 255.0;
     return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
 }
+static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped) {
+    NSUInteger bytes = 0;
+    for (;;) {
+        bytes += width * height * 4;
+        if (!mipmapped || (width == 1 && height == 1)) return bytes;
+        width = MAX(1,width / 2);
+        height = MAX(1,height / 2);
+    }
+}
 @implementation MetalFrame {
     EgretFrame2D *_decoder;
+    EgretWorld3D *_worldDecoder;
+    MetalWorld *_world;
     id<MTLDevice> _device;
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_pages;
+    NSMutableDictionary<NSNumber *,id<MTLTexture>> *_worldPages;
     NSUInteger _residentBytes;
 }
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
@@ -44,32 +58,47 @@ static double linear(uint8_t code) {
     if (!_pipeline) return nil;
     _decoder = egret_frame2d_create();
     _pages = [NSMutableDictionary new];
+    _worldPages = [NSMutableDictionary new];
     const uint8_t white[4] = {255,255,255,255};
-    id<MTLTexture> solid = [self texture:[NSData dataWithBytes:white length:4] width:1 height:1];
+    id<MTLTexture> solid = [self texture:[NSData dataWithBytes:white length:4] width:1 height:1 mipmapped:NO];
     if (!solid) { if (error) *error = failure(@"Cannot allocate the solid page"); return nil; }
     _pages[@0] = solid;
+    _worldPages[@0] = solid;
     return self;
 }
-- (id<MTLTexture>)texture:(NSData *)data width:(NSUInteger)w height:(NSUInteger)h {
+- (id<MTLTexture>)texture:(NSData *)data width:(NSUInteger)w height:(NSUInteger)h mipmapped:(BOOL)mipmapped {
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB
-        width:w height:h mipmapped:NO];
+        width:w height:h mipmapped:mipmapped];
     desc.usage = MTLTextureUsageShaderRead;
     desc.storageMode = MTLStorageModeShared;
     id<MTLTexture> texture = [_device newTextureWithDescriptor:desc];
     [texture replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 withBytes:data.bytes bytesPerRow:w*4];
+    if (texture.mipmapLevelCount > 1) {
+        id<MTLCommandBuffer> command = [_queue commandBuffer];
+        id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
+        if (!blit) return nil;
+        [blit generateMipmapsForTexture:texture];
+        [blit endEncoding];
+        // Draws are submitted to this same queue after the immutable page is published.
+        [command commit];
+    }
     return texture;
 }
-- (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height {
+- (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor {
     // Charge both generations during replacement. The previous texture can still be retained by GPU work.
     if (slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
-        || width*height*4 != rgba.length || rgba.length > 16*1024*1024 || _residentBytes + rgba.length > 64*1024*1024)
+        || width*height*4 != rgba.length || rgba.length > 16*1024*1024)
         return NO;
-    id<MTLTexture> replacement = [self texture:rgba width:width height:height];
+    NSUInteger bytes = pageBytes(width,height,worldColor);
+    if (_residentBytes + bytes > 64*1024*1024) return NO;
+    id<MTLTexture> replacement = [self texture:rgba width:width height:height mipmapped:worldColor];
     if (!replacement || egret_frame2d_page(_decoder, (uint32_t)slot, (uint32_t)width, (uint32_t)height)) return NO;
     id<MTLTexture> previous = _pages[@(slot)];
-    _residentBytes += rgba.length;
-    _residentBytes -= previous.width * previous.height * 4;
+    _residentBytes += bytes;
+    if (previous) _residentBytes -= pageBytes(previous.width,previous.height,previous.mipmapLevelCount > 1);
     _pages[@(slot)] = replacement;
+    if (worldColor) _worldPages[@(slot)] = replacement;
+    else [_worldPages removeObjectForKey:@(slot)];
     return YES;
 }
 - (void)releasePages {
@@ -77,27 +106,62 @@ static double linear(uint8_t code) {
         if (slot.unsignedIntValue == 0) continue;
         egret_frame2d_page(_decoder, slot.unsignedIntValue, 0, 0);
         [_pages removeObjectForKey:slot];
+        [_worldPages removeObjectForKey:slot];
     }
     _residentBytes = 0;
+    _world = nil;
 }
-- (void)dealloc { egret_frame2d_destroy(_decoder); }
+- (void)dealloc {
+    egret_world3d_destroy(_worldDecoder);
+    egret_frame2d_destroy(_decoder);
+}
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error {
     EgretDecoded2D scene = {0};
-    int status = egret_frame2d_decode(_decoder, packet.bytes, packet.length, (uint32_t)target.width,
-                                      (uint32_t)target.height, &scene);
+    EgretDecoded3D world = {0};
+    // Rust's validated geometry ranges borrow the original input throughout copying to Metal.
+    __attribute__((objc_precise_lifetime)) NSData *source = packet;
+    BOOL isWorld = source.length >= 4 && !memcmp(source.bytes,"E3D",3);
+    int status;
+    if (isWorld) {
+        if (!_worldDecoder) _worldDecoder = egret_world3d_create();
+        status = egret_world3d_decode(_worldDecoder,_decoder,source.bytes,source.length,
+                                      (uint32_t)target.width,(uint32_t)target.height,&world);
+        scene = world.hud;
+    } else {
+        status = egret_frame2d_decode(_decoder,source.bytes,source.length,(uint32_t)target.width,
+                                     (uint32_t)target.height,&scene);
+    }
     if (status) {
         if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
         return NO;
+    }
+    // A registered HUD page may lack the sRGB mipmapped World view, even at 1x1.
+    // Check its declared usage before we allocate meshes or encode a command.
+    for (size_t i = 0; i < world.draw_count; ++i) {
+        if (!_worldPages[@(world.draws[i].page)]) {
+            if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:2
+                                                userInfo:@{NSLocalizedDescriptionKey:@"World3D base-color page was not prepared"}];
+            return NO;
+        }
     }
     id<MTLBuffer> vertices = scene.vertex_count ? [_device newBufferWithBytes:scene.vertices
         length:scene.vertex_count*sizeof(EgretVertex2D) options:MTLResourceStorageModeShared] : nil;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
     MTLRenderPassColorAttachmentDescriptor *color = pass.colorAttachments[0];
     color.texture = target;
-    color.loadAction = MTLLoadActionClear;
+    color.loadAction = isWorld ? MTLLoadActionLoad : MTLLoadActionClear;
     color.storeAction = MTLStoreActionStore;
     color.clearColor = MTLClearColorMake(linear(scene.clear_rgba[0]),linear(scene.clear_rgba[1]),linear(scene.clear_rgba[2]),1);
     id<MTLCommandBuffer> command = [_queue commandBuffer];
+    if (isWorld) {
+        if (!_world) _world = [[MetalWorld alloc] initWithDevice:_device error:error];
+        MTLClearColor clear = MTLClearColorMake(linear(world.clear_rgba[0]),linear(world.clear_rgba[1]),
+                                                linear(world.clear_rgba[2]),1);
+        if (!_world || ![_world encode:&world target:target command:command pages:_worldPages clear:clear error:error]) return NO;
+    } else {
+        // A scene returning to standalone 2D no longer owns a resident mesh or depth target.
+        _world = nil;
+    }
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder || (scene.vertex_count && !vertices)) {
         if (error) *error = failure(@"Metal frame allocation failed");

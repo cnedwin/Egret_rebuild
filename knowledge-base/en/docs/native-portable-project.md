@@ -2,13 +2,21 @@
 
 English | [简体中文](../../Cns/docs/native-portable-project.md)
 
-The portable EGR2 profile is a deliberately common 2D game entry for Android, iOS and HarmonyOS. It shares Egret's captured frame format, fixed atlas ownership, logical touch coordinates, pause/resume and close contract. It does not replace the richer Android project player or guarantee that arbitrary browser games already run on all three systems.
+Android, iOS and HarmonyOS accept a common game entry for 2D and a bounded World3D profile. The game owns its scene, CPU resources and fixed atlas pages until close. The host manages native textures, geometry and surface reconstruction.
 
 ## The same source
 
 The included [Portable Touch Square](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/portable-square/game.mjs) has one `openGame(host)` implementation. It creates an Egret Engine and Scope, returns a 160 × 120 stage, fixed atlas array (empty in this example), and `capture(tick)`, `input(event)`, and `close()`. A touch moves the square. The host cancels contacts on suspension; the game releases its scope and engine on close.
 
 Use positive contact IDs, `type: 'down' | 'move' | 'up' | 'cancel'`, and logical `x, y, dx, dy` coordinates. A contact admitted in the stage may move beyond it; pause cancels existing contacts and a stale move or up cannot start another. Hooks `pause()` and `resume()` are optional. The profile admits opaque-output normal, nearest-sampled EGR2 quads, immutable atlas slots 1–255 and bounded physical scissors. A game's own assets and optional services depend on the selected platform; unsupported storage or resource operations report `NotSupportedError`.
+
+### An indexed 3D scene and a 2D HUD
+
+[Portable World3D Gate](https://github.com/cnedwin/Egret_rebuild/tree/main/runtime-sdk/examples/portable-world3d) contains an original GLB, an 8 × 8 RGBA texture and one game module. The game reads both named assets, imports the indexed mesh once and uses it for two opaque draws. Touch moves the nearer mesh and reveals the farther one. The 2D HUD loads the rendered color target after the depth-tested world pass.
+
+Import `createPortableWorld3D` from the packager alias `@egret/native-world3d`. Return `world3D: createPortableWorld3D(() => ({ scene, camera }))` from `openGame(host)`. Capture the HUD with `clearAlpha: 0` and `outputAlpha: 'premultiplied'`. Mark a base-color page with `worldColor: true` and bind its source to the material's texture. The host can reconstruct the same page from its retained pixels. Keep the game source, project.json and both assets together when exporting. iOS and HarmonyOS accept `--project runtime-sdk/examples/portable-world3d`; Android consumes that same directory with its existing project exporter.
+
+E3D1 carries indexed positions and normals. E3D2 adds UVs, a base-color page and a double-sided flag. Each packet contains the camera, opaque Standard material draws, complete geometry and a transparent EGR2 HUD. Full packets may reuse native buffers but still carry geometry across the bridge. Skins, geometry deltas, extra material maps, extended lights and shadows remain outside this shared profile. Android's specialized World3D player serves those workloads.
 
 ### Android
 
@@ -36,11 +44,13 @@ Follow [the HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/
 | --- | --- | --- | --- |
 | Native product path | AAR, external-signed APK/AAB | Xcode simulator/device archive, signed IPA export entry | Stage project, arm64 OHOS Rust archive and official HAP build entry |
 | Shared portable code | Verified on Fold7 | Prepared customer bundle; JSC/Metal simulator verification for the reference profile | Prepared customer bundle; JS wire-protocol and official native API header check |
-| Save and packaged assets | Supported by existing player | Shared bounded saves and named text/bytes/chunks | Explicitly unavailable in this first native profile |
-| Additional native 3D and EGR3–EGR6 | Selected profiles, not browser parity | Outside portable profile | Outside portable profile |
+| Save and packaged assets | Bounded saves and named assets | Bounded saves and named text, bytes and chunks | Manifest-backed text, bytes and chunks. Private saves remain open. |
+| Native 3D | Portable full frames plus Android's resident and skinned profiles | Full E3D1/E3D2 via Rust and Metal with an EGR2 HUD | Full E3D1/E3D2 via the shared Rust GLES3 player with an EGR2 HUD |
 | Release/physical qualification | Current 2D and textured GLB on one Fold7; existing local upgrade proof | Device archive is unsigned without an owner identity; physical app not verified | HAP vendor build, signing and device installation not run |
 
-Three separate exports of the same game source were executed in a bare Node VM. With matching frame IDs, all three emitted identical 88-byte EGR2 packets at tick 7 and after the touch at tick 8, then rejected a stale contact and closed. The shared targeted tests passed 44/44 before packaging. The standalone Android kit verified 972 files and its TypeScript declaration config; it exported the same external source with delivery-input verification, built a signed 64,299,449-byte APK, and installed it on a physical Galaxy Z Fold7. The touched center was RGBA (243,160,81,255); the background was (18,24,38,255). The placed square's actual surface was byte-identical after context reconstruction. Close returned zero resident pages and reopen succeeded. [Evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/native-portable-project-20261129.json). The combined candidate then rebuilt all three bundles; its Android game.js matched the installed APK source byte-for-byte and the packet comparisons repeated exactly. An independent combined source review ran 58/58 targeted tests including actual esbuild export and iOS packaged assets. This is not an iPhone/HarmonyOS native device or performance result.
+On a Galaxy Z Fold7 with Android 17, the test-signed Gate APK displayed a red near mesh at the center (225, 28, 11) and a blue far mesh (19, 73, 225). A touch uncovered the blue center. After background/foreground reconstruction the 1,099 × 824 surface matched pixel-for-pixel. Close released the texture and returned the live page count to zero. Reopening restored the red center. [Device evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-world3d-gate.json)
+
+Three separate exports of the same 2D Touch Square game source were executed in a bare Node VM. With matching frame IDs, all three emitted identical 88-byte EGR2 packets at tick 7 and after the touch at tick 8, then rejected a stale contact and closed. The shared targeted tests passed 44/44 before packaging. The standalone Android kit verified 972 files and its TypeScript declaration config; it exported the same external source with delivery-input verification, built a signed 64,299,449-byte APK, and installed it on a physical Galaxy Z Fold7. The touched center was RGBA (243,160,81,255); the background was (18,24,38,255). The placed square's actual surface was byte-identical after context reconstruction. Close returned zero resident pages and reopen succeeded. [Evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/native-portable-project-20261129.json). The combined candidate then rebuilt all three bundles; its Android game.js matched the installed APK source byte-for-byte and the packet comparisons repeated exactly. An independent combined source review ran 58/58 targeted tests including actual esbuild export and iOS packaged assets. This is not an iPhone/HarmonyOS native device or performance result.
 
 To reproduce the wire check after preparing the three examples:
 

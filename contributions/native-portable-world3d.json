@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "docs/evidence/portable-world3d-gate.json",
+      "originRole": "First-party sanitized Galaxy Z Fold7 pixel and lifetime measurements. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-world3d/game.mjs",
+      "originRole": "First-party procedural gate geometry, authored texture and portable game fixture. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-world3d/gate.glb",
+      "originRole": "First-party procedural gate geometry, authored texture and portable game fixture. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-world3d/index.html",
+      "originRole": "First-party procedural gate geometry, authored texture and portable game fixture. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-world3d/main.mjs",
+      "originRole": "First-party procedural gate geometry, authored texture and portable game fixture. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-world3d/paint.rgba",
+      "originRole": "First-party procedural gate geometry, authored texture and portable game fixture. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-world3d/project.json",
+      "originRole": "First-party procedural gate geometry, authored texture and portable game fixture. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/asset-layout.mjs",
+      "originRole": "First-party bounded HarmonyOS packaged resource staging, delivery and validation. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/asset-reads.mjs",
+      "originRole": "First-party bounded HarmonyOS packaged resource staging, delivery and validation. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/asset-reads.test.mjs",
+      "originRole": "First-party bounded HarmonyOS packaged resource staging, delivery and validation. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/packaged-assets.mjs",
+      "originRole": "First-party bounded HarmonyOS packaged resource staging, delivery and validation. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalWorld.h",
+      "originRole": "First-party Metal renderer and simulator verification for the portable indexed scene. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalWorld.m",
+      "originRole": "First-party Metal renderer and simulator verification for the portable indexed scene. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/World.metal",
+      "originRole": "First-party Metal renderer and simulator verification for the portable indexed scene. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/check-world-receipt.mjs",
+      "originRole": "First-party Metal renderer and simulator verification for the portable indexed scene. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_world3d.h",
+      "originRole": "First-party safe decoded World3D descriptor interface for an external GPU consumer. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_ffi.rs",
+      "originRole": "First-party safe decoded World3D descriptor interface for an external GPU consumer. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-world3d.mjs",
+      "originRole": "First-party portable World3D authoring and packet validation. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-world3d.test.mjs",
+      "originRole": "First-party portable World3D authoring and packet validation. Independently authored with AI assistance; Apache-2.0."
+    }
+  ]
+}

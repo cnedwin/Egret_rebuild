@@ -367,7 +367,7 @@ impl<'a> WorldFrame<'a> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn fixture() -> Vec<u8> {
@@ -418,8 +418,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn textured_packet_preserves_uv_page_and_face_mode_and_rejects_corrupt_records() {
+    pub(crate) fn textured_fixture() -> Vec<u8> {
         let source = fixture();
         let mut packet = source[..FRAME_HEADER + 12].to_vec();
         set(&mut packet, 0, TEXTURED_MAGIC);
@@ -430,13 +429,19 @@ mod tests {
             packet.extend(1.25f32.to_le_bytes());
         }
         packet.extend(&source[source_index..source_index + 12]);
-        let start = packet.len();
         for draw in source[source_index + 12..source.len() - 24].chunks_exact(DRAW_BYTES) {
             packet.extend(draw);
             packet.extend(255u32.to_le_bytes());
             packet.extend(1u32.to_le_bytes());
         }
         packet.extend(&source[source.len() - 24..]);
+        packet
+    }
+
+    #[test]
+    fn textured_packet_preserves_uv_page_and_face_mode_and_rejects_corrupt_records() {
+        let packet = textured_fixture();
+        let start = packet.len() - 24 - 2 * TEXTURED_DRAW_BYTES;
         let world = WorldFrame::parse(&packet).unwrap();
         assert_eq!(world.geometry[0].stride, 32);
         assert_eq!(world.geometry[0].vertices.len(), 96);

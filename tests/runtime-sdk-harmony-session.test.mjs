@@ -37,10 +37,9 @@ test('Harmony shares the mobile input and pause contract, including cancellation
   const events = [];
   const session = createHarmonySession(async host => {
     assert.throws(() => host.storage.getItem('progress'), { name: 'NotSupportedError' });
-    // The portable asset facade, where available, refuses absent native methods.
-    await assert.rejects(host.assets.readText('level.json'), { name: 'NotSupportedError' });
-    await assert.rejects(host.assets.readBytes('level.bin'), { name: 'NotSupportedError' });
-    await assert.rejects(host.assets.readChunks('level.bin').next(), { name: 'NotSupportedError' });
+    await assert.rejects(host.assets.readText('level.json'), { name: 'NotFoundError' });
+    await assert.rejects(host.assets.readBytes('level.bin'), { name: 'NotFoundError' });
+    await assert.rejects(host.assets.readChunks('level.bin').next(), { name: 'NotFoundError' });
     return {
       width: 20,
       height: 10,
@@ -112,4 +111,20 @@ test('closing before asynchronous open retires the game and refuses late input',
   await closed;
   assert.equal(closes, 1);
   assert.equal(session.pointer('down', 1, 0, 0), false);
+});
+
+test('closing an opening game aborts its pending packaged read and ignores late IO', async () => {
+  const manifest = { map: { resource: 'asset-' + 'a'.repeat(64) + '.data', bytes: 16 } };
+  const session = createHarmonySession(async host => {
+    await host.assets.readBytes('map');
+    throw Error('aborted game resumed');
+  }, manifest);
+  await Promise.resolve();
+  const [{ id }] = session.readRequests(8);
+  const start = assert.rejects(session.ready, { name: 'AbortError' });
+  const closed = assert.rejects(session.close(), { name: 'AbortError' });
+  session.readResult(id, new ArrayBuffer(16));
+  await Promise.all([start, closed]);
+  assert.deepEqual(session.readRequests(8), []);
+  assert.throws(() => session.frame(0), /unavailable/);
 });

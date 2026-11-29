@@ -1,8 +1,8 @@
-# HarmonyOS 原生 Runtime SDK：首个 EGR2 源码方案
+# HarmonyOS 原生 Runtime SDK
 
 [English](../../en/docs/runtime-sdk-harmonyos.md)
 
-首个 Stage 宿主源码使用系统 JSVM 执行游戏逻辑、ArkTS 管理应用和 Surface 边界、NativeWindow 与 EGL/GLES3 完成呈现，复用现有 Rust EGR2 执行器校验和渲染。不依赖 WebView，不移植 Android JVM，也不另做渲染器。首阶段沿用可移植 2D 游戏入口与不可变图集契约，可选客户触控回调。准备后的发行工程自包含，厂商签名在工程外配置。
+Stage 宿主使用系统 JSVM、ArkTS、NativeWindow、EGL/GLES3 和 Android 共用的 Rust 渲染器。游戏可按清单读取包内资源，提交带索引的 E3D1/E3D2 完整帧并叠加 EGR2 界面。下表保留原有 2D 基线；3D 范围及验收见[跨平台原生游戏指南](native-portable-project.md)。
 
 | 证据 | 结果 |
 | --- | --- |
@@ -16,6 +16,6 @@
 | 原生 C++ 声明语法 | 三份编译单元通过 ARM64 Clang 检查，使用 API 12 [OpenHarmony 官方公开头文件](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522)，Android 与 Unix EGL window 类型分支；Android NDK C++ sysroot，非厂商链接。 |
 | 华为工具链、C++/ArkTS 构建、安装和设备 | 未验收：当前开发电脑没有可用 DevEco SDK/CLI 和签名设备通路。 |
 
-以上打包 bundle 在 Node 中执行，非系统 JSVM；未测量真机帧率、HAP 大小、电池、温控、驱动行为、画面像素或真实触控。真机验收继续开放。存档、资源/网络/音频服务对等、文字输入、3D 和更高 2D 命令版本是独立后续工作。
+原有样例在 Node 执行。HAP 编译、签名安装、鸿蒙驱动的真实像素和硬件性能仍待验收。音频、网络、高级渲染和输入法仍需移植。
 
 构建说明、入口 API、上限、来源和确切验证命令见 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。华为官方工具链下载需要账号访问，不应以非官方归档 SDK 替代，也不能据此声称厂商验收。

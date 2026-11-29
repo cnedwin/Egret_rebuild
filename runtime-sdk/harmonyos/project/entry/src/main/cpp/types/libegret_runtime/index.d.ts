@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+export interface AssetRead {
+  id: number;
+  resource: string;
+}
 export interface TickResult {
   ready: boolean;
   width: number;
   height: number;
+  reads?: AssetRead[];
 }
 export const open: (script: Uint8Array) => void;
 export const surface: (surfaceId: string) => void;
@@ -10,5 +15,6 @@ export const destroySurface: (surfaceId: string) => void;
 export const active: (value: boolean) => void;
 export const cancelPointers: () => void;
 export const pointer: (phase: string, id: number, x: number, y: number) => void;
-export const tick: () => TickResult;
+export const tick: (assetCapacity: number) => TickResult;
+export const readResult: (id: number, data: Uint8Array | null) => void;
 export const close: () => void;

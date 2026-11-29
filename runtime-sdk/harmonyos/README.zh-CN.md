@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-这是首个 HarmonyOS NEXT 2D 游戏原生打包源码方案，不使用 WebView。Stage 应用通过 ArkTS XComponent、NativeWindow、EGL/GLES3 与系统 JSVM 执行客户游戏的 JavaScript bundle。现有 Rust 渲染器接收和验证有界 EGR2 命令，沿用 Android 与 iOS 的图集所有权和绘制顺序契约。默认 320 × 192 触控方块示例可在舞台触摸时移动方块。
+HarmonyOS NEXT Stage 应用在系统 JSVM 中运行客户游戏，通过 ArkTS XComponent、NativeWindow 和 EGL/GLES3 显示画面。EGR2 与便携 World3D 共用 Android 的 Rust GLES 渲染器。默认示例保留了 320 × 192 舞台，触屏可移动方块。
 
 ## 构建 HAP 工程
 
@@ -37,11 +37,26 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 此方案的能力边界：
 
 - 逻辑尺寸为 1–16,384，最多 255 个唯一图集槽，紧密排列直通 RGBA8 图集每页 16 MiB、合计 64 MiB 上限。重建渲染器后由游戏重新发布固定图集。
-- 仅接受普通混合、最近邻采样和不透明输出的 EGR2 四边形。命令包上限 2 MiB，本地 JS bundle 上限 16 MiB。关闭需要在宿主微任务检查点完成；若仍挂起，报告错误后退役 VM。
+- 2D 支持普通混合、最近邻采样和不透明输出的 EGR2 四边形。3D 支持包含索引网格的完整 E3D1/E3D2 帧、可选基础色贴图、深度和透明 EGR2 界面。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
-- 触控由客户入口回调消费。故意不提供原生存档与资源读取 bridge 方法；已暴露的公共服务调用以 NotSupportedError 明确拒绝。持久化存档、通用包内资源读取、网络、音频、IME、World3D、EGR3–EGR6 和白鹭 5 兼容尚未覆盖；基于定时器的帧调度未做性能验收。不代表已达到 Android 能力对等。
+- Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
+- 蒙皮、几何驻留和增量命令、扩展光照、通用 EGR3–EGR6 界面、私有存档、网络、音频、输入法及白鹭 5 兼容均待补齐，帧调度性能待鸿蒙真机验证。
+
+## 打包含贴图的 3D 关卡
+
+[便携 World3D 示例](../examples/portable-world3d/game.mjs) 通过 `host.assets.readBytes` 读取自制索引 GLB 和基础色贴图。触摸后前方的门向一侧移开，露出后面的面板。通过 `--project` 打包入口和 `project.json` 中明确列出的资源。
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --project runtime-sdk/examples/portable-world3d --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-world
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world --world3d
+node ./work/harmony-world/build.mjs --native
+```
+
+`host.assets.readText(name, signal)` 严格读取 UTF-8 文本，`readBytes(name, signal)` 返回调用者拥有的字节。整文件读取上限 256 KiB。更大的文件可用 `for await (const part of host.assets.readChunks(name, signal))`。工具按最多 64 KiB 拆分大资源，ArkTS 通过 ResourceManager 异步按需读取，最多同时保留八个请求。取消后丢弃晚到的结果，重试分配新的请求编号。宿主关闭或替换后，旧会话的读取结果会被丢弃。
 
 ## 验证边界
+
+3D 示例的实际打包脚本已在裸 Node VM 中读取工程内 908 字节的 GLB 和 256 字节的 RGBA 图，生成含一份共享几何、两次绘制和叠加界面的完整贴图帧。触摸改变画面命令；恢复后再次得到相同的触摸后命令和 256 字节图页。资源测试包括分为五块的 262,147 字节文件、跨块的 UTF-8 字符、空文件、损坏或截断数据、取消、重试和关闭。鸿蒙原生像素、签名 HAP 安装和真机帧时仍需官方工具链及设备验收。
 
 Windows 上执行源码测试（3 项），并生成三个独立应用工程，在裸 Node VM 中运行其实际打包 bundle。触控方块经模拟阶段触点操作生成变化帧；取消后旧触点移动被拒绝，关闭释放入口。40 个卡片的贴图夹具与原场景的 1,024 字节图集及第 0、7、59、60 帧命令逐字节一致，覆盖重新发布。同阶段另以未改动的 160 × 120 跨宿主 portable-square 入口生成 Harmony bundle，使用同一输入契约，在固定逻辑 tick 触控后 EGR2 捕获改变。应用标识读回与自定义包名、中文应用名及版号一致；非法标识/版号和已存在的输出目录均被拒绝。原生解码器已有测试 32/32 通过。Rust 1.100.0 实际编译 ARM64 OHOS release 静态库（25,069,314 字节）。裸 Node VM 不是 JSVM，这些测试没有测到 HarmonyOS 的实际显示像素。
 
