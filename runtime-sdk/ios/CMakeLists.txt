@@ -15,6 +15,20 @@ set(EGRET_QA_PLIST_SETTINGS "")
 if(EGRET_QA_RECEIPT)
   set(EGRET_QA_PLIST_SETTINGS "<key>UIFileSharingEnabled</key><true/>")
 endif()
+set(portrait "<string>UIInterfaceOrientationPortrait</string>")
+set(landscape "<string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>")
+set(EGRET_ORIENTATIONS "${portrait}${landscape}")
+if(EXISTS "${EGRET_SCENE_DIR}/orientation.txt")
+  file(READ "${EGRET_SCENE_DIR}/orientation.txt" orientation)
+  string(STRIP "${orientation}" orientation)
+  if(orientation STREQUAL "landscape")
+    set(EGRET_ORIENTATIONS "${landscape}")
+  elseif(orientation STREQUAL "portrait")
+    set(EGRET_ORIENTATIONS "${portrait}")
+  else()
+    message(FATAL_ERROR "Invalid prepared game orientation")
+  endif()
+endif()
 configure_file(app/Info.plist "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist" @ONLY)
 set(resources)
 foreach(file scene.js bootstrap.js Quad.metal.txt World.metal.txt LICENSE NOTICE robust-predicates.LICENSE assets.json)
@@ -24,8 +38,8 @@ file(GLOB asset_resources "${EGRET_SCENE_DIR}/asset-*.data")
 list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m app/MetalWorld.m
-  app/AssetReads.m ${resources})
+add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/MetalFrame.m app/MetalWorld.m
+  app/GameAudio.m app/AssetReads.m ${resources})
 # The playable device application uses the same production renderer as the
 # simulator. Only the simulator and explicitly configured QA bundle carry its duel oracle.
 string(TOLOWER "${CMAKE_OSX_SYSROOT}" egret_apple_sdk)
@@ -46,6 +60,6 @@ set_target_properties(EgretPlayer PROPERTIES
   XCODE_GENERATE_SCHEME YES)
 target_compile_definitions(EgretPlayer PRIVATE EGRET_QA_RECEIPT=$<BOOL:${EGRET_QA_RECEIPT}>)
 target_include_directories(EgretPlayer PRIVATE "../native/include")
-target_link_libraries(EgretPlayer PRIVATE "${EGRET_RUST_LIBRARY}" "-framework UIKit" "-framework Foundation"
-  "-framework CoreGraphics" "-framework QuartzCore" "-framework JavaScriptCore" "-framework Metal" "-framework MetalKit" "-framework Security"
+target_link_libraries(EgretPlayer PRIVATE "${EGRET_RUST_LIBRARY}" "-framework AVFoundation" "-framework UIKit" "-framework Foundation"
+  "-framework CoreText" "-framework CoreGraphics" "-framework QuartzCore" "-framework JavaScriptCore" "-framework Metal" "-framework MetalKit" "-framework Security"
   "-framework CoreFoundation" "-liconv")

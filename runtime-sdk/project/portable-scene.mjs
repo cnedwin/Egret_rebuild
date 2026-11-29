@@ -52,6 +52,15 @@ export function createPortableScene(bridge, openGame, platform = 'Native') {
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal,
+    ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
+      play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
+        return paused || lifetime.signal.aborted ? 0 : bridge.audioPlay(path,first,count,loop,gain,pan);
+      },
+      gain:(id,value)=>!lifetime.signal.aborted && Boolean(bridge.audioGain(id,value)),
+      alive:id=>!lifetime.signal.aborted && Boolean(bridge.audioAlive(id)),
+      stop:id=>!lifetime.signal.aborted && Boolean(bridge.audioStop(id)),
+      master:value=>!lifetime.signal.aborted && Boolean(bridge.audioMaster(value))
+    })}),
     storage: createPlayerStorage(bridge,lifetime.signal,platform),
     surface: {}, close: async () => {},
     setTimeout(callback, delay) {

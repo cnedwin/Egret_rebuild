@@ -113,6 +113,61 @@ The `ipa` field in `$IOS_WORK/package/package-receipt.json` gives the relative p
 
 To play on the registered iPhone, install the exported `.ipa` with Xcode's device manager or Apple Configurator, then tap **Fodder Yard Parties** on the Home Screen. For your own game, set the `name` field in `project.json` to choose the Home Screen label (`CFBundleDisplayName`). The host uses **Egret Runtime** when the field is absent. Keep the archive and a copy of the IPA outside the temporary directory if you need to distribute the same development build again. [Fodder Yard iPhone package and play record](../../verification/devices/ios-snowtemple-game-package-20261129.json)
 
+## Play the complete SnowTemple chapter
+
+The landscape game opens on **风雪山神庙**. Choose **开始上山** for the chapter or **守草料场** for survival. The chapter takes Lin Chong through both yard parties to Lu Qian’s two-phase fight. A clear grades the run and unlocks the next tier. A temple rematch retains the loadout earned on the approach. The survival result keeps the highest wave reached. After a cold launch, **继续上回** restores the active checkpoint, including combatants, projectiles and the random sequence. The left stick moves, the right stick aims, and tapping or holding **出枪** attacks or charges. [Controls, saves and game modes](../../knowledge-base/en/docs/native-portable-model.md#playing-the-complete-snowtemple-chapter-on-ios)
+
+Use the Mac build and development signing prerequisites above. Check out the original SnowTemple project at `4172514ea4369fd9aaf433403423340e8db072ee` and supply its directory to the preparer. It verifies the original rules, models, motion, scenery and audio inputs, then builds a local game project with their notices. The game owner’s asset terms apply to the generated package. The command exports a development IPA for devices covered by the signing profile. Install the IPA identified by `campaign-ipa/package-receipt.json` and tap **风雪山神庙** on the Home Screen. [Game and asset source](https://github.com/cnedwin/PortedGamesEgret/tree/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple) · [Game source fingerprints](../examples/snowtemple/source.json) · [Audio source fingerprints](../examples/snowtemple/full-audio-source.json)
+
+```bash
+IOS_WORK="$(mktemp -d "${TMPDIR:-/tmp}/egret-snow.XXXXXXXX")"
+SNOW_SOURCE=../PortedGamesEgret/SnowTemple
+GAME=runtime-sdk/examples/snowtemple
+npm install --prefix "$IOS_WORK/bundler" --no-save --ignore-scripts esbuild@0.28.2
+BUNDLER="$IOS_WORK/bundler/node_modules/esbuild"
+node "$GAME/prepare-portable-duel.mjs" "$SNOW_SOURCE" "$IOS_WORK/campaign" --full
+python3 runtime-sdk/ios/package-game.py \
+  --project "$IOS_WORK/campaign" --esbuild "$BUNDLER" --out "$IOS_WORK/campaign-ipa" \
+  --bundle-id "$EGRET_BUNDLE_ID" --team-id "$APPLE_TEAM_ID"
+```
+
+The iOS game uses `host.text.rasterizeGlyphs(characters, cellSize, fontSize)` to build its Chinese HUD from system fonts. CoreText returns an alpha atlas and an advance for each Unicode scalar. The optional `host.audio` service plays declared assets through AVAudioEngine. Its `play(path, {first, count, loop, gain, pan})` method addresses offsets in source sample frames and returns a voice ID, or zero when playback is refused. Use `gain`, `stop`, `alive` and `master` to control the mix. The campaign includes eleven WAV files covering music, ambience and two cue banks, and eight voiced lines in MP3. Footfalls use the posed foot and ground surface. The game saves mute and volume, and the host pauses playback when the app goes to the background. [Portable host types](../project/android-player-portable.d.ts) · [Original music and sound effects](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/docs/audio-source.md) · [Dialogue provenance](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/assets/dialogue/README.md)
+
+### Verify gameplay and audio
+
+Run the following commands on the prepared project to check the selected rules and resources, play through chapter and survival, compare cold-restored and uninterrupted combat, and inspect the native scene packets. The final three commands create a separate diagnostic project with the original test player, run the complete route with controlled host ports, and check its local receipt. Package the original `campaign` directory for players.
+
+```bash
+node "$GAME/check-full-project.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE"
+node "$GAME/check-full-game.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE" "$BUNDLER"
+node "$GAME/check-full-checkpoint.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE" "$BUNDLER"
+node "$GAME/full-scene-check.mjs" "$IOS_WORK/campaign" "$BUNDLER" "$SNOW_SOURCE"
+node "$GAME/prepare-full-playtest.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE" "$IOS_WORK/campaign-qa"
+node "$GAME/full-scene-check.mjs" "$IOS_WORK/campaign-qa" "$BUNDLER" --qa-receipt "$IOS_WORK/local-playtest.json"
+node "$GAME/check-full-playtest.mjs" "$IOS_WORK/local-playtest.json"
+```
+
+To keep the diagnostic and player builds side by side on a registered phone, set `EGRET_QA_BUNDLE_ID` to a separately provisioned app identifier and `IPHONE` to your connected device. Export and install the diagnostic IPA, then open **风雪山神庙 玩法验收** and leave it in the foreground. The diagnostic drives the game’s touch controls with a fixed seed and counts any external input.
+
+```bash
+python3 runtime-sdk/ios/package-game.py \
+  --project "$IOS_WORK/campaign-qa" --esbuild "$BUNDLER" --out "$IOS_WORK/diagnostic-ipa" \
+  --bundle-id "$EGRET_QA_BUNDLE_ID" --team-id "$APPLE_TEAM_ID"
+```
+
+When the survival run ends, copy and check the app-private receipt.
+
+```bash
+SAVE_FILE="$(node -e "process.stdout.write(require('node:crypto').createHash('sha256').update('snow-temple-device-playtest').digest('hex'))").save"
+xcrun devicectl device copy from --device "$IPHONE" --domain-type appDataContainer \
+  --domain-identifier "$EGRET_QA_BUNDLE_ID" \
+  --source "Library/Application Support/egret-project-saves-v1/$SAVE_FILE" \
+  --destination "$IOS_WORK/playtest-receipt.json"
+node "$GAME/check-full-playtest.mjs" "$IOS_WORK/playtest-receipt.json"
+```
+
+The checker requires two chapter clears, both boss phases on each tier, the resulting unlocks, a separate tier-two temple rematch with the earned loadout and unchanged grade and unlock records, a survival result at wave eight or later, and release of every logical contact. The hosted simulator job takes a shorter route to the second party. For system-level acceptance, use the player build to exercise UIKit input, Home and cold restore. Launch with `--egret-audio-meter` to collect mixer frame counts and peak levels in `Library/Caches/egret-audio-meter.json`. The meter observes app output without using the microphone or recording audio. The ambient playback session respects iPhone Silent Mode and screen locking. [Apple ambient audio session](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/ambient) · [Campaign verification record](../../verification/devices/ios-snowtemple-full-game-20261129.json)
+
 ## Archive and export a signed IPA
 
 For a larger model with an embedded PNG, prepare the portable project before creating the Apple bundle. The build converts the embedded base-color PNG into RGBA and packages it with the original mesh. The app reads that prepared model through the same named chunk reader used for other game assets.
@@ -180,6 +235,6 @@ PR #584 head 695435c repeated those Metal and screen probes on iOS Simulator 26.
 
 With `residentGeometry: true`, Metal accepts E3D3/E3D4/E3D6 for the acknowledged predecessor. A missing base recovers the same tick as a full frame. Replacing the renderer starts a fresh mesh bank.
 
-The standalone 2D profile draws nearest-sampled quads over an opaque clear, including texture alpha, crop and axis-aligned clips. Native 3D uses the Rust interface in `egret_world3d.h` for rigid meshes and E3D5 skinned meshes with four weights per vertex. Advanced lights and shadows, EGR3–EGR6 2D, text editing, audio, platform image decoding and dynamic texture pages remain open. The host provides touch, app-private storage and background reconstruction of fixed resources. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+The standalone 2D profile draws nearest-sampled quads over an opaque clear, including texture alpha, crop and axis-aligned clips. Native 3D uses the Rust interface in `egret_world3d.h` for rigid meshes and E3D5 skinned meshes with four weights per vertex. The iOS host supports system-font glyph atlases and playback of named audio assets. Advanced lights and shadows, EGR3–EGR6 2D, editable text with an input method, platform image decoding and dynamic texture pages remain open. The host provides touch, app-private storage and background reconstruction of fixed resources. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 The combined RSDK candidate `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` also passed the actual [Xcode and iOS Simulator job](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730). Its two independent launches exercised the native named resource bridge: 262,147 bytes delivered in five chunks, the label 白鹭😀 and missing/oversize/cancel/interrupted/retried cases. Both launches retained the expected four rendered pixels, exact reconstructed pixels, one released atlas, controlled UIKit contact sequence and private save persistence. [Receipt and screenshot](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [unsigned device archive](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617). These are simulator and unsigned-build results, not signed physical iPhone acceptance.

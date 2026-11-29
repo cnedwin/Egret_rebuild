@@ -1,0 +1,977 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "game": "风雪山神庙 / SnowTemple",
+  "source": {
+    "repository": "cnedwin/PortedGamesEgret",
+    "revision": "4172514ea4369fd9aaf433403423340e8db072ee",
+    "originalFilePinsChecked": 65
+  },
+  "sourceFiles": [
+    {
+      "path": ".github/workflows/ios-runtime.yml",
+      "bytes": 17299,
+      "sha256": "dd10ffbb4d3eb3cbc013185dc06db7a32714c5574448a280baf9e8058b741eab"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/actors.mjs",
+      "bytes": 2207,
+      "sha256": "cf5bcf67c0b067240b0acc58ada580c00c7a7256c6f2ac2283c10276a5cce2d5"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-checkpoint.mjs",
+      "bytes": 6248,
+      "sha256": "ed8a834b3da60c8899f17ae28fef0844f6a80095076443e8d6dbdd1ebbb9a1c6"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-game.mjs",
+      "bytes": 5671,
+      "sha256": "c3461115a64e1b3f6fd93ed2d1d3c549ea4b9a3dd25c3e86aa40b44f8896827a"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-modules.mjs",
+      "bytes": 2502,
+      "sha256": "2ed4901bade445dd11e285708fd08cf5d129a13299350e1f86637f3fae070f00"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-playtest-preparation.mjs",
+      "bytes": 3515,
+      "sha256": "41c9ec5dd0800bf0294071bfd5ccc11dd5aef8ee413ded537f3ea4d329ea36f6"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-playtest.mjs",
+      "bytes": 3353,
+      "sha256": "b2f6c534a7d896dd046d5901b1a86fc08cba1a2bfdfe6bdf89d6e263b5759376"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-project.mjs",
+      "bytes": 4883,
+      "sha256": "6b011f8632c658b1e5d05bd00d8ff8ef963996492f46d09d23e95eddf45c3f8e"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/decode-game-texture.mjs",
+      "bytes": 645,
+      "sha256": "52b42a8b30e0830bef34a1e5fd3a11d734b57972e47476f1d467d47f8792c3dc"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-audio-source.json",
+      "bytes": 2462,
+      "sha256": "fc9b9b08b89c809922c2ac2bbb2b5fbfca78db41d78481b1feeb97a1f534ce50"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-audio.mjs",
+      "bytes": 6246,
+      "sha256": "c862ad5ad996800e4dfcf47f6f8b47dcd4091931ebef551677b30a3d362cf00d"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-audio.test.mjs",
+      "bytes": 4740,
+      "sha256": "992f5658043fe173056bb676df665180ec59a52c8fcf6b39a3116ef73d67be7f"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-controls.mjs",
+      "bytes": 3195,
+      "sha256": "dcdfd5ec785c48f5ed39ac1db264e7e1daf826ea9a6bdcf341d30a1cb8a83bfe"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-game-hud.mjs",
+      "bytes": 5115,
+      "sha256": "1602b06b34fa3bac9fe60325d6d6b1c65d50e693c682de4b333f9da290f6bf28"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-game-save.mjs",
+      "bytes": 4194,
+      "sha256": "daea3c29fb8b736126de257c116f63e34d9d2de95d1bbc598905501e8ba20143"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-game.mjs",
+      "bytes": 7289,
+      "sha256": "54fe8f8c6c7bc181b19e27b014373320e45f0d9fcdc06adcce488b8833c7a84a"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-hud-atlas.mjs",
+      "bytes": 1769,
+      "sha256": "8148ae8b1f149243168ce10b8d3eb0f239c21b62ff43c9baca805819c971184d"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-hud.mjs",
+      "bytes": 7403,
+      "sha256": "35c4bc2f2fe20525874528bb8cbf0831c94bc87f095ebe9b88f20832ff2617ab"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-playtest-route.mjs",
+      "bytes": 4707,
+      "sha256": "385cbd0a3acd4fe4801cfa897eef0a3af34ed62f70ec7b7f07e8c9ae8c1fb273"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-playtest.mjs",
+      "bytes": 942,
+      "sha256": "ef2857a3f8923d9d06dcb54be39f881915dea0bb7d2d187396e7979ea394f142"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-scene-check.mjs",
+      "bytes": 8319,
+      "sha256": "0e9d0af4bdc5a6a541b9936571b5b8bec1db1fd36e85ab02d4eb1db4b281b774"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-scene.mjs",
+      "bytes": 3391,
+      "sha256": "1062123552c608cdf88eb0fdc7215e5e9a9d410c6b8a9d91e913b18b204fe0ea"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-test-driver.mjs",
+      "bytes": 2144,
+      "sha256": "c1221f6cf26393c1d9324de21f66c7e401ec590a7285337bce20a9814be290ed"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-foley.mjs",
+      "bytes": 1420,
+      "sha256": "88c85845d98cebe127b20ca8dfd84cab4d39ddd89981a5dc1771d9de551c49a7"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-foley.test.mjs",
+      "bytes": 1946,
+      "sha256": "abb5c8d5bf64330099fcbe271cbfa6abd760f1aee9520f5f47c78efb2b765b71"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-geometry.mjs",
+      "bytes": 8628,
+      "sha256": "767b919cfc05387c98255cbb99bfe25c7e8e3895e9fc29364aa304a17b690e17"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-geometry.test.mjs",
+      "bytes": 3684,
+      "sha256": "efb223197c94728cfbdc574d6706d05386ff7c7e1a7c54e727a2cfb6f44a868d"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view.mjs",
+      "bytes": 13259,
+      "sha256": "e9c7d71b9229143dc3cf2667a6a44332885de871177b57cafdfe689c56e4a1bd"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-full-audio.mjs",
+      "bytes": 1873,
+      "sha256": "695afb613c95a64e0cc65313c9c5ee1cbb961623263da0642e561161d4c500e1"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-full-playtest.mjs",
+      "bytes": 3559,
+      "sha256": "4be98f592d7f4115b68b0436b673454597ec68635be764f11e55ab84be2774f0"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs",
+      "bytes": 3860,
+      "sha256": "797d9866ce64d42a9eb87b2b068f43f9e046f15abe87e95a1ef6cbc6a8d750de"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare.mjs",
+      "bytes": 10896,
+      "sha256": "14a3a6b96a8cef241f4e8af5d3776af2c2ead37392d135711331c2e4436b7000"
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/source.json",
+      "bytes": 4396,
+      "sha256": "bfbb98a3e5ffeb3ba0c696b8fdc90dcd87ac59bd15ef4c79b39dddde898d3ce7"
+    },
+    {
+      "path": "runtime-sdk/ios/CMakeLists.txt",
+      "bytes": 3881,
+      "sha256": "ff19ede8446333c07d115867fb8391784b411837fd9438c9a8684b1bae1e53d0"
+    },
+    {
+      "path": "runtime-sdk/ios/README.md",
+      "bytes": 30423,
+      "sha256": "479bc4fc23f05062bf36db17c9b406208a5f6974978dc5ee9d2dc940fb0ce9b3"
+    },
+    {
+      "path": "runtime-sdk/ios/README.zh-CN.md",
+      "bytes": 27884,
+      "sha256": "4c4dcdd3ef2ca92908c8690b302d8f015feea5d30f01259109e07df70eb13d50"
+    },
+    {
+      "path": "runtime-sdk/ios/app/AssetReads.h",
+      "bytes": 532,
+      "sha256": "4d8368258b36632b505d1d3284a6b7ffb8c587bfe85bdb4822d04c546f528515"
+    },
+    {
+      "path": "runtime-sdk/ios/app/AssetReads.m",
+      "bytes": 7401,
+      "sha256": "d8063fc3fc071f128803c2c89640ca218dab2f52d6cfa11fb18d281864623552"
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameAudio.h",
+      "bytes": 498,
+      "sha256": "cb627730ece266ff5c949241bf0bda3f169806839c4841a0c3da912e0e83c32c"
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameAudio.m",
+      "bytes": 10623,
+      "sha256": "020f967784dd8d30b95934cc42b4d4f7c368c1ee0876b20c6fc4b1d53e43869e"
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameHost.m",
+      "bytes": 49146,
+      "sha256": "4f66d163384a809e5c942a0380efd2bfba65a2f3a3b33471fee402410c2077fa"
+    },
+    {
+      "path": "runtime-sdk/ios/app/GlyphAtlas.h",
+      "bytes": 329,
+      "sha256": "87836cc43a50a07fa9cf3a8a4191971554b7706a058bca32bd746bee8c5452cc"
+    },
+    {
+      "path": "runtime-sdk/ios/app/GlyphAtlas.m",
+      "bytes": 2758,
+      "sha256": "d7e7e85bbd575f267744a82185020cd9899d7cc9b6ed3ca881a153ac46c77ec4"
+    },
+    {
+      "path": "runtime-sdk/ios/app/Info.plist",
+      "bytes": 871,
+      "sha256": "872d84ac73df833c6fd484448dce5788f2bdef449d7be072349c76f2f30394bc"
+    },
+    {
+      "path": "runtime-sdk/ios/assets.test.mjs",
+      "bytes": 6936,
+      "sha256": "d6ee8bc5fecf4c91bec5de76fd5fa7d08550c39761a83e3820d402bf178d5236"
+    },
+    {
+      "path": "runtime-sdk/ios/glyphs.mjs",
+      "bytes": 1342,
+      "sha256": "ee9f0ceb169a7c612b23684552ce1244c6af1fd22ebf20cf8131a726dc34c8cc"
+    },
+    {
+      "path": "runtime-sdk/ios/glyphs.test.mjs",
+      "bytes": 1291,
+      "sha256": "94ea05875c8382159f6e7bcad67ce9b0c3142e764dd9d2b870ff75a253f07b76"
+    },
+    {
+      "path": "runtime-sdk/ios/package-game.py",
+      "bytes": 10376,
+      "sha256": "f9f211ac587e9eee2a87f0f7f61d9eda713ab49fc2886c726efc22b09c334b72"
+    },
+    {
+      "path": "runtime-sdk/ios/packaged-assets.mjs",
+      "bytes": 2722,
+      "sha256": "379577cd0672d3fc6cec27bf7ca1b548e70c2446939a105db87696641129d78b"
+    },
+    {
+      "path": "runtime-sdk/ios/prepare.mjs",
+      "bytes": 3875,
+      "sha256": "4c805fada05a4067302848355cfd5f6092923dc465889f188ab52295c8acbe8b"
+    },
+    {
+      "path": "runtime-sdk/ios/scene.mjs",
+      "bytes": 495,
+      "sha256": "a98dc08b2416b254551d595ebb8727e8056d0310e347764cc58d62cd0a15c8b4"
+    },
+    {
+      "path": "runtime-sdk/ios/test-glyph-atlas.m",
+      "bytes": 1429,
+      "sha256": "4f183097da3501be37eb3bb07455b0228976c19588f76bc1277b611767c6821c"
+    },
+    {
+      "path": "runtime-sdk/ios/test_package_game.py",
+      "bytes": 11317,
+      "sha256": "6a74b44c66562b9dab67835b30dc0a8fd4736eeaaf4aff848007e60c7230fc5b"
+    },
+    {
+      "path": "runtime-sdk/ios/verify-simulator.py",
+      "bytes": 18979,
+      "sha256": "58aa507afb9c6a668c06aa919802fc7491890bf52e3ce07ff48d0bd7cc80e21c"
+    },
+    {
+      "path": "runtime-sdk/project/android-player-portable.d.ts",
+      "bytes": 4620,
+      "sha256": "6da41d11c4b5625648109eb4c48d3205d6d253616017bb81b0c762ab77aab2e2"
+    },
+    {
+      "path": "runtime-sdk/project/portable-scene.mjs",
+      "bytes": 11311,
+      "sha256": "dbf84932bd71a9521e4338fde8d147bb276677775c16c3647c4b61af685fa22f"
+    }
+  ],
+  "packages": {
+    "production": {
+      "name": "风雪山神庙",
+      "ipaBytes": 19853346,
+      "ipaSha256": "b5fe1a18f2284f85f3034cd5c250bf29a55ec664c9a92b02378d3a77ca03eab2",
+      "preparedFilesVerified": 66,
+      "sceneSha256": "d5acccce1f34787cb30578ade48aeab051b3a5017a7d7fe5ec9a8b5b99444b69",
+      "assetManifestSha256": "c5f4b3e40ede508292f7416606f5a74576709732b41f5c52d814bcb174d9732a",
+      "machOTextSectionSha256": "48328fcc837cd4079694a2b7def7922bbc492e881acf4c62401ed8e111a7a76c",
+      "verifiedDevelopmentArm64": true,
+      "profileExpiresUtc": "2026-12-06T07:40:09Z"
+    },
+    "unattendedCompanion": {
+      "name": "风雪山神庙 玩法验收",
+      "ipaBytes": 19856222,
+      "ipaSha256": "c3b3912a538c97f817e188f7498bf4eacb132e89b1afc63aa6375fe994e9fda0",
+      "preparedFilesVerified": 66,
+      "sceneSha256": "8e7381b5cd83656f9c3a6f780ce2797b1e7f12bc3f8f7668937a313b031ff694",
+      "assetManifestSha256": "c5f4b3e40ede508292f7416606f5a74576709732b41f5c52d814bcb174d9732a",
+      "machOTextSectionSha256": "48328fcc837cd4079694a2b7def7922bbc492e881acf4c62401ed8e111a7a76c",
+      "verifiedDevelopmentArm64": true
+    },
+    "identicalPreparedFilesApartFromDescriptor": 388,
+    "identicalBundledGameAssets": 58,
+    "input": "The companion imports the production scene with the original seeded test player. Both archives use the same arm64 instruction bytes. The production scene excludes the test player and its private save key."
+  },
+  "physical": {
+    "playerReinstalled": true,
+    "model": "iPhone 15 Pro Max",
+    "os": "iOS 27.2.1",
+    "connection": "USB",
+    "toolchain": {
+      "xcode": [
+        "Xcode 27.2",
+        "Build version 27B52"
+      ],
+      "node": "v26.7.0",
+      "esbuild": "0.28.2"
+    },
+    "distribution": "Xcode development export for the provisioned iPhone. Each archive and exported app passed resource, signing certificate and provisioning checks; both payloads were installed.",
+    "production": {
+      "source": "XCUITest through UIKit touch, hardware Home, termination and launch, with independent system screenshot OCR.",
+      "observed": [
+        "bag",
+        "cold-title",
+        "continued",
+        "entered",
+        "home-return",
+        "pause",
+        "saved-title",
+        "settings",
+        "sound-toggle",
+        "title"
+      ],
+      "logSha256": "ebadf6b5211161d334655abef8b7338b34e9c897d343ffd860733ecf969a1969",
+      "coldContinueSystemOCR": "草料场 / 第1拨 / 出枪",
+      "homeReturnScreen": "Title with Continue available",
+      "unchangedAcrossCompanionAndPlayerReinstall": true,
+      "checkpointFileSha256": "e3db4e07743e0a12140de7f8b7720a6c7eab6df95f23c44a47eeb5d5ea0750f7",
+      "checkpoint": {
+        "stage": "yard",
+        "tier": 1,
+        "heroHp": 120,
+        "heroX": 0.03453362180910806,
+        "heroZ": 15.881426693341558
+      }
+    },
+    "campaign": {
+      "source": "Original test player through the production logical touch controls",
+      "seed": 4,
+      "systemObservation": "Separate XCUIScreen screenshots and Vision OCR at scheduled milestones; the observer did not touch the game. Screenshot holds repeat the same state. Captures include holds and do not measure frames per second.",
+      "completedReceiptSha256": "29eadb17d1047ab2a2c7402b8edbc6cad9958fa14346da3bb29d3ac809788eac",
+      "bossGuideSystemOCR": "红色预警不可挡，闪避离开范围。",
+      "systemLogSha256": "6e765baa299b8d35b6c9146dc1751e7913119cf0f77824827afa270c31ed830a",
+      "startedAt": "2026-11-29T14:52:43.465Z",
+      "finishedAt": "2026-11-29T15:02:04.559Z",
+      "sceneCaptures": 30469,
+      "playFrames": 28244,
+      "contacts": {
+        "down": 8686,
+        "move": 11137,
+        "up": 8686,
+        "cancel": 0
+      },
+      "externalContacts": 0,
+      "milestones": [
+        {
+          "id": "tier1-start",
+          "frame": 62,
+          "stage": "road",
+          "tier": 1,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "tier1-party2",
+          "frame": 925,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "tier1-gate",
+          "frame": 2257,
+          "stage": "gate",
+          "tier": 1,
+          "wave": 0,
+          "heroHp": 93,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "tier1-boss1",
+          "frame": 2837,
+          "stage": "boss",
+          "tier": 1,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "roam",
+          "screen": "play"
+        },
+        {
+          "id": "tier1-boss2",
+          "frame": 4404,
+          "stage": "boss",
+          "tier": 1,
+          "wave": 0,
+          "heroHp": 101,
+          "bossHp": 477.75,
+          "bossPhase": 2,
+          "bossState": "rage",
+          "screen": "play"
+        },
+        {
+          "id": "tier1-clear",
+          "frame": 6146,
+          "stage": "done",
+          "tier": 1,
+          "wave": 0,
+          "heroHp": 61.8,
+          "bossHp": 0,
+          "bossPhase": 2,
+          "bossState": "dead",
+          "screen": "result"
+        },
+        {
+          "id": "tier2-start",
+          "frame": 6387,
+          "stage": "road",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 1058.4,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "tier2-party2",
+          "frame": 7344,
+          "stage": "yard",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 1058.4,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "tier2-gate",
+          "frame": 8153,
+          "stage": "gate",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 107,
+          "bossHp": 1058.4,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "tier2-boss1",
+          "frame": 9183,
+          "stage": "boss",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 1058.4,
+          "bossPhase": 1,
+          "bossState": "roam",
+          "screen": "play"
+        },
+        {
+          "id": "tier2-boss2",
+          "frame": 10459,
+          "stage": "boss",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 98,
+          "bossHp": 515.4000000000001,
+          "bossPhase": 2,
+          "bossState": "rage",
+          "screen": "play"
+        },
+        {
+          "id": "tier2-clear",
+          "frame": 12050,
+          "stage": "done",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 62,
+          "bossHp": 0,
+          "bossPhase": 2,
+          "bossState": "dead",
+          "screen": "result"
+        },
+        {
+          "id": "rematch-start",
+          "frame": 12291,
+          "stage": "gate",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 1058.4,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "rematch-boss1",
+          "frame": 12292,
+          "stage": "boss",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 1058.4,
+          "bossPhase": 1,
+          "bossState": "roam",
+          "screen": "play"
+        },
+        {
+          "id": "rematch-boss2",
+          "frame": 13365,
+          "stage": "boss",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 62,
+          "bossHp": 524.4000000000001,
+          "bossPhase": 2,
+          "bossState": "rage",
+          "screen": "play"
+        },
+        {
+          "id": "rematch-clear",
+          "frame": 15111,
+          "stage": "done",
+          "tier": 2,
+          "wave": 0,
+          "heroHp": 95,
+          "bossHp": 0,
+          "bossPhase": 2,
+          "bossState": "dead",
+          "screen": "result"
+        },
+        {
+          "id": "yard-start",
+          "frame": 15352,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 0,
+          "heroHp": 120,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave1",
+          "frame": 15485,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 1,
+          "heroHp": 120,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave2",
+          "frame": 16275,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 2,
+          "heroHp": 120,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave3",
+          "frame": 17031,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 3,
+          "heroHp": 105.3,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave4",
+          "frame": 18426,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 4,
+          "heroHp": 81.53999999999999,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave5",
+          "frame": 19938,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 5,
+          "heroHp": 70.07,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave6",
+          "frame": 21178,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 6,
+          "heroHp": 95.07,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave7",
+          "frame": 23329,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 7,
+          "heroHp": 54.31999999999999,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave8",
+          "frame": 24746,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 8,
+          "heroHp": 52.639999999999986,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave9",
+          "frame": 27453,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 9,
+          "heroHp": 66.05999999999997,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-wave10",
+          "frame": 28822,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 10,
+          "heroHp": 57.77999999999999,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "play"
+        },
+        {
+          "id": "yard-over",
+          "frame": 30469,
+          "stage": "yard",
+          "tier": 1,
+          "wave": 10,
+          "heroHp": 0,
+          "bossHp": 980,
+          "bossPhase": 1,
+          "bossState": "wait",
+          "screen": "result"
+        }
+      ],
+      "savedProgress": {
+        "open": 3,
+        "tier": 2,
+        "marks": {
+          "1": "乙",
+          "2": "甲"
+        },
+        "wave": 10
+      },
+      "rematchProgressBefore": {
+        "open": 3,
+        "tier": 2,
+        "marks": {
+          "1": "乙",
+          "2": "甲"
+        },
+        "wave": 0
+      },
+      "rematchProgressAfter": {
+        "open": 3,
+        "tier": 2,
+        "marks": {
+          "1": "乙",
+          "2": "甲"
+        },
+        "wave": 0
+      }
+    },
+    "systemScreenshotSha256": {
+      "production": {
+        "bag": "32b1e79a18f1f7667849958994ff807caa6e9a293d89b71858f058cbfae8a64b",
+        "cold-title": "94647f39a17821819dd53dc4df1caa93cbe11f3dbbe1b6a7bac4ca068535917d",
+        "continued": "78ffd7fafe21eb51761cb1ec386a1c6aebeef24d4dde1626c52f1d59f6bac8f0",
+        "entered": "20d2ee1afb50dd10afcb0df1afad891d243dd27d7e7dfcc329c5439b4956ada1",
+        "home-return": "94647f39a17821819dd53dc4df1caa93cbe11f3dbbe1b6a7bac4ca068535917d",
+        "pause": "582738332beb96f2d70ffc218da66f95690639b67d3ff419f00fb087bdff34ee",
+        "saved-title": "94647f39a17821819dd53dc4df1caa93cbe11f3dbbe1b6a7bac4ca068535917d",
+        "settings": "17a6451f5da5d0249c5f7812dd2a7253dacdf228f69e5698758d5dc687041898",
+        "sound-toggle": "1d8683ce90b60e54e12c4c2be3d2f659b4fbc06ccc2df1bd3d6b2a13fc48f2b3",
+        "title": "94647f39a17821819dd53dc4df1caa93cbe11f3dbbe1b6a7bac4ca068535917d"
+      },
+      "unattended": {
+        "rematch-boss1": "6afdc30c8fb25a31098fa4af6ffe98ec5891222851d0ddce3b970e150248f21f",
+        "rematch-boss2": "1f634d65299ba1644062fb3abac924a24b9b2942a68532f3d90d846ab2ea00a7",
+        "rematch-clear": "3e9fedd755b8a2e85a24e57dcc714b6c395e4c6caa39ac2d66d5dbcaf95be989",
+        "tier1-boss1": "7b007b4335447f645ff336a7d53eb33c8651d9cef050f0a33220c172d9c8b11a",
+        "tier1-boss2": "18ecae79dc5f91176204c4f5d5ca1a372ee249537ff55fc059db368e78893270",
+        "tier1-clear": "77ebd4bc4ebb4428f61e8c96f8b18dd4e1d10c1d80b621c9f6fc64e0348e42ed",
+        "tier1-party2": "2625b4b197c105da3c85d151cfe62f941bda6a24040c5870c0ab6c2996be7767",
+        "tier1-start": "565d70f30e384c4c39069a4e26cfb5193964e690c014ae72ad2d16a9a9228dd1",
+        "tier2-boss1": "0fa970e6ae57f8825a7e1b3788d34e0264cbbdf6f1523f38a9d766a844b19756",
+        "tier2-boss2": "bed75d4622274e47770de2316b2c208b592c737607bf58381cb70661c37cbb01",
+        "tier2-clear": "c853164540aabc769a5e4a4b982932c81d84f25e9f007cbc7e32c9195d729339",
+        "tier2-party2": "3ff545519bdfff6cdc64f3371e9ae0d1a6e72fdafb000f8592c8841c12ca2b51",
+        "yard-over": "4176d8c530bff9f84824c1e58400dd6f92d594f1ee3c1c81061301910fc1858c",
+        "yard-start": "ae3bd57c56e0e2ba21d44a9ee864a6affd8adc289095d6899038c501a387e47f",
+        "yard-wave8": "7aafb46c20305df9ba48c5b50413e2978338829d1b4e599a10096a49fbfdf222"
+      }
+    },
+    "audio": {
+      "measurement": "Opt-in scalar output-mixer tap without a microphone.",
+      "maxPeakQ16": 28354,
+      "maxObservedPlaysPerAsset": {
+        "dialogue/lin-gate.mp3": 2,
+        "audio/boss1.wav": 3,
+        "dialogue/lin-yard.mp3": 2,
+        "audio/wind.wav": 2,
+        "dialogue/lu-meet.mp3": 2,
+        "audio/boss2.wav": 3,
+        "audio/foley-intro.wav": 856,
+        "audio/road.wav": 5,
+        "audio/embers.wav": 3,
+        "dialogue/lin-wave.mp3": 2,
+        "audio/foley.wav": 2509,
+        "audio/yard.wav": 3,
+        "dialogue/lin-opening.mp3": 2,
+        "dialogue/lu-rage.mp3": 3,
+        "dialogue/lu-end.mp3": 3,
+        "audio/title.wav": 2,
+        "audio/temple.wav": 2,
+        "dialogue/lu-demand.mp3": 2,
+        "audio/end.wav": 3
+      },
+      "refused": 0,
+      "productionMuted": {
+        "frames": 931200,
+        "audibleFrames": 893759,
+        "peakQ16": 25107,
+        "lastPeakQ16": 0,
+        "master": 0,
+        "refused": 0,
+        "running": true,
+        "activeVoices": 2
+      },
+      "productionRestored": {
+        "frames": 1075200,
+        "audibleFrames": 909777,
+        "peakQ16": 25107,
+        "lastPeakQ16": 2010,
+        "master": 0.6959999799728394,
+        "refused": 0,
+        "running": true,
+        "activeVoices": 3
+      }
+    }
+  },
+  "controlled": {
+    "completeV2Route": {
+      "recordSha256": "b83e71b1d74c2c1990226068396713fcef25d55feee7f68a0f17e2c331aa836f",
+      "sceneCaptures": 30298,
+      "playFrames": 28073,
+      "milestones": 28
+    },
+    "isolatedAudioAssets": 19,
+    "isolatedAudibleFramesRange": [
+      13168,
+      52327
+    ],
+    "isolatedSummarySha256": "27c7edae3b1ed6ed8cdf22dda91184530a183123533886bbaff13dba497a6bf6",
+    "scene": {
+      "result": "pass",
+      "title": {
+        "draws": 21,
+        "count": 1,
+        "uploaded": 1926044
+      },
+      "road": {
+        "draws": 17,
+        "count": 1,
+        "uploaded": 2063840
+      },
+      "rebuilt": {
+        "draws": 17,
+        "count": 2,
+        "uploaded": 2833484
+      },
+      "frames": 18262,
+      "progression": [
+        {
+          "phase": "chapter:road",
+          "draws": 18,
+          "tick": 0
+        },
+        {
+          "phase": "chapter:yard",
+          "draws": 36,
+          "tick": 298
+        },
+        {
+          "phase": "chapter:gate",
+          "draws": 43,
+          "tick": 1282
+        },
+        {
+          "phase": "chapter:boss1",
+          "draws": 17,
+          "tick": 1938
+        },
+        {
+          "phase": "chapter:boss2",
+          "draws": 45,
+          "tick": 3269
+        },
+        {
+          "phase": "chapter:done",
+          "draws": 40,
+          "tick": 4403
+        },
+        {
+          "phase": "yard:wave0",
+          "draws": 33,
+          "tick": 0
+        },
+        {
+          "phase": "yard:wave1",
+          "draws": 40,
+          "tick": 131
+        },
+        {
+          "phase": "yard:wave2",
+          "draws": 60,
+          "tick": 694
+        },
+        {
+          "phase": "yard:wave3",
+          "draws": 60,
+          "tick": 1560
+        },
+        {
+          "phase": "yard:wave4",
+          "draws": 50,
+          "tick": 3213
+        },
+        {
+          "phase": "yard:wave5",
+          "draws": 52,
+          "tick": 4454
+        },
+        {
+          "phase": "yard:wave6",
+          "draws": 45,
+          "tick": 5878
+        },
+        {
+          "phase": "yard:wave7",
+          "draws": 52,
+          "tick": 7869
+        },
+        {
+          "phase": "yard:wave8",
+          "draws": 55,
+          "tick": 9881
+        },
+        {
+          "phase": "yard:wave9",
+          "draws": 68,
+          "tick": 11956
+        }
+      ]
+    },
+    "checkpoint": "Checkpoint graph, 4000-step original-rule continuity, 1800 native input frames, corrupt/too-new saves and multitouch release verified."
+  },
+  "priorObservations": [
+    {
+      "case": "Pilot development IPA",
+      "sha256": "2c556bd4052aea456ee0554d93ba9158fc84be8ad3bd82cfde30b3d7e0cad44b",
+      "observation": "The snow road looked too bright in the first system screenshot. The final scene changes night lighting, cinematic framing and telegraphs. An early cold-continue OCR match also admitted title text. The final check requires gameplay text after Continue."
+    },
+    {
+      "case": "Final artwork correction after the first screenshot-observed run",
+      "observation": "One foreground stone lion obscured Lu Qian during the close-up. The corrected shot exposes both combatants. Other eight sampled Metal shots remained identical.",
+      "beforeSha256": "96403c53bce5eaceef3cf7ecfc73e4915f62d1e984c66084827d98bc0d79d382",
+      "afterSha256": "63d31d4e5f879dcaba922bdf06b2f0a6f9ae0c171c37994ea1d4e889106cbc43"
+    },
+    {
+      "case": "Native teaching prompt from the previous run",
+      "observation": "The desktop lesson referred to diagonal hatching and a gold counter ring. On iPhone the red warning and an available counter now have matching native instructions. The prior rematch and survival receipts are retained.",
+      "receiptSha256": "5b626cd9f9da7c589aa95f42024cd2b70ed7c08f0d6755c995a1831e0c744d21"
+    },
+    {
+      "case": "Pilot unattended playthrough",
+      "receiptSha256": "b2b04abcc5db6bc8615c3b37dac785887681dfe72db38d1a3d0b0e7df3fc136a",
+      "outcome": {
+        "open": 3,
+        "tier": 2,
+        "marks": {
+          "1": "乙",
+          "2": "甲"
+        },
+        "wave": 10
+      }
+    },
+    {
+      "case": "Source and controlled corrections",
+      "outcome": "A repeated clear originally displayed the prior best grade. Opening audio could lose its pending score when backgrounded. Regression controls cover per-run grading and audio reopening."
+    }
+  ],
+  "limits": [
+    "The native adaptation uses the original combat and progression with a touch HUD, baked scenery and native audio. The browser renderer, keyboard rebinding, browser graphics options and visual identity with all original effects are outside this run.",
+    "The exercise completes tiers one and two and records survival through defeat. Other available difficulty tiers were not completed on this device. This is a development-signed export, without App Store or TestFlight distribution.",
+    "Mixer measurements establish app audio output; hardware speaker volume and subjective listening quality were not measured."
+  ]
+}

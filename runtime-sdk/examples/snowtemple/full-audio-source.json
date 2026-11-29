@@ -1,0 +1,30 @@
+{
+  "repository": "https://github.com/cnedwin/PortedGamesEgret",
+  "revision": "4172514ea4369fd9aaf433403423340e8db072ee",
+  "root": "SnowTemple",
+  "files": {
+    "src/audio.mjs": "6bf46172139e6cb89516606c544de17920d4f82c2af020fdb2774d7899df4c7b",
+    "docs/audio-source.md": "53dbe1513a44c7c3a606a41ebaa1eb526ce6719a997d60a6ad4675aa634cedee",
+    "assets/audio/boss1.wav": "97b44eac94aed005ba71e7be8476548dafdc6efaf82e9c3d12775a85b6ce50a7",
+    "assets/audio/boss2.wav": "ed77e61a0ea17548ef45252b846fe8ae4908bbeec0fe93123edd6ea4fe069923",
+    "assets/audio/cues.json": "38e9a7414a949f0b582a092ada43d879eb03653c43977de374d7e29cc5d9387e",
+    "assets/audio/embers.wav": "ca6091b692c8884dc4d96a8a479a7e50287408a41ce83995f3db91b463e187a9",
+    "assets/audio/end.wav": "8ebea85826c820ef49c72c0555c6c0be53be6fe5c3784cc830fcb130daa8abe0",
+    "assets/audio/foley-intro.wav": "963d5b1a97c038ea9deedc821ee13bd91def5064004d4661cb3db2be4a8db03d",
+    "assets/audio/foley.wav": "89f0d6c44a5bda92d39b34b7be74dd156405aea4e183c19aa0f074964a753247",
+    "assets/audio/road.wav": "83b1c09a72fb958481c129cec1fd519bfcd62ff52a6f8ff4b11aa60ef3d378e2",
+    "assets/audio/temple.wav": "c777a0cfe4845e8de3a87d95c0827f34631a43b44c4ae0168db0039f513ab1a3",
+    "assets/audio/title.wav": "9324f733eebde965e89c4f912dbb54b42521496e9e3fbf33aaaa5a451bdd463b",
+    "assets/audio/wind.wav": "16114e806c9c45f94a58d8ea838a44269b9244bf69338cca34d2d8a269d145d5",
+    "assets/audio/yard.wav": "b330aee44aa5a7c7cd9f023cfbeed43e216c9277d116a0cccacfe49fb6e66395",
+    "assets/dialogue/README.md": "59219f07aee7978f030622d77ec52a7f67dc277ce6b71f0c51669c793e4756d1",
+    "assets/dialogue/lin-gate.mp3": "2cd352357a40b8b7f486e1094b3af9206fe714d1ddeb047415cd4fd8fceb5834",
+    "assets/dialogue/lin-opening.mp3": "ff48b04903c6c97eaa15dd03e755bcc005afb448fb57f66b795aedcfad3fc40f",
+    "assets/dialogue/lin-wave.mp3": "7f09df9fc7e7c47de3d9f54d0bed219fc89669c043cdb65159c349b07dfd9f2b",
+    "assets/dialogue/lin-yard.mp3": "173ffae434eb0fc7c08dc0842a06f739f8b735306694313ede5fa3bf94aca75e",
+    "assets/dialogue/lu-demand.mp3": "db40e14b4a65b944b58597309847cc4ee5be10b4ae0cd8669b0feb4d75f94340",
+    "assets/dialogue/lu-end.mp3": "984400a76e1f9fe5cd8ed45bab9f0465ccf6a7822e4decb6ade32b03dcc6ead3",
+    "assets/dialogue/lu-meet.mp3": "9255287c4f6bbe44b68d5a51740e64d355f0ba6f13013a9dd95e554e3c7e8ab7",
+    "assets/dialogue/lu-rage.mp3": "e3b75eb73a64adb3bed1604f7d1db9e2d04ff94f7d7a0d9c69f06c65180a0597"
+  }
+}

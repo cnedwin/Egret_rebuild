@@ -118,3 +118,29 @@ node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs ./work/fodder
 连续游玩时，第二队新增的几何分成两包，分别为 2,064,444 和 984,652 字节。在沿途额外请求完整恢复快照的对照路线中，入场时发送三包。Windows 的 RTX 5090 Laptop 显卡用共用的 GLES3 渲染器绘制了 2455 帧。13 个检查点分别新建上下文，恢复画面均逐像素一致。几何数据从 1,850,992 字节增至 7,798,688 字节，重开后回到 1,850,992 字节。本地已构建并核对 OpenHarmony API 20 的 arm64 Release HAP，也构建了 Android 裁剪 V8 Release APK；当时 Fold7 未连接。Apple 工作流分别记录 iPhone 16 模拟器的系统切后台与返回，以及未签名的 arm64 设备归档。该次记录中，实体 iPhone 和商用鸿蒙手机的签名安装仍待验收。[OpenHarmony 构建与桌面显卡测量](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-yard-chain.json) · [Android 构建与设备状态](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-encounters-fold7.json)
 
 在 iPhone 16 模拟器（iOS 26.2）上，第二场交战时将系统设置切到前台，再返回原游戏进程。游戏恢复到第 1272 步，画面逐像素一致，系统合成画面中可见盾兵。原生图页及网格数在开局为 10/5、第二队为 13/19、后台为 0/0、回到前台为 13/19、重开为 10/5、关闭后为 0/0。此轮有 1443 次绘制没有新增网格上传。未签名的设备归档保留可玩工程，模拟器观察代码只进入验收版本。[模拟器结果与设备归档标识](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/portable-yard-chain-ios.json)
+
+## 在 iOS 上玩完整的《风雪山神庙》章节
+
+在标题页点**开始上山**。左摇杆移动，右摇杆瞄准，松开右摇杆时沿移动方向出招。轻点**出枪**可连击，按住可蓄力。看准敌人出手时机举起**格挡**可弹反。**闪避**用来躲招，**踏雪**用来滑行，**寒星**发射暗器，蓄满枪意可以施放**枪雨**，点**饮酒**可用葫芦。靠近掉落物即可拾取，拾到枪谱后要先选一招才继续战斗。**行囊**查看物品，**暂停**打开菜单。这个游戏工程面向 iOS 宿主，使用固定版本的原作章节规则，并通过 iOS 系统字体服务绘制横屏原生界面。[原作介绍与操作](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/README.md)
+
+| 模式 | 玩法与结果 |
+| --- | --- |
+| 章节 | 击败草料场的两拨庄客，穿过打开的山门，向北到山神庙迎战陆谦。陆谦血量降至一半时进入第二阶段，击败他即完成本章。林冲在章节内倒下后，按原作规则在上个火盆旁重新起身。 |
+| 进阶与首领再战 | 完整通关可解锁下一重。结果页按本场耗时、倒地、受伤、弹反和回马枪给出本场评第。标题页保留各重的最好成绩。点**再上一重**可体验逐重增加的规则。点**再战陆谦**会带着本场所得，从庙门再打首领。只有完整章节通关才记评第和解锁下一重。 |
+| 守草料场 | 在标题页点**守草料场**。无论章节当前选了第几重，守场均使用第一重规则。每拨敌人逐步变强，从第三拨起出现头目，清完偶数拨会掉落枪谱和金创药。林冲倒下后本场结束，记录守到的最高拨数。守过第八拨后还可继续，直到倒下。 |
+
+冷启动后点**继续上回**，可返回最近一次保存的战斗。游戏在开局、交战阶段转换、习得枪谱、在火盆休整、倒地后起身，以及暂停或应用挂起时写入检查点。切回主屏幕会释放手指持续按住的操作。冷读档会重建战斗角色、发射物所属角色、林冲的目标、装备、枪谱及后续随机序列。战斗结算后清除本局检查点，已取得的进度继续保留。玩家每次开新局都会重新抽取随机种子。[原作章节与守场规则](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/src/rules/game.mjs) · [原作评第与解锁](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/src/progress.mjs)
+
+### 复验完整章节
+
+构建工作区后，在仓库根目录运行下列命令。将 `SNOW_SOURCE` 指向固定版本的 SnowTemple 源码目录，`ESBUILD_MODULE` 指向已安装的 esbuild 0.28.2 模块目录，`GAME_PROJECT` 和 `QA_PROJECT` 各指向一个全新的本机目录。准备工具还需 JDK 17。要构建玩家使用的版本，将 `GAME_PROJECT` 交给 iOS 打包命令。[构建签名开发版 IPA](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#构建可在真机游玩的开发版-ipa)
+
+```bash
+node runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs "$SNOW_SOURCE" "$GAME_PROJECT" --full
+node runtime-sdk/examples/snowtemple/check-full-project.mjs "$GAME_PROJECT" "$SNOW_SOURCE"
+node runtime-sdk/examples/snowtemple/check-full-game.mjs "$GAME_PROJECT" "$SNOW_SOURCE" "$ESBUILD_MODULE"
+node runtime-sdk/examples/snowtemple/check-full-checkpoint.mjs "$GAME_PROJECT" "$SNOW_SOURCE" "$ESBUILD_MODULE"
+node runtime-sdk/examples/snowtemple/prepare-full-playtest.mjs "$GAME_PROJECT" "$SNOW_SOURCE" "$QA_PROJECT"
+```
+
+第一项玩法检查通过两个摇杆和屏上按钮打通两重、再战陆谦，并走到章节复活和守场结算。检查点测试对比冷读档与连续战斗的状态，并覆盖损坏存档和触点取消。独立的 QA 项目使用种子 4，让原作的测试玩家通过正式输入和场景发送逻辑触点。构建并运行该项目后，可读取应用私有的 `snow-temple-device-playtest` JSON 回执。里程碑覆盖前两重各自的首领两阶段、带入所得装备的独立首领重战，以及至少八拨守场。首领重战另行核对不会重复计分。测试使用单独的存档键。用 `node runtime-sdk/examples/snowtemple/check-full-playtest.mjs <receipt-file>` 核对取出的回执，可验证游戏状态及触点计数。系统合成截图、UIKit 实际输入和声音输出各自需要单独观察。

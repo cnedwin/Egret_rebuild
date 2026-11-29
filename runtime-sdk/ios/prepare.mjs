@@ -47,5 +47,6 @@ try {
   await writeFile(path.join(stage,'bootstrap.js'),bootstrap);
   if (!values.entry && !project) await writeReferenceAssets(stage);
   else await stageAssets(stage,project?.assets);
+  if (project?.orientation) await writeFile(path.join(stage,'orientation.txt'),project.orientation+'\n');
   await rename(stage,target);
 } finally { await rm(stage,{recursive:true,force:true}); }

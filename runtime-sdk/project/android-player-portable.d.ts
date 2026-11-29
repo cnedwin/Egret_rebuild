@@ -13,6 +13,18 @@ declare module '@egret/android-player-portable' {
     readonly signal: AbortSignal;
     readonly storage: SaveStorage;
     readonly assets: PlayerAssets;
+    /** iOS system font coverage in row-major cells, with an advance for each Unicode scalar. */
+    readonly text?: { rasterizeGlyphs(characters:string, cellSize:number, fontSize:number):{
+      width:number; height:number; columns:number; alpha:Uint8Array; advances:Uint8Array
+    } };
+    /** Optional iOS playback of declared, packaged assets. Frame offsets address the source sample rate. */
+    readonly audio?: Readonly<{
+      play(path:string, options?:Readonly<{first?:number;count?:number;loop?:boolean;gain?:number;pan?:number}>):number;
+      gain(voice:number,value:number):boolean;
+      stop(voice:number):boolean;
+      alive(voice:number):boolean;
+      master(value:number):boolean;
+    }>;
   };
   export type PortablePage = Readonly<{slot:number;width:number;height:number;pixels:()=>Uint8Array}> &
     (Readonly<{source:ImageData2D;worldColor?:false;worldData?:false}> |

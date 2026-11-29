@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/ios-snowtemple-full-game-20261129.json",
+      "originRole": "First-party, AI-assisted. De-identified execution evidence for the SnowTemple iOS game, maintained from local production and diagnostic records. The published record identifies its observed checks separately from the game owner’s original source. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-checkpoint.mjs",
+      "originRole": "First-party, AI-assisted. Checks cold-restored simulation against uninterrupted play and exercises malformed local saves, replay grades and independent touch ownership. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-game.mjs",
+      "originRole": "First-party, AI-assisted. Executes the prepared campaign and survival through the original pinned test player, including unlocks, temple replay and revival. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-modules.mjs",
+      "originRole": "First-party, AI-assisted. Bundles prepared game modules for Node-based gameplay controls against the workspace public kit, using the pinned esbuild. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-playtest-preparation.mjs",
+      "originRole": "First-party, AI-assisted. Exercises diagnostic-project preparation against altered original rules and test-player inputs and verifies isolation of its two input owners. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-playtest.mjs",
+      "originRole": "First-party, AI-assisted. Validates a completed diagnostic receipt including tier progress, two boss phases, a separate ungraded rematch, survival waves and balanced logical contacts. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/check-full-project.mjs",
+      "originRole": "First-party, AI-assisted. Verifies the prepared production entry and packaged asset coverage against the game owner’s pinned rules, model and audio inputs. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/decode-game-texture.mjs",
+      "originRole": "First-party, AI-assisted build-time adapter for the existing headless JDK image decoder. The generator and verifier use the bounded RGBA output to prepare and compare textures from the pinned original game. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-audio-source.json",
+      "originRole": "First-party, AI-assisted. Raw SHA-256 source inventory for SnowTemple music, Foley banks and cue selection, dialogue and their original source notices at cnedwin/PortedGamesEgret commit 4172514ea4369fd9aaf433403423340e8db072ee. Media remains in the original project. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-audio.mjs",
+      "originRole": "First-party, AI-assisted. Native mixer adaptation for the verified original SnowTemple event palette, scene music, voice dialogue, mute, volume and foreground recovery. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-audio.test.mjs",
+      "originRole": "First-party, AI-assisted. Controlled checks for named audio playback, cue slicing, per-voice lifetime and scene restoration after asynchronous opening across an iOS background transition. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-controls.mjs",
+      "originRole": "First-party, AI-assisted. Multi-contact touch controls translating movement, aim, combat, menu and lesson selections into the original game input vocabulary. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-game-hud.mjs",
+      "originRole": "First-party, AI-assisted. Maps original campaign, tier, survival, combat and progress state into native menu actions and Chinese HUD text. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-game-save.mjs",
+      "originRole": "First-party, AI-assisted. Egret save-store adapter for the original game graph, including stable combatant references, random state and integrity checks for local checkpoints. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-game.mjs",
+      "originRole": "First-party, AI-assisted. Coordinates the pinned chapter, progression, grading, lessons, dialogue and survival rules with touch, pause, resume and local storage. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-hud-atlas.mjs",
+      "originRole": "First-party, AI-assisted. Collects the game’s display characters for its native HUD from verified prepared and original modules. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-hud.mjs",
+      "originRole": "First-party, AI-assisted. Draws the landscape HUD and controls with public Egret display objects and text coverage from the system font atlas. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-playtest-route.mjs",
+      "originRole": "First-party, AI-assisted. Diagnostic route that observes the original game through chapter clears and survival and records each state milestone. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-playtest.mjs",
+      "originRole": "First-party, AI-assisted. Separate native diagnostic entry using the production scene, original automated player and isolated save keys to retain gameplay receipts. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-scene-check.mjs",
+      "originRole": "First-party, AI-assisted. Runs the actual iOS scene encoder with controlled host ports to check model geometry, text, page ownership and restore behaviour. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-scene.mjs",
+      "originRole": "First-party, AI-assisted. Connects the portable World3D view, HUD, original game events and native audio to the production iOS scene lifetime. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-test-driver.mjs",
+      "originRole": "First-party, AI-assisted. Translates test-player intents into the same logical screen contacts used by the production controller and tracks the contact lifecycle. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-foley.mjs",
+      "originRole": "First-party, AI-assisted. Adapts the pinned SnowTemple pose contact rules to native sound using world-space joints, original terrain classification and the original fall threshold. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-foley.test.mjs",
+      "originRole": "First-party, AI-assisted. Controlled tests of world-space snow and stone steps, independent landings and silent pose calibration during restoration. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-geometry.mjs",
+      "originRole": "First-party, AI-assisted. Prepares and bounds static scenery using the native geometry budget and derives attack outlines, camera paths and snowfall for the game view. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view-geometry.test.mjs",
+      "originRole": "First-party, AI-assisted. Checks scenery compaction and native representations of attack areas, cinematics and effects against geometry and game-state expectations. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/full-view.mjs",
+      "originRole": "First-party, AI-assisted. Builds the native World3D scene from the pinned game’s actors, gear, terrain and collision rules and updates the poses and combat indicators. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-full-audio.mjs",
+      "originRole": "First-party, AI-assisted. Authenticates the original soundtrack, dialogue, cue banks and source notices before generating the original event palette and staging local game resources. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/snowtemple/prepare-full-playtest.mjs",
+      "originRole": "First-party, AI-assisted. Prepares a separate QA game from the verified production project and the pinned test player while keeping that player out of the normal project. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameAudio.h",
+      "originRole": "First-party, AI-assisted. Objective-C host interface for named asset playback, independent voice control and the game lifecycle. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameAudio.m",
+      "originRole": "First-party, AI-assisted. Apple AVFoundation implementation of package-owned audio, bounded voice mixing, interruption handling and an optional scalar output meter. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/GlyphAtlas.h",
+      "originRole": "First-party, AI-assisted. Objective-C declaration for bounded iOS system-font coverage and glyph advances. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/GlyphAtlas.m",
+      "originRole": "First-party, AI-assisted. Apple CoreText and CoreGraphics implementation of bounded system-font rasterization and Unicode scalar advances for the HUD. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/glyphs.mjs",
+      "originRole": "First-party, AI-assisted. JavaScriptCore-side validation and typed views for the iOS glyph atlas bridge. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/glyphs.test.mjs",
+      "originRole": "First-party, AI-assisted. Controlled tests for scalar validation, native glyph buffer layout, errors and game-scene lifetime. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-glyph-atlas.m",
+      "originRole": "First-party, AI-assisted. Native checks for CoreText glyph orientation, scalar coverage, blank glyphs, advances and atlas size. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

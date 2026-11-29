@@ -113,6 +113,61 @@ python3 runtime-sdk/ios/package-game.py \
 
 要在已登记的 iPhone 上游玩，可通过 Xcode 的设备管理界面或 Apple Configurator 安装导出的 `.ipa`，再点主屏幕上的 **Fodder Yard Parties**。打包自己的项目时，`project.json` 的 `name` 字段决定主屏幕名称（`CFBundleDisplayName`）。缺少该字段时，宿主使用 **Egret Runtime**。如需再次分发同一开发版本，请将归档和 IPA 复制到临时目录之外保留。[草料场 iPhone 打包与游玩记录](../../verification/devices/ios-snowtemple-game-package-20261129.json)
 
+## 游玩完整的《风雪山神庙》章节
+
+横屏游戏以**风雪山神庙**为标题。点**开始上山**进入章节，或点**守草料场**挑战生存模式。林冲须在草料场连战两队，再上山迎战分两个阶段出招的陆谦。章节通关后评定成绩、解锁下一重。选择庙门再战可保留上山时所得的装备，守场结束则保留最高波次。冷启动后点**继续上回**可恢复当前检查点，包括角色、飞行物和随机数序列。左摇杆移步，右摇杆瞄准，点按**出枪**攻击，按住可蓄力。[操作、存档与游戏模式](../../knowledge-base/Cns/docs/native-portable-model.md#在-ios-上玩完整的风雪山神庙章节)
+
+先按上文准备 Mac 构建环境和开发签名。检出原作提交 `4172514ea4369fd9aaf433403423340e8db072ee`，将其中的 SnowTemple 目录交给准备工具。工具校验原作规则、模型、动作、场景和音频输入，并生成保留其声明的本地游戏工程。生成包内的游戏素材沿用原权利人的相关条款。以下命令导出开发版 IPA，覆盖签名描述文件中登记的设备。安装 `campaign-ipa/package-receipt.json` 指定的 IPA，在主屏幕点**风雪山神庙**即可进入游戏。[游戏及素材来源](https://github.com/cnedwin/PortedGamesEgret/tree/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple) · [游戏来源指纹](../examples/snowtemple/source.json) · [音频来源指纹](../examples/snowtemple/full-audio-source.json)
+
+```bash
+IOS_WORK="$(mktemp -d "${TMPDIR:-/tmp}/egret-snow.XXXXXXXX")"
+SNOW_SOURCE=../PortedGamesEgret/SnowTemple
+GAME=runtime-sdk/examples/snowtemple
+npm install --prefix "$IOS_WORK/bundler" --no-save --ignore-scripts esbuild@0.28.2
+BUNDLER="$IOS_WORK/bundler/node_modules/esbuild"
+node "$GAME/prepare-portable-duel.mjs" "$SNOW_SOURCE" "$IOS_WORK/campaign" --full
+python3 runtime-sdk/ios/package-game.py \
+  --project "$IOS_WORK/campaign" --esbuild "$BUNDLER" --out "$IOS_WORK/campaign-ipa" \
+  --bundle-id "$EGRET_BUNDLE_ID" --team-id "$APPLE_TEAM_ID"
+```
+
+游戏通过 `host.text.rasterizeGlyphs(characters, cellSize, fontSize)` 使用 iOS 系统字体绘制中文界面。CoreText 返回字形透明度图集和每个 Unicode 标量的排版进宽。可选的 `host.audio` 接口通过 AVAudioEngine 播放已声明的资源。`play(path, {first, count, loop, gain, pan})` 按原音频采样帧定位片段，成功时返回声部 ID，拒绝时返回零。`gain`、`stop`、`alive` 和 `master` 用于控制混音。游戏使用十一份 WAV，覆盖配乐、环境声与两份音效库，另有八条 MP3 对白。脚步声随骨骼姿势的足部落点和地面材质变化。游戏保存静音和音量设置，应用切到后台时宿主暂停播放。[宿主接口类型](../project/android-player-portable.d.ts) · [原作配乐与音效](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/docs/audio-source.md) · [对白来源](https://github.com/cnedwin/PortedGamesEgret/blob/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple/assets/dialogue/README.md)
+
+### 复验游戏与声音
+
+对已准备的工程运行以下命令，可核对选用的规则和资源，走完章节与守场，对照冷启动续档和连续战斗，并检查原生场景数据包。最后三条命令生成使用原作自动玩家的独立验收工程，使用受控宿主接口跑完路线，再检查本地回执。向玩家提供的版本使用原 `campaign` 目录打包。
+
+```bash
+node "$GAME/check-full-project.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE"
+node "$GAME/check-full-game.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE" "$BUNDLER"
+node "$GAME/check-full-checkpoint.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE" "$BUNDLER"
+node "$GAME/full-scene-check.mjs" "$IOS_WORK/campaign" "$BUNDLER" "$SNOW_SOURCE"
+node "$GAME/prepare-full-playtest.mjs" "$IOS_WORK/campaign" "$SNOW_SOURCE" "$IOS_WORK/campaign-qa"
+node "$GAME/full-scene-check.mjs" "$IOS_WORK/campaign-qa" "$BUNDLER" --qa-receipt "$IOS_WORK/local-playtest.json"
+node "$GAME/check-full-playtest.mjs" "$IOS_WORK/local-playtest.json"
+```
+
+若要在同一台已登记的手机上同时保留验收版和玩家版，将 `EGRET_QA_BUNDLE_ID` 设为已单独配置描述文件的应用标识，将 `IPHONE` 设为连接的设备标识。导出和安装验收 IPA 后，在手机打开**风雪山神庙 玩法验收**并保持前台。验收应用以固定种子驱动正式游戏的触摸控件，外部输入会单独计数。
+
+```bash
+python3 runtime-sdk/ios/package-game.py \
+  --project "$IOS_WORK/campaign-qa" --esbuild "$BUNDLER" --out "$IOS_WORK/diagnostic-ipa" \
+  --bundle-id "$EGRET_QA_BUNDLE_ID" --team-id "$APPLE_TEAM_ID"
+```
+
+守场对局结束后，复制并检查应用私有回执。
+
+```bash
+SAVE_FILE="$(node -e "process.stdout.write(require('node:crypto').createHash('sha256').update('snow-temple-device-playtest').digest('hex'))").save"
+xcrun devicectl device copy from --device "$IPHONE" --domain-type appDataContainer \
+  --domain-identifier "$EGRET_QA_BUNDLE_ID" \
+  --source "Library/Application Support/egret-project-saves-v1/$SAVE_FILE" \
+  --destination "$IOS_WORK/playtest-receipt.json"
+node "$GAME/check-full-playtest.mjs" "$IOS_WORK/playtest-receipt.json"
+```
+
+检查器要求两重章节都通关，每重都经历首领两个阶段，产生相应解锁记录，另以第二重所得装备独立完成庙门再战且评第和解锁记录保持不变，守场结算达到第八拨或更高，并释放全部逻辑触点。托管模拟器作业使用较短路线，走到第二队进场。系统级验收使用玩家版本，分别操作 UIKit 触摸、返回主屏幕和冷启动续档。启动时加入 `--egret-audio-meter` 可将混音帧数和峰值写入 `Library/Caches/egret-audio-meter.json`。测量读取应用输出，无需麦克风，也不录制音频。宿主使用环境音频会话，iPhone 处于静音模式或锁屏时会静音。[Apple 环境音频会话](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/ambient) · [完整游戏验收记录](../../verification/devices/ios-snowtemple-full-game-20261129.json)
+
 ## 归档及导出签名 IPA
 
 较大的模型可以在 GLB 中嵌入 PNG。构建阶段把基色 PNG 转成 RGBA，与原有网格打入同一个模型文件。应用再通过包内资源的分块读取接口加载它。
@@ -180,6 +235,6 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 设置 `residentGeometry: true` 后，Metal 可以在已确认的前序帧上绘制 E3D3/E3D4/E3D6。前序几何缺失时，宿主从同一游戏时刻的完整帧恢复。重建渲染器后重新建立网格缓冲。
 
-纯 2D 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。高级灯光与阴影、EGR3–EGR6 的 2D 效果、文字编辑、音频、平台图片解码及动态贴图仍待接入。宿主提供触摸、应用私有存档和固定资源的前后台重建。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+纯 2D 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的字形图集与具名音频资源播放。高级灯光与阴影、EGR3–EGR6 的 2D 效果、含输入法的文字编辑、平台图片解码及动态贴图仍待接入。宿主提供触摸、应用私有存档和固定资源的前后台重建。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。

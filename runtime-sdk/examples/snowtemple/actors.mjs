@@ -33,6 +33,7 @@ export function poseLinChong(figure, game, travel, showFall = false) {
   figure.glow += ((h.state === 'cut' ? 3.2 : 0.25) - figure.glow) * Math.min(1, DT * 14);
   figure.metal.emissiveIntensity = figure.glow;
   figure.tintBody(...figure.look.fill);
+  return target;
 }
 
 export function paletteHash(figure, frame) {
