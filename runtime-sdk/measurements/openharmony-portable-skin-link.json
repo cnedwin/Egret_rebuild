@@ -41,11 +41,11 @@
       "Napi.cpp",
       "SaveBindings.cpp"
     ],
-    "rustArchiveBytes": 25166718,
-    "rustArchiveSha256": "33578bb48487c43bc3a49c5dda5fb3a948be06991cbcb7b921018ecbce5be5db",
-    "elfBytes": 6232848,
-    "elfSha256": "a0518ff074a9d1d667c02ea04bec75d2f1fdc1ef83c3817ac34da27a1c9c7ba5",
-    "elfBuildId": "444824a36e5113e8f00a0d5a10f3fe93f5286836",
+    "rustArchiveBytes": 25173870,
+    "rustArchiveSha256": "9c2ef9b411c59bfe9ff685cefad8d4f124f76569d0ec2c36dbaa4dec1431fa71",
+    "elfBytes": 6234672,
+    "elfSha256": "12be98968803c15fedc031bc332e5d55773a5b3f10fb0d19cab91b4c881affd5",
+    "elfBuildId": "1399c474f91ed104cfb389b740e68287cdf99eb1",
     "elf": "ELF64 AArch64 DYN",
     "needed": [
       "libc.so",
@@ -73,7 +73,8 @@
       "entry/src/main/cpp/JsScene.cpp": "f16895252ad3508dab32ecafb4fc1492698c348142b24f82d15ea9828b792f84",
       "entry/src/main/cpp/RuntimeHost.cpp": "d8858911b4bac3933a0c1dd5b469abc4b19a940686e3bcfcd14b1b52a84d2dc5",
       "entry/src/main/cpp/CMakeLists.txt": "e6ea0cfb8523ba5764848f14fd5739151a2d51ffa56f182ee4c726effdb5fc5a",
-      "entry/src/main/resources/rawfile/scene.js": "53f896797222f9d8b747c1e1a241b09546968647c57c96194a721ecb8347e0cf"
+      "entry/src/main/resources/rawfile/scene.js": "66b837fe1ce16b8774a85da96abf21065adea0391edad4e6bc01c7c6803fc91f",
+      "native-rust/src/save_store.rs": "aa7b78530faf9c703be0df7153af0fe7d467ba55e0fc77a17c16b54835b1c3ae"
     }
   },
   "outsideCoverage": [
@@ -106,5 +107,12 @@
     ],
     "completedClose": "The prepared Harmony script closed and the rawfile queue was empty.",
     "interruptedReopen": "In a separate bare JS context, close during the second read reported AbortError, ignored late delivery and left no readable page or queued requests."
+  },
+  "previousLink": {
+    "scope": "Before fixed-length app-private save-key addressing",
+    "elfBytes": 6232848,
+    "elfSha256": "a0518ff074a9d1d667c02ea04bec75d2f1fdc1ef83c3817ac34da27a1c9c7ba5",
+    "elfBuildId": "444824a36e5113e8f00a0d5a10f3fe93f5286836",
+    "rustArchiveSha256": "33578bb48487c43bc3a49c5dda5fb3a948be06991cbcb7b921018ecbce5be5db"
   }
 }

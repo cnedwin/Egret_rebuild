@@ -83,7 +83,7 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 
 使用 OpenHarmony 6.0 Release 公开 SDK（API 20，6.0.0.47）和 `--no-undefined` 完成了生成工程的四份 C++ 编译单元及 Rust 静态库的链接，得到 6,231,536 字节的 AArch64 动态库。Native 组件自身的清单标为 `releaseType: Beta1`。ELF 检查确认了 JSVM、GLES3、EGL、NativeWindow 的导入，Rust World3D 和存档函数的导出，以及文件锁、同步和重命名调用。[构建记录](../measurements/openharmony-native-services-link.json) 包含 SDK 下载校验、实际源码输入、依赖和产物指纹。[OpenHarmony 发布说明](https://github.com/openharmony/docs/blob/master/zh-cn/release-notes/OpenHarmony-v6.0-release.md)。
 
-[蒙皮构建记录](../measurements/openharmony-portable-skin-link.json) 保留了后续 6,232,848 字节 ARM64 动态库的校验值。生成的鸿蒙游戏在裸 JS 环境中产生两帧 1,416 字节的命令。触点将第二个关节的 Y 向位移从 0 改为 0.6，暂停恢复后完整帧和颜色图页一致。原生宿主通过同一套 SDK 链接了共享 Rust 校验与 GLES 蒙皮路径，GPU 像素和帧时仍待真机验证。
+[蒙皮构建记录](../measurements/openharmony-portable-skin-link.json) 保留了后续 6,234,672 字节 ARM64 动态库的校验值。生成的鸿蒙游戏在裸 JS 环境中产生两帧 1,416 字节的命令。触点将第二个关节的 Y 向位移从 0 改为 0.6，暂停恢复后完整帧和颜色图页一致。原生宿主通过同一套 SDK 链接了共享 Rust 校验与 GLES 蒙皮路径，GPU 像素和帧时仍待真机验证。
 
 复跑原生链接时，将 `OHOS_NATIVE` 指向 SDK 的 `native` 目录，在生成的工程内先运行 `node build.mjs --native`，再执行以下命令。
 
