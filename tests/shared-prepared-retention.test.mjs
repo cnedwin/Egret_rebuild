@@ -15,6 +15,7 @@ import {
   SHARED_RETAINED_BYTES_2D,
   SHARED_RETAINED_DRAWS_2D
 } from '../packages/engine/dist/rendering/sharedPreparationRetention2D.js';
+import { random } from './helpers/seeded-random.mjs';
 
 const LIMITS = Object.freeze({
   maxCommands: 65536,
@@ -953,19 +954,6 @@ test('RETAIN R16 packed records and batches are kept while there is room, and th
     assert.equal(whole.batches, 1);
   }));
 
-function random(seed) {
-  let state = seed >>> 0;
-  const next = () => {
-    state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
-    return state >>> 8;
-  };
-  const below = bound => next() % bound;
-  return {
-    below,
-    pick: values => values[below(values.length)],
-    chance: (numerator, denominator) => below(denominator) < numerator
-  };
-}
 const MATERIALS = [
   {},
   { light: [1, 0.5, 0.25, 0.5] },
