@@ -1,0 +1,193 @@
+name: RSDK developer preview
+on:
+  pull_request:
+    paths: &inputs
+      - '.github/workflows/rsdk-preview.yml'
+      - 'runtime-sdk/**'
+      - 'packages/**'
+      - 'third-party/**'
+      - 'tools/**'
+      - 'knowledge-base/*/docs/rsdk-developer-preview.md'
+      - '.node-version'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+      - 'tsconfig*.json'
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kits:
+    name: Assemble developer preview kits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      android: ${{ steps.pack.outputs.android }}
+      ios: ${{ steps.pack.outputs.ios }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Check archive contents and assemble the checked-out candidate
+        id: pack
+        run: |
+          python3 runtime-sdk/preview/test_pack.py
+          python3 runtime-sdk/preview/pack.py --revision HEAD --out "$RUNNER_TEMP/distribution"
+          cd "$RUNNER_TEMP/distribution"
+          sha256sum -c SHA256SUMS
+          for platform in android ios; do
+            files=(egret-rsdk-"$platform"-*.zip)
+            test "${#files[@]}" = 1
+            digest="$(sha256sum "${files[0]}" | cut -d' ' -f1)"
+            echo "$platform=$digest" >> "$GITHUB_OUTPUT"
+          done
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+  consumer:
+    name: Build both games from ${{ matrix.platform }} kit
+    needs: kits
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-24.04
+          - platform: ios
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          path: producer
+          persist-credentials: false
+      - name: Check out the campaign's pinned source and resources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: cnedwin/PortedGamesEgret
+          ref: 8b7db2a36a58499020aa93fe11bbedb29f96dffe
+          sparse-checkout: SnowTemple
+          path: demo
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: producer/.node-version
+      - name: Reproduce both archives and unpack this platform outside the checkout
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ANDROID_SHA: ${{ needs.kits.outputs.android }}
+          IOS_SHA: ${{ needs.kits.outputs.ios }}
+        run: |
+          cd "$GITHUB_WORKSPACE/producer"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 runtime-sdk/preview/pack.py --revision HEAD --out "$RUNNER_TEMP/distribution"
+          cd "$RUNNER_TEMP/distribution"
+          android=(egret-rsdk-android-*.zip)
+          ios=(egret-rsdk-ios-*.zip)
+          test "${#android[@]}" = 1 && test "${#ios[@]}" = 1
+          printf '%s  %s\n' "$ANDROID_SHA" "${android[0]}" "$IOS_SHA" "${ios[0]}" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/kit"
+          unzip -q egret-rsdk-"$PLATFORM"-*.zip -d "$RUNNER_TEMP/kit"
+      - name: Verify source identities and build the received JavaScript workspace
+        shell: bash
+        env:
+          RSDK_PREVIEW_PLATFORM: ${{ matrix.platform }}
+        run: |
+          cd "$RUNNER_TEMP/kit"
+          node runtime-sdk/preview/verify.mjs
+          npm install --global pnpm@11.25.0 --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
+          node tools/build.mjs
+          npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
+          node --test runtime-sdk/examples/preview-game/preview.test.mjs
+          node runtime-sdk/examples/preview-game/prepare.mjs "$RUNNER_TEMP/preview-game"
+      - name: Prepare and validate the full SnowTemple project from the extracted kit
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/kit"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+          else
+            export JAVA_HOME="$JAVA_HOME_17_X64"
+          fi
+          source="$GITHUB_WORKSPACE/demo/SnowTemple"
+          node "$source/tools/prepare-native.mjs" "$PWD" "$RUNNER_TEMP/snowtemple"
+          node runtime-sdk/examples/snowtemple/check-full-project.mjs "$RUNNER_TEMP/snowtemple" "$source"
+      - name: Build the Android AAR and both game APKs
+        if: matrix.platform == 'android'
+        shell: bash
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
+        run: |
+          cd "$RUNNER_TEMP/kit"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+          curl --fail --location --retry 2 https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle"
+          node runtime-sdk/android/player/build-aar.mjs --v8-profile trimmed --jdk "$JAVA_HOME" \
+            --ndk "$ANDROID_HOME/ndk/27.2.12479018" --out "$RUNNER_TEMP/player.aar"
+          cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+            settings.pluginManagement.repositories.maven {
+              url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            }
+          }
+          GRADLE
+          for sample in preview-game snowtemple; do
+            id=org.egret.example.preview
+            name="Wind Pennant"
+            if [[ "$sample" == snowtemple ]]; then
+              id=org.egret.example.snowtemple
+              name="风雪山神庙"
+            fi
+            app="$RUNNER_TEMP/$sample-android"
+            node runtime-sdk/android/player/create-app.mjs --id "$id" --name "$name" \
+              --project "$RUNNER_TEMP/$sample" --aar "$RUNNER_TEMP/player.aar" --verify-delivery-inputs \
+              --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$app"
+            "$RUNNER_TEMP/gradle/gradle-8.11.1/bin/gradle" --init-script "$RUNNER_TEMP/central-mirror.gradle" -p "$app" assembleDebug
+            apk="$app/build/outputs/apk/debug/EgretGame-debug.apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+            unzip -Z1 "$apk" | grep -Fx lib/arm64-v8a/libegret_player.so
+            unzip -q "$apk" 'assets/game/*' -d "$RUNNER_TEMP/$sample-check"
+            diff -r "$app/src/main/assets/game" "$RUNNER_TEMP/$sample-check/assets/game"
+            cmp "$RUNNER_TEMP/player.aar" "$app/libs/egret-player.aar"
+            (cd "$RUNNER_TEMP" && sha256sum "$sample-android/build/outputs/apk/debug/EgretGame-debug.apk") >> "$GITHUB_STEP_SUMMARY"
+          done
+          (cd "$RUNNER_TEMP" && sha256sum player.aar) >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the unsigned iOS simulator apps and verify their packaged games
+        if: matrix.platform == 'ios'
+        shell: bash
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+        run: |
+          cd "$RUNNER_TEMP/kit"
+          test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = '26.2'
+          target=aarch64-apple-ios-sim
+          [[ $(uname -m) == arm64 ]] || target=x86_64-apple-ios
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$target"
+          for sample in preview-game snowtemple; do
+            prepared="$RUNNER_TEMP/$sample-scene"
+            build="$RUNNER_TEMP/$sample-build"
+            node runtime-sdk/ios/prepare.mjs --project "$RUNNER_TEMP/$sample" \
+              --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$prepared"
+            bash runtime-sdk/ios/build.sh simulator "$build" "$prepared"
+            app="$build/simulator/product/EgretPlayer.app"
+            test -x "$app/EgretPlayer"
+            for input in "$prepared"/{scene.js,assets.json,asset-*.data}; do cmp "$input" "$app/$(basename "$input")"; done
+            echo "### $sample" >> "$GITHUB_STEP_SUMMARY"
+            (cd "$app" && shasum -a 256 EgretPlayer scene.js assets.json) >> "$GITHUB_STEP_SUMMARY"
+          done

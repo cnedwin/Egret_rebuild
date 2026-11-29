@@ -83,6 +83,22 @@ else:
         self.assertIn("local export", result.stderr)
         self.assertFalse(self.calls.exists())
 
+    def test_rust_notice_must_match_the_build_toolchain_bytes(self):
+        spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        notice = self.root / "COPYRIGHT-library.html"
+        notice.write_bytes(b"first line\r\nsecond line\n")
+        expected = module.digest(notice)
+        installed = self.project / "rust-library.html"
+        with self.assertRaises(FileNotFoundError):
+            module.verify_rust_notice(self.project, expected)
+        installed.write_bytes(notice.read_bytes().replace(b"\r", b""))
+        with self.assertRaisesRegex(ValueError, "Rust library notice"):
+            module.verify_rust_notice(self.project, expected)
+        installed.write_bytes(notice.read_bytes())
+        module.verify_rust_notice(self.project, expected)
+
     def test_each_checked_application_must_supply_its_own_signing_certificate(self):
         spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
         module = importlib.util.module_from_spec(spec)
@@ -112,7 +128,7 @@ else:
 
         with patch.object(module.subprocess, "check_output", side_effect=apple_output):
             with self.assertRaisesRegex(ValueError, "signing certificate"):
-                module.verify_app(app, bundle, identity, app, self.root, None)
+                module.verify_app(app, bundle, identity, app, self.root, None, "unused")
 
     def test_project_name_is_plist_data_and_an_unnamed_game_keeps_the_host_name(self):
         spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
@@ -149,7 +165,7 @@ else:
                     info["CFBundleDisplayName"] = displayed
                 (app / "Info.plist").write_bytes(plistlib.dumps(info))
                 with self.assertRaisesRegex(ValueError, "signed display name"):
-                    module.verify_app(app, "org.example.game", "EXAMPLE123", app, self.root, None, wanted, True)
+                    module.verify_app(app, "org.example.game", "EXAMPLE123", app, self.root, None, "unused", wanted, True)
 
     def test_landscape_game_requires_both_signed_landscape_orientations(self):
         spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
@@ -166,7 +182,7 @@ else:
                 (app / "Info.plist").write_bytes(plistlib.dumps(info))
                 with patch.object(module.subprocess, "check_output") as codesign:
                     with self.assertRaisesRegex(ValueError, "signed game orientation"):
-                        module.verify_app(app, "org.example.game", "EXAMPLE123", self.project, self.root, None)
+                        module.verify_app(app, "org.example.game", "EXAMPLE123", self.project, self.root, None, "unused")
                     codesign.assert_not_called()
 
     def test_archiving_compiled_plist_does_not_expand_xcode_variables_in_the_name(self):

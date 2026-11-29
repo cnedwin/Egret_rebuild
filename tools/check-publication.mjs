@@ -171,7 +171,7 @@ export async function checkPublication(inputRoot,derivedInventory){
  for(const item of inventory.criticalComments??[]){
   const body=await verifyFile(item.path,item.sha256);
   // Inspect comment text itself so following English code cannot satisfy the rule.
-  const comments=body?.match(/\.ps1$/i.test(item.path)?/^[ \t]*#[^\r\n]*/gm:/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g)??[];
+  const comments=body?.match(/\.(?:ps1|py)$/i.test(item.path)?/^[ \t]*#[^\r\n]*/gm:/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g)??[];
   if(body!==undefined&&!comments.some(s=>!han.test(s)&&(s.match(/\b[A-Za-z]{3,}\b/g)??[]).length>=3))issues.push(`missing English comment: ${item.path}`);
  }
  const critical=new Set((inventory.criticalComments??[]).map(x=>x.path));
