@@ -150,9 +150,12 @@ export async function checkRepositoryHygiene(inputRoot, { git = 'git', committed
     }
   }
   await walk(root);
+  // docs/ is retired: reading documents live in knowledge-base/en and knowledge-base/Cns, and evidence in verification/.
+  for (const relative of files)
+    if (relative.toLowerCase().startsWith('docs/')) issues.push('retired docs/ directory: ' + relative);
   let legacy, originals;
   try {
-    const policy = JSON.parse(decode(await readFile(path.join(root, 'verification/repository-hygiene-baseline.json'))));
+    const policy = JSON.parse(decode(await readFile(path.join(root, 'tools/repository-hygiene-baseline.json'))));
     if (policy.schemaVersion !== 1 || !/^[0-9a-f]{40}$/.test(policy.baseMain))
       throw new TypeError('Invalid byte policy');
     legacy = rows(policy.legacyText, 'legacyText');

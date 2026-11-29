@@ -1,12 +1,14 @@
 # Texture A1 CPU证据
 
-范围：可复现的CPU验证证据。测试使用实际工厂/runtime/捕获/混合copier/准备/打包；生产host拒绝用注入Canvas/GPU边界与真实host代码。浏览器图像采样、设备性能及GPU生命周期仍未测试。独立审查与发布验证和这些结果分别记录。见[API及所有权](../texture-a1.zh-CN.md)。
+[English](../../en/docs/texture-a1-evidence.md) | 中文
+
+范围：可复现的CPU验证证据。测试使用实际工厂/runtime/捕获/混合copier/准备/打包；生产host拒绝用注入Canvas/GPU边界与真实host代码。浏览器图像采样、设备性能及GPU生命周期仍未测试。独立审查与发布验证和这些结果分别记录。见[API及所有权](texture-a1.md)。
 
 ## 用例及独立来源
 
 PASS：4×4裁剪x1..3的identity UV为.25/.75；a=-1,tx4反射交换UV并保持y对应。打包反射角x±.5/y±1及原匹配UV。Quad六顶点96字节，alpha保留.5元数据；95字节budget失败。
 
-PASS：C2来自旧矩形回归的P=(4,16)、Q=(15.999999999999998,28)、48×40帧、指定单clip，并明确适配新工厂1×1红图。独立u=480,v=2^-46给t=1，直接s=v/(u+v)的坐标运算舍入到Q。A的Q UV=(1,0)；B交换变换局部轴，Q UV=(0,1)。位置集合相同不代表相同纹理映射。没有epsilon、输出反推像素或实验推导预期像素。见[独立fixture](../../tests/fixtures/image-affine-oracles.mjs)。
+PASS：C2来自旧矩形回归的P=(4,16)、Q=(15.999999999999998,28)、48×40帧、指定单clip，并明确适配新工厂1×1红图。独立u=480,v=2^-46给t=1，直接s=v/(u+v)的坐标运算舍入到Q。A的Q UV=(1,0)；B交换变换局部轴，Q UV=(0,1)。位置集合相同不代表相同纹理映射。没有epsilon、输出反推像素或实验推导预期像素。见[独立fixture](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/fixtures/image-affine-oracles.mjs)。
 
 PASS：相邻相同位置/UV去重；冲突UV、非相邻重复、混合转向precision；保留五个共线属性点，全共线为空。2^-101/2^21报range；边预算0、quad顶点预算5报budget。零alpha/奇异/空clip仍验证后续非法clip，并保留空图像/区域/alpha元数据。打包反向precision，表示零面积输出0并计数1。u=1+2^-23精确保留，证明无钳制。
 

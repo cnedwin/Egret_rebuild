@@ -15,7 +15,7 @@
       "originRole": "First-party Chinese reading of the scoped Android component observations and limitations; AI-assisted; Apache-2.0."
     },
     {
-      "path": "verification/android-device/2026-11-06.json",
+      "path": "verification/devices/android-device/2026-11-06.json",
       "originRole": "First-party sanitized projection of actual Android component receipts, retained failures and source identities; AI-assisted; Apache-2.0."
     }
   ],

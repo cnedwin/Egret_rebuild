@@ -3,7 +3,7 @@
   "documents": [],
   "files": [
     {
-      "path": "docs/evidence/portable-encounters-fold7.json",
+      "path": "verification/devices/portable-encounters-fold7.json",
       "originRole": "First-party. Android release build, present device inventory and reusable original-rules evidence. Apache-2.0."
     },
     {

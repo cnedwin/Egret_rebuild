@@ -8,7 +8,7 @@
   ],
   "files": [
     {
-      "path": "docs/evidence/portable-streamed-model-fold7.json",
+      "path": "verification/devices/portable-streamed-model-fold7.json",
       "originRole": "First-party sanitized observations from the native build and device qualification. Authored with AI assistance; Apache-2.0."
     },
     {

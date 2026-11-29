@@ -111,7 +111,7 @@ python3 runtime-sdk/ios/package-game.py \
 
 `$IOS_WORK/package/package-receipt.json` 的 `ipa` 字段给出导出包的相对路径，回执也记录其字节数和 SHA-256。同目录还包含 `Game.xcarchive`、`export/` 和构建日志。打包工具分别校验归档与 IPA 内的 arm64 可执行文件、签名身份、开发描述文件和已准备的游戏资源。此构建关闭 QA 回执。若某一步失败，可保留对应日志，并指定新的 `--out` 路径重试。
 
-要在已登记的 iPhone 上游玩，可通过 Xcode 的设备管理界面或 Apple Configurator 安装导出的 `.ipa`，再点主屏幕上的 **Fodder Yard Parties**。打包自己的项目时，`project.json` 的 `name` 字段决定主屏幕名称（`CFBundleDisplayName`）。缺少该字段时，宿主使用 **Egret Runtime**。如需再次分发同一开发版本，请将归档和 IPA 复制到临时目录之外保留。[草料场 iPhone 打包与游玩记录](../../docs/evidence/ios-snowtemple-game-package-20261129.json)
+要在已登记的 iPhone 上游玩，可通过 Xcode 的设备管理界面或 Apple Configurator 安装导出的 `.ipa`，再点主屏幕上的 **Fodder Yard Parties**。打包自己的项目时，`project.json` 的 `name` 字段决定主屏幕名称（`CFBundleDisplayName`）。缺少该字段时，宿主使用 **Egret Runtime**。如需再次分发同一开发版本，请将归档和 IPA 复制到临时目录之外保留。[草料场 iPhone 打包与游玩记录](../../verification/devices/ios-snowtemple-game-package-20261129.json)
 
 ## 游玩完整的《风雪山神庙》章节
 
@@ -166,7 +166,7 @@ xcrun devicectl device copy from --device "$IPHONE" --domain-type appDataContain
 node "$GAME/check-full-playtest.mjs" "$IOS_WORK/playtest-receipt.json"
 ```
 
-检查器要求两重章节都通关，每重都经历首领两个阶段，产生相应解锁记录，另以第二重所得装备独立完成庙门再战且评第和解锁记录保持不变，守场结算达到第八拨或更高，并释放全部逻辑触点。托管模拟器作业使用较短路线，走到第二队进场。系统级验收使用玩家版本，分别操作 UIKit 触摸、返回主屏幕和冷启动续档。启动时加入 `--egret-audio-meter` 可将混音帧数和峰值写入 `Library/Caches/egret-audio-meter.json`。测量读取应用输出，无需麦克风，也不录制音频。宿主使用环境音频会话，iPhone 处于静音模式或锁屏时会静音。[Apple 环境音频会话](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/ambient) · [完整游戏验收记录](../../docs/evidence/ios-snowtemple-full-game-20261129.json)
+检查器要求两重章节都通关，每重都经历首领两个阶段，产生相应解锁记录，另以第二重所得装备独立完成庙门再战且评第和解锁记录保持不变，守场结算达到第八拨或更高，并释放全部逻辑触点。托管模拟器作业使用较短路线，走到第二队进场。系统级验收使用玩家版本，分别操作 UIKit 触摸、返回主屏幕和冷启动续档。启动时加入 `--egret-audio-meter` 可将混音帧数和峰值写入 `Library/Caches/egret-audio-meter.json`。测量读取应用输出，无需麦克风，也不录制音频。宿主使用环境音频会话，iPhone 处于静音模式或锁屏时会静音。[Apple 环境音频会话](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/ambient) · [完整游戏验收记录](../../verification/devices/ios-snowtemple-full-game-20261129.json)
 
 ## 归档及导出签名 IPA
 
@@ -211,7 +211,7 @@ Apple 开发／发行团队、证书及匹配设备的描述文件由签名方�
 
 ## 验证构建结果
 
-应用转为非活跃时，iOS 宿主暂停新的绘制。在释放帧资源和命令队列前，宿主等待 Metal 调度最近提交的命令缓冲区。纹理上传、画面呈现和回读共用这一队列。草料场模拟器检查要求系统切后台的回执包含 `gpuWorkScheduled` 并且值为真。此前一次实体 iPhone 进程退出的调查见[真机记录](../../docs/evidence/ios-snowtemple-game-package-20261129.json)。[Apple 关于 Metal 应用切后台的说明](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background)
+应用转为非活跃时，iOS 宿主暂停新的绘制。在释放帧资源和命令队列前，宿主等待 Metal 调度最近提交的命令缓冲区。纹理上传、画面呈现和回读共用这一队列。草料场模拟器检查要求系统切后台的回执包含 `gpuWorkScheduled` 并且值为真。此前一次实体 iPhone 进程退出的调查见[真机记录](../../verification/devices/ios-snowtemple-game-package-20261129.json)。[Apple 关于 Metal 应用切后台的说明](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background)
 要验证返回主屏幕再进入游戏后进程 ID 是否保持不变，请暂时关闭**设置 → 开发者 → 快速App终止**，测完后恢复原设置。开启时，iOS 会终止后台游戏，再次打开会从已保存的检查点恢复。[Apple 开发者技术支持](https://developer.apple.com/forums/thread/840468)
 
 托管 macOS 15 ARM64 门禁显式匹配 Xcode 26.2、iOS SDK 和 26.2 模拟器，而不采用执行机旧版默认 Xcode。验证器可指定精确的 `--runtime-version` 及 `--device-name`，防止环境静默变化。安装前检查 SpringBoard 已运行；只有新增的有界就绪查询允许重复。每次应用安装和启动仍只尝试一次；原有合成屏幕等待以及回执、画面检查均保留原有界限。失败时保留 `simulator-failure.json` 及系统服务诊断。[执行机工具链清单](https://github.com/actions/runner-images/blob/macos-15-arm64/20261123.0558/images/macos/macos-15-arm64-Readme.md)。

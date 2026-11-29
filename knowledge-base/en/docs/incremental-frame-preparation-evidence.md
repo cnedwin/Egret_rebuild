@@ -16,13 +16,13 @@ The enclosing Host span includes preparation and submission. All three state med
 
 WebGPU pixel and command-count controls passed. WebGL2 matched both revisions pixel for pixel in four transformed and reordered scene states and an additional moving-quad fixture with solid fills, mirrored textures and alpha overlap. The compact encoder executed during the test. Both hosts released their resources on close. The earlier stationary fixture recorded zero compact writes on the geometry-retention path. Continuous movement produced 0, 0, 3, 3, 3 and 3 writes across six frames. An initial command comparison lost signed zero in archived JSON. The two live roles then matched bit for bit on all 84 numeric fields in each frame, including the two negative zeros.
 
-[All 30 windows, controls, GPU measurements and WebGL2 results](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/d60-shared-frame-final-20261128.json)
+[All 30 windows, controls, GPU measurements and WebGL2 results](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/d60-shared-frame-final-20261128.json)
 
 ## Fixed desktop SharedFrame2D qualification · 2026-11-28
 
 The desktop D60 rendering targets passed on the frozen Windows WebGPU pair. Mixed-scene, mobile and other host budgets retain their own workloads.
 
-Windows Chrome for Testing 157.0.8103.6, public WebGPU SDK `56e92dfac4e5` → `3ab82995f7ba`. All 30 timed windows qualified. The report preserves all individual windows and their checksums. [Machine-readable measurements](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/d60-shared-frame-desktop-20261128.json)
+Windows Chrome for Testing 157.0.8103.6, public WebGPU SDK `56e92dfac4e5` → `3ab82995f7ba`. All 30 timed windows qualified. The report preserves all individual windows and their checksums. [Machine-readable measurements](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/d60-shared-frame-desktop-20261128.json)
 
 | State | Reference Engine p95 | Candidate Engine p95 | Candidate Host p95 | RAF p95 / p99 | Weighted gap p95 / p99 | GPU pass-span p95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -36,7 +36,7 @@ GPU timestamps cover the first scene pass through the end of the resolve pass. E
 
 In the separate WebGL2 check, all four authored frames matched byte for byte and preserved draw order. Reordering the meshes changed 658 pixels. Moving and rotating their clipping parent changed 860 pixels. Restoring the scene restored the original image. The host retained zero textures after close.
 
-After #558 moved the geometry ownership check used on every frame, the integration comparison froze main `d88ed3b56b10` and the merged candidate `2afec4c53ab5`. The 121-module SDKs passed six WebGPU pixel trials, six draw-count trials and the four WebGL2 picture and ordering checks. One additional full-dirty pair used the same 30 s warm-up and 60 s measurement: Engine 7.8 → 6.0 ms, Host 6.2 → 4.2 ms. The 4.2 ms enclosing Host observation includes preparation and submission. A single window cannot establish the 4 ms preparation upper bound for this revision. Four subsequent pairs retained this first pair and alternated role order. Across the ten full-dirty windows, the median Engine p95 improved from 9.0 to 6.0 ms and the complete Host from 6.9 to 4.2 ms. Every candidate Host p95 exceeded the 4 ms sufficient bound (4.1–4.9 ms). The integrated revision therefore still lacks an independent preparation bound. This pair is recorded separately from the 30 formal windows above. [Integration measurements](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/d60-shared-frame-main-integration-20261128.json)
+After #558 moved the geometry ownership check used on every frame, the integration comparison froze main `d88ed3b56b10` and the merged candidate `2afec4c53ab5`. The 121-module SDKs passed six WebGPU pixel trials, six draw-count trials and the four WebGL2 picture and ordering checks. One additional full-dirty pair used the same 30 s warm-up and 60 s measurement: Engine 7.8 → 6.0 ms, Host 6.2 → 4.2 ms. The 4.2 ms enclosing Host observation includes preparation and submission. A single window cannot establish the 4 ms preparation upper bound for this revision. Four subsequent pairs retained this first pair and alternated role order. Across the ten full-dirty windows, the median Engine p95 improved from 9.0 to 6.0 ms and the complete Host from 6.9 to 4.2 ms. Every candidate Host p95 exceeded the 4 ms sufficient bound (4.1–4.9 ms). The integrated revision therefore still lacks an independent preparation bound. This pair is recorded separately from the 30 formal windows above. [Integration measurements](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/d60-shared-frame-main-integration-20261128.json)
 
 ## Measurement scope
 

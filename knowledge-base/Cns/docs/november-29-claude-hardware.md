@@ -4,7 +4,7 @@
 
 本轮核查主干第一父提交历史中 `claude/` 来源分支从 [#520](https://github.com/cnedwin/Egret_rebuild/pull/520) 到 [#580](https://github.com/cnedwin/Egret_rebuild/pull/580) 的 21 个 PR。冻结引擎为 [`fdf5783f`](https://github.com/cnedwin/Egret_rebuild/commit/fdf5783fd63261b43afc7de832abddd96588c774)。上一轮 [11 月 27 日验收](november-27-claude-hardware.md) 已记录 #516，本轮便携夹具再次验证视图级缩放。#517 属于排版调整。#579 及后续主干变化不在本轮冻结输入范围。三角网格包围体校验、可选图层程序预准备两项修复分别基于冻结输入和对应的候选修改验证。
 
-[测量记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/november-29-claude-hardware.json) 保留提交身份、PR 对应验收、观察结果、原记录摘要及剩余条件。
+[测量记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/november-29-claude-hardware.json) 保留提交身份、PR 对应验收、观察结果、原记录摘要及剩余条件。
 
 ## 设备与方法
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "docs/evidence/ios-snowtemple-full-game-20261129.json",
+      "path": "verification/devices/ios-snowtemple-full-game-20261129.json",
       "originRole": "First-party, AI-assisted. De-identified execution evidence for the SnowTemple iOS game, maintained from local production and diagnostic records. The published record identifies its observed checks separately from the game owner’s original source. Apache-2.0."
     },
     {

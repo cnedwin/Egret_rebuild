@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Evidence has one place to go",
+    "body": "Machine evidence written now goes to verification/: runs on real devices, browsers and hardware in verification/devices/, publication and release records in verification/releases/, and feature verification records beside them. The device and hardware records of docs/evidence/ moved there with their bytes unchanged, and verification/relocations.json lists every moved file with its earlier path and identity. The two Texture A1 documents joined the knowledge base, two byte-identical copies of the asset-core records were removed, and the repository hygiene check now refuses a file in the retired top-level docs/ directory. knowledge-base/evidence/ stays the sealed archive of earlier evidence."
+  },
+  "zh": {
+    "title": "证据只有一个去处",
+    "body": "现在写入的机器证据放 verification/：真机、浏览器和硬件上的运行记录放 verification/devices/，发布与发行记录放 verification/releases/，功能验证记录放在它们旁边。docs/evidence/ 里的设备与硬件记录已按原字节搬到那里，verification/relocations.json 列出每个搬动的文件及其原路径和身份。两篇 Texture A1 文档并入知识库，两份与知识库逐字节相同的 asset-core 记录副本已删除；仓库卫生检查现在拒绝在已停用的顶层 docs/ 目录新增文件。knowledge-base/evidence/ 仍是早期证据的封存档案。"
+  }
+}

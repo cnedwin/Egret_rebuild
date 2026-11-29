@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "docs/evidence/migrate-paged-movie-edge.json",
+      "path": "verification/devices/migrate-paged-movie-edge.json",
       "originRole": "First-party measurements from a controlled, original synthetic fixture on physical hardware; Apache-2.0."
     },
     {

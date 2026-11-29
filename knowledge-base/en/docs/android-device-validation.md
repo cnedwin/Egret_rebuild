@@ -22,7 +22,7 @@ Follow-up native single/multiline keyboard observations, cancellation repair and
 | Equipment with replacement fonts | Exact formerly failing state, repeated switches and virtual rows using the selected font group | Five focused assertions per backend after the example correction. Core/font budgets and font bytes are unchanged. |
 | Sustained equipment UI | 1801.1 s, 60 checkpoints, 359 UI actions and 47451 passive callbacks | Completed after the example-only fix; no unexpected example errors, bounded font groups and final font/Scope/input cleanup recorded. This sparse component schedule is not the M4 mixed acceptance workload. |
 
-Assertion counts describe the recorded finite schedules. They are not a combined acceptance score. [Machine-readable summary](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/android-device/2026-11-06.json) preserves the source identities, comparison scopes, failure records and limits.
+Assertion counts describe the recorded finite schedules. They are not a combined acceptance score. [Machine-readable summary](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-device/2026-11-06.json) preserves the source identities, comparison scopes, failure records and limits.
 
 ## Equipment font correction
 
@@ -56,7 +56,7 @@ Remaining acceptance includes the selected complete Spine Editor-export/referenc
 
 ## Cadence, memory and lifecycle follow-up — 2026-11-07
 
-This follow-up uses the same phone and Chrome version with published application base `0d1bce5`. All selected SDK, third-party and authoring inputs were rechecked against the preceding snapshot; only PR #129's already-reviewed example source/guides differ from the original base. The fixed pixel/functional matrices and original 30-minute receipts are reused. No engine, example, dependency, budget or touch implementation changed in this follow-up. [Sanitized observations](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/android-device/2026-11-07.json) preserve each scope and source identity.
+This follow-up uses the same phone and Chrome version with published application base `0d1bce5`. All selected SDK, third-party and authoring inputs were rechecked against the preceding snapshot; only PR #129's already-reviewed example source/guides differ from the original base. The fixed pixel/functional matrices and original 30-minute receipts are reused. No engine, example, dependency, budget or touch implementation changed in this follow-up. [Sanitized observations](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-device/2026-11-07.json) preserve each scope and source identity.
 
 ### Callback cadence
 
