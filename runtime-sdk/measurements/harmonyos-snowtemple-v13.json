@@ -1,0 +1,199 @@
+{
+  "date": "2026-11-30",
+  "game": "SnowTemple (风雪山神庙)",
+  "gameSource": "https://github.com/cnedwin/PortedGamesEgret/tree/8b7db2a36a58499020aa93fe11bbedb29f96dffe/SnowTemple",
+  "engineCommit": "aafd85e15f0644649e229c7d975a372c8b80f69b",
+  "sourceLockSha256": "1e8ad328ff04ed766073838d2200c130979a883da4c293a03ded53131e03079f",
+  "device": {
+    "physical": true,
+    "model": "HUAWEI Pura 70 Ultra (HBP-AL00)",
+    "os": "HarmonyOS 7.0.0.111",
+    "sdkApi": 26,
+    "deviceCount": 1
+  },
+  "build": {
+    "tool": "Commercial DevEco Studio 26.0.1",
+    "mode": "Development-signed HAP",
+    "arch": "arm64-v8a",
+    "vm": "system JSVM",
+    "renderer": "GLES3",
+    "versionCode": 13,
+    "artifacts": {
+      "hap": {
+        "bytes": 34871908,
+        "sha256": "3664362a492c11f3d5aaf1d23e9ba09eace30060c110f44181f7531458a0d437"
+      },
+      "sceneJs": {
+        "bytes": 670220,
+        "sha256": "20417c1d9ff6bf24f07458a6b00ce789c03567d61652a6802d78ecc3ccd48840"
+      },
+      "assetManifestCount": 67,
+      "dialoguePcmReceiptSha256": "876206b43c0451e072179af21bdebe9be0b7d60ecef2bdfb98f04159bcb724cd",
+      "derivedDialogueWavs": 8
+    }
+  },
+  "input": {
+    "kind": "HDC operating-system touch actions on the physical display. No game-state mutation.",
+    "joystickDrag": {
+      "from": [
+        616,
+        940
+      ],
+      "to": [
+        616,
+        680
+      ],
+      "velocity": 200,
+      "count": 6
+    },
+    "strike": [
+      2030,
+      1069
+    ],
+    "pause": [
+      529,
+      392
+    ],
+    "route": [
+      "Launch original gameplay title",
+      "Start chapter",
+      "Move and strike until the first Fodder Yard party is visible",
+      "Pause",
+      "Home for four seconds and return to the same paused game",
+      "Save and return to title",
+      "Force-stop and relaunch",
+      "Continue saved first party and pause again"
+    ]
+  },
+  "outcomes": {
+    "title": true,
+    "roadInitialHeroHp": 120,
+    "firstYardPartyBeforeSave": true,
+    "firstYardPartyObservedHeroHp": 54,
+    "backgroundSeconds": 4,
+    "sameProcessAfterHome": true,
+    "pauseRetained": true,
+    "titleContinueButtonAfterSave": true,
+    "forceStopConfirmed": true,
+    "differentProcessAfterColdStart": true,
+    "coldLaunchBlackAfterEightSecondDriverSleep": true,
+    "titleEventuallyVisible": true,
+    "coldTitleMatchesSavedTitle": true,
+    "continuedFirstYardParty": true,
+    "continuedHeroHpAfterLiveTicks": 43,
+    "pauseAfterContinue": true
+  },
+  "visual": {
+    "method": "Independent screenshot review and decoded RGBA comparison using a fixed game viewport (Win32 System.Drawing, read-only LockBits). Excludes pillarboxing, the navigation bar and its first edge row; no resize, threshold or synthetic frame.",
+    "resolution": [
+      2844,
+      1260
+    ],
+    "stage": {
+      "x": 386,
+      "y": 0,
+      "width": 2074,
+      "height": 1166
+    },
+    "totalPixels": 2418284,
+    "coldTitleNonblackPixels": 0,
+    "comparisons": [
+      {
+        "a": "title",
+        "b": "start",
+        "differentPixels": 2416827,
+        "differentChannels": 7232308,
+        "maxAbsoluteChannelDelta": 241,
+        "meanAbsoluteChannelDelta": 58.36632897542224
+      },
+      {
+        "a": "start",
+        "b": "move-strike",
+        "differentPixels": 2338410,
+        "differentChannels": 6816329,
+        "maxAbsoluteChannelDelta": 223,
+        "meanAbsoluteChannelDelta": 27.519140845326685
+      },
+      {
+        "a": "pause",
+        "b": "resumed",
+        "differentPixels": 0,
+        "differentChannels": 0,
+        "maxAbsoluteChannelDelta": 0,
+        "meanAbsoluteChannelDelta": 0
+      },
+      {
+        "a": "saved-title",
+        "b": "cold-title-later",
+        "differentPixels": 0,
+        "differentChannels": 0,
+        "maxAbsoluteChannelDelta": 0,
+        "meanAbsoluteChannelDelta": 0
+      },
+      {
+        "a": "move-strike",
+        "b": "continue",
+        "differentPixels": 1811122,
+        "differentChannels": 4511638,
+        "maxAbsoluteChannelDelta": 230,
+        "meanAbsoluteChannelDelta": 5.8585843308726355
+      },
+      {
+        "a": "pause",
+        "b": "continue-pause",
+        "differentPixels": 1619187,
+        "differentChannels": 3940145,
+        "maxAbsoluteChannelDelta": 178,
+        "meanAbsoluteChannelDelta": 4.082510470234265
+      }
+    ],
+    "captures": {
+      "title": {
+        "stageRgbaSha256": "5bef3780266828d30443ab3fcb3e933be08f34832041506ee9d12977f6dafa7c",
+        "captureSha256": "3c3fbdb33c31cf718a74608ae54ba458b8773aa2529ecd8e0f821ac29dac985a"
+      },
+      "start": {
+        "stageRgbaSha256": "2cb2149821447aff0b5edacf0170c1f65744057d49c452f235543efffd7d949d",
+        "captureSha256": "0d26e72d7220f67e063c4901949f2f31046d096b2fcad71ccd7a3e704b51f461"
+      },
+      "move-strike": {
+        "stageRgbaSha256": "3535e0fc62eab56aa4c9dcc31e0053fc62aaa09caf8899f1c642af9aad208216",
+        "captureSha256": "cfc359febdfe2354e5fcd65063faf9262590bef196f2001348db577dc2c9e989"
+      },
+      "pause": {
+        "stageRgbaSha256": "2954144c53ee53c3ae00e7d2da6be6f7ce87ac9e48f5e3bea49fe26a725e6700",
+        "captureSha256": "8d2d61a9c80ba29df571fc5fc051fef74e380effb902349618361d551030dbb1"
+      },
+      "resumed": {
+        "stageRgbaSha256": "2954144c53ee53c3ae00e7d2da6be6f7ce87ac9e48f5e3bea49fe26a725e6700",
+        "captureSha256": "416c4b7a248c3fb90bccb63a66178125fba38327214005bb6a786e40e3ab8f22"
+      },
+      "saved-title": {
+        "stageRgbaSha256": "3f90ff4c3c53b6161f272a414a26b3094516c0872dd1a6a2899b111db4a4e832",
+        "captureSha256": "67a0e5c48e5d4064bb8976d7d175c643d77966961811263e032e3ada9c743411"
+      },
+      "cold-title": {
+        "stageRgbaSha256": "952d4632300d5ced3851bb640cdf268f40779aa8997060cbec8437bc6b2f7835",
+        "captureSha256": "ad0ca9ba829264e6dbfa9a7277dc8b088ba32ce86a71a52a4d5aa8691767b7dc"
+      },
+      "cold-title-later": {
+        "stageRgbaSha256": "3f90ff4c3c53b6161f272a414a26b3094516c0872dd1a6a2899b111db4a4e832",
+        "captureSha256": "67a0e5c48e5d4064bb8976d7d175c643d77966961811263e032e3ada9c743411"
+      },
+      "continue": {
+        "stageRgbaSha256": "ee9955dd4b49b0077f399f69dea6680a900dee5db66a7c2f7ecb5cdc44a4d43d",
+        "captureSha256": "f3a49c6764629de1b2a3ba87206b08316cd17e039366769a62e7cb9fb4de2d87"
+      },
+      "continue-pause": {
+        "stageRgbaSha256": "c4d42638132612c865e579cf6e9d4d0f07f87057d9bd2374ab6df9663c0b5d58",
+        "captureSha256": "d76e5733233e85425752d66ad465785d6cbd2cd2209c8d5dae51b816a83e7527"
+      }
+    }
+  },
+  "limits": [
+    "A normal development-signed installed game and one physical device. No production signature or hardware coverage claim.",
+    "The initial eight-second sleep is an observed blank crop, not a calibrated startup duration. The title appeared on a later capture; no precise first-render latency was measured.",
+    "The continued battle had advanced under its own clock before the screenshot (54 HP before save and 43 HP observed after Continue); this demonstrates returning to the same battle, not exact persisted HP, inventory, RNG or animation-phase equality.",
+    "No audio listening or timing measurement, physical multitouch, device-loss test, sustained frame pacing, all-chapter physical completion or full browser/native effects parity claimed by this normal-build route."
+  ]
+}
