@@ -410,20 +410,6 @@
       "origin": "zlib 646b7f569718921d7d4b5b8e22572ff6c76f2596"
     },
     {
-      "path": "runtime/canvaskit.js",
-      "role": "optional-cpu-runtime",
-      "bytes": 96090,
-      "sha256": "bad20cb1b1eb5c8ffc3d744f3aebdfa68af4ee756d68853459f6155594b66ea9",
-      "origin": "Skia e2def78fa232884d4aedcf3ad92d4a0dd673b898 plus the recorded patch chain"
-    },
-    {
-      "path": "runtime/canvaskit.wasm",
-      "role": "optional-cpu-runtime",
-      "bytes": 8584562,
-      "sha256": "0bead90e2f57b6da3874e87461bbc08a4d54693395916d4837634e9c4014f452",
-      "origin": "Skia e2def78fa232884d4aedcf3ad92d4a0dd673b898 plus the recorded patch chain"
-    },
-    {
       "path": "source/args.gn",
       "role": "portable-build-configuration",
       "bytes": 2216,
@@ -492,16 +478,6 @@
       "bytes": 35949,
       "sha256": "0273da289fbac4d2a1c71a42d175f4ee32c658c0e2c8458f008eed1f747e8181",
       "origin": "Ordered patch on pinned Skia source; Skia BSD notices and first-party Apache wrappers retained"
-    },
-    {
-      "path": "runtime/line-bidi-r1/canvaskit.js",
-      "bytes": 96090,
-      "sha256": "bad20cb1b1eb5c8ffc3d744f3aebdfa68af4ee756d68853459f6155594b66ea9"
-    },
-    {
-      "path": "runtime/line-bidi-r1/canvaskit.wasm",
-      "bytes": 8600088,
-      "sha256": "f8663379ec64595cfa5a2ecb2cc3a8cc4637dcfba6209172da65a05c7ba24151"
     },
     {
       "path": "source/patches/08-final-line-bidi.patch",

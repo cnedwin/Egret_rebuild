@@ -361,6 +361,9 @@ test('CRLF and CR layout retains authored UTF16 ranges and matches LF raster', a
   assert.equal(authored.offsetY, lf.offsetY);
   assert.deepEqual(pixels(authored), pixels(lf));
 });
+// A module built before layout-r1 has neither of the two names patch 09 binds: the EgretParagraphLayoutVersion constant
+// and Paragraph.prototype.hasLineEllipsis. The earlier runtime left the repository after commit 5cc30b24e0b8, so this
+// test takes both names away from a fresh instance of the current runtime, whose classes no other test shares.
 test('older actual native modules retain basic paragraphs and refuse unqualified line clamp', async t => {
   const temporaryRoot = fs.realpathSync(os.tmpdir()),
     temporary = fs.mkdtempSync(path.join(temporaryRoot, 'egret-paragraph-legacy-'));
@@ -374,12 +377,18 @@ test('older actual native modules retain basic paragraphs and refuse unqualified
       fs.rmSync(temporary, { recursive: true });
     }
   });
-  const cjs = path.join(temporary, 'legacy.cjs');
-  fs.copyFileSync(new URL('runtime/line-bidi-r1/canvaskit.js', vendor), cjs);
-  const ck = await createRequire(import.meta.url)(cjs)({
-    locateFile: () => fileURLToPath(new URL('runtime/line-bidi-r1/canvaskit.wasm', vendor))
-  });
   const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', vendor), 'utf8'));
+  const cjs = path.join(temporary, 'legacy.cjs');
+  fs.copyFileSync(new URL(manifest.runtime.glue, vendor), cjs);
+  const ck = await createRequire(import.meta.url)(cjs)({
+    locateFile: () => fileURLToPath(new URL(manifest.runtime.wasm, vendor))
+  });
+  assert.equal(ck.EgretParagraphLayoutVersion, 1);
+  assert.equal(typeof ck.Paragraph.prototype.hasLineEllipsis, 'function');
+  assert.ok(delete ck.EgretParagraphLayoutVersion);
+  assert.ok(delete ck.Paragraph.prototype.hasLineEllipsis);
+  assert.equal(ck.EgretParagraphLayoutVersion, undefined);
+  assert.equal(ck.Paragraph.prototype.hasLineEllipsis, undefined);
   provider = createCanvasKitParagraphProvider({
     canvasKit: ck,
     buildIdentity: 'legacy-native-line-bidi',

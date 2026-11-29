@@ -10,7 +10,7 @@ test('optional paragraph resources retain exact runtime, font, source and legal 
   assert.equal(manifest.defaultSdkRuntimeDependency, false);
   assert.equal(manifest.automaticNetworkAccess, false);
   assert.equal(manifest.runtime.finalSoftWrappedLineL1Integrated, true);
-  assert.equal(manifest.files.length, 56);
+  assert.equal(manifest.files.length, 52);
   const names = new Set();
   for (const row of manifest.files) {
     assert.match(row.path, /^[A-Za-z0-9._/-]+$/);
@@ -25,7 +25,6 @@ test('optional paragraph resources retain exact runtime, font, source and legal 
     assert.ok(names.has(font.path));
     for (const notice of font.notices) assert.ok(names.has(notice));
   }
-  for (const file of ['canvaskit.js', 'canvaskit.wasm']) assert.ok(names.has('runtime/' + file));
   assert.ok(names.has(manifest.runtime.glue));
   assert.ok(names.has(manifest.runtime.wasm));
   assert.equal(manifest.payloadBytes.runtime, 8696388);

@@ -136,7 +136,8 @@ async function fixture(autocrlf, body) {
       preservedOriginals: [
         { path: 'assets/original.bin', bytes: binaryBytes.length, sha256: sha(binaryBytes) },
         { path: 'third-party/upstream.LICENSE', bytes: licenseBytes.length, sha256: sha(licenseBytes) }
-      ]
+      ],
+      largeFiles: []
     };
     put(root, 'tools/repository-hygiene-baseline.json', Buffer.from(JSON.stringify(policy, null, 2) + '\n'));
     gitRead(root, ['add', '--', '.']);
@@ -326,6 +327,38 @@ test('the retired docs/ directory takes no file again', { concurrency: false }, 
     assert.deepEqual(
       (await inspect(gate, root)).issues.filter(issue => issue.startsWith('retired docs/')),
       ['retired docs/ directory: docs/evidence/run.json']
+    );
+  })
+);
+
+test('a file over 4 MiB needs its largeFiles row, and the row its file', { concurrency: false }, async () =>
+  fixture('false', async (root, policy) => {
+    const gate = await loadGate();
+    const large = issues => issues.filter(issue => /4 MiB|large file/.test(issue));
+    assert.deepEqual((await inspect(gate, root)).issues, []);
+    put(root, 'assets/limit.bin', Buffer.alloc(4 * 1024 * 1024, 7));
+    assert.deepEqual((await inspect(gate, root)).issues, []);
+    put(root, 'assets/build.wasm', Buffer.alloc(4 * 1024 * 1024 + 1, 7));
+    assert.deepEqual(large((await inspect(gate, root)).issues), [
+      'file over 4 MiB without its largeFiles row: assets/build.wasm (4194305 bytes)'
+    ]);
+    const admit = rows =>
+      put(
+        root,
+        'tools/repository-hygiene-baseline.json',
+        Buffer.from(JSON.stringify({ ...policy, largeFiles: rows }, null, 2) + '\n')
+      );
+    admit([{ path: 'assets/build.wasm', bytes: 4 * 1024 * 1024 + 1 }]);
+    assert.deepEqual((await inspect(gate, root)).issues, []);
+    put(root, 'assets/build.wasm', Buffer.alloc(4 * 1024 * 1024 + 2, 7));
+    assert.deepEqual(large((await inspect(gate, root)).issues), [
+      'file over 4 MiB without its largeFiles row: assets/build.wasm (4194306 bytes)'
+    ]);
+    unlinkSync(path.join(root, 'assets', 'build.wasm'));
+    assert.deepEqual(large((await inspect(gate, root)).issues), ['missing large file: assets/build.wasm']);
+    admit([{ path: 'assets/limit.bin', bytes: 4 * 1024 * 1024 }]);
+    assert.ok(
+      (await inspect(gate, root)).issues.includes('invalid repository byte policy: Invalid or duplicate largeFiles row')
     );
   })
 );

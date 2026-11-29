@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "The paragraph example keeps one CanvasKit runtime",
+    "body": "The paragraph example's vendor directory kept three CanvasKit builds, 26.1 MB, although every example loads only runtime/layout-r1/. The two earlier builds, runtime/canvaskit.* and runtime/line-bidi-r1/, are removed, which takes 17.4 MB from a checkout; their bytes remain at commit 5cc30b24e0b8, whose vendor manifest records their hashes. The test that compared ordinary paragraphs with the earlier build now checks the current build against pixel digests recorded from it, and the test of a module without line clamp takes the two names patch 09 adds away from a fresh instance of the current build. The repository hygiene check now refuses a file over 4 MiB unless tools/repository-hygiene-baseline.json names it in largeFiles with the most bytes it may have; four files are listed."
+  },
+  "zh": {
+    "title": "段落示例只保留一份 CanvasKit 运行库",
+    "body": "段落示例的 vendor 目录存有三份 CanvasKit 构建，共 26.1 MB，而所有示例只加载 runtime/layout-r1/。两份旧构建 runtime/canvaskit.* 和 runtime/line-bidi-r1/ 已删除，检出体积减少 17.4 MB；它们的字节保留在提交 5cc30b24e0b8 中，该提交的 vendor 清单记录了它们的哈希。原先把普通段落与旧构建比较的测试，改为用从旧构建记录的像素摘要检查当前构建；不支持行数限制的模块测试，改为从当前构建的新实例上去掉补丁 09 加入的两个名称。仓库卫生检查现在拒绝超过 4 MiB 的文件，除非 tools/repository-hygiene-baseline.json 的 largeFiles 列出它及其允许的最大字节数；目前列出四个文件。"
+  }
+}

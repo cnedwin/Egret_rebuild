@@ -29,7 +29,7 @@ const text = 'abc \u202Bمرحبا 123     \u202C xyz';
 
 ## 资源、源码与兼容
 
-[vendor 清单](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/paragraph-panel/vendor/manifest.json) 选择 `runtime/line-bidi-r1/`。glue 为 96,090 字节，Wasm 为 8,600,088 字节，当前运行库合计 8,696,178 字节。三个未改动字体共 17,148,712 字节，当前可选载荷为 25,844,890 原始字节。这不是压缩传输或活动内存测量。旧运行库保持原始字节，用于历史兼容比较，示例不加载旧版本。
+本项工作在 [vendor 清单](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/paragraph-panel/vendor/manifest.json) 中选择 `runtime/line-bidi-r1/`。glue 为 96,090 字节，Wasm 为 8,600,088 字节，当时选定的运行库合计 8,696,178 字节。三个未改动字体共 17,148,712 字节，当时选定的可选载荷为 25,844,890 原始字节。这不是压缩传输或活动内存测量。之后[布局控制](paragraph-layout-controls.md)的 `runtime/layout-r1/` 取代了它。line-bidi-r1 运行库和更早的运行库在提交 `5cc30b24e0b8` 之后离开 `main`；两者在该提交中保持原始字节，[该提交的清单](https://github.com/cnedwin/Egret_rebuild/blob/5cc30b24e0b8edc32441676dd453525e0dc95b0f/examples/paragraph-panel/vendor/manifest.json)记录了它们的哈希。历史兼容比较现在用从更早运行库记录的像素摘要检查当前运行库。
 
 在现有 00–07 patch 链之后应用 `source/patches/08-final-line-bidi.patch`，增量涉及七个原生文件。原 full-paragraph solver、私有资格验证导出、上游算法及法律原件保持完整。补丁已在精确的前一版七文件源码状态上回放，并与编译输入逐字节比较；尚未观察完整净机重建。原生 Emscripten 构建使用单独固定的构建期 Node 工具链；仓库 SDK 开发与测试要求 Node 26.7.0。
 
