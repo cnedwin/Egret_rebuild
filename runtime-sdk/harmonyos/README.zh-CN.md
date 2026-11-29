@@ -112,7 +112,7 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 
 [蒙皮构建记录](../measurements/openharmony-portable-skin-link.json) 保留了后续 6,234,672 字节 ARM64 动态库的校验值。生成的鸿蒙游戏在裸 JS 环境中产生两帧 1,416 字节的命令。触点将第二个关节的 Y 向位移从 0 改为 0.6，暂停恢复后完整帧和颜色图页一致。原生宿主通过同一套 SDK 链接了共享 Rust 校验与 GLES 蒙皮路径，GPU 像素和帧时仍待真机验证。
 
-公开 API 20 的 ArkTS 编译器将生成工程的游戏页面和 Ability 分别编译成 20,804 和 5,652 字节的 Ark 字节码。SDK 反汇编工具确认了原生渲染模块的导入和加载页面的调用。类型检查为零错误，保留一条关于 SDK 无法验证原生库导入的警告。游戏页面用独立的逻辑尺寸换算坐标，Ability 会处理页面加载失败。早期整帧蒙皮旗帜示例的 OpenHarmony HAP 内包含经正式 Stage 流程另行编译的 17,864 字节 ES 模块、资源索引、原模型、游戏脚本和两份 ARM64 动态库，共 3,270,373 字节。使用驻留几何的双角色交战示例另含两名角色的模型及关卡脚本，Release HAP 为 9,886,379 字节。[双角色测量记录及 HAP 校验](../measurements/openharmony-portable-stream-duel.json)。商业目标使用同一官方插件时，提示缺少 `DEVECO_SDK_HOME`。商业整包、签名和设备运行仍待验收。
+公开 API 20 的 ArkTS 编译器将生成工程的游戏页面和 Ability 分别编译成 20,804 和 5,652 字节的 Ark 字节码。SDK 反汇编工具确认了原生渲染模块的导入和加载页面的调用。类型检查为零错误，保留一条关于 SDK 无法验证原生库导入的警告。游戏页面用独立的逻辑尺寸换算坐标，Ability 会处理页面加载失败。早期整帧蒙皮旗帜示例的 OpenHarmony HAP 内包含经正式 Stage 流程另行编译的 17,864 字节 ES 模块、资源索引、原模型、游戏脚本和两份 ARM64 动态库，共 3,270,373 字节。使用驻留几何的双角色交战示例另含两名角色的模型及关卡脚本，Release HAP 为 9,886,379 字节。[双角色测量记录及 HAP 校验](../measurements/openharmony-portable-stream-duel.json)。商业目标使用同一官方插件时，提示缺少 `DEVECO_SDK_HOME`。该次构建因此尚未验证商业整包、签名和设备运行。
 
 复跑原生链接时，将 `OHOS_NATIVE` 指向 SDK 的 `native` 目录，在生成的工程内先运行 `node build.mjs --native`，再执行以下命令。
 
@@ -122,6 +122,8 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 "$OHOS_NATIVE/llvm/bin/llvm-readelf" -h -d -n native-build/libegret_runtime.so
 ```
 
-华为商业 DevEco/Hvigor 的 HAP 装配、签名、设备安装、GPU 像素、触控、后台恢复及帧时仍待验证。已有测试是在宿主文件系统上中断写入进程，整机掉电时的存档持久性仍需按设备验证。
+2026 年 11 月 30 日，商业 HarmonyOS 26.0.1.120 Beta1 SDK 基于引擎提交 74bb9f5f 构建了 14,988,222 字节的开发签名 arm64 HAP。搭载 HarmonyOS 7.0.0.111（API 26）的 Pura 70 Ultra 实际安装并运行。系统派发触点开始两场交战、选择招式、进入败局、重开并最终通关（林冲血量 104、敌方血量 0）。首次选招时切 Home 四秒后返回，同一进程仍在，893,340 个游戏区域像素完全一致。此轮未测手机 GPU 计时或原生分配计数。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json)。
+
+更多设备生命周期及帧时仍待验证。已有测试是在宿主文件系统上中断写入进程，整机掉电时的存档持久性仍需按设备验证。
 
 参考：[XComponent Surface 生命周期](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [NativeWindow C API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-external-window-h/) · [JSVM 原生 API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-jsvm-h/) · [官方命令行构建](https://developer.huawei.com/consumer/en/doc/doccenter-deveco-studio/ide-command-line-building-app/) · [Rust OpenHarmony 目标](https://doc.rust-lang.org/stable/rustc/platform-support/openharmony.html) · [官方工具链下载](https://developer.huawei.com/consumer/cn/download/)。

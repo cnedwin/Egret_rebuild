@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Commercial HarmonyOS device acceptance for the portable Fodder Yard",
+    "body": "A development-signed ARM64 HAP installed and ran on a Pura 70 Ultra with HarmonyOS 7.0.0.111. Both parties, system-injected touch, defeat, restart, victory and same-process background recovery were observed. The 893,340-pixel game region was identical before and after returning from Home. Phone performance and broader compatibility remain open."
+  },
+  "zh": {
+    "title": "便携草料场通过商用鸿蒙真机验收",
+    "body": "开发签名 ARM64 HAP 在搭载 HarmonyOS 7.0.0.111 的 Pura 70 Ultra 上安装并运行。实测两队交战、系统派发触控、败局、重开、胜利及同进程后台恢复，返回游戏前后 893,340 个游戏区域像素完全一致。手机性能与更广泛的兼容性仍待验证。"
+  }
+}
