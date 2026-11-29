@@ -502,3 +502,247 @@ test('NM12 a native UI opened during a held contact owns the release; the underl
   marker.dispose();
   marks.dispose();
 });
+
+test('NM13 deferred placement retains the native display revision for the same redirected final anchor', async t => {
+  const { engine, scope, make, layer } = await fixture(t);
+  const marker = layer.add(make(), { target: [0, 0, -10] });
+  const watch = engine.watchDisplayRevision(scope);
+  const redirect = candidates => {
+    assert.equal(candidates.length, 1);
+    assert.ok(close(candidates[0].rawPoint.x, 400));
+    assert.ok(candidates[0].place(470, 240));
+  };
+  layer.update(redirect);
+  const immediate = watch.revision;
+  layer.update(redirect);
+  assert.ok(watch.revision > immediate, 'the original immediate route changes raw then resolved position');
+  layer.update(redirect, { deferredPlacement: true });
+  const revision = watch.revision;
+  layer.update(redirect, { deferredPlacement: true });
+  assert.equal(watch.revision, revision, 'same final placement must not dirty the on-demand stage');
+  assert.ok(marker.visible && close(marker.point.x, 470) && close(marker.point.y, 240));
+  assert.ok(close(marker.display.localToGlobal(0, 0).x, 470));
+});
+
+test('NM14 deferred placement commits native action, hidden state and final order once, without transient writes', async t => {
+  const { engine, scope, make, overlay, sceneCanvas, camera } = await fixture(t);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 }),
+    semantics = createUiSemantics();
+  t.after(() => semantics.dispose());
+  const marks = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera,
+    semantics
+  });
+  const log = [];
+  const a = marks.add(make(), {
+    target: [0, 0, -10],
+    interaction: { id: 'a', name: 'A', onActivate: () => log.push('a') }
+  });
+  const b = marks.add(make(), {
+    target: [0, 0, -10],
+    interaction: { id: 'b', name: 'B', onActivate: () => log.push('b') }
+  });
+  const options = { deferredPlacement: true },
+    watch = engine.watchDisplayRevision(scope);
+  let calls = 0;
+  const redirect = candidates => {
+    calls++;
+    assert.ok(candidates[0].place(470, 240));
+    assert.ok(candidates[1].place(470, 240));
+    candidates[0].toFront();
+    candidates[1].toFront();
+    candidates[0].hide();
+  };
+  marks.update(redirect, options);
+  assert.equal(a.visible, false);
+  assert.equal(marks.hitTest(470, 240), b);
+  const revision = watch.revision;
+  marks.update(redirect, options);
+  assert.equal(calls, 2);
+  assert.equal(watch.revision, revision, 'same final hidden state, order, hit area and position are retained');
+  semantics.publish();
+  assert.deepEqual(semantics.snapshot.nodes.find(n => n.id === 'b').bounds, { x: 448, y: 218, width: 44, height: 44 });
+  assert.equal(semantics.perform('a', 'activate'), false);
+  const contact = pointer.begin({
+    pointerId: 1,
+    pointerType: 'touch',
+    globalX: 470,
+    globalY: 240,
+    buttons: 1,
+    timestamp: 10
+  });
+  pointer.end(contact, { globalX: 470, globalY: 240, buttons: 0, timestamp: 20 });
+  assert.deepEqual(log, ['b']);
+});
+
+test('NM15 deferred candidate decisions are frame-local, infeasible plans are unchanged, and a throwing resolver does not commit', async t => {
+  const { engine, scope, make, overlay, sceneCanvas, camera } = await fixture(t);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 });
+  const marks = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera
+  });
+  const marker = marks.add(make(), { target: [0, 0, -10], interaction: { id: 'plan', name: 'Plan', onActivate() {} } });
+  const options = { deferredPlacement: true },
+    watch = engine.watchDisplayRevision(scope);
+  marks.update();
+  let escaped;
+  marks.update(candidates => {
+    const c = (escaped = candidates[0]);
+    assert.deepEqual(c.rect, { x: 378, y: 178, width: 44, height: 44 });
+    assert.ok(c.place(470, 240));
+    assert.deepEqual(c.rect, { x: 448, y: 218, width: 44, height: 44 });
+    assert.equal(c.place(0, 0), false);
+    assert.deepEqual(c.rect, { x: 448, y: 218, width: 44, height: 44 });
+    c.hide();
+    assert.ok(c.place(480, 250), 'a feasible final placement can follow a planned hide');
+    assert.equal(marker.point.x, 400, 'published marker remains the previous committed view inside the resolver');
+    assert.equal(marks.hitTest(400, 200), marker);
+    assert.equal(marks.hitTest(480, 250), undefined);
+  }, options);
+  assert.ok(marker.visible && close(marker.point.x, 480));
+  assert.equal(marks.hitTest(480, 250), marker);
+  assert.equal(escaped.place(500, 250), false);
+  escaped.hide();
+  escaped.toFront();
+  const revision = watch.revision;
+  assert.throws(
+    () =>
+      marks.update(c => {
+        c[0].place(520, 260);
+        c[0].hide();
+        c[0].toFront();
+        throw Error('resolver');
+      }, options),
+    /resolver/
+  );
+  assert.equal(watch.revision, revision);
+  assert.ok(marker.visible && close(marker.point.x, 480));
+  assert.equal(marks.hitTest(480, 250), marker);
+  assert.throws(() => marks.update(() => {}, { deferredPlacement: 'yes' }), { code: 'WORLD3D_INPUT_INVALID' });
+  assert.throws(() => marks.update(() => marks.update(undefined, options), options), { code: 'WORLD3D_INPUT_INVALID' });
+  assert.equal(watch.revision, revision);
+});
+
+test('NM16 explicit marker retirement, retargeting and visibility changes invalidate a deferred plan; foreground retains pointer ownership', async t => {
+  const { engine, scope, make, overlay, sceneCanvas, camera } = await fixture(t);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 }),
+    semantics = createUiSemantics();
+  t.after(() => semantics.dispose());
+  const marks = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera,
+    semantics
+  });
+  const options = { deferredPlacement: true };
+  let hits = 0;
+  const marker = marks.add(make(), {
+    target: [0, 0, -10],
+    interaction: { id: 'target', name: 'Target', onActivate: () => hits++ }
+  });
+  marks.update();
+  const held = pointer.begin({
+    pointerId: 1,
+    pointerType: 'touch',
+    globalX: 400,
+    globalY: 200,
+    buttons: 1,
+    timestamp: 10
+  });
+  marks.update(c => {
+    assert.ok(c[0].place(470, 240));
+    marker.retarget([0, 1, -10]);
+    assert.equal(c[0].place(500, 240), false, 'old projection cannot place a newly retargeted marker');
+  }, options);
+  semantics.publish();
+  assert.equal(semantics.perform('target', 'activate'), false);
+  pointer.end(held, { globalX: 400, globalY: 200, buttons: 0, timestamp: 20 });
+  assert.equal(hits, 0);
+  marks.update(undefined, options);
+  assert.ok(marker.visible && marker.point.y < 200);
+  marks.update(c => {
+    assert.ok(c[0].place(470, 240));
+    marker.setVisible(false);
+    marker.setVisible(true);
+  }, options);
+  assert.equal(marker.visible, false, 'visibility re-enable requests the following update, not a stale plan');
+  marks.update(c => c[0].place(470, 240), options);
+  const contact = pointer.begin({
+    pointerId: 2,
+    pointerType: 'touch',
+    globalX: 470,
+    globalY: 240,
+    buttons: 1,
+    timestamp: 30
+  });
+  const front = make(0, 0, 80, 80);
+  front.x = 430;
+  front.y = 200;
+  front.hitArea = { x: 0, y: 0, width: 80, height: 80 };
+  front.touchEnabled = true;
+  engine.stage.addChild(front);
+  marks.update(c => {
+    c[0].place(470, 240);
+    c[0].toFront();
+  }, options);
+  assert.equal(marks.hitTest(470, 240), undefined);
+  pointer.end(contact, { globalX: 470, globalY: 240, buttons: 0, timestamp: 40 });
+  assert.equal(hits, 0);
+  front.visible = false;
+  const b = marks.add(make(), { target: [0, 0, -10] });
+  marks.update(c => {
+    c[1].toFront();
+    b.dispose();
+    c[0].place(470, 240);
+  }, options);
+  assert.equal(b.display.parent, undefined);
+  assert.equal(b.display.isDisposed, false);
+  assert.equal(marks.hitTest(470, 240), marker);
+  marks.dispose();
+  assert.equal(marker.display.isDisposed, false);
+});
+
+test('NM17 deferred dynamic action names are validated before any final native placement is committed', async t => {
+  const { engine, scope, make, overlay, sceneCanvas, camera } = await fixture(t);
+  const pointer = createPointerInput({ engine, scope, width: 800, height: 400 });
+  const marks = webgl2.createNativeScreenMarkers3D({
+    game: { ...overlay.game, pointer },
+    canvas: overlay.canvas,
+    sceneCanvas,
+    camera
+  });
+  let name = 'Second';
+  const a = marks.add(make(), { target: [0, 0, -10], interaction: { id: 'first', name: 'First', onActivate() {} } });
+  const b = marks.add(make(), {
+    target: [2, 0, -10],
+    interaction: { id: 'second', name: () => name, onActivate() {} }
+  });
+  const watch = engine.watchDisplayRevision(scope),
+    options = { deferredPlacement: true };
+  marks.update();
+  const previous = [a.point.x, b.point.x, watch.revision];
+  assert.throws(
+    () =>
+      marks.update(c => {
+        c[0].place(470, 240);
+        c[1].place(550, 240);
+        name = '';
+      }, options),
+    { code: 'WORLD3D_INPUT_INVALID' }
+  );
+  assert.deepEqual([a.point.x, b.point.x, watch.revision], previous);
+  name = 'Ready';
+  marks.update(c => {
+    c[0].place(470, 240);
+    c[1].place(550, 240);
+  }, options);
+  assert.equal(marks.hitTest(470, 240), a);
+  assert.equal(marks.hitTest(550, 240), b);
+});

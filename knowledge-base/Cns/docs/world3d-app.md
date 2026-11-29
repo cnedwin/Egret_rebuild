@@ -222,6 +222,8 @@ const hovered = marks.hitTest(stageX, stageY);
 - 对大量逻辑记录，在分配或复用可见池前调用一次 `const frame = marks.projectFrame()`。画布宽高尚不可用时返回 undefined。读取 `frame.screen`、`frame.safe`、`frame.unitsPerCssPixel.{x,y}`；逐候选调用 `frame.project(target, offset?, reusableOutput?)`。结果包括舞台 x/y、深度、onScreen、inFront 及相机世界距离。仅在需要 Play 设计单位时调用 `play.fromStage`。快照仅供同一帧同步投影使用。
 - 可选 `update(resolve)` 在标准投影后提供可行显示候选，含 `marker`、`rawPoint`、预留范围 `rect`、`place(stageX,stageY)`（超出有效区域返回 false）、`hide()`、`toFront()`。调用方可自行确定优先级、HUD 躲避与有限可见池，无额外时钟或 DOM 输入。落点覆盖仅持续到下次更新，候选操作仅在当前回调内有效。`hitTest` 查询**实际**舞台命中，不另行猜测，遵守前景顺序。
 
+如果解析器每帧都会重定向、隐藏或提升标记，可用 `marks.update(resolve, { deferredPlacement: true })` 选择延迟放置。候选的 `rawPoint`、`rect` 表示本帧投影及计划锚点，而 `marker.point`、`marker.visible` 与真实舞台命中仍以已提交的显示状态为准，直到本次调用返回。可行的 `place` 修改计划，不可行时不改变计划；`hide` 和 `toFront` 也只计划最终结果。同步解析器成功返回且动态动作名称通过校验后，才提交最终位置、可见性、命中范围、动作和顺序。相同默认投影每帧被重定向到相同最终落点时，不再无谓地弄脏按需绘制的舞台。解析器抛错时丢弃本次放置计划并传递异常；显式标记生命周期方法仍立即生效：释放、重定目标或改变可见性会使该标记的旧计划失效，下次更新才放置新目标。延迟放置期间不接受嵌套更新，逃逸的候选在解析器返回后不能操作。不传此选项仍为原先的即时模式。其他显示内容也变化时，应实测保留帧与提交帧结果。
+
 实浏览器交互测试 `node tests/world3d-marker-interaction-browser.mjs <Playwright index.mjs 绝对路径>` 验证独立 overlay 和实际 attached Play：触屏命中、语义投影、已有键盘/管理焦点、前景命中、转屏、池化名称及释放。浏览器触屏模拟不是实体手机实测。
 
 ## 引擎的 2D 界面叠在场景上
