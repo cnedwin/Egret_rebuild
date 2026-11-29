@@ -248,6 +248,58 @@ try {
   } catch (error) {
     report.cases.push({ id: 'dispose-late-grant', passed: false, error: String(error) });
   }
+  // A press, its release and a move away can all reach a Play3D game before its next update, as on a slow frame:
+  // the tap is found where the pointer went down. A press beside a thing, then a move onto it, is not that thing's.
+  try {
+    const result = await page.evaluate(async () => {
+      const { play3d } = await import('@egret/engine/webgl2/world3d');
+      const holder = document.createElement('div');
+      holder.style.cssText = 'position:fixed;left:0;top:0;width:160px;height:120px';
+      document.body.append(holder);
+      const taps = [];
+      const game = await play3d({
+        parent: holder,
+        width: 160,
+        height: 120,
+        backend: 'webgl2',
+        audio: false,
+        setup(g) {
+          g.onTap(g.box(2, 2, 2, 0xff6020), () => taps.push(g.time));
+        }
+      });
+      const frames = async count => {
+        for (let i = 0; i < count; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      };
+      try {
+        await frames(3);
+        const box = game.canvas.getBoundingClientRect(),
+          middle = [80, 60],
+          corner = [8, 8];
+        // In one task, so no update comes between the three.
+        const click = (from, to) => {
+          const mouse = { pointerType: 'mouse', pointerId: 1, isPrimary: true, bubbles: true };
+          const at = ([x, y]) => ({ clientX: box.left + x, clientY: box.top + y });
+          game.canvas.dispatchEvent(new PointerEvent('pointerdown', { ...mouse, ...at(from), buttons: 1 }));
+          window.dispatchEvent(new PointerEvent('pointerup', { ...mouse, ...at(from), buttons: 0 }));
+          window.dispatchEvent(new PointerEvent('pointermove', { ...mouse, ...at(to), buttons: 0 }));
+        };
+        click(middle, corner);
+        await frames(4);
+        const pressedOn = taps.length;
+        click(corner, middle);
+        await frames(4);
+        const pressedBeside = taps.length - pressedOn;
+        return { pressedOn, pressedBeside, pointer: [game.pointer.x, game.pointer.y] };
+      } finally {
+        await game.dispose();
+        holder.remove();
+      }
+    });
+    assert.deepEqual(result, { pressedOn: 1, pressedBeside: 0, pointer: [80, 60] });
+    report.cases.push({ id: 'play3d-tap-where-pressed', passed: true, result });
+  } catch (error) {
+    report.cases.push({ id: 'play3d-tap-where-pressed', passed: false, error: String(error) });
+  }
   report.errors = errors;
   assert.deepEqual(errors, []);
   assert(

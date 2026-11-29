@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "A Play3D tap is found where the pointer went down",
+    "body": "On a 3D thing, `game.onTap` now sends its ray through the place where the pointer went down. It used to send it through where the pointer was at the next update. A mouse that moved on in between, as on a slow frame, could then miss the thing it pressed, or tap a thing it had only moved onto."
+  },
+  "zh": {
+    "title": "Play3D 的点击按指针按下的位置判定",
+    "body": "3D 物体上的 `game.onTap` 现在从指针按下的位置发出射线。之前用的是下一次 update 时指针所在的位置：鼠标如果在这之间移开（例如遇到一帧很慢），按下的物体可能点不中，只是移到上面的物体反而被点中。"
+  }
+}

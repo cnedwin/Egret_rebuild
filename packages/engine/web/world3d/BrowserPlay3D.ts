@@ -8,6 +8,7 @@ import { EgretError } from '@egret/runtime';
 import type { DisplayObject, Scope } from '@egret/runtime';
 import { play } from '../play.js';
 import type { PlayGame, PlayOptions } from '../play.js';
+import { playPressOrigin } from '../BrowserPlay.js';
 import { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
@@ -518,8 +519,8 @@ export interface Play3DGame
    */
   add(model: Object3D, at?: PlayPlace3D): PlayThing3D;
   /**
-   * Calls the function when the thing is tapped or clicked, by a ray from the camera through the pointer; the
-   * nearest thing hit gets it. A sprite of the interface is given to `onTap` of `play` as before.
+   * Calls the function when the thing is tapped or clicked, by a ray from the camera through where the pointer went
+   * down; the nearest thing hit gets it. A sprite of the interface is given to `onTap` of `play` as before.
    */
   onTap(target: PlayThing3D | DisplayObject, callback: () => unknown): void;
   /** Takes a thing or a lamp out of the world, or a sprite off the interface. */
@@ -842,6 +843,8 @@ export async function createPlay3DSession(
   if ((options as { canvas?: unknown }).canvas !== undefined) throw invalid('play3d makes its own canvases');
 
   let game: Play3DGame | undefined,
+    // The flat game the 3D game is made from.
+    flatGame: PlayGame | undefined,
     app: World3DApp | undefined,
     creatingApp: Promise<World3DApp> | undefined,
     surface: Play3DSurface | undefined;
@@ -1084,11 +1087,9 @@ export async function createPlay3DSession(
     scene.updateWorldMatrices();
     // The picture covers what the window shows, which reaches past the design with fit 'expand'.
     const shown = flat.screen;
-    ray.setFromCamera(
-      ((flat.pointer.x - shown.x) / shown.width) * 2 - 1,
-      1 - ((flat.pointer.y - shown.y) / shown.height) * 2,
-      eye
-    );
+    // A mouse may have moved on since it went down: the ray goes where it was pressed, when the flat game tells it.
+    const at = (flatGame === undefined ? undefined : playPressOrigin(flatGame)) ?? flat.pointer;
+    ray.setFromCamera(((at.x - shown.x) / shown.width) * 2 - 1, 1 - ((at.y - shown.y) / shown.height) * 2, eye);
     let hits;
     try {
       hits = ray.intersect(scene);
@@ -1534,6 +1535,7 @@ export async function createPlay3DSession(
         // The app sets the camera's shape from the canvas before each frame it draws; the angle follows it there.
         app?.show(scene, eye, { onUpdate: fitEye });
         surface.show?.(scene, eye);
+        flatGame = given;
         game = extend(given);
       } else clear();
       try {
