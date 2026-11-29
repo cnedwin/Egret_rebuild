@@ -1,0 +1,51 @@
+{
+  "schema": "egret-harmonyos-native-network/1",
+  "date": "2026-11-30",
+  "engineBaseCommit": "74bb9f5f94f59b08c5c7a1c40959e44c7deecaa3",
+  "fixture": "runtime-sdk/harmonyos/examples/network-probe.mjs with public echo URLs supplied at export",
+  "device": {
+    "model": "Huawei Pura 70 Ultra (HBP-AL00)",
+    "system": "HarmonyOS 7.0.0.111",
+    "apiLevel": 26,
+    "transport": "USB HDC, signed app using system NetworkKit"
+  },
+  "build": {
+    "sdk": "Commercial HarmonyOS 26.0.1.120 Beta1",
+    "abi": "arm64-v8a",
+    "package": "com.egret.runtime",
+    "versionCode": 3,
+    "minimumApi": 23,
+    "targetApi": 26,
+    "signedHapBytes": 3273691,
+    "signedHapSha256": "55c272afbbc9ec1976b69f7453ea29c77880631e9320abe077487561b0824e8d",
+    "install": "pass"
+  },
+  "routes": {
+    "https": "https://postman-echo.com/get?egret=1",
+    "wss": "wss://websocket-echo.com/",
+    "wssPayload": [0, 255, 42],
+    "httpsSource": "https://learning.postman.com/docs/reference/developer-resources/echo-api",
+    "wssSource": "https://github.com/websockets/ws/blob/master/README.md"
+  },
+  "results": {
+    "httpsStatus200Nonempty": "pass",
+    "wssConnect": "pass",
+    "wssSend": "pass",
+    "wssReceiveAndExactBinaryMatch": "pass",
+    "unlistedOriginRefused": "pass",
+    "abortBeforeDispatch": "pass"
+  },
+  "earlierAttempt": {
+    "wss": "wss://ws.postman-echo.com/raw",
+    "signedHapSha256": "d0eb2bb8967a50b200c2f485401384571dafc8f07668c983cfb7cb3eec1f12d6",
+    "deviceResult": "HTTPS, origin refusal and cancellation passed; WebSocket probe failed.",
+    "separateWindowsNode26Result": "The Postman WSS connection opened; sending the same three binary bytes caused an error and close code 1006. The replacement documented echo endpoint opened and returned all three original bytes.",
+    "screenshotSha256": "39d80f805849f9afb4584c5b7f55dc40995ccd1542b416bb530963fe616806c8"
+  },
+  "screenshotSha256": "8d3d668e171b90d0306ddca593c7c691238c711c91723ff7ad3d9cd0f80dc371",
+  "limits": [
+    "All four result tiles and all three WSS phase markers were green on the physical device.",
+    "The public endpoints are test services; they provide no evidence for a customer's server protocol or durable production availability.",
+    "The run did not measure throughput, background transport recovery, send acknowledgment by the server beyond echo, transport resource counts, TLS-error handling, or WSS redirect isolation."
+  ]
+}

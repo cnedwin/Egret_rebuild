@@ -8,6 +8,7 @@ export interface TickResult {
   width: number;
   height: number;
   reads?: AssetRead[];
+  networkJobs?: string;
 }
 export const open: (script: Uint8Array, filesDirectory: string) => void;
 export const surface: (surfaceId: string) => void;
@@ -17,4 +18,5 @@ export const cancelPointers: () => void;
 export const pointer: (phase: string, id: number, x: number, y: number) => void;
 export const tick: (assetCapacity: number) => TickResult;
 export const readResult: (id: number, data: Uint8Array | null) => void;
+export const networkResult: (id: number, ok: boolean, text: string) => void;
 export const close: () => void;

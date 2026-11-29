@@ -26,6 +26,8 @@ public:
     bool Publish(const ApplyPage& apply);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);
+    std::string NetworkRequests();
+    void NetworkResult(uint32_t id, bool ok, const std::string& text);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
     int32_t Frame(uint32_t tick, uint32_t epoch, int64_t previous, const ApplyPage& apply, const DrawPacket& draw);
     int32_t RecoverFrame(uint32_t epoch, uint32_t frameId, uint8_t expectedFormat, uint32_t resetFlags, const DrawPacket& draw);
@@ -40,6 +42,7 @@ private:
     JSVM_VM vm_ = nullptr;
     JSVM_Env env_ = nullptr;
     bool hasAssets_ = false;
+    bool hasNetwork_ = false;
     SaveBindings saves_;
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
@@ -49,7 +52,7 @@ private:
     int32_t DrawBuffer(JSVM_Value packet, const DrawPacket& draw);
     JSVM_Value Global(const char* name);
     JSVM_Value Call(const char* name, const JSVM_Value* args = nullptr, size_t count = 0);
-    std::string Text(JSVM_Value value);
+    std::string Text(JSVM_Value value, size_t limit = 4096);
     uint32_t Unsigned(JSVM_Value value);
     void Require(JSVM_Status status, const char* operation);
     void Dispose() noexcept;

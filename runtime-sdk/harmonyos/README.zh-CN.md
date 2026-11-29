@@ -30,6 +30,40 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
 
+## 可选原生网络服务
+
+离线工程不申请联网权限。商业 HarmonyOS 工程通过与 [Android 播放器](../android/network/README.zh-CN.md) 相同的版本 1 源配置启用 NetworkKit 网络服务：
+
+```json
+{"schemaVersion":1,"origins":["https://directory.example.org","wss://gateway.example.org"]}
+```
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --project ./work/my-game --network ./network.json --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-network-game
+```
+
+联网工程要求 HarmonyOS 6.1（API 23）及以上，以确保 HTTP 服务可明确禁用重定向。离线工程仍保持 API 12 下限，公开 OpenHarmony 构建不受影响。导出器为联网工程添加 `ohos.permission.INTERNET`，启用 ArkTS NetworkKit 提供者。源配置须使用不含用户信息、查询、片段或路径的规范 HTTPS/WSS 源地址。TLS 使用系统证书验证，拒绝明文网络。
+
+```js
+import { createPlayerNetwork } from '@egret/native-player-network';
+
+export async function openGame(host) {
+  const client = createPlayerNetwork(host.host);
+  const directory = await client.request('https://directory.example.org/worlds', {signal:host.signal});
+  // 解析 directory.bytes，然后用 client.connect(...) 和原游戏包协议。
+}
+```
+
+鸿蒙打包也支持原 Android 导入名称 `@egret/android-player-network`。HTTPS GET/POST、二进制 WSS 收发、主动关闭和数据包确认统一使用现有 JavaScript 客户端。单次数据上限 32 KiB，支持四个并发 HTTP 请求、一个 WebSocket、八帧待收数据，以及各一个等待收发请求。JSVM 不依赖浏览器，每项异步操作分配独立编号，退出游戏时取消待处理工作。取消接收时，已到达的数据在确认前仍可读取。
+
+HTTPS 通过 `maxRedirects:0` 拒绝重定向，系统可能返回重定向上限错误。系统 WebSocket 连接检查初始 WSS 源和服务器证书，但目前的 WebSocket API 未提供禁用重定向或检查最终源的选项。商业设备上的 WSS 重定向隔离仍待校验，应用应使用直接连接的可信 WSS 服务。当前网络配置尚未开放明文协议、浏览器 fetch、自定义 HTTP 头、任意 TCP/UDP 及渠道 SDK。
+
+商业 HarmonyOS 26.0.1 SDK 已完成编译和打包。行为测试使用实际 ArkTS 提供者代码并替换系统传输层，覆盖请求校验、队列、错误、取消、确认及过期句柄。搭载 HarmonyOS 7 的 Pura 70 Ultra 已用开发签名 HAP 收到 HTTPS 200 响应并逐字节回显 WSS 的三个二进制字节，同时拒绝未许可源、通过派发前取消。第一次 Postman 公共 WSS 端点在手机上失败；Windows Node 26 发送相同二进制消息对照时连接异常关闭。替换成有公开文档的回显端点后，两端均通过。[真机证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-network-20261130.json)。
+
+真机验证时，在游戏入口引入 `examples/network-probe.mjs` 的 `createNetworkProbe({httpsUrl, socketUrl})`，配置自己的 TLS 服务端（WSS 服务应回送二进制消息）。四个色块依次代表 HTTPS、WSS、拒绝未授权源及取消操作；WSS 色块下三个色条依次代表连接、发送及接收比对。绿表示通过，红表示失败，灰表示未配置或尚未进入本阶段。该次真机验证尚未覆盖 TLS 拒绝、重定向、吞吐和服务端资源回收。
+
+[NetworkKit HTTP 扩展和参数](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-http/) · [NetworkKit WebSocket](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-websocket/) · [WebSocket 客户端生命周期](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/websocket-connection/)。
+
 ## 构建 OpenHarmony API 20 未签名 HAP
 
 同一份游戏可以用 `--target openharmony-api20` 生成工程。准备 JDK 17、上文的 ARM64 Rust 目标，以及 [OpenHarmony 6.0 Release 公开 SDK](https://github.com/openharmony/docs/blob/master/zh-cn/release-notes/OpenHarmony-v6.0-release.md) 的五个 Windows 组件。在 `<公开 SDK>/20` 下放置原版 `ets`、`js`、`native`、`previewer` 和 `toolchains` 目录。Windows 上 SDK 根目录路径请短于 100 个字符。生成工程使用华为官方 npm 源，固定 Hvigor 和 Stage 插件为 5.8.9。[官方源配置](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/ide-hvigor-plugin/)。
@@ -53,7 +87,7 @@ node build.mjs --hap --sdk /path/to/public-sdk
 - 2D 支持不透明输出的独立 EGR2–EGR6 项目帧。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
-- 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照、混合 World3D 高级界面、网络、音频、输入法及白鹭 5 兼容仍待补齐，帧调度性能待鸿蒙真机验证。
+- 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照、混合 World3D 高级界面、音频、输入法及白鹭 5 兼容仍待补齐，网络按上述方式可选启用，帧调度性能待鸿蒙真机验证。
 
 ## 独立高级 2D
 

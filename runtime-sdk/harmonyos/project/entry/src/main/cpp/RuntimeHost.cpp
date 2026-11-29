@@ -232,6 +232,16 @@ void RuntimeHost::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
     scene_.ReadResult(id, data, length);
 }
 
+std::string RuntimeHost::NetworkRequests() {
+    CheckThread();
+    return scene_.NetworkRequests();
+}
+
+void RuntimeHost::NetworkResult(uint32_t id, bool ok, const std::string& text) {
+    CheckThread();
+    scene_.NetworkResult(id, ok, text);
+}
+
 void RuntimeHost::Close() {
     CheckThread();
     Detach();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import egret from 'libegret_runtime.so';
 import type { TickResult } from '../../cpp/types/libegret_runtime/index';
+import { NetworkProvider } from './NetworkProvider';
 
 class EgretSurfaceController extends XComponentController {
   surfaceId: string = '';
@@ -23,6 +24,7 @@ struct Index {
   private controller: EgretSurfaceController = new EgretSurfaceController();
   private timer: number = -1;
   private hostOpen: boolean = false;
+  private network: NetworkProvider | undefined = undefined;
   private readGeneration: number = 0;
   private pendingReads: number = 0;
   private pageShown: boolean = false;
@@ -54,6 +56,10 @@ struct Index {
       const script = context.resourceManager.getRawFileContentSync('scene.js');
       egret.open(script, context.filesDir);
       this.hostOpen = true;
+      this.network = new NetworkProvider((id, ok, text) => {
+        if (!this.hostOpen) return;
+        try { egret.networkResult(id, ok, text); } catch (error) { this.fail(String(error)); }
+      });
       if (this.controller.surfaceId !== '') egret.surface(this.controller.surfaceId);
       this.updateActivity();
     } catch (error) { this.fail(String(error)); }
@@ -63,6 +69,8 @@ struct Index {
   aboutToDisappear(): void {
     this.pageShown = false;
     this.stopTimer();
+    this.network?.close();
+    this.network = undefined;
     this.controller.changed = () => {};
     this.controller.destroyed = () => {};
     if (this.hostOpen) {
@@ -77,6 +85,8 @@ struct Index {
   private fail(message: string): void {
     this.failure = message;
     this.stopTimer();
+    this.network?.close();
+    this.network = undefined;
     if (this.hostOpen) {
       this.hostOpen = false;
       try { egret.close(); } catch (error) { this.failure += '; ' + String(error); }
@@ -103,6 +113,7 @@ struct Index {
   private draw(): void {
     try {
       const frame: TickResult = egret.tick(8 - this.pendingReads);
+      if (frame.networkJobs) this.network?.dispatch(frame.networkJobs);
       if (frame.reads) {
         for (const read of frame.reads) {
           this.pendingReads++;

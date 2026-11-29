@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { readNetworkOrigins } from '../../project/network-profile.mjs';
 
 const dependencies = new Map([
   ['Java-WebSocket-1.6.0.jar', 'eae29213e4f16515639c28957200f011b3967fffcada1962cf0255d24919c22f'],
@@ -9,18 +10,7 @@ const dependencies = new Map([
 
 /** Stage only reviewed local dependencies and origins into the Android consumer. The default player stays offline. */
 export async function installPlayerNetwork(project, activity, filename) {
-  const config = JSON.parse(await readFile(filename, 'utf8'));
-  if (!config || Object.keys(config).length !== 2 || config.schemaVersion !== 1 ||
-      !Array.isArray(config.origins) || !config.origins.length || config.origins.length > 32)
-    throw new TypeError('Expected 1 to 32 secure origins in a version 1 network config.');
-  const origins = config.origins.map(input => {
-    if (typeof input !== 'string') throw new TypeError('Expected an HTTPS or WSS origin.');
-    const uri = new URL(input);
-    // Emit URI-safe literal ASCII only. Path, credentials and user-controlled Java code never enter the Activity.
-    if (!['https:', 'wss:'].includes(uri.protocol) || !/^[a-z0-9.:[\]-]+$/i.test(uri.host) ||
-        input !== uri.origin || uri.port === '0') throw new TypeError('Use a canonical HTTPS/WSS origin without a path.');
-    return uri.origin;
-  });
+  const origins = await readNetworkOrigins(filename);
   const archiveList = JSON.parse(await readFile(path.join(project, 'egret-channel.json'), 'utf8').catch(() => {
     throw new Error('--network requires --channel with the pinned Java-WebSocket and SLF4J JARs.');
   }));

@@ -8,9 +8,10 @@ import { parseArgs } from 'node:util';
 import { workspaceModules } from '../../tools/pack-single-file.mjs';
 import { readProject } from '../ios/packaged-assets.mjs';
 import { stageRawAssets } from './packaged-assets.mjs';
+import { readNetworkOrigins } from '../project/network-profile.mjs';
 
 const { values } = parseArgs({ options: {
-  esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' },
+  esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' }, network: { type: 'string' },
   target: { type: 'string', default: 'harmonyos' },
   bundle: { type: 'string', default: 'com.egret.runtime' }, name: { type: 'string', default: 'Egret Runtime' },
   'version-code': { type: 'string', default: '1' }, 'version-name': { type: 'string', default: '0.1.0' }
@@ -18,6 +19,8 @@ const { values } = parseArgs({ options: {
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
 if (!['harmonyos', 'openharmony-api20'].includes(values.target)) throw Error('Unknown --target. Use harmonyos or openharmony-api20.');
 if (values.entry && values.project) throw Error('Supply either --entry or --project');
+if (values.network && values.target !== 'harmonyos') throw Error('Networking requires commercial HarmonyOS API 23 or newer.');
+const origins = values.network ? await readNetworkOrigins(values.network) : undefined;
 const segments = values.bundle.split('.');
 const segment = /^[A-Za-z0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?$/;
 if (values.bundle.length < 7 || values.bundle.length > 128 || segments.length < 3 ||
@@ -39,6 +42,20 @@ try {
   if (esbuild.version !== '0.28.2') throw Error('Prepare requires esbuild 0.28.2.');
   const modules = workspaceModules(root);
   await cp(path.join(root, 'runtime-sdk/harmonyos/project'), stage, { recursive: true });
+  if (origins) {
+    const pages = path.join(stage, 'entry/src/main/ets/pages');
+    await copyFile(path.join(root, 'runtime-sdk/harmonyos/network/NetworkProvider.ets'), path.join(pages, 'NetworkProvider.ets'));
+    await writeFile(path.join(pages, 'NetworkOrigins.ets'), '// SPDX-License-Identifier: Apache-2.0\nexport const networkOrigins: string[] = ' + JSON.stringify(origins) + ';\n');
+    const profileFile = path.join(stage, 'build-profile.json5');
+    const profile = JSON.parse(await readFile(profileFile, 'utf8'));
+    // maxRedirects is available starting with API 23; older systems retain offline exports.
+    profile.app.products[0].compatibleSdkVersion = '6.1.0(23)';
+    await writeFile(profileFile, JSON.stringify(profile, null, 2) + '\n');
+    const moduleFile = path.join(stage, 'entry/src/main/module.json5');
+    const module = JSON.parse(await readFile(moduleFile, 'utf8'));
+    module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
+    await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
+  }
   if (values.target === 'openharmony-api20') {
     const profileFile = path.join(stage, 'build-profile.json5');
     const profile = JSON.parse(await readFile(profileFile, 'utf8'));
@@ -63,7 +80,10 @@ try {
     plugins: [{ name: 'built-egret-modules', setup(builder) {
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
       builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));
+      builder.onResolve({ filter: /^egret-harmony:network$/ }, () => ({ path: 'network-flag', namespace: 'egret-harmony' }));
+      builder.onLoad({ filter: /^network-flag$/, namespace: 'egret-harmony' }, () => ({ contents: 'export default ' + Boolean(origins) }));
       builder.onResolve({ filter: /^@egret\/native-world3d$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-world3d.mjs') }));
+      builder.onResolve({ filter: /^@egret\/(android|native)-player-network$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/network.mjs') }));
       builder.onResolve({ filter: /^(@egret\/|#)/ }, args => {
         const found = modules.get(args.path);
         if (!found) throw Error('Unknown workspace export ' + args.path);

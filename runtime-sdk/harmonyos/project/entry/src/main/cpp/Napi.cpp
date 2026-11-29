@@ -144,6 +144,11 @@ napi_value Tick(napi_env env, napi_callback_info info) {
             Require(napi_set_element(env, pending, i, job));
         }
         if (pending) Require(napi_set_named_property(env, result, "reads", pending));
+        const auto jobs = Host().NetworkRequests();
+        if (!jobs.empty() && jobs != "[]") {
+            Require(napi_create_string_utf8(env, jobs.data(), jobs.size(), &value));
+            Require(napi_set_named_property(env, result, "networkJobs", value));
+        }
         return result;
     });
 }
@@ -178,6 +183,18 @@ napi_value Close(napi_env env, napi_callback_info info) {
         return Undefined(env);
     });
 }
+napi_value NetworkResult(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id;
+        bool ok;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Require(napi_get_value_bool(env, args[1], &ok));
+        Host().NetworkResult(id, ok, ReadText(env, args[2], 65536));
+        return Undefined(env);
+    });
+}
 void Cleanup(void*) {
     if (!host) return;
     auto retired = std::move(host);
@@ -193,6 +210,7 @@ napi_value Init(napi_env env, napi_value exports) {
         { "pointer", nullptr, Pointer, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "tick", nullptr, Tick, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "readResult", nullptr, ReadResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "networkResult", nullptr, NetworkResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     return Invoke(env, [&] {

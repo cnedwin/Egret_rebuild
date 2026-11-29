@@ -30,6 +30,40 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 A signed release must be built with your signing configuration and `-p buildMode=release`; installation and App Pack packaging depend on the applicable SDK and vendor tools. No credentials belong in the engine repository.
 
+## Optional native networking
+
+The offline application requires no Internet permission. To enable the NetworkKit client in a commercial HarmonyOS project, supply the same version 1 origin profile used by the [Android player](../android/network/README.md):
+
+```json
+{"schemaVersion":1,"origins":["https://directory.example.org","wss://gateway.example.org"]}
+```
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --project ./work/my-game --network ./network.json --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/harmony-network-game
+```
+
+The network profile requires HarmonyOS 6.1 (API 23) or later so the host can explicitly disable HTTPS redirects. Offline projects retain API 12 compatibility, including the public OpenHarmony build. The exporter emits `ohos.permission.INTERNET` and installs an ArkTS NetworkKit provider for network exports. Use system certificate validation and a canonical HTTPS/WSS origin without userinfo, a query, fragment or path. Cleartext transports are refused.
+
+```js
+import { createPlayerNetwork } from '@egret/native-player-network';
+
+export async function openGame(host) {
+  const client = createPlayerNetwork(host.host);
+  const directory = await client.request('https://directory.example.org/worlds', {signal:host.signal});
+  // Parse directory.bytes, then use client.connect(...) and the game's own packet codec.
+}
+```
+
+The existing Android import `@egret/android-player-network` is also resolved by the Harmony packager. HTTPS GET and POST, binary WSS send/receive, explicit close, and packet acknowledgement use the same JavaScript client. Bodies and messages fit within 32 KiB, at most four HTTP calls are active, one socket can receive up to eight queued binary frames, and one reader and one sender may be outstanding. Every browser-free JSVM request receives a unique ID. Closing the game retires pending I/O; a canceled receive leaves its frame available until acknowledged.
+
+HTTPS disables redirects using `maxRedirects:0`; the system may return a redirect-limit error instead of a 3xx response. The platform WebSocket API validates the initial WSS origin and server certificate. The currently exposed WebSocket options have no final-origin or no-redirect setting, so WSS redirect isolation has yet to be established on commercial devices. Configure direct trusted WSS endpoints. The current network profile does not expose cleartext, browser fetch, custom HTTP headers, arbitrary raw TCP/UDP or a channel SDK.
+
+The network implementation compiles with the commercial HarmonyOS 26.0.1 SDK. Local behavior tests execute the actual ArkTS provider with substituted system transports, covering request validation, bounded queues, errors, cancellation, acknowledgement and stale handles. On a Pura 70 Ultra with HarmonyOS 7, a development-signed HAP received an HTTPS 200 reply and exactly echoed three binary WSS bytes, refused an unlisted origin and canceled a request before dispatch. An earlier public Postman WSS attempt failed on the phone and the same public endpoint closed abnormally in a Windows Node 26 binary-echo control. The replacement documented echo endpoint passed both. [Device evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-network-20261130.json).
+
+For device verification, import `createNetworkProbe({httpsUrl, socketUrl})` from `examples/network-probe.mjs` in a game entry and supply your own TLS endpoints (the WSS endpoint must echo the binary message). The four squares represent HTTPS, WSS, denied origin and cancellation. The three bars under WSS identify connect, send and receive/compare. Green indicates a passing check, red a failure and gray an unconfigured or unreached stage. The device run does not establish negative TLS tests, redirects, throughput or peer-side resource cleanup.
+
+[NetworkKit HTTP extensions and options](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-http/) · [NetworkKit WebSocket](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-websocket/) · [WebSocket client lifecycle](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/websocket-connection/).
+
 ## Build an unsigned OpenHarmony API 20 HAP
 
 Prepare the same game with `--target openharmony-api20`. Install JDK 17, the ARM64 Rust target above and the five Windows components from the [public OpenHarmony 6.0 Release SDK](https://github.com/openharmony/docs/blob/master/en/release-notes/OpenHarmony-v6.0-release.md). Place the unmodified `ets`, `js`, `native`, `previewer` and `toolchains` directories under `<public-sdk>/20`. On Windows use a short SDK root path under 100 characters. The generated project's npm scope points to Huawei’s public registry and pins Hvigor and its Stage plugin to 5.8.9. [Official registry configuration](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/ide-hvigor-plugin/).
@@ -53,7 +87,7 @@ At this profile boundary:
 - The 2D profile accepts opaque standalone EGR2–EGR6 project frames. The 3D profile accepts full indexed E3D1/E3D2 frames and opt-in E3D5 frames with skinned and rigid draws. Each draw may use a base-color map. Depth and a transparent EGR2 HUD share the frame. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
-- The streamed profile accepts E3G1 geometry batches and E3D7 draws with normal and metallic/roughness maps, vertex colors and emissive color. Extended lighting, advanced mixed World3D overlays, network, audio, IME and Egret 5 compatibility remain outside this profile. Frame pacing awaits native device testing.
+- The streamed profile accepts E3G1 geometry batches and E3D7 draws with normal and metallic/roughness maps, vertex colors and emissive color. Extended lighting, advanced mixed World3D overlays, audio, IME and Egret 5 compatibility remain outside this profile. Networking is optional as described above. Frame pacing awaits native device testing.
 
 ## Standalone advanced 2D
 

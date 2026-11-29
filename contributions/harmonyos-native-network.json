@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/harmonyos/network-mailbox.mjs",
+      "originRole": "Original first-party JSVM host-service mailbox; reuses the existing shared host lifetime. Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/network-mailbox.test.mjs",
+      "originRole": "Original first-party behavior regression for network delivery, cancellation and offline handling; Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/NetworkProvider.ets",
+      "originRole": "Original first-party offline network provider stub; Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/network/NetworkProvider.ets",
+      "originRole": "Original first-party bounded NetworkKit provider for JSVM host services. Uses vendor API declarations documented at https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-http/ and https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-websocket/. Apache-2.0, independently authored with AI assistance.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/network/provider.test.mjs",
+      "originRole": "Original first-party provider behavior checks with substituted OS APIs; Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/network-probe.mjs",
+      "originRole": "Original first-party network test game with generated color markers and a synthetic three-byte echo payload. No third-party media or credentials; Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/check-network-entry.mjs",
+      "originRole": "Original first-party prepared-bundle contract check; Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "runtime-sdk/project/network-profile.mjs",
+      "originRole": "First-party extraction of existing Android origin-profile validation to a shared native exporter module; Apache-2.0, AI-assisted.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/network-profile.test.mjs",
+      "originRole": "Original first-party shared origin-profile tests; Apache-2.0, AI-assisted."
+    },
+    {
+      "path": "verification/devices/harmonyos-network-20261130.json",
+      "originRole": "First-party observation summary with AI assistance from the locally built signed HAP and private physical device screenshots. Public test route documentation is cited. Raw screenshots, device identifiers and signing material remain local. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

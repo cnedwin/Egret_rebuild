@@ -86,10 +86,10 @@ JSVM_Value JsScene::Call(const char* name, const JSVM_Value* args, size_t count)
     return result;
 }
 
-std::string JsScene::Text(JSVM_Value value) {
+std::string JsScene::Text(JSVM_Value value, size_t limit) {
     size_t length = 0;
     Require(OH_JSVM_GetValueStringUtf8(env_, value, nullptr, 0, &length), "get string size");
-    if (length > 4096) throw std::runtime_error("Harmony status exceeds 4 KiB");
+    if (length > limit) throw std::runtime_error("Harmony string exceeds bridge limit");
     std::string result(length + 1, '\0');
     Require(OH_JSVM_GetValueStringUtf8(env_, value, result.data(), result.size(), &length), "read string");
     result.resize(length);
@@ -126,6 +126,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                                       nullptr, 0, false, &rejected, &script), "compile packaged scene");
         Require(OH_JSVM_RunScript(env_, script, &result), "run packaged scene");
         Require(OH_JSVM_GetValueBool(env_, Global("EgretHarmonyHasAssets"), &hasAssets_), "asset manifest flag");
+        Require(OH_JSVM_GetValueBool(env_, Global("EgretHarmonyHasNetwork"), &hasNetwork_), "network flag");
         Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "initial microtasks");
     } catch (...) {
         Dispose();
@@ -304,6 +305,23 @@ void JsScene::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
     const JSVM_Value args[] = { Number(id), value };
     Call("EgretHarmonyReadResult", args, 2);
     Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "asset completion microtasks");
+}
+
+std::string JsScene::NetworkRequests() {
+    if (!hasNetwork_) return {};
+    Scope active(*this);
+    // At most eight JSON requests (64K code units each) cross per tick.
+    return Text(Call("EgretHarmonyNetworkRequests"), 2 * 1024 * 1024);
+}
+
+void JsScene::NetworkResult(uint32_t id, bool ok, const std::string& text) {
+    if (!hasNetwork_ || text.size() > 65536) throw std::runtime_error("Invalid Harmony network reply");
+    Scope active(*this);
+    JSVM_Value success;
+    Require(OH_JSVM_GetBoolean(env_, ok, &success), "network result status");
+    const JSVM_Value args[] = { Number(id), success, String(text.data(), text.size()) };
+    Call("EgretHarmonyNetworkResult", args, 3);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "network completion microtasks");
 }
 
 void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from '../project/portable-scene.mjs';
 import { createHarmonyAssetReads } from './asset-reads.mjs';
+import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
 
-export function createHarmonySession(openGame, manifest = {}, saves) {
+export function createHarmonySession(openGame, manifest = {}, saves, networkEnabled = false) {
   let published;
   let closing;
   let layout;
   const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
+  const network = networkEnabled ? createHarmonyNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
   const scene = createPortableScene({
     ...reads.bridge,
+    ...network?.bridge,
     ...(saves && {
       saveRead: key => JSON.stringify({ value: saves.read(key) }),
       saveWrite: (key, value) => saves.write(key, value),
@@ -28,6 +31,8 @@ export function createHarmonySession(openGame, manifest = {}, saves) {
     ready: opening,
     readRequests: reads.pull,
     readResult: reads.deliver,
+    networkRequests: () => network?.pull() ?? [],
+    networkResult: (id, ok, text) => network?.deliver(id, ok, text),
     pages() {
       if (!layout || closing) throw Error('Harmony session unavailable');
       published = [];

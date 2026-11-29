@@ -2,6 +2,7 @@
 import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
 import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
+import {createHostServices} from './host-services.mjs';
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
@@ -50,8 +51,9 @@ function bindPages(snapshot,platform) {
 export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
+  const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
-    assets, signal:lifetime.signal,
+    assets, signal:lifetime.signal, host:services,
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
         return paused || lifetime.signal.aborted ? 0 : bridge.audioPlay(path,first,count,loop,gain,pan);
@@ -166,7 +168,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     return syncPages(game.currentPages ? game.currentPages() : atlas.snapshot,true);
   }
   return Object.freeze({
-    start, publish, touch, cancelTouches, textResult,
+    start, publish, touch, cancelTouches, textResult, hostResult,
     pause() {
       if (paused || closing) return;
       paused = true;
