@@ -125,6 +125,19 @@ await renderer.preparePrograms([
 ]);
 ```
 
+如果普通网格尚未创建，可用 `WebGL2PlainProgramVariant3D` 描述符传入真实几何体和材质，不再需要替身网格。可选的 `receiveShadow` 对应未来网格的同名属性（默认为 true）；不同的是，`receiveShadows` 描述视图有可用的阴影图。顶点属性、形变布局和图元类型取自几何体自身。预准备链接与普通网格绘制相同的程序，不创建节点、不上传几何、不绘制。例如延迟出现的公告板可共用已有四边形几何体，首次显示时才创建网格：
+
+```ts
+await renderer.preparePrograms([
+  { geometry: quadGeometry, material: billboardMaterial, receiveShadow: false }
+]);
+// 真正需要时再创建：
+const billboard = new Mesh3D(quadGeometry, billboardMaterial);
+billboard.receiveShadow = false;
+```
+
+这种描述符仅用于无骨骼且无显式实例数据的普通网格。蒙皮、实例化、粒子及镜像对象选择继续使用原有网格描述符。`includeAutoInstancing` 只对提供真实网格的描述符生效，因为尚未创建的网格的绕序和合批资格未知。同一个描述符不能混用两种形式。几何体与材质均须为真实且尚未销毁的 World3D 对象。
+
 如果转动镜头会让一组物体首次达到自动实例化阈值，可以同时准备普通和合批程序。每种几何特征和材质组合各传一个普通网格即可。下面的颜色请求用于有雾、带环境贴图且两个物体都接收阴影的视图。
 
 ```ts

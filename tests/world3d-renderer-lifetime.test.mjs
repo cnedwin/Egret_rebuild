@@ -696,6 +696,50 @@ test('World3D program preparation shares pending work, waits before introspectio
   }
 });
 
+test('World3D can prepare an ordinary mesh program from geometry and material before creating the mesh', {
+  timeout: 2000
+}, async () => {
+  const f = shaderPreparationFixture();
+  const geometry = createBoxGeometry3D({ width: 2 });
+  try {
+    const request = { geometry, material: f.material, receiveShadow: false, receiveShadows: true };
+    const preparation = f.renderer.preparePrograms([request]);
+    void preparation.catch(() => {});
+    await Promise.race([f.firstPoll, preparation]);
+    assert.equal(f.linked.length, 1);
+    assert.equal(f.buffers, 0);
+    assert.equal(f.allocations(), 0);
+    assert.equal(f.draws, 0);
+    f.finish();
+    await preparation;
+
+    const mesh = new Mesh3D(geometry, f.material);
+    mesh.receiveShadow = false;
+    const scene = new Scene3D();
+    scene.addChild(mesh);
+    const camera = createPerspectiveCamera3D({ fov: 60, aspect: 1, near: 0.1, far: 20 });
+    camera.setPosition(0, 0, 5).lookAt(0, 0, 0);
+    assert.equal(f.renderer.render(scene, camera), true);
+    assert.equal(f.draws, 1);
+    assert.equal(f.linked.length, 1);
+    assert.ok(f.buffers > 0);
+
+    await assert.rejects(f.renderer.preparePrograms([{ ...request, mesh }]), code('WORLD3D_INPUT_INVALID'));
+    await assert.rejects(
+      f.renderer.preparePrograms([{ ...request, receiveShadow: 'false' }]),
+      code('WORLD3D_INPUT_INVALID')
+    );
+    await assert.rejects(f.renderer.preparePrograms([{ ...request, geometry: {} }]), code('WORLD3D_INPUT_INVALID'));
+    await assert.rejects(f.renderer.preparePrograms([{ ...request, material: {} }]), code('WORLD3D_INPUT_INVALID'));
+    await assert.rejects(f.renderer.preparePrograms([{ ...request, reflection: {} }]), code('WORLD3D_INPUT_INVALID'));
+    await f.renderer.preparePrograms([request], { includeAutoInstancing: true });
+    assert.equal(f.linked.length, 1);
+  } finally {
+    f.dispose();
+    geometry.dispose();
+  }
+});
+
 test('World3D program preparation and an early render share one native program', { timeout: 2000 }, async () => {
   const f = shaderPreparationFixture();
   try {
