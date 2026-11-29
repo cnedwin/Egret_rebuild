@@ -5,7 +5,7 @@ import { EgretError } from '@egret/runtime';
 import type { Sprite } from '@egret/engine';
 import type { Paragraph, ParagraphCache } from '@egret/engine/paragraph';
 import type { SemanticDescription, SemanticRole } from '@egret/engine/ui/semantics';
-import type { PlayGame, PlayText } from './BrowserPlay.js';
+import type { PlayGame, PlayText, PlayTextOptions } from './BrowserPlay.js';
 import type { PlayViewBinding, PlayViewOptions } from './playView.js';
 import type { PlayScrollViewport } from './playViewScroll.js';
 import { checkView, planView } from './view.js';
@@ -21,6 +21,8 @@ import type {
   ViewSkin
 } from './view.js';
 
+/** The scope that a view's paragraphs live in. */
+type PlayScope = ReturnType<PlayGame['engine']['createScope']>;
 /** No area: the bounds of a part that is not on the stage. */
 export const EMPTY: ViewRect = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
 /** A part of a view as it is made: its sprite, what it holds, and what its bindings last gave. */
@@ -302,14 +304,22 @@ export interface ViewPaintContext {
   /** Starts a picture's load when a load is free, and gives what cancels it. */
   queueImage(load: () => Promise<void>): () => void;
   failed(cause: unknown): void;
+  readonly paragraphCache: ParagraphCache | undefined;
+  /** The scope the view's paragraphs live in, made when the first is. */
+  paragraphScope(): PlayScope;
+  /** The module that makes a paragraph, loaded when the first is asked for. */
+  paragraphModule(): Promise<{
+    createParagraph(engine: PlayGame['engine'], scope: PlayScope, cache: ParagraphCache): Paragraph;
+  }>;
 }
 /** Draws the parts of one view: their shapes, words, paragraphs, pictures and dots. */
 export function createViewPainter(context: ViewPaintContext): {
   /** Draws one part at its size; called when it is made, placed again or changed. */
   paint(item: Made): void;
-  paintParagraph(item: Made): void;
   /** Asks for a part's picture; the latest address alone may replace it. */
   requestImage(item: Made, address: string | undefined): void;
+  /** Gives a part laid out as a paragraph its box, and its paragraph once the module that makes one has loaded. */
+  attachParagraph(item: Made, node: Sprite): void;
 } {
   const { game } = context;
   const colourOf = (part: ViewPart, item: Made): number => {
@@ -492,7 +502,23 @@ export function createViewPainter(context: ViewPaintContext): {
       }
     }
   };
-  return { paint, paintParagraph, requestImage };
+  const attachParagraph = (item: Made, node: Sprite): void => {
+    const owner = context.paragraphScope();
+    const box = game.sprite(undefined, node);
+    void context
+      .paragraphModule()
+      .then(({ createParagraph }) => {
+        if (context.ended() || !context.made().includes(item) || owner.state !== 'open') return;
+        const text = createParagraph(game.engine, owner, context.paragraphCache!);
+        box.addChild(text);
+        item.paragraph = { box, text, key: undefined };
+        paintParagraph(item);
+      })
+      .catch(cause => {
+        if (!context.ended() && context.made().includes(item)) context.failed(cause);
+      });
+  };
+  return { paint, requestImage, attachParagraph };
 }
 
 /** Where a part's descendants end: plans are pre-order, so they follow it, one after another. */
@@ -762,4 +788,110 @@ export function describeSemanticPart(
   // Retain an explicit accessible label, and keep interactive names strict.
   const textName = label ?? item.text;
   return { ...base, name: textName, hidden: hidden || !/\S/u.test(textName) };
+}
+
+/**
+ * Whether a text part keeps its last words on screen while new ones are prepared: as its binding says, or, with a
+ * `pick` binding, unless a button, a toggle or a tapped panel holds it. A paragraph does not.
+ */
+export function retainsLastText<S>(
+  planned: ViewPlannedPart,
+  plan: ViewPlan,
+  bind: Readonly<Record<string, PlayViewBinding<S>>>
+): boolean {
+  const { part } = planned;
+  const textBinding = part.name === undefined ? undefined : bind[part.name];
+  if (part.type !== 'text' || part.paragraph !== undefined) return false;
+  if (textBinding?.retainLastText !== undefined) return textBinding.retainLastText;
+  if (textBinding?.pick === undefined) return false;
+  for (let at = planned.parent; at >= 0; at = plan.parts[at]!.parent) {
+    const ancestor = plan.parts[at]!.part;
+    if (
+      ancestor.type === 'button' ||
+      ancestor.type === 'toggle' ||
+      (ancestor.type === 'panel' && ancestor.name !== undefined && bind[ancestor.name]?.tap !== undefined)
+    )
+      return false;
+  }
+  return true;
+}
+/**
+ * The options of the words a text, a button or a toggle draws on `layer`, or undefined for a part that draws none.
+ * `retain` is asked only of a text.
+ */
+export function partTextOptions(
+  part: ViewPart,
+  layer: Sprite,
+  skin: ViewSkin,
+  retain: () => boolean
+): PlayTextOptions | undefined {
+  return (part.type === 'text' && part.paragraph === undefined) || part.type === 'button' || part.type === 'toggle'
+    ? {
+        layer,
+        size: part.size ?? (part.type === 'text' ? skin.size : Math.round(skin.size * 0.9)),
+        align: part.type === 'button' ? 'center' : part.type === 'text' ? (part.align ?? 'left') : 'left',
+        baseline: 'middle',
+        ...(part.type === 'text' ? { retainLastText: retain() } : {}),
+        ...(part.type === 'text' && part.bold !== undefined ? { bold: part.bold } : {}),
+        ...(part.type === 'button' ? { bold: true } : {}),
+        ...(part.fontFamily !== undefined ? { fontFamily: part.fontFamily } : {}),
+        ...(part.fontWeight !== undefined ? { fontWeight: part.fontWeight } : {}),
+        ...(part.italic !== undefined ? { italic: part.italic } : {})
+      }
+    : undefined;
+}
+/** A part as it is made, before any binding is read: what its description says, inside its container. */
+export function newMade(
+  planned: ViewPlannedPart,
+  plan: ViewPlan,
+  node: Sprite,
+  scroll: PlayScrollViewport | undefined,
+  container: Made | undefined,
+  words: PlayText | undefined,
+  text: string
+): Made {
+  const { part } = planned;
+  return {
+    part,
+    node,
+    scroll,
+    scrollParent: container?.scroll === undefined ? container?.scrollParent : container,
+    words,
+    paragraph: undefined,
+    image: undefined,
+    rect: relative(planned.rect, planned.parent < 0 ? undefined : plan.parts[planned.parent]!.rect),
+    visible: part.visible ?? true,
+    disabled: false,
+    checked: part.type === 'toggle' ? (part.checked ?? false) : false,
+    selected: part.type === 'button' && part.role === 'tab' ? (part.selected ?? false) : false,
+    value: part.type === 'bar' ? (part.value ?? 1) : 0,
+    color: undefined,
+    text,
+    semanticLabel: undefined,
+    badge: false,
+    dot: undefined,
+    focusMark: undefined
+  };
+}
+/** The red dot of a part with a `badge` binding: a sprite on the part, and the number on it. */
+export function makeBadge(game: PlayGame, node: Sprite): NonNullable<Made['dot']> {
+  const dot = game.sprite(undefined, node);
+  return {
+    node: dot,
+    words: game.text('', {
+      layer: dot,
+      size: 13,
+      align: 'center',
+      baseline: 'middle',
+      bold: true,
+      color: 0xffffff
+    })
+  };
+}
+
+/** A rectangle measured from the corner of the one it is in. */
+export function relative(rect: ViewRect, parent: ViewRect | undefined): ViewRect {
+  return parent === undefined
+    ? rect
+    : { x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height };
 }
