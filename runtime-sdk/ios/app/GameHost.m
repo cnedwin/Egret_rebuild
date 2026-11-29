@@ -334,7 +334,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (!initial || !animated) { [self fail:@"JavaScriptCore did not return two frame packets"]; return; }
     if (initial.length >= 4 && !memcmp(initial.bytes,"E3D",3)) {
         if (!_device) { [self fail:@"The World3D pixel check requires a Metal device"]; return; }
-        [self verifyWorld:initial];
+        // Compare both poses at one fixed frame number. The diagnostic tap alone
+        // advances the fixture's authored glTF animation to its other endpoint.
+        [self verifyWorld:(!memcmp(initial.bytes,"E3D5",4) ? animated : initial)];
         return;
     }
     _receipt[@"frame0"] = digest(initial);
@@ -346,7 +348,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [self verify:initial animated:animated];
 }
 - (void)verifyWorld:(NSData *)initial {
-    _receipt[@"profile"] = @"portable-world3d";
+    BOOL skinned = initial.length >= 4 && !memcmp(initial.bytes, "E3D5", 4);
+    _receipt[@"profile"] = skinned ? @"portable-skin" : @"portable-world3d";
     // The reference view has one textured foreground mesh, a later rear mesh, and a HUD.
     // Retain actual sampled colors; the external verifier checks expected colors and the screenshot.
     if (!CGSizeEqualToSize(_stageSize,CGSizeMake(160,120))) { [self fail:@"Expected World3D fixture dimensions"]; return; }
@@ -365,17 +368,20 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     CGPoint center = CGPointMake(size.width/2,size.height/2);
     if (!before || ![self routeContact:@"down" contact:contact point:center] ||
         ![self routeContact:@"up" contact:contact point:center]) { [self fail:@"World3D touch failed"]; return; }
-    NSData *moved = [self packet:8];
+    NSData *moved = [self packet:skinned ? 7 : 8];
     if (!moved || ![_frame draw:moved target:target drawable:nil error:&error]) {
         [self fail:error.localizedDescription ?: @"World3D draw after touch failed"]; return;
     }
     NSData *after = [_frame readback:target];
-    if (!after || [before isEqual:after]) { [self fail:@"Touch did not move the foreground mesh"]; return; }
-    const unsigned points[][2] = {{2,2},{10,10},{80,60},{105,60},{89,47},{80,45}};
+    if (!after || [before isEqual:after]) { [self fail:@"Input did not change the foreground pixels"]; return; }
+    const unsigned gatePoints[][2] = {{2,2},{10,10},{80,60},{105,60},{89,47},{80,45}};
+    const unsigned skinPoints[][2] = {{2,2},{10,10},{66,67},{102,67},{102,43}};
+    const unsigned (*points)[2] = skinned ? skinPoints : gatePoints;
+    const size_t pointCount = skinned ? sizeof(skinPoints)/sizeof(*skinPoints) : sizeof(gatePoints)/sizeof(*gatePoints);
     NSMutableArray *frames = [NSMutableArray new];
     for (NSData *pixels in @[before,after]) {
         NSMutableArray *samples = [NSMutableArray new];
-        for (size_t i = 0; i < sizeof(points)/sizeof(points[0]); ++i) {
+        for (size_t i = 0; i < pointCount; ++i) {
             const uint8_t *p = (const uint8_t *)pixels.bytes + 4*(points[i][1]*160 + points[i][0]);
             [samples addObject:@[@(p[2]),@(p[1]),@(p[0]),@(p[3])]];
         }
@@ -384,6 +390,23 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _receipt[@"worldSamples"] = frames;
     _receipt[@"pixelsBefore"] = digest(before);
     _receipt[@"pixelsAfter"] = digest(after);
+    if (skinned) {
+        uint32_t neutralIndex = 0, bentIndex = 0;
+        if (initial.length < 8 || moved.length < 8 || memcmp(moved.bytes,"E3D5",4)) {
+            [self fail:@"Expected two full skinned frames"]; return;
+        }
+        memcpy(&neutralIndex, (const uint8_t *)initial.bytes + 4, sizeof(neutralIndex));
+        memcpy(&bentIndex, (const uint8_t *)moved.bytes + 4, sizeof(bentIndex));
+        if (neutralIndex != 7 || bentIndex != neutralIndex) { [self fail:@"Pose capture ticks differ"]; return; }
+        NSURL *dir = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+        if (!dir || ![before writeToURL:[dir URLByAppendingPathComponent:@"neutral.bgra"] options:NSDataWritingAtomic error:&error] ||
+            ![after writeToURL:[dir URLByAppendingPathComponent:@"bent.bgra"] options:NSDataWritingAtomic error:&error]) {
+            [self fail:error.localizedDescription ?: @"Cannot export World3D pose readback"]; return;
+        }
+        _receipt[@"frameIndex"] = @(neutralIndex);
+        _receipt[@"neutralPacket"] = digest(initial);
+        _receipt[@"bentPacket"] = digest(moved);
+    }
     [self pauseInput];
     const uint8_t pixel[4] = {255,255,255,255};
     BOOL registered2D = [_frame upload:[NSData dataWithBytes:pixel length:4] slot:1 width:1 height:1 worldColor:NO];
@@ -401,8 +424,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _frame = nil;
     if (![self restoreRenderer]) return;
     [self resumeInput];
-    NSData *resumed = [self packet:9];
-    if (!resumed || ![_frame draw:resumed target:target drawable:nil error:&error] ||
+    NSData *resumed = [self packet:skinned ? 7 : 9];
+    if (!resumed || (skinned && ![moved isEqual:resumed]) ||
+        ![_frame draw:resumed target:target drawable:nil error:&error] ||
         ![after isEqual:[_frame readback:target]]) {
         [self fail:error.localizedDescription ?: @"World3D restoration changed the pixels"]; return;
     }
@@ -456,19 +480,20 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_frame releasePages];
     _frame = nil;
     __weak GameHost *owner = self;
-    _context[@"EgretApple"][@"closed"] = ^(int releases, JSValue *input, JSValue *storage, JSValue *assets) {
+    _context[@"EgretApple"][@"closed"] = ^(int releases, JSValue *input, JSValue *storage, JSValue *assets, JSValue *skin) {
         GameHost *host = owner;
         if (!host) return;
         host->_receipt[@"releasedAtlases"] = @(releases);
         if (!input.isNull && !input.isUndefined) host->_receipt[@"inputReceipt"] = input.toObject;
         if (!storage.isNull && !storage.isUndefined) host->_receipt[@"storageReceipt"] = storage.toObject;
         if (!assets.isNull && !assets.isUndefined) host->_receipt[@"assetReceipt"] = assets.toObject;
+        if (!skin.isNull && !skin.isUndefined) host->_receipt[@"skinReceipt"] = skin.toObject;
         if (host->_diagnose) host->_receipt[@"nativeAssetReads"] = [host->_assetReads diagnostics];
         [host->_assetReads close];
         if (releases != 1) [host fail:@"Unexpected scene release count"];
         else [host writeResult:status];
     };
-    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x.releases,x.inputReceipt??null,x.storageReceipt??null,x.assetReceipt??null),e=>EgretApple.fail(String(e)))"];
+    [_context evaluateScript:@"EgretIosScene.close().then(x=>EgretApple.closed(x.releases,x.inputReceipt??null,x.storageReceipt??null,x.assetReceipt??null,x.skinReceipt??null),e=>EgretApple.fail(String(e)))"];
 }
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {}
 - (void)drawInMTKView:(MTKView *)view {

@@ -16,9 +16,11 @@ Use positive contact IDs, `type: 'down' | 'move' | 'up' | 'cancel'`, and logical
 
 Import `createPortableWorld3D` from the packager alias `@egret/native-world3d`. Return `world3D: createPortableWorld3D(() => ({ scene, camera }))` from `openGame(host)`. Capture the HUD with `clearAlpha: 0` and `outputAlpha: 'premultiplied'`. Mark a base-color page with `worldColor: true` and bind its source to the material's texture. The host can reconstruct the same page from its retained pixels. Keep the game source, project.json and both assets together when exporting. iOS and HarmonyOS accept `--project runtime-sdk/examples/portable-world3d`; Android consumes that same directory with its existing project exporter.
 
-E3D1 carries indexed positions and normals. E3D2 adds UVs, a base-color page and a double-sided flag. Each packet contains the camera, opaque Standard material draws, complete geometry and a transparent EGR2 HUD. Full packets may reuse native buffers but still carry geometry across the bridge. Skins, geometry deltas, extra material maps, extended lights and shadows remain outside this shared profile. Android's specialized World3D player serves those workloads.
+E3D1 carries indexed positions and normals. E3D2 adds UVs, a base-color page and a double-sided flag. Each packet contains the camera, opaque Standard material draws, complete geometry and a transparent EGR2 HUD. Full packets may reuse native buffers but still carry geometry across the bridge. For a character with a skeleton, use `createPortableWorld3D(() => ({ scene, camera }), { skinning: true })`. A full E3D5 frame includes the current pose and supports up to 56 joints per palette and four weights per vertex. Rigid objects and an opaque, base-color textured character can share the same world with a transparent HUD. The device can restore a full frame without an earlier pose. Geometry deltas, extra material maps, extended lights and shadows remain in the Android player.
 
 A game with an embedded base-color PNG can prepare the GLB once and load the same file on all three hosts. The model loader reads bounded chunks, releases the reader on failure or cancellation and admits the atlas after a complete load. [Prepare and load a model](native-portable-model.md)
+
+A two-bone GLB was exercised on iOS Simulator 26.2 with Metal. The checks cover the moving tip, stationary root, rear mesh, transparent HUD and reconstruction after release. The same game ran on the physical Fold7. [iOS receipts and screenshots](https://github.com/cnedwin/Egret_rebuild/actions/runs/46214766221/artifacts/15291691783) · [Fold7 results](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-skinned-model-fold7.json)
 
 ### Android
 
@@ -38,16 +40,16 @@ On macOS, follow [the iOS host guide](https://github.com/cnedwin/Egret_rebuild/b
 
 ### HarmonyOS
 
-Follow [the HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md). Pass the same `game.mjs` to `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <module> --out <new-project-dir> --bundle <registered-bundle-id> --name <name>`. Build the Rust arm64 archive with the generated project's `build.mjs --native`, then use the official SDK and Hvigor to build a HAP. The source project uses native JSVM and XComponent/EGL/GLES3, not a WebView. Vendor compilation and signed device installation require the official toolchain and a device.
+Follow [the HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md). Pass the same `game.mjs` to `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <module> --out <new-project-dir> --bundle <registered-bundle-id> --name <name>`. Build the Rust arm64 archive with the generated project's `build.mjs --native`, then use the official SDK and Hvigor to build a HAP. The source project uses native JSVM and XComponent/EGL/GLES3, not a WebView. For an unsigned OpenHarmony build, prepare the project with `--target openharmony-api20`, install its dependencies, then run `node build.mjs --hap --sdk <public-sdk-root>` in the generated project. The default commercial target requires Huawei’s SDK, signing and a compatible device.
 
 ## Evidence and boundaries
 
 | Capability | Android | iOS | HarmonyOS |
 | --- | --- | --- | --- |
 | Native product path | AAR, external-signed APK/AAB | Xcode simulator/device archive, signed IPA export entry | Stage project, arm64 OHOS Rust archive and official HAP build entry |
-| Shared portable code | Verified on Fold7 | Prepared customer bundle; JSC/Metal simulator verification for the reference profile | Prepared customer bundle; arm64 native host linked against the public OpenHarmony SDK |
+| Shared portable code | Verified on Fold7 | Prepared customer bundle; JSC/Metal simulator verification for the reference profile | Unsigned OpenHarmony API 20 Release HAP with arm64 host and game assets; commercial HarmonyOS device acceptance open |
 | Save and packaged assets | Bounded saves and named assets | Bounded saves and named text, bytes and chunks | Named text, bytes and chunks; synchronous application-private string saves with atomic replacement. |
-| Native 3D | Portable full frames plus Android's resident and skinned profiles | Full E3D1/E3D2 via Rust and Metal with an EGR2 HUD | Full E3D1/E3D2 via the shared Rust GLES3 player with an EGR2 HUD |
+| Native 3D | Portable full frames plus Android's resident and skinned profiles | Full E3D1/E3D2 and opt-in E3D5 via Rust and Metal with an EGR2 HUD | Full E3D1/E3D2 and opt-in E3D5 via the shared Rust GLES3 player with an EGR2 HUD |
 | Release/physical qualification | Current 2D and textured GLB on one Fold7; existing local upgrade proof | Device archive is unsigned without an owner identity; physical app not verified | HAP vendor build, signing and device installation not run |
 
 On a Galaxy Z Fold7 with Android 17, the test-signed Gate APK displayed a red near mesh at the center (225, 28, 11) and a blue far mesh (19, 73, 225). A touch uncovered the blue center. After background/foreground reconstruction the 1,099 × 824 surface matched pixel-for-pixel. Close released the texture and returned the live page count to zero. Reopening restored the red center. [Device evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-world3d-gate.json)

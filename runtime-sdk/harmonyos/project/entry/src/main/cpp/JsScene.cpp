@@ -188,8 +188,8 @@ void JsScene::Frame(uint32_t tick, const std::function<void(const uint8_t*, size
     void* data = nullptr;
     size_t length = 0;
     Require(OH_JSVM_GetArraybufferInfo(env_, packet, &data, &length), "frame bytes");
-    if (!data || length < 20 || length > MAX_FRAME_BYTES ||
-        (std::memcmp(data, "EGR2", 4) && std::memcmp(data, "E3D1", 4) && std::memcmp(data, "E3D2", 4)))
+    // Native admission and palette validation happen once on the parsed frame.
+    if (!data || length < 20 || length > MAX_FRAME_BYTES)
         throw std::runtime_error("Unsupported or oversized Harmony frame packet");
     draw(static_cast<const uint8_t*>(data), length);
 }

@@ -83,6 +83,7 @@ def main():
     parser.add_argument("--id", default="org.egret.runtime.ios.sample")
     parser.add_argument("--world-app", type=Path, help="Also install the textured World3D reference on this same boot")
     parser.add_argument("--model-app", type=Path, help="Also install the chunked model reference on this same boot")
+    parser.add_argument("--skin-app", type=Path, help="Verify the authored two-bone animation on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
     parser.add_argument("--device-name", help="Exact available iPhone simulator model name")
     args = parser.parse_args()
@@ -143,6 +144,7 @@ def main():
         for app, profile, world_id in (
             (args.world_app, "world3d", "org.egret.runtime.ios.world"),
             (args.model_app, "model3d", "org.egret.runtime.ios.model"),
+            (args.skin_app, "skin3d", "org.egret.runtime.ios.skin"),
         ):
             if not app:
                 continue
@@ -155,6 +157,8 @@ def main():
             world_verify = Path(__file__).with_name("check-world-receipt.mjs")
             # Read the size from the independently staged bundle; the game's self-report is checked against it.
             extra = ["--model-manifest", str(app / "assets.json")] if profile == "model3d" else []
+            if profile == "skin3d":
+                extra = ["--skin-manifest", str(app / "assets.json")]
             for filename in ("receipt.json", "restart-receipt.json"):
                 stage = profile + "-" + filename
                 sim("launch", udid, world_id, "--egret-verify")
@@ -162,6 +166,10 @@ def main():
                 shutil.copyfile(world_report, world_out / filename)
                 if payload.get("status") != "passed":
                     raise RuntimeError(f"World3D simulator receipt: {payload}")
+                if profile == "skin3d":
+                    prefix = "restart-" if filename.startswith("restart-") else ""
+                    for pose in ("neutral.bgra", "bent.bgra"):
+                        shutil.copyfile(world_report.parent / pose, world_out / (prefix + pose))
                 if filename == "receipt.json":
                     stage = profile + "-screen-probes"
                     deadline = time.monotonic() + 15

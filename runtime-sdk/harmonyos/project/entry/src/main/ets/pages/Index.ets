@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { common } from '@kit.AbilityKit';
 import egret from 'libegret_runtime.so';
+import type { TickResult } from '../../cpp/types/libegret_runtime/index';
 
 class EgretSurfaceController extends XComponentController {
   surfaceId: string = '';
@@ -26,8 +26,8 @@ struct Index {
   private readGeneration: number = 0;
   private pendingReads: number = 0;
   private pageShown: boolean = false;
-  private width: number = 320;
-  private height: number = 192;
+  private logicalWidth: number = 320;
+  private logicalHeight: number = 192;
   @State availableWidth: number = 1;
   @State availableHeight: number = 1;
   @State stageWidth: number = 1;
@@ -49,7 +49,8 @@ struct Index {
       }
     };
     try {
-      const context = getContext(this) as common.UIAbilityContext;
+      const context = this.getUIContext().getHostContext();
+      if (context === undefined) throw new Error('Egret game page has no host context');
       const script = context.resourceManager.getRawFileContentSync('scene.js');
       egret.open(script, context.filesDir);
       this.hostOpen = true;
@@ -91,8 +92,8 @@ struct Index {
     } catch (error) { this.fail(String(error)); }
   }
   private updateLayout(): void {
-    const width = Math.max(1, Math.min(this.availableWidth, this.availableHeight * this.width / this.height));
-    const height = width * this.height / this.width;
+    const width = Math.max(1, Math.min(this.availableWidth, this.availableHeight * this.logicalWidth / this.logicalHeight));
+    const height = width * this.logicalHeight / this.logicalWidth;
     if (this.hostOpen && (width !== this.stageWidth || height !== this.stageHeight)) {
       try { egret.cancelPointers(); } catch (error) { this.fail(String(error)); }
     }
@@ -101,16 +102,16 @@ struct Index {
   }
   private draw(): void {
     try {
-      const frame = egret.tick(8 - this.pendingReads);
+      const frame: TickResult = egret.tick(8 - this.pendingReads);
       if (frame.reads) {
         for (const read of frame.reads) {
           this.pendingReads++;
           this.readPart(this.readGeneration, read.id, read.resource);
         }
       }
-      if (frame.ready && (frame.width !== this.width || frame.height !== this.height)) {
-        this.width = frame.width;
-        this.height = frame.height;
+      if (frame.ready && (frame.width !== this.logicalWidth || frame.height !== this.logicalHeight)) {
+        this.logicalWidth = frame.width;
+        this.logicalHeight = frame.height;
         this.updateLayout();
       }
     } catch (error) { this.fail(String(error)); }
@@ -120,7 +121,8 @@ struct Index {
     try {
       // Only generated flat rawfile IDs are accessible to the game VM.
       if (/^asset-[a-f0-9]{64}(-[0-9]{1,12})?\.data$/.test(resource)) {
-        const context = getContext(this) as common.UIAbilityContext;
+        const context = this.getUIContext().getHostContext();
+        if (context === undefined) throw new Error('Egret game page has no host context');
         const data = await context.resourceManager.getRawFileContent(resource);
         if (data.byteLength <= 65536) bytes = data;
       }
@@ -139,7 +141,7 @@ struct Index {
     if (phase === '') return;
     try {
       for (const touch of event.changedTouches) {
-        egret.pointer(phase, touch.id + 1, touch.x * this.width / this.stageWidth, touch.y * this.height / this.stageHeight);
+        egret.pointer(phase, touch.id + 1, touch.x * this.logicalWidth / this.stageWidth, touch.y * this.logicalHeight / this.stageHeight);
       }
     } catch (error) { this.fail(String(error)); }
   }

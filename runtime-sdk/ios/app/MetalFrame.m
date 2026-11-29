@@ -124,7 +124,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     int status;
     if (isWorld) {
         if (!_worldDecoder) _worldDecoder = egret_world3d_create();
-        status = egret_world3d_decode(_worldDecoder,_decoder,source.bytes,source.length,
+        status = egret_world3d_decode_portable(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
         scene = world.hud;
     } else {
@@ -157,7 +157,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if (!_world) _world = [[MetalWorld alloc] initWithDevice:_device error:error];
         MTLClearColor clear = MTLClearColorMake(linear(world.clear_rgba[0]),linear(world.clear_rgba[1]),
                                                 linear(world.clear_rgba[2]),1);
-        if (!_world || ![_world encode:&world target:target command:command pages:_worldPages clear:clear error:error]) return NO;
+        if (!_world || ![_world encode:&world decoder:_worldDecoder target:target command:command
+                                 pages:_worldPages clear:clear error:error]) return NO;
     } else {
         // A scene returning to standalone 2D no longer owns a resident mesh or depth target.
         _world = nil;

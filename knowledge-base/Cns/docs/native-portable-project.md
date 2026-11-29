@@ -16,9 +16,11 @@ Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定
 
 从打包器提供的 `@egret/native-world3d` 导入 `createPortableWorld3D`，在 `openGame(host)` 的结果中返回 `world3D: createPortableWorld3D(() => ({ scene, camera }))`。捕获 2D 界面时设置 `clearAlpha: 0` 和 `outputAlpha: 'premultiplied'`。将材质纹理绑定到同一来源的页，基础色页声明 `worldColor: true`。渲染表面重建时，宿主可以从保留的像素恢复贴图。导出时将游戏源码、project.json 和两份资源放在同一目录。iOS 和鸿蒙使用 `--project runtime-sdk/examples/portable-world3d`，Android 用已有工程导出器读取同一目录。
 
-E3D1 携带索引、位置和法线，E3D2 增加 UV、基础色贴图页和双面标记。每帧包含相机、不透明标准材质的绘制指令、完整几何和透明的 EGR2 界面。宿主可以复用原生缓冲，但每帧桥接仍包含几何数据。蒙皮、增量几何、其他材质贴图、扩展光照和阴影目前属于 Android 专用播放器的能力。
+E3D1 携带索引、位置和法线，E3D2 增加 UV、基础色贴图页和双面标记。每帧包含相机、不透明标准材质的绘制指令、完整几何和透明的 EGR2 界面。宿主可以复用原生缓冲，但每帧桥接仍包含几何数据。带骨骼的角色可使用 `createPortableWorld3D(() => ({ scene, camera }), { skinning: true })`。E3D5 完整帧携带当前姿态，每组最多 56 根骨骼，每顶点最多四个权重。刚体和带基础色贴图的不透明角色可以在同一场景绘制，上层叠加透明 HUD。设备恢复时可以从这一帧重建画面。增量几何、其他材质贴图、扩展光照和阴影仍由 Android 专用播放器提供。
 
 模型的基础色贴图若是内嵌 PNG，可以在构建时转换一次 GLB，再让三个宿主读取同一文件。加载器分块读取，失败或取消时释放读取器，只在完整加载后交付图集。[模型的准备与加载](native-portable-model.md)
+
+同一份双骨骼 GLB 已在 iOS 26.2 模拟器的 Metal 和 Fold7 真机运行。检查覆盖移动的骨骼末端、保持原位的根部、后方网格、透明界面和释放后的画面重建。[iOS 记录和截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46214766221/artifacts/15291691783) · [Fold7 真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-skinned-model-fold7.json)
 
 ### Android
 
@@ -38,16 +40,16 @@ installAndroidPortableProject({width:160,height:120,openGame});
 
 ### HarmonyOS
 
-按照 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。将相同的 `game.mjs` 传给 `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新工程目录> --bundle <已注册包名> --name <应用名>`。先在生成工程用 `build.mjs --native` 构建 arm64 Rust 库，再使用官方 SDK 和 Hvigor 构建 HAP。原生工程采用 JSVM、XComponent/EGL/GLES3，而非 WebView。厂商 SDK 编译及签名真机安装仍依赖官方工具链及设备。
+按照 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。将相同的 `game.mjs` 传给 `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新工程目录> --bundle <已注册包名> --name <应用名>`。先在生成工程用 `build.mjs --native` 构建 arm64 Rust 库，再使用官方 SDK 和 Hvigor 构建 HAP。原生工程采用 JSVM、XComponent/EGL/GLES3，而非 WebView。要构建未签名 OpenHarmony 包，生成工程时指定 `--target openharmony-api20`，在生成目录安装依赖并运行 `node build.mjs --hap --sdk <公开 SDK 根目录>`。默认商用鸿蒙目标仍需华为 SDK、签名和兼容设备。
 
 ## 证据与边界
 
 | 能力 | Android | iOS | HarmonyOS |
 | --- | --- | --- | --- |
 | 原生构建入口 | AAR、外部签名 APK/AAB | Xcode 模拟器、设备归档、签名 IPA 导出入口 | Stage 工程、arm64 OHOS Rust 库、官方 HAP 构建入口 |
-| 便携同源码 | Fold7 真机通过 | 自定义游戏包生成；参考配置的 JSC/Metal 模拟器验收 | 已生成自定义游戏包，arm64 原生宿主已使用公开 OpenHarmony SDK 完成链接 |
+| 便携同源码 | Fold7 真机通过 | 自定义游戏包生成；参考配置的 JSC/Metal 模拟器验收 | 已生成含 arm64 宿主和游戏资源的 OpenHarmony API 20 未签名 Release HAP，商用鸿蒙真机仍待验收 |
 | 存档与包内资源 | 有界存档与命名资源 | 有界存档及命名文本、二进制和分块读取 | 按清单读取文本、二进制和分块；支持应用私有字符串存档与原子替换。 |
-| 原生 3D | 三端完整帧及 Android 专用的驻留、蒙皮配置 | Rust 解码、Metal 绘制完整 E3D1/E3D2，并叠加 EGR2 界面 | 共用的 Rust GLES3 播放器绘制完整 E3D1/E3D2，并叠加 EGR2 界面 |
+| 原生 3D | 三端完整帧及 Android 专用的驻留、蒙皮配置 | Rust 解码、Metal 绘制完整 E3D1/E3D2 及显式启用的 E3D5，并叠加 EGR2 界面 | 共用的 Rust GLES3 播放器绘制完整 E3D1/E3D2 及显式启用的 E3D5，并叠加 EGR2 界面 |
 | 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 无项目方签名时设备归档未签名，尚未验证实体安装 | 未执行厂商 HAP 编译、签名、实体安装 |
 
 在 Android 17 的 Galaxy Z Fold7 上，本地测试签名的门板 APK 中心显示前方红色网格（225、28、11），后方网格为蓝色（19、73、225）。触摸移开前景后，中心变蓝。切后台再返回，1,099 × 824 的整个游戏画面逐像素一致。关闭释放贴图，存活页数降到零，重开时中心恢复红色。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-world3d-gate.json)

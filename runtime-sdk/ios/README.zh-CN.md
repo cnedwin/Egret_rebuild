@@ -87,6 +87,12 @@ Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选
 
 模拟器在一次开机中运行 2D 和 3D 两个示例。3D 验收读取前方贴图模型与后绘制的后方模型的重叠像素、同一贴图的第二种颜色、2D 界面和触控移开模型后露出的背景模型，另检查释放贴图后的拒绝、恢复后的像素和系统实际合成截图。iPhone 签名安装及手机帧时单独验收。
 
+使用 `createPortableWorld3D(view, {skinning:true})` 可以绘制使用不透明基色贴图的骨骼角色。每套骨架最多 56 个关节，每个顶点最多受四个关节影响。Metal 接收完整的 E3D5 帧，将最多 3,584 字节的骨骼矩阵直接写入绘制命令。连续使用同一组矩阵的绘制沿用上一次绑定。同帧刚体沿用各自的模型变换。重建渲染器后，可从完整帧恢复网格、姿态和透明 2D 界面。[Metal 缓冲区绑定](https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/BufferBindings.html)
+
+`runtime-sdk/examples/portable-skin/prepare.mjs` 与下文的模型生成器使用相同的输出目录参数。模拟器从 glTF 自带的动画中取两个姿态，均在第 7 帧验收，核对固定的根部、移动的尖端和触控后露出的后方网格。验收产物保留两份 Metal 像素、系统合成截图和第二次启动的记录。使用同一生成工程，按下文的设备构建与签名步骤即可在实体 iPhone 上复验。
+
+`ios-unsigned-xcarchive` 产物包含 `EgretRuntime-iOS-skin-unsigned.xcarchive.zip` 及 SHA-256 校验值。这个 arm64 归档包含可交互的旗帜及其模型。安装前需使用应用所有者的签名身份与描述文件。
+
 ## 归档及导出签名 IPA
 
 较大的模型可以在 GLB 中嵌入 PNG。构建阶段把基色 PNG 转成 RGBA，与原有网格打入同一个模型文件。应用再通过包内资源的分块读取接口加载它。
@@ -149,6 +155,6 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
-纯 2D 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 复用 `egret_world3d.h` 声明的 Rust 校验接口。蒙皮、几何增量帧、高级灯光与阴影、EGR3–EGR6 的 2D 效果、文字编辑、音频、平台图片解码及动态贴图仍待接入。宿主提供触摸、应用私有存档和固定资源的前后台重建。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+纯 2D 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。几何增量帧、高级灯光与阴影、EGR3–EGR6 的 2D 效果、文字编辑、音频、平台图片解码及动态贴图仍待接入。宿主提供触摸、应用私有存档和固定资源的前后台重建。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。
