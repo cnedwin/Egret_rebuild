@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Read guide cards from CRLF consumer checkouts",
+    "body": "The vendored guide now reads LF and CRLF card lines without altering the original text. On Windows, a game checkout that converts its vendored cards to CRLF can run `node vendor/egret.mjs check . --strict --json` normally. Malformed front matter still fails with the same diagnostics."
+  },
+  "zh": {
+    "title": "读取使用 CRLF 换行的使用方指南卡片",
+    "body": "随引擎分发的指南现在支持 LF 和 CRLF 两种卡片换行，同时保留原始文本。Windows 上将分发指南转换为 CRLF 的游戏检出目录可以正常执行 `node vendor/egret.mjs check . --strict --json`。不合法的前置元数据仍以相同诊断拒绝。"
+  }
+}

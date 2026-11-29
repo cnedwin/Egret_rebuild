@@ -218,3 +218,35 @@ test('EC04 the engine copy checks the game it sits in, against the names of its 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// The CLI loads cards before it scans a game. A consumer checkout must not fail before the actual check runs.
+test('EC05 the vendored strict check reads guide cards in a CRLF consumer checkout', () => {
+  const { root, folder } = game({
+    'src/main.mjs': "import { play } from '@egret/engine/play';\nawait play({ width: 1, height: 1 });\n",
+    'index.html': '<script src="vendor/importmap.js"></script>'
+  });
+  try {
+    vendorGame(folder, ['@egret/engine', '@egret/engine/play']);
+    const run = () =>
+      spawnSync(process.execPath, ['vendor/egret.mjs', 'check', '.', '--strict', '--json'], {
+        cwd: folder,
+        encoding: 'utf8'
+      });
+    const lf = run();
+    assert.equal(lf.status, 0, lf.stderr || lf.stdout);
+    const guide = path.join(folder, 'vendor', 'egret', 'guide');
+    const cards = loadCards(guide);
+    assert.ok(cards.some(card => card.id === 'sequence-markers'));
+    for (const card of cards) {
+      const file = path.join(guide, ...card.file.split('/'));
+      const crlf = card.text.replace(/\r?\n/g, '\r\n');
+      fs.writeFileSync(file, crlf);
+      assert.equal(fs.readFileSync(file).subarray(0, 5).toString('hex'), '2d2d2d0d0a');
+    }
+    const windows = run();
+    assert.equal(windows.status, 0, windows.stderr || windows.stdout);
+    assert.deepEqual(JSON.parse(windows.stdout), JSON.parse(lf.stdout));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
