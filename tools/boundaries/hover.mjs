@@ -46,28 +46,28 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Hover: leaked to default/other entry: ' + label + '/' + name);
 }
 const hoverImports = {
-  'src/hover.ts': ['./hoverInput.js', './hoverInputTypes.js'],
-  'dist/hover.js': ['./hoverInput.js'],
-  'dist/hover.d.ts': ['./hoverInput.js', './hoverInputTypes.js'],
-  'src/hoverInput.ts': [
+  'src/hover.ts': ['./input/hoverInput.js', './input/hoverInputTypes.js'],
+  'dist/hover.js': ['./input/hoverInput.js'],
+  'dist/hover.d.ts': ['./input/hoverInput.js', './input/hoverInputTypes.js'],
+  'src/input/hoverInput.ts': [
     '@egret/runtime',
     './mouseInput.js',
-    './internal/mouseInputFactoryState.js',
-    './internal/uiFactoryState.js',
-    './internal/routedInput.js',
+    '../internal/mouseInputFactoryState.js',
+    '../internal/uiFactoryState.js',
+    '../internal/routedInput.js',
     './hoverInputTypes.js',
     './hoverInputTypes.js'
   ],
-  'dist/hoverInput.js': [
+  'dist/input/hoverInput.js': [
     '@egret/runtime',
-    './internal/mouseInputFactoryState.js',
-    './internal/uiFactoryState.js',
-    './internal/routedInput.js'
+    '../internal/mouseInputFactoryState.js',
+    '../internal/uiFactoryState.js',
+    '../internal/routedInput.js'
   ],
-  'dist/hoverInput.d.ts': ['./hoverInputTypes.js', './hoverInputTypes.js'],
-  'src/hoverInputTypes.ts': ['@egret/runtime', './Engine.js'],
-  'dist/hoverInputTypes.js': [],
-  'dist/hoverInputTypes.d.ts': ['@egret/runtime', './Engine.js'],
+  'dist/input/hoverInput.d.ts': ['./hoverInputTypes.js', './hoverInputTypes.js'],
+  'src/input/hoverInputTypes.ts': ['@egret/runtime', '../core/Engine.js'],
+  'dist/input/hoverInputTypes.js': [],
+  'dist/input/hoverInputTypes.d.ts': ['@egret/runtime', '../core/Engine.js'],
   'web/hover.ts': ['./BrowserHoverInput.js', './BrowserHoverInput.js'],
   'dist/web/hover.js': ['./BrowserHoverInput.js'],
   'dist/web/hover.d.ts': ['./BrowserHoverInput.js', './BrowserHoverInput.js'],
@@ -84,8 +84,8 @@ for (const [file, expected] of Object.entries(hoverImports)) {
     throw new Error('Hover: acquired automatic host work: ' + file);
 }
 const hoverAllowed = {
-  'src/hoverInput.js': ['src/hover.ts'],
-  'dist/hoverInput.js': ['dist/hover.js', 'dist/hover.d.ts'],
+  'src/input/hoverInput.js': ['src/hover.ts'],
+  'dist/input/hoverInput.js': ['dist/hover.js', 'dist/hover.d.ts'],
   'web/BrowserHoverInput.js': ['web/hover.ts'],
   'dist/web/BrowserHoverInput.js': ['dist/web/hover.js', 'dist/web/hover.d.ts']
 };

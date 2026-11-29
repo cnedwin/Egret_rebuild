@@ -42,15 +42,15 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Video: leaked to default/other entry: ' + label + '/' + name);
 }
 const videoImports = {
-  'src/video.ts': ['./videoPlayer.js', './videoTypes.js'],
-  'dist/video.js': ['./videoPlayer.js'],
-  'dist/video.d.ts': ['./videoPlayer.js', './videoTypes.js'],
-  'src/videoPlayer.ts': ['@egret/runtime', '@egret/runtime', './videoTypes.js'],
-  'dist/videoPlayer.js': ['@egret/runtime'],
-  'dist/videoPlayer.d.ts': ['./videoTypes.js'],
-  'src/videoTypes.ts': ['@egret/runtime', '@egret/contracts'],
-  'dist/videoTypes.js': [],
-  'dist/videoTypes.d.ts': ['@egret/runtime', '@egret/contracts'],
+  'src/video.ts': ['./video/videoPlayer.js', './video/videoTypes.js'],
+  'dist/video.js': ['./video/videoPlayer.js'],
+  'dist/video.d.ts': ['./video/videoPlayer.js', './video/videoTypes.js'],
+  'src/video/videoPlayer.ts': ['@egret/runtime', '@egret/runtime', './videoTypes.js'],
+  'dist/video/videoPlayer.js': ['@egret/runtime'],
+  'dist/video/videoPlayer.d.ts': ['./videoTypes.js'],
+  'src/video/videoTypes.ts': ['@egret/runtime', '@egret/contracts'],
+  'dist/video/videoTypes.js': [],
+  'dist/video/videoTypes.d.ts': ['@egret/runtime', '@egret/contracts'],
   'web/video.ts': ['./BrowserVideo.js', './BrowserVideo.js'],
   'dist/web/video.js': ['./BrowserVideo.js'],
   'dist/web/video.d.ts': ['./BrowserVideo.js', './BrowserVideo.js'],
@@ -73,8 +73,8 @@ for (const [file, expected] of Object.entries(videoImports)) {
     throw new Error('Video: acquired automatic host work: ' + file);
 }
 const videoAllowed = {
-  'src/videoPlayer.js': ['src/video.ts'],
-  'dist/videoPlayer.js': ['dist/video.js', 'dist/video.d.ts'],
+  'src/video/videoPlayer.js': ['src/video.ts'],
+  'dist/video/videoPlayer.js': ['dist/video.js', 'dist/video.d.ts'],
   'web/BrowserVideo.js': ['web/video.ts'],
   'dist/web/BrowserVideo.js': ['dist/web/video.js', 'dist/web/video.d.ts']
 };

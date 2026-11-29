@@ -2,8 +2,8 @@
 import { EgretError } from '@egret/runtime';
 import type { DisplayObjectContainer } from '@egret/runtime';
 import type { UiRoot, UiSnapshot, RowRetention } from '../ui/types.js';
-import type { PointerInput } from '../pointerInputTypes.js';
-import type { KeyboardInput } from '../keyboardInputTypes.js';
+import type { PointerInput } from '../input/pointerInputTypes.js';
+import type { KeyboardInput } from '../input/keyboardInputTypes.js';
 export type UiRootTarget =
   | Readonly<{ kind: 'leaf'; id: string }>
   | Readonly<{ kind: 'row'; listId: string; key: string }>;

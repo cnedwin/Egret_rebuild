@@ -2,7 +2,7 @@
 import type { Scope } from '@egret/runtime';
 import type { TextEditSelection, TextEditSnapshot } from '@egret/runtime/ui/editing';
 import type { ParagraphCache, ParagraphTextGeometry } from '@egret/runtime/paragraph';
-import type { Engine } from '../Engine.js';
+import type { Engine } from '../core/Engine.js';
 import type { UiLeafContent, UiLeafPrepareContext, RowBinding, UiRoot } from './types.js';
 
 /** How a text editor's text looks: its fonts and size, line height, locale and direction, colors and alignment. */

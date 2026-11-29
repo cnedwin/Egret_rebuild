@@ -33,15 +33,15 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Camera: leaked to default/other entry: ' + label + '/' + name);
 }
 const cameraImports = {
-  'src/camera.ts': ['./camera2d.js', './cameraTypes.js'],
-  'dist/camera.js': ['./camera2d.js'],
-  'dist/camera.d.ts': ['./camera2d.js', './cameraTypes.js'],
-  'src/camera2d.ts': ['@egret/runtime', './cameraTypes.js'],
-  'dist/camera2d.js': ['@egret/runtime'],
-  'dist/camera2d.d.ts': ['./cameraTypes.js'],
-  'src/cameraTypes.ts': ['@egret/runtime'],
-  'dist/cameraTypes.js': [],
-  'dist/cameraTypes.d.ts': ['@egret/runtime']
+  'src/camera.ts': ['./camera/camera2d.js', './camera/cameraTypes.js'],
+  'dist/camera.js': ['./camera/camera2d.js'],
+  'dist/camera.d.ts': ['./camera/camera2d.js', './camera/cameraTypes.js'],
+  'src/camera/camera2d.ts': ['@egret/runtime', './cameraTypes.js'],
+  'dist/camera/camera2d.js': ['@egret/runtime'],
+  'dist/camera/camera2d.d.ts': ['./cameraTypes.js'],
+  'src/camera/cameraTypes.ts': ['@egret/runtime'],
+  'dist/camera/cameraTypes.js': [],
+  'dist/camera/cameraTypes.d.ts': ['@egret/runtime']
 };
 for (const [file, expected] of Object.entries(cameraImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -52,8 +52,8 @@ for (const [file, expected] of Object.entries(cameraImports)) {
     throw new Error('Camera: acquired automatic host work: ' + file);
 }
 const cameraAllowed = {
-  'src/camera2d.js': ['src/camera.ts'],
-  'dist/camera2d.js': ['dist/camera.js', 'dist/camera.d.ts']
+  'src/camera/camera2d.js': ['src/camera.ts'],
+  'dist/camera/camera2d.js': ['dist/camera.js', 'dist/camera.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

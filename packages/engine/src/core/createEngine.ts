@@ -1,7 +1,7 @@
 import { EgretError } from '@egret/runtime';
 import type { Engine, EngineOptions } from './Engine.js';
 import { startEngine } from './startEngine.js';
-import { admitGameClockOptions } from './gameClock.js';
+import { admitGameClockOptions } from '../time/gameClock.js';
 
 /**
  * An Engine without a render port: it captures frames and does not render them.

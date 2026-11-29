@@ -185,7 +185,7 @@ const html =
       '@egret/runtime/input': '/packages/runtime/dist/input/index.js',
       '@egret/runtime/paragraph': '/packages/runtime/dist/paragraph/index.js',
       '#egret-textured-frame-state': '/packages/engine/dist/internal/texturedFrameState.js',
-      '#egret-pointer-input': '/packages/engine/dist/pointerInput.js',
+      '#egret-pointer-input': '/packages/engine/dist/input/pointerInput.js',
       'robust-predicates': '/vendor/robust-predicates/index.js'
     }
   }) +

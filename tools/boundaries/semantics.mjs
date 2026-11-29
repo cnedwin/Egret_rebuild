@@ -54,18 +54,28 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Semantics: leaked to default/other entry: ' + label + '/' + name);
 }
 const semanticImports = {
-  'src/semantics.ts': ['./semanticTree.js', './semanticList.js', './semanticList.js', './semanticTypes.js'],
-  'dist/semantics.js': ['./semanticTree.js', './semanticList.js'],
-  'dist/semantics.d.ts': ['./semanticTree.js', './semanticList.js', './semanticList.js', './semanticTypes.js'],
-  'src/semanticList.ts': ['@egret/runtime', './semanticTypes.js'],
-  'dist/semanticList.js': ['@egret/runtime'],
-  'dist/semanticList.d.ts': ['./semanticTypes.js'],
-  'src/semanticTree.ts': ['@egret/runtime', '@egret/runtime', './semanticTypes.js'],
-  'dist/semanticTree.js': ['@egret/runtime'],
-  'dist/semanticTree.d.ts': ['@egret/runtime', './semanticTypes.js'],
-  'src/semanticTypes.ts': [],
-  'dist/semanticTypes.js': [],
-  'dist/semanticTypes.d.ts': [],
+  'src/semantics.ts': [
+    './semantics/semanticTree.js',
+    './semantics/semanticList.js',
+    './semantics/semanticList.js',
+    './semantics/semanticTypes.js'
+  ],
+  'dist/semantics.js': ['./semantics/semanticTree.js', './semantics/semanticList.js'],
+  'dist/semantics.d.ts': [
+    './semantics/semanticTree.js',
+    './semantics/semanticList.js',
+    './semantics/semanticList.js',
+    './semantics/semanticTypes.js'
+  ],
+  'src/semantics/semanticList.ts': ['@egret/runtime', './semanticTypes.js'],
+  'dist/semantics/semanticList.js': ['@egret/runtime'],
+  'dist/semantics/semanticList.d.ts': ['./semanticTypes.js'],
+  'src/semantics/semanticTree.ts': ['@egret/runtime', '@egret/runtime', './semanticTypes.js'],
+  'dist/semantics/semanticTree.js': ['@egret/runtime'],
+  'dist/semantics/semanticTree.d.ts': ['@egret/runtime', './semanticTypes.js'],
+  'src/semantics/semanticTypes.ts': [],
+  'dist/semantics/semanticTypes.js': [],
+  'dist/semantics/semanticTypes.d.ts': [],
   'web/semantics.ts': ['./BrowserSemantics.js', './BrowserSemantics.js'],
   'dist/web/semantics.js': ['./BrowserSemantics.js'],
   'dist/web/semantics.d.ts': ['./BrowserSemantics.js', './BrowserSemantics.js'],
@@ -127,15 +137,15 @@ for (const [file, expected] of Object.entries(overlayReporterImports)) {
 }
 const semanticAllowed = {
   'src/internal/uiControlReportState.js': [
-    'src/pointerInput.ts',
+    'src/input/pointerInput.ts',
     'src/ui/controls.ts',
     'src/ui/rangeControl.ts',
     'src/ui/scrollControl.ts',
     'src/ui/index.ts'
   ],
   'dist/internal/uiControlReportState.js': [
-    'dist/pointerInput.js',
-    'dist/pointerInput.d.ts',
+    'dist/input/pointerInput.js',
+    'dist/input/pointerInput.d.ts',
     'dist/ui/controls.js',
     'dist/ui/rangeControl.js',
     'dist/ui/scrollControl.js',
@@ -144,10 +154,10 @@ const semanticAllowed = {
   ],
   'web/world3d/overlayScreenReport.js': ['web/world3d/overlay3D.ts'],
   'dist/web/world3d/overlayScreenReport.js': ['dist/web/world3d/overlay3D.js'],
-  'src/semanticTree.js': ['src/semantics.ts'],
-  'dist/semanticTree.js': ['dist/semantics.js', 'dist/semantics.d.ts'],
-  'src/semanticList.js': ['src/semantics.ts'],
-  'dist/semanticList.js': ['dist/semantics.js', 'dist/semantics.d.ts'],
+  'src/semantics/semanticTree.js': ['src/semantics.ts'],
+  'dist/semantics/semanticTree.js': ['dist/semantics.js', 'dist/semantics.d.ts'],
+  'src/semantics/semanticList.js': ['src/semantics.ts'],
+  'dist/semantics/semanticList.js': ['dist/semantics.js', 'dist/semantics.d.ts'],
   'web/BrowserSemantics.js': ['web/semantics.ts'],
   'dist/web/BrowserSemantics.js': ['dist/web/semantics.js', 'dist/web/semantics.d.ts'],
   'web/screenControlReportState.js': [

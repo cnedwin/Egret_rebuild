@@ -2,8 +2,8 @@ import { EgretError } from '@egret/runtime';
 import { constructEngine } from './Engine.js';
 import type { CapturedEngineFramePorts, Engine, EngineOptions } from './Engine.js';
 import { reserveSurface } from './surfaceOwnership.js';
-import type { AdmittedGameClockOptions } from './gameClock.js';
-import { markMouseInputEngineStarted } from './internal/mouseInputFactoryState.js';
+import type { AdmittedGameClockOptions } from '../time/gameClock.js';
+import { markMouseInputEngineStarted } from '../internal/mouseInputFactoryState.js';
 
 /** Admission supplies stable internal options; both factories share one owner. */
 export async function startEngine(

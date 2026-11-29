@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/src/keyboardInput.ts",
+      "path": "packages/engine/src/input/keyboardInput.ts",
       "originRole": "First-party optional keyboard/focus state, native adapter, behavior/type/package coverage and documentation, independently authored with AI assistance using existing Egret ownership and display primitives; Apache-2.0. No new third-party dependency or asset.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/keyboardInputTypes.ts",
+      "path": "packages/engine/src/input/keyboardInputTypes.ts",
       "originRole": "First-party optional keyboard/focus state, native adapter, behavior/type/package coverage and documentation, independently authored with AI assistance using existing Egret ownership and display primitives; Apache-2.0. No new third-party dependency or asset.",
       "criticalComment": true
     },

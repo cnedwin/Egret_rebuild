@@ -59,7 +59,7 @@ test('keyboard runtime optional namespaces expose exactly their factories and pr
   }
   const metadata = JSON.parse(readFileSync(new URL('../packages/engine/package.json', import.meta.url), 'utf8'));
   assert.deepEqual(metadata.imports['#egret-keyboard-input'], {
-    types: './dist/keyboardInput.d.ts',
-    import: './dist/keyboardInput.js'
+    types: './dist/input/keyboardInput.d.ts',
+    import: './dist/input/keyboardInput.js'
   });
 });

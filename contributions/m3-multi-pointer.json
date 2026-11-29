@@ -35,12 +35,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/pointerInput.ts",
+      "path": "packages/engine/src/input/pointerInput.ts",
       "originRole": "First-party multi-contact input implementation, tests, example and documentation, authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/src/pointerInputTypes.ts",
+      "path": "packages/engine/src/input/pointerInputTypes.ts",
       "originRole": "First-party multi-contact input implementation, tests, example and documentation, authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

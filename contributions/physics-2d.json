@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "files": [
     {"path": "packages/engine/src/physics2d.ts", "originRole": "First-party optional entry of 2D collision and simple physics; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/physics2dWorld.ts", "originRole": "First-party 2D physics world with fixed steps, impulse contacts, sensors, queries, rays, character sliding and grid colliders; independently authored with AI assistance; Apache-2.0. No third-party dependency.", "criticalComment": true},
-    {"path": "packages/engine/src/physics2dGeometry.ts", "originRole": "First-party 2D shape geometry: placement, bounds, area, convexity, separating axes, containment and segment casts; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/physics2dTypes.ts", "originRole": "First-party types of 2D physics; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/physics2d/physics2dWorld.ts", "originRole": "First-party 2D physics world with fixed steps, impulse contacts, sensors, queries, rays, character sliding and grid colliders; independently authored with AI assistance; Apache-2.0. No third-party dependency.", "criticalComment": true},
+    {"path": "packages/engine/src/physics2d/physics2dGeometry.ts", "originRole": "First-party 2D shape geometry: placement, bounds, area, convexity, separating axes, containment and segment casts; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/physics2d/physics2dTypes.ts", "originRole": "First-party types of 2D physics; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/physics-2d.test.mjs", "originRole": "First-party Node tests of the 2D physics world; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/types/physics2d.json", "originRole": "First-party compiler configuration of the strict consumer of the physics2d entry; independently authored with AI assistance; Apache-2.0."},
     {"path": "tests/types/physics2d.ts", "originRole": "First-party strict TypeScript consumer of the physics2d entry, with five refused misuses; independently authored with AI assistance; Apache-2.0."},

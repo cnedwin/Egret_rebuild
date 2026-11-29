@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { DisplayObject, EventType, Scope } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 /** One key as the host gives it: its code and key, whether it repeats, and the modifiers held. */
 export interface KeyboardSample {
   readonly code: string;

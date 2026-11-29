@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
-import type { LinearLayoutOptions, LinearLayoutPlacement, LinearLayoutPlan } from './layoutTypes.js';
+import type { LinearLayoutOptions, LinearLayoutPlacement, LinearLayoutPlan } from './layout/layoutTypes.js';
 export type {
   LinearLayoutItem,
   LinearLayoutOptions,
   LinearLayoutPlacement,
   LinearLayoutPlan
-} from './layoutTypes.js';
+} from './layout/layoutTypes.js';
 
 function isArray(value: unknown): value is unknown[] {
   try {

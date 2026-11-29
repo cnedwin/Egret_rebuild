@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
-import type { GameClockSubscription, GameClockTick } from '../gameClockTypes.js';
+import type { GameClockSubscription, GameClockTick } from '../time/gameClockTypes.js';
 import type { SequenceControllerEnginePort, SequenceScopePort } from '../internal/sequenceControllerFactoryState.js';
 
 export interface SequenceDelivery {

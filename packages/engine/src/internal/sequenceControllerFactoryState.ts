@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { CancellationController, EgretError, Scope } from '@egret/runtime';
 import type { CancellationSignal, Diagnostic, ScopeValue } from '@egret/contracts';
-import type { GameClock } from '../gameClockTypes.js';
-import type { SequenceTargetClaims } from '../sequenceTargetClaims.js';
+import type { GameClock } from '../time/gameClockTypes.js';
+import type { SequenceTargetClaims } from '../sequence/sequenceTargetClaims.js';
 
 export interface SequenceScopePort {
   readonly scope: Scope;

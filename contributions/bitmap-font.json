@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "files": [
     {"path": "packages/engine/src/bitmapfont.ts", "originRole": "First-party optional entry of bitmap fonts; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/bitmapFontParse.ts", "originRole": "First-party reader of BMFont text, XML and JSON fonts and Egret fonts of frames; independently authored with AI assistance; Apache-2.0. Reads the published file forms; no third-party code.", "criticalComment": true},
-    {"path": "packages/engine/src/bitmapText.ts", "originRole": "First-party layout of text in bitmap fonts, with kerning, line breaking and alignment, drawn as one mesh for each page; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
-    {"path": "packages/engine/src/bitmapFontTypes.ts", "originRole": "First-party types of bitmap fonts; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/text/bitmapFontParse.ts", "originRole": "First-party reader of BMFont text, XML and JSON fonts and Egret fonts of frames; independently authored with AI assistance; Apache-2.0. Reads the published file forms; no third-party code.", "criticalComment": true},
+    {"path": "packages/engine/src/text/bitmapText.ts", "originRole": "First-party layout of text in bitmap fonts, with kerning, line breaking and alignment, drawn as one mesh for each page; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/engine/src/text/bitmapFontTypes.ts", "originRole": "First-party types of bitmap fonts; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
     {"path": "tests/bitmap-font.test.mjs", "originRole": "First-party Node tests of bitmap fonts, their layout and their meshes on a real Engine; independently authored with AI assistance; Apache-2.0. The fonts are written by the test.", "criticalComment": true},
     {"path": "tests/types/bitmapfont.json", "originRole": "First-party compiler configuration of the strict consumer of the bitmapfont entry; independently authored with AI assistance; Apache-2.0."},
     {"path": "tests/types/bitmapfont.ts", "originRole": "First-party strict TypeScript consumer of the bitmapfont entry, with five refused misuses; independently authored with AI assistance; Apache-2.0."},

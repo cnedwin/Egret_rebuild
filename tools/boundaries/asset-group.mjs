@@ -51,12 +51,13 @@ for (const [entry, values, emittedEntry] of [
     if (entry === 'root') {
       const ports = [...text.matchAll(/export(?:\s+type)?\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"];?/g)].filter(
         match =>
-          match[2] === './assetGroupTypes.js' || /\b(?:AssetGroup|AssetGroupState|AssetGroupOptions)\b/.test(match[1])
+          match[2] === './assets/assetGroupTypes.js' ||
+          /\b(?:AssetGroup|AssetGroupState|AssetGroupOptions)\b/.test(match[1])
       );
-      const references = [...text.matchAll(/['"]\.\/assetGroupTypes\.js['"]/g)];
+      const references = [...text.matchAll(/['"]\.\/assets\/assetGroupTypes\.js['"]/g)];
       if (
         ports.length !== 1 ||
-        !/^export\s+type\s*\{[^}]+\}\s*from\s*['"]\.\/assetGroupTypes\.js['"];?$/.test(ports[0][0]) ||
+        !/^export\s+type\s*\{[^}]+\}\s*from\s*['"]\.\/assets\/assetGroupTypes\.js['"];?$/.test(ports[0][0]) ||
         references.length !== 1 ||
         JSON.stringify(
           ports[0][1]
@@ -107,20 +108,22 @@ for (const [entry, values, emittedEntry] of [
   if (/\b(?:assetGroupTypes|assetGroup|assetManagerOwnerState)\b/.test(emitted))
     throw new Error(`${entry}: private AssetGroup module leaked`);
 }
-const assetGroupTypesModule = await import(new URL('../../packages/engine/dist/assetGroupTypes.js', import.meta.url));
+const assetGroupTypesModule = await import(
+  new URL('../../packages/engine/dist/assets/assetGroupTypes.js', import.meta.url)
+);
 if (Object.keys(assetGroupTypesModule).length !== 0) throw new Error('engine: AssetGroup types emitted runtime values');
 // RG1_ERASURE_BEGIN
 // An empty namespace does not prove local allocations were erased. The exact
 // declaration-only module may retain only its empty compiler module marker.
 const assetGroupTypesEmitted = assetGroupStrip(
-  readFileSync(path.join(root, 'packages/engine/dist/assetGroupTypes.js'), 'utf8')
+  readFileSync(path.join(root, 'packages/engine/dist/assets/assetGroupTypes.js'), 'utf8')
 );
 if (!/^export\s*\{\s*\}\s*;$/.test(assetGroupTypesEmitted))
   throw new Error('engine: AssetGroup types emitted non-erased module code');
 // RG1_ERASURE_END
 for (const [label, file] of [
-  ['engine source', 'packages/engine/src/assetGroupTypes.ts'],
-  ['engine', 'packages/engine/dist/assetGroupTypes.d.ts']
+  ['engine source', 'packages/engine/src/assets/assetGroupTypes.ts'],
+  ['engine', 'packages/engine/dist/assets/assetGroupTypes.d.ts']
 ]) {
   const code = assetGroupStrip(readFileSync(path.join(root, file), 'utf8'));
   const names = [...code.matchAll(/\bexport\s+(?:declare\s+)?(?:type|interface|function|const|class|enum)\s+(\w+)/g)]
@@ -150,8 +153,8 @@ for (const [label, file] of [
 const assetGroupMethod =
   'createAssetGroup<T>(scope: Scope, refs: readonly AssetRef<T>[], options?: AssetGroupOptions): AssetGroup<T>';
 for (const [label, file, ending] of [
-  ['engine source', 'packages/engine/src/Engine.ts', ' {'],
-  ['engine', 'packages/engine/dist/Engine.d.ts', ';']
+  ['engine source', 'packages/engine/src/core/Engine.ts', ' {'],
+  ['engine', 'packages/engine/dist/core/Engine.d.ts', ';']
 ]) {
   const code = assetGroupStrip(readFileSync(path.join(root, file), 'utf8')).replace(/\s+/g, ' ');
   if (
@@ -198,7 +201,7 @@ for (const [label, directory, suffix] of [
 }
 // Only new group modules gain this no-automatic-timing check. Retained Engine
 // shutdown deadlines and all earlier source-scanner exceptions remain intact.
-for (const name of ['assetGroup', 'assetGroupTypes'])
+for (const name of ['assets/assetGroup', 'assets/assetGroupTypes'])
   for (const [directory, suffix] of [
     ['src', '.ts'],
     ['dist', '.js'],

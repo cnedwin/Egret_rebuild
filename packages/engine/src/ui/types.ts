@@ -3,9 +3,9 @@ import type { UiTheme, UiThemeNode } from './theme.js';
 import type { CancellationSignal } from '@egret/contracts';
 import type { DisplayObject, DisplayObjectContainer, Event, Scope } from '@egret/runtime';
 import type { UiLayoutNode, UiDirtyKind, UiLayoutBox } from '@egret/runtime/ui';
-import type { Engine } from '../Engine.js';
-import type { KeyboardInput, KeyboardFocusOptions } from '../keyboardInputTypes.js';
-import type { PointerInput, PointerContact, PointerCancelReason } from '../pointerInputTypes.js';
+import type { Engine } from '../core/Engine.js';
+import type { KeyboardInput, KeyboardFocusOptions } from '../input/keyboardInputTypes.js';
+import type { PointerInput, PointerContact, PointerCancelReason } from '../input/pointerInputTypes.js';
 type LayoutDimensions = Omit<
   UiLayoutNode,
   'kind' | 'children' | 'source' | 'initialScrollOffset' | 'measure' | 'fill'

@@ -25,7 +25,7 @@ export const RECOVERY_NATIVE_ENTRIES=Object.freeze({
   '@egret/runtime':'packages/runtime/dist/index.js',
   '@egret/runtime/text':'packages/runtime/dist/text/index.js',
   '#egret-textured-frame-state':'packages/engine/dist/internal/texturedFrameState.js',
-  '#egret-manifest-resources':'packages/engine/dist/manifestResourceState.js',
+  '#egret-manifest-resources':'packages/engine/dist/assets/manifestResourceState.js',
   'robust-predicates':'vendor/robust-predicates/index.js',
 });
 const TOOL_INPUTS=['tools/verify-resource-recovery.mjs','tools/shared-rendering/resource-recovery-collector.mjs',
@@ -57,7 +57,7 @@ export function collectRecoveryNativeInputs(repository){
   }
   for(const name of ['contracts','runtime','engine']){assert.ok(samePhysicalPath(fs.realpathSync(path.join(root,'node_modules/@egret',name)),path.join(root,'packages',name)));const pkg=JSON.parse(retain('repository','packages/'+name+'/package.json').body);assert.equal(pkg.name,'@egret/'+name);
     for(const [specifier,route]of Object.entries(RECOVERY_NATIVE_ENTRIES)){if(specifier!=='@egret/'+name&&!specifier.startsWith('@egret/'+name+'/'))continue;const entry=specifier==='@egret/'+name?'.':'.'+specifier.slice(('@egret/'+name).length);assert.equal(pkg.exports[entry].import,'./'+route.slice(('packages/'+name+'/').length));}}
-  const engine=JSON.parse(retain('repository','packages/engine/package.json').body);assert.equal(engine.imports['#egret-manifest-resources'].import,'./dist/manifestResourceState.js');assert.equal(engine.imports['#egret-textured-frame-state'].import,'./dist/internal/texturedFrameState.js');
+  const engine=JSON.parse(retain('repository','packages/engine/package.json').body);assert.equal(engine.imports['#egret-manifest-resources'].import,'./dist/assets/manifestResourceState.js');assert.equal(engine.imports['#egret-textured-frame-state'].import,'./dist/internal/texturedFrameState.js');
   const dependency=JSON.parse(retain('robust-predicates','package.json').body);assert.equal(dependency.name,'robust-predicates');assert.equal(dependency.version,'3.0.3');
   for(const file of ['package.json','pnpm-lock.yaml','pnpm-workspace.yaml','tsconfig.base.json','tsconfig.json','packages/contracts/tsconfig.json','packages/runtime/tsconfig.json','packages/engine/tsconfig.json','packages/engine/tsconfig.web.json','packages/engine/tsconfig.rendering.json','tools/build.mjs',...TOOL_INPUTS])retain('repository',file);
   visit(WINDOW);

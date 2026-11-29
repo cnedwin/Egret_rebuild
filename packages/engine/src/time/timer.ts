@@ -3,7 +3,7 @@
 // they stop while the clock is paused and keep pace with a game run by hand. A timer ends with its scope.
 import { EgretError } from '@egret/runtime';
 import type { Scope } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 import type { GameClockSubscription } from './gameClockTypes.js';
 
 /** Calls a function every `delay` seconds, `repeatCount` times or until it is stopped, as Egret's Timer. */

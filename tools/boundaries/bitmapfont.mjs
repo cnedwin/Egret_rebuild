@@ -32,13 +32,13 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Bitmapfont: leaked to default/other entry: ' + label + '/' + name);
 }
 const bitmapfontImports = {
-  'src/bitmapfont.ts': ['./bitmapFontParse.js', './bitmapText.js', './bitmapFontTypes.js'],
-  'dist/bitmapfont.js': ['./bitmapFontParse.js', './bitmapText.js'],
-  'dist/bitmapfont.d.ts': ['./bitmapFontParse.js', './bitmapText.js', './bitmapFontTypes.js'],
-  'src/bitmapFontParse.ts': ['@egret/runtime', './bitmapFontTypes.js'],
-  'dist/bitmapFontParse.js': ['@egret/runtime'],
-  'dist/bitmapFontParse.d.ts': ['./bitmapFontTypes.js'],
-  'src/bitmapText.ts': [
+  'src/bitmapfont.ts': ['./text/bitmapFontParse.js', './text/bitmapText.js', './text/bitmapFontTypes.js'],
+  'dist/bitmapfont.js': ['./text/bitmapFontParse.js', './text/bitmapText.js'],
+  'dist/bitmapfont.d.ts': ['./text/bitmapFontParse.js', './text/bitmapText.js', './text/bitmapFontTypes.js'],
+  'src/text/bitmapFontParse.ts': ['@egret/runtime', './bitmapFontTypes.js'],
+  'dist/text/bitmapFontParse.js': ['@egret/runtime'],
+  'dist/text/bitmapFontParse.d.ts': ['./bitmapFontTypes.js'],
+  'src/text/bitmapText.ts': [
     '@egret/contracts',
     '@egret/runtime',
     '@egret/runtime',
@@ -46,11 +46,11 @@ const bitmapfontImports = {
     './bitmapFontParse.js',
     './bitmapFontTypes.js'
   ],
-  'dist/bitmapText.js': ['@egret/contracts', '@egret/runtime', '@egret/contracts', './bitmapFontParse.js'],
-  'dist/bitmapText.d.ts': ['./bitmapFontTypes.js'],
-  'src/bitmapFontTypes.ts': ['@egret/runtime'],
-  'dist/bitmapFontTypes.js': [],
-  'dist/bitmapFontTypes.d.ts': ['@egret/runtime']
+  'dist/text/bitmapText.js': ['@egret/contracts', '@egret/runtime', '@egret/contracts', './bitmapFontParse.js'],
+  'dist/text/bitmapText.d.ts': ['./bitmapFontTypes.js'],
+  'src/text/bitmapFontTypes.ts': ['@egret/runtime'],
+  'dist/text/bitmapFontTypes.js': [],
+  'dist/text/bitmapFontTypes.d.ts': ['@egret/runtime']
 };
 for (const [file, expected] of Object.entries(bitmapfontImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -61,10 +61,10 @@ for (const [file, expected] of Object.entries(bitmapfontImports)) {
     throw new Error('Bitmapfont: acquired automatic host work: ' + file);
 }
 const bitmapfontAllowed = {
-  'src/bitmapFontParse.js': ['src/bitmapfont.ts', 'src/bitmapText.ts'],
-  'dist/bitmapFontParse.js': ['dist/bitmapfont.js', 'dist/bitmapfont.d.ts', 'dist/bitmapText.js'],
-  'src/bitmapText.js': ['src/bitmapfont.ts'],
-  'dist/bitmapText.js': ['dist/bitmapfont.js', 'dist/bitmapfont.d.ts']
+  'src/text/bitmapFontParse.js': ['src/bitmapfont.ts', 'src/text/bitmapText.ts'],
+  'dist/text/bitmapFontParse.js': ['dist/bitmapfont.js', 'dist/bitmapfont.d.ts', 'dist/text/bitmapText.js'],
+  'src/text/bitmapText.js': ['src/bitmapfont.ts'],
+  'dist/text/bitmapText.js': ['dist/bitmapfont.js', 'dist/bitmapfont.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

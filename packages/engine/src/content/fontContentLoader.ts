@@ -3,10 +3,10 @@ import { isAdmittedResourceManifest, inspectFontArtifact } from '@egret/contract
 import type { AdmittedResourceManifest, ResourceManifestEntry } from '@egret/contracts/resources';
 import { createAssetType, Scope, EgretError } from '@egret/runtime';
 import type { AssetLease, AssetRef } from '@egret/runtime';
-import type { Engine } from './Engine.js';
-import { requireContentEngine } from './internal/contentFactoryState.js';
-import { createManifestAssetBinding } from './manifestResourceState.js';
-import type { ManifestAssetBinding } from './manifestResourceTypes.js';
+import type { Engine } from '../core/Engine.js';
+import { requireContentEngine } from '../internal/contentFactoryState.js';
+import { createManifestAssetBinding } from '../assets/manifestResourceState.js';
+import type { ManifestAssetBinding } from '../assets/manifestResourceTypes.js';
 import type {
   FontContentBinding,
   FontContentAsset,

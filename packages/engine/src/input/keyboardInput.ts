@@ -2,8 +2,8 @@
 import { EgretError, Event, createEventType } from '@egret/runtime';
 import type { DisplayObject, DisplayObjectContainer, EventType } from '@egret/runtime';
 import type { MouseInputEnginePort } from './mouseInput.js';
-import { captureMouseInputRuntimePrimitives, requireMouseInputEngine } from './internal/mouseInputFactoryState.js';
-import { captureUiInputDelivery, registerUiKeyboardInput } from './internal/uiFactoryState.js';
+import { captureMouseInputRuntimePrimitives, requireMouseInputEngine } from '../internal/mouseInputFactoryState.js';
+import { captureUiInputDelivery, registerUiKeyboardInput } from '../internal/uiFactoryState.js';
 import type {
   KeyboardInput,
   KeyboardInputOptions,

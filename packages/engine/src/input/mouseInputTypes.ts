@@ -1,5 +1,5 @@
 import type { EventType, Scope } from '@egret/runtime';
-import type { Engine } from './Engine.js';
+import type { Engine } from '../core/Engine.js';
 
 declare const MOUSE_INPUT: unique symbol;
 

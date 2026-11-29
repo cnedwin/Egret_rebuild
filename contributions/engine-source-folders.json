@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/assets/assetGroup.ts",
+      "originRole": "First-party scoped resource acquisition groups, finite source/type/behavior checks or paired public documentation; actual acceptance scopes are recorded separately.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/assets/assetGroupTypes.ts",
+      "originRole": "First-party scoped resource acquisition groups, finite source/type/behavior checks or paired public documentation; actual acceptance scopes are recorded separately.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/core/Engine.ts",
+      "originRole": "First-party scoped resource acquisition groups, finite source/type/behavior checks or paired public documentation; actual acceptance scopes are recorded separately.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/core/closeHost.ts",
+      "originRole": "English comment-only projection; exact baseline restoration proven",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/core/createEngine.ts",
+      "originRole": "English comment-only projection; exact baseline restoration proven",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/core/createEngineForProfile.ts",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/core/startEngine.ts",
+      "originRole": "Independent first-party Egret textured-Mesh work package; existing reused infrastructure and dependency notices retain their recorded scope.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/core/surfaceOwnership.ts",
+      "originRole": "English comment-only projection; exact baseline restoration proven",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/input/mouseInput.ts",
+      "originRole": "First-party independent primary mouse implementation, bounded verification, paired public reading or derived register.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/input/mouseInputTypes.ts",
+      "originRole": "First-party independent primary mouse implementation, bounded verification, paired public reading or derived register.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/layout/layoutTypes.ts",
+      "originRole": "First-party erased types of the local linear layout planner; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/sequence/sequencePlayback.ts",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/sequence/sequencePlaybackTypes.ts",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/text/textField.ts",
+      "originRole": "First-party CPU TextField source, verification or paired public documentation; version-bound subset only.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/time/gameClock.ts",
+      "originRole": "Independent first-party explicit game-clock implementation from Egret specifications; no copied historical or competitor implementation.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/time/gameClockTypes.ts",
+      "originRole": "Independent first-party explicit game-clock implementation from Egret specifications; no copied historical or competitor implementation.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/time/tween.ts",
+      "originRole": "Independent first-party scalar Tween implementation from reviewed Egret specifications.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/time/tweenTypes.ts",
+      "originRole": "Independent first-party scalar Tween implementation from reviewed Egret specifications.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

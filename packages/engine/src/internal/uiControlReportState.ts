@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { DisplayObject } from '@egret/runtime';
-import type { PointerInput } from '../pointerInputTypes.js';
+import type { PointerInput } from '../input/pointerInputTypes.js';
 
 /** Private observation of the real engine control bindings, not another input route. */
 export type ScreenControlKind = 'action' | 'range' | 'movement' | 'scroll';

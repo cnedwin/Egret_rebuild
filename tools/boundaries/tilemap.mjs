@@ -39,13 +39,13 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Tilemap: leaked to default/other entry: ' + label + '/' + name);
 }
 const tilemapImports = {
-  'src/tilemap.ts': ['./tiledImport.js', './tileMapDraw.js', './tilemapTypes.js'],
-  'dist/tilemap.js': ['./tiledImport.js', './tileMapDraw.js'],
-  'dist/tilemap.d.ts': ['./tiledImport.js', './tileMapDraw.js', './tilemapTypes.js'],
-  'src/tiledImport.ts': ['@egret/runtime', './tilemapTypes.js'],
-  'dist/tiledImport.js': ['@egret/runtime'],
-  'dist/tiledImport.d.ts': ['./tilemapTypes.js'],
-  'src/tileMapDraw.ts': [
+  'src/tilemap.ts': ['./tilemap/tiledImport.js', './tilemap/tileMapDraw.js', './tilemap/tilemapTypes.js'],
+  'dist/tilemap.js': ['./tilemap/tiledImport.js', './tilemap/tileMapDraw.js'],
+  'dist/tilemap.d.ts': ['./tilemap/tiledImport.js', './tilemap/tileMapDraw.js', './tilemap/tilemapTypes.js'],
+  'src/tilemap/tiledImport.ts': ['@egret/runtime', './tilemapTypes.js'],
+  'dist/tilemap/tiledImport.js': ['@egret/runtime'],
+  'dist/tilemap/tiledImport.d.ts': ['./tilemapTypes.js'],
+  'src/tilemap/tileMapDraw.ts': [
     '@egret/runtime',
     '@egret/runtime',
     '@egret/contracts',
@@ -53,11 +53,11 @@ const tilemapImports = {
     './tiledImport.js',
     './tilemapTypes.js'
   ],
-  'dist/tileMapDraw.js': ['@egret/runtime', '@egret/contracts', './tiledImport.js'],
-  'dist/tileMapDraw.d.ts': ['./tilemapTypes.js'],
-  'src/tilemapTypes.ts': ['@egret/runtime', '@egret/contracts'],
-  'dist/tilemapTypes.js': [],
-  'dist/tilemapTypes.d.ts': ['@egret/runtime', '@egret/contracts']
+  'dist/tilemap/tileMapDraw.js': ['@egret/runtime', '@egret/contracts', './tiledImport.js'],
+  'dist/tilemap/tileMapDraw.d.ts': ['./tilemapTypes.js'],
+  'src/tilemap/tilemapTypes.ts': ['@egret/runtime', '@egret/contracts'],
+  'dist/tilemap/tilemapTypes.js': [],
+  'dist/tilemap/tilemapTypes.d.ts': ['@egret/runtime', '@egret/contracts']
 };
 for (const [file, expected] of Object.entries(tilemapImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -68,10 +68,10 @@ for (const [file, expected] of Object.entries(tilemapImports)) {
     throw new Error('Tilemap: acquired automatic host work: ' + file);
 }
 const tilemapAllowed = {
-  'src/tiledImport.js': ['src/tilemap.ts', 'src/tileMapDraw.ts'],
-  'dist/tiledImport.js': ['dist/tilemap.js', 'dist/tilemap.d.ts', 'dist/tileMapDraw.js'],
-  'src/tileMapDraw.js': ['src/tilemap.ts'],
-  'dist/tileMapDraw.js': ['dist/tilemap.js', 'dist/tilemap.d.ts']
+  'src/tilemap/tiledImport.js': ['src/tilemap.ts', 'src/tilemap/tileMapDraw.ts'],
+  'dist/tilemap/tiledImport.js': ['dist/tilemap.js', 'dist/tilemap.d.ts', 'dist/tilemap/tileMapDraw.js'],
+  'src/tilemap/tileMapDraw.js': ['src/tilemap.ts'],
+  'dist/tilemap/tileMapDraw.js': ['dist/tilemap.js', 'dist/tilemap.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

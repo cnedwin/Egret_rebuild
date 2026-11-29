@@ -1,5 +1,5 @@
-export { Engine } from './Engine.js';
-export type { EngineOptions } from './Engine.js';
+export { Engine } from './core/Engine.js';
+export type { EngineOptions } from './core/Engine.js';
 export type {
   GameClockOptions,
   GameClockState,
@@ -7,13 +7,13 @@ export type {
   GameClockHandler,
   GameClock,
   GameClockSubscription
-} from './gameClockTypes.js';
-export type { Tween, TweenState, TweenOptions, TweenEasing } from './tweenTypes.js';
-export type { AssetGroup, AssetGroupState, AssetGroupOptions } from './assetGroupTypes.js';
-export { createEngine } from './createEngine.js';
-export { createEngineForProfile } from './createEngineForProfile.js';
-export { animate } from './motion.js';
-export type { Motion, MotionEasing, MotionEasingName, MotionState } from './motion.js';
+} from './time/gameClockTypes.js';
+export type { Tween, TweenState, TweenOptions, TweenEasing } from './time/tweenTypes.js';
+export type { AssetGroup, AssetGroupState, AssetGroupOptions } from './assets/assetGroupTypes.js';
+export { createEngine } from './core/createEngine.js';
+export { createEngineForProfile } from './core/createEngineForProfile.js';
+export { animate } from './time/motion.js';
+export type { Motion, MotionEasing, MotionEasingName, MotionState } from './time/motion.js';
 export { describeErrorCode, setErrorLanguage, getErrorLanguage } from '@egret/runtime';
 export type { ErrorLanguage } from '@egret/runtime';
 export {
@@ -53,8 +53,8 @@ export { AssetManager, AssetLease, createAssetType, createAssetRef } from '@egre
 export type { AssetProvider, AssetAcquireOptions, AssetLoadContext, AssetType, AssetRef } from '@egret/runtime';
 export { Sprite, Graphics, Shape, Point, Rectangle, Matrix } from '@egret/runtime';
 export type { RectangleLike, MatrixLike } from '@egret/runtime';
-export { createTimer, after } from './timer.js';
-export type { Timer, Delayed } from './timer.js';
+export { createTimer, after } from './time/timer.js';
+export type { Timer, Delayed } from './time/timer.js';
 export type { Matrix2D, Rectangle2D, ClipRectangle2D } from '@egret/contracts';
 export { IMAGE_LIMITS_2D, createImageData2D, isImageData2D, copyImageData2DPixels } from '@egret/contracts';
 export type { ImageData2DInput, ImageData2D, TextureRegion2D } from '@egret/contracts';
@@ -112,14 +112,18 @@ export { createNineSliceGeometry2D } from '@egret/runtime';
 export type { NineSliceInsets2D, NineSliceGeometry2DOptions } from '@egret/runtime';
 export { NineSliceBitmap } from '@egret/runtime';
 export type { NineSliceBitmapOptions } from '@egret/runtime';
-export type { SequencePlayback, SequencePlaybackState, SequencePlaybackOptions } from './sequencePlaybackTypes.js';
+export type {
+  SequencePlayback,
+  SequencePlaybackState,
+  SequencePlaybackOptions
+} from './sequence/sequencePlaybackTypes.js';
 export { createSpriteSheet } from '@egret/runtime';
 export type { SpriteSheet, SpriteSheetFrameInput } from '@egret/runtime';
-export type { BitmapResourceSlot, BitmapResourceSlotState } from './bitmapResourceSlot.js';
-export type { BitmapBindingTicket } from './bitmapBindingTicket.js';
+export type { BitmapResourceSlot, BitmapResourceSlotState } from './assets/bitmapResourceSlot.js';
+export type { BitmapBindingTicket } from './assets/bitmapBindingTicket.js';
 
 export type { AtlasFrameLayout } from '@egret/runtime';
 
-export type { DisplaySubtreeTicket } from './displaySubtreeTicket.js';
+export type { DisplaySubtreeTicket } from './core/displaySubtreeTicket.js';
 
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from '@egret/runtime';

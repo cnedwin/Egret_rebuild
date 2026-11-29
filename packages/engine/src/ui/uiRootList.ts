@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The handle of a UI root's virtual list. Each change it accepts is wanted by the root's next revision, which
 // prepare() and commit() make; the handle itself changes nothing that is shown.
-import type { KeyboardFocusOptions } from '../keyboardInputTypes.js';
+import type { KeyboardFocusOptions } from '../input/keyboardInputTypes.js';
 import type { createUiKeyboardFocus } from './keyboardFocus.js';
 import type {
   RowRetention,

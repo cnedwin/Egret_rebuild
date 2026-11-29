@@ -3,7 +3,7 @@ export { createTextRasterCache } from '@egret/runtime/text';
 export type * from '@egret/runtime/text';
 import type { DisplayObject } from '@egret/runtime';
 import type { TextRasterMetrics, TextRasterRequestInput } from '@egret/runtime/text';
-export { createTextField } from './textField.js';
+export { createTextField } from './text/textField.js';
 
 declare const textFieldBrand: unique symbol;
 /** Where a text field is: unprepared, ready or disposed, its revisions and its metrics. */

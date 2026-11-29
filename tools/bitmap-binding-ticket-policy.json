@@ -447,7 +447,7 @@
     }
   ],
   "oldEngineDeclarationPin": {
-    "path": "packages/engine/dist/Engine.d.ts",
+    "path": "packages/engine/dist/core/Engine.d.ts",
     "bytes": 3328,
     "sha256": "9904b53a624ab5be83a28c4a906791edf1fd1e8a5cd383bb2bf98d4d510463b3"
   },
@@ -462,32 +462,32 @@
   ],
   "selectedProductPins": [
     {
-      "path": "packages/engine/src/Engine.ts",
+      "path": "packages/engine/src/core/Engine.ts",
       "bytes": 17918,
       "sha256": "f95da9e6b179eae6de228d7d2091d1ab4da93a08cfb6d009874bb3c186bcdc7e"
     },
     {
-      "path": "packages/engine/dist/Engine.js",
+      "path": "packages/engine/dist/core/Engine.js",
       "bytes": 15166,
       "sha256": "f7b7519b7e74500db3cb8b9338937e80a7f730d11c5e9b2eea14dba094e1a058"
     },
     {
-      "path": "packages/engine/dist/Engine.d.ts",
+      "path": "packages/engine/dist/core/Engine.d.ts",
       "bytes": 3578,
       "sha256": "2d3861e95f9411f060b7ab0a1febd74ed40e883038f822d4a8df3af0a84cd727"
     },
     {
-      "path": "packages/engine/src/bitmapBindingTicket.ts",
+      "path": "packages/engine/src/assets/bitmapBindingTicket.ts",
       "bytes": 7544,
       "sha256": "9956863e485077e94f1a0871d0f48e154335e79926aadd8c3b00a7b1140c0158"
     },
     {
-      "path": "packages/engine/dist/bitmapBindingTicket.js",
+      "path": "packages/engine/dist/assets/bitmapBindingTicket.js",
       "bytes": 6424,
       "sha256": "e73da40785fee46bced473aefd0ea5d30bff97491f9461072cb56e31779e4b52"
     },
     {
-      "path": "packages/engine/dist/bitmapBindingTicket.d.ts",
+      "path": "packages/engine/dist/assets/bitmapBindingTicket.d.ts",
       "bytes": 882,
       "sha256": "74384e0772282729962db5fe7e7c0708296326ff5e03609138ade702299b5aa4"
     },
@@ -538,9 +538,9 @@
     }
   ],
   "coreClosureMembership": {
-    "source": "packages/engine/src/bitmapBindingTicket.ts",
-    "js": "packages/engine/dist/bitmapBindingTicket.js",
-    "declaration": "packages/engine/dist/bitmapBindingTicket.d.ts",
+    "source": "packages/engine/src/assets/bitmapBindingTicket.ts",
+    "js": "packages/engine/dist/assets/bitmapBindingTicket.js",
+    "declaration": "packages/engine/dist/assets/bitmapBindingTicket.d.ts",
     "engineImport": "./bitmapBindingTicket.js",
     "classification": "ordinary engine core; default root and Canvas closure; no optional GFX authority"
   }
