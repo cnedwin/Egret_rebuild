@@ -119,6 +119,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
 
         Scope active(*this);
         saves_.Install(env_, filesDirectory);
+        raster_.Install(env_);
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;

@@ -6,7 +6,7 @@ const typed = Object.getPrototypeOf(Uint8Array.prototype);
 const byteLength = Object.getOwnPropertyDescriptor(typed,'byteLength').get;
 const tag = Object.getOwnPropertyDescriptor(typed,Symbol.toStringTag).get;
 
-export function createIosImages(bridge,lifetime) {
+export function createIosImages(bridge,lifetime,platform='iOS') {
   if (typeof bridge.decodeImage !== 'function') return undefined;
   const pages = new WeakSet();
 
@@ -34,7 +34,7 @@ export function createIosImages(bridge,lifetime) {
       // Only the selected view crosses the bridge. ImageIO receives no path or URL.
       const result=bridge.decodeImage(new Uint8Array(bytes).buffer);
       check(signal);
-      if (!result) throw new Error('Invalid or unsupported iOS image');
+      if (!result) throw new Error('Invalid or unsupported '+platform+' image');
       return createImageData2D(result);
     },
     page,

@@ -175,3 +175,35 @@ To repeat the native link, set `OHOS_NATIVE` to the SDK's `native` directory and
 Huawei commercial DevEco/Hvigor HAP assembly, signing, device installation, GPU pixels, touch, background restoration and frame timing remain unverified. Native power-loss durability also needs device-specific testing; the existing process-exit result covers an interrupted candidate in the host filesystem.
 
 References: [XComponent surface lifecycle](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [NativeWindow C API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-external-window-h/) · [JSVM native API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-jsvm-h/) · [vendor command-line build](https://developer.huawei.com/consumer/en/doc/doccenter-deveco-studio/ide-command-line-building-app/) · [Rust OpenHarmony target](https://doc.rust-lang.org/stable/rustc/platform-support/openharmony.html) · [official toolchain download](https://developer.huawei.com/consumer/cn/download/).
+
+## Native images and styled text
+
+A JSVM game detects the `host.images`, `host.raster` and `host.text` services before using them. The HarmonyOS native adapters consume system-native decoded and drawn pixels, then publish the same immutable CPU images and page revision descriptors as the portable renderer. There is no second asset manager.
+
+```js
+const tile = await host.raster.loadPng('ui/tile.png', 256, 256, host.signal);
+const run = { text: 'Egret 你好', size: 24, weight: 600 };
+const [advance] = host.raster.measureText([run]);
+const [ink] = host.raster.measureTextInk([run]);
+const image = host.raster.drawText(256, 48, [
+  { ...run, x: 2, y: 0, maxWidth: 252, color: '#ffffff' }
+]);
+const page = host.images.page(1, image);
+const glyphs = host.text.rasterizeGlyphs('A中', 32, 22);
+```
+
+`images.decode(encodedUint8Array, signal)` accepts complete encoded bytes from the existing asset reader, not a path or an arbitrary URL. The bridge owns a copy of the selected byte view and returns straight-alpha RGBA pixels. `images.updateRegion` creates a new page descriptor without altering the old one. Image decode is bounded at 16 MiB encoded, 4096 pixels per dimension and 4 Mi pixels. The portable PNG API instead limits a declared package file to 8 MiB encoded and 1 Mi pixels; the BitmapData Base64 utility is limited to a 64 KiB PNG. Image output converts reported premultiplied pixels back to straight alpha (with the expected integer quantization). Unknown alpha metadata is refused rather than assuming a representation. On API 20 and later the actual PixelMap alpha-mode accessor is consulted, not the legacy information object's default. Both refuse invalid dimensions and honor game lifetime, and the asynchronous package read honors cancellation. Native decode and text drawing themselves are synchronous: cancellation does not interrupt a native call already executing.
+
+Text inputs are shaped single-line runs; multi-line layout, line breaking and text-image caching remain the caller's responsibility. The native renderer measures text advances and finds ink bounds in a bounded temporary raster. It accepts a system font family, size, weight, italic flag and color; paint supports a horizontal width limit and an optional stroke. The 256-run and 1 Mi-pixel limits apply to output and ink probes. The shared glyph-atlas helper uses measured cells; `raster.graphemes` requires the JSVM's `Intl.Segmenter`, and reports lack of support explicitly. Font metrics, glyph fallback, image color management and orientation can differ across vendor systems. These interfaces do not expose IME, file-path-based synchronous embedded decoding, or audio.
+
+The original raster sample generates a 4 × 4 transparent PNG, draws Latin and Chinese text and publishes genuine Egret bitmaps. Build the sample with the same esbuild and HAP workflow above:
+
+```sh
+node runtime-sdk/harmonyos/examples/prepare-raster-panel.mjs ./work/raster-panel
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --project ./work/raster-panel --out ./work/harmony-raster
+node --test runtime-sdk/harmonyos/raster.test.mjs
+```
+
+The native implementation uses the public SDK ImageSource/PixelMap and Drawing Typography interfaces, with optional dynamic API 18 error reset and API 20 current-alpha and color-space selection rather than hard loader imports above the original API 12 baseline. The original authored PNG and glyph sample has a signed commercial SDK (API 26) debug HAP and actual Huawei Pura 70 Ultra / HarmonyOS 7 execution. An initial native rejection exposed a legacy PixelMap alpha query reporting zero (`format=3, alpha=0, rowBytes=16, size=4x4`). Reading the actual alpha mode fixed the launch without changing the pixel validation. The fixture confirmed the transparent PNG, Latin and Chinese glyphs and an outlined bilingual label. System touch moved the tile; all 893,340 stage pixels matched across the four-second background transition and separately after a second tap restored the initial position. See the [de-identified receipt](../../verification/devices/harmony-native-raster-20261130.json). JPEG/WebP, other API levels, physical device loss, device-wide performance and human input acceptance are not covered.
+
+References: [native PixelMap API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-pixelmap-native-h/) · [native Drawing API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-drawing-text-typography-h/).

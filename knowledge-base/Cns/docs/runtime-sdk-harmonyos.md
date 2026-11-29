@@ -19,3 +19,7 @@
 便携源码验证保留原有 40 卡片 EGR2 夹具、图集重新发布和触点取消结果。原生宿主可接收完整和增量 3D 帧，沿用 Android 的网格编号和骨骼矩阵。可选原生 HTTPS 和二进制 WSS 复用 Android 网络客户端。搭载 HarmonyOS 7 的 Pura 70 Ultra 已通过签名 HAP 的 HTTPS、三个字节精确回显、拒绝未许可源和派发前取消验证。联网导出要求 API 23 或以上；WSS 重定向隔离、进阶网络协议及更多传输验收仍待完成。[网络证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-network-20261130.json)。
 
 进阶材质、音频和输入法仍需移植。API 12 是最初的离线源码接口下限，原生动态库已链接到公开版 6.0.0.47 API 20。机型与系统版本兼容性需要逐项记录实测。[鸿蒙构建指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。
+
+## 2D 原生图片及文字输入
+
+鸿蒙 JSVM 宿主提供与 Android 共用的可选便携栅格服务子集：包内 PNG 读取、直接编码字节解码、单行带样式文字度量与绘制以及共享字形图集辅助函数。图片是普通不可变引擎 CPU 图片；图页修订和设备恢复继续使用既有持有关系。原生接口限制字节数、像素数和文字段数，不接收外部路径或 URL。Huawei Pura 70 Ultra（HarmonyOS 7）的 v7 签名调试 HAP 已解码自制透明 PNG、绘制中英文文字并响应系统触控。切后台四秒前后的 893,340 个舞台像素完全相同，移动的色块回到初始位置后也与开局画面完全一致。首次真实启动失败通过改用 PixelMap 实际透明度方式读取接口（非旧接口默认值）得到修复。[真机验收记录](../../../verification/devices/harmony-native-raster-20261130.json)。不同系统原生字体、解码器一致性、输入法及多设备真机验收仍为单独工作。详见[栅格接口、边界与自制示例](../../../runtime-sdk/harmonyos/README.zh-CN.md#原生图片与带样式文字)。

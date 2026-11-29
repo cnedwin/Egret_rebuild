@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RasterBindings.h",
+      "originRole": "Declares the four lifetime-owned HarmonyOS JSVM image and text bridges. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RasterBindings.cpp",
+      "originRole": "Adapts the HarmonyOS native public ImageSource/PixelMap and Typography/Drawing APIs to bounded caller-owned engine RGBA and glyph metrics. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/raster.mjs",
+      "originRole": "Adapts native encoded-image and styled-text operations to shared portable host image, glyph and raster services, honoring scene lifetimes and manifest reads. First-party, AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/raster.test.mjs",
+      "originRole": "Checks portable image and text adapter ownership, view bounds, page revisions, dimensions, cancellation and glyph cells with a bridge double. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/raster-panel.mjs",
+      "originRole": "Original portable raster sample uses engine display objects and independent authored pixel assertions on native decoded and painted pages. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/prepare-raster-panel.mjs",
+      "originRole": "Creates a fixed RGBA image and package manifest for the original raster sample, using the existing pngjs dependency. First-party, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "verification/devices/harmony-native-raster-20261130.json",
+      "originRole": "De-identified original physical HarmonyOS image and text sample evidence, including the observed default-alpha rejection, corrected signed package and independent screenshot pixel checks. First-party, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

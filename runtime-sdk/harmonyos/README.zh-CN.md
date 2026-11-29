@@ -139,6 +139,38 @@ node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-skin --sk
 
 `host.assets.readText(name, signal)` 严格读取 UTF-8 文本，`readBytes(name, signal)` 返回调用者拥有的字节。整文件读取上限 256 KiB。更大的文件可用 `for await (const part of host.assets.readChunks(name, signal))`。工具按最多 64 KiB 拆分大资源，ArkTS 通过 ResourceManager 异步按需读取，最多同时保留八个请求。取消后丢弃晚到的结果，重试分配新的请求编号。宿主关闭或替换后，旧会话的读取结果会被丢弃。
 
+## 原生图片与带样式文字
+
+JSVM 游戏在使用前检测 `host.images`、`host.raster` 和 `host.text` 能力。鸿蒙原生适配器使用系统解码和绘制的像素，发布与跨平台渲染器一致的不可变 CPU 图片及图页修订描述，不建立第二套资源管理器。
+
+```js
+const tile = await host.raster.loadPng('ui/tile.png', 256, 256, host.signal);
+const run = { text: 'Egret 你好', size: 24, weight: 600 };
+const [advance] = host.raster.measureText([run]);
+const [ink] = host.raster.measureTextInk([run]);
+const image = host.raster.drawText(256, 48, [
+  { ...run, x: 2, y: 0, maxWidth: 252, color: '#ffffff' }
+]);
+const page = host.images.page(1, image);
+const glyphs = host.text.rasterizeGlyphs('A中', 32, 22);
+```
+
+`images.decode(encodedUint8Array, signal)` 接收已有资源读取器获取的完整编码字节，不接收路径或任意 URL。桥接复制选定的字节视图，返回直通 Alpha RGBA 像素；`images.updateRegion` 创建新图页描述，不修改旧图页。解码上限为 16 MiB 编码字节、单边 4096 像素和总计 4 Mi 像素。可移植 PNG 接口读取清单指定的包内文件，编码字节上限 8 MiB、总像素上限 1 Mi；BitmapData Base64 工具的 PNG 上限为 64 KiB。图像输出根据实际 Alpha 方式将预乘颜色还原为直通 Alpha（存在整数舍入误差），拒绝未知 Alpha 类型而不做假设。API 20 及以上使用 PixelMap 当前 Alpha 方式读取接口，不使用旧接口的信息对象默认值。接口拒绝不合法的尺寸，尊重游戏生命周期；异步包内读取支持取消。原生解码和文字绘制本身为同步调用，不打断已经进入的原生调用。
+
+文字输入按单行塑形；多行布局、换行和文字图片缓存由调用方负责。原生绘制测量文字推进宽度，在有界临时位图中计算墨迹边界。可指定系统字体族、字号、字重、斜体和颜色；绘制支持横向宽度限制和可选描边。一次最多 256 个文字段，绘制与墨迹探测总像素上限均为 1 Mi。共享字形图集辅助函数使用测量后的字形单元；`raster.graphemes` 需要 JSVM 支持 `Intl.Segmenter`，不支持时明确报错。不同系统的字体度量、回退字形、图片颜色管理和方向处理可能不同。这里还未提供输入法、按文件路径同步解码内嵌图片或音频能力。
+
+自制栅格示例生成一张 4 × 4 透明 PNG，绘制中英文文字，并发布真实的白鹭 Bitmap。使用前文相同的 esbuild 和 HAP 构建流程：
+
+```sh
+node runtime-sdk/harmonyos/examples/prepare-raster-panel.mjs ./work/raster-panel
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --project ./work/raster-panel --out ./work/harmony-raster
+node --test runtime-sdk/harmonyos/raster.test.mjs
+```
+
+原生实现使用公开 SDK 的 ImageSource/PixelMap 和 Drawing Typography 接口；API 18 错误重置及 API 20 当前 Alpha 方式读取、颜色空间配置采用可选动态加载，不高于原 API 12 基线引入强制加载依赖。自制 PNG 和字形示例已使用鸿蒙商业 SDK API 26 生成签名调试 HAP，并在 Huawei Pura 70 Ultra / HarmonyOS 7 上实际运行。初次原生校验拒绝发现 PixelMap 旧透明度接口返回默认值 0（`format=3, alpha=0, rowBytes=16, size=4x4`），改用实际透明度方式后，在不放宽像素校验的前提下成功启动。示例确认透明 PNG、中英文字形和带描边的双语标签；系统触控移动色块，切后台四秒后恢复的 893,340 个舞台像素完全一致，第二次点触恢复色块初始位置时也与初始画面逐像素相同。详见[去标识验收记录](../../verification/devices/harmony-native-raster-20261130.json)。尚未涵盖 JPEG/WebP、其他 API 级别、实体设备丢失、设备整体性能或真人操作验收。
+
+参考资料：[原生 PixelMap 接口](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-pixelmap-native-h/) · [原生文字绘制接口](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-drawing-text-typography-h/)。
+
 ## 游戏私有存档
 
 游戏通过 `host.storage.getItem(key)`、`setItem(key, value)` 和 `removeItem(key)` 读写存档。每个安装的应用使用 UIAbility 私有文件目录。存档路径长度固定。同一目录内通过记录保存的完整 UTF-8 键精确识别存档，即使两个键映射到同一目录也能分别替换和删除。键支持 1–256 个 UTF-16 代码单元，值支持最多 1 MiB 的有效 UTF-8，可保存空字符串。读取缺失键返回 `null`。Rust 存储模块串行处理写入，先将候选文件写入磁盘，再原子替换原值，最后在鸿蒙上同步相关目录，成功后才向游戏确认。下次启动会清除中断时留下的候选文件。如果文件系统返回错误，游戏可先读回存档再决定是否重试。

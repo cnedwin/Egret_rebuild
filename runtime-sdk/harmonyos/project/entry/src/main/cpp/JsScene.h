@@ -7,6 +7,7 @@
 #include <functional>
 #include <vector>
 #include "SaveBindings.h"
+#include "RasterBindings.h"
 
 struct HarmonyAssetRead {
     uint32_t id;
@@ -44,6 +45,7 @@ private:
     bool hasAssets_ = false;
     bool hasNetwork_ = false;
     SaveBindings saves_;
+    RasterBindings raster_;
     JSVM_Value String(const char* value, size_t length);
     JSVM_Value Number(double value);
     JSVM_Value Get(JSVM_Value owner, const char* name);

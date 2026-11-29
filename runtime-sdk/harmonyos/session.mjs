@@ -2,6 +2,7 @@
 import { createPortableScene } from '../project/portable-scene.mjs';
 import { createHarmonyAssetReads } from './asset-reads.mjs';
 import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
+import { createHarmonyMedia } from './raster.mjs';
 
 export function createHarmonySession(openGame, manifest = {}, saves, networkEnabled = false) {
   let published;
@@ -25,7 +26,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, networkEnab
       (published ??= []).push({ slot, release: true });
       return true;
     }
-  }, openGame, 'HarmonyOS', {advanced2D:true});
+  }, host => openGame(Object.freeze({...host,...createHarmonyMedia(globalThis.EgretHarmonyRaster,host)})), 'HarmonyOS', {advanced2D:true});
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,
