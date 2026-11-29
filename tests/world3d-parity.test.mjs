@@ -3,7 +3,7 @@
 // material additions that need no GPU.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFollowControls3D } from '@egret/engine/webgl2/world3d';
+import { createFollowControls3D, createTransformControls3D } from '@egret/engine/webgl2/world3d';
 import {
   Attribute3D,
   CatmullRomCurve3D,
@@ -1045,7 +1045,7 @@ test('a rejected character teleport leaves the current motion and pose intact', 
   assert.deepEqual([...node.position], [2, 3, 4]);
 });
 
-function followControlsElement() {
+function controlsElement() {
   let value = 'pan-y',
     priority = 'important';
   const element = new EventTarget(),
@@ -1077,8 +1077,81 @@ function dispatchFollowPointer(element, type, pointerId, clientX) {
   element.dispatchEvent(Object.assign(new Event(type), { pointerId, clientX, clientY: 0 }));
 }
 
+test('a signed pointer owns the transform drag until it ends or cancels', () => {
+  const element = controlsElement();
+  const size = 256;
+  element.getBoundingClientRect = () => ({ left: 0, top: 0, width: size, height: size });
+  const scene = new Scene3D();
+  const camera = createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 100 });
+  camera.setPosition(3, 3, 8).lookAt(0, 0, 0);
+  scene.addChild(camera);
+  const box = scene.addChild(new Object3D());
+  const controls = createTransformControls3D(camera, element);
+  scene.addChild(controls.gizmo);
+  controls.attach(box);
+  scene.updateWorldMatrices();
+  camera.updateViewMatrices();
+  controls.update();
+  const handleX = 0.6 * controls.gizmo.scale[0];
+  const transitions = [];
+  controls.gizmo.onDraggingChanged = dragging => transitions.push(dragging);
+  function send(type, pointerId, x = handleX) {
+    const [u, v] = camera.worldToScreenPoint([0, 0, 0], [x, 0, 0]);
+    element.dispatchEvent(
+      Object.assign(new Event(type), {
+        button: 0,
+        pointerType: 'touch',
+        pointerId,
+        clientX: ((u + 1) * size) / 2,
+        clientY: ((1 - v) * size) / 2
+      })
+    );
+  }
+  try {
+    const forwarded = [];
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+      element.addEventListener(type, () => forwarded.push(type));
+    }
+    element.dispatchEvent(new Event('pointerup'));
+    assert.deepEqual(forwarded, ['pointerup']);
+    for (const invalid of [undefined, -1, NaN, 1.25, -2147483649, 2147483648]) {
+      forwarded.length = 0;
+      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) send(type, invalid);
+      assert.deepEqual(forwarded, ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']);
+      assert.equal(element.hasPointerCapture(invalid), false);
+      assert.equal(controls.dragging, false);
+    }
+    send('pointerdown', 0);
+    assert.equal(element.hasPointerCapture(0), true);
+    send('pointerup', 0);
+    assert.equal(element.hasPointerCapture(0), false);
+    transitions.length = 0;
+    send('pointerdown', -23);
+    assert.equal(element.hasPointerCapture(-23), true);
+    send('pointerdown', 23);
+    assert.deepEqual([...transitions], [true]);
+    assert.equal(element.hasPointerCapture(23), false);
+    send('pointerup', 23);
+    send('pointermove', -23, handleX + 1);
+    close(box.position[0], 1, 2e-3);
+    send('pointercancel', -23);
+    close(box.position[0], 0, 2e-3);
+    assert.equal(element.hasPointerCapture(-23), false);
+    send('pointerdown', -23);
+    send('pointermove', -23, handleX + 1);
+    send('pointerup', -23);
+    close(box.position[0], 1, 2e-3);
+    assert.equal(element.hasPointerCapture(-23), false);
+    send('pointerdown', -1, handleX + 1);
+    assert.equal(element.hasPointerCapture(-1), false);
+    assert.deepEqual(transitions, [true, false, true, false]);
+  } finally {
+    controls.dispose();
+  }
+});
+
 test('follow controls release pointer capture and restore only their own touch-action', () => {
-  const element = followControlsElement();
+  const element = controlsElement();
   const camera = createPerspectiveCamera3D({});
   const controls = createFollowControls3D(camera, element, [0, 0, 0]);
   assert.equal(element.style.touchAction, 'none');
@@ -1099,7 +1172,7 @@ test('follow controls release pointer capture and restore only their own touch-a
 });
 
 test('follow controls forget contacts whose pointer capture transfers away', () => {
-  const element = followControlsElement();
+  const element = controlsElement();
   const controls = createFollowControls3D(createPerspectiveCamera3D({}), element, [0, 0, 0]);
   try {
     dispatchFollowPointer(element, 'pointerdown', 1, 0);

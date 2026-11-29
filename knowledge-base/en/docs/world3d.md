@@ -411,6 +411,8 @@ A font comes from `parseTrueTypeFont3D(bytes)`, which reads a `.ttf` file direct
 
 `createTransformControls3D(camera, element)` from the browser entry gives handles for moving, turning and resizing an object with the pointer. Add `controls.gizmo` to the scene, `attach(object)`, and call `controls.update()` once per frame. `mode` is `'translate'`, `'rotate'` or `'scale'`; `space` is `'world'` or `'local'`; `translationSnap`, `rotationSnap` and `scaleSnap` on the gizmo set step sizes. The handles keep a constant size on screen and draw over the scene. A press on a handle is kept from orbit, fly and follow controls on the same element, whichever were made first, since the handles listen in the capture phase; a press anywhere else reaches them, so the camera still turns around the selection.
 
+The pointer that grabs a handle owns the drag until it ends or is cancelled, including when the browser assigns it a negative ID. A second touch cannot interrupt that drag.
+
 Create the transform controls before orbit or fly controls on the same element: a press that lands on a handle is then kept from them. `gizmo.onDraggingChanged` reports the start and end of a drag for applications that pause camera controls themselves, and `gizmo.onChange` reports every change.
 
 The gizmo itself, `createTransformGizmo3D(camera)` from the core entry, takes no input events. It is driven with world-space rays through `hover`, `beginDrag`, `drag`, `endDrag` and `cancelDrag`, so it also works from a controller or a test.

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Preserve signed pointer IDs during touch input",
+    "body": "Canvas contact routing accepts negative browser pointer IDs and preserves them through native capture, release and cancellation. The reserved non-pointer identifier remains excluded. A second touch can no longer interrupt a World3D transform drag owned by a negative ID."
+  },
+  "zh": {
+    "title": "触摸输入保留有符号的指针 ID",
+    "body": "画布触点路由接受浏览器分配的负数指针 ID，并在原生捕获、释放及取消时保留原值。非指针设备的保留标识仍被排除。 在 World3D 中，持有负数 ID 的指针拖动变换手柄时，第二个触点无法打断它。"
+  }
+}

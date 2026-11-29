@@ -378,7 +378,9 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       if (
         !finite(id) ||
         !Number.isSafeInteger(id) ||
-        id < 0 ||
+        id < -2147483648 ||
+        id > 2147483647 ||
+        id === -1 ||
         (type !== 'mouse' && type !== 'touch' && type !== 'pen')
       )
         return undefined;

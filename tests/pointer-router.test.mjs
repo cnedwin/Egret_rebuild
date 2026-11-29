@@ -46,6 +46,23 @@ test('M3 pointer UNIT optional built entry exposes the router factory', () => {
   assert.equal(typeof createPointerRouter, 'function');
 });
 
+test('M3 pointer UNIT accepts signed host IDs and preserves the logical safe-integer range', () => {
+  const { router } = fixture();
+  try {
+    for (const id of [-2147483649, -1, Number.MAX_SAFE_INTEGER + 1]) {
+      assert.throws(() => router.begin(sample(id)), code('POINTER_INPUT_SAMPLE'));
+    }
+    for (const id of [-2147483648, -2, 0, Number.MAX_SAFE_INTEGER]) {
+      const session = router.begin(sample(id));
+      assert.equal(session.pointerId, id);
+      assert.throws(() => router.begin(sample(id)), code('POINTER_INPUT_DUPLICATE'));
+      assert.equal(router.end(session, update()), true);
+    }
+  } finally {
+    router.dispose();
+  }
+});
+
 test('M3 pointer UNIT five contacts stay independent and a sixth cannot replace them', () => {
   const { router, trace } = fixture({ capacity: 5 });
   const sessions = [1, 2, 3, 4, 5].map(id => router.begin(sample(id)));
