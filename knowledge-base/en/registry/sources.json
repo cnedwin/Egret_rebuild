@@ -2554,7 +2554,7 @@
       "license": "Apache-2.0",
       "firstPartySourcePaths": [
         "packages/engine/web/prepareTexturedSubmission2D.ts",
-        "packages/engine/web/WebGPUHost.ts",
+        "packages/engine/web/webgpu/WebGPUHost.ts",
         "packages/engine/web/b1.ts",
         "packages/engine/web/scene3d.ts"
       ],
@@ -2855,7 +2855,7 @@
       "license": "Apache-2.0",
       "firstPartySourcePaths": [
         "packages/engine/web/image.ts",
-        "packages/engine/web/BrowserTextureProvider.ts",
+        "packages/engine/web/resources/BrowserTextureProvider.ts",
         "tools/browser-png-boundary.mjs",
         "tools/browser-png-types.mjs",
         "tools/verify-browser-png.mjs",
@@ -2998,7 +2998,7 @@
               "sha256": "beb530b0351e1c235ca75a27a831e0df491d6be7dc057ba6c6eca09492280359"
             },
             {
-              "path": "packages/engine/web/BrowserTextureProvider.ts",
+              "path": "packages/engine/web/resources/BrowserTextureProvider.ts",
               "bytes": 26925,
               "sha256": "f3653ea77a29979f43f18c95405223ad1d2a72a647d40391705668f9ea504993"
             },
@@ -3020,12 +3020,12 @@
               "sha256": "11e0348e549ed825d0c7e00c5864d1df9a2f24fa4ab2cbf7c43ad66e3d26c0ca"
             },
             {
-              "path": "packages/engine/dist/web/BrowserTextureProvider.js",
+              "path": "packages/engine/dist/web/resources/BrowserTextureProvider.js",
               "bytes": 26201,
               "sha256": "06f49a72039f95d0fd3c23bb409db658672bb10b512b4ca9b256064b419e1d90"
             },
             {
-              "path": "packages/engine/dist/web/BrowserTextureProvider.d.ts",
+              "path": "packages/engine/dist/web/resources/BrowserTextureProvider.d.ts",
               "bytes": 1130,
               "sha256": "44418045d02c256a6814b74abdda44b5ed1f1433618479a4aade9ddc08f30257"
             }
@@ -7919,7 +7919,7 @@
       "doc": "en/docs/gpu-image-residency-contract.md",
       "license": "Apache-2.0",
       "firstPartySourcePaths": [
-        "packages/engine/web/WebGPUHost.ts"
+        "packages/engine/web/webgpu/WebGPUHost.ts"
       ],
       "newRuntimeCodeDependency": false,
       "verification": {
@@ -7931,7 +7931,7 @@
         "scopeStatus": "EXPERIMENTAL_INTERNAL_EXACT_CROP_IMAGE_RESIDENCY",
         "contract": "en/docs/gpu-image-residency-contract.md",
         "evidence": "en/docs/gpu-image-residency-evidence.md",
-        "productSource": "packages/engine/web/WebGPUHost.ts",
+        "productSource": "packages/engine/web/webgpu/WebGPUHost.ts",
         "newPackageSubpaths": 0,
         "newSDKRuntimeExports": 0,
         "newSDKTypeExports": 0,
@@ -8977,7 +8977,7 @@
   },
   "_localization": {
     "canonicalSource": "来源.json",
-    "canonicalSha256": "31573a46771db4aece53a252e4e5b9109a94d9ee110dcf33e15626952cce6825",
+    "canonicalSha256": "3a58e83a135ed2776b6bff44cfcdf3f3d341bea0e7f7d0b72a0158587810cd3f",
     "role": "read_only_translation",
     "language": "en"
   },

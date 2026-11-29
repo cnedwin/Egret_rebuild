@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/playView.ts",
+      "path": "packages/engine/web/play/playView.ts",
       "originRole": "First-party play module behind game.show: draws a planned view in a skin with the game's sprites and texts, keeps it to the game's state by a binding table, adds it to a semantic tree and serves as a screen handle; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

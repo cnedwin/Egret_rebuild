@@ -32,12 +32,12 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserInputActions.ts",
+      "path": "packages/engine/web/input/BrowserInputActions.ts",
       "originRole": "First-party browser feed of input actions from keys, mouse buttons and gamepads, touch sticks and buttons, and guarded browser storage for saves; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserAssetBundle.ts",
+      "path": "packages/engine/web/resources/BrowserAssetBundle.ts",
       "originRole": "First-party HTTP reader of asset bundles by byte ranges, with a whole-file fallback; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
@@ -85,7 +85,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserPreferences.ts",
+      "path": "packages/engine/web/platform/BrowserPreferences.ts",
       "originRole": "First-party reading of what the player asked of every page: less motion and their languages; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }

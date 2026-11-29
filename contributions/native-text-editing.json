@@ -22,7 +22,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserTextEditor.ts",
+      "path": "packages/engine/web/text/BrowserTextEditor.ts",
       "originRole": "Independently authored first-party optional native plain-text editing, authenticated UI publication and paired browser font/resource lifetime; AI-assisted; Apache-2.0. Existing attributed providers/assets reused unchanged.",
       "criticalComment": true
     },
@@ -32,7 +32,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/editorFonts.ts",
+      "path": "packages/engine/web/paragraph/editorFonts.ts",
       "originRole": "Independently authored first-party optional native plain-text editing, authenticated UI publication and paired browser font/resource lifetime; AI-assisted; Apache-2.0. Existing attributed providers/assets reused unchanged.",
       "criticalComment": true
     },

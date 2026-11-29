@@ -11,8 +11,8 @@ evidence:
   - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/ENGINE-NOTES.md, line: 16, commit: 13dcd4b46bc1cf9103cc45cd59d00e73e58ab5f9, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
   - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/ENGINE-NOTES.md, line: 30, commit: 13dcd4b46bc1cf9103cc45cd59d00e73e58ab5f9, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
   - { repo: cnedwin/PortedGamesEgret, path: NezhaSea/src/main.mjs, line: 454, commit: 9b3d9263f16bbfda9be05128a7c623408daf947f, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/BrowserPlay.ts, line: 1012, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/BrowserPlay.ts, line: 846, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 1012, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 846, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
 engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 ---
 

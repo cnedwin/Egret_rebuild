@@ -8,7 +8,7 @@ import { EgretError } from '@egret/runtime';
 import type { DisplayObject, Scope } from '@egret/runtime';
 import { play } from '../play.js';
 import type { PlayGame, PlayOptions } from '../play.js';
-import { playPressOrigin, playSetupReady } from '../BrowserPlay.js';
+import { playPressOrigin, playSetupReady } from '../play/BrowserPlay.js';
 import { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Geometry3D } from '../../rendering/world3d/Geometry3D.js';

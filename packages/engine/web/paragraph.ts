@@ -1,32 +1,32 @@
 /** Explicit host-injected CPU paragraph adapter; importing performs no I/O. */
-export { createCanvasKitParagraphProvider } from './CanvasKitParagraphProvider.js';
+export { createCanvasKitParagraphProvider } from './paragraph/CanvasKitParagraphProvider.js';
 export type {
   CanvasKitParagraphModule,
   CanvasKitParagraphFont,
   CanvasKitParagraphProvider,
   CanvasKitParagraphProviderOptions
-} from './CanvasKitParagraphProvider.js';
+} from './paragraph/CanvasKitParagraphProvider.js';
 
-export { createCanvasKitFontSetProvider } from './CanvasKitFontSetProvider.js';
+export { createCanvasKitFontSetProvider } from './paragraph/CanvasKitFontSetProvider.js';
 export type {
   CanvasKitFontSetProvider,
   CanvasKitFontSetProviderOptions,
   ParagraphFontSet
-} from './CanvasKitFontSetProvider.js';
+} from './paragraph/CanvasKitFontSetProvider.js';
 
-export { createCanvasParagraphProvider } from './CanvasParagraphProvider.js';
+export { createCanvasParagraphProvider } from './paragraph/CanvasParagraphProvider.js';
 export type {
   CanvasParagraphCanvas,
   CanvasParagraphContext,
   CanvasParagraphProvider,
   CanvasParagraphProviderOptions
-} from './CanvasParagraphProvider.js';
+} from './paragraph/CanvasParagraphProvider.js';
 
-export { chooseParagraphProvider } from './ParagraphProviderChoice.js';
+export { chooseParagraphProvider } from './paragraph/ParagraphProviderChoice.js';
 export type {
   ParagraphBackend,
   ParagraphBackendReason,
   ParagraphDevice,
   ParagraphProviderChoice,
   ParagraphProviderChoiceOptions
-} from './ParagraphProviderChoice.js';
+} from './paragraph/ParagraphProviderChoice.js';

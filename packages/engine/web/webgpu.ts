@@ -7,8 +7,8 @@ export type {
   WebGPUHostOptions,
   WebGPUReadback,
   WebGPUHostStatus
-} from './WebGPUHost.js';
-export { createSharedWebGPUHost } from './WebGPUHost.js';
+} from './webgpu/WebGPUHost.js';
+export { createSharedWebGPUHost } from './webgpu/WebGPUHost.js';
 export type {
   SharedWebGPUHost,
   SharedWebGPUHostOptions,
@@ -18,16 +18,16 @@ export type {
   SharedWebGPULayerEffect2D,
   SharedWebGPULayerPlacement2D,
   SharedWebGPULayerStatus
-} from './WebGPUHost.js';
+} from './webgpu/WebGPUHost.js';
 
 export type {
   SharedDeviceSessionState,
   SharedDeviceSessionStatus,
   SharedHostResourceStatus
-} from './sharedDeviceSession.js';
+} from './shared/sharedDeviceSession.js';
 export type {
   SharedFrameUploadOptions,
   SharedFrameUploadReady,
   SharedFrameSubmission,
   SharedFrameUpload
-} from './sharedFrameUpload.js';
+} from './shared/sharedFrameUpload.js';

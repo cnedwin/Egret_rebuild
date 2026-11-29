@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/web/screenControlReportState.ts",
+      "path": "packages/engine/web/screen/screenControlReportState.ts",
       "originRole": "First-party browser semantics-to-surface association for screen verification; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

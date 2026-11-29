@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWebGPUBufferPool } from '../packages/engine/dist/web/webgpuBufferPool.js';
+import { createWebGPUBufferPool } from '../packages/engine/dist/web/webgpu/webgpuBufferPool.js';
 
 // Explicit metadata UNIT coverage only. Host proof, native cleanup, public
 // admission, rendering and physical allocation acceptance are tested separately.

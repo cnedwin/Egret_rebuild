@@ -59,12 +59,12 @@ const gamepadImports = {
   'src/input/gamepadTypes.ts': [],
   'dist/input/gamepadTypes.js': [],
   'dist/input/gamepadTypes.d.ts': [],
-  'web/gamepad.ts': ['./BrowserGamepadInput.js', './BrowserGamepadInput.js'],
-  'dist/web/gamepad.js': ['./BrowserGamepadInput.js'],
-  'dist/web/gamepad.d.ts': ['./BrowserGamepadInput.js', './BrowserGamepadInput.js'],
-  'web/BrowserGamepadInput.ts': ['@egret/runtime', '@egret/engine/input/gamepad', '@egret/engine/input/gamepad'],
-  'dist/web/BrowserGamepadInput.js': ['@egret/runtime', '@egret/engine/input/gamepad'],
-  'dist/web/BrowserGamepadInput.d.ts': ['@egret/engine/input/gamepad']
+  'web/gamepad.ts': ['./input/BrowserGamepadInput.js', './input/BrowserGamepadInput.js'],
+  'dist/web/gamepad.js': ['./input/BrowserGamepadInput.js'],
+  'dist/web/gamepad.d.ts': ['./input/BrowserGamepadInput.js', './input/BrowserGamepadInput.js'],
+  'web/input/BrowserGamepadInput.ts': ['@egret/runtime', '@egret/engine/input/gamepad', '@egret/engine/input/gamepad'],
+  'dist/web/input/BrowserGamepadInput.js': ['@egret/runtime', '@egret/engine/input/gamepad'],
+  'dist/web/input/BrowserGamepadInput.d.ts': ['@egret/engine/input/gamepad']
 };
 for (const [file, expected] of Object.entries(gamepadImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -79,8 +79,8 @@ const gamepadAllowed = {
   'dist/input/gamepadInput.js': ['dist/gamepad.js', 'dist/gamepad.d.ts'],
   'src/input/gamepadKeys.js': ['src/gamepad.ts'],
   'dist/input/gamepadKeys.js': ['dist/gamepad.js', 'dist/gamepad.d.ts'],
-  'web/BrowserGamepadInput.js': ['web/gamepad.ts'],
-  'dist/web/BrowserGamepadInput.js': ['dist/web/gamepad.js', 'dist/web/gamepad.d.ts']
+  'web/input/BrowserGamepadInput.js': ['web/gamepad.ts'],
+  'dist/web/input/BrowserGamepadInput.js': ['dist/web/gamepad.js', 'dist/web/gamepad.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

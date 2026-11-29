@@ -30,12 +30,12 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Frame loop: leaked to default/other entry: ' + label + '/' + name);
 }
 const loopImports = {
-  'web/loop.ts': ['./BrowserFrameLoop.js', './BrowserFrameLoop.js'],
-  'dist/web/loop.js': ['./BrowserFrameLoop.js'],
-  'dist/web/loop.d.ts': ['./BrowserFrameLoop.js', './BrowserFrameLoop.js'],
-  'web/BrowserFrameLoop.ts': ['@egret/runtime'],
-  'dist/web/BrowserFrameLoop.js': ['@egret/runtime'],
-  'dist/web/BrowserFrameLoop.d.ts': []
+  'web/loop.ts': ['./platform/BrowserFrameLoop.js', './platform/BrowserFrameLoop.js'],
+  'dist/web/loop.js': ['./platform/BrowserFrameLoop.js'],
+  'dist/web/loop.d.ts': ['./platform/BrowserFrameLoop.js', './platform/BrowserFrameLoop.js'],
+  'web/platform/BrowserFrameLoop.ts': ['@egret/runtime'],
+  'dist/web/platform/BrowserFrameLoop.js': ['@egret/runtime'],
+  'dist/web/platform/BrowserFrameLoop.d.ts': []
 };
 for (const [file, expected] of Object.entries(loopImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -47,8 +47,8 @@ for (const [file, expected] of Object.entries(loopImports)) {
     throw new Error('Frame loop: acquired automatic host work: ' + file);
 }
 const loopAllowed = {
-  'web/BrowserFrameLoop.js': ['web/loop.ts'],
-  'dist/web/BrowserFrameLoop.js': ['dist/web/loop.js', 'dist/web/loop.d.ts']
+  'web/platform/BrowserFrameLoop.js': ['web/loop.ts'],
+  'dist/web/platform/BrowserFrameLoop.js': ['dist/web/loop.js', 'dist/web/loop.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

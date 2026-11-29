@@ -189,7 +189,7 @@ test('BG04 a strict consumer compiles against the entry with the calls a game ma
 
 // Break caught: tell no one of an error the Engine can only report, such as the listener that ended pointer input.
 test('BG05 an error the Engine reports is told as a failure of the loop is, and a warning is not', async () => {
-  const { gameDiagnostics } = await import('../packages/engine/dist/web/BrowserGame.js');
+  const { gameDiagnostics } = await import('../packages/engine/dist/web/game/BrowserGame.js');
   const told = [],
     cause = new egret.EgretError('POINTER_INPUT_CALLBACK_FAILED');
   const handler = gameDiagnostics(error => told.push(error));

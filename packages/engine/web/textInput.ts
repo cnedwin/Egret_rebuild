@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-export { createBrowserTextInput } from './BrowserTextInput.js';
+export { createBrowserTextInput } from './text/BrowserTextInput.js';
 export type {
   BrowserTextInput,
   BrowserTextInputOptions,
@@ -9,4 +9,4 @@ export type {
   BrowserTextInputSnapshot,
   BrowserTextInputMode,
   BrowserTextInputEnterHint
-} from './BrowserTextInput.js';
+} from './text/BrowserTextInput.js';

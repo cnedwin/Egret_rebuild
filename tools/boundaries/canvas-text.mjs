@@ -20,13 +20,13 @@ const canvasTextDeclaration = canvasTextStrip(
   readFileSync(path.join(root, 'packages/engine/dist/web/text.d.ts'), 'utf8')
 );
 if (
-  !/^export\s*\{\s*createCanvasTextRasterProvider\s*\}\s*from\s*['"]\.\/CanvasTextRasterProvider\.js['"];?$/.test(
+  !/^export\s*\{\s*createCanvasTextRasterProvider\s*\}\s*from\s*['"]\.\/text\/CanvasTextRasterProvider\.js['"];?$/.test(
     canvasTextDeclaration
   )
 )
   throw new Error('web/text: exact Canvas text declaration surface mismatch');
 const canvasProviderDeclaration = canvasTextStrip(
-  readFileSync(path.join(root, 'packages/engine/dist/web/CanvasTextRasterProvider.d.ts'), 'utf8')
+  readFileSync(path.join(root, 'packages/engine/dist/web/text/CanvasTextRasterProvider.d.ts'), 'utf8')
 );
 if (
   !/^import\s+type\s*\{\s*TextRasterProvider\s*\}\s*from\s*['"]@egret\/engine\/text['"];\s*import\s+type\s*\{\s*CanvasWorkSchedule\s*\}\s*from\s*['"]\.\/browserTextWork\.js['"];\s*export\s+interface\s+CanvasTextRasterProviderOptions\s*\{\s*readonly\s+schedule\?\s*:\s*CanvasWorkSchedule\s*;\s*readonly\s+compatibility\?\s*:\s*['"]game-labels['"]\s*;\s*\}\s*export\s+declare\s+function\s+createCanvasTextRasterProvider\s*\(\s*options\?\s*:\s*CanvasTextRasterProviderOptions\s*\)\s*:\s*TextRasterProvider\s*;$/.test(
@@ -52,11 +52,11 @@ for (const [entry, values, emittedEntry] of [
 }
 // Source, runtime emission and declarations share the exact opt-in boundary.
 for (const suffix of [
-  'web/CanvasTextRasterProvider.ts',
+  'web/text/CanvasTextRasterProvider.ts',
   'web/text.ts',
-  'dist/web/CanvasTextRasterProvider.js',
+  'dist/web/text/CanvasTextRasterProvider.js',
   'dist/web/text.js',
-  'dist/web/CanvasTextRasterProvider.d.ts',
+  'dist/web/text/CanvasTextRasterProvider.d.ts',
   'dist/web/text.d.ts'
 ]) {
   const file = 'packages/engine/' + suffix,

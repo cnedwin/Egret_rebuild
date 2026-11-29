@@ -7,8 +7,8 @@ local: [wrap, lineHeight]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: SandScroll/src/screens.mjs, line: 25, commit: b218a4b0746d0108e7a0b0cd5aa8a639d7d1bd4b, pin: 450bb9eb62fec9d3032b35766817844adc6eba33 }
   - { repo: cnedwin/PortedGamesEgret, path: SandScroll/ENGINE-NOTES.md, line: 43, commit: b218a4b0746d0108e7a0b0cd5aa8a639d7d1bd4b, pin: 450bb9eb62fec9d3032b35766817844adc6eba33 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/playWidgets.ts, line: 200, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/ParagraphProviderChoice.ts, line: 93, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/playWidgets.ts, line: 200, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/paragraph/ParagraphProviderChoice.ts, line: 93, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
 engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 ---
 

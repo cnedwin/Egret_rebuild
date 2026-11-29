@@ -7,7 +7,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/canvasKitParagraphGeometry.ts",
+      "path": "packages/engine/web/paragraph/canvasKitParagraphGeometry.ts",
       "originRole": "Independently authored first-party paragraph text geometry, ownership, public behavior and example integration; AI-assisted; Apache-2.0. Existing native backend and font notices remain unchanged.",
       "criticalComment": true
     },

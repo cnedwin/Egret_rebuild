@@ -104,7 +104,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/CanvasKitParagraphProvider.ts",
+      "path": "packages/engine/web/paragraph/CanvasKitParagraphProvider.ts",
       "originRole": "First-party readonly paragraph SDK, UI integration, integrated functional verification and bilingual documentation; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },

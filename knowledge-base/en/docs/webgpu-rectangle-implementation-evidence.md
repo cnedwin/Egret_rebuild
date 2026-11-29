@@ -137,7 +137,7 @@ The following identify recorded source/build/fixture and bounded reports, not a 
 | Historical native attempt 6 | 9f3d12543d6e39b94b7cbd45589c352aaad3fdf4137627e691061bf06e7197fc |
 | Historical native-third log | 56266723d7472810bdef88edea601b229e762a20d985f4d9b12c67a18972613f |
 
-Current public source references: RenderFrame2D (`packages/contracts/src/RenderFrame2D.ts`), preparation (`packages/engine/rendering/prepareRectangles2D.ts`), GPU host (`packages/engine/web/WebGPUHost.ts`), pass (`packages/engine/web/webgpuPass.ts`), numerical regression (`tests/geometry-webgpu-numeric.test.mjs`), native harness (`tools/verify-webgpu.mjs`), independent oracle (`tools/webgpu-oracle.mjs`). These references identify the recorded source subjects; complete implementation acceptance depends on the actual reviews.
+Current public source references: RenderFrame2D (`packages/contracts/src/RenderFrame2D.ts`), preparation (`packages/engine/rendering/prepareRectangles2D.ts`), GPU host (`packages/engine/web/webgpu/WebGPUHost.ts`), pass (`packages/engine/web/webgpuPass.ts`), numerical regression (`tests/geometry-webgpu-numeric.test.mjs`), native harness (`tools/verify-webgpu.mjs`), independent oracle (`tools/webgpu-oracle.mjs`). These references identify the recorded source subjects; complete implementation acceptance depends on the actual reviews.
 
 ## Dependency evidence and source-reference boundary
 

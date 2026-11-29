@@ -2,9 +2,9 @@
 // World3D UI control geometry for the same native screen-tool protocol used by play.
 import type { BrowserGame } from '../game.js';
 import type { ScreenRect } from '../screen.js';
-import { screenSemanticsFor } from '../screenControlReportState.js';
-import { collectNativeScreenControls, screenIntersection, usefulScreenRect } from '../screenControlGeometry.js';
-import type { NativeScreenControl } from '../screenControlGeometry.js';
+import { screenSemanticsFor } from '../screen/screenControlReportState.js';
+import { collectNativeScreenControls, screenIntersection, usefulScreenRect } from '../screen/screenControlGeometry.js';
+import type { NativeScreenControl } from '../screen/screenControlGeometry.js';
 
 interface ScreenAgent {
   readonly insets?: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };

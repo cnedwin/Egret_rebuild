@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-import { requireManifestByteSource } from './ManifestByteSource.js';
-import type { ManifestByteSource } from './ManifestByteSource.js';
-import { createManifestPngTextureProvider } from './BrowserTextureProvider.js';
-import type { BrowserPngPorts, ManifestTextureProvider } from './BrowserTextureProvider.js';
+import { requireManifestByteSource } from './resources/ManifestByteSource.js';
+import type { ManifestByteSource } from './resources/ManifestByteSource.js';
+import { createManifestPngTextureProvider } from './resources/BrowserTextureProvider.js';
+import type { BrowserPngPorts, ManifestTextureProvider } from './resources/BrowserTextureProvider.js';
 import { EgretError } from '@egret/runtime';
 import type { Engine } from '@egret/engine';
 import { createContentLoader } from '@egret/engine/resources';
 import type { ContentGroup, ContentLoader, ManifestGroupOptions } from '@egret/engine/resources';
 import type { Scope } from '@egret/runtime';
 import type { AdmittedResourceManifest } from '@egret/contracts/resources';
-import { createManifestByteSource } from './ManifestByteSource.js';
-import type { ManifestByteSourceOptions, ManifestByteSourceStatus } from './ManifestByteSource.js';
-import type { ManifestTextureProviderStatus } from './BrowserTextureProvider.js';
+import { createManifestByteSource } from './resources/ManifestByteSource.js';
+import type { ManifestByteSourceOptions, ManifestByteSourceStatus } from './resources/ManifestByteSource.js';
+import type { ManifestTextureProviderStatus } from './resources/BrowserTextureProvider.js';
 
-export { createManifestByteSource } from './ManifestByteSource.js';
-export type { ManifestByteSource, ManifestByteSourceOptions, ManifestByteSourceStatus } from './ManifestByteSource.js';
-export type { ManifestTextureProvider, ManifestTextureProviderStatus } from './BrowserTextureProvider.js';
+export { createManifestByteSource } from './resources/ManifestByteSource.js';
+export type {
+  ManifestByteSource,
+  ManifestByteSourceOptions,
+  ManifestByteSourceStatus
+} from './resources/ManifestByteSource.js';
+export type { ManifestTextureProvider, ManifestTextureProviderStatus } from './resources/BrowserTextureProvider.js';
 /** A manifest texture provider to make: the ports it decodes with. */
 export interface ManifestTextureProviderOptions {
   readonly ports?: BrowserPngPorts;
@@ -121,5 +125,5 @@ export function createManifestContentLoader(
   return facade;
 }
 
-export { createManifestFontContentLoader } from './ManifestFontContentLoader.js';
-export type { ManifestFontContentLoader } from './ManifestFontContentLoader.js';
+export { createManifestFontContentLoader } from './resources/ManifestFontContentLoader.js';
+export type { ManifestFontContentLoader } from './resources/ManifestFontContentLoader.js';

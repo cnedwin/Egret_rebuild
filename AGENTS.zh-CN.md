@@ -113,27 +113,27 @@ node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-play
 
 私有缓冲池和绑定辅助模块只管理元数据；WebGPUHost 仍是提交、证明与清理的唯一责任主体。遵循[契约](knowledge-base/Cns/docs/warm-submission-contract.md)，保持公开签名、冷路径错误优先级与逻辑准入不变。不得仅凭 fence 发布可复用分配，也不得把闲置保留当成原生销毁。
 
-仅 tests/webgpu-submission-buffer-private.test.mjs、tests/webgpu-submission-binding-private.test.mjs，以及 tests/webgpu-submission-controls.test.mjs 中的私有绑定保留案例，可直接导入 packages/engine/dist/web/webgpuBufferPool.js 与 webgpuBindingCache.js。这些明确标为 UNIT，不增加产品导出、任意 loader 或公开示例权限。同步 prototype 控制必须在 finally 中恢复精确 descriptor。
+仅 tests/webgpu-submission-buffer-private.test.mjs、tests/webgpu-submission-binding-private.test.mjs，以及 tests/webgpu-submission-controls.test.mjs 中的私有绑定保留案例，可直接导入 packages/engine/dist/web/webgpu/webgpuBufferPool.js 与 webgpuBindingCache.js。这些明确标为 UNIT，不增加产品导出、任意 loader 或公开示例权限。同步 prototype 控制必须在 finally 中恢复精确 descriptor。
 
 tests/webgpu-submission-preparation.test.mjs 与 tests/webgpu-submission-precedence.test.mjs 使用真实公开 SDK 帧和受控 GPU 端口。同步 Float32Array／Uint8Array 构造故障与裁剪计数必须恢复原全局 descriptor；裁剪计数在进入原生 error scope 前结束。其结果只证明受控操作顺序／次数，不证明物理 OOM、总分配或速度。
 
 ## M1.3 共享保留资源单元验证
 
-仅 `tests/shared-retention-private.test.mjs` 可直接导入构建后的私有辅助模块 `packages/engine/dist/web/webgpuRetentionPool.js`。这些明确标注的元数据 UNIT 用例使用不执行原生操作的自有资源端口，验证统一字节与数量上限、精确兼容性、归还预留顺序、真实租约和终止后的清理归属。它们不调用原生 GPU 方法，不增加产品导出或加载拦截，也不证明物理分配或浏览器验收。普通公开行为测试与示例继续使用公开 SDK 入口。
+仅 `tests/shared-retention-private.test.mjs` 可直接导入构建后的私有辅助模块 `packages/engine/dist/web/webgpu/webgpuRetentionPool.js`。这些明确标注的元数据 UNIT 用例使用不执行原生操作的自有资源端口，验证统一字节与数量上限、精确兼容性、归还预留顺序、真实租约和终止后的清理归属。它们不调用原生 GPU 方法，不增加产品导出或加载拦截，也不证明物理分配或浏览器验收。普通公开行为测试与示例继续使用公开 SDK 入口。
 
 可选的共享原生采集器在普通场景中仅使用构建后的公开 SDK 入口。其十一项指定反例只可在采集器私有服务副本中改动一个已记录引擎产物，不得修改产品文件或数值参考。必须匹配已评审的唯一源码锚点及修改前后完整原始字节身份，执行新的健康基线、指定数值失败和健康恢复，并保留 RGBA、背景截图与清理记录。当前入口为 `tools/browser-verify.mjs --suite shared-webgpu`，参阅[共享契约](knowledge-base/Cns/docs/shared-render-profile-contract.md)。这些反例不增加公开的私有辅助模块访问或通用加载权限。
 
 ## M1.4 共享保留账本单元验证
 
-仅 `tests/shared-retention-ledger-private.test.mjs` 可直接导入构建后的私有辅助模块 `packages/engine/dist/web/sharedRetentionLedger.js`。这些元数据 UNIT 用例使用不执行原生操作的分配身份，验证完整的后端兼容键、真实的整块分配租约、统一保留上限、互不重复的快照计费，以及已销毁、上下文已失效、清理结果未知三种独立结算。后端封装负责描述符验证，Host 负责原生完成证据和清理。测试不调用原生方法，不增加公开导出或加载拦截，也不证明物理内存用量或浏览器恢复。既有 M1.3 私有单元权限保持不变。
+仅 `tests/shared-retention-ledger-private.test.mjs` 可直接导入构建后的私有辅助模块 `packages/engine/dist/web/shared/sharedRetentionLedger.js`。这些元数据 UNIT 用例使用不执行原生操作的分配身份，验证完整的后端兼容键、真实的整块分配租约、统一保留上限、互不重复的快照计费，以及已销毁、上下文已失效、清理结果未知三种独立结算。后端封装负责描述符验证，Host 负责原生完成证据和清理。测试不调用原生方法，不增加公开导出或加载拦截，也不证明物理内存用量或浏览器恢复。既有 M1.3 私有单元权限保持不变。
 
 ## M1.4 共享存储单元
 
-仅 `tests/shared-storage-private.test.mjs` 可直接导入构建后的私有 `packages/engine/dist/web/sharedSubmissionStorage2D.js` 与 `packages/engine/dist/web/prepareSharedSubmission2D.js`。这些 CPU UNIT 用例使用有界的模拟已准备元数据，检查逻辑费用、具体读回布局、容量及原有 WebGPU 拒绝顺序；冷页复制见证使用真实公开 ImageData2D。测试仅可在自身元数据上设置属性 getter，以观察设备、待处理状态及源复制读取之前的拒绝。该许可不增加产品导出、全局拦截、加载钩子或原生访问，也不证明公开帧准入、浏览器像素或性能。普通行为测试与示例继续使用公开 SDK 入口。
+仅 `tests/shared-storage-private.test.mjs` 可直接导入构建后的私有 `packages/engine/dist/web/shared/sharedSubmissionStorage2D.js` 与 `packages/engine/dist/web/shared/prepareSharedSubmission2D.js`。这些 CPU UNIT 用例使用有界的模拟已准备元数据，检查逻辑费用、具体读回布局、容量及原有 WebGPU 拒绝顺序；冷页复制见证使用真实公开 ImageData2D。测试仅可在自身元数据上设置属性 getter，以观察设备、待处理状态及源复制读取之前的拒绝。该许可不增加产品导出、全局拦截、加载钩子或原生访问，也不证明公开帧准入、浏览器像素或性能。普通行为测试与示例继续使用公开 SDK 入口。
 
 ## M1.4 WebGL2 选项与 arena 单元验证
 
-仅 `tests/shared-webgl2-private.test.mjs` 可直接导入构建后的私有模块 `packages/engine/dist/web/sharedWebGL2Options.js` 与 `packages/engine/dist/web/sharedWebGL2Arena.js`。这些 CPU UNIT 用例使用不执行原生操作的 canvas 对象、自有选项上的 getter、小型类型化载荷及有界的合成已打包元数据，验证有序快照、有限标量范围、精确区间算术和纯 pending 容量检查。仅含数值的 byteLength 与 pending 计数夹具属于算术对照，不是可上传载荷或已接受的公开帧。测试不调用 canvas 或 GL 方法，不增加全局拦截、加载钩子或公开导出，也不证明原生分配、公开 Host 准入、恢复、像素或性能。公开行为测试与示例继续使用真实的公开 SDK 值。
+仅 `tests/shared-webgl2-private.test.mjs` 可直接导入构建后的私有模块 `packages/engine/dist/web/webgl2/sharedWebGL2Options.js` 与 `packages/engine/dist/web/webgl2/sharedWebGL2Arena.js`。这些 CPU UNIT 用例使用不执行原生操作的 canvas 对象、自有选项上的 getter、小型类型化载荷及有界的合成已打包元数据，验证有序快照、有限标量范围、精确区间算术和纯 pending 容量检查。仅含数值的 byteLength 与 pending 计数夹具属于算术对照，不是可上传载荷或已接受的公开帧。测试不调用 canvas 或 GL 方法，不增加全局拦截、加载钩子或公开导出，也不证明原生分配、公开 Host 准入、恢复、像素或性能。公开行为测试与示例继续使用真实的公开 SDK 值。
 
 ## M1.4 WebGL2 公开行为与源码边界
 

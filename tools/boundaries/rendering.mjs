@@ -591,7 +591,7 @@ const m15UploadTypes = [
 ];
 const m15SharedHostTypes = [...m15SessionTypes, ...m15UploadTypes];
 const m15SharedHostTypeClauses =
-  "export type { SharedDeviceSessionState, SharedDeviceSessionStatus, SharedHostResourceStatus } from './sharedDeviceSession.js'; export type { SharedFrameUploadOptions, SharedFrameUploadReady, SharedFrameSubmission, SharedFrameUpload } from './sharedFrameUpload.js';";
+  "export type { SharedDeviceSessionState, SharedDeviceSessionStatus, SharedHostResourceStatus } from './shared/sharedDeviceSession.js'; export type { SharedFrameUploadOptions, SharedFrameUploadReady, SharedFrameSubmission, SharedFrameUpload } from './shared/sharedFrameUpload.js';";
 // The kept layers of the shared WebGPU Host, as the WebGL2 entry has them.
 const gpuLayerTypes = [
   'SharedWebGPULayer2D',
@@ -764,9 +764,9 @@ for (const [entry, values, stem] of meshEntries.filter(row => row[0] !== 'webgpu
 for (const relative of ['web/webgpu.ts', 'dist/web/webgpu.d.ts', 'dist/web/webgpu.js']) {
   const file = 'packages/engine/' + relative,
     text = readFileSync(path.join(root, file), 'utf8');
-  sharedForward(text, 'createSharedWebGPUHost', false, './WebGPUHost.js', file);
+  sharedForward(text, 'createSharedWebGPUHost', false, './webgpu/WebGPUHost.js', file);
   if (!relative.endsWith('.js'))
-    for (const name of sharedGPUTypes) sharedForward(text, name, true, './WebGPUHost.js', file);
+    for (const name of sharedGPUTypes) sharedForward(text, name, true, './webgpu/WebGPUHost.js', file);
 }
 const privateSharedGPU = [
   'SharedStorageLimits2D',

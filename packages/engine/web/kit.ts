@@ -6,7 +6,7 @@ export {
   fitBrowserImageSize,
   sniffBrowserImageFormat,
   textureFromCanvas
-} from './BrowserImageTextures.js';
+} from './resources/BrowserImageTextures.js';
 export type {
   BrowserDecodedImage,
   BrowserImageCanvas,
@@ -16,24 +16,28 @@ export type {
   BrowserImagePorts,
   BrowserImageSource,
   BrowserImageTextureProviderOptions
-} from './BrowserImageTextures.js';
+} from './resources/BrowserImageTextures.js';
 export {
   bindBrowserInputActions,
   browserSaveStorage,
   createTouchButton,
   createTouchStick
-} from './BrowserInputActions.js';
+} from './input/BrowserInputActions.js';
 export type {
   BrowserInputActions,
   BrowserInputActionsOptions,
   TouchControl,
   TouchStickOptions
-} from './BrowserInputActions.js';
-export { openBrowserAssetBundle } from './BrowserAssetBundle.js';
-export type { BrowserAssetBundle, BrowserAssetBundleOptions } from './BrowserAssetBundle.js';
-export { openBrowserBundleCache, openIndexedDBSaveStorage } from './BrowserStorage.js';
-export type { BundleCache, IndexedDBSaveStorage, IndexedDBSaveStorageOptions } from './BrowserStorage.js';
-export { browserLanguages, prefersReducedMotion, watchReducedMotion } from './BrowserPreferences.js';
+} from './input/BrowserInputActions.js';
+export { openBrowserAssetBundle } from './resources/BrowserAssetBundle.js';
+export type { BrowserAssetBundle, BrowserAssetBundleOptions } from './resources/BrowserAssetBundle.js';
+export { openBrowserBundleCache, openIndexedDBSaveStorage } from './platform/BrowserStorage.js';
+export type { BundleCache, IndexedDBSaveStorage, IndexedDBSaveStorageOptions } from './platform/BrowserStorage.js';
+export { browserLanguages, prefersReducedMotion, watchReducedMotion } from './platform/BrowserPreferences.js';
 
-export { pickBrowserTextFile, downloadBrowserTextFile } from './BrowserFileExchange.js';
-export type { BrowserTextFile, BrowserTextFileOptions, BrowserTextDownloadOptions } from './BrowserFileExchange.js';
+export { pickBrowserTextFile, downloadBrowserTextFile } from './platform/BrowserFileExchange.js';
+export type {
+  BrowserTextFile,
+  BrowserTextFileOptions,
+  BrowserTextDownloadOptions
+} from './platform/BrowserFileExchange.js';

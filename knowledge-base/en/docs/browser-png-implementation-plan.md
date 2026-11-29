@@ -16,7 +16,7 @@ The adapter joins caller-supplied PNG bytes to existing engine resources:
 
 `application reader → owned encoded copy → structural/profile admission → browser ImageBitmap → transient Canvas → owned ImageData2D → Texture → engine.assets lease → SpriteSheet/Bitmap/sequence → captured frame`
 
-`packages/engine/web/image.ts` is the optional facade. `packages/engine/web/BrowserTextureProvider.ts` implements the adapter; `packages/engine/package.json` supplies the exact `./web/image` types/import mapping. Existing contracts/runtime identities, resource ownership, clock, render commands and package dependencies remain authoritative. The adapter adds no runtime dependency or second asset cache. The existing web build owns DOM types; default core entries remain DOM/Node-free.
+`packages/engine/web/image.ts` is the optional facade. `packages/engine/web/resources/BrowserTextureProvider.ts` implements the adapter; `packages/engine/package.json` supplies the exact `./web/image` types/import mapping. Existing contracts/runtime identities, resource ownership, clock, render commands and package dependencies remain authoritative. The adapter adds no runtime dependency or second asset cache. The existing web build owns DOM types; default core entries remain DOM/Node-free.
 
 Use `createBrowserTextureProvider({ readBytes })` from `@egret/engine/web/image`, register it for a genuine texture asset type, then acquire the original ref through `engine.assets`. Retain the returned lease in the Engine's Scope. Pass that same lease to existing SpriteSheet/Bitmap APIs. Application code owns byte retrieval and any networking policy; the provider owns an exact private copy before browser callbacks begin. It does not implement URL downloading or retry scheduling.
 

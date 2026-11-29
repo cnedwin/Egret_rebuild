@@ -109,10 +109,10 @@ test('SF03 sizes are of the bytes as written and as sent, and a module is counte
   assert.equal(sizes.bytes, 4096);
   assert.ok(sizes.gzip < 100 && sizes.brotli < 100);
   assert.match(sizes.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(groupOf('/x/packages/engine/dist/web/WebGPUHost.js'), 'WebGPU host');
-  assert.equal(groupOf('/x/packages/engine/dist/web/webgl2Native.js'), 'WebGL2 host');
+  assert.equal(groupOf('/x/packages/engine/dist/web/webgpu/WebGPUHost.js'), 'WebGPU host');
+  assert.equal(groupOf('/x/packages/engine/dist/web/webgl2/webgl2Native.js'), 'WebGL2 host');
   assert.equal(groupOf('/x/packages/runtime/dist/errorHelpZh.js'), 'Sentences of errors');
-  assert.equal(groupOf('/x/packages/engine/dist/web/BrowserPlay.js'), 'Play');
+  assert.equal(groupOf('/x/packages/engine/dist/web/play/BrowserPlay.js'), 'Play');
   assert.equal(groupOf('/x/packages/runtime/dist/DisplayObject.js'), 'Runtime');
   assert.equal(groupOf('/x/packages/engine/dist/time/tween.js'), 'Engine');
 });

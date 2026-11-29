@@ -64,12 +64,12 @@ const glTimingTypes = [
   'SharedWebGL2TimingSample',
   'SharedWebGL2StartupTiming'
 ];
-const glTimingClause = 'export type { ' + glTimingTypes.join(', ') + " } from './webgl2Types.js';";
+const glTimingClause = 'export type { ' + glTimingTypes.join(', ') + " } from './webgl2/webgl2Types.js';";
 const hasGLTiming = /\bmeasureSharedFrames\?\s*:\s*boolean\s*;/.test(
-  sceneRead('packages/engine/web/sharedWebGL2Options.ts')
+  sceneRead('packages/engine/web/webgl2/sharedWebGL2Options.ts')
 );
 const glFacade = await import('@egret/engine/webgl2');
-const glHostModule = await import(new URL('../../packages/engine/dist/web/WebGL2Host.js', import.meta.url));
+const glHostModule = await import(new URL('../../packages/engine/dist/web/webgl2/WebGL2Host.js', import.meta.url));
 if (
   !sceneEqual(Object.keys(glFacade), glValues) ||
   !sceneEqual(Object.keys(glHostModule), glValues) ||
@@ -79,8 +79,8 @@ if (
 const glFacadeRules = [
   [
     'webgl2',
-    "export { createSharedWebGL2Host } from './WebGL2Host.js';",
-    "export type { SharedWebGL2HostOptions, SharedWebGL2PageBatching } from './sharedWebGL2Options.js'; export type { SharedWebGL2Host, SharedWebGL2HostStatus, SharedWebGL2Readback, WebGL2HostState, WebGL2HostErrorCode, WebGL2HostFailure, WebGL2HostDiagnostic, WebGL2HostStatus } from './webgl2Types.js';"
+    "export { createSharedWebGL2Host } from './webgl2/WebGL2Host.js';",
+    "export type { SharedWebGL2HostOptions, SharedWebGL2PageBatching } from './webgl2/sharedWebGL2Options.js'; export type { SharedWebGL2Host, SharedWebGL2HostStatus, SharedWebGL2Readback, WebGL2HostState, WebGL2HostErrorCode, WebGL2HostFailure, WebGL2HostDiagnostic, WebGL2HostStatus } from './webgl2/webgl2Types.js';"
   ]
 ];
 for (const [stem, valueClause, typeClauses] of glFacadeRules) {
@@ -171,31 +171,34 @@ const glEdges = (statics, dynamics = []) =>
     JSON.stringify(a).localeCompare(JSON.stringify(b))
   );
 const m14WebGL2LiteralClosure = {
-  'packages/engine/web/sharedWebGL2Arena.ts': glEdges([
-    '../rendering/ownedPreparationFailure2D.js',
-    '../rendering/packSharedDraws2D.js',
-    './sharedSubmissionStorage2D.js'
+  'packages/engine/web/webgl2/sharedWebGL2Arena.ts': glEdges([
+    '../../rendering/ownedPreparationFailure2D.js',
+    '../../rendering/packSharedDraws2D.js',
+    './shared/sharedSubmissionStorage2D.js'
   ]),
-  'packages/engine/dist/web/sharedWebGL2Arena.js': glEdges([
-    '../rendering/ownedPreparationFailure2D.js',
-    './sharedSubmissionStorage2D.js'
+  'packages/engine/dist/web/webgl2/sharedWebGL2Arena.js': glEdges([
+    '../../rendering/ownedPreparationFailure2D.js',
+    './shared/sharedSubmissionStorage2D.js'
   ]),
-  'packages/engine/dist/web/sharedWebGL2Arena.d.ts': glEdges(['../rendering/packSharedDraws2D.js']),
-  'packages/engine/web/sharedWebGL2Shaders.ts': glEdges(['@egret/contracts']),
-  'packages/engine/dist/web/sharedWebGL2Shaders.js': glEdges([]),
-  'packages/engine/dist/web/sharedWebGL2Shaders.d.ts': glEdges(['@egret/contracts']),
-  'packages/engine/web/webgl2LayerState.ts': glEdges([
-    './sharedWebGL2Options.js',
-    './sharedWebGL2Shaders.js',
-    './webgl2Native.js',
-    './webgl2Native.js',
-    './webgl2Types.js'
+  'packages/engine/dist/web/webgl2/sharedWebGL2Arena.d.ts': glEdges(['../../rendering/packSharedDraws2D.js']),
+  'packages/engine/web/webgl2/sharedWebGL2Shaders.ts': glEdges(['@egret/contracts']),
+  'packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js': glEdges([]),
+  'packages/engine/dist/web/webgl2/sharedWebGL2Shaders.d.ts': glEdges(['@egret/contracts']),
+  'packages/engine/web/webgl2/webgl2LayerState.ts': glEdges([
+    './webgl2/sharedWebGL2Options.js',
+    './webgl2/sharedWebGL2Shaders.js',
+    './webgl2/webgl2Native.js',
+    './webgl2/webgl2Native.js',
+    './webgl2/webgl2Types.js'
   ]),
-  'packages/engine/dist/web/webgl2LayerState.js': glEdges(['./sharedWebGL2Shaders.js', './webgl2Native.js']),
-  'packages/engine/dist/web/webgl2LayerState.d.ts': glEdges([
-    './sharedWebGL2Options.js',
-    './webgl2Native.js',
-    './webgl2Types.js'
+  'packages/engine/dist/web/webgl2/webgl2LayerState.js': glEdges([
+    './webgl2/sharedWebGL2Shaders.js',
+    './webgl2/webgl2Native.js'
+  ]),
+  'packages/engine/dist/web/webgl2/webgl2LayerState.d.ts': glEdges([
+    './webgl2/sharedWebGL2Options.js',
+    './webgl2/webgl2Native.js',
+    './webgl2/webgl2Types.js'
   ])
 };
 const glTargets = new Set(glModuleNames.flatMap(name => ['web/' + name + '.js', 'dist/web/' + name + '.js']));
@@ -221,14 +224,17 @@ for (const directory of ['src', 'rendering', 'web', 'dist'])
       if (['web/webgl2.js', 'dist/web/webgl2.js'].includes(target)) {
         if (
           kind === 'dynamic' &&
-          ['packages/engine/web/BrowserGame.ts', 'packages/engine/dist/web/BrowserGame.js'].includes(relative)
+          ['packages/engine/web/game/BrowserGame.ts', 'packages/engine/dist/web/game/BrowserGame.js'].includes(relative)
         )
           continue;
         // Exactly these public option/result types are erased. Neither declaration grants runtime backend admission.
         const typeContracts = {
-          'packages/engine/web/BrowserGame.ts': ['./webgl2.js', 'SharedWebGL2StartupTiming, SharedWebGL2PageBatching'],
-          'packages/engine/dist/web/BrowserGame.d.ts': [
-            './webgl2.js',
+          'packages/engine/web/game/BrowserGame.ts': [
+            '../webgl2.js',
+            'SharedWebGL2StartupTiming, SharedWebGL2PageBatching'
+          ],
+          'packages/engine/dist/web/game/BrowserGame.d.ts': [
+            '../webgl2.js',
             'SharedWebGL2StartupTiming, SharedWebGL2PageBatching'
           ],
           'packages/engine/web/world3d/overlay3D.ts': ['../webgl2.js', 'SharedWebGL2PageBatching'],
@@ -323,7 +329,7 @@ const glNativeMethods = [
   'flush'
 ];
 const glNativeKinds = ['Buffer', 'Texture', 'Renderbuffer', 'Framebuffer', 'Shader', 'Program', 'VertexArray', 'Sync'];
-for (const file of ['packages/engine/web/webgl2Native.ts', 'packages/engine/dist/web/webgl2Native.js']) {
+for (const file of ['packages/engine/web/webgl2/webgl2Native.ts', 'packages/engine/dist/web/webgl2/webgl2Native.js']) {
   const code = sceneRead(file),
     typed = file.endsWith('.ts');
   for (const [name, expected] of [

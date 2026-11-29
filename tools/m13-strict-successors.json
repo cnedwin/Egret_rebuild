@@ -357,12 +357,12 @@
       "sha256": "cf4ffaea56d4e80feb4b41f306ab4a9883e385c0689499b66dc080a2f7e1a916"
     },
     {
-      "path": "packages/engine/dist/web/MouseInput.d.ts",
+      "path": "packages/engine/dist/web/input/MouseInput.d.ts",
       "bytes": 284,
       "sha256": "6b172ebb3ff3c7cf349feaea9d5291b4ee4c6af5866f2205d3be9c26e815e65e"
     },
     {
-      "path": "packages/engine/dist/web/sharedWebGPUOptions.d.ts",
+      "path": "packages/engine/dist/web/webgpu/sharedWebGPUOptions.d.ts",
       "bytes": 1002,
       "sha256": "3d57f913bc82fee111db7c24e6c8373ef4b9039284b2640512f7b7fd08a68a05"
     },
@@ -377,7 +377,7 @@
       "sha256": "3916e5931b13bb607303ca87568454a0fb4eaa37dab9e09c4433ee864d8d0ffa"
     },
     {
-      "path": "packages/engine/dist/web/WebGPUHost.d.ts",
+      "path": "packages/engine/dist/web/webgpu/WebGPUHost.d.ts",
       "bytes": 6463,
       "sha256": "42ac73d1911d55c44f9945439b4c73778ba8c887acf680488f5b1daec82465c6"
     },
@@ -532,12 +532,12 @@
       "sha256": "4c90ee48e9228cfab06a45235587e9337118e9a4391a2975e9e6f6b44657fdab"
     },
     {
-      "path": "packages/engine/web/MouseInput.ts",
+      "path": "packages/engine/web/input/MouseInput.ts",
       "bytes": 9532,
       "sha256": "8a7029b569a7032e8cade74efe6b1fe25df7b5ba2901045bb463085a95b3248b"
     },
     {
-      "path": "packages/engine/web/sharedWebGPUOptions.ts",
+      "path": "packages/engine/web/webgpu/sharedWebGPUOptions.ts",
       "bytes": 3941,
       "sha256": "e86a14e195bae1fbb0f944f7255417cdd59fbb9fb3a622a10ad781c17089751c"
     },
@@ -552,7 +552,7 @@
       "sha256": "5279441b47636a27fc3589102e8bfffeccea1f138915dc4012539b1fd3d8a5df"
     },
     {
-      "path": "packages/engine/web/WebGPUHost.ts",
+      "path": "packages/engine/web/webgpu/WebGPUHost.ts",
       "bytes": 134474,
       "sha256": "73c33a00ed99283e1e4d70867308ebc3550c905df881a1d79c714d6c80bbe5a0"
     },
@@ -4387,7 +4387,7 @@
         "packages/engine/src/input/mouseInputTypes.ts",
         "packages/engine/src/sequence/sequencePlaybackTypes.ts",
         "packages/engine/src/time/tweenTypes.ts",
-        "packages/engine/web/MouseInput.ts",
+        "packages/engine/web/input/MouseInput.ts",
         "packages/engine/web/input.ts",
         "packages/runtime/src/AssetLease.ts",
         "packages/runtime/src/AssetManager.ts",
@@ -4462,7 +4462,7 @@
         "packages/engine/dist/input/mouseInputTypes.d.ts",
         "packages/engine/dist/sequence/sequencePlaybackTypes.d.ts",
         "packages/engine/dist/time/tweenTypes.d.ts",
-        "packages/engine/dist/web/MouseInput.d.ts",
+        "packages/engine/dist/web/input/MouseInput.d.ts",
         "packages/engine/dist/web/input.d.ts",
         "packages/runtime/dist/AssetLease.d.ts",
         "packages/runtime/dist/AssetManager.d.ts",
@@ -4572,7 +4572,7 @@
             "packages/engine/dist/input/mouseInputTypes.d.ts",
             "packages/engine/dist/sequence/sequencePlaybackTypes.d.ts",
             "packages/engine/dist/time/tweenTypes.d.ts",
-            "packages/engine/dist/web/MouseInput.d.ts",
+            "packages/engine/dist/web/input/MouseInput.d.ts",
             "packages/engine/dist/web/input.d.ts",
             "packages/runtime/dist/AssetLease.d.ts",
             "packages/runtime/dist/AssetManager.d.ts",
@@ -5055,7 +5055,7 @@
         "packages/engine/src/input/mouseInputTypes.ts",
         "packages/engine/src/sequence/sequencePlaybackTypes.ts",
         "packages/engine/src/time/tweenTypes.ts",
-        "packages/engine/web/MouseInput.ts",
+        "packages/engine/web/input/MouseInput.ts",
         "packages/engine/web/input.ts",
         "packages/runtime/src/AssetLease.ts",
         "packages/runtime/src/AssetManager.ts",
@@ -5128,7 +5128,7 @@
         "packages/engine/dist/input/mouseInputTypes.d.ts",
         "packages/engine/dist/sequence/sequencePlaybackTypes.d.ts",
         "packages/engine/dist/time/tweenTypes.d.ts",
-        "packages/engine/dist/web/MouseInput.d.ts",
+        "packages/engine/dist/web/input/MouseInput.d.ts",
         "packages/engine/dist/web/input.d.ts",
         "packages/runtime/dist/AssetLease.d.ts",
         "packages/runtime/dist/AssetManager.d.ts",
@@ -5236,7 +5236,7 @@
             "packages/engine/dist/input/mouseInputTypes.d.ts",
             "packages/engine/dist/sequence/sequencePlaybackTypes.d.ts",
             "packages/engine/dist/time/tweenTypes.d.ts",
-            "packages/engine/dist/web/MouseInput.d.ts",
+            "packages/engine/dist/web/input/MouseInput.d.ts",
             "packages/engine/dist/web/input.d.ts",
             "packages/runtime/dist/AssetLease.d.ts",
             "packages/runtime/dist/AssetManager.d.ts",
@@ -5534,7 +5534,7 @@
             "packages/engine/dist/input/mouseInputTypes.d.ts",
             "packages/engine/dist/sequence/sequencePlaybackTypes.d.ts",
             "packages/engine/dist/time/tweenTypes.d.ts",
-            "packages/engine/dist/web/MouseInput.d.ts",
+            "packages/engine/dist/web/input/MouseInput.d.ts",
             "packages/engine/dist/web/input.d.ts",
             "packages/runtime/dist/AssetLease.d.ts",
             "packages/runtime/dist/AssetManager.d.ts",
@@ -7871,10 +7871,10 @@
         "packages/engine/src/text/textField.ts",
         "packages/engine/src/time/tweenTypes.ts",
         "packages/engine/web/CanvasHost.ts",
-        "packages/engine/web/WebGPUHost.ts",
+        "packages/engine/web/webgpu/WebGPUHost.ts",
         "packages/engine/web/b1.ts",
         "packages/engine/web/index.ts",
-        "packages/engine/web/sharedWebGPUOptions.ts",
+        "packages/engine/web/webgpu/sharedWebGPUOptions.ts",
         "packages/engine/web/texturedWebGPUOptions.ts",
         "packages/engine/web/webgpu.ts",
         "packages/engine/web/webgpuMeshPass.ts",
@@ -7955,10 +7955,10 @@
         "packages/engine/dist/text/textField.d.ts",
         "packages/engine/dist/time/tweenTypes.d.ts",
         "packages/engine/dist/web/CanvasHost.d.ts",
-        "packages/engine/dist/web/WebGPUHost.d.ts",
+        "packages/engine/dist/web/webgpu/WebGPUHost.d.ts",
         "packages/engine/dist/web/b1.d.ts",
         "packages/engine/dist/web/index.d.ts",
-        "packages/engine/dist/web/sharedWebGPUOptions.d.ts",
+        "packages/engine/dist/web/webgpu/sharedWebGPUOptions.d.ts",
         "packages/engine/dist/web/texturedWebGPUOptions.d.ts",
         "packages/engine/dist/web/webgpu.d.ts",
         "packages/engine/dist/web/webgpuMeshPass.d.ts",
@@ -8567,10 +8567,10 @@
             "packages/engine/dist/text/textField.d.ts",
             "packages/engine/dist/time/tweenTypes.d.ts",
             "packages/engine/dist/web/CanvasHost.d.ts",
-            "packages/engine/dist/web/WebGPUHost.d.ts",
+            "packages/engine/dist/web/webgpu/WebGPUHost.d.ts",
             "packages/engine/dist/web/b1.d.ts",
             "packages/engine/dist/web/index.d.ts",
-            "packages/engine/dist/web/sharedWebGPUOptions.d.ts",
+            "packages/engine/dist/web/webgpu/sharedWebGPUOptions.d.ts",
             "packages/engine/dist/web/texturedWebGPUOptions.d.ts",
             "packages/engine/dist/web/webgpu.d.ts",
             "packages/engine/dist/web/webgpuMeshPass.d.ts",

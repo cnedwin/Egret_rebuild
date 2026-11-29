@@ -17,7 +17,7 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/BrowserSemantics.ts",
+      "path": "packages/engine/web/platform/BrowserSemantics.ts",
       "originRole": "First-party browser projection of the semantic tree to elements the canvas owns; independently authored with AI assistance; Apache-2.0. Attribute names follow WAI-ARIA 1.2; no specification text or third-party code is copied.",
       "criticalComment": true
     },

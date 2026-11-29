@@ -76,15 +76,19 @@ const semanticImports = {
   'src/semantics/semanticTypes.ts': [],
   'dist/semantics/semanticTypes.js': [],
   'dist/semantics/semanticTypes.d.ts': [],
-  'web/semantics.ts': ['./BrowserSemantics.js', './BrowserSemantics.js'],
-  'dist/web/semantics.js': ['./BrowserSemantics.js'],
-  'dist/web/semantics.d.ts': ['./BrowserSemantics.js', './BrowserSemantics.js'],
-  'web/BrowserSemantics.ts': ['@egret/runtime', './screenControlReportState.js', '@egret/engine/ui/semantics'],
-  'dist/web/BrowserSemantics.js': ['@egret/runtime', './screenControlReportState.js'],
-  'dist/web/BrowserSemantics.d.ts': ['@egret/engine/ui/semantics'],
-  'web/screenControlReportState.ts': [],
-  'dist/web/screenControlReportState.js': [],
-  'dist/web/screenControlReportState.d.ts': []
+  'web/semantics.ts': ['./platform/BrowserSemantics.js', './platform/BrowserSemantics.js'],
+  'dist/web/semantics.js': ['./platform/BrowserSemantics.js'],
+  'dist/web/semantics.d.ts': ['./platform/BrowserSemantics.js', './platform/BrowserSemantics.js'],
+  'web/platform/BrowserSemantics.ts': [
+    '@egret/runtime',
+    '../screen/screenControlReportState.js',
+    '@egret/engine/ui/semantics'
+  ],
+  'dist/web/platform/BrowserSemantics.js': ['@egret/runtime', '../screen/screenControlReportState.js'],
+  'dist/web/platform/BrowserSemantics.d.ts': ['@egret/engine/ui/semantics'],
+  'web/screen/screenControlReportState.ts': [],
+  'dist/web/screen/screenControlReportState.js': [],
+  'dist/web/screen/screenControlReportState.d.ts': []
 };
 for (const [file, expected] of Object.entries(semanticImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -100,32 +104,35 @@ const overlayReporterImports = {
   'web/world3d/overlayScreenReport.ts': [
     '../game.js',
     '../screen.js',
-    '../screenControlReportState.js',
-    '../screenControlGeometry.js',
-    '../screenControlGeometry.js'
+    '../screen/screenControlReportState.js',
+    '../screen/screenControlGeometry.js',
+    '../screen/screenControlGeometry.js'
   ],
-  'dist/web/world3d/overlayScreenReport.js': ['../screenControlReportState.js', '../screenControlGeometry.js'],
+  'dist/web/world3d/overlayScreenReport.js': [
+    '../screen/screenControlReportState.js',
+    '../screen/screenControlGeometry.js'
+  ],
   'dist/web/world3d/overlayScreenReport.d.ts': ['../game.js'],
-  'web/screenControlGeometry.ts': [
+  'web/screen/screenControlGeometry.ts': [
     '@egret/runtime',
     '#egret-pointer-input',
     '@egret/runtime',
-    './game.js',
-    './screen.js',
+    '../game.js',
+    '../screen.js',
     './screenControlReportState.js',
     './screenClipGeometry.js',
     './screenClipGeometry.js'
   ],
-  'dist/web/screenControlGeometry.js': ['@egret/runtime', '#egret-pointer-input', './screenClipGeometry.js'],
-  'dist/web/screenControlGeometry.d.ts': [
+  'dist/web/screen/screenControlGeometry.js': ['@egret/runtime', '#egret-pointer-input', './screenClipGeometry.js'],
+  'dist/web/screen/screenControlGeometry.d.ts': [
     '@egret/runtime',
-    './game.js',
-    './screen.js',
+    '../game.js',
+    '../screen.js',
     './screenControlReportState.js'
   ],
-  'web/screenClipGeometry.ts': ['@egret/runtime', './screen.js'],
-  'dist/web/screenClipGeometry.js': [],
-  'dist/web/screenClipGeometry.d.ts': ['@egret/runtime', './screen.js']
+  'web/screen/screenClipGeometry.ts': ['@egret/runtime', '../screen.js'],
+  'dist/web/screen/screenClipGeometry.js': [],
+  'dist/web/screen/screenClipGeometry.d.ts': ['@egret/runtime', '../screen.js']
 };
 for (const [file, expected] of Object.entries(overlayReporterImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -158,24 +165,27 @@ const semanticAllowed = {
   'dist/semantics/semanticTree.js': ['dist/semantics.js', 'dist/semantics.d.ts'],
   'src/semantics/semanticList.js': ['src/semantics.ts'],
   'dist/semantics/semanticList.js': ['dist/semantics.js', 'dist/semantics.d.ts'],
-  'web/BrowserSemantics.js': ['web/semantics.ts'],
-  'dist/web/BrowserSemantics.js': ['dist/web/semantics.js', 'dist/web/semantics.d.ts'],
-  'web/screenControlReportState.js': [
-    'web/BrowserSemantics.ts',
+  'web/platform/BrowserSemantics.js': ['web/semantics.ts'],
+  'dist/web/platform/BrowserSemantics.js': ['dist/web/semantics.js', 'dist/web/semantics.d.ts'],
+  'web/screen/screenControlReportState.js': [
+    'web/platform/BrowserSemantics.ts',
     'web/world3d/overlayScreenReport.ts',
-    'web/screenControlGeometry.ts',
-    'web/BrowserPlay.ts'
+    'web/screen/screenControlGeometry.ts',
+    'web/play/BrowserPlay.ts'
   ],
-  'dist/web/screenControlReportState.js': [
-    'dist/web/BrowserSemantics.js',
+  'dist/web/screen/screenControlReportState.js': [
+    'dist/web/platform/BrowserSemantics.js',
     'dist/web/world3d/overlayScreenReport.js',
-    'dist/web/screenControlGeometry.d.ts',
-    'dist/web/BrowserPlay.js'
+    'dist/web/screen/screenControlGeometry.d.ts',
+    'dist/web/play/BrowserPlay.js'
   ],
-  'web/screenControlGeometry.js': ['web/BrowserPlay.ts', 'web/world3d/overlayScreenReport.ts'],
-  'dist/web/screenControlGeometry.js': ['dist/web/BrowserPlay.js', 'dist/web/world3d/overlayScreenReport.js'],
-  'web/screenClipGeometry.js': ['web/screenControlGeometry.ts', 'web/playView.ts'],
-  'dist/web/screenClipGeometry.js': ['dist/web/screenControlGeometry.js', 'dist/web/playView.js']
+  'web/screen/screenControlGeometry.js': ['web/play/BrowserPlay.ts', 'web/world3d/overlayScreenReport.ts'],
+  'dist/web/screen/screenControlGeometry.js': [
+    'dist/web/play/BrowserPlay.js',
+    'dist/web/world3d/overlayScreenReport.js'
+  ],
+  'web/screen/screenClipGeometry.js': ['web/screen/screenControlGeometry.ts', 'web/play/playView.ts'],
+  'dist/web/screen/screenClipGeometry.js': ['dist/web/screen/screenControlGeometry.js', 'dist/web/play/playView.js']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

@@ -57,7 +57,7 @@ test('native import reader keeps exact private-alias lexical and resolver bounda
     () =>
       resolveSelected(
         '#egret-manifest-resources',
-        '/packages/engine/dist/web/ManifestByteSource.js',
+        '/packages/engine/dist/web/resources/ManifestByteSource.js',
         'baseline',
         chosenMap('baseline')
       ),
@@ -119,8 +119,8 @@ test('textured 132/133 source boundary rejects an actual extra module and restor
   module('index', "export * from './core/Engine.js';\n");
   module('core/Engine', "import '../internal/texturedFrameState.js';\nimport '../r0.js';\n");
   module('internal/texturedFrameState', 'export const registry = {};\n');
-  module('web/webgpu', "export * from './WebGPUHost.js';\n");
-  module('web/WebGPUHost', "import '#egret-textured-frame-state';\n");
+  module('web/webgpu', "export * from './webgpu/WebGPUHost.js';\n");
+  module('web/webgpu/WebGPUHost', "import '#egret-textured-frame-state';\n");
   for (let index = 0; index < 128; index++)
     module('r' + index, index < 126 ? "import './r" + (index + 1) + ".js';\n" : 'export const end = true;\n');
   const collect = async () => {
@@ -187,8 +187,8 @@ test('textured 134/135 UI successor source boundary rejects an actual extra modu
   module('index', "export * from './core/Engine.js';\n");
   module('core/Engine', "import '../internal/texturedFrameState.js';\nimport '../r0.js';\n");
   module('internal/texturedFrameState', 'export const registry = {};\n');
-  module('web/webgpu', "export * from './WebGPUHost.js';\n");
-  module('web/WebGPUHost', "import '#egret-textured-frame-state';\n");
+  module('web/webgpu', "export * from './webgpu/WebGPUHost.js';\n");
+  module('web/webgpu/WebGPUHost', "import '#egret-textured-frame-state';\n");
   for (let index = 0; index < 130; index++)
     module('r' + index, index < 128 ? "import './r" + (index + 1) + ".js';\n" : 'export const end = true;\n');
   const collect = async () => {
@@ -255,8 +255,8 @@ test('textured 137/138 sequence successor source boundary rejects an actual extr
   module('index', "export * from './core/Engine.js';\n");
   module('core/Engine', "import '../internal/texturedFrameState.js';\nimport '../r0.js';\n");
   module('internal/texturedFrameState', 'export const registry = {};\n');
-  module('web/webgpu', "export * from './WebGPUHost.js';\n");
-  module('web/WebGPUHost', "import '#egret-textured-frame-state';\n");
+  module('web/webgpu', "export * from './webgpu/WebGPUHost.js';\n");
+  module('web/webgpu/WebGPUHost', "import '#egret-textured-frame-state';\n");
   for (let index = 0; index < 133; index++)
     module('r' + index, index < 131 ? "import './r" + (index + 1) + ".js';\n" : 'export const end = true;\n');
   const collect = async () => {

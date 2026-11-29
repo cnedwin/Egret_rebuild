@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional browser sound entry keeps Web Audio out of the default Engine graph.
-export { createBrowserAudio, createWebAudioBackend } from './BrowserAudio.js';
+export { createBrowserAudio, createWebAudioBackend } from './platform/BrowserAudio.js';
 export type {
   BrowserAudio,
   BrowserAudioOptions,
@@ -9,4 +9,4 @@ export type {
   BrowserAudioGlide,
   WebAudioBackend,
   WebAudioBackendOptions
-} from './BrowserAudio.js';
+} from './platform/BrowserAudio.js';
