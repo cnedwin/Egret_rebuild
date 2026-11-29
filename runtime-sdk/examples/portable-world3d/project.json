@@ -1,0 +1,10 @@
+{
+  "name": "Portable World3D Gate",
+  "width": 160,
+  "height": 120,
+  "entry": "index.html",
+  "script": "main.mjs",
+  "portableEntry": "game.mjs",
+  "pages": [],
+  "assets": ["gate.glb", "paint.rgba"]
+}

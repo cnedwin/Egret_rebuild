@@ -96,14 +96,22 @@ export function createPlayerAssets(native, lifetime) {
     return value;
   }
 
+  function takeBytes(id, path, limit) {
+    if (typeof native.takeBytesResult !== 'function') return decodeBytes(take(id, path), limit);
+    // Binary hosts transfer a fresh, caller-owned view and never recycle its storage.
+    const bytes = native.takeBytesResult(id);
+    if (!(bytes instanceof Uint8Array)) throw new TypeError('Missing binary asset result: ' + path);
+    if (bytes.byteLength > limit) throw new RangeError('Binary asset result exceeds the read limit');
+    return bytes;
+  }
+
   function read(method, path, signal) {
     return new Promise((resolve, reject) => {
       const id = register(method, path, signal, status => {
         detach(id);
         try {
           if (status) throw readError(status, path);
-          const value = take(id, path);
-          resolve(method === 'readBytes' ? decodeBytes(value, MAX_ASSET_BYTES) : value);
+          resolve(method === 'readBytes' ? takeBytes(id, path, MAX_ASSET_BYTES) : take(id, path));
         } catch (error) { reject(error); }
       }, reject);
       try {
@@ -135,7 +143,7 @@ export function createPlayerAssets(native, lifetime) {
         waiter.resolve(END);
       } else {
         try {
-          const bytes = decodeBytes(take(id, path), CHUNK_BYTES);
+          const bytes = takeBytes(id, path, CHUNK_BYTES);
           if (!bytes.length) throw new Error('Missing project asset chunk: ' + path);
           waiter.resolve({ done: false, value: bytes });
         } catch (reason) { cancel(id, reason); }

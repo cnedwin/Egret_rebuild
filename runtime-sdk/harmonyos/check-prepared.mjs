@@ -10,22 +10,56 @@ import { createHash } from 'node:crypto';
 import { createScene, PAGE } from '../scene/scene.mjs';
 import { encodeProjectFrame } from '../scene/project-frame.mjs';
 
-const { values } = parseArgs({ options: { project: { type: 'string' }, atlas: { type: 'boolean' } } });
-if (!values.project) throw Error('Supply --project <prepared-project-directory> [--atlas]');
+const { values } = parseArgs({ options: { project: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' } } });
+if (!values.project || (values.atlas && values.world3d)) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d]');
 const raw = path.resolve(values.project, 'entry/src/main/resources/rawfile');
 const source = await readFile(path.join(raw, 'scene.js'), 'utf8');
 const context = vm.createContext({});
 vm.runInContext(source, context, { timeout: 10000 });
+const files = [];
 for (let tick = 0; tick < 20 && context.EgretHarmonyStatus.state === 'opening'; tick++) {
   context.EgretHarmonyTick(tick * 16);
+  for (const { id, resource } of context.EgretHarmonyReadRequests(8)) {
+    assert.match(resource, /^asset-[a-f0-9]{64}(-[0-9]+)?\.data$/);
+    const data = await readFile(path.join(raw, resource));
+    files.push(data.length);
+    context.EgretHarmonyReadResult(id, Uint8Array.from(data).buffer);
+  }
   await Promise.resolve();
   await new Promise(resolve => setImmediate(resolve));
 }
-assert.equal(context.EgretHarmonyStatus.state, 'ready');
+assert.equal(context.EgretHarmonyStatus.state, 'ready', context.EgretHarmonyStatus.message);
 const frames = [];
 let pageBytes = 0;
 const hash = value => createHash('sha256').update(Buffer.from(value)).digest('hex');
-if (values.atlas) {
+if (values.world3d) {
+  assert.deepEqual(files.toSorted((a,b) => a-b), [256,908]);
+  const pages = context.EgretHarmonyPages();
+  assert.equal(pages.length, 1);
+  const page = pages[0];
+  assert.deepEqual([page.slot, page.width, page.height, page.worldColor], [1,8,8,true]);
+  pageBytes = page.data.byteLength;
+  const capture = () => {
+    const packet = Buffer.from(context.EgretHarmonyFrame(7));
+    assert.equal(packet.toString('ascii', 0, 4), 'E3D2');
+    assert.equal(packet.readUInt32LE(12), 1); // Shared indexed geometry.
+    assert.equal(packet.readUInt32LE(16), 2); // Textured near gate, then blue rear.
+    const hud = packet.subarray(-packet.readUInt32LE(8));
+    assert.equal(hud.toString('ascii', 0, 4), 'EGR2');
+    assert.equal(hud[16], 0);
+    return packet;
+  };
+  const before = capture();
+  assert.equal(context.EgretHarmonyPointer('down', 1, 80, 60), true);
+  const moved = capture();
+  assert.notDeepEqual(moved, before);
+  context.EgretHarmonyPause();
+  assert.throws(capture, /unavailable/);
+  context.EgretHarmonyResume();
+  assert.deepEqual(capture(), moved);
+  assert.equal(hash(context.EgretHarmonyPages()[0].data), hash(page.data));
+  frames.push(hash(before), hash(moved));
+} else if (values.atlas) {
   const scene = await createScene();
   try {
     const pages = context.EgretHarmonyPages();
@@ -63,4 +97,4 @@ context.EgretHarmonyClose();
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(context.EgretHarmonyStatus.state, 'closed');
 assert.throws(() => context.EgretHarmonyFrame(0), /unavailable/);
-console.log(JSON.stringify({ host: 'Node bare JS context', dimensions, pageBytes, frames, closed: true }, null, 2));
+console.log(JSON.stringify({ host: 'Node bare JS context', dimensions, files, pageBytes, frames, closed: true }, null, 2));

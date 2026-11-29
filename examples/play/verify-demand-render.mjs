@@ -156,6 +156,19 @@ try {
       },
       { mode, backend }
     );
+  // A game with nothing to change draws its first frame once. Its canvas is first observed at the size the frame
+  // was drawn at, which is not a resize.
+  report.cases.onDemandStart = await page.evaluate(async backend => {
+    const { play } = await import('@egret/engine/play');
+    const game = await play({ width: 320, height: 180, backend, audio: false, renderMode: 'on-demand' });
+    try {
+      for (let i = 0; i < 12; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      return { submissions: game.browser.loop.snapshot().frames };
+    } finally {
+      await game.dispose();
+    }
+  }, backend);
+  assert.equal(report.cases.onDemandStart.submissions, 1, 'an idle on-demand game drew its first frame again');
   await start();
   await frames(12);
   report.cases.defaultIdle = await recordIdle();

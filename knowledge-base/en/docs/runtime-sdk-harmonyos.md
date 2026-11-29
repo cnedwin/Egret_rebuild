@@ -1,8 +1,8 @@
-# HarmonyOS native Runtime SDK: first EGR2 source profile
+# HarmonyOS native Runtime SDK
 
 [简体中文](../../Cns/docs/runtime-sdk-harmonyos.md)
 
-The first Stage host source uses the system JSVM for game logic, ArkTS for the application/surface boundary, NativeWindow and EGL/GLES3 for presentation, and the existing Rust EGR2 executor for validation and rendering. It is not a WebView host and does not port the Android JVM or duplicate the renderer. This initial profile shares the portable 2D game-entry/immutable-atlas contract and allows an optional customer touch callback. The release project is self-contained after preparation; vendor signing is external.
+The Stage host uses system JSVM, ArkTS, NativeWindow, EGL/GLES3 and the same Rust renderer as Android. Games can open manifest-backed resources and submit full indexed E3D1/E3D2 scenes with an EGR2 HUD. The table below records the original 2D baseline. See the [portable game guide](native-portable-project.md) for the current 3D profile and its validation.
 
 | Evidence | Result |
 | --- | --- |
@@ -16,6 +16,6 @@ The first Stage host source uses the system JSVM for game logic, ArkTS for the a
 | Native C++ signature syntax | Three translation units passed ARM64 Clang with official API 12 [OpenHarmony SDK public headers](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522), both Android and Unix EGL window-type branches; Android NDK C++ sysroot, no vendor link. |
 | Huawei toolchain, C++/ArkTS build, installation and device | Not qualified: DevEco SDK/CLI and a signed-device path are unavailable on the current development computer. |
 
-The prepared bundle is executed in Node for the evidence above, not in system JSVM; no device frame rate, HAP size, battery, thermal, driver behavior, rendered pixels or real touch has been measured. The hardware qualification remains open. Save, resource/network/audio service parity, text input, 3D and the higher 2D packet versions remain separate work from this initial profile.
+The original bundle ran in Node. HAP compilation, signed phone installation, driver pixels and hardware performance await qualification. Audio, networking, advanced rendering and IME remain separate porting work.
 
 The build instructions, entry API, limits, source references and exact verification commands are in the [HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md). The official Huawei toolchain download requires account access; do not replace it with an unofficial archival SDK or imply vendor acceptance.

@@ -12,11 +12,13 @@ mod gl;
 mod gles;
 #[cfg(any(test, target_os = "android", target_env = "ohos"))]
 mod project_color;
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
 mod project_target_budget;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod project_gles;
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
 mod world_frame;
+#[cfg(any(test, target_os = "ios"))]
+mod world_ffi;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod world_gles;

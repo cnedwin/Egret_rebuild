@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-This host runs a bundled Egret 7 scene with JavaScriptCore. Rust validates the opaque-output EGR2 frame and resolves page references, painter order and physical scissors. Metal fits the game’s logical stage into the safe area. The default 320 × 192 fixture animates 40 cards using a single 32 × 8 atlas. Standalone game packaging on iOS currently covers this 2D profile.
+This host runs bundled Egret 7 games with JavaScriptCore, Rust and Metal. It accepts standalone 2D or static indexed World3D with a 2D HUD. Both use the same stage, input routes, local resources and application lifecycle. The default 320 × 192 fixture animates 40 cards using one atlas.
 
 ## Build on a Mac
 
@@ -70,7 +70,22 @@ The host offers the shared Android player asset interface:
 - `for await (const bytes of host.assets.readChunks('map.bin', signal)) { /* consume bytes */ }` reads lazily in blocks up to 64 KiB; a whole-file read is limited to 256 KiB.
 - At most eight reads or parked streams share capacity. Physical I/O is also bounded; a canceled segment can finish on the background queue but cannot publish a stale result. Aborting, returning a chunk iterator or closing the game retires its request. Missing files, invalid UTF-8, oversized reads and I/O failures reject rather than substitute empty data. The same path can be retried after cancellation completes; an exhausted read limit reports a range error.
 
-The sample loads a Chinese/emoji level description, uses it to choose the rendered quad's position and color, and checks a 262,147-byte map in five chunks. The default native QA additionally exercises the actual bundled file reader, missing and oversized reads, cancellation during a pull and a complete retry. It retains the reference rendering pixel and storage checks. Neither example implies arbitrary browser image decoding or the Android 3D protocol on iOS.
+The sample loads a Chinese/emoji level description, uses it to choose the rendered quad's position and color, and checks a 262,147-byte map in five chunks. The default native QA also exercises the bundled file reader, missing and oversized reads, cancellation during a pull and a complete retry.
+
+## Package an indexed World3D scene
+
+The shared reference uses a packaged GLB, a declared RGBA texture and a 2D HUD. To build it from the repository root, reuse the tools and output directory from the build instructions above.
+
+```bash
+node runtime-sdk/ios/prepare.mjs --esbuild "$OUT/bundler/node_modules/esbuild" \
+  --project runtime-sdk/examples/portable-world3d --out "$OUT/world-scene"
+EGRET_BUNDLE_ID=org.egret.runtime.ios.world bash runtime-sdk/ios/build.sh simulator "$OUT/world" "$OUT/world-scene"
+bash runtime-sdk/ios/build.sh device "$OUT/world-device" "$OUT/world-scene"
+```
+
+Metal consumes complete E3D1/E3D2 frames with indexed positions and normals, optional UVs and sRGB base color, ambient/hemisphere/directional lights, and a depth buffer. Unchanged geometry reuses its GPU buffers. Textures declared for World3D receive a repeat sampler and a mip chain charged against the 64 MiB page budget. The final pass composites transparent EGR2 quads over the 3D color attachment. Backgrounding releases the renderer; returning republishes the pages and reconstructs the meshes from a complete frame.
+
+The simulator workflow runs this reference and the 2D fixture on one boot. Its World3D receipt checks a front textured mesh against a later rear mesh, a second color on the same texture, a HUD pixel, the revealed rear mesh after touch, rejection after page release, restored pixels and an actual composited screenshot. A signed iPhone installation and phone frame times require separate device evidence.
 
 ## Archive and export a signed IPA
 
@@ -122,6 +137,6 @@ PR #584 head 695435c repeated those Metal and screen probes on iOS Simulator 26.
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.
 
-The first Metal profile accepts normal, nearest-sampled project quads over an opaque clear, including texture alpha, crop and axis-aligned clips. EGR3–EGR6, text editing, audio, platform image decoding, dynamic texture pages and native World3D remain outside this iOS profile. The host provides touch and app-private storage alongside background reconstruction of its fixed resources. The C ABI uses first-party Rust code and the host uses Apple system frameworks. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+The standalone 2D profile draws nearest-sampled quads over an opaque clear, including texture alpha, crop and axis-aligned clips. Native 3D uses the Rust interface in `egret_world3d.h`. Skinned meshes, delta geometry packets, advanced lights and shadows, EGR3–EGR6 2D, text editing, audio, platform image decoding and dynamic texture pages remain open. The host provides touch, app-private storage and background reconstruction of fixed resources. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 The combined RSDK candidate `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` also passed the actual [Xcode and iOS Simulator job](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730). Its two independent launches exercised the native named resource bridge: 262,147 bytes delivered in five chunks, the label 白鹭😀 and missing/oversize/cancel/interrupted/retried cases. Both launches retained the expected four rendered pixels, exact reconstructed pixels, one released atlas, controlled UIKit contact sequence and private save persistence. [Receipt and screenshot](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [unsigned device archive](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617). These are simulator and unsigned-build results, not signed physical iPhone acceptance.
