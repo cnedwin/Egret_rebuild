@@ -3,6 +3,7 @@
 #import "MetalFrame.h"
 #import "AssetReads.h"
 #import "GlyphAtlas.h"
+#import "ImageDecoder.h"
 #import "GameAudio.h"
 #if EGRET_DUEL_DIAGNOSTICS
 #import "StreamDuelCheck.h"
@@ -276,6 +277,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _context[@"EgretApple"] = bridge;
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
+    bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {
+        GameHost *host=owner;
+        if (!host || host->_closed) return nil;
+        return EgretDecodeImageForJS(bufferData(input,16*1024*1024),host->_context);
+    };
     bridge[@"rasterizeGlyphs"] = ^BOOL(NSString *characters, int cell, int fontSize, JSValue *destination) {
         GameHost *host = owner;
         if (!host || host->_closed) return NO;

@@ -39,7 +39,7 @@ list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/MetalFrame.m app/MetalWorld.m
-  app/GameAudio.m app/AssetReads.m ${resources})
+  app/GameAudio.m app/AssetReads.m app/ImageDecoder.m app/MetalProject2D.m ${resources})
 # The playable device application uses the same production renderer as the
 # simulator. Only the simulator and explicitly configured QA bundle carry its duel oracle.
 string(TOLOWER "${CMAKE_OSX_SYSROOT}" egret_apple_sdk)
@@ -61,5 +61,5 @@ set_target_properties(EgretPlayer PROPERTIES
 target_compile_definitions(EgretPlayer PRIVATE EGRET_QA_RECEIPT=$<BOOL:${EGRET_QA_RECEIPT}>)
 target_include_directories(EgretPlayer PRIVATE "../native/include")
 target_link_libraries(EgretPlayer PRIVATE "${EGRET_RUST_LIBRARY}" "-framework AVFoundation" "-framework UIKit" "-framework Foundation"
-  "-framework CoreText" "-framework CoreGraphics" "-framework QuartzCore" "-framework JavaScriptCore" "-framework Metal" "-framework MetalKit" "-framework Security"
+  "-framework Accelerate" "-framework ImageIO" "-framework CoreText" "-framework CoreGraphics" "-framework QuartzCore" "-framework JavaScriptCore" "-framework Metal" "-framework MetalKit" "-framework Security"
   "-framework CoreFoundation" "-liconv")

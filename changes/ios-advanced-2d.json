@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29",
+  "en": {
+    "title": "Render indexed meshes and isolated effects in standalone iOS games",
+    "body": "The Metal player renders trimmed and rotated atlas regions, indexed triangles, vertex tints, linear sampling, additive and multiplicative blends, and nested groups with color matrices, blur, glow or outlines. Games can decode PNG and JPEG bytes into Egret images, replace a texture page or update a rectangle while retaining the previous CPU image. The seven-panel example shows the drawing modes, a page patch and a replacement with different dimensions."
+  },
+  "zh": {
+    "title": "iOS 独立 2D 游戏支持索引网格和隔离效果组",
+    "body": "Metal 播放器支持裁边与旋转图集、索引三角形、逐顶点着色、线性采样、相加与相乘混合，以及带颜色矩阵、模糊、发光或描边的嵌套效果组。游戏可将 PNG 和 JPEG 字节解码为白鹭图像，替换纹理页或更新其中的矩形区域，并保留原 CPU 图像。示例的七个画面演示不同的绘制模式、局部修改及更换为不同尺寸的纹理页。"
+  }
+}

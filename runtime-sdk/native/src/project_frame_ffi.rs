@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Borrowed project draw commands for native backends consuming the shared packet decoder.
+use super::{EgretFrame2D, Vertex};
+use crate::{frame::{self, Batch, ProjectEffect, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
+use std::{ptr, slice};
+
+#[derive(Default)]
+pub(super) struct ProjectBuffers {
+    indices: Vec<u32>,
+    lights: Vec<[f32; 4]>,
+    commands: Vec<EgretCommand2D>,
+    effects: Vec<EgretEffect2D>,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct EgretCommand2D {
+    kind: u32,
+    page: u32,
+    first: u32,
+    count: u32,
+    policy: u32,
+    opacity: f32,
+    region: [f32; 4],
+    scissor: [u32; 4],
+    logical_trim: [i32; 4],
+    turn: i32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct EgretEffect2D {
+    scissor: [u32; 4],
+    blur_radius: [i32; 2],
+    spread_radius: [i32; 2],
+    shift: [i32; 2],
+    has_matrix: u32,
+    has_glow: u32,
+    inner: u32,
+    knockout: u32,
+    outline: u32,
+    glow_rgb: u32,
+    strength: f32,
+    alpha: f32,
+    matrix: [f32; 20],
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct EgretProjectFrame2D {
+    logical_size: [f32; 2],
+    clear_rgba: [u8; 4],
+    auxiliary_count: u32,
+    vertices: *const Vertex,
+    lights: *const [f32; 4],
+    indices: *const u32,
+    commands: *const EgretCommand2D,
+    effects: *const EgretEffect2D,
+    vertex_count: usize,
+    index_count: usize,
+    command_count: usize,
+    effect_count: usize,
+}
+
+fn scissor(clip: [f32; 4], logical: [f32; 2], physical: [u32; 2]) -> [u32; 4] {
+    let [x, bottom, width, height] = frame::scissor(clip, logical, physical).map(|v| v as u32);
+    [x, physical[1] - bottom - height, width, height]
+}
+
+impl EgretCommand2D {
+    fn from_batch(batch: &Batch, logical: [f32; 2], physical: [u32; 2]) -> Self {
+        let first = batch.first as u32;
+        if matches!(batch.policy, EFFECT_ENTER | EFFECT_EXIT) {
+            let kind = if batch.policy == EFFECT_ENTER { 2 } else { 3 };
+            return Self { kind, first, turn: -1, ..Self::default() };
+        }
+        let (logical_trim, turn) = batch.mapping.map_or(([0; 4], -1), |m| {
+            ([m.logical[0], m.logical[1], m.trim[0], m.trim[1]], m.turn)
+        });
+        Self {
+            kind: u32::from(batch.indexed), page: batch.page as u32, first,
+            count: batch.count as u32, policy: batch.policy, opacity: batch.opacity,
+            region: batch.region, scissor: scissor(batch.clip, logical, physical), logical_trim, turn,
+        }
+    }
+}
+
+impl EgretEffect2D {
+    fn from_effect(effect: &ProjectEffect, logical: [f32; 2], physical: [u32; 2]) -> Self {
+        let kernel = effect.kernel(logical, physical);
+        let mut descriptor = Self {
+            scissor: scissor(effect.clip, logical, physical),
+            blur_radius: kernel.blur, spread_radius: kernel.spread, shift: kernel.shift,
+            has_matrix: u32::from(effect.matrix.is_some()), matrix: effect.matrix.unwrap_or_default(),
+            ..Self::default()
+        };
+        if let Some(glow) = &effect.glow {
+            descriptor.has_glow = 1;
+            descriptor.inner = u32::from(glow.inner);
+            descriptor.knockout = u32::from(glow.knockout);
+            descriptor.outline = u32::from(glow.outline);
+            descriptor.glow_rgb = glow.color;
+            descriptor.strength = glow.strength;
+            descriptor.alpha = glow.alpha;
+        }
+        descriptor
+    }
+}
+
+fn buffer_ptr<T>(values: &[T]) -> *const T {
+    if values.is_empty() { ptr::null() } else { values.as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn egret_frame2d_premultiplied_codes() -> *const u8 {
+    crate::project_color::premultiplied_codes().as_ptr()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_decode_project(
+    decoder: *mut EgretFrame2D, packet: *const u8, length: usize,
+    width: u32, height: u32, out: *mut EgretProjectFrame2D,
+) -> i32 {
+    let Some(output) = out.as_mut() else { return 1; };
+    *output = EgretProjectFrame2D::default();
+    let Some(state) = decoder.as_mut() else { return 1; };
+    if packet.is_null() || !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&length)
+        || !(1..=frame::MAX_DIMENSION).contains(&width) || !(1..=frame::MAX_DIMENSION).contains(&height) {
+        return 1;
+    }
+    let bytes = slice::from_raw_parts(packet, length);
+    if &bytes[..4] == b"EGR1" || bytes[16] != 255 { return 1; }
+    let project = &mut state.project;
+    let header = match frame::prepare_lit_frame(bytes, &state.pages, &mut state.vertices,
+        &mut state.batches, &mut project.indices, &mut project.lights) {
+        Ok(header) => header,
+        Err(error) => return error as i32,
+    };
+    let physical = [width, height];
+    let Some((required, _)) = project_target_budget::capacity_with_shadow(
+        physical, false, 0, &header.effects, &state.batches,
+    ) else { return 1; };
+    project.commands.clear();
+    project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));
+    project.effects.clear();
+    project.effects.extend(header.effects.iter().map(|e| EgretEffect2D::from_effect(e, header.size, physical)));
+    *output = EgretProjectFrame2D {
+        logical_size: header.size, clear_rgba: header.clear, auxiliary_count: required as u32,
+        vertices: buffer_ptr(&state.vertices), vertex_count: state.vertices.len(),
+        lights: buffer_ptr(&project.lights), indices: buffer_ptr(&project.indices), index_count: project.indices.len(),
+        commands: buffer_ptr(&project.commands), command_count: project.commands.len(),
+        effects: buffer_ptr(&project.effects), effect_count: project.effects.len(),
+    };
+    0
+}
+
+#[cfg(test)]
+#[path = "project_frame_ffi_tests.rs"]
+mod tests;

@@ -119,6 +119,29 @@ pub(crate) struct ProjectEffect {
     pub glow: Option<ProjectGlow>,
 }
 
+/// Kernels use physical texels, with offsets measured from the top left of the stage.
+pub(crate) struct EffectKernel {
+    pub blur: [i32; 2],
+    pub spread: [i32; 2],
+    pub shift: [i32; 2],
+}
+
+impl ProjectEffect {
+    pub fn kernel(&self, logical: [f32; 2], physical: [u32; 2]) -> EffectKernel {
+        let scale = [physical[0] as f32 / logical[0], physical[1] as f32 / logical[1]];
+        let radius = |v: f32, s: f32| (v * s).ceil().min(16.) as i32;
+        let mut kernel = EffectKernel { blur: scale.map(|s| radius(self.blur, s)), spread: [0; 2], shift: [0; 2] };
+        if let Some(glow) = &self.glow {
+            kernel.spread = scale.map(|s| {
+                if glow.outline { (glow.spread * s + 0.5).floor().clamp(1., 16.) as i32 }
+                else { radius(glow.spread, s) }
+            });
+            kernel.shift = std::array::from_fn(|axis| (glow.offset[axis] * scale[axis] + 0.5).floor() as i32);
+        }
+        kernel
+    }
+}
+
 pub(crate) struct Header {
     pub project: bool,
     pub mapped: bool,

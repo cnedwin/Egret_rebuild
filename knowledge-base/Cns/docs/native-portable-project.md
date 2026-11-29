@@ -8,7 +8,7 @@ Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定
 
 内置的 [Portable Touch Square](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/portable-square/game.mjs) 只实现一次 `openGame(host)`。创建白鹭 Engine 和 Scope，返回 160 × 120 舞台、固定图集数组（本例为空），以及 `capture(tick)`、`input(event)`、`close()`。触屏移动方块，挂起时宿主取消触点，关闭时游戏释放 Scope 和 Engine。
 
-输入使用正整数触点 ID、`type: 'down' | 'move' | 'up' | 'cancel'` 和逻辑 `x, y, dx, dy` 坐标。舞台内开始的触点可以移出；暂停取消现有触点，过期 move/up 不会创建新触点。支持可选的 `pause()`、`resume()`。该配置接收不透明输出、normal 混合、最近采样的 EGR2 四边形、固定图集槽 1–255 及受限物理裁剪。游戏资源和可选服务取决于对应平台；不能使用的存档或读取操作报告 `NotSupportedError`。
+输入使用正整数触点 ID、`type: 'down' | 'move' | 'up' | 'cancel'` 和逻辑 `x, y, dx, dy` 坐标。舞台内开始的触点可以移出；暂停取消现有触点，过期 move/up 不会创建新触点。支持可选的 `pause()`、`resume()`。三个便携入口共同接收不透明输出、normal 混合、最近采样的 EGR2 四边形、固定图集槽 1–255 及受限物理裁剪。游戏资源和可选服务取决于对应平台；不能使用的存档或读取操作报告 `NotSupportedError`。
 
 打开游戏或等待可能持续到场景关闭后的任务时，可监听只读的 `host.signal`。开始关闭场景时，信号会立即中止，即使游戏还没启动完毕。若正在等待游戏计时器，请在中止监听器中取消计时并结束等待。临时暂停期间，该信号仍有效。
 
@@ -46,6 +46,8 @@ installAndroidPortableProject({width:160,height:120,openGame});
 
 对于含 `project.json` 的 iOS 游戏工程，`runtime-sdk/ios/package-game.py` 可用一条命令准备资源、构建 arm64 真机归档并导出已签名的开发版 IPA。回执记录导出文件的字节数和 SHA-256。[打包命令与签名前提](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#构建可在真机游玩的开发版-ipa)
 
+iOS 的独立 2D 场景还接受 EGR3 裁边和旋转图集、EGR4 索引网格、EGR5 采样与混合，以及 EGR6 隔离效果组。游戏可通过 `host.images` 解码 PNG 或 JPEG 字节，并在原槽位替换纹理页。World3D 上的 HUD 采用共用的透明 EGR2 格式。[iOS 效果、图片限额和图页所有权](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#独立-2d-场景的效果与运行时图片)
+
 ### HarmonyOS
 
 按照 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。将相同的 `game.mjs` 传给 `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新工程目录> --bundle <已注册包名> --name <应用名>`。先在生成工程用 `build.mjs --native` 构建 arm64 Rust 库，再使用官方 SDK 和 Hvigor 构建 HAP。原生工程采用 JSVM、XComponent/EGL/GLES3，而非 WebView。要构建未签名 OpenHarmony 包，生成工程时指定 `--target openharmony-api20`，在生成目录安装依赖并运行 `node build.mjs --hap --sdk <公开 SDK 根目录>`。默认商用鸿蒙目标仍需华为 SDK、签名和兼容设备。
@@ -58,7 +60,7 @@ installAndroidPortableProject({width:160,height:120,openGame});
 | 便携同源码 | Fold7 真机通过 | 自定义游戏包生成；参考配置的 JSC/Metal 模拟器验收 | 已生成含 arm64 宿主和游戏资源的 OpenHarmony API 20 未签名 Release HAP，商用鸿蒙真机仍待验收 |
 | 存档与包内资源 | 有界存档与命名资源 | 有界存档及命名文本、二进制和分块读取 | 按清单读取文本、二进制和分块；支持应用私有字符串存档与原子替换。 |
 | 原生 3D | 完整帧、驻留几何、分批几何及 Android 扩展配置 | Rust 与 Metal 绘制完整帧和已确认的 E3D3/E3D4/E3D6 增量帧和 E3D7 分批绘制，叠加 EGR2 界面 | 共享 Rust GLES3 绘制完整帧和已确认的 E3D3/E3D4/E3D6 增量帧和 E3D7 分批绘制，叠加 EGR2 界面 |
-| 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 无项目方签名时设备归档未签名，尚未验证实体安装 | 未执行厂商 HAP 编译、签名、实体安装 |
+| 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 项目方签名的开发版 IPA 已安装在已登记的 iPhone 上。[风雪山神庙真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/ios-snowtemple-game-package-20261129.json) | 未执行厂商 HAP 编译、签名、实体安装 |
 
 在 Android 17 的 Galaxy Z Fold7 上，本地测试签名的门板 APK 中心显示前方红色网格（225、28、11），后方网格为蓝色（19、73、225）。触摸移开前景后，中心变蓝。切后台再返回，1,099 × 824 的整个游戏画面逐像素一致。关闭释放贴图，存活页数降到零，重开时中心恢复红色。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-world3d-gate.json)
 
