@@ -23,8 +23,16 @@
       "originRole": "First-party original textured two-joint glTF geometry, inverse bind matrices and authored animation clip. Independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "runtime-sdk/harmonyos/project/openharmony-sdk.mjs",
+      "originRole": "First-party SDK selection for generated OpenHarmony projects. Checks the chosen SDK against the path used by the official Hvigor tool. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/public-sdk.test.mjs",
+      "originRole": "First-party regressions for local project and command-line SDK selection, including conflicting settings. Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/measurements/openharmony-portable-skin-link.json",
-      "originRole": "First-party native OpenHarmony arm64 link receipt and prepared pose checks. Independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party native OpenHarmony arm64 link, Stage compilation, Release HAP inspection and prepared pose checks. Apache-2.0."
     },
     {
       "path": "runtime-sdk/project/portable-skin.test.mjs",

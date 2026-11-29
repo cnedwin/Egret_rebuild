@@ -40,14 +40,14 @@ installAndroidPortableProject({width:160,height:120,openGame});
 
 ### HarmonyOS
 
-按照 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。将相同的 `game.mjs` 传给 `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新工程目录> --bundle <已注册包名> --name <应用名>`。先在生成工程用 `build.mjs --native` 构建 arm64 Rust 库，再使用官方 SDK 和 Hvigor 构建 HAP。原生工程采用 JSVM、XComponent/EGL/GLES3，而非 WebView。厂商 SDK 编译及签名真机安装仍依赖官方工具链及设备。
+按照 [HarmonyOS 宿主指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.zh-CN.md)。将相同的 `game.mjs` 传给 `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <模块> --out <新工程目录> --bundle <已注册包名> --name <应用名>`。先在生成工程用 `build.mjs --native` 构建 arm64 Rust 库，再使用官方 SDK 和 Hvigor 构建 HAP。原生工程采用 JSVM、XComponent/EGL/GLES3，而非 WebView。要构建未签名 OpenHarmony 包，生成工程时指定 `--target openharmony-api20`，在生成目录安装依赖并运行 `node build.mjs --hap --sdk <公开 SDK 根目录>`。默认商用鸿蒙目标仍需华为 SDK、签名和兼容设备。
 
 ## 证据与边界
 
 | 能力 | Android | iOS | HarmonyOS |
 | --- | --- | --- | --- |
 | 原生构建入口 | AAR、外部签名 APK/AAB | Xcode 模拟器、设备归档、签名 IPA 导出入口 | Stage 工程、arm64 OHOS Rust 库、官方 HAP 构建入口 |
-| 便携同源码 | Fold7 真机通过 | 自定义游戏包生成；参考配置的 JSC/Metal 模拟器验收 | 已生成自定义游戏包，arm64 原生宿主已使用公开 OpenHarmony SDK 完成链接 |
+| 便携同源码 | Fold7 真机通过 | 自定义游戏包生成；参考配置的 JSC/Metal 模拟器验收 | 已生成含 arm64 宿主和游戏资源的 OpenHarmony API 20 未签名 Release HAP，商用鸿蒙真机仍待验收 |
 | 存档与包内资源 | 有界存档与命名资源 | 有界存档及命名文本、二进制和分块读取 | 按清单读取文本、二进制和分块；支持应用私有字符串存档与原子替换。 |
 | 原生 3D | 三端完整帧及 Android 专用的驻留、蒙皮配置 | Rust 解码、Metal 绘制完整 E3D1/E3D2 及显式启用的 E3D5，并叠加 EGR2 界面 | 共用的 Rust GLES3 播放器绘制完整 E3D1/E3D2 及显式启用的 E3D5，并叠加 EGR2 界面 |
 | 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 无项目方签名时设备归档未签名，尚未验证实体安装 | 未执行厂商 HAP 编译、签名、实体安装 |

@@ -30,6 +30,19 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 A signed release must be built with your signing configuration and `-p buildMode=release`; installation and App Pack packaging depend on the applicable SDK and vendor tools. No credentials belong in the engine repository.
 
+## Build an unsigned OpenHarmony API 20 HAP
+
+Prepare the same game with `--target openharmony-api20`. Install JDK 17, the ARM64 Rust target above and the five Windows components from the [public OpenHarmony 6.0 Release SDK](https://github.com/openharmony/docs/blob/master/en/release-notes/OpenHarmony-v6.0-release.md). Place the unmodified `ets`, `js`, `native`, `previewer` and `toolchains` directories under `<public-sdk>/20`. On Windows use a short SDK root path under 100 characters. The generated project's npm scope points to Huawei’s public registry and pins Hvigor and its Stage plugin to 5.8.9. [Official registry configuration](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/ide-hvigor-plugin/).
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --target openharmony-api20 --project ./work/pennant --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/public-pennant
+cd ./work/public-pennant
+npm install --ignore-scripts --no-audit --no-fund
+node build.mjs --hap --sdk /path/to/public-sdk
+```
+
+Use an existing portable project directory for `--project`, or generate the pennant first with `node runtime-sdk/examples/portable-skin/prepare.mjs ./work/pennant`. The driver builds Rust and invokes Hvigor in Release mode. The output is `entry/build/default/outputs/default/entry-default-unsigned.hap`. Its manifest declares OpenHarmony, target API 20, minimum API 12 and device type `default`. Use the same SDK in any IDE-generated `local.properties` and `--sdk`; the driver reports a conflict before compilation. Device installation requires suitable signing. The default `harmonyos` target retains the commercial phone/tablet configuration and uses DevEco’s SDK.
+
 ## Customer game entry
 
 Use `--entry <local-es-module>` to include a different game. Export `openGame(host)` as in the [iOS portable EGR2 scene contract](../ios/README.md#package-your-own-game). Return logical `width` and `height`, fixed immutable atlas `pages`, synchronous `capture(tick)` and an idempotent `close()`. A game can additionally expose the same `input({type,id,x,y,dx,dy})`, `pause()` and `resume()` callbacks as on iOS. Input is in logical stage coordinates and deltas; type is down/move/up/cancel; touch IDs are positive. The common input session tracks up to 10 pointers; pause, layout changes and surface loss cancel old contacts before resuming. The example uses a single controlling pointer and ignores subsequent contacts until it ends.
@@ -85,7 +98,7 @@ The public OpenHarmony 6.0 Release SDK (API 20, 6.0.0.47) linked the generated g
 
 The [skinning build receipt](../measurements/openharmony-portable-skin-link.json) records the subsequent 6,234,672-byte ARM64 library. The generated Harmony game in a bare JS context produced two 1,416-byte frames. Touch changed the second joint’s Y translation from 0 to 0.6. Pause/resume preserved the second frame and color page. The generated native host linked the shared Rust admission and GLES skinning path against the same SDK. GPU pixels and frame times still require a device.
 
-The public API 20 ArkTS compiler compiled the generated project’s game page and ability into 20,804 and 5,652 bytes of Ark bytecode. The SDK disassembler found the native renderer import and the call that opens the page. Type checking reported zero errors and one warning that the SDK cannot verify native library imports. The game page uses separate logical dimensions for coordinate mapping, and the ability handles page-load errors. The HAP packer requires the Stage build’s generated `module.json`. An official Hvigor build and device installation remain outstanding.
+The public API 20 ArkTS compiler compiled the generated project’s game page and ability into 20,804 and 5,652 bytes of Ark bytecode. The SDK disassembler found the native renderer import and the call that opens the page. Type checking reported zero errors and one warning that the SDK cannot verify native library imports. The game page uses separate logical dimensions for coordinate mapping, and the ability handles page-load errors. The OpenHarmony Release HAP contains the separately compiled 17,864-byte ES module, resource index, original model, game script and both ARM64 libraries. It is 3,270,373 bytes. On the commercial target the same official plugin reported a missing `DEVECO_SDK_HOME`. Commercial assembly, signing and device execution remain open.
 
 To repeat the native link, set `OHOS_NATIVE` to the SDK's `native` directory and run in the prepared project after `node build.mjs --native`.
 

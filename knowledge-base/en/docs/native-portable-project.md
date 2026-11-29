@@ -40,14 +40,14 @@ On macOS, follow [the iOS host guide](https://github.com/cnedwin/Egret_rebuild/b
 
 ### HarmonyOS
 
-Follow [the HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md). Pass the same `game.mjs` to `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <module> --out <new-project-dir> --bundle <registered-bundle-id> --name <name>`. Build the Rust arm64 archive with the generated project's `build.mjs --native`, then use the official SDK and Hvigor to build a HAP. The source project uses native JSVM and XComponent/EGL/GLES3, not a WebView. Vendor compilation and signed device installation require the official toolchain and a device.
+Follow [the HarmonyOS host guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/harmonyos/README.md). Pass the same `game.mjs` to `runtime-sdk/harmonyos/prepare.mjs --entry <game.mjs> --esbuild <module> --out <new-project-dir> --bundle <registered-bundle-id> --name <name>`. Build the Rust arm64 archive with the generated project's `build.mjs --native`, then use the official SDK and Hvigor to build a HAP. The source project uses native JSVM and XComponent/EGL/GLES3, not a WebView. For an unsigned OpenHarmony build, prepare the project with `--target openharmony-api20`, install its dependencies, then run `node build.mjs --hap --sdk <public-sdk-root>` in the generated project. The default commercial target requires Huawei’s SDK, signing and a compatible device.
 
 ## Evidence and boundaries
 
 | Capability | Android | iOS | HarmonyOS |
 | --- | --- | --- | --- |
 | Native product path | AAR, external-signed APK/AAB | Xcode simulator/device archive, signed IPA export entry | Stage project, arm64 OHOS Rust archive and official HAP build entry |
-| Shared portable code | Verified on Fold7 | Prepared customer bundle; JSC/Metal simulator verification for the reference profile | Prepared customer bundle; arm64 native host linked against the public OpenHarmony SDK |
+| Shared portable code | Verified on Fold7 | Prepared customer bundle; JSC/Metal simulator verification for the reference profile | Unsigned OpenHarmony API 20 Release HAP with arm64 host and game assets; commercial HarmonyOS device acceptance open |
 | Save and packaged assets | Bounded saves and named assets | Bounded saves and named text, bytes and chunks | Named text, bytes and chunks; synchronous application-private string saves with atomic replacement. |
 | Native 3D | Portable full frames plus Android's resident and skinned profiles | Full E3D1/E3D2 and opt-in E3D5 via Rust and Metal with an EGR2 HUD | Full E3D1/E3D2 and opt-in E3D5 via the shared Rust GLES3 player with an EGR2 HUD |
 | Release/physical qualification | Current 2D and textured GLB on one Fold7; existing local upgrade proof | Device archive is unsigned without an owner identity; physical app not verified | HAP vendor build, signing and device installation not run |

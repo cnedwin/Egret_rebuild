@@ -30,6 +30,19 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 正式签名使用自己的签名配置和 `-p buildMode=release`，安装与 App Pack 打包依赖适用的 SDK 及厂商工具。不要把签名凭据放进引擎仓库。
 
+## 构建 OpenHarmony API 20 未签名 HAP
+
+同一份游戏可以用 `--target openharmony-api20` 生成工程。准备 JDK 17、上文的 ARM64 Rust 目标，以及 [OpenHarmony 6.0 Release 公开 SDK](https://github.com/openharmony/docs/blob/master/zh-cn/release-notes/OpenHarmony-v6.0-release.md) 的五个 Windows 组件。在 `<公开 SDK>/20` 下放置原版 `ets`、`js`、`native`、`previewer` 和 `toolchains` 目录。Windows 上 SDK 根目录路径请短于 100 个字符。生成工程使用华为官方 npm 源，固定 Hvigor 和 Stage 插件为 5.8.9。[官方源配置](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/ide-hvigor-plugin/)。
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --target openharmony-api20 --project ./work/pennant --esbuild ./work/harmony-bundler/node_modules/esbuild --out ./work/public-pennant
+cd ./work/public-pennant
+npm install --ignore-scripts --no-audit --no-fund
+node build.mjs --hap --sdk /path/to/public-sdk
+```
+
+`--project` 指向已有的便携游戏工程。要复跑旗帜示例，先运行 `node runtime-sdk/examples/portable-skin/prepare.mjs ./work/pennant`。构建脚本编译 Rust，再调用 Hvigor 生成 Release 产物 `entry/build/default/outputs/default/entry-default-unsigned.hap`。清单声明 OpenHarmony、目标 API 20、最低 API 12 及设备类型 `default`。若 IDE 生成了 `local.properties` 并指定 SDK，请让它与 `--sdk` 指向同一目录。两者冲突会在编译前报告。 安装到设备还需要适用的签名。默认 `harmonyos` 目标保留商业手机、平板配置，使用 DevEco SDK。
+
 ## 客户游戏入口
 
 通过 `--entry <本地 ES 模块>` 配置其他游戏。导出 `openGame(host)`，沿用 [iOS 的可移植 EGR2 场景契约](../ios/README.zh-CN.md)：返回逻辑 `width`、`height`、固定不可变图集 `pages`、同步 `capture(tick)`、幂等 `close()`。游戏还可沿用 iOS 的 `input({type,id,x,y,dx,dy})`、`pause()` 和 `resume()` 回调。触点类型为 down/move/up/cancel，坐标及变化量为逻辑舞台单位，触点编号为正整数。公共输入会话最多跟踪 10 个触点，暂停、布局变化与 Surface 销毁取消旧触点。方块示例只接受第一个控制触点，直到它结束。
@@ -85,7 +98,7 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 
 [蒙皮构建记录](../measurements/openharmony-portable-skin-link.json) 保留了后续 6,234,672 字节 ARM64 动态库的校验值。生成的鸿蒙游戏在裸 JS 环境中产生两帧 1,416 字节的命令。触点将第二个关节的 Y 向位移从 0 改为 0.6，暂停恢复后完整帧和颜色图页一致。原生宿主通过同一套 SDK 链接了共享 Rust 校验与 GLES 蒙皮路径，GPU 像素和帧时仍待真机验证。
 
-公开 API 20 的 ArkTS 编译器将生成工程的游戏页面和 Ability 分别编译成 20,804 和 5,652 字节的 Ark 字节码。SDK 反汇编工具确认了原生渲染模块的导入和加载页面的调用。类型检查为零错误，保留一条关于 SDK 无法验证原生库导入的警告。游戏页面用独立的逻辑尺寸换算坐标，Ability 会处理页面加载失败。HAP 打包器要求提供 Stage 构建生成的 `module.json`，官方 Hvigor 整包构建和真机安装仍待验证。
+公开 API 20 的 ArkTS 编译器将生成工程的游戏页面和 Ability 分别编译成 20,804 和 5,652 字节的 Ark 字节码。SDK 反汇编工具确认了原生渲染模块的导入和加载页面的调用。类型检查为零错误，保留一条关于 SDK 无法验证原生库导入的警告。游戏页面用独立的逻辑尺寸换算坐标，Ability 会处理页面加载失败。OpenHarmony Release HAP 内包含经正式 Stage 流程另行编译的 17,864 字节 ES 模块、资源索引、原模型、游戏脚本和两份 ARM64 动态库，共 3,270,373 字节。商业目标使用同一官方插件时，提示缺少 `DEVECO_SDK_HOME`。商业整包、签名和设备运行仍待验收。
 
 复跑原生链接时，将 `OHOS_NATIVE` 指向 SDK 的 `native` 目录，在生成的工程内先运行 `node build.mjs --native`，再执行以下命令。
 

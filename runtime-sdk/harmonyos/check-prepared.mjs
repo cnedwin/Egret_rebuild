@@ -4,14 +4,35 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createScene, PAGE } from '../scene/scene.mjs';
 import { encodeProjectFrame } from '../scene/project-frame.mjs';
 
-const { values } = parseArgs({ options: { project: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { project: { type: 'string' }, target: { type: 'string' }, atlas: { type: 'boolean' }, world3d: { type: 'boolean' }, skin: { type: 'boolean' }, model: { type: 'boolean' } } });
 if (!values.project || [values.atlas,values.world3d,values.skin,values.model].filter(Boolean).length > 1) throw Error('Supply --project <prepared-project-directory> [--atlas | --world3d | --skin | --model]');
+if (values.target) {
+  assert.ok(['harmonyos', 'openharmony-api20'].includes(values.target), 'Unknown package target');
+  const projectRequire = createRequire(path.resolve(values.project, 'package.json'));
+  const loadConfig = async file => {
+    const source = await readFile(path.resolve(values.project, file), 'utf8');
+    try { return JSON.parse(source); } catch { return projectRequire('json5').parse(source); }
+  };
+  const product = (await loadConfig('build-profile.json5')).app.products.find(entry => entry.name === 'default');
+  assert.ok(product, 'Missing default product');
+  const module = (await loadConfig('entry/src/main/module.json5')).module;
+  if (values.target === 'openharmony-api20') {
+    assert.deepEqual([product.runtimeOS, product.compileSdkVersion, product.compatibleSdkVersion], ['OpenHarmony', 20, 12]);
+    assert.deepEqual(module.deviceTypes, ['default']);
+    assert.deepEqual((await loadConfig('package.json')).devDependencies,
+      { '@ohos/hvigor': '5.8.9', '@ohos/hvigor-ohos-plugin': '5.8.9', json5: '2.2.3' });
+  } else {
+    assert.deepEqual([product.runtimeOS, product.compatibleSdkVersion], ['HarmonyOS', '5.0.0(12)']);
+    assert.deepEqual(module.deviceTypes, ['phone', 'tablet']);
+  }
+}
 const raw = path.resolve(values.project, 'entry/src/main/resources/rawfile');
 const source = await readFile(path.join(raw, 'scene.js'), 'utf8');
 function openSession() {
