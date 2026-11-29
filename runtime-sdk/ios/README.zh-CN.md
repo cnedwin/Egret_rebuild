@@ -235,6 +235,8 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 便携游戏可绘制经过裁边和旋转的图集区域（EGR3）、带索引的三角网格（EGR4），以及具有线性采样、相加或相乘混合、逐顶点 RGBA 着色的 EGR5 材质。EGR6 支持对子树单独合成颜色矩阵、模糊、发光和描边，各层按绘制顺序与合成裁剪区域叠加。原生帧协议每帧最多允许八个效果组、四级嵌套，逻辑模糊半径最大为八。按实际像素尺寸计算，屏幕绘制目标、隔离效果组的颜色目标和滤镜中间缓冲合计限额为 64 MiB。World3D 上叠加的界面仍使用透明 EGR2。
 
+从浏览器版移植游戏时，应核对遮罩、裁剪和材质。位图和形状遮罩、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、滤色和擦除混合，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
+
 iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG 和 JPEG 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，总像素数至多 4,194,304。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
 
 `host.images.page(slot, image)` 生成可交给 `currentPages()` 的图页，显示对象使用该页的 `source` 建立纹理绑定。`host.images.updateRegion(page, x, y, patchImage)` 生成相同槽位和尺寸的新页。如需改变尺寸，使用 `page(slot, anotherImage)`。为新图像绑定纹理租约，并在 `currentPages()` 返回的新数组中发布新页。局部更新会创建新的不可变 CPU 图像，上传修改后的整页。在独立 2D 场景中，同槽替换期间新旧纹理同时计入 Metal 的 64 MiB 图集预算。上传被拒绝时，该槽的原纹理仍然有效。再次请求同一帧号会复用先前的捕获。重建渲染器时，宿主根据当前页描述从 CPU 图像重新上传。
