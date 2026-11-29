@@ -247,7 +247,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _context[@"EgretApple"] = bridge;
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
-    _assetReads=[[AssetReads alloc] initWithBundle:NSBundle.mainBundle completion:^(int identifier, NSString *status) {
+    _assetReads=[[AssetReads alloc] initWithBundle:NSBundle.mainBundle diagnostics:_diagnose completion:^(int identifier, NSString *status) {
         GameHost *host=owner;
         if (host && !host->_closed) [host->_context[@"EgretIosScene"] invokeMethod:@"textResult" withArguments:@[@(identifier),status]];
     }];
@@ -463,6 +463,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         if (!input.isNull && !input.isUndefined) host->_receipt[@"inputReceipt"] = input.toObject;
         if (!storage.isNull && !storage.isUndefined) host->_receipt[@"storageReceipt"] = storage.toObject;
         if (!assets.isNull && !assets.isUndefined) host->_receipt[@"assetReceipt"] = assets.toObject;
+        if (host->_diagnose) host->_receipt[@"nativeAssetReads"] = [host->_assetReads diagnostics];
         [host->_assetReads close];
         if (releases != 1) [host fail:@"Unexpected scene release count"];
         else [host writeResult:status];

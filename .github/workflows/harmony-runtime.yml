@@ -45,6 +45,8 @@ jobs:
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-portable"
           node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project runtime-sdk/examples/portable-world3d --out "$RUNNER_TEMP/harmony-world"
           node runtime-sdk/harmonyos/check-prepared.mjs --project "$RUNNER_TEMP/harmony-world" --world3d
+          node runtime-sdk/harmonyos/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --entry runtime-sdk/harmonyos/examples/save-lantern.mjs --out "$RUNNER_TEMP/harmony-save"
+          node runtime-sdk/harmonyos/check-save-entry.mjs "$RUNNER_TEMP/harmony-save"
       - name: Cross-build shared Rust renderer (not a HAP build)
         env:
           RUSTUP_TOOLCHAIN: 1.100.0

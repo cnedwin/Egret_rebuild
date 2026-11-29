@@ -176,24 +176,17 @@ function supportedDraw({ mesh, material: m, geometry, start, count }) {
     reject('invalid material parameters');
 }
 
+export function supportsWorldTexture(map, colorSpace) {
+  return !map.isDisposed && map.colorSpace === colorSpace && !map.flipY &&
+    map.channel === 0 && !map.hasTransform && map.wrapS === 'repeat' && map.wrapT === 'repeat' &&
+    map.magFilter === 'linear' && map.minFilter === 'linear' && map.mipmaps && map.anisotropy === 1;
+}
+
 // Image identity is shared with the 2D page registry. A replacement invalidates the
 // old binding even when the numerical page ID is immediately reused.
 function texturePage(map, geometry, pages, colorSpace) {
   if (!map) return 0;
-  if (
-    map.isDisposed ||
-    map.colorSpace !== colorSpace ||
-    map.flipY ||
-    map.channel !== 0 ||
-    map.hasTransform ||
-    map.wrapS !== 'repeat' ||
-    map.wrapT !== 'repeat' ||
-    map.magFilter !== 'linear' ||
-    map.minFilter !== 'linear' ||
-    !map.mipmaps ||
-    map.anisotropy !== 1
-  )
-    reject('unsupported texture sampler');
+  if (!supportsWorldTexture(map, colorSpace)) reject('unsupported texture sampler');
   if (!geometry.getAttribute('uv')) reject('texture requires UVs');
   const page = pages?.get(map.source);
   if (!Number.isInteger(page) || page < 1 || page > 255) reject('texture has no live page');

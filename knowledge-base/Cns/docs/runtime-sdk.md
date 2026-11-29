@@ -6,13 +6,15 @@
 
 三端共用的 2D 及带贴图、深度测试的 3D 游戏入口及导出方式见 [跨平台原生游戏指南](native-portable-project.md)；更丰富的 Android AAR、导出与 Activity 接入见 [Android 游戏项目播放器指南](android-project-player.md)。
 
+内嵌基础色 PNG 的 GLB 可在构建阶段转成一份三端通用资源。游戏可取消或重试分块读取，并由 Scope 释放模型。[模型打包指南](native-portable-model.md)
+
 ## 五个平台的发布路径
 
 | 目标 | 构建产物 | 宿主与首轮验收 |
 | --- | --- | --- |
 | Android | AAR 及生成的 Gradle 工程，可外部签名构建面向 API 36 的 arm64 APK／AAB。 | Fold7 已验证分包安装与覆盖升级恢复存档，GLES3 播放器已运行选定的 2D 和含 2D HUD 的 World3D 游戏，并从驻留几何恢复回放。《风雪山神庙》草料场中，蒙皮角色会投下月影，命中点光会照亮周围表面。更多图形档位及 Vulkan 待验证。[场景、包体与宿主选型](android-project-player.md#草料场光照) · [播放器与测量](android-project-player.md) |
 | iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。宿主支持带基础色贴图和 2D 界面的索引 World3D 完整帧、UIKit 触点路由和应用私有字符串存档；实体 iPhone 签名安装、系统实际触摸与前后台切换仍待验收。[构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
-| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | 宿主允许 EGR2 及完整的 E3D1/E3D2 场景，按清单分块读取包内资源。JSVM 将帧交给 XComponent/NativeWindow、EGL/GLES3 和共用的 Rust 渲染器。三份实际生成脚本与原生 API 头文件语法核对通过；厂商 SDK 编译、签名及真机仍需验收。[鸿蒙指南](runtime-sdk-harmonyos.md) |
+| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | 宿主允许 EGR2 及完整的 E3D1/E3D2 场景，按清单分块读取包内资源。JSVM 将帧交给 XComponent/NativeWindow、EGL/GLES3 和共用的 Rust 渲染器。应用私有存档采用原子替换。arm64 宿主动态库已使用公开 OpenHarmony SDK 完成链接，商用签名 HAP 和实体设备运行仍待验收。[鸿蒙指南](runtime-sdk-harmonyos.md) |
 | 微信小游戏 | 仓库工具导出 WebGL2 所需的 JS 入口、适配层、包内资产和工程配置。 | 2D 游戏已在模拟 wx 宿主进入玩法。微信开发者工具、客户端真机及平台提交待验证。[导出方法与限制](wechat-minigame.md) |
 | 抖音小游戏 | 含 JS 入口、平台配置和资源分包的抖音工程 | 使用宿主图形接口和一个上屏画布。各支持宿主分别验证画面合成和可选的 TTWebAssembly。 |
 
@@ -32,7 +34,7 @@ RSDK 原生产品目标为 Android、iOS 和 HarmonyOS。发行验收优先覆�
 | --- | --- | --- |
 | Android | arm64-v8a、V8、GLES3 发行播放器，提供 AAR 与生成的 Gradle APK/AAB 工程。目前消费端构建 compile/target API 36。WebView 配置最低准入 API 26，内嵌 V8 配置最低准入 API 29。此为构建准入值，已有真机证据限定在 Fold7。 | Google Play 自 2026 年 8 月 31 日起要求新手机应用及更新 target API 36 或以上。target 与设备最低系统版本分别管理。发行时复核适用 Play 规则及工具链。 |
 | iOS | JavaScriptCore、Rust EGR2、Metal，使用 Xcode；现有示例部署目标 16.4，模拟器与 arm64 真机目标分别编译。该 EGR2 配置已实现 UIKit 触点、私有存档及 QA 回执导出。实际原生手机安装、系统触摸、前后台及扩展帧格式仍开放。 | Apple 当前要求上传以 Xcode 26／iOS 26 SDK 或以上构建，自 2026 年 9 月 9 日起要求部署目标为 iOS 13 或以上。Apple 已公布从 2027 年 4 月起上传需 iOS 27 SDK 且部署目标为 iOS 15 或以上。发行时核对实际可接受 Xcode 版本、签名团队、描述文件、导出方式及真机 OS。商店的最低要求并不证明白鹭已支持该系统范围。 |
-| HarmonyOS | 原生 ArkTS/JSVM、XComponent/EGL/GLES3、Rust EGR2 源码配置；实际 arm64 OHOS Rust 交叉编译通过。HAP 构建及签名需要厂商 SDK，安装及实机验收待完成。 | Huawei 区分编译、目标及最低兼容 SDK。选用较新的适用 SDK 和分发规则，需在真机实测 JSVM、原生窗口、输入、ABI 和签名包。API 版本分布不能代替 Top 20 机型排名。 |
+| HarmonyOS | 原生 ArkTS/JSVM、XComponent/EGL/GLES3 支持 EGR2 及 E3D1/E3D2 完整帧。arm64 Rust 静态库和宿主动态库均已构建。HAP 构建及签名需要厂商 SDK，安装及实机验收待完成。 | Huawei 区分编译、目标及最低兼容 SDK。选用较新的适用 SDK 和分发规则，需在真机实测 JSVM、原生窗口、输入、ABI 和签名包。API 版本分布不能代替 Top 20 机型排名。 |
 
 2026 年 11 月 29 日核对的官方规则：[Google Play target API](https://developer.android.com/google/play/requirements/target-sdk) · [Apple 当前和即将实施的要求](https://developer.apple.com/news/upcoming-requirements/) · [Apple 未来提交要求](https://developer.apple.com/app-store/submitting/) · [Xcode SDK 与部署范围](https://developer.apple.com/xcode/system-requirements/) · [Huawei 兼容性因素](https://developer.huawei.com/consumer/en/doc/harmonyos-releases/app-compatibility-influence-factor/) · [Huawei API 版本分布](https://developer.huawei.com/consumer/en/doc/harmonyos-releases/sdk-version-percentage/) · [Huawei SDK 版本](https://developer.huawei.com/consumer/en/doc/harmonyos-releases/overview-allversion/)。
 

@@ -40,7 +40,7 @@ At this profile boundary:
 - The 2D profile accepts opaque-output normal, nearest EGR2 quads. The 3D profile accepts self-contained E3D1/E3D2 indexed meshes, optional base-color textures, depth and a transparent EGR2 HUD. The bridge accepts one full packet up to 2 MiB and a game script up to 16 MiB. A still-pending close is reported when the VM retires.
 - UIAbility foreground and page visibility control a bounded host clock and EGL generation; JavaScript state is retained while backgrounded. When a context or surface fails, the old Rust GPU owner is abandoned or destroyed only on its owning context. Each frame borrows JSVM ArrayBuffer memory synchronously; it is never stored by the bridge.
 - On surface recreation the host uploads each declared page and rebuilds the mip chain for a page marked `worldColor: true`. The next frame includes the full 3D scene. The shared renderer owns its per-surface color/depth targets and draws the HUD last.
-- Skinned meshes, resident or delta packets, extended lighting, general EGR3–EGR6 UI, private saves, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
+- Skinned meshes, resident or delta packets, extended lighting, general EGR3–EGR6 UI, network, audio, IME and Egret 5 compatibility remain outside the portable Harmony profile. Frame pacing awaits native device testing.
 
 ## Package a textured 3D level
 
@@ -54,6 +54,17 @@ node ./work/harmony-world/build.mjs --native
 
 `host.assets.readText(name, signal)` reads strict UTF-8. `readBytes(name, signal)` returns an owned byte view. Whole-file reads accept up to 256 KiB. Use `for await (const part of host.assets.readChunks(name, signal))` for larger assets. The packager divides large resources into independent 64 KiB rawfiles. ArkTS reads the requested parts using asynchronous ResourceManager calls. Up to eight reads can be outstanding. A cancelled request discards its late result; retries get a fresh ID. A closed or replaced stage ignores outstanding I/O from the retired session.
 
+## Private saves
+
+Use `host.storage.getItem(key)`, `setItem(key, value)` and `removeItem(key)` from a game. Each installed app owns its save directory under the UIAbility's private files directory. Private saves use fixed-length paths. A lookup compares the original UTF-8 key inside the record, including when two keys share a bucket. Keys accept 1–256 UTF-16 code units and values accept up to 1 MiB of valid UTF-8, including empty strings. A missing key returns `null`. The Rust store serializes writers, flushes the candidate, atomically replaces the value, and synchronizes the containing directories on HarmonyOS before acknowledging success. A later session discards an interrupted candidate. A filesystem error is reported to the caller; read the key back before deciding to retry.
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --entry runtime-sdk/harmonyos/examples/save-lantern.mjs --out ./work/harmony-save
+node runtime-sdk/harmonyos/check-save-entry.mjs ./work/harmony-save
+```
+
+The sample lights a lantern on the first tap and removes the save on the next tap. Three independent bare JavaScript sessions checked the shipped game and its save API. Rust tests wrote real files and exited a child process with an incomplete candidate, then reopened the last committed value. A signed HAP must still repeat the tap, force-stop, relaunch and removal on a device.
+
 ## Verification boundary
 
 For the 3D example, the shipped JS bundle ran in a bare Node VM. It consumed the 908-byte GLB and 256-byte RGBA image from the prepared rawfiles, generated a full textured frame with one shared geometry and two draws, and retained the HUD. A touch changed the frame. Resume reproduced the post-touch packet and republished the same 256-byte page. Asset tests covered a five-part 262,147-byte file, a multibyte text character across a part boundary, empty files, malformed or truncated data, cancellation, retry and close. These checks cover packet and asset ownership. Native Harmony pixels, signed HAP installation and device timing still need vendor tools and hardware.
@@ -62,6 +73,16 @@ The Windows host ran the source test (3 cases), prepared three independent appli
 
 ARM64 Clang syntax-checks of the three C++ translation units also passed against the original public API 12 [OpenHarmony SDK headers](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522), with both Android and Unix EGL window-type branches. The local Android NDK supplied the C++ compiler/sysroot; this is signature checking, not a vendor SDK link.
 
-A local DevEco Studio, native SDK, Hvigor, OHPM, HDC, signing identity or connected HarmonyOS device was not found. Therefore C++/ArkTS vendor compilation, signed HAP, installation, actual foreground/background/surface reconstruction, touch latency and pixels remain unqualified. On the official build machine, first run both prepared examples, verify a tap changes the square, and cover resizing, background, return, scene closure and texture recovery before claiming a supported distribution path.
+The public OpenHarmony 6.0 Release SDK (API 20, 6.0.0.47) linked the generated game's four C++ units and Rust archive into a 6,233,344-byte AArch64 shared library with `--no-undefined`. The Native component manifest records `releaseType: Beta1`. ELF inspection confirmed the actual JSVM, GLES3, EGL and NativeWindow imports, Rust World3D and save exports, and filesystem locking, sync and rename calls. The [build receipt](../measurements/openharmony-native-services-link.json) records the checked SDK download, inputs, dependencies and artifact hashes. [OpenHarmony release notes](https://github.com/openharmony/docs/blob/master/en/release-notes/OpenHarmony-v6.0-release.md).
+
+To repeat the native link, set `OHOS_NATIVE` to the SDK's `native` directory and run in the prepared project after `node build.mjs --native`.
+
+```sh
+"$OHOS_NATIVE/build-tools/cmake/bin/cmake" -S entry/src/main/cpp -B native-build -G Ninja -DCMAKE_MAKE_PROGRAM="$OHOS_NATIVE/build-tools/cmake/bin/ninja" -DCMAKE_TOOLCHAIN_FILE="$OHOS_NATIVE/build/cmake/ohos.toolchain.cmake" -DOHOS_ARCH=arm64-v8a -DCMAKE_BUILD_TYPE=Release -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-undefined
+"$OHOS_NATIVE/build-tools/cmake/bin/cmake" --build native-build
+"$OHOS_NATIVE/llvm/bin/llvm-readelf" -h -d -n native-build/libegret_runtime.so
+```
+
+Huawei commercial DevEco/Hvigor HAP assembly, signing, device installation, GPU pixels, touch, background restoration and frame timing remain unverified. Native power-loss durability also needs device-specific testing; the existing process-exit result covers an interrupted candidate in the host filesystem.
 
 References: [XComponent surface lifecycle](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [NativeWindow C API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-external-window-h/) · [JSVM native API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-jsvm-h/) · [vendor command-line build](https://developer.huawei.com/consumer/en/doc/doccenter-deveco-studio/ide-command-line-building-app/) · [Rust OpenHarmony target](https://doc.rust-lang.org/stable/rustc/platform-support/openharmony.html) · [official toolchain download](https://developer.huawei.com/consumer/cn/download/).

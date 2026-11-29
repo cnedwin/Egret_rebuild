@@ -10,7 +10,7 @@ if(NOT EXISTS "${EGRET_ARCHIVE}")
 endif()
 add_library(egret_rust STATIC IMPORTED)
 set_target_properties(egret_rust PROPERTIES IMPORTED_LOCATION "${EGRET_ARCHIVE}")
-add_library(egret_runtime SHARED JsScene.cpp RuntimeHost.cpp Napi.cpp)
+add_library(egret_runtime SHARED JsScene.cpp RuntimeHost.cpp Napi.cpp SaveBindings.cpp)
 target_include_directories(egret_runtime PRIVATE "${EGRET_NATIVE}/include")
 # Rust prints these native-static-libs for aarch64-unknown-linux-ohos, in order.
 target_link_libraries(egret_runtime PRIVATE egret_rust unwind c libGLESv3.so

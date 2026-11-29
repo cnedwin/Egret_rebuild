@@ -2,6 +2,10 @@
 //! GLES executor for EGR1 baseline, EGR2/EGR3 quads, and EGR4 indexed textured meshes.
 
 mod chunk_base64;
+#[cfg(any(test, target_env = "ohos"))]
+mod save_store;
+#[cfg(any(test, target_env = "ohos"))]
+mod save_ffi;
 #[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
 mod frame;
 #[cfg(any(test, target_os = "ios"))]

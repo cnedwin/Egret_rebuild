@@ -1069,11 +1069,13 @@ async function unpack(
   return { json, buffers };
 }
 
+type GltfResources = Pick<GltfReader, 'geometries' | 'materials' | 'textures'>;
+
 /** A resource listener can fail after its own retirement. Retire the rest of the asset before reporting it. */
-function retireGltfResources(reader: GltfReader): void {
+function retireGltfResources(resources: GltfResources): void {
   const failures: unknown[] = [];
-  for (const resources of [reader.geometries, reader.materials, reader.textures]) {
-    for (const resource of resources) {
+  for (const group of [resources.geometries, resources.materials, resources.textures]) {
+    for (const resource of group) {
       try {
         resource.dispose();
       } catch (cause) {
@@ -1083,6 +1085,16 @@ function retireGltfResources(reader: GltfReader): void {
   }
   if (failures.length === 1) throw failures[0];
   if (failures.length > 1) throw new AggregateError(failures, 'glTF resource cleanup failed');
+}
+
+/** Keep resource ownership without retaining the input buffer, decoder and parser caches. */
+function makeGltfDisposer({ geometries, materials, textures }: GltfResources): () => void {
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    retireGltfResources({ geometries, materials, textures });
+  };
 }
 
 /** Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. */
@@ -1102,7 +1114,6 @@ export async function loadGltf3D(data: Uint8Array | object, options: GltfLoadOpt
     throw new World3DError('WORLD3D_GLTF_INVALID', 'malformed asset', cause);
   }
   const scene = built.scenes[built.defaultScene] ?? built.scenes[0] ?? new Object3D();
-  let disposed = false;
   return Object.freeze({
     scene,
     scenes: Object.freeze(built.scenes),
@@ -1111,10 +1122,6 @@ export async function loadGltf3D(data: Uint8Array | object, options: GltfLoadOpt
     materials: Object.freeze(reader.materials),
     textures: Object.freeze(reader.textures),
     geometries: Object.freeze(reader.geometries),
-    dispose(): void {
-      if (disposed) return;
-      disposed = true;
-      retireGltfResources(reader);
-    }
+    dispose: makeGltfDisposer(reader)
   });
 }

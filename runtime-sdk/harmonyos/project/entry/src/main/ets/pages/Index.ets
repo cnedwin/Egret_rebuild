@@ -51,7 +51,7 @@ struct Index {
     try {
       const context = getContext(this) as common.UIAbilityContext;
       const script = context.resourceManager.getRawFileContentSync('scene.js');
-      egret.open(script);
+      egret.open(script, context.filesDir);
       this.hostOpen = true;
       if (this.controller.surfaceId !== '') egret.surface(this.controller.surfaceId);
       this.updateActivity();

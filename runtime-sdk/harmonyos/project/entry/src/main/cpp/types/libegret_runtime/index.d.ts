@@ -9,7 +9,7 @@ export interface TickResult {
   height: number;
   reads?: AssetRead[];
 }
-export const open: (script: Uint8Array) => void;
+export const open: (script: Uint8Array, filesDirectory: string) => void;
 export const surface: (surfaceId: string) => void;
 export const destroySurface: (surfaceId: string) => void;
 export const active: (value: boolean) => void;

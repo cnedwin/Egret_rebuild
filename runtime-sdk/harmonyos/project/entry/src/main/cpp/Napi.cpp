@@ -26,10 +26,10 @@ void ReadArgs(napi_env env, napi_callback_info info, size_t count, napi_value* a
     Require(napi_get_cb_info(env, info, &actual, arguments, nullptr, nullptr));
     if (actual != count) throw std::runtime_error("Wrong Harmony argument count");
 }
-std::string ReadText(napi_env env, napi_value value) {
+std::string ReadText(napi_env env, napi_value value, size_t limit = 64) {
     size_t length = 0;
     Require(napi_get_value_string_utf8(env, value, nullptr, 0, &length));
-    if (length > 64) throw std::runtime_error("Harmony argument too long");
+    if (length > limit) throw std::runtime_error("Harmony argument too long");
     std::string text(length + 1, '\0');
     Require(napi_get_value_string_utf8(env, value, text.data(), text.size(), &length));
     text.resize(length);
@@ -51,9 +51,10 @@ napi_value Invoke(napi_env env, Callback callback) noexcept {
 }
 napi_value Open(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
-        napi_value args[1];
-        ReadArgs(env, info, 1, args);
+        napi_value args[2];
+        ReadArgs(env, info, 2, args);
         if (host) throw std::runtime_error("Harmony game already active");
+        const auto filesDirectory = ReadText(env, args[1], 4096);
         size_t length = 0, offset = 0;
         napi_typedarray_type type;
         void* data = nullptr;
@@ -61,7 +62,7 @@ napi_value Open(napi_env env, napi_callback_info info) {
         Require(napi_get_typedarray_info(env, args[0], &type, &length, &data, &buffer, &offset));
         if (type != napi_uint8_array) throw std::runtime_error("Harmony expects packaged UTF-8 bytes");
         auto candidate = std::make_unique<RuntimeHost>();
-        candidate->Open(static_cast<const uint8_t*>(data), length);
+        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory);
         host = std::move(candidate);
         return Undefined(env);
     });
