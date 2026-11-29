@@ -62,13 +62,13 @@ function isolated(action){
   for(const name of packages)copy(path.join(repository,'packages',name),'packages/'+name);
   const policy=JSON.parse(readFileSync(path.join(repository,'tools/bitmap-binding-ticket-policy.json'),'utf8'));
   const retained=[...policy.packages,...policy.configurations,...policy.stableEntries,...policy.oldRootPins,policy.oldEngineDeclarationPin,...policy.workspacePins,...policy.selectedProductPins];
-  const files=new Set(['tools/bitmap-resource-slot-boundary.mjs','tools/bitmap-resource-slot-policy.json','tools/bitmap-binding-ticket-boundary.mjs','tools/bitmap-binding-ticket-policy.json','tools/lib/file-identity.mjs','tools/lib/world3d-boundary.mjs',...retained.map(row=>row.path),...policy.entries.flatMap(entry=>[entry.source,entry.js,entry.declaration])]);
+  const files=new Set(['tools/evidence/bitmap-resource-slot-boundary.mjs','tools/bitmap-resource-slot-policy.json','tools/evidence/bitmap-binding-ticket-boundary.mjs','tools/bitmap-binding-ticket-policy.json','tools/lib/file-identity.mjs','tools/lib/world3d-boundary.mjs',...retained.map(row=>row.path),...policy.entries.flatMap(entry=>[entry.source,entry.js,entry.declaration])]);
   for(const file of files)if(!copied.some(row=>row.path===file))copy(path.join(repository,file),file);
   mkdirSync(path.join(root,'node_modules/@egret'),{recursive:true});
   for(const name of packages)symlinkSync(path.join(root,'packages',name),path.join(root,'node_modules/@egret',name),process.platform==='win32'?'junction':'dir');
   const baseline=inventory(root);
   assert.deepEqual(baseline,copied.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0),'Every physical copied file retains its complete original bytes');
-  const run=()=>spawnSync(process.execPath,[path.join(root,'tools/bitmap-binding-ticket-boundary.mjs')],{cwd:root,env:environment,windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
+  const run=()=>spawnSync(process.execPath,[path.join(root,'tools/evidence/bitmap-binding-ticket-boundary.mjs')],{cwd:root,env:environment,windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
   accepted(run());action({root,run,baseline});
  }catch(cause){primary={cause};}
  finally{try{

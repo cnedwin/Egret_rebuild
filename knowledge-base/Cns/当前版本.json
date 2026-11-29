@@ -5876,7 +5876,7 @@
           "sha256": "798dc5ef1a8a7a0ca62d9e596922362e823a10772d09e5d45a24d8465d5e5303"
         },
         {
-          "path": "tools/browser-png-boundary.mjs",
+          "path": "tools/evidence/browser-png-boundary.mjs",
           "bytes": 97570,
           "sha256": "612e3f6461da003c8274fa177fae936cb68a29b0ebe4afa37b7b020f8ea7e7e1"
         },
@@ -5911,12 +5911,12 @@
           "sha256": "af8790c656793b7de83a2f74d472425ef090213c1d28c99959d048ba0cdda8ab"
         },
         {
-          "path": "tools/display-container-add-child-at-types.mjs",
+          "path": "tools/evidence/display-container-add-child-at-types.mjs",
           "bytes": 15274,
           "sha256": "80bd3c700f3fda7a25ba26068c2f7109afa4eea5f5a9bdbcdaac08ae12512b93"
         },
         {
-          "path": "tools/spritesheet-boundary.mjs",
+          "path": "tools/evidence/spritesheet-boundary.mjs",
           "bytes": 95994,
           "sha256": "269314f4142fedc1a35b077259b0181b75817dc59c37fe7951141545a0271637"
         },
@@ -6257,7 +6257,7 @@
         "sha256": "798dc5ef1a8a7a0ca62d9e596922362e823a10772d09e5d45a24d8465d5e5303"
       },
       {
-        "path": "tools/browser-png-boundary.mjs",
+        "path": "tools/evidence/browser-png-boundary.mjs",
         "bytes": 97570,
         "sha256": "612e3f6461da003c8274fa177fae936cb68a29b0ebe4afa37b7b020f8ea7e7e1"
       },
@@ -6292,12 +6292,12 @@
         "sha256": "af8790c656793b7de83a2f74d472425ef090213c1d28c99959d048ba0cdda8ab"
       },
       {
-        "path": "tools/display-container-add-child-at-types.mjs",
+        "path": "tools/evidence/display-container-add-child-at-types.mjs",
         "bytes": 15274,
         "sha256": "80bd3c700f3fda7a25ba26068c2f7109afa4eea5f5a9bdbcdaac08ae12512b93"
       },
       {
-        "path": "tools/spritesheet-boundary.mjs",
+        "path": "tools/evidence/spritesheet-boundary.mjs",
         "bytes": 95994,
         "sha256": "269314f4142fedc1a35b077259b0181b75817dc59c37fe7951141545a0271637"
       },
@@ -7674,18 +7674,18 @@
             "tests/types/tsconfig.atlas-frame-negative.json",
             "tests/types/tsconfig.atlas-frame-positive.json",
             "tests/webgpu-mesh-host.test.mjs",
-            "tools/atlas-frame-types.mjs",
+            "tools/evidence/atlas-frame-types.mjs",
             "tools/atlas-frame/author-assets.mjs",
             "tools/atlas-frame/oracle.mjs",
-            "tools/bitmap-binding-ticket-boundary.mjs",
+            "tools/evidence/bitmap-binding-ticket-boundary.mjs",
             "tools/bitmap-binding-ticket-policy.json",
-            "tools/bitmap-binding-ticket-types.mjs",
-            "tools/bitmap-resource-slot-boundary.mjs",
+            "tools/evidence/bitmap-binding-ticket-types.mjs",
+            "tools/evidence/bitmap-resource-slot-boundary.mjs",
             "tools/bitmap-resource-slot-policy.json",
-            "tools/browser-png-boundary.mjs",
+            "tools/evidence/browser-png-boundary.mjs",
             "tools/check-types.mjs",
-            "tools/sequence-playback-boundary.mjs",
-            "tools/spritesheet-boundary.mjs"
+            "tools/evidence/sequence-playback-boundary.mjs",
+            "tools/evidence/spritesheet-boundary.mjs"
           ],
           "facts": {
             "stages": 12,
@@ -7828,22 +7828,22 @@
             "tests/types/tsconfig.atlas-frame-negative.json",
             "tests/types/tsconfig.atlas-frame-positive.json",
             "tests/webgpu-mesh-host.test.mjs",
-            "tools/atlas-frame-types.mjs",
+            "tools/evidence/atlas-frame-types.mjs",
             "tools/atlas-frame/author-assets.mjs",
             "tools/atlas-frame/boundary.mjs",
             "tools/atlas-frame/native-fixture.mjs",
             "tools/atlas-frame/oracle.mjs",
             "tools/atlas-frame/prepare-native.mjs",
             "tools/atlas-frame/scenario.mjs",
-            "tools/bitmap-binding-ticket-boundary.mjs",
+            "tools/evidence/bitmap-binding-ticket-boundary.mjs",
             "tools/bitmap-binding-ticket-policy.json",
-            "tools/bitmap-binding-ticket-types.mjs",
-            "tools/bitmap-resource-slot-boundary.mjs",
+            "tools/evidence/bitmap-binding-ticket-types.mjs",
+            "tools/evidence/bitmap-resource-slot-boundary.mjs",
             "tools/bitmap-resource-slot-policy.json",
-            "tools/browser-png-boundary.mjs",
+            "tools/evidence/browser-png-boundary.mjs",
             "tools/check-types.mjs",
-            "tools/sequence-playback-boundary.mjs",
-            "tools/spritesheet-boundary.mjs",
+            "tools/evidence/sequence-playback-boundary.mjs",
+            "tools/evidence/spritesheet-boundary.mjs",
             "tools/verify-atlas-frame.mjs",
             "tools/verify.mjs",
             "tools/verify-webgpu-b1.mjs",
@@ -8508,17 +8508,17 @@
         "sha256": "5348a416b20a1481c280fb98344b61d0b3f1f175cf49dcfa7f8da136f0e2f2c2"
       },
       {
-        "path": "tools/bitmap-binding-ticket-boundary.mjs",
+        "path": "tools/evidence/bitmap-binding-ticket-boundary.mjs",
         "bytes": 15977,
         "sha256": "45f0cc0fcff89dae302e4fccd0dedf013bca97c76af0529261c3f1a81715bf5b"
       },
       {
-        "path": "tools/bitmap-resource-slot-boundary.mjs",
+        "path": "tools/evidence/bitmap-resource-slot-boundary.mjs",
         "bytes": 15388,
         "sha256": "57209d8fc725359450b4661ad6075e03d349b68f08a3dbf85f83d3de355f80ae"
       },
       {
-        "path": "tools/browser-png-boundary.mjs",
+        "path": "tools/evidence/browser-png-boundary.mjs",
         "bytes": 104796,
         "sha256": "8d4a6fd68e8ed348ff9f7f32a8df7ca0f3cc921fe7350eaa420f69dabd9a1704"
       },
@@ -8528,12 +8528,12 @@
         "sha256": "085c06cbe6a90003d22c6bbca3d26960d8bcf8ba052487292b5775dd2c2f9277"
       },
       {
-        "path": "tools/sequence-playback-boundary.mjs",
+        "path": "tools/evidence/sequence-playback-boundary.mjs",
         "bytes": 28597,
         "sha256": "bc9be907952a9113833886db51a94edd6eddb2e6886d7b6311b4ddea164503bd"
       },
       {
-        "path": "tools/spritesheet-boundary.mjs",
+        "path": "tools/evidence/spritesheet-boundary.mjs",
         "bytes": 102581,
         "sha256": "8c020a5f04a20c93b549c08d20bddc68af3e26b6a873259dcfb75a113b1a0f71"
       },
@@ -8578,12 +8578,12 @@
         "sha256": "f7b9f8d6f66724436c4ee887e49185ad1d89608d0aa1d30846a0a6514957d7dc"
       },
       {
-        "path": "tools/atlas-import-boundary.mjs",
+        "path": "tools/evidence/atlas-import-boundary.mjs",
         "bytes": 10072,
         "sha256": "7af4653657a9c9b015d3eac0e170c49065e331795894e3e38e886bebdaa8232f"
       },
       {
-        "path": "tools/atlas-import-types.mjs",
+        "path": "tools/evidence/atlas-import-types.mjs",
         "bytes": 6001,
         "sha256": "c013f098d84808d5552e0d31e8b8887ea4c7272ac85fb5e15c3714c8563cd96f"
       },

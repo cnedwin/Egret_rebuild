@@ -7,8 +7,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
-const fail = message => { throw Error('DisplayObjectContainer.getChildIndex types: ' + message); };
+const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
+const fail = message => { throw Error('DisplayObjectContainer.addChildAt types: ' + message); };
 const hash = raw => createHash('sha256').update(raw).digest('hex');
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 if (process.argv.length !== 2) fail('this type gate accepts no arguments');
@@ -18,12 +18,12 @@ const helperRaw = readFileSync(helperFile);
 if (helperRaw.length !== 5065 || hash(helperRaw) !== '999b355c6e0d03f17853ee05f33abc9fecbb34ad80607963e11f913a4f815569') fail('changed raw shared helper before import');
 const { fingerprintFile, logicalPath, ownerRelativePath, samePhysicalPath } = await import(pathToFileURL(helperFile).href);
 if (!equal(fingerprintFile(root, 'tools/lib/file-identity.mjs'), {path:'tools/lib/file-identity.mjs',bytes:helperRaw.length,sha256:hash(helperRaw)})) fail('shared helper physical identity differs');
-const inventory = JSON.parse(readFileSync(path.join(root, 'tests/types/display-container-child-index-diagnostic-expectations.json'), 'utf8'));
+const inventory = JSON.parse(readFileSync(path.join(root, 'tests/types/display-container-add-child-at-diagnostic-expectations.json'), 'utf8'));
 // Preserve the immutable predecessor and authenticate the complete M1.3 successor.
 const m13HelperPin = fingerprintFile(root, 'tools/lib/m13-strict-successor.mjs');
 if ((m13HelperPin.bytes !== 85316 || m13HelperPin.sha256 !== '8d9d3604ca43eefd1d13b63c24023a1bb7347e8248e9b4b7756e00205054ee93') && (m13HelperPin.bytes !== 85991 || m13HelperPin.sha256 !== 'c160e1d8cd83e131cac6f73953412e83e3331c320d3842e3af2913b99a2bd290') && (m13HelperPin.bytes !== 88195 || m13HelperPin.sha256 !== 'c71a650058f5995c9ac0c40b4087fad09c0241f5a6c6f35c5c56ee524ac21bf6') && (m13HelperPin.bytes !== 89966 || m13HelperPin.sha256 !== '11f2455aa5f3a9b1aaa5f27692a39448452cba2bfefb10695cc469e9187a824f') && (m13HelperPin.bytes !== 91887 || m13HelperPin.sha256 !== 'c97e18f56974923679ea61b6ffad764bd5b064dea3f29e8e81122ce1f4666f08') && (m13HelperPin.bytes !== 93794 || m13HelperPin.sha256 !== '34f0b589b334c95380f61ff73a01e4ddf50ba52d5a08864320e8f461cca92071') && (m13HelperPin.bytes !== 94148 || m13HelperPin.sha256 !== '5483519fc7a3ae81d58978c675eb75da1669ab12ed8f2f5961cb5d33773c91f7') && (m13HelperPin.bytes !== 94544 || m13HelperPin.sha256 !== '194391cdb691996a30b03836a59f69d0a63cf0fa9eb9d353dc1447efe2e62414') && (m13HelperPin.bytes !== 95008 || m13HelperPin.sha256 !== '836531701fb4f5e3204f4f121509d8105b756902f173c0e3e1a4004fa059aa7a') && (m13HelperPin.bytes !== 95601 || m13HelperPin.sha256 !== '0de0c85400b04c3ab4f6d9fec294042e30ab3aea7c61900ef4096e4e2c7a1f93') && (m13HelperPin.bytes !== 96523 || m13HelperPin.sha256 !== 'd6f0a670042ce9094d2c294b968c83c7a7fbbc0b0ecc5ad1df6503665f5c8847')) throw Error('M1.3 strict helper changed before import');
-const { selectM13StrictSuccessor } = await import('./lib/m13-strict-successor.mjs');
-const m13 = selectM13StrictSuccessor(root, 'display-container-child-index', inventory);
+const { selectM13StrictSuccessor } = await import('../lib/m13-strict-successor.mjs');
+const m13 = selectM13StrictSuccessor(root, 'display-container-add-child-at', inventory);
 
 const lanes = ['positive', 'negative'];
 const expectedInputs = [
@@ -37,10 +37,10 @@ const expectedInputs = [
   "tsconfig.base.json",
   "tests/types/tsconfig.json",
   "tests/types/tsconfig.dom-free.json",
-  "tests/types/display-container-child-index-positive.ts",
-  "tests/types/tsconfig.display-container-child-index-positive.json",
-  "tests/types/display-container-child-index-negative.ts",
-  "tests/types/tsconfig.display-container-child-index-negative.json",
+  "tests/types/display-container-add-child-at-positive.ts",
+  "tests/types/tsconfig.display-container-add-child-at-positive.json",
+  "tests/types/display-container-add-child-at-negative.ts",
+  "tests/types/tsconfig.display-container-add-child-at-negative.json",
   "packages/contracts/package.json",
   "packages/runtime/package.json",
   "packages/engine/package.json",
@@ -93,6 +93,7 @@ const expectedInputs = [
   "packages/runtime/dist/displayCoordinates.d.ts",
   "packages/runtime/dist/displayHitTest.d.ts",
   "packages/runtime/dist/displayInputOperations.d.ts",
+  "packages/runtime/dist/displayTreeState.d.ts",
   "packages/runtime/dist/frameCapture.d.ts",
   "packages/runtime/dist/index.d.ts",
   "packages/runtime/dist/ownership.d.ts",
@@ -159,7 +160,7 @@ const expectedNativeLibraries = [
   "lib/lib.es2022.string.d.ts",
   "lib/lib.es5.d.ts"
 ];
-if (inventory.schemaVersion !== 1 || inventory.kind !== 'DISPLAY_CONTAINER_CHILD_INDEX_ACTUAL_STRICT_DIAGNOSTICS'
+if (inventory.schemaVersion !== 1 || inventory.kind !== 'DISPLAY_CONTAINER_ADD_CHILD_AT_ACTUAL_STRICT_DIAGNOSTICS'
   || inventory.status !== 'OBSERVED_FROZEN_TS7_DIAGNOSTICS'
   || !equal(inventory.tupleFormat, ['file','line','column','code','message'])
   || !equal(inventory.inputPins?.map(row => row.path), expectedInputs)
@@ -188,6 +189,22 @@ const nativeOwner = realpathSync(path.dirname(nativeMetadataFile));
 const nativePackage = JSON.parse(readFileSync(nativeMetadataFile, 'utf8'));
 if (nativePackage.name !== nativeName || nativePackage.version !== wrapperPackage.version
   || !samePhysicalPath(nativeOwner, realpathSync(path.join(root, 'node_modules', nativeName)), process.platform)) fail('selected native compiler owner/version differs');
+// Authenticate and use the stock wrapper's installed-package executable selection.
+// Convert only its documented Windows long-path prefix before physical identity checks.
+const { default: getExePath } = await import(pathToFileURL(path.join(wrapperOwner, 'lib/getExePath.js')).href);
+let selectedExecutable = getExePath();
+if (process.platform === 'win32' && selectedExecutable.startsWith('\\\\?\\')) {
+  const ordinary = selectedExecutable.slice(4);
+  selectedExecutable = ordinary.startsWith('UNC\\') ? '\\\\' + ordinary.slice(4) : ordinary;
+}
+const nativeBinaryPath = 'lib/tsc' + (process.platform === 'win32' ? '.exe' : '');
+if (ownerRelativePath(nativeOwner, realpathSync(selectedExecutable), process.platform) !== nativeBinaryPath) fail('stock wrapper selected another executable owner/path');
+const currentCompilerObservation = {
+  platform: process.platform, arch: process.arch, version: nativePackage.version, nativePackage: nativeName,
+  nativeMetadataPin: fingerprintFile(nativeOwner, 'package.json'),
+  nativeBinaryPin: fingerprintFile(nativeOwner, nativeBinaryPath),
+  nativeLibraryCount: inventory.nativeLibraryPins.length,
+};
 for (const row of inventory.nativeLibraryPins) {
   if (logicalPath(row.path) !== row.path || !equal(fingerprintFile(nativeOwner, row.path), row)) fail('changed selected ES2022 standard library: ' + row.path);
 }
@@ -224,12 +241,12 @@ function tuplesFrom(raw) {
 }
 for (const group of inventory.groups) {
   m13?.recheck();
-  const file = 'tests/types/display-container-child-index-' + group.lane + '.ts';
-  const config = 'tests/types/tsconfig.display-container-child-index-' + group.lane + '.json';
+  const file = 'tests/types/display-container-add-child-at-' + group.lane + '.ts';
+  const config = 'tests/types/tsconfig.display-container-add-child-at-' + group.lane + '.json';
   const expectedExit = group.lane === 'positive' ? 0 : 1;
   const expectedRaw = group.lane === 'positive'
     ? {bytes:0,sha256:'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}
-    : {bytes:1907,sha256:'4ef6f31572b7d6d9c72f0c9caf4a8aacdb290fd641d71ee0865f094e51272b7c'};
+    : {bytes:1522,sha256:'496a62ee16eb4028b6d928b013fc2c197409b08b1f1bda5860092f40356a69d1'};
   const original = group.observedExecution;
   if (group.expectedExit !== expectedExit || !original || original.exitCode !== expectedExit || original.timeout !== false
     || !equal(original.stdout, expectedRaw) || original.stderr?.bytes !== 0
@@ -242,14 +259,14 @@ for (const group of inventory.groups) {
   let currentExpectedTuples = group.tuples;
   if (group.lane === 'negative') {
     const successor = inventory.currentDeclarationSuccessor;
-    const expectedCurrentRaw = {"bytes":1907,"sha256":"46e4d7c10f565f5680cfff884c52dcb914f8ea76621e611590911e50855a30c2"};
+    const expectedCurrentRaw = {"bytes":1522,"sha256":"4861b0eb7c2c215b5855ef7ea71b183ed80b87dd60a652459f40f6f6fcdb3b71"};
     const currentOriginal = successor?.observedExecution;
     if (successor?.schemaVersion !== 1 || successor.kind !== 'ANCHOR_CURRENT_DECLARATION_DIAGNOSTIC_SUCCESSOR'
       || successor.status !== 'OBSERVED_FROZEN_TS7_DIAGNOSTICS' || successor.lane !== 'negative'
       || successor.expectedExit !== 1 || !currentOriginal || currentOriginal.exitCode !== 1 || currentOriginal.timeout !== false
       || !equal(currentOriginal.stdout, expectedCurrentRaw) || currentOriginal.stderr?.bytes !== 0
       || currentOriginal.stderr.sha256 !== 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
-      || currentOriginal.receiptSHA256 !== 'e8aa592ca1cb74d8cf651e71ceaaf0737a04ebcdecc3446fd9998b57f4803484'
+      || currentOriginal.receiptSHA256 !== 'eb364f7cc00f43cb0c13b8f56ad7116925dac9b3212cd02d9493d51fa24fa79e'
       || !equal(successor.declarationPin, m13 ? currentDeclarationRows[0] : fingerprintFile(root, 'packages/runtime/dist/DisplayObject.d.ts'))
       || typeof successor.originalStdout !== 'string') fail('current declaration successor provenance differs');
     const currentRaw = Buffer.from(successor.originalStdout, 'utf8');
@@ -262,10 +279,10 @@ for (const group of inventory.groups) {
   const source = readFileSync(path.join(root, file), 'utf8');
   if (/@ts-(?:expect-error|ignore|nocheck)\b/.test(source)) fail('suppressed source diagnostics');
   const cases = source.split('\n').flatMap((line,index) => {
-    const match = /^\/\/ (CGI-N\d{2}) (.+)$/.exec(line);
+    const match = /^\/\/ (ADI-N\d{2}) (.+)$/.exec(line);
     return match ? [{name:match[1],line:index+2}] : [];
   });
-  const names = group.lane === 'positive' ? [] : Array.from({length:12}, (_,index) => 'CGI-N' + String(index+1).padStart(2,'0'));
+  const names = group.lane === 'positive' ? [] : Array.from({length:10}, (_,index) => 'ADI-N' + String(index+1).padStart(2,'0'));
   if (!equal(cases.map(row=>row.name), names) || !equal(cases, group.cases) || new Set(cases.map(row=>row.name)).size !== cases.length) fail('source intent inventory differs');
   const args = ['node_modules/typescript/bin/tsc','--noEmit','--project',config,'--pretty','false'];
   const result = spawnSync(process.execPath, args, {cwd:root,timeout:60000,maxBuffer:4*1024*1024});
@@ -275,7 +292,13 @@ for (const group of inventory.groups) {
   if (tuples.some(tuple=>tuple[0]!==file || tuple[3]===2307 || /[A-Za-z]:[\\/]|file:\/\//.test(tuple[4]))
     || !equal(tuples,currentExpectedTuples) || tuples.length !== cases.length
     || !equal(tuples.map(tuple=>tuple[1]),cases.map(row=>row.line))) fail('missing, extra, unrelated or changed complete diagnostic');
+  // Freeze the current raw streams and complete tuples in a lane-specific receipt.
   m13?.verifyClosure(group.lane);
-  console.log('DisplayObjectContainer.getChildIndex ' + group.lane + ' exact strict diagnostics: ' + JSON.stringify(tuples));
+  console.log('DisplayObjectContainer.addChildAt exact strict lane receipt: ' + JSON.stringify({
+    lane: group.lane, args, exitCode: result.status, signal: result.signal, timeout: false,
+    stdout: { bytes: result.stdout.length, sha256: hash(result.stdout) },
+    stderr: { bytes: result.stderr.length, sha256: hash(result.stderr) },
+    tuples, inputCount: (m13?.inputPins ?? inventory.inputPins).length, compiler: currentCompilerObservation,
+  }));
 }
-console.log('DisplayObjectContainer.getChildIndex strict public consumers PASS; runtime and host acceptance remain separate.');
+console.log('DisplayObjectContainer.addChildAt strict public consumers PASS; runtime and host acceptance remain separate.');

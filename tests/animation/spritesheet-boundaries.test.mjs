@@ -13,7 +13,7 @@ import path from 'node:path';
 // First-party actual-copy ownership pattern follows sequence-playback controls.
 // Product algorithms and SDK objects are never executed in this policy lane.
 const repository = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
-const gate = path.join(repository, 'tools/spritesheet-boundary.mjs');
+const gate = path.join(repository, 'tools/evidence/spritesheet-boundary.mjs');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const same = (left, right) => path.relative(left, right) === '';
 const inside = (parent, child) => {
@@ -108,7 +108,7 @@ function isolated(action) {
     copy(nativeMetadata, 'dependency-evidence/typescript-native/package.json');
     const executable = 'lib/tsc' + (process.platform === 'win32' ? '.exe' : '');
     copy(realpathSync(path.join(path.dirname(nativeMetadata), executable)), 'dependency-evidence/typescript-native/' + executable);
-    copy(gate, 'tools/spritesheet-boundary.mjs');
+    copy(gate, 'tools/evidence/spritesheet-boundary.mjs');
     copy(path.join(repository, 'tools/lib/world3d-boundary.mjs'), 'tools/lib/world3d-boundary.mjs');
     copy(path.join(repository, 'tools/lib/shared-webgl2-frame-pins.mjs'), 'tools/lib/shared-webgl2-frame-pins.mjs');
     const baseline = inventory(fixture);

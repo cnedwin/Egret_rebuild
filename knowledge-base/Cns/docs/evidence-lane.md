@@ -57,6 +57,8 @@ node tools/check-type-lanes.mjs --record
 
 `tools/lib/evidence-lane.mjs` 列出针对某一组确切产品字节编写的工具和测试文件。
 
+这些工具位于 `tools/evidence/`，与决定合并的其余 `tools/` 分开。它们于 2026-11-30 移入该目录，只改动了相对路径。维护工具要把它们与移动前记录的字节比较，因此通过 `tools/lib/evidence-folder.mjs` 读取，该模块原样还原移动前的字节。证据通道中的每个工具在移动前就已陈旧，移动后仍然陈旧。
+
 | 类别 | 检查 |
 | --- | --- |
 | 源码和产物身份 | SpriteSheet、序列播放、浏览器 PNG、位图资源槽、位图绑定票据、图集导入这六个边界工具，以及它们的测试文件 |

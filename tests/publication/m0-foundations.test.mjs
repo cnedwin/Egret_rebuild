@@ -208,7 +208,10 @@ for (const selectedM13 of [false, true])
         fs.mkdirSync(path.join(fixture, path.dirname(selected)), { recursive: true });
         fs.writeFileSync(path.join(fixture, selected), 'export {};\n');
         const pin = fingerprintFile(fixture, selected);
-        const source = fs.readFileSync(new URL('../../tools/bitmap-binding-ticket-types.mjs', import.meta.url), 'utf8');
+        const source = fs.readFileSync(
+          new URL('../../tools/evidence/bitmap-binding-ticket-types.mjs', import.meta.url),
+          'utf8'
+        );
         const begin = source.indexOf('function projectNamespace(output){');
         const end = source.indexOf('\nif(inventory.schemaVersion', begin);
         assert.ok(begin >= 0 && end > begin);

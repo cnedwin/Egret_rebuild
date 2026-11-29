@@ -43,7 +43,7 @@ function sdkBaseline() {
 async function checker() {
   sdkBaseline();
   // An absent checker remains its actual module error; it is never caught as PASS.
-  const module = await import('../../tools/browser-png-boundary.mjs');
+  const module = await import('../../tools/evidence/browser-png-boundary.mjs');
   assert.equal(typeof module.checkBrowserPngBoundaries, 'function');
   return module.checkBrowserPngBoundaries;
 }
@@ -115,7 +115,7 @@ function createPolicyCopy(check) {
     for (const name of packages) copy('packages/' + name);
     for (const file of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
       ...readdirSync(repository).filter(name => /^tsconfig(?:\.[A-Za-z0-9-]+)?\.json$/.test(name)),
-      'tools/browser-png-boundary.mjs', 'tools/lib/file-identity.mjs', 'tools/lib/sequence-preserve-pins.mjs',
+      'tools/evidence/browser-png-boundary.mjs', 'tools/lib/file-identity.mjs', 'tools/lib/sequence-preserve-pins.mjs',
       'tools/lib/world3d-boundary.mjs', 'tools/lib/shared-webgl2-frame-pins.mjs',
       'tools/build.mjs', 'tools/generate-project-format.mjs']) copy(file);
     mkdirSync(path.join(root, 'node_modules/@egret'), { recursive: true });

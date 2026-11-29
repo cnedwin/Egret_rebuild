@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // One finite current public RESET consumer pair; historical inventories stay unchanged.
 import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {createRequire} from 'node:module';import {spawnSync} from 'node:child_process';
-import {fingerprintFile,ownerRelativePath,samePhysicalPath} from './lib/file-identity.mjs';
-import { selectSequencePreservePins } from './lib/sequence-preserve-pins.mjs';
-import {world3dPackagePair} from './lib/world3d-boundary.mjs';
-const root=fileURLToPath(new URL('..',import.meta.url)),inventoryPin={"path":"tests/types/sequence-reset-diagnostic-expectations.json","bytes":43863,"sha256":"ad21adbf614cc162976023b5db951055253b1cf1486208cec461f013a85bab51"};
+import {fingerprintFile,ownerRelativePath,samePhysicalPath} from '../lib/file-identity.mjs';
+import { selectSequencePreservePins } from '../lib/sequence-preserve-pins.mjs';
+import {world3dPackagePair} from '../lib/world3d-boundary.mjs';
+const root=fileURLToPath(new URL('../..',import.meta.url)),inventoryPin={"path":"tests/types/sequence-reset-diagnostic-expectations.json","bytes":43863,"sha256":"ad21adbf614cc162976023b5db951055253b1cf1486208cec461f013a85bab51"};
 assert.deepEqual(fingerprintFile(root,inventoryPin.path),inventoryPin);
 const inventory=JSON.parse(fs.readFileSync(path.join(root,inventoryPin.path),'utf8'));assert.equal(inventory.format,'egret.sequence-reset-strict/1');assert.deepEqual(inventory.groups.map(g=>g.lane),['positive','negative']);
 const wrapper=fs.realpathSync(path.join(root,'node_modules/typescript')),name='@typescript/typescript-'+process.platform+'-'+process.arch;

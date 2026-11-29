@@ -57,6 +57,8 @@ The lanes were recorded from the tree in which the earlier byte-bound type repla
 
 `tools/lib/evidence-lane.mjs` lists the tools and test files that were written against one exact set of product bytes.
 
+The tools are in `tools/evidence/`, apart from the rest of `tools/`, which decides merges. They moved there on 2026-11-30 with only their relative paths changed. The maintenance tools compare them with bytes recorded before the move, so they read them through `tools/lib/evidence-folder.mjs`, which gives those bytes back exactly. Every tool in the lane was already stale before the move and is still stale after it.
+
 | Kind | Checks |
 | --- | --- |
 | Source and emission identity | The SpriteSheet, sequence playback, browser PNG, bitmap resource slot, bitmap binding ticket and atlas import boundary tools, and their test files |

@@ -15,6 +15,7 @@
       "tools/**/*.mjs",
       "!tools/**/*-boundary.mjs",
       "!tools/*-types.mjs",
+      "!tools/evidence/*-types.mjs",
       "!tools/lib/*-pins.mjs",
       "!tools/shared-rendering/**/*.mjs",
       "!tools/textured-webgpu/**/*.mjs",

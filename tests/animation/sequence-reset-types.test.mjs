@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 test('sequence RESET strict public declarations, complete closures and four unsuppressed refusals', () => {
-  const result = spawnSync(process.execPath, ['tools/sequence-reset-types.mjs'], {
+  const result = spawnSync(process.execPath, ['tools/evidence/sequence-reset-types.mjs'], {
     encoding: 'utf8',
     windowsHide: true,
     timeout: 30000

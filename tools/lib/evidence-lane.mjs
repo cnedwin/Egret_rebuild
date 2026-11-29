@@ -8,7 +8,7 @@
 // product does or the types it presents, is enough to make the check refuse. So does a check that
 // replays recorded bytes of another check in this lane or of the type checks.
 
-/** Tools run as `node tools/<name>.mjs`. */
+/** Tools in tools/evidence/, run as `node tools/evidence/<name>.mjs`. */
 export const EVIDENCE_TOOLS = Object.freeze([
   // Source and emission identities of whole packages or of one feature's modules.
   'spritesheet-boundary',

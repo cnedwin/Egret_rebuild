@@ -34,7 +34,7 @@ function ownSession() {
 }
 
 export function runEvidenceTool(root, tool) {
-  const result = spawnSync(process.execPath, ['tools/' + tool + '.mjs'], {
+  const result = spawnSync(process.execPath, ['tools/evidence/' + tool + '.mjs'], {
     cwd: root,
     encoding: 'utf8',
     env: ownSession(),
@@ -43,7 +43,7 @@ export function runEvidenceTool(root, tool) {
   });
   const holds = result.error === undefined && result.status === 0;
   return {
-    check: 'tools/' + tool + '.mjs',
+    check: 'tools/evidence/' + tool + '.mjs',
     holds,
     ...(holds
       ? {}
@@ -90,7 +90,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     throw new TypeError('Usage: node tools/evidence.mjs [--list] [--tools] [--json]');
   }
   if (options.includes('--list')) {
-    for (const tool of EVIDENCE_TOOLS) console.log('tools/' + tool + '.mjs');
+    for (const tool of EVIDENCE_TOOLS) console.log('tools/evidence/' + tool + '.mjs');
     for (const file of EVIDENCE_TESTS) console.log(file);
   } else {
     const json = options.includes('--json'),

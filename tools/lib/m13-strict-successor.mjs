@@ -303,8 +303,8 @@ export function selectM13StrictSuccessor(root,id,inventory){
  // maintenance closure pins the current gate; this snapshot also rejects
  // changes during replay without creating a helper/gate raw-hash cycle.
  const historicalGate=[
-  {path:'tools/bitmap-resource-slot-types.mjs',bytes:10489,sha256:'454abe1eb4fafc7c805e8c806d61e6f592e8c7a5345fd4a2d23316b5b500bf73'},
-  {path:'tools/linear-layout-types.mjs',bytes:10385,sha256:'02a691c2e66eb7d817bcf8dea1a70f908337d9b064b36797f3fea0c2a06e73a8'},
+  {path:'tools/evidence/bitmap-resource-slot-types.mjs',bytes:10489,sha256:'454abe1eb4fafc7c805e8c806d61e6f592e8c7a5345fd4a2d23316b5b500bf73'},
+  {path:'tools/evidence/linear-layout-types.mjs',bytes:10385,sha256:'02a691c2e66eb7d817bcf8dea1a70f908337d9b064b36797f3fea0c2a06e73a8'},
  ].find(row=>row.path==='tools/'+id+'-types.mjs');
  if(historicalGate&&!equal(inventory.inputPins.find(row=>row.path===historicalGate.path),historicalGate))fail('historical self-gate row changed');
  const currentGate=historicalGate?fingerprintFile(root,historicalGate.path):undefined;

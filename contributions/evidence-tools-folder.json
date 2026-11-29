@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/evidence/atlas-import-boundary.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material"
+    },
+    {
+      "path": "tools/evidence/atlas-import-types.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material"
+    },
+    {
+      "path": "tools/evidence/bitmap-binding-ticket-boundary.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/evidence/bitmap-binding-ticket-types.mjs",
+      "originRole": "First-party M0 environment, onboarding, collaboration or current configuration maintenance; AI-assisted from the approved M0 plan; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/evidence/bitmap-resource-slot-boundary.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/evidence/browser-png-boundary.mjs",
+      "originRole": "Independent first-party atlas planning, composition, policy or bilingual publication material",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/evidence/sequence-playback-boundary.mjs",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/evidence/sequence-playback-types.mjs",
+      "originRole": "Original Egret first-party sequence playback, tests, tooling or paired publication metadata; Apache-2.0, with AI-assisted authorship and evidence-bounded independent review.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/evidence/spritesheet-boundary.mjs",
+      "originRole": "Original Egret first-party named SpriteSheet, tests, tooling or paired public curation; Apache-2.0 with AI-assisted authorship and bounded independent review.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lib/evidence-folder.mjs",
+      "originRole": "First-party tool of the Egret engine; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -141,35 +141,35 @@
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/atlas-frame-types.mjs",
+      "path": "tools/evidence/atlas-frame-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/bitmap-button-types.mjs",
+      "path": "tools/evidence/bitmap-button-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/bitmap-resource-slot-types.mjs",
+      "path": "tools/evidence/bitmap-resource-slot-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/browser-png-types.mjs",
+      "path": "tools/evidence/browser-png-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/display-anchor-offsets-types.mjs",
+      "path": "tools/evidence/display-anchor-offsets-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/display-container-add-child-at-types.mjs",
+      "path": "tools/evidence/display-container-add-child-at-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/display-container-child-index-types.mjs",
+      "path": "tools/evidence/display-container-child-index-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/display-container-remove-children-types.mjs",
+      "path": "tools/evidence/display-container-remove-children-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
@@ -177,7 +177,7 @@
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/linear-layout-types.mjs",
+      "path": "tools/evidence/linear-layout-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
@@ -185,7 +185,7 @@
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {
-      "path": "tools/nine-slice-bitmap-types.mjs",
+      "path": "tools/evidence/nine-slice-bitmap-types.mjs",
       "originRole": "First-party shared-rendering implementation and verification, independently authored with AI assistance; Apache-2.0."
     },
     {

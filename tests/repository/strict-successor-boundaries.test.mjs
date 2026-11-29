@@ -18,7 +18,7 @@ for (const [label, file] of [
   test('sequence source successor rejects an unregistered ' + label + ' after its genuine baseline', () =>
     isolated(fixture => {
       prepareTypeFixture(fixture);
-      const baseline = run(['tools/sequence-playback-types.mjs'], fixture.root);
+      const baseline = run(['tools/evidence/sequence-playback-types.mjs'], fixture.root);
       assert.ifError(baseline.error);
       assert.equal(baseline.status, 0, baseline.stdout + baseline.stderr);
       assert.match(baseline.stdout, /Sequence playback positive live exact diagnostics/);
@@ -27,7 +27,7 @@ for (const [label, file] of [
       assert.match(baseline.stdout, /Sequence playback types PASS/);
       const original = readFileSync(path.join(fixture.root, file));
       fixture.write(file, original.toString('utf8') + '\n// unregistered source identity\n');
-      const refused = run(['tools/sequence-playback-types.mjs'], fixture.root);
+      const refused = run(['tools/evidence/sequence-playback-types.mjs'], fixture.root);
       assert.ifError(refused.error);
       assert.equal(refused.status, 1, refused.stdout + refused.stderr);
       assert.ok(refused.stderr.includes('source/config/compiler identity changed: ' + file));
@@ -62,18 +62,18 @@ for (const [label, file, suffix, reason] of [
           assert.ok(result.stdout.includes('Sequence playback ' + lane + ' live exact diagnostics'), result.stdout);
         assert.match(result.stdout, /Sequence playback types PASS/);
       };
-      healthy(run(['tools/sequence-playback-types.mjs'], fixture.root));
+      healthy(run(['tools/evidence/sequence-playback-types.mjs'], fixture.root));
       const original = readFileSync(path.join(fixture.root, file));
       let refused;
       try {
         fixture.write(file, original.toString('utf8') + suffix);
-        refused = run(['tools/sequence-playback-types.mjs'], fixture.root);
+        refused = run(['tools/evidence/sequence-playback-types.mjs'], fixture.root);
       } finally {
         fixture.write(file, original.toString('utf8'));
         assert.deepEqual(readFileSync(path.join(fixture.root, file)), original);
       }
       // Restoration is proved even when a later refusal assertion detects a regression.
-      healthy(run(['tools/sequence-playback-types.mjs'], fixture.root));
+      healthy(run(['tools/evidence/sequence-playback-types.mjs'], fixture.root));
       assert.ifError(refused.error);
       assert.equal(refused.signal, null);
       assert.equal(refused.status, 1, refused.stdout + refused.stderr);
@@ -123,18 +123,18 @@ for (const [label, file, suffix, reason] of [
           assert.ok(result.stdout.includes('Sequence playback ' + lane + ' live exact diagnostics'), result.stdout);
         assert.match(result.stdout, /Sequence playback types PASS/);
       };
-      healthy(run(['tools/sequence-playback-types.mjs'], fixture.root));
+      healthy(run(['tools/evidence/sequence-playback-types.mjs'], fixture.root));
       const original = readFileSync(path.join(fixture.root, file));
       let refused;
       try {
         fixture.write(file, original.toString('utf8') + suffix);
-        refused = run(['tools/sequence-playback-types.mjs'], fixture.root);
+        refused = run(['tools/evidence/sequence-playback-types.mjs'], fixture.root);
       } finally {
         fixture.write(file, original.toString('utf8'));
         assert.deepEqual(readFileSync(path.join(fixture.root, file)), original);
       }
       // Restoration is proved even when a later refusal assertion detects a regression.
-      healthy(run(['tools/sequence-playback-types.mjs'], fixture.root));
+      healthy(run(['tools/evidence/sequence-playback-types.mjs'], fixture.root));
       assert.ifError(refused.error);
       assert.equal(refused.signal, null);
       assert.equal(refused.status, 1, refused.stdout + refused.stderr);
@@ -156,7 +156,7 @@ const m13Healthy = (owner, result) => {
 test('M1.3 Atlas successor still authenticates the exact historical lib/lib.d.ts', () =>
   isolated(fixture => {
     prepareTypeFixture(fixture);
-    const gate = 'tools/atlas-import-types.mjs';
+    const gate = 'tools/evidence/atlas-import-types.mjs';
     m13Healthy('atlas-import', run([gate], fixture.root));
     const relative = 'node_modules/@typescript/typescript-' + process.platform + '-' + process.arch + '/lib/lib.d.ts';
     const absolute = path.join(fixture.root, relative),
@@ -180,7 +180,7 @@ test('M1.3 Atlas successor still authenticates the exact historical lib/lib.d.ts
 test('M1.3 strict successor rejects a byte-identical foreign SDK alias owner', () =>
   isolated(fixture => {
     prepareTypeFixture(fixture);
-    const gate = 'tools/bitmap-resource-slot-types.mjs';
+    const gate = 'tools/evidence/bitmap-resource-slot-types.mjs';
     const real = path.join(fixture.root, 'packages/runtime'),
       foreign = path.join(fixture.root, 'foreign-runtime');
     const alias = path.join(fixture.root, 'node_modules/@egret/runtime');
@@ -215,7 +215,7 @@ for (const owner of ['bitmap-resource-slot', 'linear-layout']) {
   test('M1.3 ' + owner + ' keeps its historical self row immutable', () =>
     isolated(fixture => {
       prepareTypeFixture(fixture);
-      const gate = 'tools/' + owner + '-types.mjs';
+      const gate = 'tools/evidence/' + owner + '-types.mjs';
       const file = 'tests/types/' + owner + '-diagnostic-expectations.json';
       const original = readFileSync(path.join(fixture.root, file));
       m13Healthy(owner, run([gate], fixture.root));
@@ -242,7 +242,7 @@ for (const owner of ['bitmap-resource-slot', 'linear-layout']) {
   test('M1.3 ' + owner + ' rejects gate-byte drift across its actual compiler replay checkpoint', () =>
     isolated(fixture => {
       prepareTypeFixture(fixture);
-      const gate = 'tools/' + owner + '-types.mjs';
+      const gate = 'tools/evidence/' + owner + '-types.mjs';
       const inventory = JSON.parse(
         readFileSync(path.join(fixture.root, 'tests/types/' + owner + '-diagnostic-expectations.json'), 'utf8')
       );
@@ -303,7 +303,7 @@ for (const [label, change] of [
   test('M1.4 strict package successor refuses ' + label + ' after a complete baseline', () =>
     isolated(fixture => {
       prepareTypeFixture(fixture);
-      const args = ['tools/display-container-remove-children-types.mjs'];
+      const args = ['tools/evidence/display-container-remove-children-types.mjs'];
       const healthy = () => {
         const r = run(args, fixture.root);
         assert.ifError(r.error);
@@ -359,10 +359,10 @@ for (const control of [
   test('M1.5 PNG strict successor rejects ' + control.name + ' between genuine complete baselines', () =>
     isolated(fixture => {
       prepareTypeFixture(fixture);
-      for (const relative of ['tools/browser-png-types.mjs', 'tsconfig.json']) {
+      for (const relative of ['tools/evidence/browser-png-types.mjs', 'tsconfig.json']) {
         fixture.write(relative, readFileSync(path.join(repository, relative), 'utf8'));
       }
-      const args = ['tools/browser-png-types.mjs'];
+      const args = ['tools/evidence/browser-png-types.mjs'];
       const healthy = () => {
         const result = run(args, fixture.root);
         assert.ifError(result.error);

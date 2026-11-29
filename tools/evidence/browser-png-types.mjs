@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fingerprintFile, logicalPath, ownerRelativePath, samePhysicalPath } from './lib/file-identity.mjs';
-import { projectWorld3dPackage, world3dPackagePair } from './lib/world3d-boundary.mjs';
+import { fingerprintFile, logicalPath, ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
+import { projectWorld3dPackage, world3dPackagePair } from '../lib/world3d-boundary.mjs';
 
-const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
+const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
 const inventoryPath = 'tests/types/browser-png-diagnostic-expectations.json';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const equal = (first, second) => JSON.stringify(first) === JSON.stringify(second);

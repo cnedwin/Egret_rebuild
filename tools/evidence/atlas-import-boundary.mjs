@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Source/emission/declaration inspection only; no product evaluation or writes.
-import { selectSharedWebGL2FramePins } from './lib/shared-webgl2-frame-pins.mjs';
+import { selectSharedWebGL2FramePins } from '../lib/shared-webgl2-frame-pins.mjs';
 import {readFileSync, readdirSync, realpathSync} from 'node:fs';
-import { projectWorld3dPackage, selectWorld3dGraphPins } from './lib/world3d-boundary.mjs';
+import { projectWorld3dPackage, selectWorld3dGraphPins } from '../lib/world3d-boundary.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {fingerprintFile, samePhysicalPath} from './lib/file-identity.mjs';
-import { selectSequencePreservePins } from './lib/sequence-preserve-pins.mjs';
+import {fingerprintFile, samePhysicalPath} from '../lib/file-identity.mjs';
+import { selectSequencePreservePins } from '../lib/sequence-preserve-pins.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const inventoryPin = {"path":"tests/types/atlas-import-diagnostic-expectations.json","bytes":254943,"sha256":"3d59e24a78708bd0d85f06d6124bced00d5687afcc494d1e919dce1fc9a985c6"};
 // One reviewed M1.1 group: all eleven raw identities must match before graph derivation.
 const m11WarmSubmissionGraphSuccessor = [{"path":"packages/engine/web/WebGPUHost.ts","bytes":102838,"sha256":"bf33f8aa63f14103ff947f79f77527a28dfd0cf15468cc84abda6c8cd15007e0"},{"path":"packages/engine/dist/web/WebGPUHost.js","bytes":96436,"sha256":"f6f1727bdd06903f66dcb5918476c0c0c9d5d5f93cf9acb714c4d6e5b7cc3615"},{"path":"packages/engine/web/prepareTexturedSubmission2D.ts","bytes":17192,"sha256":"71dd8092df666f38ab7fa214ea9ec34fa2eaf13b5cf4cc039326308767fb9820"},{"path":"packages/engine/dist/web/prepareTexturedSubmission2D.js","bytes":11567,"sha256":"3bde4c2c3eb9570eedb6d6519776425224f6e35a52fb21ec5664448451fff485"},{"path":"packages/engine/dist/web/prepareTexturedSubmission2D.d.ts","bytes":6946,"sha256":"df22e84d752cfc96083920bf5ea01edd28947056c0c007d8023c0e53bb1fd5ee"},{"path":"packages/engine/web/webgpuBufferPool.ts","bytes":18097,"sha256":"a96a3f4655b178a814d3988ab6886255bb34b9613ba84b885854df4c53840957"},{"path":"packages/engine/dist/web/webgpuBufferPool.js","bytes":14951,"sha256":"8692118b05b645d50c15f68a77ecca7b839165f2653f980c4dfbe1ec937caef1"},{"path":"packages/engine/dist/web/webgpuBufferPool.d.ts","bytes":2052,"sha256":"54ffe7bd4fd62fca0ecec2f250fd8cd2dfbfbcfe3724df3ddf8f341c95dcfb27"},{"path":"packages/engine/web/webgpuBindingCache.ts","bytes":9982,"sha256":"22bc0399ce8c9401e103746c7aa24cac073204c852cc2cd3bc27bf8be7513b81"},{"path":"packages/engine/dist/web/webgpuBindingCache.js","bytes":8374,"sha256":"74bcda1b46f7ec63e46cb9a412c97ee353763d21e1375053663567ebdcfabea3"},{"path":"packages/engine/dist/web/webgpuBindingCache.d.ts","bytes":1018,"sha256":"6f7476892b229d2f478736cdb0b5a6c2640e462807d209d990665444ba856397"}];
@@ -805,7 +805,7 @@ export function runAtlasImportBoundary() {
   authenticateAliases();
   const project=JSON.parse(readFileSync(path.join(root,'packages/project/package.json'),'utf8'));
   if (!same(project.dependencies, {'@egret/contracts':'workspace:*','jsonc-parser':'3.3.1'})) refuse('ATLAS_SOURCE_PACKAGE','project dependency boundary changed');
-  if (!same(project.exports, {'.':{types:'./dist/index.d.ts',import:'./dist/index.js'},'./spine':{types:'./dist/spine/index.d.ts',import:'./dist/spine/index.js'},'./atlas':{types:'./dist/atlas/index.d.ts',import:'./dist/atlas/index.js'},...(project.exports['./resources']?{'./resources':{types:'./dist/resources/index.d.ts',import:'./dist/resources/index.js'}}:{})})) refuse('ATLAS_SOURCE_PACKAGE','exact optional mapping changed');
+  if (!same(project.exports, {'..':{types:'./dist/index.d.ts',import:'./dist/index.js'},'./spine':{types:'./dist/spine/index.d.ts',import:'./dist/spine/index.js'},'./atlas':{types:'./dist/atlas/index.d.ts',import:'./dist/atlas/index.js'},...(project.exports['./resources']?{'./resources':{types:'./dist/resources/index.d.ts',import:'./dist/resources/index.js'}}:{})})) refuse('ATLAS_SOURCE_PACKAGE','exact optional mapping changed');
   for (const relative of ['src/atlas/index.ts','dist/atlas/index.d.ts','dist/atlas/index.js']) {
     const entries=named(readFileSync(path.join(root,'packages/project',relative),'utf8'));
     const values=entries.filter(e=>!e.typeOnly), types=entries.filter(e=>e.typeOnly);
@@ -825,7 +825,7 @@ export function runAtlasImportBoundary() {
     if (input.some(t=>t.kind==='word'&&forbidden.has(t.value))) refuse('ATLAS_SOURCE_HOST','host authority: '+pin.path);
     for (let i=0;i<input.length;i++) {
       const token=input[i];
-      if (token.value==='cause'&&input[i+1]?.value==='.'&&['name','code','message'].includes(input[i+2]?.value)) refuse('ATLAS_SOURCE_CAUSE','external cause inspected');
+      if (token.value==='cause'&&input[i+1]?.value==='..'&&['name','code','message'].includes(input[i+2]?.value)) refuse('ATLAS_SOURCE_CAUSE','external cause inspected');
       if (token.kind==='string'&&(input[i-1]?.value==='from'||input[i-1]?.value==='import'||input[i-2]?.value==='import'&&input[i-1]?.value==='(')) {
         if (token.escaped||!allowed.has(token.value)) refuse('ATLAS_SOURCE_IMPORT','unapproved full import: '+pin.path+' -> '+token.value);
         const begin=input.slice(0,i).map(t=>t.value).lastIndexOf('import');

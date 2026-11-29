@@ -13,7 +13,7 @@ import path from 'node:path';
 // First-party successor of tests/time/tween-boundaries.test.mjs's actual-copy scaffold.
 // These source/emission controls do not execute private product behavior.
 const seqpcRepository = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
-const seqpcGate = path.join(seqpcRepository, 'tools/sequence-playback-boundary.mjs');
+const seqpcGate = path.join(seqpcRepository, 'tools/evidence/sequence-playback-boundary.mjs');
 const seqpcHash = bytes => createHash('sha256').update(bytes).digest('hex');
 const seqpcSame = (left, right) => path.relative(left, right) === '';
 const seqpcContains = (parent, child) => {
@@ -99,7 +99,7 @@ function seqpcIsolated(action) {
       assert.equal(pkg.name, name); assert.equal(pkg.version, name === 'jsonc-parser' ? '3.3.1' : '3.0.3');
     }
     copy(path.join(seqpcRepository, 'node_modules/typescript/package.json'), 'dependency-evidence/typescript-package.json');
-    copy(seqpcGate, 'tools/sequence-playback-boundary.mjs');
+    copy(seqpcGate, 'tools/evidence/sequence-playback-boundary.mjs');
     copy(path.join(seqpcRepository, 'tools/lib/world3d-boundary.mjs'), 'tools/lib/world3d-boundary.mjs');
     copy(path.join(seqpcRepository, 'tools/check-boundaries.mjs'), 'tools/check-boundaries.mjs');
     const baseline = seqpcInventory(fixture);
