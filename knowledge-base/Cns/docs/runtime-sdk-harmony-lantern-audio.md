@@ -30,3 +30,7 @@ node runtime-sdk/harmonyos/prepare.mjs --project out/lantern-game --verify-deliv
 32 kHz 音效库为 4,685,952 字节；三首配乐分别为 7,876,968、8,013,956 和 8,777,188 字节。两个最大配乐与完整音效库同时解码为 21,476,964 字节。[素材及测量记录](../../../runtime-sdk/measurements/harmonyos-lantern-audio.json)。
 
 16 kHz 配乐转换相对于原浏览器 MP3 减少高频细节；原生饱和混音、声道和音量也与 WebAudio 压缩器有差异。原生异步准备音频未提供精确播放游标，渐变使用游戏时钟。此为功能音频方案，不主张波形或听感完全一致；真机听感、音频中断、性能及全幕通关还需分别验收。
+
+## 实际游戏真机检查
+
+带音频的签名 ARM64 Release HAP 在 Pura 70 Ultra 进入全部三幕。独立 v30 本地诊断在新准备的副本中将[仅供 QA 使用的包装入口](../../../runtime-sdk/examples/lantern-shadows/qa-audio-probe.mjs)作为 portable.mjs 使用后打包，Release 游戏不含诊断。四个可见标志均通过：开场实际非零 PCM、双开关关闭时回调继续但非零采样不增长、仅配乐及正常游戏操作触发的仅音效。[真机记录](../../../verification/devices/harmony-release-games-20261130.json)。证据为 PCM 活动和静音控制，不能视作声学输出、延迟或完全浏览器听感等价验收。

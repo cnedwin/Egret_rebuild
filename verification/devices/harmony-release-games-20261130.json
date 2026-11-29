@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "environment": {
+    "device": "Huawei Pura 70 Ultra",
+    "os": "HarmonyOS 7.0.0.111",
+    "sdk": "26.0.1.120 Beta1",
+    "host": "commercial JSVM, Rust GLES3, ArkUI",
+    "input": "system-delivered USB touch; not human touch",
+    "signing": "local development signature; release compiler mode, no market distribution"
+  },
+  "captureRegion": {
+    "x": 386,
+    "y": 0,
+    "width": 2074,
+    "height": 1166
+  },
+  "snowTemple": {
+    "runtimeCommit": "2439399f7ae1bed98b3132bd6a838d488f1f4fb7",
+    "gameCommit": "8b7db2a36a58499020aa93fe11bbedb29f96dffe",
+    "package": {
+      "bytes": 34692887,
+      "sha256": "14663571fcb8d6f038b2ba2dc601500cfd4a651bb73d6fd50224cb5e256c9fe0",
+      "versionCode": 27,
+      "debug": false,
+      "targetApi": 26,
+      "minimumApi": 12,
+      "nativeAbi": "arm64-v8a",
+      "sceneSha256": "8c32491a15bf8bd18ed85a7474c1476a0d36b99148121e616cdab6155d982a7e"
+    },
+    "steps": [
+      "signed installation and launch",
+      "loading card visible before scene readiness, then original title",
+      "prior normal game save retained through upgrade",
+      "continued Fodder Yard wave 1; paused",
+      "Home for four seconds and returned in same process"
+    ],
+    "backgroundComparison": {
+      "pixels": 2418284,
+      "changed": 0,
+      "maxChannelDifference": 0
+    },
+    "titleVsEarlierCold": {
+      "pixels": 2418284,
+      "changed": 0,
+      "maxChannelDifference": 0
+    },
+    "fullSeparateDiagnostic": "runtime-sdk/measurements/harmonyos-snowtemple-playtest-v24.json",
+    "screens": [
+      {
+        "name": "snow-release-v27-load.png",
+        "sha256": "8228dcc714adeb3d4dc17efd5ad5d3b1e8e36444c7588afa99f948918f98a759"
+      },
+      {
+        "name": "snow-release-v27-title.png",
+        "sha256": "67a0e5c48e5d4064bb8976d7d175c643d77966961811263e032e3ada9c743411"
+      },
+      {
+        "name": "snow-release-v27-continue.png",
+        "sha256": "727cb7823070aed16393f05fd95b3656dc53d4d0b8b01e2ff528a4c3f1cbb02e"
+      },
+      {
+        "name": "snow-release-v27-pause.png",
+        "sha256": "a567b4a34c3a796ef5726eb9c1b6c3b4d8e45ba8b8da86b1342b3d88c28b8abf"
+      },
+      {
+        "name": "snow-release-v27-resume.png",
+        "sha256": "72699ab87d59e1ce6dcbee49994154a113a7a01415222ea6c6551f33294bc75d"
+      }
+    ]
+  },
+  "lanternShadows": {
+    "runtimeCommit": "dae837bc0c53ed090731009aa5f4d072ec350137",
+    "audioAdapterCommit": "f81301abc9140a6b51f3bc4ebc5daee8ce899553",
+    "gameCommit": "7b774670237666d73247cc793c55530f7f7c1e5f",
+    "package": {
+      "bytes": 64681837,
+      "sha256": "c5ed937a636b0e13138eb395e4c45a6ebc4a630141e97a4dec69b39e48c50452",
+      "versionCode": 29,
+      "debug": false,
+      "targetApi": 26,
+      "minimumApi": 12,
+      "nativeAbi": "arm64-v8a",
+      "sceneSha256": "a545cabffc98aac2195ce2bc14943fe28ed21860a9135efeaaf79c4bb6570453"
+    },
+    "steps": [
+      "signed installation and launch",
+      "audio and music options separately switched off, then on",
+      "Act I opened; movement, staff and pause controls delivered by system; training dummy and hair meter",
+      "Home for four seconds returned to same paused gameplay process; continued play",
+      "cold process reopen, loading indicator and identical original title",
+      "Act II and Act III entered from real menu in separate cold launches"
+    ],
+    "backgroundComparison": {
+      "pixels": 2418284,
+      "changed": 1852349,
+      "maxChannelDifference": 3
+    },
+    "coldTitleComparison": {
+      "pixels": 2418284,
+      "changed": 0,
+      "maxChannelDifference": 0
+    },
+    "audioPreparationReceipt": "runtime-sdk/measurements/harmonyos-lantern-audio.json",
+    "screens": [
+      {
+        "name": "lantern-release-v29-title.png",
+        "sha256": "2ca05794c956e750aa6dacebc60e850c2bbd3b07a65078abe1b9f7128ea5c86c"
+      },
+      {
+        "name": "lantern-release-v29-muted.png",
+        "sha256": "43be770d4ef45e7ba7c40b02a3ef7ab532d1806191d21728d9091cec70604784"
+      },
+      {
+        "name": "lantern-release-v29-act1.png",
+        "sha256": "c5f863c07ac35aa802ce483b930f740827e91351357d9fe5081d8a1e65d8a157"
+      },
+      {
+        "name": "lantern-release-v29-strike.png",
+        "sha256": "83883ad3e700daa8e25ed1e9403eaedcee797b8758d2065fc2f56c9d1e68d041"
+      },
+      {
+        "name": "lantern-release-v29-pause.png",
+        "sha256": "99178cd2c54cf71e8ee64627cb28b99a368e72c1a494995080f4db0937cc73a4"
+      },
+      {
+        "name": "lantern-release-v29-resume.png",
+        "sha256": "99cc96df693e5779d4f8d7768292ac28bccbfcde194bb209ca00f477ac72a3db"
+      },
+      {
+        "name": "lantern-release-v29-jump.png",
+        "sha256": "78c779d1b95bba7d5bbee70f85719bd2a7166aff021457666f2755f944db646c"
+      },
+      {
+        "name": "lantern-release-v29-reopen.png",
+        "sha256": "8228dcc714adeb3d4dc17efd5ad5d3b1e8e36444c7588afa99f948918f98a759"
+      },
+      {
+        "name": "lantern-release-v29-cold-title.png",
+        "sha256": "2ca05794c956e750aa6dacebc60e850c2bbd3b07a65078abe1b9f7128ea5c86c"
+      },
+      {
+        "name": "lantern-release-v29-act2.png",
+        "sha256": "67d0a236ffde12157951a596efe89213ca9878fd987950e93db8510403e9e4c2"
+      },
+      {
+        "name": "lantern-release-v29-act3.png",
+        "sha256": "2a26ff5e0886733e2448f5c2908acade340bf604449ed51deccdf9610e3db422"
+      }
+    ],
+    "nativeAudioDiagnostic": {
+      "scope": "Separate prepared gameplay entry with four visible markers from native callback counters, not the release HAP",
+      "runtimeCommit": "d1d92bbbb78d7df1e6c9072cbdbc3620872ac436",
+      "versionCode": 30,
+      "bytes": 64911661,
+      "sha256": "6796193f7b8861cb65bc6e94d0d70439cdb42a2b987b24a76ed85b4522842a03",
+      "actualWrapperSha256": "245d22d0cf8ddab36a3aa595f63069e43db124af84502534829f9c017aff3a9e",
+      "reproducer": "runtime-sdk/examples/lantern-shadows/qa-audio-probe.mjs",
+      "results": [
+        "native nonzero PCM after game opening",
+        "both settings off: callbacks continue, audible count unchanged",
+        "music alone: native nonzero PCM",
+        "effects alone after normal gameplay input: native nonzero PCM"
+      ],
+      "screens": [
+        {
+          "name": "lantern-audio-v30-final.png",
+          "sha256": "a3db69ec02bad23a61cd9b9452e2ab4abe9b03a10e33fddccb9537718cf0ed12"
+        },
+        {
+          "name": "lantern-audio-v30-phase1.png",
+          "sha256": "1bdb7d6a4bf3a5b752bac67249dedfff94b1054ada79fcfbaefd899f13cf9d20"
+        },
+        {
+          "name": "lantern-audio-v30-phase2.png",
+          "sha256": "f811cf1e3d65a1f6534303c820abd5aa62a13bfb0075078f3a867ad0ebdd4e69"
+        },
+        {
+          "name": "lantern-audio-v30-phase3.png",
+          "sha256": "23df218635ed12161aa34f9386bd4178e0c61696f334db071de8db6cefd26089"
+        },
+        {
+          "name": "lantern-audio-v30-phase4-armed.png",
+          "sha256": "1643a262e209d5cdb23be18a85cb68a6cb085d13e5955c765824cdb32bdba361"
+        }
+      ],
+      "speakerAudibilityVerified": false,
+      "markerPixelRgb": [
+        [
+          57,
+          209,
+          122
+        ],
+        [
+          57,
+          209,
+          122
+        ],
+        [
+          57,
+          209,
+          122
+        ],
+        [
+          57,
+          209,
+          122
+        ]
+      ]
+    }
+  },
+  "notQualified": [
+    "physical speaker listening or audio latency",
+    "full visual equivalence with browser renderer",
+    "three-act Lantern campaign completion",
+    "multi-device Top 20 qualification",
+    "frame time/GPU performance/power",
+    "forced hardware loss",
+    "AppGallery production signing"
+  ],
+  "privacy": "Package and screenshot fingerprints only; no screenshot bytes, signing data, raw device identification, private paths or game assets are included."
+}

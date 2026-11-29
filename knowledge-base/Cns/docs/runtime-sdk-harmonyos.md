@@ -32,3 +32,9 @@
 ## 原生文字编辑
 
 鸿蒙宿主通过真实 ArkUI TextInput/TextArea 提供 Android 兼容的 `editText()` 及本地 `egret.editText` 调用。确认和取消结果、编辑态焦点及修改、AbortSignal、替换、后台和关闭共用同一生命周期；弹窗打开时取消游戏触点，并防止编辑操作穿透游戏。离线网络隔离保持不变。Pura 70 Ultra / HarmonyOS 7 实测系统输入的单行和中英多行编辑、修改及焦点指示、显式取消、后台取消和重试均通过。初次按钮命中失败及修正版分别保留。[真机证据](../../../verification/devices/harmony-native-text-20261130.json) · [接口与能力边界](../../../runtime-sdk/harmonyos/README.zh-CN.md#原生文字编辑)。真人输入法组字及更广泛机型验收仍待完成。
+
+## 实际游戏交付
+
+商用 Stage 导出器也能承载完整的便携《风雪山神庙》和三幕《灯影·闹天宫》工程。[山神庙正常游戏真机记录](harmonyos-snowtemple-device.md)涵盖系统触控、暂停、同进程返回以及保存关卡的冷启动；[独立完整诊断](harmonyos-snowtemple-diagnostic.md)通过原游戏控制完成两重通关、无评级再战和守场第 10 拨。[灯影准备指南](runtime-sdk-harmony-lantern-audio.md)提供可选有界 PCM 配乐及音效适配。上述属于实际游戏的原生适配，不等同于所有浏览器 API 或广泛机型通过。
+
+同一台 Pura 70 Ultra 实际安装并运行两个开发签名 ARM64 Release HAP（包元数据 debug=false）：山神庙 34,692,887 字节，灯影 64,681,837 字节（包含可选准备的音频）。两款游戏初始均显示加载提示后进入原创标题；前者续档进入原波次并切后台四秒，2,418,284 个游戏像素完全相同；后者进入全部三幕、切换两类音频开关，暂停后后台恢复通道差最大 3/255。[Release 真机记录](../../../verification/devices/harmony-release-games-20261130.json)。不代表应用市场上架、实体扬声器听测、灯影完整通关或广泛设备的性能验收。

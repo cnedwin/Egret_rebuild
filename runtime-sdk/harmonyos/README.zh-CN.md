@@ -56,9 +56,9 @@ cd out/lantern-harmony
 node build.mjs --hap --deveco 'C:/Program Files/Huawei/DevEco Studio'
 ```
 
-适配器与 Android 版本共用原游戏三幕章节和操作规则，包括 Spine 皮影动画、可裁剪滚动的戏单、旗帜网格、暂停与战绩。此方案沿用现有对照适配器的静音音频设置。预制字形和图片目录为固定游戏的本地构建优化，通用运行时字体排版和任意图片解码另行验证。Node VM 检查执行真实打包入口，不代表实体 JSVM 与 GPU 的表现。该检查捕获 184 帧 EGR5 命令，单帧最大 57,200 字节，并验证重新发布当前 39 页纹理及关闭游戏。
+适配器与 Android 版本共用原游戏三幕章节和操作规则，包括 Spine 皮影动画、可裁剪滚动的戏单、旗帜网格、暂停与战绩。原有对照适配器默认静音；需要保留原作音效和三幕配乐时，可按[灯影原生音频指南](../../knowledge-base/Cns/docs/runtime-sdk-harmony-lantern-audio.md)显式启用有界 PCM 准备。预制字形和图片目录为固定游戏的本地构建优化，通用运行时字体排版和任意图片解码另行验证。Node VM 检查执行真实打包入口，不代表实体 JSVM 与 GPU 的表现。该检查捕获 184 帧 EGR5 命令，单帧最大 57,200 字节，并验证重新发布当前 39 页纹理及关闭游戏。
 
-2026-11-30 使用商业 DevEco 26.0.1 SDK 构建的 ARM64 开发签名 HAP（35,190,168 字节），在华为 Pura 70 Ultra（HarmonyOS 7.0.0.111）实体手机上实际运行。通过系统触点操作，横屏菜单进入第一幕；长按向右移动至训练木人，棍击出现可见火花且毛发计量亮起一格。暂停后切后台四秒，再次进入仍在同一进程且保留暂停画面；随后继续演出并跳跃。暂停前后的 2,074 × 1,167 游戏区域像素对照，所有通道差值均不超过 1/255。这是开场玩法及前后台恢复验证，不等同于全部章节通关、强制 GPU 丢失、性能测量或正式发行签名验收。此次适配仍为静音，后续章节和冷启动读取战绩仍需鸿蒙真机核对。[实体设备及打包帧记录](../measurements/harmonyos-lantern-shadows.json) · [Noto Sans SC 许可](https://github.com/google/fonts/blob/main/ofl/notosanssc/OFL.txt) · [既有 Android 对照](../measurements/fold7-lantern-shadows.json)
+2026-11-30 使用商业 DevEco 26.0.1 SDK 构建的 ARM64 开发签名 HAP（35,190,168 字节），在华为 Pura 70 Ultra（HarmonyOS 7.0.0.111）实体手机上实际运行。通过系统触点操作，横屏菜单进入第一幕；长按向右移动至训练木人，棍击出现可见火花且毛发计量亮起一格。暂停后切后台四秒，再次进入仍在同一进程且保留暂停画面；随后继续演出并跳跃。暂停前后的 2,074 × 1,167 游戏区域像素对照，所有通道差值均不超过 1/255。这是开场玩法及前后台恢复验证，不等同于全部章节通关、强制 GPU 丢失、性能测量或正式发行签名验收。该历史 HAP 为静音，随后可选 PCM 音频及其真机记录另列。后续章节完整通关和冷启动读取战绩仍需鸿蒙真机核对。[实体设备及打包帧记录](../measurements/harmonyos-lantern-shadows.json) · [Noto Sans SC 许可](https://github.com/google/fonts/blob/main/ofl/notosanssc/OFL.txt) · [既有 Android 对照](../measurements/fold7-lantern-shadows.json)
 
 ## 可选原生网络服务
 
@@ -308,3 +308,7 @@ node --test runtime-sdk/harmonyos/editor-mailbox.test.mjs
 ```
 
 Pura 70 Ultra / HarmonyOS 7 实机签名调试 HAP v20 已拉起系统键盘并通过键盘完成返回 `Egret7X`，但弹窗容器的命中策略阻止了实体按钮。修正版 v22 改为允许子控件的默认命中行为，保留独立遮罩及游戏触控保护。通过系统触控及自动输入 ASCII X，分别完成单行精确返回 `Egret7X` 和实际多行编辑后精确返回 `First\n第二行X`；多行初始值无损、显式取消、切后台四秒自动取消以及回前台重新打开并确认也已通过。独立核对游戏绘制的预期结果色和焦点/修改指示。[真机与初次失败记录](../../verification/devices/harmony-native-text-20261130.json)。真人中文输入法组字、实体键盘、无障碍、横竖屏旋转、其他机型与性能尚未验收。
+
+## 实际游戏 Release 验证
+
+完整便携《风雪山神庙》参见[正常工程与真机指南](../../knowledge-base/Cns/docs/harmonyos-snowtemple-device.md)及[对白 PCM 准备](../../knowledge-base/Cns/docs/harmonyos-snowtemple-audio.md)。[战役诊断](../../knowledge-base/Cns/docs/harmonyos-snowtemple-diagnostic.md)单独记录真机完整逻辑输入路径。灯影可选音频使用上文指南。两款游戏均以 Release 模式构建、以本地开发签名安装；实测依次使用同一临时测试应用身份，并非同时安装。[包体、边界和实机记录](../../verification/devices/harmony-release-games-20261130.json)。要在同一设备并行安装两个游戏，需要各自的包名和适配签名配置。上述不等于 AppGallery 正式上架验收。
