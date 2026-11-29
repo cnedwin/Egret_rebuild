@@ -61,6 +61,7 @@ for (let tick = 0; tick < 20 && context.EgretHarmonyStatus.state === 'opening'; 
 assert.equal(context.EgretHarmonyStatus.state, 'ready', context.EgretHarmonyStatus.message);
 const frames = [];
 let pageBytes = 0;
+let resident;
 const hash = value => createHash('sha256').update(Buffer.from(value)).digest('hex');
 if (values.world3d || values.skin || values.model) {
   if (values.model) {
@@ -119,6 +120,31 @@ if (values.world3d || values.skin || values.model) {
   assert.deepEqual(capture(), moved);
   assert.equal(hash(context.EgretHarmonyPages()[0].data), hash(page.data));
   frames.push(hash(before), hash(moved));
+  if (values.skin) {
+    const frame = (id, epoch, previous) => Buffer.from(context.EgretHarmonyFrame(id, epoch, previous));
+    const tap = (x,y) => {
+      assert.equal(context.EgretHarmonyPointer('down', 1, x, y), true);
+      assert.equal(context.EgretHarmonyPointer('up', 1, x, y), true);
+    };
+    const start = frame(100, 3, -1);
+    assert.equal(start.toString('ascii',0,4), 'E3D5');
+    const packets = [start];
+    for (const [id, x, y, definitions] of [[101,145,10,0],[102,80,60,0],[103,145,108,1]]) {
+      tap(x,y);
+      const delta = frame(id,3,id-1);
+      assert.equal(delta.toString('ascii',0,4), 'E3D6');
+      assert.equal(delta.readUInt32LE(160),id-1);
+      assert.equal(delta.readUInt32LE(12),definitions);
+      packets.push(delta);
+    }
+    const recovery = Buffer.from(context.EgretHarmonyRecoverWorldFrame(3,103));
+    context.EgretHarmonyPause();
+    context.EgretHarmonyResume();
+    assert.deepEqual(frame(103,4,-1),recovery);
+    const sizes = packets.map(packet => packet.length);
+    assert.deepEqual(sizes,[1416,644,644,952]);
+    resident = {packetBytes:sizes, geometryDefinitions:packets.map(p=>p.readUInt32LE(12)), recoveryBytes:recovery.length};
+  }
 } else if (values.atlas) {
   const scene = await createScene();
   try {
@@ -180,4 +206,4 @@ if (values.model) {
   assert.equal(interrupted.EgretHarmonyReadRequests(8).length,0);
   assert.throws(() => interrupted.EgretHarmonyPages(),/unavailable/);
 }
-console.log(JSON.stringify({ host: 'Node bare JS context', dimensions, files, pageBytes, frames, closed: true }, null, 2));
+console.log(JSON.stringify({ host: 'Node bare JS context', dimensions, files, pageBytes, frames, resident, closed: true }, null, 2));

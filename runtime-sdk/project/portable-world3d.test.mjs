@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createEngine, Sprite } from '@egret/engine';
 import {
-  Scene3D, Mesh3D, Texture3D, createPerspectiveCamera3D, createStandardMaterial3D, loadGltf3D
+  Scene3D, Mesh3D, Texture3D, createPerspectiveCamera3D, createPlaneGeometry3D, createStandardMaterial3D, loadGltf3D
 } from '@egret/engine/world3d';
 import { createPortableScene } from './portable-scene.mjs';
 import { createPortableWorld3D } from './portable-world3d.mjs';
@@ -85,4 +85,56 @@ test('portable static World3D emits a full Android packet, retires ownership and
   assert.equal(model.geometries[0].isDisposed, true);
   assert.equal(texture.isDisposed, true);
   assert.throws(() => player.frame(10), /unavailable/);
+});
+
+test('solid and textured views require opt-in and a matching predecessor before referencing geometry', () => {
+  const scene = new Scene3D(), camera = createPerspectiveCamera3D().setPosition(0,0,3);
+  const geometry = createPlaneGeometry3D(), material = createStandardMaterial3D();
+  const texture = new Texture3D({width:1,height:1,data:new Uint8Array([16,32,64,255])});
+  try {
+    scene.addChild(new Mesh3D(geometry,material));
+    const view = () => ({scene,camera});
+    const legacy = createPortableWorld3D(view);
+    const resident = createPortableWorld3D(view,{residentGeometry:true});
+    assert.throws(()=>createPortableWorld3D(view,{residentGeometry:1}),/boolean/);
+    const hud = Buffer.alloc(24);
+    hud.write('EGR2'); hud.writeUInt32LE(160,8); hud.writeUInt32LE(120,12);
+    const pages = new Map([[texture.source,1]]);
+    const frame = (world,tick,previous) => {
+      hud.writeUInt32LE(tick,4);
+      return Buffer.from(world.encode(hud,pages,7,previous)).toString('ascii',0,4);
+    };
+    assert.equal(frame(legacy,0,-1),'E3D1');
+    assert.equal(frame(legacy,1,0),'E3D1');
+    assert.equal(frame(resident,0,-1),'E3D1');
+    assert.equal(frame(resident,1,0),'E3D3');
+    material.map = texture;
+    assert.equal(frame(resident,2,1),'E3D2');
+    assert.equal(frame(resident,3,2),'E3D4');
+    assert.equal(frame(resident,5,3),'E3D2');
+    assert.throws(()=>resident.recover(7,3),/unavailable/);
+  } finally { texture.dispose(); material.dispose(); geometry.dispose(); }
+});
+
+test('a custom World3D encoder exposes only its returned byte range across the native bridge', async () => {
+  const scratch = Buffer.alloc(700,0xcc), payload = scratch.subarray(31,196);
+  const whole = new Uint8Array(165);
+  let recoveryBytes = payload;
+  const player = createPortableScene({},async host => {
+    const engine = await createEngine({host});
+    return {width:32,height:32,pages:[],
+      capture:()=>engine.captureSharedFrame({width:32,height:32,clearAlpha:0}),
+      world3D:{encode:()=>payload,recover:()=>recoveryBytes},close:()=>engine.dispose()};
+  });
+  try {
+    await player.start();
+    for (let index = 0; index < payload.length; index++) payload[index] = index;
+    const frame = player.frame(1,2,-1), recovered = player.recoverWorldFrame(2,1);
+    assert.deepEqual(Buffer.from(frame),payload);
+    assert.deepEqual(Buffer.from(recovered),payload);
+    payload.fill(0);
+    assert.equal(new Uint8Array(recovered)[1],1);
+    recoveryBytes = whole;
+    assert.strictEqual(player.recoverWorldFrame(2,1),whole.buffer);
+  } finally { await player.close(); }
 });

@@ -1,0 +1,284 @@
+{
+  "date": "2026-11-29",
+  "base": "50992ead",
+  "device": {
+    "model": "SM-F966U1",
+    "android": "17"
+  },
+  "backend": "Native GLES3, trimmed V8, externally test-signed Release APK",
+  "model": "runtime-sdk/examples/portable-skin",
+  "measurement": "Instrumented test-signed Android Release AAR. Read-only trace on the actual received bytes in ScriptSession.commands after packet admission. Rendering, JS caller and limits unchanged. Timing not measured.",
+  "reference": "Same authored project. The reference passes -1 for the predecessor to request a full packet on every frame. Camera, pose, rigid edit, Android surface reconstruction and close/reopen were driven on each installed APK.",
+  "runs": [
+    {
+      "mode": "reference",
+      "apkBytes": 64367330,
+      "apkSha256": "4d2431036150757ae3e65d1d6266e010430484cb6374e30336b83f14d9ac09f4",
+      "wireGroups": [
+        {
+          "epoch": 0,
+          "first": 0,
+          "last": 402,
+          "format": 5,
+          "definitions": 2,
+          "geometryBytes": 776,
+          "packetBytes": 1416,
+          "cameraHash": -2032885677,
+          "poseHash": -56511433,
+          "count": 403
+        },
+        {
+          "epoch": 0,
+          "first": 403,
+          "last": 615,
+          "format": 5,
+          "definitions": 2,
+          "geometryBytes": 776,
+          "packetBytes": 1416,
+          "cameraHash": 1485954408,
+          "poseHash": -56511433,
+          "count": 213
+        },
+        {
+          "epoch": 0,
+          "first": 616,
+          "last": 989,
+          "format": 5,
+          "definitions": 2,
+          "geometryBytes": 776,
+          "packetBytes": 1416,
+          "cameraHash": 1485954408,
+          "poseHash": 1540964860,
+          "count": 374
+        },
+        {
+          "epoch": 2,
+          "first": 990,
+          "last": 1092,
+          "format": 5,
+          "definitions": 2,
+          "geometryBytes": 776,
+          "packetBytes": 1416,
+          "cameraHash": 1485954408,
+          "poseHash": 1540964860,
+          "count": 103
+        }
+      ],
+      "frames": [
+        {
+          "stage": "neutral",
+          "width": 1099,
+          "height": 824,
+          "frame": 40,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "5cd8e9ef1eef748b0b535d238eca94a535e438c7a10aefdc06d52b9330c61015"
+        },
+        {
+          "stage": "camera",
+          "width": 1099,
+          "height": 824,
+          "frame": 459,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "a448b5501272b67219c87c221f06c8b79ccf8a0cd1c0fbe883d2e24de25c7545"
+        },
+        {
+          "stage": "pose",
+          "width": 1099,
+          "height": 824,
+          "frame": 673,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "66893a02393166bee3525aa6cb23f6ad05b48b7d79644006be71e3ead0ad3e42"
+        },
+        {
+          "stage": "geometry",
+          "width": 1099,
+          "height": 824,
+          "frame": 889,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "81c07a31e7254a04bc80ff7068bb48cd2c9b562d26ce5397b53da90967bd7932"
+        },
+        {
+          "stage": "restore",
+          "width": 1099,
+          "height": 824,
+          "frame": 1032,
+          "contexts": 2,
+          "residentPages": 1,
+          "rgbaSha256": "81c07a31e7254a04bc80ff7068bb48cd2c9b562d26ce5397b53da90967bd7932"
+        },
+        {
+          "stage": "reopen",
+          "width": 1099,
+          "height": 824,
+          "frame": 47,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "5cd8e9ef1eef748b0b535d238eca94a535e438c7a10aefdc06d52b9330c61015"
+        }
+      ],
+      "closed": {
+        "pages": 0,
+        "released": 1,
+        "disposed": true
+      }
+    },
+    {
+      "mode": "candidate",
+      "apkBytes": 64367278,
+      "apkSha256": "90d825647fef3c987932afad6c23a021889a858c44a03bada0e9c5febb1f2b11",
+      "wireGroups": [
+        {
+          "epoch": 0,
+          "first": 0,
+          "last": 0,
+          "format": 5,
+          "definitions": 2,
+          "geometryBytes": 776,
+          "packetBytes": 1416,
+          "cameraHash": -2032885677,
+          "poseHash": -56511433,
+          "count": 1
+        },
+        {
+          "epoch": 0,
+          "first": 1,
+          "last": 402,
+          "format": 6,
+          "definitions": 0,
+          "geometryBytes": 0,
+          "packetBytes": 644,
+          "cameraHash": -2032885677,
+          "poseHash": -56511433,
+          "count": 402
+        },
+        {
+          "epoch": 0,
+          "first": 403,
+          "last": 611,
+          "format": 6,
+          "definitions": 0,
+          "geometryBytes": 0,
+          "packetBytes": 644,
+          "cameraHash": 1485954408,
+          "poseHash": -56511433,
+          "count": 209
+        },
+        {
+          "epoch": 0,
+          "first": 612,
+          "last": 989,
+          "format": 6,
+          "definitions": 0,
+          "geometryBytes": 0,
+          "packetBytes": 644,
+          "cameraHash": 1485954408,
+          "poseHash": 1540964860,
+          "count": 377
+        },
+        {
+          "epoch": 0,
+          "first": 829,
+          "last": 829,
+          "format": 6,
+          "definitions": 1,
+          "geometryBytes": 308,
+          "packetBytes": 952,
+          "cameraHash": 1485954408,
+          "poseHash": 1540964860,
+          "count": 1
+        },
+        {
+          "epoch": 2,
+          "first": 990,
+          "last": 990,
+          "format": 5,
+          "definitions": 2,
+          "geometryBytes": 776,
+          "packetBytes": 1416,
+          "cameraHash": 1485954408,
+          "poseHash": 1540964860,
+          "count": 1
+        },
+        {
+          "epoch": 2,
+          "first": 991,
+          "last": 1083,
+          "format": 6,
+          "definitions": 0,
+          "geometryBytes": 0,
+          "packetBytes": 644,
+          "cameraHash": 1485954408,
+          "poseHash": 1540964860,
+          "count": 93
+        }
+      ],
+      "frames": [
+        {
+          "stage": "neutral",
+          "width": 1099,
+          "height": 824,
+          "frame": 35,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "5cd8e9ef1eef748b0b535d238eca94a535e438c7a10aefdc06d52b9330c61015"
+        },
+        {
+          "stage": "camera",
+          "width": 1099,
+          "height": 824,
+          "frame": 460,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "a448b5501272b67219c87c221f06c8b79ccf8a0cd1c0fbe883d2e24de25c7545"
+        },
+        {
+          "stage": "pose",
+          "width": 1099,
+          "height": 824,
+          "frame": 664,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "66893a02393166bee3525aa6cb23f6ad05b48b7d79644006be71e3ead0ad3e42"
+        },
+        {
+          "stage": "geometry",
+          "width": 1099,
+          "height": 824,
+          "frame": 886,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "81c07a31e7254a04bc80ff7068bb48cd2c9b562d26ce5397b53da90967bd7932"
+        },
+        {
+          "stage": "restore",
+          "width": 1099,
+          "height": 824,
+          "frame": 1032,
+          "contexts": 2,
+          "residentPages": 1,
+          "rgbaSha256": "81c07a31e7254a04bc80ff7068bb48cd2c9b562d26ce5397b53da90967bd7932"
+        },
+        {
+          "stage": "reopen",
+          "width": 1099,
+          "height": 824,
+          "frame": 45,
+          "contexts": 1,
+          "residentPages": 1,
+          "rgbaSha256": "5cd8e9ef1eef748b0b535d238eca94a535e438c7a10aefdc06d52b9330c61015"
+        }
+      ],
+      "closed": {
+        "pages": 0,
+        "released": 1,
+        "disposed": true
+      }
+    }
+  ],
+  "allSixSurfacesMatch": true,
+  "limits": "Android compatibility control. Separate evidence is needed for a signed iOS installation and commercial HarmonyOS JSVM, GPU and device lifecycle. No hardware timing measurement."
+}

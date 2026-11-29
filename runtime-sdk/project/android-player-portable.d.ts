@@ -35,11 +35,17 @@ declare module '@egret/native-world3d' {
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
-    encode(hud:Uint8Array,pages:ReadonlyMap<object,number>):Uint8Array;
+    encode(hud:Uint8Array,pages:ReadonlyMap<object,number>,epoch?:number,previousFrameId?:number):Uint8Array;
+    /** Reconstruct the current delta at the original tick after the host loses its geometry. */
+    recover?(epoch:number,frameId:number):Uint8Array;
   }
   /** Composite a native World3D view with the game's transparent EGR2 HUD. */
   export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D},
-    options?:Readonly<{skinning?:boolean}>):PortableWorldView;
+    options?:Readonly<{
+      skinning?:boolean;
+      /** Share unchanged geometry across draws accepted by the same native device generation. */
+      residentGeometry?:boolean;
+    }>):PortableWorldView;
   /** Keep this owner alive while its fixed pages are in use; dispose it when the view closes. */
   export function loadPortableGlb(assets:PlayerAssets,path:string,options?:Readonly<{
     firstPage?:number;signal?:AbortSignal;onProgress?:(bytesRead:number,totalBytes:number)=>void;

@@ -13,8 +13,8 @@
 | 目标 | 构建产物 | 宿主与首轮验收 |
 | --- | --- | --- |
 | Android | AAR 及生成的 Gradle 工程，可外部签名构建面向 API 36 的 arm64 APK／AAB。 | Fold7 已验证分包安装与覆盖升级恢复存档，GLES3 播放器已运行选定的 2D 和含 2D HUD 的 World3D 游戏，并从驻留几何恢复回放。《风雪山神庙》草料场中，蒙皮角色会投下月影，命中点光会照亮周围表面。更多图形档位及 Vulkan 待验证。[场景、包体与宿主选型](android-project-player.md#草料场光照) · [播放器与测量](android-project-player.md) |
-| iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。宿主支持带基础色贴图、四权重骨骼动画和 2D 界面的索引 World3D 完整帧、UIKit 触点路由和应用私有字符串存档；实体 iPhone 签名安装、系统实际触摸与前后台切换仍待验收。[构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
-| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | 宿主支持 EGR2 以及静态和蒙皮 3D 完整帧，按清单分块读取包内资源。JSVM 将帧交给 XComponent/NativeWindow、EGL/GLES3 和共用的 Rust 渲染器。应用私有存档采用原子替换。公开的 OpenHarmony API 20 构建将已编译的 ArkTS、arm64 原生宿主和游戏资源打入未签名 Release HAP。商用鸿蒙签名包及真机运行仍待验收。[鸿蒙指南](runtime-sdk-harmonyos.md) |
+| iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。宿主支持带基础色贴图、四权重骨骼动画和 2D 界面的索引 World3D 完整帧及可选的几何驻留和增量帧、UIKit 触点路由和应用私有字符串存档；实体 iPhone 签名安装、系统实际触摸与前后台切换仍待验收。[构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
+| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | 宿主支持 EGR2 以及静态和蒙皮 3D 场景，可选用几何驻留，按清单分块读取包内资源。JSVM 将帧交给 XComponent/NativeWindow、EGL/GLES3 和共用的 Rust 渲染器。应用私有存档采用原子替换。公开的 OpenHarmony API 20 构建将已编译的 ArkTS、arm64 原生宿主和游戏资源打入未签名 Release HAP。商用鸿蒙签名包及真机运行仍待验收。[鸿蒙指南](runtime-sdk-harmonyos.md) |
 | 微信小游戏 | 仓库工具导出 WebGL2 所需的 JS 入口、适配层、包内资产和工程配置。 | 2D 游戏已在模拟 wx 宿主进入玩法。微信开发者工具、客户端真机及平台提交待验证。[导出方法与限制](wechat-minigame.md) |
 | 抖音小游戏 | 含 JS 入口、平台配置和资源分包的抖音工程 | 使用宿主图形接口和一个上屏画布。各支持宿主分别验证画面合成和可选的 TTWebAssembly。 |
 
