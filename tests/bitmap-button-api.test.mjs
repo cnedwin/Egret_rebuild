@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as sdk from '@egret/engine';
-import { controlledBrowser } from './mouse-input.test.mjs';
+import { controlledBrowser } from './helpers/controlled-browser.mjs';
 import { captureDrawn } from './helpers/drawn-frame.mjs';
 
 export { sdk };
