@@ -114,7 +114,7 @@ test('TS06 the browser PNG controls are dealt to exactly four files', () => {
   }
 });
 
-test('TS07 every Windows job consumes the single verified toolchain without weakening the gate', () => {
+test('TS07 Windows jobs recover the pinned toolchain without retaining a run artifact', () => {
   const workflow = read('.github/workflows/ci.yml');
   const job = name => {
     const start = workflow.indexOf('\n  ' + name + ':\n');
@@ -129,8 +129,7 @@ test('TS07 every Windows job consumes the single verified toolchain without weak
   assert.ok(prepare.includes('actions/cache/restore@'));
   assert.ok(prepare.includes('actions/cache/save@'));
   assert.ok(prepare.includes("github.event_name == 'push' && github.ref == 'refs/heads/main'"));
-  assert.ok(prepare.includes('actions/upload-artifact@'));
-  assert.ok(prepare.includes('overwrite: true'));
+  assert.doesNotMatch(workflow, /uses: actions\/(?:upload|download)-artifact@/);
   assert.ok(!workflow.includes('restore-keys:'));
   const cacheKeys = [...workflow.matchAll(/^          key: (egret-pwsh-windows-x64-.+)$/gm)].map(match => match[1]);
   assert.equal(cacheKeys.length, 4);
@@ -138,26 +137,21 @@ test('TS07 every Windows job consumes the single verified toolchain without weak
     [...new Set(cacheKeys)],
     ["egret-pwsh-windows-x64-${{ hashFiles('tools/windows-pwsh-lock.json') }}"]
   );
-  const artifactNames = [...workflow.matchAll(/^          name: (egret-pwsh-windows-x64-.+)$/gm)].map(
-    match => match[1]
-  );
-  assert.equal(artifactNames.length, 3);
-  assert.equal(new Set(artifactNames).size, 1);
   assert.equal(workflow.split('EGRET_PWSH_MIRROR_URL: ${{ vars.EGRET_PWSH_MIRROR_URL }}').length - 1, 3);
-  // Only the transfer actions may continue after a failure; the helper always checks the content.
+  // Only cache transport may continue after a failure; the helper always checks the content.
   for (const step of workflow.split(/\n      - /).filter(step => step.includes('continue-on-error: true'))) {
-    assert.match(step, /uses: actions\/(?:cache\/(?:restore|save)|(?:upload|download)-artifact)@[0-9a-f]{40}/);
+    assert.match(step, /uses: actions\/cache\/(?:restore|save)@[0-9a-f]{40}/);
     assert.doesNotMatch(step, /run: node tools\/windows-pwsh\.mjs/);
   }
   for (const name of ['windows', 'windows-tests']) {
     const worker = job(name);
     assert.ok(worker.includes('needs: [route, prepare-windows-toolchain]'));
     assert.ok(worker.includes('node tools/windows-pwsh.mjs probe'));
-    assert.ok(worker.includes('actions/download-artifact@'));
+    assert.ok(worker.includes('actions/cache/restore@'));
     assert.ok(worker.includes('node tools/windows-pwsh.mjs prepare'));
     assert.ok(worker.includes('node tools/windows-pwsh.mjs install'));
-    assert.ok(worker.includes("if: steps.pwsh-probe.outputs.ready != 'true'"));
-    assert.ok(worker.includes("if: steps.pwsh-artifact.outcome == 'failure'"));
+    assert.equal(worker.split("if: steps.pwsh-probe.outputs.ready != 'true'").length - 1, 2);
+    assert.ok(worker.indexOf('actions/cache/restore@') < worker.indexOf('node tools/windows-pwsh.mjs prepare'));
     assert.match(
       worker,
       /- name: Install and validate exact PowerShell\n        shell: pwsh\n        run: node tools\/windows-pwsh\.mjs install\n/

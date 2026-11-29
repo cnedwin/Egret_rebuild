@@ -50,7 +50,12 @@ def archive_display_name(project, original, target):
     return name, True
 
 
-def verify_app(app, bundle, team, scene, temporary, log, expected_name=None, named_project=False):
+def verify_rust_notice(app, expected_sha256):
+    if digest(app / "rust-library.html") != expected_sha256:
+        raise ValueError("The signed Rust library notice differs from the build toolchain copy.")
+
+
+def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expected_name=None, named_project=False):
     """Match the application, signing certificate and grants to the embedded profile."""
     def output(*args):
         return subprocess.check_output(args, stderr=log)
@@ -90,6 +95,7 @@ def verify_app(app, bundle, team, scene, temporary, log, expected_name=None, nam
             raise ValueError("The application signing certificate is missing or differs from the profile.")
     if "arm64" not in output("/usr/bin/lipo", "-archs", app / info["CFBundleExecutable"]).decode().split():
         raise ValueError("The signed application has no arm64 device executable.")
+    verify_rust_notice(app, rust_notice_sha)
     resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
     resources.extend(file.name for file in scene.glob("asset-*.data"))
@@ -97,7 +103,7 @@ def verify_app(app, bundle, team, scene, temporary, log, expected_name=None, nam
         if digest(scene / name) != digest(app / name):
             raise ValueError(f"The signed copy of {name} differs from the prepared game.")
     return {"displayName": display_name, "signedArm64": True, "developmentProfileVerified": True, "preparedFilesVerified": len(resources),
-            "sceneSha256": digest(app / "scene.js"), "assetsManifestSha256": digest(app / "assets.json")}
+            "rustLibraryNoticeSha256": rust_notice_sha, "sceneSha256": digest(app / "scene.js"), "assetsManifestSha256": digest(app / "assets.json")}
 
 
 def package(args):
@@ -144,9 +150,10 @@ def package(args):
         scratch = Path(work)
         try:
             archived_app = one(archive / "Products/Applications", "*.app")
-            archive_proof = verify_app(archived_app, args.bundle_id, args.team_id, scene, scratch, log, name, named)
+            rust_notice_sha = digest(build / "device/rust-library.html")
+            archive_proof = verify_app(archived_app, args.bundle_id, args.team_id, scene, scratch, log, rust_notice_sha, name, named)
             subprocess.run(["/usr/bin/ditto", "-x", "-k", ipa, scratch], stdout=log, stderr=log, check=True)
-            package_proof = verify_app(one(scratch / "Payload", "*.app"), args.bundle_id, args.team_id, scene, scratch, log, name, named)
+            package_proof = verify_app(one(scratch / "Payload", "*.app"), args.bundle_id, args.team_id, scene, scratch, log, rust_notice_sha, name, named)
         except (OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.CalledProcessError) as error:
             log.write((str(error) + "\n").encode("utf-8"))
             raise ValueError(f"Verification failed. See {out / 'verify.log'}. The archive and IPA were preserved.") from error

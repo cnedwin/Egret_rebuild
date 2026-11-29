@@ -210,22 +210,10 @@ jobs:
             cmp "$asset" "$yard_sim/$(basename "$asset")"
           done
           (cd "$yard_app" && shasum -a 256 EgretPlayer scene.js assets.json asset-*.data) > "$RUNNER_TEMP/yard-archive.sha256"
-      - name: Keep the unsigned iPhone archive
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: ios-unsigned-xcarchive
-          path: |
-            ${{ runner.temp }}/EgretRuntime-iOS-unsigned.xcarchive.zip
-            ${{ runner.temp }}/EgretRuntime-iOS-unsigned.sha256
-            ${{ runner.temp }}/EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip
-            ${{ runner.temp }}/EgretRuntime-iOS-model-QA-unsigned.sha256
-            ${{ runner.temp }}/EgretRuntime-iOS-skin-unsigned.xcarchive.zip
-            ${{ runner.temp }}/EgretRuntime-iOS-skin-unsigned.sha256
-            ${{ runner.temp }}/duel-archive.sha256
-            ${{ runner.temp }}/yard-archive.sha256
-            ${{ runner.temp }}/full-game.sha256
-          compression-level: 0
-          if-no-files-found: error
+      - name: Record digests of the validated iPhone archives and staged games
+        run: |
+          cd "$RUNNER_TEMP"
+          cat EgretRuntime-iOS-{unsigned,model-QA-unsigned,skin-unsigned}.sha256 duel-archive.sha256 yard-archive.sha256 full-game.sha256 >> "$GITHUB_STEP_SUMMARY"
       - name: Run JavaScriptCore and report simulator Metal availability
         run: |
           python3 runtime-sdk/ios/verify-simulator.py --app "$RUNNER_TEMP/ios/simulator/product/EgretPlayer.app" --world-app "$RUNNER_TEMP/world/simulator/product/EgretPlayer.app" --model-app "$RUNNER_TEMP/model/simulator/product/EgretPlayer.app" --skin-app "$RUNNER_TEMP/skin/simulator/product/EgretPlayer.app" --duel-app "$RUNNER_TEMP/duel/simulator/product/EgretPlayer.app" --yard-app "$RUNNER_TEMP/yard/simulator/product/EgretPlayer.app" --full-app "$RUNNER_TEMP/full-qa/simulator/product/EgretPlayer.app" --effects-app "$RUNNER_TEMP/effects/simulator/product/EgretPlayer.app" --out "$RUNNER_TEMP/evidence" --runtime-version 26.2 --device-name "iPhone 16"
@@ -235,5 +223,7 @@ jobs:
         if: always()
         with:
           name: ios-simulator-receipt
-          path: ${{ runner.temp }}/evidence/
+          path: |
+            ${{ runner.temp }}/evidence/**/*.json
+            ${{ runner.temp }}/evidence/failure-launchd.txt
           if-no-files-found: warn

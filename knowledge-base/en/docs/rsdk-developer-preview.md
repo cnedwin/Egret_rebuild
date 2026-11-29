@@ -1,0 +1,125 @@
+# Android and iOS RSDK developer preview
+
+English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
+
+RSDK **0.1.0-preview.1** ships as two source kits. Use the Android kit to build an arm64 player AAR and Gradle game, or the iOS kit to build a Metal app and export a development-signed IPA. Both kits include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine version.
+
+## Assemble the two local source kits
+
+With Git, Python 3 and Node 26.7.0 installed, run the following Bash commands in the engine checkout at the revision you intend to test. The packager reads committed files and requires a new output directory. It writes two platform ZIPs and `SHA256SUMS` locally. For a CI-tested revision, compare the ZIP digests to the **RSDK developer preview** job summary. The native CI jobs keep only their checksums and test results online. [Workflow runs](https://github.com/cnedwin/Egret_rebuild/actions/workflows/rsdk-preview.yml)
+
+```bash
+python3 runtime-sdk/preview/pack.py --revision HEAD --out ../rsdk-preview-delivery
+cd ../rsdk-preview-delivery
+```
+
+## Verify and open the kit
+
+A recipient can start here from the directory containing both ZIPs and their checksum file. Set `PLATFORM=android` or `PLATFORM=ios` in the commands below. Keep the same shell open for the platform steps. First-time installation requires access to the package registries.
+
+```bash
+shasum -a 256 -c SHA256SUMS
+PLATFORM=ios
+OUT="$(mktemp -d)"
+mkdir "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-0.1.0-preview.1.zip" -d "$OUT/kit"
+cd "$OUT/kit"
+node runtime-sdk/preview/verify.mjs
+npm install --global pnpm@11.25.0 --ignore-scripts
+pnpm install --frozen-lockfile --ignore-scripts
+node tools/build.mjs
+npm install --prefix "$OUT/bundler" --no-save --ignore-scripts esbuild@0.28.2
+BUNDLER="$OUT/bundler/node_modules/esbuild"
+RSDK_PREVIEW_PLATFORM="$PLATFORM" node --test runtime-sdk/examples/preview-game/preview.test.mjs
+GAME="$OUT/preview-game"
+GAME_NAME="Wind Pennant"
+ANDROID_ID=org.egret.example.preview
+node runtime-sdk/examples/preview-game/prepare.mjs "$GAME"
+```
+
+The source verifier checks the extracted files against `kit.json` before installing dependencies. The example preparer generates the skinned model locally and writes the playable project into `$GAME`. To package another game, point `GAME` at its directory containing `project.json`, the game module and its declared assets. The two hosts can share an `openGame(host)` implementation and game assets. The Android entry installs that implementation into its player. [Portable game contract](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/native-portable-project.md)
+
+## Prepare the full SnowTemple campaign
+
+To package **风雪山神庙 (SnowTemple)**, install JDK 17 and set `JAVA_HOME` to that JDK. From the extracted kit, select the same demo revision as the preview CI. The game supplies the revision's source lock. The preparer checks the rules, chapter data, saves, models, music, effects and notices before generating the shared native project. Its 58 named assets include the five converted character models.
+
+```bash
+GAME_REVISION=8b7db2a36a58499020aa93fe11bbedb29f96dffe
+DEMO="$OUT/ported-games"
+git init -q "$DEMO"
+git -C "$DEMO" remote add origin https://github.com/cnedwin/PortedGamesEgret.git
+git -C "$DEMO" sparse-checkout set SnowTemple
+git -C "$DEMO" fetch --depth 1 --filter=blob:none origin "$GAME_REVISION"
+git -C "$DEMO" checkout --detach FETCH_HEAD
+test "$(git -C "$DEMO" rev-parse HEAD)" = "$GAME_REVISION"
+GAME="$OUT/snowtemple"
+GAME_NAME="风雪山神庙"
+ANDROID_ID=org.egret.example.snowtemple
+node "$DEMO/SnowTemple/tools/prepare-native.mjs" "$PWD" "$GAME"
+node runtime-sdk/examples/snowtemple/check-full-project.mjs "$GAME" "$DEMO/SnowTemple"
+```
+
+Continue with either platform below using the new `GAME`. For a campaign playtest, start the chapter, enter wave two after choosing a lesson, background and reopen the app, then cold-launch it. Verify the saved wave, lessons and character state. Fight through both boss phases and try the post-clear challenge. The original game rules and assets run through the RSDK native input, rendering and audio interfaces.
+
+## Build the Android APK
+
+Install JDK 17, Gradle 8.11.1, Rust via rustup and the Android SDK command-line tools. Set `JAVA_HOME` and `ANDROID_HOME` to their installation paths. Accept the required Android SDK licenses on the build machine. The example uses trimmed V8, arm64-v8a, minimum API 29 and target API 36. The AAR builder fetches the selected Javet runtime by SHA-256. Gradle retrieves the Android build plugin and dependencies on its first build.
+
+```bash
+export RUSTUP_TOOLCHAIN=1.100.0
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+  'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+node runtime-sdk/android/player/build-aar.mjs --v8-profile trimmed --jdk "$JAVA_HOME" \
+  --ndk "$ANDROID_HOME/ndk/27.2.12479018" --out "$OUT/player.aar"
+node runtime-sdk/android/player/create-app.mjs --project "$GAME" --verify-delivery-inputs \
+  --aar "$OUT/player.aar" --esbuild "$BUNDLER" --id "$ANDROID_ID" \
+  --name "$GAME_NAME" --out "$OUT/application"
+gradle -p "$OUT/application" assembleDebug
+APK="$OUT/application/build/outputs/apk/debug/EgretGame-debug.apk"
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+```
+
+Keep the locally generated `$OUT/player.aar` for future exports with the same kit version and inputs. You can rerun `create-app.mjs` with that AAR and a new output directory after changing the game.
+
+For a phone, select its serial from `adb devices`, set `DEVICE` to that serial and check `adb -s "$DEVICE" shell pm list packages` for the chosen temporary application ID before installation. Use a fresh ID if it is already installed so its app and saves remain intact. Install with `adb -s "$DEVICE" install "$APK"` and open the game from the launcher. To build for an existing application, choose its own application ID and signer. The Android release guide covers release APK/AAB signing and upgrades. [Android release signing](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/android-project-player.md#build-a-signed-local-release)
+
+## Build on a Mac and install on iPhone
+
+Install Xcode with an iOS SDK, Python 3, CMake 3.24 or newer, and Rust via rustup. The deployment target is iOS 16.4. This simulator build needs no signing identity. CI uses Xcode 26.2.
+
+```bash
+export RUSTUP_TOOLCHAIN=1.100.0
+sim_target=aarch64-apple-ios-sim
+[[ "$(uname -m)" == arm64 ]] || sim_target=x86_64-apple-ios
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$sim_target,aarch64-apple-ios"
+node runtime-sdk/ios/prepare.mjs --project "$GAME" --esbuild "$BUNDLER" --out "$OUT/scene"
+bash runtime-sdk/ios/build.sh simulator "$OUT/build" "$OUT/scene"
+```
+
+For a physical iPhone, enable Developer Mode, pair it in Xcode and provision a dedicated test bundle ID for your team and registered device. Install the corresponding Apple Development identity with its private key in the Mac keychain and its development profile on the Mac. Set `APPLE_TEAM_ID` and `EGRET_BUNDLE_ID` to those values. Select the iPhone in `xcrun devicectl list devices` and set `DEVICE` to its identifier. Before installation, use `xcrun devicectl device info apps --device "$DEVICE"` to verify the temporary game and any planned UI test runner IDs are unused. If a chosen ID is present, provision a fresh ID to preserve the existing app and its saves. Choose a fresh output directory on every packaging attempt.
+
+```bash
+python3 runtime-sdk/ios/package-game.py --project "$GAME" --esbuild "$BUNDLER" \
+  --team-id "$APPLE_TEAM_ID" --bundle-id "$EGRET_BUNDLE_ID" --out "$OUT/device"
+mkdir "$OUT/install"
+ditto -x -k "$OUT/device/export/"*.ipa "$OUT/install"
+xcrun devicectl device install app --device "$DEVICE" "$OUT/install/Payload/EgretPlayer.app"
+xcrun devicectl device process launch --device "$DEVICE" "$EGRET_BUNDLE_ID"
+```
+
+Keep `$OUT/device/package-receipt.json` with the tested IPA. The packager verifies the archive and exported app, development grants, signer, arm64 executable and staged game resources. It records the IPA digest. The iOS distribution scope for this preview is local development installation on registered devices. TestFlight and App Store distribution require a separate signing and upload workflow.
+
+## Exercise the same game on either phone
+
+1. Launch Wind Pennant in landscape. Find the moving two-bone pennant, the Chinese bitmap label 风向, the cycling amber lamps and the bottom row of controls. A fresh installation opens at CALM.
+2. Tap the left control to pause, then tap it again to resume. Tap the middle control to seek to a fixed raised pose and pause. Check that PLAY appears and the third lamp stays lit.
+3. Drag the right-hand scroll thumb to the far right until GALE is visible. Record the resulting view. Press Home and reopen the game, then terminate just the game and launch it again under the same application ID. Check that GALE, PLAY, the third lamp and the raised pose survive the cold launch. Tap the left control to continue playing.
+4. Save the observations or screenshots before cleanup, including after a failure or interruption. On Android stop the temporary game with `adb -s "$DEVICE" shell am force-stop "$ANDROID_ID"`, confirm `adb -s "$DEVICE" shell pidof "$ANDROID_ID"` returns no PID, then use `adb -s "$DEVICE" uninstall "$ANDROID_ID"`. Check that the exact ID is absent in `adb -s "$DEVICE" shell pm list packages`. Repeat for any temporary test runner installed for this run.
+5. On iOS use `xcrun devicectl device info processes --device "$DEVICE"` to find the temporary game and runner processes. Terminate each live PID with `xcrun devicectl device process terminate --device "$DEVICE" --pid "$PID"` and list the processes again. For each temporary bundle ID installed for the run, use `xcrun devicectl device uninstall app --device "$DEVICE" "$BUNDLE_ID"`, then verify that each ID is absent in `xcrun devicectl device info apps --device "$DEVICE"`. Restore any device orientation changed for testing. These steps apply to both sample games.
+
+The sample exercises baked Chinese labels, UI action and scroll routing, 2D sequence control and a prepared skinned model behind a transparent quad HUD. System text editing and IME, general Spine playback on iOS, advanced effects over a 3D HUD, and Android's extended world lighting fall outside this cross-platform acceptance sample.
+
+## Sources and notices
+
+The preview kits carry the shared example source and its procedural model generator. Prepare full game projects from a separate checkout of the game repository at the intended revision. Keep their game assets and generated install packages in the local build directory. Preserve the licenses and notices from the game and player. First-party kit code and Wind Pennant use Apache-2.0. The player builds include applicable notices for the rendering predicate library and selected Android runtime. Signing keys belong to the application owner.

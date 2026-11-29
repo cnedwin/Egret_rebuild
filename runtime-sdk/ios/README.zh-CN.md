@@ -90,9 +90,9 @@ Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选
 
 使用 `createPortableWorld3D(view, {skinning:true})` 可以绘制使用不透明基色贴图的骨骼角色。每套骨架最多 56 个关节，每个顶点最多受四个关节影响。Metal 接收完整的 E3D5 帧，将最多 3,584 字节的骨骼矩阵直接写入绘制命令。连续使用同一组矩阵的绘制沿用上一次绑定。同帧刚体沿用各自的模型变换。重建渲染器后，可从完整帧恢复网格、姿态和透明 2D 界面。[Metal 缓冲区绑定](https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/BufferBindings.html)
 
-`runtime-sdk/examples/portable-skin/prepare.mjs` 与下文的模型生成器使用相同的输出目录参数。模拟器从 glTF 自带的动画中取两个姿态，均在第 7 帧验收，核对固定的根部、移动的尖端和触控后露出的后方网格。验收产物保留两份 Metal 像素、系统合成截图和第二次启动的记录。使用同一生成工程，按下文的设备构建与签名步骤即可在实体 iPhone 上复验。
+`runtime-sdk/examples/portable-skin/prepare.mjs` 与下文的模型生成器使用相同的输出目录参数。模拟器从 glTF 自带的动画中取两个姿态，均在第 7 帧验收，核对固定的根部、移动的尖端和触控后露出的后方网格。模拟器读取两帧 Metal 像素并检查系统合成截图。CI 保存两次启动的 JSON 记录，本地运行还会在指定输出目录中留下截图。使用同一生成工程，按下文的设备构建与签名步骤即可在实体 iPhone 上复验。
 
-`ios-unsigned-xcarchive` 产物包含 `EgretRuntime-iOS-skin-unsigned.xcarchive.zip` 及 SHA-256 校验值。这个 arm64 归档包含可交互的旗帜及其模型。安装前需使用应用所有者的签名身份与描述文件。
+CI 将本次生成的 arm64 旗帜示例归档的 SHA-256 写入任务摘要。要安装此示例，在自己的 Mac 上生成归档，再用应用所有者的开发签名身份和描述文件签名。
 
 ## 构建可在真机游玩的开发版 IPA
 
@@ -181,7 +181,7 @@ EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=com.example.egret.modelqa \
   bash runtime-sdk/ios/build.sh device "$OUT/model-qa" "$OUT/model-scene"
 ```
 
-托管构建同时保留默认应用和专用的未签名 arm64 归档 `EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip`。真机安装需要使用已注册的应用标识、签名身份和描述文件。验收应用将模型读取记录和渲染采样写入其 Documents 目录。模拟器用打包清单中的大小核对中途取消和完整七块重读，再验证前后模型、贴图、界面和恢复后的像素。原生记录分别统计取消时仍在进行的读取，以及随后丢弃的过期回调。
+托管工作流为模型验收应用构建未签名的 arm64 归档，并将归档的 SHA-256 写入任务摘要。真机安装需要使用已注册的应用标识、签名身份和描述文件。验收应用将模型读取记录和渲染采样写入其 Documents 目录。模拟器用打包清单中的大小核对中途取消和完整七块重读，再验证前后模型、贴图、界面和恢复后的像素。原生记录分别统计取消时仍在进行的读取，以及随后丢弃的过期回调。
 
 真机工程可在没有发行凭据时生成未签名归档。导出签名包前先设置已登记的 bundle ID，再生成工程。在 Xcode 工程的 Signing & Capabilities 选择自己的开发团队、证书和匹配的描述文件。选择通用 iOS 设备后通过 Product → Archive 归档，在 Organizer 选择 Distribute App，使用适用于账号及设备的分发方式。导出签名 IPA，并保留对应归档和导出设置供下个版本使用。
 
@@ -193,7 +193,7 @@ bash runtime-sdk/ios/package-device.sh "$OUT/custom-build/device/EgretIosPlayer.
   "$OUT/MyGame.xcarchive" "$OUT/ipa" "$EXPORT_OPTIONS_PLIST"
 ```
 
-托管构建输出 `ios-unsigned-xcarchive`，包含样例未签名的 arm64 归档及 SHA-256。先解开 GitHub 工件，用 `shasum -a 256 -c EgretRuntime-iOS-unsigned.sha256` 核对内部 ZIP，然后在 macOS 用 `ditto -x -k EgretRuntime-iOS-unsigned.xcarchive.zip .` 展开。发行自己的游戏时，使用上面的 bundle ID 和入口重新生成工程并归档。签名 IPA 导出、描述文件、真机安装和商店审核须使用相应 Apple 凭据及设备。
+托管构建验证未签名的 arm64 归档，并在任务摘要中记录其校验值。使用上文的工程、bundle ID 和游戏入口在自己的 Mac 上生成归档。导出开发版 IPA 和真机安装需要应用所有者的签名身份、描述文件和已注册设备。
 
 ### 导出独立的真机验收应用
 

@@ -90,9 +90,9 @@ The simulator workflow runs this reference and the 2D fixture on one boot. Its W
 
 Use `createPortableWorld3D(view, {skinning:true})` for opaque textured characters with up to 56 joints and four influences per vertex. Metal reads a complete E3D5 frame and copies up to 3,584 bytes of bone matrices into the command buffer as inline vertex data. Consecutive draws using the same palette reuse the binding. Rigid meshes in the same frame retain their own model transforms. The full frame can restore the mesh, pose and transparent 2D HUD after renderer reconstruction. [Metal buffer bindings](https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/MTLBestPracticesGuide/BufferBindings.html)
 
-The `runtime-sdk/examples/portable-skin/prepare.mjs` generator accepts the same output-directory argument as the model generator below. The iOS simulator checks two poses from its authored glTF clip at frame 7, including the stationary root, the moving tip and the rear geometry uncovered by the gesture. The receipt artifact contains both Metal pixel readbacks, the presented screenshot and a second launch. Use the same generated project with the device build and signing steps below for a physical iPhone run.
+The `runtime-sdk/examples/portable-skin/prepare.mjs` generator accepts the same output-directory argument as the model generator below. The iOS simulator checks two poses from its authored glTF clip at frame 7, including the stationary root, the moving tip and the rear geometry uncovered by the gesture. The simulator reads both Metal frames and checks a composed screenshot. CI keeps the JSON receipts from the two launches. Local runs also retain the screenshot in the selected output directory. Use the same generated project with the device build and signing steps below for a physical iPhone run.
 
-The `ios-unsigned-xcarchive` artifact includes `EgretRuntime-iOS-skin-unsigned.xcarchive.zip` and its SHA-256 checksum. This arm64 archive contains the interactive pennant and its model. Installation requires the app owner's signing identity and provisioning profile.
+The CI job records the SHA-256 of its local arm64 pennant archive. To install this example, generate it on your Mac and sign with the application owner’s development identity and provisioning profile.
 
 ## Build a playable development IPA
 
@@ -181,7 +181,7 @@ EGRET_QA_RECEIPT=ON EGRET_BUNDLE_ID=com.example.egret.modelqa \
   bash runtime-sdk/ios/build.sh device "$OUT/model-qa" "$OUT/model-scene"
 ```
 
-The hosted workflow keeps a second unsigned arm64 archive, `EgretRuntime-iOS-model-QA-unsigned.xcarchive.zip`, alongside the default app. For phone testing, use your registered bundle identifier, signing identity and provisioning profile. The QA app records model reads and the rendered samples in its Documents directory. The simulator check compares the staged model length against a canceled read and a complete seven-chunk retry, then checks the foreground mesh, its texture, the rear mesh, the HUD, and the recovered frame. The receipt distinguishes an outstanding canceled pull from a stale completion discarded by the native reader.
+The hosted workflow builds an unsigned arm64 archive for the model QA app and records its SHA-256 in the job summary. For phone testing, use your registered bundle identifier, signing identity and provisioning profile. The QA app records model reads and the rendered samples in its Documents directory. The simulator check compares the staged model length against a canceled read and a complete seven-chunk retry, then checks the foreground mesh, its texture, the rear mesh, the HUD, and the recovered frame. The receipt distinguishes an outstanding canceled pull from a stale completion discarded by the native reader.
 
 The device project can also archive without distribution credentials. To export a signed build, set your registered bundle ID before generating it. Select your development team, signing certificate and matching provisioning profile in the generated Xcode project's Signing & Capabilities. Use Product → Archive with a generic iOS device destination. In Organizer choose Distribute App and the method applicable to your account and devices. Export the signed IPA and keep the matching archive and export settings for subsequent versions.
 
@@ -193,7 +193,7 @@ bash runtime-sdk/ios/package-device.sh "$OUT/custom-build/device/EgretIosPlayer.
   "$OUT/MyGame.xcarchive" "$OUT/ipa" "$EXPORT_OPTIONS_PLIST"
 ```
 
-The hosted build publishes `ios-unsigned-xcarchive` with the sample’s unsigned arm64 archive and its SHA-256. Extract the GitHub artifact, check the inner ZIP with `shasum -a 256 -c EgretRuntime-iOS-unsigned.sha256`, and expand it on macOS with `ditto -x -k EgretRuntime-iOS-unsigned.xcarchive.zip .`. For your own identity and game, generate the project and archive with the bundle ID and entry above. IPA export, provisioning, device installation and App Store acceptance require the corresponding Apple credentials and devices.
+The hosted build checks the unsigned arm64 archive and records its digest in the job summary. Build the archive on your Mac using the project, bundle ID and entry above. Development IPA export and physical installation use the application owner’s signing identity, provisioning profile and registered device.
 
 ### Export a dedicated device QA app
 
