@@ -168,8 +168,14 @@ test('Harmony audio forwards only packaged names and preserves the shared voice 
   const manifest = { 'cues.wav': { resource, bytes: 70000 }, oversized: { resource, bytes: 16 * 1024 * 1024 + 1 } };
   const calls = [];
   const audio = {
-    play(...args) { calls.push(args); return 42; },
-    gain(...args) { calls.push(args); return true; },
+    play(...args) {
+      calls.push(args);
+      return 42;
+    },
+    gain(...args) {
+      calls.push(args);
+      return true;
+    },
     alive: id => id === 42,
     stop: id => id === 42,
     master: value => value === 0.5
@@ -183,8 +189,7 @@ test('Harmony audio forwards only packaged names and preserves the shared voice 
   await session.ready;
   assert.equal(host.audio.play('cues.wav', { first: 180, count: 450, loop: true, gain: 0.25, pan: -1 }), 42);
   assert.deepEqual(calls.shift(), [resource, 70000, 180, 450, true, 0.25, -1]);
-  for (const name of ['../cues.wav', 'oversized', 'constructor'])
-    assert.equal(host.audio.play(name), 0);
+  for (const name of ['../cues.wav', 'oversized', 'constructor']) assert.equal(host.audio.play(name), 0);
   assert.equal(host.audio.gain(42, 0.7), true);
   assert.deepEqual(calls.shift(), [42, 0.7]);
   assert.equal(host.audio.alive(42), true);
@@ -194,7 +199,7 @@ test('Harmony audio forwards only packaged names and preserves the shared voice 
   assert.equal(host.audio.play('cues.wav'), 0);
   session.resume();
   assert.equal(host.audio.play('cues.wav'), 42);
-  assert.deepEqual(calls.shift(), [resource,70000,0,0,false,1,0]);
+  assert.deepEqual(calls.shift(), [resource, 70000, 0, 0, false, 1, 0]);
   await session.close();
   assert.equal(host.audio.play('cues.wav'), 0);
   assert.equal(host.audio.alive(42), false);
