@@ -1,0 +1,201 @@
+{
+  "schema": "egret-portable-duel-device/1",
+  "device": "Samsung Galaxy Z Fold7",
+  "android": "17",
+  "graphics": "Native GLES3",
+  "scriptHost": "Trimmed V8",
+  "build": {
+    "mode": "arm64-v8a signed Release APK, local QA key",
+    "apkSha256": "487ebd87fbf1f653a59de13bde48aa543503dbd06d29b20723a68af8cc834da2",
+    "apkBytes": 67682484,
+    "aarSha256": "e2dc4e944037889cdb0d7b499eb72a667ee12b32909de600c928edd849db3027",
+    "modelSha256": [
+      {
+        "name": "hero-low.egret-model",
+        "sha256": "93868ece6897ba360cc1a9d03d473c015bd4fcc4e5b7be654e22390353c273c0"
+      },
+      {
+        "name": "blade-low.egret-model",
+        "sha256": "e482349a8214eb01bbdf41bdf71a51d919975ac722385cdc4f1ee339c0cdf730"
+      }
+    ],
+    "gameSourceCommit": "4172514ea4369fd9aaf433403423340e8db072ee"
+  },
+  "method": "Android shell-injected press and hold / tap on the real game surface. A QA-only Java bridge log read the already-admitted E3G1 array lengths on a reset draw. All other counts come from device diagnostics; terminal state comes from the owned game close. Surface hashes use the visible Android screenshot after foreground composition settles.",
+  "initial": {
+    "epoch": 0,
+    "id": 0,
+    "flags": 3,
+    "drawBytes": 9296,
+    "draws": 8,
+    "batches": [
+      2001236,
+      1540608
+    ],
+    "geometryBytes": 3541796
+  },
+  "afterBackground": {
+    "epoch": 2,
+    "id": 2811,
+    "flags": 3,
+    "drawBytes": 9360,
+    "draws": 8,
+    "batches": [
+      2001236,
+      1540608
+    ],
+    "geometryBytes": 3541796
+  },
+  "stages": [
+    {
+      "name": "ready",
+      "surface": [
+        1465,
+        824
+      ],
+      "rgbaSha256": "f834de3065178eae7de75ed28d323edb7c14ff0ff6e97ca94d3dd5beb566d799",
+      "contexts": 1,
+      "pages": 7
+    },
+    {
+      "name": "victory",
+      "surface": [
+        1465,
+        824
+      ],
+      "rgbaSha256": "87583b273aeaf91b132df56b1c6087fea20e34bad9d95954bc8065bb08b928e6",
+      "contexts": 1,
+      "pages": 7
+    },
+    {
+      "name": "victory-restored",
+      "surface": [
+        1465,
+        824
+      ],
+      "rgbaSha256": "87583b273aeaf91b132df56b1c6087fea20e34bad9d95954bc8065bb08b928e6",
+      "contexts": 2,
+      "pages": 7
+    },
+    {
+      "name": "reopened",
+      "surface": [
+        1465,
+        824
+      ],
+      "rgbaSha256": "f834de3065178eae7de75ed28d323edb7c14ff0ff6e97ca94d3dd5beb566d799",
+      "contexts": 1,
+      "pages": 7
+    },
+    {
+      "name": "defeat",
+      "surface": [
+        1465,
+        824
+      ],
+      "rgbaSha256": "b4f1226de44933fc38f3903314809537919834e91c0d837c676a73b8cce151fa",
+      "contexts": 1,
+      "pages": 7
+    }
+  ],
+  "activeWindows": [
+    {
+      "stage": "ready to victory",
+      "firstSubmittedFrameId": 17,
+      "lastSubmittedFrameId": 2666,
+      "observedDrawPackets": 2649,
+      "additionalGeometryPackets": 0,
+      "additionalGeometryBridgeBytes": 0
+    },
+    {
+      "stage": "ready to defeat",
+      "firstSubmittedFrameId": 17,
+      "lastSubmittedFrameId": 2604,
+      "observedDrawPackets": 2587,
+      "additionalGeometryPackets": 0,
+      "additionalGeometryBridgeBytes": 0
+    }
+  ],
+  "rounds": [
+    {
+      "name": "held-thrust",
+      "tick": 303,
+      "phase": "victory",
+      "heroHp": 120,
+      "enemyHp": 0,
+      "hits": [
+        [
+          101,
+          71
+        ],
+        [
+          128,
+          56
+        ],
+        [
+          162,
+          30
+        ],
+        [
+          197,
+          17
+        ],
+        [
+          224,
+          2
+        ],
+        [
+          258,
+          0
+        ]
+      ],
+      "hurtCount": 0,
+      "joints": [
+        47,
+        19
+      ],
+      "releasedPages": 7,
+      "remainingPages": 0,
+      "modelsDisposed": true
+    },
+    {
+      "name": "single-thrust",
+      "tick": 2081,
+      "phase": "defeat",
+      "heroHp": 0,
+      "enemyHp": 71,
+      "hits": [
+        [
+          101,
+          71
+        ]
+      ],
+      "hurtCount": 11,
+      "firstHurt": {
+        "tick": 177,
+        "type": "hurt",
+        "attacker": "blade",
+        "target": "lin",
+        "amount": 11,
+        "before": 120,
+        "after": 109
+      },
+      "joints": [
+        47,
+        19
+      ],
+      "releasedPages": 7,
+      "remainingPages": 0,
+      "modelsDisposed": true
+    }
+  ],
+  "collectionNote": "An early foreground capture included the Android window transition. A settled capture verified the complete game surface. The repeat close-button UI dump used an existing filename. The final defeat run waited 2110 frames after observed input delivery and validated the exact terminal game tick and close receipt.",
+  "restoration": {
+    "victoryPixelsIdentical": true,
+    "reopenedReadyPixelsIdentical": true,
+    "temporaryPackageRemoved": true,
+    "previousForegroundRestored": true,
+    "priorStayAwakeSettingRestored": true
+  },
+  "scope": "One Fold7. Functional Android reference for the portable game. Frame counters and payload sizes describe bridge behavior. No frame-time, GPU-time, energy or cold-start performance claim."
+}

@@ -88,3 +88,7 @@ node --expose-gc --test runtime-sdk/project/portable-model.test.mjs runtime-sdk/
 首战使用林冲的 47 根骨骼、刀手的 19 根骨骼和四件武器部件。按住出枪后林冲接近刀手并连续命中六次。首帧绘制命令为 9,296 字节，引用八份网格定义，两包分别为 2,001,236 和 1,540,608 字节。在 Windows 执行导出的场景时，后续 305 帧几何传输均为零，包含第 159、255 帧枪刃重新入镜。刀手在第 258 帧生命归零，第 303 帧倒地动作落定，游戏判定胜利。恢复检查使用同一游戏时刻的完整绘制作为对照。
 
 Windows 上用 RTX 5090 Laptop 显卡，以 768 × 432 运行鸿蒙共用的 GLES3 渲染器和 Android GLES3 入口。保留枪刃后消除了两次重传，全部 304 帧与只保留可见网格的旧路径逐像素一致。枪刃离开视野的 12 帧多驻留 192,416 字节网格数据，整场网格峰值仍为 3,541,700 字节。重建 EGL 上下文后胜利画面一致，撤下 3D 场景后网格缓冲释放。公开 OpenHarmony API 20 工具链生成了 9,886,379 字节的未签名 arm64 Release HAP。商用鸿蒙手机的签名安装和系统前后台恢复仍待真机验证。[GLES 对照、恢复和构建记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/openharmony-portable-stream-duel.json)
+
+在 Galaxy Z Fold7 真机上（Android 17、裁剪 V8、GLES3），按住出枪后林冲在第 303 个逻辑帧以 120 点生命获胜。另开一局只出一枪，遭遇 11 次反击后在第 2,081 帧落败。首帧上传之后，胜局观察的 2,649 次绘制和败局的 2,587 次绘制都没有再上传几何。Android 重建渲染表面前后，1,465 × 824 的胜利画面逐像素一致。两次关闭各释放全部七个原生图页，重新打开后起始画面一致。触控由测试工具注入已安装的应用，本轮测量了桥接流量和像素。[Fold7 真机验收记录](https://github.com/cnedwin/Egret_rebuild/blob/main/docs/evidence/portable-stream-duel-fold7.json)
+
+Apple 工作流在 iPhone 16 模拟器上两次启动这场首战，对照 Metal 的完整与增量画面，在最终合成窗口分别核对林冲与刀手，替换渲染器，并读取关闭前后七张原生图页和八个网格的数量。设备构建另行校验 arm64 归档并发布文件摘要。模拟器回执与归档清单分别保留；签名安装到实体 iPhone 的结果仍待验证。[Apple 与各平台 CI 记录](https://github.com/cnedwin/Egret_rebuild/pull/608/checks)

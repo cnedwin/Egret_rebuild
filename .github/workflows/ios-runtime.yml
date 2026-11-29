@@ -126,6 +126,12 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' -archivePath "$duel_archive" CODE_SIGNING_ALLOWED=NO
           duel_app="$duel_archive/Products/Applications/EgretPlayer.app"
           lipo -verify_arch arm64 "$duel_app/EgretPlayer"
+          if LC_ALL=C grep -aq 'EgretDuelRun' "$duel_app/EgretPlayer"; then
+            echo "Playable device archive contains the duel QA class" >&2
+            exit 1
+          fi
+          LC_ALL=C grep -aq 'EgretDuelRun' "$RUNNER_TEMP/duel/simulator/product/EgretPlayer.app/EgretPlayer"
+          LC_ALL=C grep -aq 'EgretDuelRun' "$RUNNER_TEMP/qa/device/product/EgretPlayer.app/EgretPlayer"
           cmp "$RUNNER_TEMP/duel-scene/assets.json" "$duel_app/assets.json"
           cmp "$RUNNER_TEMP/duel-scene/scene.js" "$duel_app/scene.js"
           for asset in "$RUNNER_TEMP"/duel-scene/asset-*.data; do cmp "$asset" "$duel_app/$(basename "$asset")"; done

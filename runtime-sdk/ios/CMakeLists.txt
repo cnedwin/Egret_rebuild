@@ -25,7 +25,16 @@ list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/MetalFrame.m app/MetalWorld.m
-  app/AssetReads.m app/StreamDuelCheck.m ${resources})
+  app/AssetReads.m ${resources})
+# The playable device application uses the same production renderer as the
+# simulator. Only the simulator and explicitly configured QA bundle carry its duel oracle.
+string(TOLOWER "${CMAKE_OSX_SYSROOT}" egret_apple_sdk)
+if(egret_apple_sdk MATCHES "iphonesimulator" OR EGRET_QA_RECEIPT)
+  target_sources(EgretPlayer PRIVATE app/StreamDuelCheck.m)
+  target_compile_definitions(EgretPlayer PRIVATE EGRET_DUEL_DIAGNOSTICS=1)
+else()
+  target_compile_definitions(EgretPlayer PRIVATE EGRET_DUEL_DIAGNOSTICS=0)
+endif()
 set_target_properties(EgretPlayer PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist"
   XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${EGRET_BUNDLE_ID}"

@@ -5,6 +5,9 @@
 @interface MetalFrame : NSObject
 @property(nonatomic,readonly) int64_t confirmedFrameId;
 @property(nonatomic,readonly) NSUInteger residentMeshCount, wireGeometryBytes, uploadedGeometryBytes;
+#if EGRET_DUEL_DIAGNOSTICS
+- (NSDictionary *)liveWorldResources;
+#endif
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height

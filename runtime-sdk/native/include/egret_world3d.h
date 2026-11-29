@@ -64,7 +64,7 @@ const EgretMaterial3D *egret_world3d_get_material(const EgretWorld3D *world, siz
  * Status 4 requests the equivalent full frame for this tick. The confirmed
  * predecessor survives rejection. Finish with 1 only after successful submission;
  * 0 discards the candidate. Reset when its GPU buffers or generation are retired.
- * Full frames keep all supplied definitions; a delta keeps just its drawn IDs. */
+ * Full frames keep all supplied definitions. A delta without retention keeps only its drawn IDs. */
 int32_t egret_world3d_decode_resident(EgretWorld3D *world, EgretFrame2D *pages,
                                      const uint8_t *packet, size_t length, uint32_t width,
                                      uint32_t height, EgretDecoded3D *out);

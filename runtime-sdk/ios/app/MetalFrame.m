@@ -118,6 +118,13 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     return YES;
 }
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
+#if EGRET_DUEL_DIAGNOSTICS
+- (NSDictionary *)liveWorldResources {
+    // Slot zero is the renderer-owned white fallback and survives page retirement.
+    return @{@"pages":@(_pages.count-1), @"color":@(_worldPages.count-1),
+             @"linear":@(_dataPages.count-1), @"meshes":@(self.residentMeshCount)};
+}
+#endif
 - (NSUInteger)wireGeometryBytes { return _world.wireGeometryBytes; }
 - (NSUInteger)uploadedGeometryBytes { return _world.uploadedGeometryBytes; }
 - (void)discardBatches {

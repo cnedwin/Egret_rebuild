@@ -3,6 +3,10 @@
   "documents": [],
   "files": [
     {
+      "path": "docs/evidence/portable-stream-duel-fold7.json",
+      "originRole": "First-party measurement of the signed release, combat, native page retirement and complete surface recovery on a physical Fold7. Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/examples/snowtemple/DecodeTexture.java",
       "originRole": "First-party. Offline JDK JPEG decoder with size checks for the example. Apache-2.0."
     },

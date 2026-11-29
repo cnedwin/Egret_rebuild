@@ -24,6 +24,39 @@ static NSArray *color(NSData *bgra,unsigned x,unsigned y) {
     return @[@(c[2]),@(c[1]),@(c[0]),@(c[3])];
 }
 
+// Compare the standing fighter and the fallen fighter separately. Average 8x8 tiles
+// so a different drawable scale or texel footprint does not turn one edge into a false failure.
+static NSArray *actorTiles(NSData *bgra,int left,int top,int right,int bottom) {
+    const uint8_t *image=bgra.bytes, *background=image+(72*768+16)*4;
+    NSMutableArray *tiles=[NSMutableArray new];
+    for (unsigned sample=0; sample<3; sample++) {
+        int best=0, bestX=0, bestY=0, mean[3]={0};
+        for (int y=top; y<=bottom-8; y+=4) for (int x=left; x<=right-8; x+=4) {
+            BOOL near=NO;
+            for (NSArray *tile in tiles) {
+                if (abs(x-[tile[0] intValue])<20 && abs(y-[tile[1] intValue])<20) { near=YES; break; }
+            }
+            if (near) continue;
+            int sum[3]={0}, lo[3]={255,255,255}, hi[3]={0};
+            for (int dy=0; dy<8; dy++) for (int dx=0; dx<8; dx++) {
+                const uint8_t *v=image+((y+dy)*768+x+dx)*4;
+                for (unsigned c=0; c<3; c++) { sum[c]+=v[c]; lo[c]=MIN(lo[c],v[c]); hi[c]=MAX(hi[c],v[c]); }
+            }
+            int contrast=0, range=0;
+            for (unsigned c=0; c<3; c++) {
+                sum[c]=(sum[c]+32)/64;
+                contrast=MAX(contrast,abs(sum[c]-background[c]));
+                range=MAX(range,hi[c]-lo[c]);
+            }
+            int score=contrast-MIN(48,range)/2;
+            if (contrast>=36 && score>best) { best=score; bestX=x; bestY=y; memcpy(mean,sum,sizeof(mean)); }
+        }
+        if (!best) break;
+        [tiles addObject:@[@(bestX),@(bestY),@(mean[2]),@(mean[1]),@(mean[0])]];
+    }
+    return tiles;
+}
+
 // Read only a packet already accepted by the Rust decoder. The counts distinguish
 // material channels actually used by the game from packaged but unused textures.
 static NSDictionary *materials(NSData *draw) {
@@ -54,6 +87,7 @@ static NSDictionary *materials(NSData *draw) {
     NSMutableArray *_samples;
     NSData *_lastPixels;
     NSArray *_screenColors;
+    NSDictionary *_screenActors;
     NSMutableDictionary<NSString *,NSNumber *> *_channelDifferences;
     NSUInteger _largestBatch, _steadyFrames;
     uint32_t _nextTick;
@@ -105,7 +139,7 @@ static NSDictionary *materials(NSData *draw) {
     if (_nextTick<=305) { [self scheduleFrames]; return; }
     [_reference releasePages];
     _result(@{@"frames":_samples,@"steadyFrames":@(_steadyFrames),@"largestBatch":@(_largestBatch),
-             @"screenColors":_screenColors,@"channelPixelDifferences":_channelDifferences},nil);
+             @"screenColors":_screenColors,@"screenActors":_screenActors,@"channelPixelDifferences":_channelDifferences},nil);
 }
 - (BOOL)verifyChannels:(NSData *)full pixels:(NSData *)expected error:(NSError **)error {
     // Change one material input at a time on the independent renderer. This also catches
@@ -202,6 +236,9 @@ static NSDictionary *materials(NSData *draw) {
         @"pixels":hash(captured),@"actorRegion":hash(actors),@"material":materials(packet)}];
     if (tick==305) {
         _screenColors=@[color(captured,16,72),color(captured,145,411),color(captured,525,411)];
+        _screenActors=@{@"hero":actorTiles(captured,394,96,548,280),@"swordsman":actorTiles(captured,177,320,431,373)};
+        if ([_screenActors[@"hero"] count]!=3 || [_screenActors[@"swordsman"] count]!=3)
+            return reject(error,@"Missing separate high-contrast patches for the standing and fallen fighters");
         NSUInteger hudBytes=word(full,8);
         NSMutableData *hud=[[full subdataWithRange:NSMakeRange(full.length-hudBytes,hudBytes)] mutableCopy];
         if (hud.length<20 || memcmp(hud.bytes,"EGR2",4)) return reject(error,@"Missing opaque HUD control");
