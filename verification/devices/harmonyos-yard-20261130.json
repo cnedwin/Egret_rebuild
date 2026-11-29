@@ -1,0 +1,60 @@
+{
+  "schema": "egret-portable-encounters-harmonyos/1",
+  "date": "2026-11-30",
+  "engineCommit": "74bb9f5f94f59b08c5c7a1c40959e44c7deecaa3",
+  "gameSource": "https://github.com/cnedwin/PortedGamesEgret/tree/4172514ea4369fd9aaf433403423340e8db072ee/SnowTemple",
+  "fixture": "Portable Fodder Yard, --encounters",
+  "build": {
+    "sdk": "Commercial HarmonyOS 26.0.1.120 Beta1",
+    "host": "ArkTS / system JSVM / Rust EGL GLES3",
+    "abi": "arm64-v8a",
+    "minimumApi": 12,
+    "targetApi": 26,
+    "debugHapBytes": 14988222,
+    "debugHapSha256": "77d060158f4bc54ff19c84541fad4639897c129f7b370fdcf83665c121cbd972",
+    "signature": "DevEco automatic HarmonyOS debug signature, actual device installation succeeded",
+    "productBinding": "Generated project default product bound to its local default signing configuration; no credentials included."
+  },
+  "device": {
+    "model": "Huawei Pura 70 Ultra (HBP-AL00)",
+    "system": "HarmonyOS 7.0.0.111 (SP10C00E111R4P2)",
+    "apiLevel": 26,
+    "transport": "USB HDC",
+    "input": "System-injected UI test taps and Home key",
+    "screenPixels": [1260, 2844],
+    "stage": [768, 432],
+    "stagePixelBounds": [0, 1085, 1260, 1794]
+  },
+  "results": {
+    "installAndLaunch": "pass",
+    "opening": { "heroHp": 120, "foeHp": 84, "caption": "Ready" },
+    "firstFight": { "heroHp": 104, "foeHp": 0, "caption": "Choose a lesson" },
+    "backgroundForeground": {
+      "method": "Home key, wait four seconds, launch EntryAbility again",
+      "sameProcess": true,
+      "comparedStagePixels": 893340,
+      "differentPixels": 0,
+      "matchingBGRAStageSha256": "db9be4c353fcf68fae3aa3e92da8485c1fb49f9af4e8af4aead23e5e708b8b8e",
+      "heroHp": 104,
+      "caption": "Choose a lesson"
+    },
+    "secondFightDefeat": { "fourSecondPartyActorsVisible": true, "heroHp": 0, "caption": "Defeat", "restartReturnedToReady": true },
+    "secondFightVictory": { "firstLesson": "Fire cut", "commandAtSecondPartyEntry": "Fight party", "secondLesson": "Dense rain", "heroHp": 104, "foeHp": 0, "caption": "Yard cleared", "sameProcess": true },
+    "additionalDefeat": "Parry breath and a later second-party command produced a defeat. The timing sensitivity was reproduced using the original rules."
+  },
+  "privateObservationHashes": {
+    "opening": "482392f681cb11785d895d0209fe12907d179ca38122efb7a7848a06775bd2eb",
+    "firstChoice": "1d74fcf22a655933304cbe8a1cdac24c20204946886b6b577665d6ba8d84d8c7",
+    "resumed": "4cbafae2395d05fe9a2f47b338ebba65b0d239649207fd036b6711d4cda65fdb",
+    "secondParty": "adde0d1097b5ce36be9719db11f85ac0c588001a7ce4cc32f21469931371fcd0",
+    "defeat": "b0a117f2dac07e1362c7baa694be40bc3bd2adafc30ab3c7b8610036556f6775",
+    "restart": "22a0fcc9dede7d1a67a009f02a41c9a52bdb149f53d984a168fe9e0f495ca8e4",
+    "victory": "077c31995a9722509e3665b62f0c49e00792ff8ced314a576fea6287536a584c"
+  },
+  "limits": [
+    "The raw device screenshots are retained privately; the record contains only their hashes and the independent pixel comparison.",
+    "This validates the bounded two-party portable game, including its models, HUD, defeat, restart and victory. It does not certify the entire browser game or all white-listed devices.",
+    "The run did not measure GPU execution timing, geometry upload bytes or resource deletion counts on this phone. Hardware screenshots do not replace those measurements.",
+    "No human touch, process-kill save recovery, simultaneous multi-touch or other rendering profiles were exercised in this run."
+  ]
+}
