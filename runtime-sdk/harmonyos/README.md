@@ -177,6 +177,36 @@ The Harmony host reads the manifest's HAP rawfile shards on a native worker and 
 
 See the [audio probe and qualification boundaries](../../knowledge-base/en/docs/runtime-sdk-harmony-audio.md) for repeatable checks. Compressed audio decoding, media streaming, audio input and device-specific latency qualification are not included in this profile.
 
+## Opt-in advanced World3D (GLES3)
+
+The default portable World3D contract is unchanged. To use the broader existing GLES rendering profile, enable it both when preparing the HarmonyOS project and on the game's World3D object:
+
+```js
+world3D: createPortableWorld3D(() => ({ scene, camera, shadows: { mapSize: 512 } }), {
+  advancedWorld3D: true,
+  residentGeometry: true,
+  streamGeometry: true
+})
+```
+
+Use the existing `@egret/native-world3d` alias for the portable factory. A build prepared without the opt-in refuses that game during open. The preparer sets the same flag in the generated JS entry and C++ project profile; the latter enables the ordinary GLES World3D parser, not a separate renderer. iOS and other portable hosts remain restricted. The game still captures a transparent HUD with the ordinary Engine capture, including existing EGR3–EGR6 trimmed/rotated atlas, indexed geometry, blend and isolated effect commands. Atlas pages that back sRGB and linear texture views must declare `worldColor` and `worldData` respectively.
+
+The native profile covers indexed whole-mesh, opaque Standard material draws, base-color and normal/metallic-roughness textures, vertex colors, constant emissive material, bone palettes (up to 56 joints), up to two directional lights and eight point lights, one directional shadow map (64–2048), and exponential fog. Transparent 3D materials, custom shaders, auto-instanced draws, multiple/cascaded or point/spot shadows, water/reflections and unrestricted browser World3D are not within this profile. Existing renderer and packet validation still applies.
+
+With `streamGeometry: true`, the general profile uses the shared E3G1/E3D7 geometry upload and receipt protocol even for rigid meshes. Geometry, draw and HUD packets retain the 2 MiB per-packet cap, 16 MiB geometry residency limit and up to 64 visible geometries. Only an acknowledged EGL presentation in the same epoch permits reuse. If a predecessor is missing, the host reissues the same captured draw and full visible geometry without advancing game logic. A new EGL generation republishes the atlas pages and geometry. `trimResidentGeometry()` remains available at a resource lifetime boundary.
+
+Original sample:
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --entry runtime-sdk/harmonyos/examples/advanced-world3d.mjs --advanced-world3d --out ./work/harmony-world-advanced
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world-advanced --advanced-world3d
+node --test runtime-sdk/harmonyos/advanced-world3d.test.mjs
+```
+
+In a bare JS context, the prepared sample uploads 192 texture bytes, one 1,812-byte geometry batch, and submits 988-byte draw packets. A camera-only change uploads zero geometry; a missing predecessor or new device epoch reconstructs and preserves the same draw, lights, palette and HUD. Those counts are protocol evidence, not device GPU timing.
+
+A signed commercial API 26 debug HAP ran on Huawei Pura 70 Ultra / HarmonyOS 7. The actual scene shows the textured cubes, visible directional shadow, lit ground and expected blue and exact cyan HUD. System touch moved the camera and HUD; all 1,058,400 stage pixels matched on restoration after four seconds in background, and on the second tap that returned to the initial camera. [Physical device receipt](../../verification/devices/harmony-native-advanced-world3d-20261130.json). Forced EGL loss, separate shadow/normal-map A/B, GPU time, browser parity, human-operated touch, older APIs and other devices remain separate acceptance.
+
 ## Private saves
 
 Use `host.storage.getItem(key)`, `setItem(key, value)` and `removeItem(key)` from a game. Each installed app owns its save directory under the UIAbility's private files directory. Private saves use fixed-length paths. A lookup compares the original UTF-8 key inside the record, including when two keys share a bucket. Keys accept 1–256 UTF-16 code units and values accept up to 1 MiB of valid UTF-8, including empty strings. A missing key returns `null`. The Rust store serializes writers, flushes the candidate, atomically replaces the value, and synchronizes the containing directories on HarmonyOS before acknowledging success. A later session discards an interrupted candidate. A filesystem error is reported to the caller; read the key back before deciding to retry.

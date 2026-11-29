@@ -13,6 +13,7 @@ import { readNetworkOrigins } from '../project/network-profile.mjs';
 const { values } = parseArgs({ options: {
   esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' }, network: { type: 'string' },
   'verify-delivery-inputs': { type: 'boolean' },
+  'advanced-world3d': { type: 'boolean', default: false },
   target: { type: 'string', default: 'harmonyos' },
   bundle: { type: 'string', default: 'com.egret.runtime' }, name: { type: 'string', default: 'Egret Runtime' },
   'version-code': { type: 'string', default: '1' }, 'version-name': { type: 'string', default: '0.1.0' }
@@ -78,6 +79,11 @@ try {
     if (origins) module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
     await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
   }
+  if (values['advanced-world3d']) {
+    // One explicit profile controls both the bundle and native admission below.
+    await writeFile(path.join(stage, 'entry/src/main/cpp/RuntimeProfile.h'),
+      '#pragma once\n#define EGRET_HARMONY_ADVANCED_WORLD3D 1\n');
+  }
   if (values.target === 'openharmony-api20') {
     const profileFile = path.join(stage, 'build-profile.json5');
     const profile = JSON.parse(await readFile(profileFile, 'utf8'));
@@ -95,6 +101,7 @@ try {
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
     outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, target: 'es2022',
     platform: 'neutral', format: 'iife', legalComments: 'eof', metafile: true,
+    define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']) },
     plugins: [{ name: 'built-egret-modules', setup(builder) {
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
       builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));

@@ -48,7 +48,7 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
@@ -122,6 +122,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     opening ??= Promise.resolve().then(() => openGame(host)).then(async created => {
       try {
         validateGame(created,platform);
+        if (created.world3D?.advancedWorld3D === true && !advancedWorld3D)
+          throw Error(`${platform} advanced World3D is not enabled`);
         layout = {width:created.width,height:created.height};
         atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform);
         pagesDirty = Boolean(created.currentPages);
@@ -201,7 +203,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const transparent = game.world3D !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
       const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);
-      const accepted = magic === PROJECT_FRAME_MAGIC || (advanced2D && !transparent && isAdvancedProjectFrame(magic));
+      const worldEffects = transparent && advancedWorld3D && game.world3D.advancedWorld3D === true;
+      const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if (transparent) return bridgeBuffer(game.world3D.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings));

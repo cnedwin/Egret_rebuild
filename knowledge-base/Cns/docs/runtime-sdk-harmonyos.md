@@ -24,3 +24,7 @@
 ## 2D 原生图片及文字输入
 
 鸿蒙 JSVM 宿主提供与 Android 共用的可选便携栅格服务子集：包内 PNG 读取、直接编码字节解码、单行带样式文字度量与绘制以及共享字形图集辅助函数。图片是普通不可变引擎 CPU 图片；图页修订和设备恢复继续使用既有持有关系。原生接口限制字节数、像素数和文字段数，不接收外部路径或 URL。Huawei Pura 70 Ultra（HarmonyOS 7）的 v7 签名调试 HAP 已解码自制透明 PNG、绘制中英文文字并响应系统触控。切后台四秒前后的 893,340 个舞台像素完全相同，移动的色块回到初始位置后也与开局画面完全一致。首次真实启动失败通过改用 PixelMap 实际透明度方式读取接口（非旧接口默认值）得到修复。[真机验收记录](../../../verification/devices/harmony-native-raster-20261130.json)。不同系统原生字体、解码器一致性、输入法及多设备真机验收仍为单独工作。详见[栅格接口、边界与自制示例](../../../runtime-sdk/harmonyos/README.zh-CN.md#原生图片与带样式文字)。
+
+## 可选通用 GLES World3D
+
+鸿蒙 SDK 可通过工程 `--advanced-world3d` 和游戏 `advancedWorld3D: true` 显式启用来自 Android 的通用 GLES World3D 帧档位，默认可移植档位及 iOS 档位不变。同一个有界渲染器处理索引 Standard 材质、颜色及数据图页、既有骨骼矩阵、扩展光照/雾、一个方向阴影贴图以及 EGR3–EGR6 透明高级 HUD 合成。显式分批几何共享 2 MiB E3G1/E3D7 档位及恢复协议。Huawei Pura 70 Ultra / HarmonyOS 7 实机已呈现颜色贴图、阴影和有效果的 HUD，并响应系统触控；切后台恢复时和镜头返回时各自的 1,058,400 个舞台像素完全一致。[真机记录](../../../verification/devices/harmony-native-advanced-world3d-20261130.json) · [接口和能力边界](../../../runtime-sdk/harmonyos/README.zh-CN.md#可选高级-world3dgles3)。这只是有界原生档位，不代表浏览器 World3D 全部能力、物理 EGL 丢失、GPU 耗时和其他机型验收通过。

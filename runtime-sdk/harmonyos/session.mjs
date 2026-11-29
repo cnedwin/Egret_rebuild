@@ -4,7 +4,8 @@ import { createHarmonyAssetReads } from './asset-reads.mjs';
 import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
 import { createHarmonyMedia } from './raster.mjs';
 
-export function createHarmonySession(openGame, manifest = {}, saves, networkEnabled = false, audio) {
+export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
+  const {networkEnabled = false, advancedWorld3D = false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -38,7 +39,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, networkEnab
       (published ??= []).push({ slot, release: true });
       return true;
     }
-  }, host => openGame(Object.freeze({...host,...createHarmonyMedia(globalThis.EgretHarmonyRaster,host)})), 'HarmonyOS', {advanced2D:true,atomicPageReplacement:false});
+  }, host => openGame(Object.freeze({...host,...createHarmonyMedia(globalThis.EgretHarmonyRaster,host)})), 'HarmonyOS', {advanced2D:true,atomicPageReplacement:false,advancedWorld3D});
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,

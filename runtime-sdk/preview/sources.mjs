@@ -54,7 +54,7 @@ const harmonyos = new Set([
   ...['README.md', 'README.zh-CN.md', 'prepare.mjs', 'build.mjs', 'entry.mjs', 'session.mjs',
     'clock.mjs', 'asset-layout.mjs', 'asset-reads.mjs', 'packaged-assets.mjs',
     'raster.mjs', 'network-mailbox.mjs', 'network/NetworkProvider.ets',
-    'examples/advanced-2d.mjs', 'examples/network-probe.mjs', 'examples/raster-panel.mjs',
+    'examples/advanced-2d.mjs', 'examples/advanced-world3d.mjs', 'examples/network-probe.mjs', 'examples/raster-panel.mjs',
     'examples/prepare-raster-panel.mjs', 'examples/audio-probe.mjs', 'examples/prepare-audio-probe.mjs',
     'examples/touch-square.mjs', 'examples/save-lantern.mjs',
     'project/.gitignore', 'project/build-profile.json5', 'project/oh-package.json5',

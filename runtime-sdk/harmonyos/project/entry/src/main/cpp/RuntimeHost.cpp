@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "RuntimeHost.h"
+#include "RuntimeProfile.h"
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
@@ -187,6 +188,10 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
             if (bytes[16] != 255) return int32_t{1}; // Opaque standalone target only.
             return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         }
+        // Advanced packets use the same renderer and residency transaction as Android,
+        // but only an explicitly prepared HAP enables this broader native profile.
+        if (EGRET_HARMONY_ADVANCED_WORLD3D && bytes[0]=='E' && bytes[1]=='3' && (bytes[2]=='D' || bytes[2]=='G'))
+            return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         return egret_renderer_draw_portable_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
     };
     try {

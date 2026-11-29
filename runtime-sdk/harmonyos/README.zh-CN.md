@@ -209,6 +209,36 @@ node --test runtime-sdk/harmonyos/raster.test.mjs
 
 复跑方法和验收边界见[音频探针与验收说明](../../knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md)。本方案尚不含压缩音频解码、流式媒体、音频输入及不同设备的低延迟验收。
 
+## 可选高级 World3D（GLES3）
+
+默认的可移植 World3D 契约保持不变。如需使用已有的更完整 GLES 渲染档位，在生成鸿蒙工程时以及游戏 World3D 对象中同时显式启用：
+
+```js
+world3D: createPortableWorld3D(() => ({ scene, camera, shadows: { mapSize: 512 } }), {
+  advancedWorld3D: true,
+  residentGeometry: true,
+  streamGeometry: true
+})
+```
+
+继续使用已有的 `@egret/native-world3d` 原生可移植工厂别名。未启用高级档位的构建会在游戏打开时拒绝此能力。工程生成器在 JS 入口及 C++ 工程配置中设置相同的标记；原生侧使用通用 GLES World3D 解析器，不创建第二套渲染器。iOS 和其他可移植宿主仍受原档位限制。透明 HUD 仍来自引擎正常捕获，支持已有 EGR3–EGR6 裁边旋转图集、索引几何、混合和隔离效果命令。支撑 sRGB 颜色和线性数据纹理的图页分别声明 `worldColor` 和 `worldData`。
+
+该原生档位支持整块索引网格、不透明 Standard 材质、基础色及法线/金属粗糙度贴图、逐顶点颜色、常量自发光、骨骼矩阵（最多 56 骨骼）、最多两个方向光和八个点光源、一个方向阴影贴图（64–2048）以及指数雾。透明 3D 材质、自定义着色、自动实例化、多阴影/级联阴影/点光与聚光阴影、水面/反射以及浏览器 World3D 的全部能力不在此档位。现有渲染与封包检查保持有效。
+
+启用 `streamGeometry: true` 后，通用档位即使面对刚体网格，也使用共享的 E3G1/E3D7 几何上传和回执协议。几何、绘制和 HUD 封包仍遵守单包 2 MiB、几何驻留 16 MiB 及可见几何最多 64 个的上限。只有同一设备代中已经确认 EGL 呈现的帧才能作为驻留依据。前驱缺失时，宿主重发同一次游戏捕获的绘制和全部可见几何，不重新推进游戏逻辑。新的 EGL 设备代重新发布当前图页及几何。资源生命周期边界仍可使用 `trimResidentGeometry()`。
+
+自制示例：
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --entry runtime-sdk/harmonyos/examples/advanced-world3d.mjs --advanced-world3d --out ./work/harmony-world-advanced
+node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-world-advanced --advanced-world3d
+node --test runtime-sdk/harmonyos/advanced-world3d.test.mjs
+```
+
+在裸 JS 环境中，实际打包的示例发布 192 字节纹理、一个 1,812 字节几何批次，绘制包为 988 字节。仅移动镜头时几何上传为零；前驱缺失或设备代变化时重构并保留同一画面对应的绘制、光照、骨骼及 HUD 数据。这些是协议实测，不代表真机 GPU 耗时。
+
+鸿蒙商业 API 26 签名调试 HAP 已在 Huawei Pura 70 Ultra / HarmonyOS 7 实机运行。画面呈现带贴图的立方体、可见方向阴影、光照地面，以及蓝色和准确的青色 HUD。系统点触移动镜头和 HUD，切后台四秒后恢复的 1,058,400 个舞台像素完全一致，第二次点触恢复初始镜头时同样与开局画面完全一致。[真机记录](../../verification/devices/harmony-native-advanced-world3d-20261130.json)。强制 EGL 丢失、阴影/法线贴图独立对照、GPU 耗时、浏览器一致性、真人操作、旧 API 及其他设备仍需另行验收。
+
 ## 游戏私有存档
 
 游戏通过 `host.storage.getItem(key)`、`setItem(key, value)` 和 `removeItem(key)` 读写存档。每个安装的应用使用 UIAbility 私有文件目录。存档路径长度固定。同一目录内通过记录保存的完整 UTF-8 键精确识别存档，即使两个键映射到同一目录也能分别替换和删除。键支持 1–256 个 UTF-16 代码单元，值支持最多 1 MiB 的有效 UTF-8，可保存空字符串。读取缺失键返回 `null`。Rust 存储模块串行处理写入，先将候选文件写入磁盘，再原子替换原值，最后在鸿蒙上同步相关目录，成功后才向游戏确认。下次启动会清除中断时留下的候选文件。如果文件系统返回错误，游戏可先读回存档再决定是否重试。

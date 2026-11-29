@@ -220,7 +220,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false } = {}) {
   const cache = new WeakMap(),
     list = new RenderList3D();
   // This profile draws individual objects and only shares the underlying GPU geometry.
@@ -255,10 +255,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
     if (portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
       reject('portable skin profile supports base-color materials and simple lighting');
-    const retainStream = portableSkin && allowStreaming;
+    // The opt-in general GLES profile can use the same skin-width geometry batches even for rigid meshes.
+    const retainStream = (portableSkin || advancedStream) && allowStreaming;
     const retainHidden = retainStream && !trimRequested;
     const continuedStream = retainStream && previous?.epoch === epoch && previous?.format === STREAM_MAGIC;
-    const skinFormat = continuedStream || items.some(({ mesh, material }) =>
+    const skinFormat = advancedStream || continuedStream || items.some(({ mesh, material }) =>
       mesh.skeleton || material.vertexColors || material.normalMap || material.metallicRoughnessMap ||
       material.emissive.some((component) => component !== 0));
     const extended = skinFormat || items.some(({ material }) => material.map || material.side === 'double');
@@ -304,7 +305,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     }
     size += paletteBytes;
     // Keep a streamed scene in its resident profile when culling briefly shrinks the visible set.
-    const stream = allowStreaming && skinFormat && (size > limit || streamedMaterials ||
+    const stream = allowStreaming && skinFormat && (advancedStream || size > limit || streamedMaterials ||
       (tracked && previous?.epoch === epoch && previous.format === STREAM_MAGIC));
     if (!stream && size > limit) reject('HUD and draws exceed ' + limit + ' frame bytes (' + size + ')');
     if (stream && !tracked) reject('streamed geometry requires a device epoch');
