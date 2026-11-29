@@ -125,7 +125,7 @@ jobs:
           xcodebuild archive -project "$RUNNER_TEMP/duel/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
             -configuration Release -destination 'generic/platform=iOS' -archivePath "$duel_archive" CODE_SIGNING_ALLOWED=NO
           duel_app="$duel_archive/Products/Applications/EgretPlayer.app"
-          lipo -verify_arch arm64 "$duel_app/EgretPlayer"
+          lipo "$duel_app/EgretPlayer" -verify_arch arm64
           if LC_ALL=C grep -aq 'EgretDuelRun' "$duel_app/EgretPlayer"; then
             echo "Playable device archive contains the duel QA class" >&2
             exit 1
