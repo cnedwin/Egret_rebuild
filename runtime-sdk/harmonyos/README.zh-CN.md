@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-HarmonyOS NEXT Stage 应用在系统 JSVM 中运行客户游戏，通过 ArkTS XComponent、NativeWindow 和 EGL/GLES3 显示画面。EGR2 与便携 World3D 共用 Android 的 Rust GLES 渲染器。默认示例保留了 320 × 192 舞台，触屏可移动方块。
+HarmonyOS NEXT Stage 应用在系统 JSVM 中运行客户游戏，通过 ArkTS XComponent、NativeWindow 和 EGL/GLES3 显示画面。EGR2 与便携 World3D 共用 Android 的 Rust GLES 渲染器。默认示例使用 320 × 192 舞台，触屏可移动方块。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示分批载入两名蒙皮角色并在同一场景交战。
 
 ## 构建 HAP 工程
 
@@ -53,7 +53,7 @@ node build.mjs --hap --sdk /path/to/public-sdk
 - 2D 支持普通混合、最近邻采样和不透明输出的 EGR2 四边形。3D 支持带索引网格的完整 E3D1/E3D2 帧，可选用 E3D5 在同一帧绘制蒙皮和刚体。每次绘制可使用基础色贴图，深度和透明 EGR2 界面共用这一帧。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
-- 分批传输 E3G1/E3D7、顶点色和进阶材质贴图、扩展光照、通用 EGR3–EGR6 界面、网络、音频、输入法及白鹭 5 兼容均待补齐，帧调度性能待鸿蒙真机验证。
+- 分批路径支持 E3G1 几何、E3D7 绘制、法线和金属度／粗糙度贴图、顶点色和自发光颜色。扩展光照、通用 EGR3–EGR6 界面、网络、音频、输入法及白鹭 5 兼容仍待补齐，帧调度性能待鸿蒙真机验证。
 
 ## 跨帧复用几何
 
@@ -104,7 +104,7 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 
 [蒙皮构建记录](../measurements/openharmony-portable-skin-link.json) 保留了后续 6,234,672 字节 ARM64 动态库的校验值。生成的鸿蒙游戏在裸 JS 环境中产生两帧 1,416 字节的命令。触点将第二个关节的 Y 向位移从 0 改为 0.6，暂停恢复后完整帧和颜色图页一致。原生宿主通过同一套 SDK 链接了共享 Rust 校验与 GLES 蒙皮路径，GPU 像素和帧时仍待真机验证。
 
-公开 API 20 的 ArkTS 编译器将生成工程的游戏页面和 Ability 分别编译成 20,804 和 5,652 字节的 Ark 字节码。SDK 反汇编工具确认了原生渲染模块的导入和加载页面的调用。类型检查为零错误，保留一条关于 SDK 无法验证原生库导入的警告。游戏页面用独立的逻辑尺寸换算坐标，Ability 会处理页面加载失败。OpenHarmony Release HAP 内包含经正式 Stage 流程另行编译的 17,864 字节 ES 模块、资源索引、原模型、游戏脚本和两份 ARM64 动态库，共 3,270,373 字节。商业目标使用同一官方插件时，提示缺少 `DEVECO_SDK_HOME`。商业整包、签名和设备运行仍待验收。
+公开 API 20 的 ArkTS 编译器将生成工程的游戏页面和 Ability 分别编译成 20,804 和 5,652 字节的 Ark 字节码。SDK 反汇编工具确认了原生渲染模块的导入和加载页面的调用。类型检查为零错误，保留一条关于 SDK 无法验证原生库导入的警告。游戏页面用独立的逻辑尺寸换算坐标，Ability 会处理页面加载失败。早期整帧蒙皮旗帜示例的 OpenHarmony HAP 内包含经正式 Stage 流程另行编译的 17,864 字节 ES 模块、资源索引、原模型、游戏脚本和两份 ARM64 动态库，共 3,270,373 字节。使用驻留几何的双角色交战示例另含两名角色的模型及关卡脚本，Release HAP 为 9,886,379 字节。[双角色测量记录及 HAP 校验](../measurements/openharmony-portable-stream-duel.json)。商业目标使用同一官方插件时，提示缺少 `DEVECO_SDK_HOME`。商业整包、签名和设备运行仍待验收。
 
 复跑原生链接时，将 `OHOS_NATIVE` 指向 SDK 的 `native` 目录，在生成的工程内先运行 `node build.mjs --native`，再执行以下命令。
 

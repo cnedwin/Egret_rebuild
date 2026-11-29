@@ -17,11 +17,10 @@ const compiled = preparePortableGlb(source);
 const assetName = 'gate.egret-model';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
-function withSampler(glb, sampler) {
+function editDocument(glb, edit) {
   const jsonSize = glb.readUInt32LE(12);
   const doc = JSON.parse(glb.subarray(20, 20 + jsonSize));
-  doc.samplers = [sampler];
-  doc.textures[0].sampler = 0;
+  edit(doc);
   const json = Buffer.from(JSON.stringify(doc));
   const size = Math.ceil(json.length / 4) * 4;
   const out = Buffer.concat([glb.subarray(0,20), json, Buffer.alloc(size - json.length,32), glb.subarray(20 + jsonSize)]);
@@ -29,6 +28,35 @@ function withSampler(glb, sampler) {
   out.writeUInt32LE(size,12);
   return out;
 }
+
+function withSampler(glb, sampler) {
+  return editDocument(glb, doc => {
+    doc.samplers = [sampler];
+    doc.textures[0].sampler = 0;
+  });
+}
+
+test('offline JPEG decoding is opt-in, budgeted and preserves the decoded page bytes', async () => {
+  // The injected decoder stands in for the build host. The full duel uses real JPEGs.
+  const input = editDocument(source, doc => { doc.images[0].mimeType = 'image/jpeg'; });
+  const original = hash(input);
+  assert.throws(() => preparePortableGlb(input), /offline decoder/);
+  const pixels = Uint8Array.of(128, 64, 192, 255);
+  let calls = 0;
+  const bytes = preparePortableGlb(input, { decodeJpeg(encoded, budget) {
+    calls++;
+    assert.ok(encoded.length > 0 && budget > 4 && budget < 8 * 1024 * 1024);
+    return { width: 1, height: 1, rgba: pixels };
+  } });
+  assert.equal(calls, 1);
+  assert.equal(hash(input), original);
+  const model = await loadPortableGlb({ async *readChunks() { yield bytes; } }, assetName);
+  try { assert.deepEqual([...model.pages[0].pixels()], [...pixels]); }
+  finally { model.dispose(); }
+  for (const [width, height, rgba] of [[4097, 1, pixels], [2, 1, pixels], [0, 0, new Uint8Array()]]) {
+    assert.throws(() => preparePortableGlb(input, { decodeJpeg: () => ({ width, height, rgba }) }), /invalid or oversized/);
+  }
+});
 
 test('reject unsupported samplers during preparation and loading, before first draw', async () => {
   const sampler = {wrapS:33071};

@@ -1,0 +1,361 @@
+{
+  "source": "GitHub Actions iOS Runtime SDK, run 46234360125, commit 192880a9181613f2cb99b6a8ed996155b57aaa69",
+  "scope": "Native Metal receipt from the first simulator launch. The external checker initially expected the last damage to equal the remaining health. Revalidating the preserved receipt against the original unclamped attack value of 26 passes. The PR checks record the final two-launch run and composited screen checks.",
+  "receiptSha256": "410fe722e4558151531c2943dc544dcd9acd924967757495ac562fac7358d5b1",
+  "system": "26.2",
+  "device": "Apple iOS simulator GPU",
+  "simulator": "iPhone 16",
+  "nativeAssetReads": {
+    "deliveredBytes": 5967136,
+    "deliveredParts": 92,
+    "lateResults": 0,
+    "liveRequests": 0,
+    "chunkStreams": 2,
+    "workerOperations": 0,
+    "canceledPulls": 0
+  },
+  "duelReceipt": {
+    "heroHp": 120,
+    "phase": "victory",
+    "bladeJoints": 19,
+    "events": [
+      {
+        "attacker": "lin",
+        "amount": 13,
+        "before": 84,
+        "target": "blade",
+        "tick": 101,
+        "after": 71,
+        "type": "hit"
+      },
+      {
+        "attacker": "lin",
+        "amount": 15,
+        "before": 71,
+        "target": "blade",
+        "tick": 128,
+        "after": 56,
+        "type": "hit"
+      },
+      {
+        "attacker": "lin",
+        "amount": 26,
+        "before": 56,
+        "target": "blade",
+        "tick": 162,
+        "after": 30,
+        "type": "hit"
+      },
+      {
+        "attacker": "lin",
+        "amount": 13,
+        "before": 30,
+        "target": "blade",
+        "tick": 197,
+        "after": 17,
+        "type": "hit"
+      },
+      {
+        "attacker": "lin",
+        "amount": 15,
+        "before": 17,
+        "target": "blade",
+        "tick": 224,
+        "after": 2,
+        "type": "hit"
+      },
+      {
+        "attacker": "lin",
+        "amount": 26,
+        "before": 2,
+        "target": "blade",
+        "tick": 258,
+        "after": 0,
+        "type": "hit"
+      }
+    ],
+    "tick": 303,
+    "bladeHp": 0,
+    "heroPose": "2d046d61",
+    "bladePose": "d70e3c18",
+    "pages": 7,
+    "released": true,
+    "heroJoints": 47
+  },
+  "stream": {
+    "screenActors": {
+      "hero": [
+        [
+          442,
+          136,
+          208,
+          193,
+          179
+        ],
+        [
+          426,
+          172,
+          173,
+          151,
+          133
+        ],
+        [
+          438,
+          112,
+          171,
+          144,
+          129
+        ]
+      ],
+      "swordsman": [
+        [
+          301,
+          340,
+          202,
+          129,
+          75
+        ],
+        [
+          213,
+          352,
+          202,
+          132,
+          80
+        ],
+        [
+          265,
+          348,
+          200,
+          125,
+          73
+        ]
+      ]
+    },
+    "screenColors": [
+      [
+        58,
+        70,
+        81,
+        255
+      ],
+      [
+        34,
+        51,
+        66,
+        255
+      ],
+      [
+        34,
+        51,
+        66,
+        255
+      ]
+    ],
+    "channelPixelDifferences": {
+      "metalRough": 8471,
+      "vertexTint": 1790,
+      "emissive": 27936,
+      "normal": 2506,
+      "baseColor": 8471
+    },
+    "largestBatch": 2001236,
+    "steadyFrames": 303,
+    "frames": [
+      {
+        "meshes": 8,
+        "gpuUploadBytes": 3541700,
+        "definitionBytes": 3541796,
+        "tick": 0,
+        "batchBytes": 3541844,
+        "pixels": "88e7b7d44d9bd56bf75fc56d9636a98783d7e6f44f0884a68333ee4636657f7e",
+        "actorRegion": "700eb72589901334f38a81b7e68ca466f6a6ddbcc4a54fdaad5d7cc5c4759e71",
+        "material": {
+          "drawOrder": [
+            95,
+            96,
+            3,
+            5,
+            97,
+            98,
+            61,
+            63
+          ],
+          "normal": 2,
+          "metalRough": 2,
+          "baseColor": 2,
+          "emissive": 0,
+          "skinned": 4,
+          "vertexTint": 6
+        },
+        "drawBytes": 9296,
+        "batches": 2
+      },
+      {
+        "meshes": 8,
+        "gpuUploadBytes": 0,
+        "definitionBytes": 0,
+        "tick": 101,
+        "batchBytes": 0,
+        "pixels": "ed9e56514d7aafbc4760a90d2c319a4dbc8fbdea44df4b71497e3bcdb4adf034",
+        "actorRegion": "0c6d6cc17ab6c16d07518951d3a1bfc0d2286f12046c7b3baa37b89d4de5a521",
+        "material": {
+          "drawOrder": [
+            95,
+            96,
+            3,
+            5,
+            97,
+            98,
+            61,
+            63
+          ],
+          "normal": 2,
+          "metalRough": 2,
+          "baseColor": 2,
+          "emissive": 6,
+          "skinned": 4,
+          "vertexTint": 6
+        },
+        "drawBytes": 9488,
+        "batches": 0
+      },
+      {
+        "meshes": 8,
+        "gpuUploadBytes": 0,
+        "definitionBytes": 0,
+        "tick": 258,
+        "batchBytes": 0,
+        "pixels": "0efe003064f320b5cd1e86a8600449fe3a23d74a9b4e7ccaadad834b80f40a8c",
+        "actorRegion": "8fd3044a235a7d228fd4e16d7c969a3dc21e6c2e99244923bdb814178b0063a1",
+        "material": {
+          "drawOrder": [
+            95,
+            96,
+            3,
+            5,
+            97,
+            98,
+            61,
+            63
+          ],
+          "normal": 2,
+          "metalRough": 2,
+          "baseColor": 2,
+          "emissive": 6,
+          "skinned": 4,
+          "vertexTint": 6
+        },
+        "drawBytes": 9360,
+        "batches": 0
+      },
+      {
+        "meshes": 8,
+        "gpuUploadBytes": 0,
+        "definitionBytes": 0,
+        "tick": 303,
+        "batchBytes": 0,
+        "pixels": "01428123ea848f9ff9bac16533defafd8d75ee8abebbb447ee724c1d025ba771",
+        "actorRegion": "92a57c7b4a852c55f94646104664b0ace97b768b0f9fd5e8116490647e408245",
+        "material": {
+          "drawOrder": [
+            95,
+            96,
+            3,
+            5,
+            97,
+            98,
+            61,
+            63
+          ],
+          "normal": 2,
+          "metalRough": 2,
+          "baseColor": 2,
+          "emissive": 6,
+          "skinned": 4,
+          "vertexTint": 6
+        },
+        "drawBytes": 9360,
+        "batches": 0
+      },
+      {
+        "meshes": 8,
+        "gpuUploadBytes": 3541700,
+        "definitionBytes": 3541796,
+        "tick": 304,
+        "batchBytes": 3541844,
+        "pixels": "01428123ea848f9ff9bac16533defafd8d75ee8abebbb447ee724c1d025ba771",
+        "actorRegion": "92a57c7b4a852c55f94646104664b0ace97b768b0f9fd5e8116490647e408245",
+        "material": {
+          "drawOrder": [
+            95,
+            96,
+            3,
+            5,
+            97,
+            98,
+            61,
+            63
+          ],
+          "normal": 2,
+          "metalRough": 2,
+          "baseColor": 2,
+          "emissive": 6,
+          "skinned": 4,
+          "vertexTint": 6
+        },
+        "drawBytes": 9360,
+        "batches": 2
+      },
+      {
+        "meshes": 8,
+        "gpuUploadBytes": 3541700,
+        "definitionBytes": 3541796,
+        "tick": 305,
+        "batchBytes": 3541844,
+        "pixels": "01428123ea848f9ff9bac16533defafd8d75ee8abebbb447ee724c1d025ba771",
+        "actorRegion": "92a57c7b4a852c55f94646104664b0ace97b768b0f9fd5e8116490647e408245",
+        "material": {
+          "drawOrder": [
+            95,
+            96,
+            3,
+            5,
+            97,
+            98,
+            61,
+            63
+          ],
+          "normal": 2,
+          "metalRough": 2,
+          "baseColor": 2,
+          "emissive": 6,
+          "skinned": 4,
+          "vertexTint": 6
+        },
+        "drawBytes": 9360,
+        "batches": 2
+      }
+    ]
+  },
+  "nativeClose": {
+    "after": {
+      "linear": 0,
+      "pages": 0,
+      "meshes": 0,
+      "color": 0
+    },
+    "before": {
+      "linear": 4,
+      "pages": 7,
+      "meshes": 8,
+      "color": 2
+    }
+  },
+  "archive": {
+    "kind": "Unsigned arm64 iOS device archive",
+    "sourceManifest": "duel-archive.sha256",
+    "executableSha256": "72b1012d53769c07c40e8d1d38d715d08d86d20813e5b739287baba8df9c194b",
+    "content": "Hash manifest covers the executable, scene bundle, asset manifest and 14 asset files."
+  },
+  "physicalIPhone": "Open. No signed installation or device performance measurement."
+}

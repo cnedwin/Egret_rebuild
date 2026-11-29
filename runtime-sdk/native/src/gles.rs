@@ -236,10 +236,11 @@ impl EgretRenderer {
             let prior = world.and_then(|w| w.confirmed);
             let mesh_bytes = |id| self.world_uploads.mesh_bytes(id).or_else(|| preceding.and_then(|w| w.mesh_bytes(id)));
             let mesh_joints = |id| self.world_uploads.mesh_joints(id).or_else(|| preceding.and_then(|w| w.mesh_joints(id)));
+            let confirmed = world.into_iter().flat_map(|w| w.mesh_sizes());
             if portable {
-                if let Err(status) = scene.validate_portable_resident(prior, mesh_bytes, mesh_joints) { return status; }
+                if let Err(status) = scene.validate_portable_resident(prior, mesh_bytes, mesh_joints, confirmed) { return status; }
             } else {
-                if let Err(error) = scene.validate_delta(prior, mesh_bytes) {
+                if let Err(error) = scene.validate_residency(prior, mesh_bytes, confirmed) {
                     return match error {
                         crate::world_frame::DeltaError::MissingBase => MISSING_WORLD_BASE,
                         crate::world_frame::DeltaError::OverBudget => INVALID,
@@ -441,6 +442,12 @@ pub unsafe extern "C" fn egret_renderer_draw_portable_resident(
     draw_packet(ptr, bytes, length, width, height, DrawProfile::PortableResident)
 }
 
+/// Release only uploads from an interrupted VM-to-GPU transaction.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_discard_world_batches(renderer: *mut EgretRenderer) {
+    if let Some(renderer) = renderer.as_mut() { renderer.world_uploads.clear(); }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum DrawProfile { Android, PortableFull, PortableResident }
 
@@ -459,10 +466,10 @@ unsafe fn draw_packet(
     if portable {
         let allowed = match frame.get(..4) {
             Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
-            Some(b"E3D3" | b"E3D4" | b"E3D6") => profile == DrawProfile::PortableResident,
+            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7") => profile == DrawProfile::PortableResident,
             _ => false,
         };
-        if !allowed { return INVALID; }
+        if !allowed { renderer.world_uploads.clear(); return INVALID; }
     }
     if frame.starts_with(b"E3G1") {
         use crate::world_frame::StageError;
