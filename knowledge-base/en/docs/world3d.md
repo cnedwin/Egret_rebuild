@@ -126,6 +126,19 @@ await renderer.preparePrograms([
 ]);
 ```
 
+If the future ordinary mesh has not been created yet, use a `WebGL2PlainProgramVariant3D` descriptor with the actual geometry and material instead of a stand-in mesh. Its optional `receiveShadow` matches the future mesh property (default true); `receiveShadows`, in contrast, describes the view's available shadow maps. Geometry attributes, morph layout and topology are taken from the geometry itself. Preparation links the same ordinary program without creating a node, uploading geometry or drawing. For example, a billboard can share an existing quad geometry but create its mesh only when first shown:
+
+```ts
+await renderer.preparePrograms([
+  { geometry: quadGeometry, material: billboardMaterial, receiveShadow: false }
+]);
+// Later, when actually needed:
+const billboard = new Mesh3D(quadGeometry, billboardMaterial);
+billboard.receiveShadow = false;
+```
+
+This descriptor is only for a mesh without a skeleton or authored instance stream. Use the existing mesh descriptor for skinning, instancing, particles and reflection selection. `includeAutoInstancing` applies to supplied meshes, not geometry-only descriptors: a future mesh's winding and grouping eligibility are not known. The two forms must not be combined in one descriptor. Both geometry and material must be actual live World3D objects.
+
 If a camera can reveal enough copies to trigger automatic instancing, prepare ordinary and batched programs together. Supply one representative ordinary draw for each distinct geometry-feature and material combination. The following color requests cover a foggy, environment-lit view where both objects receive shadows.
 
 ```ts

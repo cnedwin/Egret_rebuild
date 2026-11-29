@@ -202,7 +202,6 @@ export class World3DView implements Disposable {
     let updateFailureEnd: number | undefined;
     let outcome: World3DViewTiming['outcome'] = 'failed';
     let report = true;
-    const deferredAtStart = this.#deferRender;
     this.#updating++;
     try {
       if (options.autoResize ?? true) {
@@ -212,6 +211,10 @@ export class World3DView implements Disposable {
         if (canvas.height > 0) this.camera.aspect = canvas.width / canvas.height;
       }
       options.onUpdate?.(deltaSeconds, elapsedSeconds);
+      if (this.#disposed || this.paused) {
+        report = false;
+        return;
+      }
       for (const mixer of this.mixers) mixer.update(deltaSeconds);
       this.controls?.update(deltaSeconds);
       if (options.updateParticles ?? true) {
@@ -219,7 +222,7 @@ export class World3DView implements Disposable {
           if (object instanceof ParticleEmitter3D && object.visible) object.update(deltaSeconds);
         });
       }
-      if ((this.#deferRender || deferredAtStart) && (this.#disposed || this.paused)) {
+      if (this.#disposed || this.paused) {
         report = false;
         return;
       }

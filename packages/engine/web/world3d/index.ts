@@ -5,6 +5,7 @@
 export { WebGL2Renderer3D, createWebGL2Renderer3D } from './WebGL2Renderer3D.js';
 export type {
   WebGL2GeometryPreparationOptions,
+  WebGL2PlainProgramVariant3D,
   WebGL2ProgramVariant3D,
   WebGL2Renderer3DOptions
 } from './WebGL2Renderer3D.js';

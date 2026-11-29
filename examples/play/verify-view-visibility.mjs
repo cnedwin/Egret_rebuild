@@ -7,6 +7,7 @@ export async function verifyViewVisibility(page, backend = 'webgl2') {
     const { play } = await import('@egret/engine/play');
     const { createUiSemantics } = await import('@egret/engine/ui/semantics');
     const { createUiTester } = await import('@egret/engine/ui/testing');
+    const { createUiScreenStack } = await import('@egret/engine/ui');
     const { createBrowserSemantics } = await import('/packages/engine/dist/web/semantics.js');
     const host = document.createElement('div');
     host.style.cssText = 'position:fixed;inset:0;z-index:10';
@@ -21,6 +22,7 @@ export async function verifyViewVisibility(page, backend = 'webgl2') {
     const game = await play({
       width: 960,
       height: 540,
+      portrait: { width: 540, height: 960 },
       parent: host,
       backend,
       audio: false,
@@ -188,6 +190,108 @@ export async function verifyViewVisibility(page, backend = 'webgl2') {
           },
           { initialFocus: 'deep', bind: { deep: { tap: () => focusTaps.deep++ } } }
         );
+      },
+      explicitFocusDuringReturn() {
+        const below = game.show({
+          label: 'Suspended view',
+          root: panel('under', {
+            width: 150,
+            height: 90,
+            anchor: 'center',
+            children: [button('opener', 'Suspended opener', { width: 140, height: 44 })]
+          })
+        });
+        const original = below.focus('opener');
+        const picker = makeFocusView();
+        below.deactivate();
+        picker.close();
+        const explicit = view.focus('backup');
+        below.activate();
+        const result = { original, explicit, base: view.focused, below: below.focused };
+        below.close();
+        return result;
+      },
+      makeStackFocus() {
+        const stack = createUiScreenStack(),
+          shown = new Map();
+        let openerDisabled = false;
+        const definition = (id, layer) => ({
+          id,
+          layer,
+          open(context) {
+            const layout = portrait =>
+              panel(id, {
+                width: 300,
+                height: 110,
+                anchor: 'center',
+                children: [
+                  button('first', `${id} first`, { x: portrait ? 158 : 12, y: 12, width: 130, height: 44 }),
+                  button('second', `${id} second`, { x: portrait ? 12 : 158, y: 12, width: 130, height: 44 })
+                ]
+              });
+            const modal = layer === 'modal';
+            const handle = game.show(
+              { label: id, modal, root: layout(false), portrait: layout(true) },
+              {
+                ...(modal ? { initialFocus: 'second' } : {}),
+                bind: {
+                  first: { tap: () => context.close() },
+                  second: { disabled: () => layer === 'page' && openerDisabled, tap: () => context.close() }
+                }
+              }
+            );
+            shown.set(id, handle);
+            return handle;
+          }
+        });
+        const definitions = {
+          title: definition('stack-title', 'page'),
+          popup: definition('stack-popup', 'popup'),
+          dialog: definition('stack-dialog', 'modal'),
+          next: definition('stack-next', 'modal')
+        };
+        const active = key =>
+          new Promise(resolve => {
+            const id = definitions[key].id;
+            if (stack.snapshot().active === id) return resolve();
+            const off = stack.onChange(snapshot => {
+              if (snapshot.active !== id) return;
+              off();
+              resolve();
+            });
+          });
+        return {
+          async open(key) {
+            const ready = active(key);
+            void stack.open(definitions[key]);
+            await ready;
+          },
+          queue(key) {
+            void stack.open(definitions[key]);
+          },
+          async back() {
+            return stack.back();
+          },
+          state(key) {
+            const id = definitions[key].id,
+              handle = shown.get(id),
+              focused = handle.focused;
+            return {
+              active: stack.snapshot().active,
+              focused,
+              variant: handle.variant,
+              semantic: focused === undefined ? false : tester.find(`button: ${id} ${focused}`).focused
+            };
+          },
+          focus(key, name) {
+            return shown.get(definitions[key].id).focus(name);
+          },
+          disableOpener() {
+            openerDisabled = true;
+            shown.get(definitions.title.id).refresh();
+          },
+          dispose: () => stack.dispose()
+        };
       },
       openMenu() {
         void game.menu(['Continue']).then(choice => (widget.choice = choice));
@@ -449,6 +553,75 @@ export async function verifyViewVisibility(page, backend = 'webgl2') {
     await fixture.evaluate(f => f.scrollView.close());
     assert.equal(await fixture.evaluate(f => f.tester.find('button: Back').focused), true);
 
+    const explicitFocus = await fixture.evaluate(f => f.explicitFocusDuringReturn());
+    assert.deepEqual(explicitFocus, { original: true, explicit: true, base: 'backup', below: undefined });
+    // A stack deactivates the underlying view while a modal owns input. The
+    // focus return must wait until that view is active again, including a new
+    // responsive layout while the modal is in front.
+    const stackBefore = await fixture.evaluate(async f => {
+      f.stackFocus = f.makeStackFocus();
+      await f.stackFocus.open('title');
+      const opener = f.stackFocus.focus('title', 'second');
+      await f.stackFocus.open('dialog');
+      return { opener, modal: f.stackFocus.state('dialog'), base: f.stackFocus.state('title').focused };
+    });
+    assert.equal(stackBefore.opener, true);
+    assert.equal(stackBefore.modal.active, 'stack-dialog');
+    assert.equal(stackBefore.modal.focused, 'second');
+    assert.equal(stackBefore.modal.semantic, true);
+    assert.equal(stackBefore.base, undefined);
+    await page.setViewportSize({ width: 450, height: 800 });
+    await frames();
+    const stackRestored = await fixture.evaluate(async f => {
+      const modal = f.stackFocus.state('dialog');
+      const back = await f.stackFocus.back();
+      return { modal, back, title: f.stackFocus.state('title') };
+    });
+    assert.equal(stackRestored.modal.variant, 'portrait');
+    assert.equal(stackRestored.back, true);
+    assert.deepEqual(stackRestored.title, {
+      active: 'stack-title',
+      focused: 'second',
+      variant: 'portrait',
+      semantic: true
+    });
+    const stackTransitions = await fixture.evaluate(async f => {
+      const stack = f.stackFocus;
+      await stack.open('popup');
+      const popupOpener = stack.focus('popup', 'second');
+      await stack.open('dialog');
+      await stack.back();
+      const popup = stack.state('popup');
+      await stack.back();
+      stack.focus('title', 'second');
+      await stack.open('dialog');
+      stack.queue('next');
+      await stack.back();
+      const next = stack.state('next');
+      await stack.back();
+      const afterQueue = stack.state('title');
+      await stack.open('dialog');
+      stack.disableOpener();
+      await stack.back();
+      const disabled = stack.state('title');
+      await stack.dispose();
+      return { popupOpener, popup, next, afterQueue, disabled };
+    });
+    assert.equal(stackTransitions.popupOpener, true);
+    assert.deepEqual(stackTransitions.popup, {
+      active: 'stack-popup',
+      focused: 'second',
+      variant: 'portrait',
+      semantic: true
+    });
+    assert.deepEqual(stackTransitions.next, {
+      active: 'stack-next',
+      focused: 'second',
+      variant: 'portrait',
+      semantic: true
+    });
+    assert.deepEqual(stackTransitions.afterQueue, stackRestored.title);
+    assert.deepEqual(stackTransitions.disabled, { ...stackRestored.title, focused: 'first' });
     return {
       backend,
       base,
@@ -464,7 +637,11 @@ export async function verifyViewVisibility(page, backend = 'webgl2') {
       nesting,
       invalid,
       fallbacks,
-      scrollFocus
+      scrollFocus,
+      explicitFocus,
+      stackBefore,
+      stackRestored,
+      stackTransitions
     };
   } finally {
     await fixture.evaluate(async f => {
