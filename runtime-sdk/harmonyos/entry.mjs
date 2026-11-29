@@ -5,7 +5,7 @@ import { createHarmonySession } from './session.mjs';
 import { openGame } from 'egret-harmony:game';
 import manifest from 'egret-harmony:assets';
 
-const session = createHarmonySession(openGame, manifest);
+const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave);
 globalThis.EgretHarmonyHasAssets = Object.keys(manifest).length > 0;
 let closed = false;
 const failure = error => { globalThis.EgretHarmonyStatus = { state: 'error', message: String(error) }; };

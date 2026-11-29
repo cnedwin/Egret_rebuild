@@ -1,0 +1,36 @@
+# 打包带贴图的静态模型
+
+[English](../../en/docs/native-portable-model.md) · [原生工程入口](native-portable-project.md)
+
+Android GLES3、iOS Metal 和鸿蒙 GLES3 可以使用同一份准备好的模型。构建工具读取本地 GLB 2.0，将其中的索引网格和内嵌基础颜色 PNG 整理为一个原生资源文件。PNG 在构建时解码。原始模型可继续用于美术编辑和浏览器版本。
+
+```sh
+node runtime-sdk/project/prepare-portable-glb.mjs --input art/gate.glb --out game/gate.egret-model
+```
+
+命令输出源文件和产物的 SHA-256 以及产物文件名。将产物放入游戏工程，在 `project.json` 的 `assets` 中登记相对路径。几何、材质、UV 和贴图像素一起交付。独立 Android 构建工具包也可以在 Node 26.7.0 下执行这条命令。
+
+```js
+import { loadPortableGlb, createPortableWorld3D } from '@egret/native-world3d';
+
+const model = scope.use(await loadPortableGlb(host.assets, 'gate.egret-model', {
+  firstPage: 1, signal, onProgress(bytesRead, totalBytes) { /* 更新加载界面 */ }
+}));
+scene.addChild(model.scene);
+// openGame 同时返回以下字段、舞台尺寸、capture() 和 close()。
+const pages = model.pages;
+const world3D = createPortableWorld3D(() => ({ scene, camera }));
+```
+
+从 `firstPage` 开始预留连续的纹理页编号，可用范围为 1–255。将模型的固定纹理页与游戏的其他纹理页合并返回。进入渲染和恢复阶段时继续持有模型，关闭游戏时释放所属资源作用域。取消会返回原取消原因，本次加载的页面不会发布，可重新加载。原生宿主每次读取最多 64 KiB，进度回调报告已读字节数。
+
+当前构建工具支持单个内置二进制缓冲区、未压缩几何和现有内容解码器颜色范围内的非隔行 RGB/RGBA8 PNG。输入须不含 glTF 扩展。JPEG、外链贴图、蒙皮和高级材质渲染另有接入要求。源文件和构建产物各自最多 8 MiB。原始 PNG 被像素替换，打包前可据实检查产物大小。现有带纹理绘制包的 2 MiB 上限独立生效。
+
+下面的命令生成参考工程。自制门板有 9,409 个顶点、55,296 个索引和一张内嵌 PNG。用例在加载中取消，再次打开同一模型，绘制透明 HUD，触碰时移动近处门板。三个平台的打包工具均可读取生成的工程目录。
+
+```sh
+node runtime-sdk/examples/portable-model/prepare.mjs <new-project-directory>
+node --expose-gc --test runtime-sdk/project/portable-model.test.mjs
+```
+
+在运行 Android 17 的 Galaxy Z Fold7 上，裁剪 V8 的 Release APK 在读到 131,072 字节时取消，重试后分七块读完 413,028 字节。移动前面板后能看见后面板。Android 重建 EGL 上下文后，1,099 × 824 的游戏画面逐像素一致。关闭后唯一的纹理页已释放，重开后回到初始画面。[真机验收记录](../../../docs/evidence/portable-streamed-model-fold7.json)

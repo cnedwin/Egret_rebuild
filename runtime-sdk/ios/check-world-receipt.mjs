@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {parseArgs} from 'node:util';
 import {PNG} from 'pngjs';
 
 function closeColor(actual, expected, tolerance) {
@@ -36,12 +37,34 @@ function check(receipt) {
   assert.ok(saturated(before[4],1),'second texel region of front mesh: ' + before[4]);
   assert.ok(saturated(after[2],2),'touch must uncover the rear mesh: ' + after[2]);
 }
-const file = process.argv[2];
+const {positionals:[file,restartFile],values} = parseArgs({
+  allowPositionals:true,options:{'model-manifest':{type:'string'}}
+});
+const model = values['model-manifest'] &&
+  JSON.parse(await readFile(values['model-manifest'],'utf8'))['gate.egret-model'];
+if (values['model-manifest']) assert.ok(model?.bytes > 256*1024,'Missing multi-chunk model in packaged manifest');
+function checkModel(receipt) {
+  const {assetReceipt: game,nativeAssetReads: host} = receipt;
+  const parts = Math.ceil(model.bytes / 65536);
+  assert.deepEqual(game,{
+    model:'gate.egret-model',canceledAt:131072,bytes:model.bytes,chunks:parts,
+    vertices:9409,indices:55296,pages:1,disposed:true
+  });
+  assert.equal(host.chunkStreams,2);
+  assert.equal(host.deliveredParts,parts + 2);
+  assert.equal(host.deliveredBytes,model.bytes + game.canceledAt);
+  assert.equal(host.canceledPulls,1);
+  assert.equal(host.lateResults,1);
+  assert.equal(host.liveRequests,0);
+  assert.equal(host.workerOperations,0);
+}
 const first = JSON.parse(await readFile(file,'utf8'));
 check(first);
-if (process.argv[3]) {
-  const reopened = JSON.parse(await readFile(process.argv[3],'utf8'));
+if (model) checkModel(first);
+if (restartFile) {
+  const reopened = JSON.parse(await readFile(restartFile,'utf8'));
   check(reopened);
+  if (model) checkModel(reopened);
   assert.deepEqual(reopened.worldSamples,first.worldSamples);
 }
 const screenshot = PNG.sync.read(await readFile(path.join(path.dirname(file),'screen.png')));
@@ -56,3 +79,4 @@ for (const [i,[x,y]] of points.entries()) {
     'Unexpected composed World3D pixel at ' + x + ',' + y + ': ' + actual);
 }
 console.log('iOS Metal indexed textured World3D, depth, HUD, stage touch, page retirement and recovery verified.');
+if (model) console.log('Packaged model bytes, chunks, native reader retirement and complete retry verified.');

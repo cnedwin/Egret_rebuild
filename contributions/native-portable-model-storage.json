@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/native-portable-model.md",
+      "zh": "knowledge-base/Cns/docs/native-portable-model.md"
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/evidence/portable-streamed-model-fold7.json",
+      "originRole": "First-party sanitized observations from the native build and device qualification. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/native-portable-model.md",
+      "originRole": "First-party public guide to preparing, streaming and releasing a native textured model. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/native-portable-model.md",
+      "originRole": "First-party public guide to preparing, streaming and releasing a native textured model. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-model/game.mjs",
+      "originRole": "First-party procedural indexed model, authored pixels and three-platform game fixture. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-model/prepare.mjs",
+      "originRole": "First-party procedural indexed model, authored pixels and three-platform game fixture. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/portable-world3d/gate-view.mjs",
+      "originRole": "First-party procedural indexed model, authored pixels and three-platform game fixture. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/check-save-entry.mjs",
+      "originRole": "First-party harmonyOS application-private save binding, game fixture and acceptance. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/examples/save-lantern.mjs",
+      "originRole": "First-party harmonyOS application-private save binding, game fixture and acceptance. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/SaveBindings.cpp",
+      "originRole": "First-party harmonyOS application-private save binding, game fixture and acceptance. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/SaveBindings.h",
+      "originRole": "First-party harmonyOS application-private save binding, game fixture and acceptance. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/measurements/openharmony-native-services-link.json",
+      "originRole": "First-party sanitized observations from the native build and device qualification. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_save.h",
+      "originRole": "First-party portable private save store, its ABI and transactional lifetime tests. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/save_ffi.rs",
+      "originRole": "First-party portable private save store, its ABI and transactional lifetime tests. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/save_store.rs",
+      "originRole": "First-party portable private save store, its ABI and transactional lifetime tests. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/save_store_tests.rs",
+      "originRole": "First-party portable private save store, its ABI and transactional lifetime tests. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/glb-container.mjs",
+      "originRole": "First-party offline GLB preparation, bounded native model reader and regressions. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-model-format.mjs",
+      "originRole": "First-party offline GLB preparation, bounded native model reader and regressions. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-model.mjs",
+      "originRole": "First-party offline GLB preparation, bounded native model reader and regressions. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-model.test.mjs",
+      "originRole": "First-party offline GLB preparation, bounded native model reader and regressions. Authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/prepare-portable-glb.mjs",
+      "originRole": "First-party offline GLB preparation, bounded native model reader and regressions. Authored with AI assistance; Apache-2.0."
+    }
+  ]
+}

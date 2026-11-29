@@ -82,6 +82,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--id", default="org.egret.runtime.ios.sample")
     parser.add_argument("--world-app", type=Path, help="Also install the textured World3D reference on this same boot")
+    parser.add_argument("--model-app", type=Path, help="Also install the chunked model reference on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
     parser.add_argument("--device-name", help="Exact available iPhone simulator model name")
     args = parser.parse_args()
@@ -139,28 +140,34 @@ def main():
             stage = "restart-receipt"
             print(wait_receipt(report))
             shutil.copyfile(report, args.out / "restart-receipt.json")
-        if args.world_app:
-            stage = "world-install"
-            world_out = args.out / "world3d"
+        for app, profile, world_id in (
+            (args.world_app, "world3d", "org.egret.runtime.ios.world"),
+            (args.model_app, "model3d", "org.egret.runtime.ios.model"),
+        ):
+            if not app:
+                continue
+            stage = profile + "-install"
+            world_out = args.out / profile
             world_out.mkdir()
-            world_id = "org.egret.runtime.ios.world"
-            sim("install", udid, str(args.world_app.resolve()))
+            sim("install", udid, str(app.resolve()))
             world_data = Path(sim("get_app_container", udid, world_id, "data"))
             world_report = world_data / "Documents" / "egret-ios-receipt.json"
             world_verify = Path(__file__).with_name("check-world-receipt.mjs")
+            # Read the size from the independently staged bundle; the game's self-report is checked against it.
+            extra = ["--model-manifest", str(app / "assets.json")] if profile == "model3d" else []
             for filename in ("receipt.json", "restart-receipt.json"):
-                stage = "world-" + filename
+                stage = profile + "-" + filename
                 sim("launch", udid, world_id, "--egret-verify")
                 payload = json.loads(wait_receipt(world_report))
                 shutil.copyfile(world_report, world_out / filename)
                 if payload.get("status") != "passed":
                     raise RuntimeError(f"World3D simulator receipt: {payload}")
                 if filename == "receipt.json":
-                    stage = "world-screen-probes"
+                    stage = profile + "-screen-probes"
                     deadline = time.monotonic() + 15
                     while True:
                         sim("io", udid, "screenshot", "--type=png", str(world_out / "screen.png"))
-                        check = subprocess.run(["node", str(world_verify), str(world_out / filename)],
+                        check = subprocess.run(["node", str(world_verify), str(world_out / filename), *extra],
                                                capture_output=True, text=True)
                         if check.returncode == 0:
                             break
@@ -170,7 +177,7 @@ def main():
                     sim("terminate", udid, world_id)
                     world_report.unlink()
             subprocess.run(["node", str(world_verify), str(world_out / "receipt.json"),
-                            str(world_out / "restart-receipt.json")], check=True)
+                            str(world_out / "restart-receipt.json"), *extra], check=True)
     except Exception as error:
         failure = error
         diagnostic = {"stage": stage, "runtime": runtime, "deviceType": device, "udid": udid,

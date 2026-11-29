@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { Scene3D, createPerspectiveCamera3D, loadGltf3D } from '@egret/engine/world3d';
+import { makeGateGlb } from '../examples/portable-model/prepare.mjs';
+import { preparePortableGlb, preparePortableGlbFile } from './prepare-portable-glb.mjs';
+import { loadPortableGlb } from './portable-model.mjs';
+import { createPortableWorld3D } from './portable-world3d.mjs';
+import { createPortableScene } from './portable-scene.mjs';
+
+const source = makeGateGlb();
+const compiled = preparePortableGlb(source);
+const assetName = 'gate.egret-model';
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function withSampler(glb, sampler) {
+  const jsonSize = glb.readUInt32LE(12);
+  const doc = JSON.parse(glb.subarray(20, 20 + jsonSize));
+  doc.samplers = [sampler];
+  doc.textures[0].sampler = 0;
+  const json = Buffer.from(JSON.stringify(doc));
+  const size = Math.ceil(json.length / 4) * 4;
+  const out = Buffer.concat([glb.subarray(0,20), json, Buffer.alloc(size - json.length,32), glb.subarray(20 + jsonSize)]);
+  out.writeUInt32LE(out.length,8);
+  out.writeUInt32LE(size,12);
+  return out;
+}
+
+test('reject unsupported samplers during preparation and loading, before first draw', async () => {
+  const sampler = {wrapS:33071};
+  assert.throws(() => preparePortableGlb(withSampler(source,sampler)), /texture sampler/);
+  const obsolete = withSampler(compiled,sampler);
+  await assert.rejects(loadPortableGlb({async *readChunks() { yield obsolete; }},assetName), /texture sampler/);
+  assert.doesNotThrow(() => preparePortableGlb(withSampler(source,{wrapS:10497,wrapT:10497,magFilter:9729,minFilter:9987})));
+});
+
+test('the exported model scene and original material draw directly through the portable profile', async () => {
+  const model = await loadPortableGlb({async *readChunks() { yield compiled; }},assetName);
+  try {
+    const scene = new Scene3D();
+    scene.addChild(model.scene);
+    const camera = createPerspectiveCamera3D();
+    camera.setPosition(0,0,4);
+    const hud = Buffer.alloc(24);
+    hud.write('EGR2'); hud.writeUInt32LE(160,8); hud.writeUInt32LE(120,12);
+    const bindings = new Map(model.pages.map(page => [page.source,page.slot]));
+    const packet = createPortableWorld3D(() => ({scene,camera})).encode(hud,bindings);
+    assert.equal(Buffer.from(packet).toString('ascii',0,4),'E3D2');
+  } finally { model.dispose(); }
+});
+
+test('a live model releases its transient input and load session', { skip: !globalThis.gc }, async () => {
+  const references = {};
+  async function open() {
+    const bytes = new Uint8Array(compiled);
+    references.input = new WeakRef(bytes.buffer);
+    references.control = new WeakRef(new ArrayBuffer(bytes.length));
+    const gltf = await loadGltf3D(bytes,{decodeImage({bytes: image}) {
+      return {width:8,height:8,data:image.slice(12)};
+    }});
+    const signal = new AbortController().signal;
+    references.signal = new WeakRef(signal);
+    const portable = await loadPortableGlb({async *readChunks() { yield compiled; }},assetName,{signal});
+    return [gltf,portable];
+  }
+  const models = await open();
+  try {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await new Promise(resolve => setImmediate(resolve));
+      globalThis.gc();
+    }
+    for (const [name, ref] of Object.entries(references)) assert.equal(ref.deref(),undefined,name);
+    for (const model of models) assert.equal(model.geometries[0].vertexCount,9409);
+    assert.equal(models[1].pages[0].pixels().length,256);
+  } finally { for (const model of models) model.dispose(); }
+});
+
+function nativeFile(bytes, completion, holdAt) {
+  const active = new Map(), rejected = [];
+  let held;
+  function pull(request) {
+    request.inFlight = true;
+    if (holdAt === request.offset) { held?.(); return true; }
+    setImmediate(() => {
+      request.inFlight = false;
+      if (!active.has(request.id)) { completion(request.id, ''); return; }
+      const part = bytes.subarray(request.offset, request.offset + 65536);
+      request.offset += part.length;
+      request.result = part.toString('base64');
+      if (!part.length) active.delete(request.id);
+      completion(request.id, part.length ? '' : 'eof');
+    });
+    return true;
+  }
+  return { active, rejected, whenHeld: new Promise(resolve => { held = resolve; }), bridge: {
+    openChunks(id, name) {
+      assert.equal(name, assetName);
+      const request = { id, offset: 0 };
+      active.set(id, request);
+      return pull(request);
+    },
+    nextChunk(id) { return pull(active.get(id)); },
+    takeTextResult(id) { return active.get(id)?.result; },
+    cancelReadText(id) {
+      const request = active.get(id);
+      if (request) rejected.push([request.offset, request.inFlight]);
+      active.delete(id);
+    }
+  } };
+}
+
+test('preparing a model preserves source bytes, replaces embedded PNG and produces a single bounded input', async () => {
+  assert.ok(source.length > 256*1024);
+  assert.ok(compiled.length > 256*1024);
+  assert.equal(compiled.includes(Buffer.from('89504e470d0a1a0a','hex')), false);
+  assert.deepEqual(preparePortableGlb(source), compiled);
+  const dir = await mkdtemp(path.join(tmpdir(), 'egret-prepared-model-'));
+  try {
+    const original = path.join(dir, 'gate.glb'), output = path.join(dir,assetName);
+    await writeFile(original, source);
+    assert.deepEqual(await preparePortableGlbFile(original,output), {
+      assets: [assetName], bytes: compiled.length, sha256: hash(compiled), sourceSha256: hash(source)
+    });
+    await assert.rejects(preparePortableGlbFile(original,output), {code:'EEXIST'});
+    assert.deepEqual(await readFile(original),source);
+    assert.deepEqual(await readFile(output),compiled);
+    const bad = source.slice().map(value => value);
+    const marker = Buffer.from('image/png'), offset = bad.indexOf(marker);
+    bad.write('image/jpg',offset);
+    assert.throws(() => preparePortableGlb(bad), /embedded PNG/);
+    assert.throws(() => preparePortableGlb(source.subarray(0,source.length-3)), /GLB/);
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
+
+test('cancel the outstanding third pull, retry and close the actual textured GLB owner', async () => {
+  let scene, model, progress = [];
+  const file = nativeFile(compiled,(id,status) => scene.textResult(id,status));
+  const uploads = [];
+  scene = createPortableScene({ ...file.bridge, upload(slot,w,h,buffer,worldColor) {
+    uploads.push([slot,w,h,new Uint8Array(buffer).slice(0,4).join(','),worldColor]); return true;
+  } }, async ({assets}) => {
+    const cancel = new AbortController(), reason = new Error('Leave model');
+    await assert.rejects(loadPortableGlb(assets,assetName,{ signal:cancel.signal,onProgress(count) {
+      if (count === 131072) Promise.resolve().then(() => cancel.abort(reason));
+    } }), cause => cause === reason);
+    model = await loadPortableGlb(assets,assetName,{firstPage:17,onProgress:(read,total) => progress.push([read,total])});
+    return {width:160,height:120,pages:model.pages,capture() {},close:() => model.dispose()};
+  });
+  await scene.start();
+  try {
+    assert.deepEqual(file.rejected,[[131072,true]]);
+    assert.equal(file.active.size,0);
+    assert.equal(progress.length, Math.ceil(compiled.length/65536));
+    assert.deepEqual(progress.at(-1),[compiled.length,compiled.length]);
+    assert.equal(model.geometries[0].vertexCount,9409);
+    assert.equal(model.geometries[0].drawCount,55296);
+    assert.equal(model.materials[0].map.source,model.pages[0].source);
+    assert.equal(scene.publish(),true);
+    assert.deepEqual(uploads,[[17,8,8,'232,40,24,255',true]]);
+  } finally { await scene.close(); }
+  assert.ok(model.geometries[0].isDisposed && model.textures[0].isDisposed);
+  assert.throws(() => model.pages[0].pixels(),/disposed/);
+  model.dispose();
+});
+
+test('closing while reading the second segment drops an in-flight model before page publication', async () => {
+  let scene;
+  const file = nativeFile(compiled,(id,status) => scene.textResult(id,status),65536);
+  scene = createPortableScene({ ...file.bridge, upload() { assert.fail('closing model published'); } },
+    async ({assets}) => { await loadPortableGlb(assets,assetName); assert.fail('closing model opened'); });
+  const opening = scene.start();
+  await file.whenHeld;
+  const closing = scene.close();
+  await Promise.all([assert.rejects(opening,{name:'AbortError'}),assert.rejects(closing,{name:'AbortError'})]);
+  scene.textResult(1,''); // Late vendor callback after the session closed.
+  assert.deepEqual(file.rejected,[[65536,true]]);
+  assert.equal(file.active.size,0);
+  assert.throws(() => scene.publish(), /unavailable/);
+});

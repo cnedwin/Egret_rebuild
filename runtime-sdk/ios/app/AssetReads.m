@@ -21,10 +21,13 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     void (^_completion)(int,NSString *);
     BOOL _closed;
     NSUInteger _workerOps;
+    BOOL _diagnose;
+    NSUInteger _chunkStreams, _deliveredParts, _deliveredBytes, _canceledPulls, _lateResults;
 }
-- (instancetype)initWithBundle:(NSBundle *)bundle completion:(void (^)(int,NSString *))completion {
+- (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int,NSString *))completion {
     if ((self=[super init])) {
         _bundle=bundle;
+        _diagnose=diagnostics;
         NSURL *manifest=[bundle URLForResource:@"assets" withExtension:@"json"];
         NSData *bytes=manifest ? [NSData dataWithContentsOfURL:manifest] : nil;
         id parsed=bytes ? [NSJSONSerialization JSONObjectWithData:bytes options:0 error:nil] : nil;
@@ -39,10 +42,17 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 - (void)deliver:(int)identifier request:(AssetRequest *)request status:(NSString *)status value:(NSString *)value count:(NSUInteger)count {
     // The dictionary is owner-thread state. A late worker cannot resurrect an aborted request.
     _workerOps--;
-    if (_closed || _requests[@(identifier)]!=request) return;
+    if (_closed || _requests[@(identifier)]!=request) {
+        if (_diagnose && [request.format isEqual:@"chunks"]) _lateResults++;
+        return;
+    }
     request.running=NO;
     request.result=value;
     request.offset+=count;
+    if (_diagnose && !status.length && [request.format isEqual:@"chunks"]) {
+        _deliveredParts++;
+        _deliveredBytes+=count;
+    }
     if (status.length) [_requests removeObjectForKey:@(identifier)];
     void (^completion)(int,NSString *)=_completion;
     if (completion) completion(identifier,status ?: @"");
@@ -109,7 +119,10 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     }
     request.format=format;
     _requests[@(identifier)]=request;
-    if ([self begin:identifier request:request]) return YES;
+    if ([self begin:identifier request:request]) {
+        if (_diagnose && [format isEqual:@"chunks"]) _chunkStreams++;
+        return YES;
+    }
     [_requests removeObjectForKey:@(identifier)];
     return NO;
 }
@@ -124,7 +137,17 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     if (request && ![request.format isEqual:@"chunks"]) [_requests removeObjectForKey:@(identifier)];
     return result;
 }
-- (void)cancel:(int)identifier { [_requests removeObjectForKey:@(identifier)]; }
+- (void)cancel:(int)identifier {
+    AssetRequest *request=_requests[@(identifier)];
+    if (_diagnose && request.running && [request.format isEqual:@"chunks"]) _canceledPulls++;
+    [_requests removeObjectForKey:@(identifier)];
+}
+- (NSDictionary *)diagnostics {
+    // These counters describe actual named-file work on the owner thread, including stale deliveries.
+    return @{@"chunkStreams":@(_chunkStreams),@"deliveredParts":@(_deliveredParts),@"deliveredBytes":@(_deliveredBytes),
+             @"canceledPulls":@(_canceledPulls),@"lateResults":@(_lateResults),@"liveRequests":@(_requests.count),
+             @"workerOperations":@(_workerOps)};
+}
 - (void)close {
     _closed=YES;
     [_requests removeAllObjects];

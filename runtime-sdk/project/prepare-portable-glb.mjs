@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createHash } from 'node:crypto';
+import { open, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { decodeContentPng } from '../../tools/content/png.mjs';
+import { MAX_GLB_BYTES } from './glb-container.mjs';
+import { IMAGE_HEADER, IMAGE_MAGIC, PORTABLE_IMAGE } from './portable-model-format.mjs';
+
+const align4 = value => Math.ceil(value / 4) * 4;
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+function invalid(message) { throw new Error('Portable model: ' + message); }
+
+function unpack(input) {
+  if (input.length < 28 || input.length > MAX_GLB_BYTES || input.readUInt32LE() !== 0x46546c67 ||
+      input.readUInt32LE(4) !== 2 || input.readUInt32LE(8) !== input.length ||
+      input.readUInt32LE(16) !== 0x4e4f534a) invalid('expected a GLB 2.0 JSON/BIN container up to 8 MiB');
+  const jsonEnd = 20 + input.readUInt32LE(12);
+  if (jsonEnd % 4 || jsonEnd + 8 > input.length || input.readUInt32LE(jsonEnd + 4) !== 0x004e4942 ||
+      jsonEnd + 8 + input.readUInt32LE(jsonEnd) !== input.length) invalid('invalid binary chunk');
+  const doc = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.subarray(20, jsonEnd)));
+  const binary = input.subarray(jsonEnd + 8);
+  const size = doc.buffers?.[0]?.byteLength;
+  if (doc.asset?.version !== '2.0' || doc.buffers?.length !== 1 || doc.buffers[0].uri !== undefined ||
+      !Number.isSafeInteger(size) || size < 1 || align4(size) !== binary.length ||
+      !Array.isArray(doc.bufferViews) || !Array.isArray(doc.meshes) || !doc.meshes.length)
+    invalid('expected one internal binary buffer and mesh geometry');
+  // A compressed geometry extension may address byte ranges outside its own bufferView.
+  // The first portable compiler relocates ordinary bufferViews only.
+  if (doc.extensionsUsed?.length || doc.extensionsRequired?.length ||
+      doc.bufferViews.some(view => view.extensions !== undefined) ||
+      doc.meshes.some(mesh => mesh.primitives?.some(p => p.extensions !== undefined)))
+    invalid('glTF extensions are outside the portable preparation profile');
+  // Native color pages have one sampler: repeat, linear and trilinear mipmaps.
+  for (const texture of doc.textures ?? []) {
+    if (texture.sampler === undefined) continue;
+    const sampler = doc.samplers?.[texture.sampler];
+    if (!Number.isInteger(texture.sampler) || !sampler || (sampler.wrapS ?? 10497) !== 10497 ||
+        (sampler.wrapT ?? 10497) !== 10497 || (sampler.magFilter ?? 9729) !== 9729 ||
+        (sampler.minFilter ?? 9987) !== 9987) invalid('unsupported native base-color texture sampler');
+  }
+  return { doc, binary: binary.subarray(0, size) };
+}
+
+function imagePayload(png, remaining) {
+  if (png.length < 24) invalid('truncated PNG');
+  const bytes = png.readUInt32BE(16) * png.readUInt32BE(20) * 4;
+  if (!Number.isSafeInteger(bytes) || bytes > remaining - IMAGE_HEADER)
+    invalid('decoded base-color pages exceed the 8 MiB container');
+  const { width, height, rgba } = decodeContentPng(png);
+  const payload = Buffer.alloc(IMAGE_HEADER + rgba.length);
+  payload.writeUInt32LE(IMAGE_MAGIC);
+  payload.writeUInt32LE(width, 4);
+  payload.writeUInt32LE(height, 8);
+  payload.set(rgba, IMAGE_HEADER);
+  return payload;
+}
+
+/** Replace embedded PNG views in a private GLB-derived package. Never rewrite the source file. */
+export function preparePortableGlb(source) {
+  if (!(source instanceof Uint8Array) || source.byteLength > MAX_GLB_BYTES) invalid('expected at most 8 MiB of GLB bytes');
+  const input = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
+  const { doc, binary } = unpack(input);
+  const images = new Set();
+  for (const image of doc.images ?? []) {
+    if (image.mimeType !== 'image/png' || image.uri !== undefined ||
+        !Number.isInteger(image.bufferView) || !doc.bufferViews[image.bufferView])
+      invalid('only embedded PNG images are supported');
+    images.add(image.bufferView);
+    image.mimeType = PORTABLE_IMAGE;
+  }
+  for (const access of doc.accessors ?? []) {
+    if ([access.bufferView, access.sparse?.indices?.bufferView, access.sparse?.values?.bufferView].some(i => images.has(i)))
+      invalid('an image bufferView cannot also supply a geometry accessor');
+  }
+  const parts = [];
+  let size = 0;
+  for (const [i, view] of doc.bufferViews.entries()) {
+    const start = view.byteOffset ?? 0, length = view.byteLength;
+    if (view.buffer !== 0 || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(length) ||
+        length < 1 || length > binary.length - start) invalid('bufferView outside source');
+    // Keep the original alignment seen by every accessor using this view.
+    const offset = align4(size) + start % 4;
+    const original = binary.subarray(start, start + length);
+    const payload = images.has(i) ? imagePayload(original, MAX_GLB_BYTES - offset) : original;
+    size = offset + payload.length;
+    if (size > MAX_GLB_BYTES) invalid('prepared buffer exceeds 8 MiB');
+    view.byteOffset = offset;
+    view.byteLength = payload.length;
+    parts.push({ offset, payload });
+  }
+  doc.buffers[0].byteLength = size;
+  const json = Buffer.from(JSON.stringify(doc));
+  const jsonLength = align4(json.length), binLength = align4(size);
+  const binaryStart = 28 + jsonLength, total = binaryStart + binLength;
+  if (total > MAX_GLB_BYTES) invalid('prepared container exceeds 8 MiB');
+  const out = Buffer.alloc(total);
+  out.write('glTF'); out.writeUInt32LE(2, 4); out.writeUInt32LE(total, 8);
+  out.writeUInt32LE(jsonLength, 12); out.write('JSON', 16);
+  out.fill(0x20, 20, 20 + jsonLength); out.set(json, 20);
+  out.writeUInt32LE(binLength, 20 + jsonLength); out.write('BIN\0', 24 + jsonLength);
+  for (const { offset, payload } of parts) out.set(payload, binaryStart + offset);
+  return out;
+}
+
+export async function preparePortableGlbFile(input, output) {
+  if (!output.endsWith('.egret-model')) invalid('use a new .egret-model output file');
+  const file = await open(input, 'r');
+  let source;
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.size > MAX_GLB_BYTES) invalid('expected a regular GLB file up to 8 MiB');
+    source = Buffer.alloc(info.size);
+    let offset = 0;
+    while (offset < source.length) {
+      const { bytesRead } = await file.read(source, offset, source.length - offset, offset);
+      if (!bytesRead) invalid('source changed during preparation');
+      offset += bytesRead;
+    }
+    if ((await file.stat()).size !== source.length) invalid('source size changed during preparation');
+  } finally { await file.close(); }
+  const bytes = preparePortableGlb(source);
+  const destination = await open(output, 'wx');
+  try { await destination.writeFile(bytes); }
+  catch (error) { await destination.close(); await unlink(output); throw error; }
+  await destination.close();
+  return { assets: [path.basename(output)], bytes: bytes.length, sha256: digest(bytes), sourceSha256: digest(source) };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const { values } = parseArgs({ options: { input: { type: 'string' }, out: { type: 'string' } } });
+  if (!values.input || !values.out) throw new Error('Usage: prepare-portable-glb --input model.glb --out new.egret-model');
+  console.log(JSON.stringify(await preparePortableGlbFile(values.input, values.out), null, 2));
+}

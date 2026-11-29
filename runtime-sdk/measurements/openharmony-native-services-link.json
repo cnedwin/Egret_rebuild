@@ -1,0 +1,96 @@
+{
+  "date": "2026-11-29",
+  "scope": "Portable authored World3D project and app-private save service, OpenHarmony public native link on Windows",
+  "sdk": {
+    "releaseNotes": "https://github.com/openharmony/docs/blob/master/en/release-notes/OpenHarmony-v6.0-release.md",
+    "archive": "https://repo.huaweicloud.com/openharmony/os/6.0-Release/ohos-sdk-windows_linux-public.tar.gz",
+    "publisherChecksum": "https://repo.huaweicloud.com/openharmony/os/6.0-Release/ohos-sdk-windows_linux-public.tar.gz.sha256",
+    "downloadSha256": "a315834ac133625efc912bd078f3e2b2550868d04aef1b5aa4f9679c8b3c9d8e",
+    "matchedPublisherSha256": true,
+    "nativeManifest": {
+      "apiVersion": "20",
+      "displayName": "Native",
+      "meta": {
+        "metaVersion": "3.0.0"
+      },
+      "path": "native",
+      "releaseType": "Beta1",
+      "version": "6.0.0.47"
+    },
+    "compiler": "Clang 15.0.4"
+  },
+  "project": "runtime-sdk/examples/portable-world3d",
+  "nativeBuild": {
+    "target": "aarch64-linux-ohos",
+    "abi": "arm64-v8a",
+    "buildType": "Release",
+    "generator": "Ninja",
+    "noUndefinedLink": true,
+    "cppTranslationUnits": [
+      "JsScene.cpp",
+      "RuntimeHost.cpp",
+      "Napi.cpp",
+      "SaveBindings.cpp"
+    ],
+    "rustTarget": "aarch64-unknown-linux-ohos",
+    "rustc": "1.100.0",
+    "rustArchiveBytes": 25160172,
+    "rustArchiveSha256": "20cb6b5b3d27c0fbc2df6b9d5da3005c1b7bf263fc025bfd08aa5881f0625b7f",
+    "elfName": "libegret_runtime.so",
+    "elfClass": "ELF64",
+    "elfType": "DYN",
+    "machine": "AArch64",
+    "bytes": 6231536,
+    "sha256": "5d9a74f3b9bd77525af7e6916057e85411fe81f5ba4190dd37757ffc826eb465",
+    "buildId": "54098c2a5eb4325d880a8b1a847943db1bd9e656",
+    "needed": [
+      "libc.so",
+      "libGLESv3.so",
+      "libace_napi.z.so",
+      "libjsvm.so",
+      "libnative_window.so",
+      "libEGL.so",
+      "libc++_shared.so"
+    ],
+    "selectedDefinedSymbols": [
+      "egret_renderer_draw",
+      "egret_renderer_prepare_world_page",
+      "egret_save_open",
+      "egret_save_read",
+      "egret_save_write",
+      "egret_save_remove",
+      "egret_save_destroy"
+    ],
+    "selectedSystemImports": [
+      "OH_JSVM_RunScript",
+      "OH_NativeWindow_CreateNativeWindowFromSurfaceId",
+      "eglMakeCurrent",
+      "glDrawElements",
+      "flock",
+      "fsync",
+      "rename"
+    ],
+    "generatedNativeSourceSha256": {
+      "entry/src/main/cpp/CMakeLists.txt": "e6ea0cfb8523ba5764848f14fd5739151a2d51ffa56f182ee4c726effdb5fc5a",
+      "entry/src/main/cpp/JsScene.cpp": "c70435a6edcd251adefcd4d6d2fd2719f83486edbb43409dbee3773237a5925f",
+      "entry/src/main/cpp/JsScene.h": "62b09767fb15312ca327b6d6cd25f2b75e0954925e7eba114a9fbcbf96fc736b",
+      "entry/src/main/cpp/Napi.cpp": "d9d02528382798f045124da6a21c5f35b778a35435ab81a8faa7ef110bb6db34",
+      "entry/src/main/cpp/RuntimeHost.cpp": "278522b15937fda2001df3f8762f2f1f714c78a8668d150b30310e0a195af9e1",
+      "entry/src/main/cpp/RuntimeHost.h": "c14fb8d6672d01562b4f7aa6bf91113220cd8b33cf3d87456f2e8068b5a7e9c0",
+      "entry/src/main/cpp/SaveBindings.cpp": "94bb7a65117b34547d21889ca774aac99f73d128e50f8a8dce3b9612ee00445e",
+      "entry/src/main/cpp/SaveBindings.h": "797c84c97bfc2e7e20b1658a1319a5e76628a3e8a8d993ed562839c4bc060a89",
+      "entry/src/main/cpp/types/libegret_runtime/index.d.ts": "2de9a9afa0f152c715ab0e25662ddba1097f3922724c07d593c3d85341b691d8",
+      "native-rust/src/save_ffi.rs": "60d8314b16b54549bb46f17e243e9ba42c06bf18917c5e113b880ad9aab2e8a7",
+      "native-rust/src/save_store.rs": "1bb909baddcf07012201fb68fe0a9af723cc3d26d1fcaa54da0533a1cf11ba43",
+      "native-rust/src/lib.rs": "86d5ff37e55786be15ce4dae708a53a48d4bf48853b5d5330db9b6525ab218ae",
+      "native-rust/include/egret_save.h": "780ab6dd42dc1fe3136a374608ede929978ea64f5be767c3403f290f8fcfd0dd",
+      "native-rust/include/egret_runtime.h": "dcec7b2cbf50ab30efbda608b85307f5215790ac5ec6bab5c4f80c0ac9f40daf"
+    }
+  },
+  "remainingQualification": [
+    "commercial HarmonyOS SDK, ArkTS and Hvigor assembly and signing",
+    "HAP install and game launch on a HarmonyOS device",
+    "hardware rendering, frame times, resume and force-stop/relaunch save",
+    "device or filesystem power-loss durability"
+  ]
+}

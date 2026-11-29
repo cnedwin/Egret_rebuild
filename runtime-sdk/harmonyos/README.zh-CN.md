@@ -40,7 +40,7 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 - 2D 支持普通混合、最近邻采样和不透明输出的 EGR2 四边形。3D 支持包含索引网格的完整 E3D1/E3D2 帧、可选基础色贴图、深度和透明 EGR2 界面。桥接命令单包上限 2 MiB，游戏脚本上限 16 MiB。宿主在 VM 退出时报告尚未完成的关闭操作。
 - UIAbility 前台状态及页面可见性控制有界宿主时钟和 EGL 代；后台保留 JS 游戏状态。上下文或 Surface 失败时，仅在正确所有上下文上销毁 Rust GPU 所有者，否则放弃旧上下文的 GPU 删除操作。逐帧桥接同步借用 JSVM ArrayBuffer，不将其指针留存。
 - Surface 重建时重新上传固定图集，为标有 `worldColor: true` 的图页重建多级纹理。下一帧包含完整 3D 场景。共享渲染器管理每个 Surface 的颜色和深度目标，最后叠加 2D 界面。
-- 蒙皮、几何驻留和增量命令、扩展光照、通用 EGR3–EGR6 界面、私有存档、网络、音频、输入法及白鹭 5 兼容均待补齐，帧调度性能待鸿蒙真机验证。
+- 蒙皮、几何驻留和增量命令、扩展光照、通用 EGR3–EGR6 界面、网络、音频、输入法及白鹭 5 兼容均待补齐，帧调度性能待鸿蒙真机验证。
 
 ## 打包含贴图的 3D 关卡
 
@@ -54,6 +54,17 @@ node ./work/harmony-world/build.mjs --native
 
 `host.assets.readText(name, signal)` 严格读取 UTF-8 文本，`readBytes(name, signal)` 返回调用者拥有的字节。整文件读取上限 256 KiB。更大的文件可用 `for await (const part of host.assets.readChunks(name, signal))`。工具按最多 64 KiB 拆分大资源，ArkTS 通过 ResourceManager 异步按需读取，最多同时保留八个请求。取消后丢弃晚到的结果，重试分配新的请求编号。宿主关闭或替换后，旧会话的读取结果会被丢弃。
 
+## 游戏私有存档
+
+游戏通过 `host.storage.getItem(key)`、`setItem(key, value)` 和 `removeItem(key)` 读写存档。每个安装的应用使用 UIAbility 私有文件目录。键支持 1–256 个 UTF-16 代码单元，值支持最多 1 MiB 的有效 UTF-8，可保存空字符串。读取缺失键返回 `null`。Rust 存储模块串行处理写入，先将候选文件写入磁盘，再原子替换原值，最后在鸿蒙上同步相关目录，成功后才向游戏确认。下次启动会清除中断时留下的候选文件。如果文件系统返回错误，游戏可先读回存档再决定是否重试。
+
+```sh
+node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --entry runtime-sdk/harmonyos/examples/save-lantern.mjs --out ./work/harmony-save
+node runtime-sdk/harmonyos/check-save-entry.mjs ./work/harmony-save
+```
+
+示例中第一次点触点亮营灯，再次点触清除存档。已用三个独立的裸 JS 会话核对实际打包游戏和存档接口；Rust 测试实际写入文件，在子进程留下未提交候选时退出，再次打开仍读取最后提交的值。鸿蒙设备上的检查还需使用签名 HAP，实际完成点亮、强停重开和清除。
+
 ## 验证边界
 
 3D 示例的实际打包脚本已在裸 Node VM 中读取工程内 908 字节的 GLB 和 256 字节的 RGBA 图，生成含一份共享几何、两次绘制和叠加界面的完整贴图帧。触摸改变画面命令；恢复后再次得到相同的触摸后命令和 256 字节图页。资源测试包括分为五块的 262,147 字节文件、跨块的 UTF-8 字符、空文件、损坏或截断数据、取消、重试和关闭。鸿蒙原生像素、签名 HAP 安装和真机帧时仍需官方工具链及设备验收。
@@ -62,6 +73,16 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 
 三份 C++ 编译单元另使用 [OpenHarmony API 12 官方公开头文件](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522) 通过 ARM64 Clang 语法检查，覆盖 Android 及 Unix EGL window 类型分支。本地 Android NDK 仅提供 C++ 编译器/sysroot；这只是声明签名检查，不是厂商 SDK 链接验收。
 
-本机未找到 DevEco Studio、原生 SDK、Hvigor、OHPM、HDC、签名身份或已连接 HarmonyOS 设备。C++/ArkTS 厂商编译、签名 HAP、安装、实际前后台及 Surface 重建、触控时延和像素均未验收。具备官方工具链后，请先分别运行两个已打包示例，确认点触改变方块，覆盖尺寸、前后台、场景关闭与贴图恢复，再宣称具备受支持的发行路径。
+使用 OpenHarmony 6.0 Release 公开 SDK（API 20，6.0.0.47）和 `--no-undefined` 完成了生成工程的四份 C++ 编译单元及 Rust 静态库的链接，得到 6,231,536 字节的 AArch64 动态库。Native 组件自身的清单标为 `releaseType: Beta1`。ELF 检查确认了 JSVM、GLES3、EGL、NativeWindow 的导入，Rust World3D 和存档函数的导出，以及文件锁、同步和重命名调用。[构建记录](../measurements/openharmony-native-services-link.json) 包含 SDK 下载校验、实际源码输入、依赖和产物指纹。[OpenHarmony 发布说明](https://github.com/openharmony/docs/blob/master/zh-cn/release-notes/OpenHarmony-v6.0-release.md)。
+
+复跑原生链接时，将 `OHOS_NATIVE` 指向 SDK 的 `native` 目录，在生成的工程内先运行 `node build.mjs --native`，再执行以下命令。
+
+```sh
+"$OHOS_NATIVE/build-tools/cmake/bin/cmake" -S entry/src/main/cpp -B native-build -G Ninja -DCMAKE_MAKE_PROGRAM="$OHOS_NATIVE/build-tools/cmake/bin/ninja" -DCMAKE_TOOLCHAIN_FILE="$OHOS_NATIVE/build/cmake/ohos.toolchain.cmake" -DOHOS_ARCH=arm64-v8a -DCMAKE_BUILD_TYPE=Release -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-undefined
+"$OHOS_NATIVE/build-tools/cmake/bin/cmake" --build native-build
+"$OHOS_NATIVE/llvm/bin/llvm-readelf" -h -d -n native-build/libegret_runtime.so
+```
+
+华为商业 DevEco/Hvigor 的 HAP 装配、签名、设备安装、GPU 像素、触控、后台恢复及帧时仍待验证。已有测试是在宿主文件系统上中断写入进程，整机掉电时的存档持久性仍需按设备验证。
 
 参考：[XComponent Surface 生命周期](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/napi-xcomponent-guidelines/) · [NativeWindow C API](https://developer.huawei.com/consumer/en/doc/doccenter-references/api/capi-external-window-h/) · [JSVM 原生 API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-jsvm-h/) · [官方命令行构建](https://developer.huawei.com/consumer/en/doc/doccenter-deveco-studio/ide-command-line-building-app/) · [Rust OpenHarmony 目标](https://doc.rust-lang.org/stable/rustc/platform-support/openharmony.html) · [官方工具链下载](https://developer.huawei.com/consumer/cn/download/)。

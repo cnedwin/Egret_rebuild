@@ -96,7 +96,7 @@ uint32_t JsScene::Unsigned(JSVM_Value value) {
     return result;
 }
 
-void JsScene::Open(const uint8_t* source, size_t length) {
+void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory) {
     if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
     try {
         std::call_once(vmInit, [&] {
@@ -112,6 +112,7 @@ void JsScene::Open(const uint8_t* source, size_t length) {
         Require(status, "create environment");
 
         Scope active(*this);
+        saves_.Install(env_, filesDirectory);
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -278,4 +279,5 @@ void JsScene::Dispose() noexcept {
     }
     OH_JSVM_DestroyVM(vm_);
     vm_ = nullptr;
+    saves_.Reset();
 }

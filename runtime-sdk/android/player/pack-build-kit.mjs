@@ -137,7 +137,7 @@ try {
     await copy(path.join(root, player, file), player + file);
   }
   await tree(path.join(root, player, 'consumers'), player + 'consumers', name => /\.(?:java|gradle)$/.test(name));
-  for (const file of ['tools/pack-single-file.mjs', 'LICENSE', 'NOTICE', 'third-party/pngjs-7.0.0.LICENSE',
+  for (const file of ['tools/pack-single-file.mjs', 'tools/content/png.mjs', 'LICENSE', 'NOTICE', 'third-party/pngjs-7.0.0.LICENSE',
     'third-party/robust-predicates-3.0.3.LICENSE']) await copy(path.join(root, file), file);
   await installed('pngjs', '7.0.0', path.dirname(require.resolve('pngjs/package.json')), ['LICENSE', 'lib']);
   await installed('robust-predicates', '3.0.3', predicates, ['LICENSE', 'index.js', 'index.d.ts', 'esm']);
