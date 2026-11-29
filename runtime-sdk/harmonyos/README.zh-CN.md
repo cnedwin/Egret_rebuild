@@ -64,7 +64,7 @@ node runtime-sdk/harmonyos/check-prepared.mjs --project ./work/harmony-skin --sk
 
 ## 游戏私有存档
 
-游戏通过 `host.storage.getItem(key)`、`setItem(key, value)` 和 `removeItem(key)` 读写存档。每个安装的应用使用 UIAbility 私有文件目录。键支持 1–256 个 UTF-16 代码单元，值支持最多 1 MiB 的有效 UTF-8，可保存空字符串。读取缺失键返回 `null`。Rust 存储模块串行处理写入，先将候选文件写入磁盘，再原子替换原值，最后在鸿蒙上同步相关目录，成功后才向游戏确认。下次启动会清除中断时留下的候选文件。如果文件系统返回错误，游戏可先读回存档再决定是否重试。
+游戏通过 `host.storage.getItem(key)`、`setItem(key, value)` 和 `removeItem(key)` 读写存档。每个安装的应用使用 UIAbility 私有文件目录。存档路径长度固定。同一目录内通过记录保存的完整 UTF-8 键精确识别存档，即使两个键映射到同一目录也能分别替换和删除。键支持 1–256 个 UTF-16 代码单元，值支持最多 1 MiB 的有效 UTF-8，可保存空字符串。读取缺失键返回 `null`。Rust 存储模块串行处理写入，先将候选文件写入磁盘，再原子替换原值，最后在鸿蒙上同步相关目录，成功后才向游戏确认。下次启动会清除中断时留下的候选文件。如果文件系统返回错误，游戏可先读回存档再决定是否重试。
 
 ```sh
 node runtime-sdk/harmonyos/prepare.mjs --esbuild ./work/harmony-bundler/node_modules/esbuild --entry runtime-sdk/harmonyos/examples/save-lantern.mjs --out ./work/harmony-save
@@ -81,7 +81,7 @@ Windows 上执行源码测试（3 项），并生成三个独立应用工程，�
 
 三份 C++ 编译单元另使用 [OpenHarmony API 12 官方公开头文件](https://github.com/openharmony/interface_sdk_c/tree/6db85c5d773fb2fb23758fb086a093db0b701522) 通过 ARM64 Clang 语法检查，覆盖 Android 及 Unix EGL window 类型分支。本地 Android NDK 仅提供 C++ 编译器/sysroot；这只是声明签名检查，不是厂商 SDK 链接验收。
 
-使用 OpenHarmony 6.0 Release 公开 SDK（API 20，6.0.0.47）和 `--no-undefined` 完成了生成工程的四份 C++ 编译单元及 Rust 静态库的链接，得到 6,231,536 字节的 AArch64 动态库。Native 组件自身的清单标为 `releaseType: Beta1`。ELF 检查确认了 JSVM、GLES3、EGL、NativeWindow 的导入，Rust World3D 和存档函数的导出，以及文件锁、同步和重命名调用。[构建记录](../measurements/openharmony-native-services-link.json) 包含 SDK 下载校验、实际源码输入、依赖和产物指纹。[OpenHarmony 发布说明](https://github.com/openharmony/docs/blob/master/zh-cn/release-notes/OpenHarmony-v6.0-release.md)。
+使用 OpenHarmony 6.0 Release 公开 SDK（API 20，6.0.0.47）和 `--no-undefined` 完成了生成工程的四份 C++ 编译单元及 Rust 静态库的链接，得到 6,233,344 字节的 AArch64 动态库。Native 组件自身的清单标为 `releaseType: Beta1`。ELF 检查确认了 JSVM、GLES3、EGL、NativeWindow 的导入，Rust World3D 和存档函数的导出，以及文件锁、同步和重命名调用。[构建记录](../measurements/openharmony-native-services-link.json) 包含 SDK 下载校验、实际源码输入、依赖和产物指纹。[OpenHarmony 发布说明](https://github.com/openharmony/docs/blob/master/zh-cn/release-notes/OpenHarmony-v6.0-release.md)。
 
 [蒙皮构建记录](../measurements/openharmony-portable-skin-link.json) 保留了后续 6,234,672 字节 ARM64 动态库的校验值。生成的鸿蒙游戏在裸 JS 环境中产生两帧 1,416 字节的命令。触点将第二个关节的 Y 向位移从 0 改为 0.6，暂停恢复后完整帧和颜色图页一致。原生宿主通过同一套 SDK 链接了共享 Rust 校验与 GLES 蒙皮路径，GPU 像素和帧时仍待真机验证。
 
