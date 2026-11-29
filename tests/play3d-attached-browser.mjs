@@ -44,7 +44,7 @@ async function run(){
   const rejection=new Error('controlled asset refusal'),arrangeRejection=new Error('controlled arrange refusal');
   const worldOptions={renderer,scene,camera,autoResize:false,onUpdate(){worldCalls++;},onFrameTiming(s){if(s.outcome==='rendered')framesObserved++;}};
   const playTimings=[];
-  const options={parent:holder,width:192,height:144,backend,audio:false,renderMode:'on-demand',
+  const options={parent:holder,width:192,height:144,backend,audio:false,renderMode:'on-demand',webgl2PageBatching:'single-page',
     onFrameTiming(sample){playTimings.push(sample);if(playTimings.length===1)throw Error('observer failure is observational');},
     setup(p){order.push('setup:'+phase);if(game===undefined){game=p;p.engine.clock.onTick(p.scope,()=>{ticks++;return undefined;});}else require(game===p,'setup game identity changed');p.rect(12,12,16,16,0xff8030);},
     async world(p){order.push('world:'+phase);require(p===game,'factory borrowed other Play instance');if(phase==='held'||phase==='close'){entered.release();await release.promise;}if(phase==='failure')throw rejection;if(phase==='no-view')return undefined;return worldOptions;},
@@ -53,6 +53,7 @@ async function run(){
   };
   try{
     session=await api.play3dAttached(options);firstView=session.view;
+    if(backend==='webgl2')require(game.browser.getStartupTiming()?.webgl2?.pagedMs===0,'the attached Play single-page policy skips paged-program preparation');
     require(session.game===game&&firstView.renderer===renderer&&firstView.scene===scene&&firstView.camera===camera,'exact borrowed object identity');
     require(order.join(',')==='setup:initial,world:initial','normal setup precedes world factory');
     require(holder.querySelectorAll('canvas').length===2,'one existing 3D and one native 2D canvas');
@@ -158,11 +159,15 @@ try {
   const {chromium}=await import(pathToFileURL(playwright).href),hardware=process.env.EGRET_BROWSER_HARDWARE==='1';
   browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:[...(hardware?['--enable-gpu','--use-angle=d3d11']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--ignore-gpu-blocklist']});
   const page=await browser.newPage({viewport:{width:320,height:240},deviceScaleFactor:1}),errors=[];
+  const transport=[];
   page.on('pageerror',error=>errors.push(String(error)));
+  page.on('response',r=>{if(r.status()>=400)transport.push([r.status(),new URL(r.url()).pathname]);});
+  page.on('requestfailed',r=>transport.push([r.failure()?.errorText,new URL(r.url()).pathname]));
+  page.on('console',m=>{if(m.type()==='error')transport.push(['console',m.text()]);});
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
   await page.waitForFunction(()=>window.receipt,undefined,{timeout:90000});
   const receipt=await page.evaluate(()=>window.receipt);
-  console.log(JSON.stringify({hardware,receipt,errors}));
+  console.log(JSON.stringify({hardware,receipt,errors,transport}));
   assert.ok(receipt.ok,receipt.stack??receipt.error);assert.deepEqual(errors,[]);
   if(hardware&&backend==='webgl2')assert.ok(!/swiftshader|software/i.test(receipt.value.identity),'Hardware WebGL2 may not silently fall back');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

@@ -73,6 +73,7 @@ That is the whole game. `setup` builds it; `update` runs once a frame with the s
 | `saveKey` | The name `game.save` keeps its values under | The page's path |
 | `semantics` | A tree from `createUiSemantics` of `@egret/engine/ui/semantics`: views of `game.show` add their named parts to it, and it is published at the end of every frame, for a [UI tester](ui-testing.md) and for assistive technology | No tree |
 | `backend` | `'auto'`, `'webgpu'` or `'webgl2'` | `'auto'` |
+| `webgl2PageBatching` | WebGL2 2D batching: `'single-page'` skips the multi-page shader entirely during startup and rendering. Preserves draw order and effects, but can submit more draws across texture pages. Ignored on WebGPU; choose after measuring startup and frames. | `'multi-page'` |
 | `pixelRatio` | Positive multiplier for the 2D drawing buffer. The stage, layout, input and semantic bounds use the same logical units at every density | Browser device pixel ratio, capped at 2 |
 | `blendSpace` | How translucent things mix: `'srgb'` as a 2D canvas and Egret 5 do, so white at 10% over a dark ground is a faint white; `'linear'` mixes light, and the same white looks stronger | `'srgb'` |
 | `fit` | `'expand'` fills the window: the same scale, and the stage reaches past `width` × `height` to the edges. `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` and `'fixedWide'` fill it as Egret 5 did. See [Screens of any shape](#screens-of-any-shape) | `'contain'`: bars where the window has another shape |
