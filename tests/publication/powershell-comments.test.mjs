@@ -23,9 +23,7 @@ async function fixture(run, filename = 'tools/Writer.ps1') {
     assert.deepEqual((await checkPublication(root)).issues, []);
     const save = async body => {
       await writeFile(path.join(root, filename), body);
-      inventory.criticalComments = [
-        { path: filename, sha256: createHash('sha256').update(body).digest('hex') }
-      ];
+      inventory.criticalComments = [{ path: filename, sha256: createHash('sha256').update(body).digest('hex') }];
       await writeFile(path.join(root, 'localization.json'), JSON.stringify(inventory));
     };
     await run(root, save);
