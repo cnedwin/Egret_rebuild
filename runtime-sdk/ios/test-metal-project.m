@@ -6,6 +6,65 @@ static NSData *load(NSString *dir, NSString *name) {
     return [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:name]];
 }
 
+// Compare one instanced sequence with equivalent independent rigid draws, and
+// inspect CPU upload and actual hardware draw accounting. A rejected prepared
+// candidate must leave confirmed geometry and instance rows usable.
+static BOOL checkInstances(NSString *dir,id<MTLDevice> device) {
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-instances.json") options:0 error:nil];
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MetalFrame *plain=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc],reference=[device newTextureWithDescriptor:desc];
+    if (!frame || !plain || !target || !reference || cases.count!=9) return NO;
+    NSData *firstImage=nil;
+    for (NSDictionary *test in cases) {
+        NSString *name=test[@"name"]; NSUInteger batches=[test[@"batches"] unsignedIntegerValue];
+        if ([name isEqualToString:@"inst-recover"]) {
+            [frame releasePages];
+            if (frame.instanceGroupCount || frame.residentInstanceBytes || frame.confirmedFrameId!=-1) return NO;
+        }
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        for (NSUInteger i=0;i<batches;i++) {
+            NSData *batch=load(dir,[NSString stringWithFormat:@"%@.batch%lu",name,(unsigned long)i]);
+            if (![frame stageBatch:batch error:&error]) { NSLog(@"%@ batch refused: %@",name,error);return NO; }
+        }
+        if ([test[@"discard"] boolValue]) {
+            int64_t before=frame.confirmedFrameId;NSUInteger groups=frame.instanceGroupCount,bytes=frame.residentInstanceBytes;
+            if (![frame discardPreparedWorld:packet target:target error:&error] ||
+                frame.confirmedFrameId!=before || frame.instanceGroupCount!=groups || frame.residentInstanceBytes!=bytes) return NO;
+        }
+        if (![frame draw:packet target:target drawable:nil error:&error] ||
+            ![plain draw:load(dir,[name stringByAppendingPathExtension:@"plain"]) target:reference drawable:nil error:&error]) {
+            NSLog(@"%@ draw refused: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target],*expected=[plain readback:reference];
+        if (actual.length!=144*96*4 || expected.length!=actual.length) return NO;
+        const uint8_t *a=actual.bytes,*b=expected.bytes;
+        for (NSUInteger i=0;i<actual.length;i++) {
+            if (abs(a[i]-b[i])>1) { NSLog(@"%@ instance differs at byte %lu: %u vs %u",name,(unsigned long)i,a[i],b[i]);return NO; }
+        }
+        if ([name isEqualToString:@"inst-reset"]) firstImage=actual;
+        if ([name isEqualToString:@"inst-static"] && ![actual isEqual:firstImage]) return NO;
+        if (frame.instanceGroupCount!=[test[@"group"] unsignedIntegerValue] ||
+            frame.residentInstanceBytes!=[test[@"residentBytes"] unsignedIntegerValue] ||
+            frame.instancedDrawCalls!=[test[@"draws"] unsignedIntegerValue] ||
+            frame.uploadedInstanceBytes!=[test[@"upload"] unsignedIntegerValue] ||
+            frame.copiedInstanceBytes!=[test[@"copy"] unsignedIntegerValue]) {
+            NSLog(@"%@ counters: groups=%lu bytes=%lu draws=%lu upload=%lu copy=%lu",name,(unsigned long)frame.instanceGroupCount,
+                (unsigned long)frame.residentInstanceBytes,
+                (unsigned long)frame.instancedDrawCalls,(unsigned long)frame.uploadedInstanceBytes,(unsigned long)frame.copiedInstanceBytes);
+            return NO;
+        }
+    }
+    [frame releasePages];[plain releasePages];
+    if (frame.instanceGroupCount || frame.residentInstanceBytes) return NO;
+    printf("9 Metal instancing frames: matched pixels, retained streams, update ranges and rejection passed\n");
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -57,6 +116,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
+        if (!checkInstances(dir,device)) return 1;
     }
     return 0;
 }

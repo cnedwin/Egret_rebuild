@@ -30,3 +30,5 @@ mod world_shader;
 mod world_ffi;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod world_gles;
+#[cfg(test)]
+mod world_instance_upload;

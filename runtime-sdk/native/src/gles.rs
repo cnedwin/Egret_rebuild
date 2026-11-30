@@ -4,7 +4,7 @@
 use crate::frame::{self, Batch, Vertex, MAX_DIMENSION, MAX_FRAME_BYTES, PAGE_SLOTS};
 use crate::gl::*;
 use crate::{project_color::canonical_page, project_gles::ProjectPipeline};
-use std::{ffi::c_void, mem::{offset_of, size_of}, ptr, slice};
+use std::{collections::BTreeMap, ffi::c_void, mem::{offset_of, size_of}, ptr, slice};
 
 const INVALID: i32 = 1;
 const MISSING_PAGE: i32 = 2;
@@ -227,7 +227,8 @@ impl EgretRenderer {
     }
 
     unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32, portable: bool) -> i32 {
-        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8")) {
+        let mut instance_rows = BTreeMap::new();
+        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9")) {
             let Some(mut scene) = crate::world_frame::WorldFrame::parse(bytes) else { return INVALID; };
             let world = self.project.as_ref().and_then(|p| p.world.as_ref());
             let inherit = scene.batches.is_none() || scene.base.is_some();
@@ -248,6 +249,17 @@ impl EgretRenderer {
                 }
                 if (scene.format == crate::world_frame::SKIN_MAGIC || scene.batches.is_some()) &&
                     !scene.valid_palettes(mesh_joints) { return INVALID; }
+            }
+            if scene.format==crate::world_frame::INSTANCED_MAGIC {
+                let empty=BTreeMap::new();
+                // Geometry and instances must share the same confirmed predecessor.
+                // Resolve and validate every active lane before allocating GPU names.
+                let confirmed=world.map_or(&empty,|w|w.instance_rows());
+                instance_rows=match crate::world_frame::resolve_instances(&scene,confirmed,scene.base.is_some()) {
+                    Ok(rows)=>rows,
+                    Err(crate::world_frame::InstanceError::MissingBase)=>return MISSING_WORLD_BASE,
+                    Err(crate::world_frame::InstanceError::Invalid)=>return INVALID,
+                };
             }
             if scene.fx.is_some() {
                 let catalog=world.and_then(|pipeline|pipeline.shader_catalog());
@@ -282,7 +294,7 @@ impl EgretRenderer {
             if self.project.is_none() { self.project = ProjectPipeline::create(); }
             let Some(pipeline) = &mut self.project else { return GPU_FAILURE; };
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take()) {
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows) {
                 0
             } else { GPU_FAILURE };
         }
@@ -426,6 +438,43 @@ pub unsafe extern "C" fn egret_renderer_world_geometry_bytes(ptr: *const EgretRe
     ptr.as_ref().and_then(|r| r.project.as_ref()).and_then(|p| p.world.as_ref()).map_or(0, |w| w.resident_bytes())
 }
 
+/// Accepted native instance stream bytes, separate from immutable mesh geometry.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_instance_bytes(ptr: *const EgretRenderer) -> usize {
+    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_bytes())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_instance_upload_bytes(ptr: *const EgretRenderer) -> usize {
+    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_upload_bytes())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_instance_copy_bytes(ptr: *const EgretRenderer) -> usize {
+    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_copy_bytes())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_instanced_draw_calls(ptr: *const EgretRenderer) -> u32 {
+    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_draw_calls())
+}
+
+/// Actual indexed calls and submitted triangles, including World3D shadow/reflection passes.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_draw_calls(ptr: *const EgretRenderer) -> u32 {
+    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.draw_calls())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_triangles(ptr: *const EgretRenderer) -> u64 {
+    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.triangles())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_instanced_triangles(ptr: *const EgretRenderer) -> u64 {
+    ptr.as_ref().and_then(|r|r.project.as_ref()).and_then(|p|p.world.as_ref()).map_or(0,|w|w.instance_triangles())
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_draw(
     ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32,
@@ -478,7 +527,7 @@ unsafe fn draw_packet(
     if portable {
         let allowed = match frame.get(..4) {
             Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
-            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7") => profile == DrawProfile::PortableResident,
+            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D9") => profile == DrawProfile::PortableResident,
             _ => false,
         };
         if !allowed { renderer.world_uploads.clear(); return INVALID; }
@@ -492,9 +541,9 @@ unsafe fn draw_packet(
         // No framebuffer clear, draw, resolve or predecessor publication for a batch.
         return 0;
     }
-    let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8");
+    let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
     if resident && result != 0 {
         renderer.world_uploads.clear();
@@ -506,7 +555,7 @@ unsafe fn draw_packet(
     if let Some(project) = &mut renderer.project {
         if result != 0 {
             if let Some(world) = &mut project.world { world.confirmed = None; }
-        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8")) {
+        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9")) {
             if let Some(retired) = project.world.take() { retired.destroy(); }
         }
     }

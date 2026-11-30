@@ -157,6 +157,11 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 #endif
 - (NSUInteger)wireGeometryBytes { return _world.wireGeometryBytes; }
 - (NSUInteger)uploadedGeometryBytes { return _world.uploadedGeometryBytes; }
+- (NSUInteger)instanceGroupCount { return _world.instanceGroupCount; }
+- (NSUInteger)residentInstanceBytes { return _world.residentInstanceBytes; }
+- (NSUInteger)uploadedInstanceBytes { return _world.uploadedInstanceBytes; }
+- (NSUInteger)copiedInstanceBytes { return _world.copiedInstanceBytes; }
+- (NSUInteger)instancedDrawCalls { return _world.instancedDrawCalls; }
 - (void)discardBatches {
     if (_worldDecoder) egret_world3d_discard_batches(_worldDecoder);
     [_world discardBatches];
@@ -291,8 +296,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
                                                 linear(world.clear_rgba[2]),1);
         uint8_t format = ((const uint8_t *)source.bytes)[3];
         BOOL delta = format == '3' || format == '4' || format == '6';
-        BOOL stream = format == '7';
-        // Rust has checked the E3D7 header. A reset may only draw definitions in this transaction.
+        BOOL stream = format == '7' || format == '9';
+        // Rust has checked the streamed E3D7/E3D9 header. A reset may only draw definitions in this transaction.
         uint8_t flags = stream ? ((const uint8_t *)source.bytes)[160] : 0;
         if (stream) delta = !(flags & 1);
         if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) decoder:_worldDecoder

@@ -120,7 +120,7 @@ export async function createReferenceBrowserHost(project,signal,base) {
     saveWrite:(key,value)=>{localStorage.setItem(prefix+key,value);return true;},
     saveRemove:key=>{localStorage.removeItem(prefix+key);return true;}
   },signal,'Browser');
-  const capabilities=['assets','input.touch','storage','ui','ui.text','world3d',...(audio?['audio']:[])];
+  const capabilities=['assets','input.touch','storage','ui','ui.text','world3d','world3d.instancing',...(audio?['audio']:[])];
   const host=Object.freeze({assets,storage,signal,raster:createRaster(assets,signal),
     capabilities:Object.freeze(capabilities),...(audio&&{audio:audio.audio}),
     host:Object.freeze({async call(){throw Object.assign(Error('This reference browser adapter has no host provider'),{name:'NotSupportedError'});}}),

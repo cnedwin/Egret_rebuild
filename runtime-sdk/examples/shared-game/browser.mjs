@@ -63,6 +63,8 @@ async function launch() {
       run.renderer=backend==='webgpu'?await createWebGPURenderer3D(opts):createWebGL2Renderer3D(opts);
       life.signal.throwIfAborted();
       run.renderer.setSize(project.width,project.height);
+      // Comparison scenes explicitly contrast authored instancing with ordinary draws.
+      if(project.nativeCapabilities.required.includes('world3d.instancing'))run.renderer.autoInstancing=false;
     }
     for(const type of ['down','move','up','cancel'])stage.addEventListener('pointer'+type,event=>{
       if(type==='down'&&event.button!==0)return;
@@ -92,6 +94,7 @@ async function launch() {
         const captured=run.game.capture(frameId++);
         if(run.renderer) {
           const view=run.game.currentWorld3D();run.renderer.render(view.scene,view.camera);
+          observe.renderer={drawCalls:run.renderer.info.drawCalls,triangles:run.renderer.info.triangles,geometries:run.renderer.info.geometries,textures:run.renderer.info.textures};
         }
         run.hud.renderSharedFrame(captured);observe.frames++;
       } catch(error) {void close().finally(()=>report(error));}

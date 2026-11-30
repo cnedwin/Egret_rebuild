@@ -6,6 +6,7 @@
 @interface MetalWorld : NSObject
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
 @property(nonatomic,readonly) NSUInteger meshCount, wireGeometryBytes, uploadedGeometryBytes;
+@property(nonatomic,readonly) NSUInteger instanceGroupCount, residentInstanceBytes, uploadedInstanceBytes, copiedInstanceBytes, instancedDrawCalls;
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSArray<NSNumber *> *)residentMeshIds;
 - (NSArray<NSNumber *> *)lastDefinitions;

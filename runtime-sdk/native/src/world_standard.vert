@@ -3,6 +3,10 @@
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec2 texcoord;
+#ifdef EGRET_INSTANCE_FRAME
+layout(location=8) in mat4 instanceMatrix;
+layout(location=12) in vec4 instanceColor;
+#endif
 #ifdef EGRET_SKIN_FRAME
 layout(location=3) in vec4 joints;
 layout(location=4) in vec4 weights;
@@ -28,15 +32,27 @@ void main() {
     }
     tint = useVertexColor ? vertexColor : vec4(1.0);
 #endif
+#ifdef EGRET_INSTANCE_FRAME
+    // Preserve the existing browser's local instance transform and tint.
+    transform = model * instanceMatrix;
+    tint *= instanceColor;
+#endif
     vec4 p = transform * vec4(position, 1.0);
     worldPosition = p.xyz;
     uv = texcoord;
     // Match World3D's zero normal matrix for collapsed transforms.
+#ifdef EGRET_INSTANCE_FRAME
+    // The browser applies the node normal matrix and then the instance basis.
+    // Do not change the authored shading of nonuniform instances on native only.
+    mat3 basis = mat3(model);
+    worldNormal = determinant(basis) == 0.0 ? vec3(0.0) : transpose(inverse(basis)) * mat3(instanceMatrix) * normal;
+#else
     mat3 basis = mat3(transform);
 #ifdef EGRET_SKIN_FRAME
     if (skinned) worldNormal = basis * normal;
     else
 #endif
         worldNormal = determinant(basis) == 0.0 ? vec3(0.0) : transpose(inverse(basis)) * normal;
+#endif
     gl_Position = viewProjection * p;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A single directional depth tile; all names are owned by the current EGL generation.
-use super::{Mesh, PendingMeshes};
+use super::{Mesh, PendingMeshes, PendingInstances};
 use crate::{gl::*, gles::link_program, world_frame::WorldFrame};
 use std::{collections::BTreeMap, ptr};
 
@@ -19,6 +19,14 @@ void main() {
     }
     gl_Position = lightMatrix * transform * vec4(position, 1.);
 }\0";
+// A separate rigid instance program leaves the existing skeletal shadow path
+// unchanged and uses exactly the same local placement as the color pass.
+const INSTANCE_VERTEX: &[u8] = b"#version 300 es
+layout(location=0) in vec3 position;
+layout(location=8) in mat4 instanceMatrix;
+uniform mat4 lightMatrix, model;
+void main() { gl_Position = lightMatrix * model * instanceMatrix * vec4(position,1.0); }
+\0";
 const FRAGMENT: &[u8] = b"#version 300 es\nprecision highp float;\nvoid main() {}\0";
 
 pub(super) struct ShadowMap {
@@ -30,11 +38,14 @@ pub(super) struct ShadowMap {
     model: i32,
     bones: i32,
     skin: i32,
+    instance_program: u32,
+    instance_matrix: i32,
+    instance_model: i32,
 }
 
 impl Default for ShadowMap {
     fn default() -> Self {
-        Self { texture: 0, framebuffer: 0, size: 0, program: 0, matrix: -1, model: -1, bones: -1, skin: -1 }
+        Self { texture: 0, framebuffer: 0, size: 0, program: 0, matrix: -1, model: -1, bones: -1, skin: -1, instance_program:0, instance_matrix:-1, instance_model:-1 }
     }
 }
 
@@ -52,6 +63,7 @@ impl ShadowMap {
         glDeleteTextures(1, &self.texture);
         glDeleteFramebuffers(1, &self.framebuffer);
         glDeleteProgram(self.program);
+        glDeleteProgram(self.instance_program);
     }
 
     unsafe fn prepare(&mut self, size: u32) -> bool {
@@ -98,9 +110,21 @@ impl ShadowMap {
         true
     }
 
-    pub unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes) -> bool {
+    unsafe fn prepare_instances(&mut self) -> bool {
+        if self.instance_program!=0 {return true;}
+        let Some(program)=link_program(INSTANCE_VERTEX,FRAGMENT) else {return false;};
+        let matrix=glGetUniformLocation(program,b"lightMatrix\0".as_ptr().cast());
+        let model=glGetUniformLocation(program,b"model\0".as_ptr().cast());
+        if matrix<0 || model<0 {glDeleteProgram(program);return false;}
+        self.instance_program=program;
+        self.instance_matrix=matrix;
+        self.instance_model=model;
+        true
+    }
+    pub unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances) -> bool {
         let size = frame.lighting.shadow_size;
         if !self.prepare(size) { return false; }
+        if frame.draws.iter().any(|d|d.instance_group!=0 && d.lighting_policy&1!=0) && !self.prepare_instances(){return false;}
         glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
         glViewport(0, 0, size as i32, size as i32);
         glDisable(CULL_FACE);
@@ -111,12 +135,29 @@ impl ShadowMap {
         glClear(DEPTH_BUFFER_BIT);
         glEnable(POLYGON_OFFSET_FILL);
         glPolygonOffset(1.5, 4.);
-        glUseProgram(self.program);
-        glUniformMatrix4fv(self.matrix, 1, FALSE, frame.lighting.shadow_matrix.as_ptr());
+        let mut active_program=0;
         let mut last_pose = None;
         let mut complete = true;
         for d in frame.draws.iter().filter(|d| d.lighting_policy & 1 != 0) {
             let Some(mesh) = pending.0.get(&d.geometry).or_else(||meshes.get(&d.geometry)) else { complete=false; break; };
+            if d.instance_group!=0 {
+                let Some(group)=instances.group(d.instance_group).copied() else {complete=false;break;};
+                if active_program!=self.instance_program {
+                    glUseProgram(self.instance_program);
+                    glUniformMatrix4fv(self.instance_matrix,1,FALSE,frame.lighting.shadow_matrix.as_ptr());
+                    active_program=self.instance_program;
+                }
+                glUniformMatrix4fv(self.instance_model,1,FALSE,d.world.as_ptr());
+                group.draw(mesh);
+                instances.record_draw(mesh,Some(group));
+                continue;
+            }
+            if active_program!=self.program {
+                glUseProgram(self.program);
+                glUniformMatrix4fv(self.matrix,1,FALSE,frame.lighting.shadow_matrix.as_ptr());
+                active_program=self.program;
+                last_pose=None;
+            }
             glUniform1i(self.skin, i32::from(d.palette.is_some()));
             if let Some(index) = d.palette {
                 if last_pose != Some(index) {
@@ -128,6 +169,7 @@ impl ShadowMap {
             glUniformMatrix4fv(self.model, 1, FALSE, d.world.as_ptr());
             glBindVertexArray(mesh.vao);
             glDrawElements(TRIANGLES, (mesh.indices.len()/4) as i32, UNSIGNED_INT, ptr::null());
+            instances.record_draw(mesh,None);
         }
         glDisable(POLYGON_OFFSET_FILL);
         complete

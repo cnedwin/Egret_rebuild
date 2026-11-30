@@ -60,4 +60,4 @@ export const openGame = host => openSharedGame(game, host);
 
 ## 验证证据
 
-两个代表性游戏保留原玩法，而非为不同宿主重写一套规则。源码及各平台实际结果（包含拒绝和未运行的真机）见 [验证记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-shared-game-20261130.json)。这是有明确边界的参考路径，并非公开游戏库全部游戏已可免修改打包。依赖 DOM、浏览器图形或尚无宿主服务的旧游戏仍需显式迁移，原生实例化由独立工作包 [#641](https://github.com/cnedwin/Egret_rebuild/issues/641) 跟进。
+两个代表性游戏保留原玩法，而非为不同宿主重写一套规则。源码及各平台实际结果（包含拒绝和未运行的真机）见 [验证记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-shared-game-20261130.json)。这是有明确边界的参考路径，并非公开游戏库全部游戏已可免修改打包。依赖 DOM、浏览器图形或尚无宿主服务的旧游戏仍需显式迁移，独立的[原生实例化配置（#641）](rsdk-native-instancing.md)另有显式配置要求及独立验收。

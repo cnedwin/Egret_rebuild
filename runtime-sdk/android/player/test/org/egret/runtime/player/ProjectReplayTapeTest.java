@@ -520,12 +520,38 @@ public final class ProjectReplayTapeTest {
         effectReset.putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC).putInt(160,1);
         require(WorldProjectPacket.recovers(effects,effectReset));
         effectReset.putInt(0,WorldProjectPacket.STREAM_MAGIC);require(!WorldProjectPacket.recovers(effects,effectReset));
+        // E3D9 has its own instance lane and 132-byte draws. The Java bridge
+        // checks framing, batches and page ownership; Rust validates the lanes.
+        ByteBuffer instances = ByteBuffer.allocate(184+2*132+24).order(ByteOrder.LITTLE_ENDIAN);
+        instances.putInt(0,WorldProjectPacket.INSTANCE_STREAM_MAGIC).putInt(8,24)
+            .putInt(16,2).putInt(160,2).putInt(172,4);
+        instances.putInt(184+88,3).putInt(184+96,4).putInt(184+100,5)
+            .putInt(316+88,6).putInt(316+96,7).putInt(316+100,8);
+        int overlay=184+2*132;
+        instances.putInt(overlay,0x32524745).putInt(overlay+8,W).putInt(overlay+12,H);
+        require(WorldProjectPacket.stageOffset(instances)==overlay && WorldProjectPacket.incremental(instances));
+        int[] instanceViews={0,0};
+        WorldProjectPacket.visitTexturePages(instances,page->instanceViews[0]+=page,page->instanceViews[1]+=page);
+        require(instanceViews[0]==9 && instanceViews[1]==24);
+        require(WorldProjectPacket.byteLimit(WorldProjectPacket.INSTANCE_STREAM_MAGIC)==WorldProjectPacket.TEXTURED_LIMIT);
+        ByteBuffer instanceReset=ByteBuffer.allocate(184).order(ByteOrder.LITTLE_ENDIAN);
+        instanceReset.putInt(0,WorldProjectPacket.INSTANCE_STREAM_MAGIC).putInt(160,3).putInt(172,4);
+        require(WorldProjectPacket.recovers(instances,instanceReset));
+        instanceReset.putInt(0,WorldProjectPacket.STREAM_MAGIC);
+        require(!WorldProjectPacket.recovers(instances,instanceReset));
+        ByteBuffer shortHeader=ByteBuffer.allocate(180).order(ByteOrder.LITTLE_ENDIAN);
+        shortHeader.putInt(0,WorldProjectPacket.INSTANCE_STREAM_MAGIC);
+        invalidBatch(()->WorldProjectPacket.batchCount(shortHeader));
         ProjectReplayTape.Recorder recorder = new ProjectReplayTape.Recorder(W, H);
+        PlayerGraphics.Frame instanced = new PlayerGraphics.Frame(6,instances.array(),Collections.emptyMap(),WorldProjectPacket.Batches.EMPTY);
+        reject(()->recorder.add(instanced));
+        require(recorder.size()==0);
         PlayerGraphics.Frame streamed = new PlayerGraphics.Frame(6, draw.array(), Collections.emptyMap(), packets);
         reject(() -> recorder.add(streamed));
         require(recorder.size() == 0);
         ProjectBenchmark capture = new ProjectBenchmark("capture", null, directory, W, H);
         reject(() -> capture.enqueued(streamed));
+        reject(() -> capture.enqueued(instanced));
         require(!new File(directory, "egret-project-replay.egrp").exists());
     }
 

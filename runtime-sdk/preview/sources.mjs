@@ -27,6 +27,16 @@ for (const file of ['game.mjs', 'main.mjs', 'project.json', 'index.html', 'prepa
 // The Roll3D adapter reads the original pinned level from the engine checkout.
 for (const file of ['prepare.mjs','main.mjs','shared.mjs','hud.mjs'])
   common.add('runtime-sdk/examples/roll3d/' + file);
+// Reuse the authenticated Rally model and original placement functions at caller build time.
+common.add('runtime-sdk/examples/rally/source.json');
+for (const file of ['prepare.mjs','game.mjs','main.mjs']) common.add('runtime-sdk/examples/instanced-rally/' + file);
+// Deliver the compact browser reference adapter and its preparation instructions with
+// every native kit; the pinned original game and its assets remain caller inputs.
+for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
+  common.add('runtime-sdk/examples/shared-game/' + file);
+for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-shared-game-entry.md',
+  'android-project-player.md', 'native-portable-project.md', 'runtime-sdk-harmonyos.md'])
+  common.add('knowledge-base/' + language + '/docs/' + file);
 // The campaign adapter reads the original game's checkout at build time.
 for (const file of [
   'DecodeTexture.java', 'actors.mjs', 'bake-yard.mjs', 'browser.html', 'browser.mjs', 'chain.mjs',
@@ -42,7 +52,7 @@ for (const file of [
 for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'player-storage', 'player-text-assets', 'portable-model',
-  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection',
+  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection',
   'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
   'portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'network'])
   common.add('runtime-sdk/project/' + file + '.mjs');

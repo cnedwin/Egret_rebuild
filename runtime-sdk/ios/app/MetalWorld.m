@@ -14,7 +14,7 @@ typedef struct {
     uint32_t stride, skinned, tint;
     vector_float4 emissive;
     vector_float2 normalScale;
-    uint32_t metalMap, normalMap;
+    uint32_t metalMap, normalMap, instanced, instanceColors;
 } WorldParams;
 
 static vector_float4 direction(const float value[3]) {
@@ -29,15 +29,25 @@ static vector_float4 direction(const float value[3]) {
 @implementation EgretMetalMesh
 @end
 
+@interface EgretMetalInstances : NSObject
+@property(nonatomic,strong) id<MTLBuffer> matrices;
+@property(nonatomic,strong) id<MTLBuffer> colors;
+@property(nonatomic) NSUInteger count;
+@end
+@implementation EgretMetalInstances
+@end
+
 @implementation MetalWorld {
     id<MTLDevice> _device;
     id<MTLRenderPipelineState> _pipeline;
     id<MTLDepthStencilState> _depthState;
-    id<MTLBuffer> _rigidPalette;
+    id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
     id<MTLTexture> _depth;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
     NSUInteger _pendingWireBytes, _pendingUploadBytes;
+    NSDictionary<NSNumber *, EgretMetalInstances *> *_instances, *_pendingInstances;
+    NSUInteger _pendingInstanceUploadBytes, _pendingInstanceCopyBytes, _pendingInstancedDrawCalls;
     NSMutableDictionary<NSNumber *, EgretMetalMesh *> *_stagedMeshes;
     NSUInteger _stagedWireBytes, _stagedUploadBytes;
 #if EGRET_DUEL_DIAGNOSTICS
@@ -50,7 +60,9 @@ static vector_float4 direction(const float value[3]) {
     _device = device;
     matrix_float4x4 identity = matrix_identity_float4x4;
     _rigidPalette = [device newBufferWithBytes:&identity length:sizeof(identity) options:MTLResourceStorageModeShared];
-    if (!_rigidPalette) { if (error) *error = worldError(@"Cannot allocate rigid palette binding"); return nil; }
+    vector_float4 white = {1,1,1,1};
+    _whiteInstanceColor = [device newBufferWithBytes:&white length:sizeof(white) options:MTLResourceStorageModeShared];
+    if (!_rigidPalette || !_whiteInstanceColor) { if (error) *error = worldError(@"Cannot allocate rigid instance bindings"); return nil; }
     NSURL *url = [NSBundle.mainBundle URLForResource:@"World" withExtension:@"metal.txt"];
     NSString *source = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:error] : nil;
     if (!source) {
@@ -78,6 +90,14 @@ static vector_float4 direction(const float value[3]) {
 }
 
 - (NSUInteger)meshCount { return _meshes.count; }
+- (NSUInteger)instanceGroupCount { return _instances.count; }
+- (NSUInteger)residentInstanceBytes {
+    NSUInteger bytes = 0;
+    for (EgretMetalInstances *group in _instances.objectEnumerator) {
+        bytes += group.matrices.length + group.colors.length;
+    }
+    return bytes;
+}
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSArray<NSNumber *> *)residentMeshIds { return [_meshes.allKeys sortedArrayUsingSelector:@selector(compare:)] ?: @[]; }
 - (NSArray<NSNumber *> *)lastDefinitions { return _lastDefinitions ?: @[]; }
@@ -90,8 +110,14 @@ static vector_float4 direction(const float value[3]) {
         _meshes = _pendingMeshes;
         _wireGeometryBytes = _pendingWireBytes;
         _uploadedGeometryBytes = _pendingUploadBytes;
+        _instances = _pendingInstances;
+        _uploadedInstanceBytes = _pendingInstanceUploadBytes;
+        _copiedInstanceBytes = _pendingInstanceCopyBytes;
+        _instancedDrawCalls = _pendingInstancedDrawCalls;
     }
     _pendingMeshes = nil;
+    _pendingInstances = nil;
+    _pendingInstanceUploadBytes = _pendingInstanceCopyBytes = _pendingInstancedDrawCalls = 0;
     [self discardBatches];
 }
 - (void)discardBatches {
@@ -124,6 +150,47 @@ static vector_float4 direction(const float value[3]) {
         _stagedWireBytes += 12 + g->vertex_bytes + g->index_bytes;
     }
     return YES;
+}
+// Keep confirmed instance buffers immutable. A rejected HUD/draw or outstanding
+// drawable can never see an in-place update. Copy only retained ranges on the GPU
+// and stage just the changed float32 lanes from the decoded candidate.
+- (id<MTLBuffer>)instanceLane:(id<MTLBuffer>)old values:(const float *)values count:(NSUInteger)count
+                      stride:(NSUInteger)stride start:(NSUInteger)start changed:(NSUInteger)changed
+                     command:(id<MTLCommandBuffer>)command
+                        blit:(id<MTLBlitCommandEncoder> __strong *)blit
+                    uploaded:(NSUInteger *)uploaded copied:(NSUInteger *)copied error:(NSError **)error {
+    if (!values || !count || count > 4096 || start > count || changed > count-start) {
+        if (error) *error = worldError(@"Invalid World3D instance lane");
+        return nil;
+    }
+    const NSUInteger length = count*stride, offset = start*stride, patch = changed*stride;
+    // Shrink to the exact active capacity even when no row changes. Otherwise
+    // confirmed allocations could exceed the aggregate active-instance bound.
+    if (!patch && old && old.length == length) return old;
+    const NSUInteger prefix = offset, suffix = length-offset-patch;
+    if ((prefix && (!old || old.length < prefix)) ||
+        (suffix && (!old || old.length < length))) {
+        if (error) *error = worldError(@"World3D instance lane needs its acknowledged predecessor");
+        return nil;
+    }
+    id<MTLBuffer> next = [_device newBufferWithLength:length options:MTLResourceStorageModePrivate];
+    id<MTLBuffer> staging = patch ? [_device newBufferWithBytes:(const uint8_t *)values+offset length:patch
+                                      options:MTLResourceStorageModeShared] : nil;
+    if (!next || (patch && !staging)) {
+        if (error) *error = worldError(@"Cannot allocate World3D instance lane");
+        return nil;
+    }
+    if (!*blit) *blit = [command blitCommandEncoder];
+    if (!*blit) {
+        if (error) *error = worldError(@"Cannot encode World3D instance transfer");
+        return nil;
+    }
+    if (prefix) [*blit copyFromBuffer:old sourceOffset:0 toBuffer:next destinationOffset:0 size:prefix];
+    if (suffix) [*blit copyFromBuffer:old sourceOffset:offset+patch toBuffer:next destinationOffset:offset+patch size:suffix];
+    if (patch) [*blit copyFromBuffer:staging sourceOffset:0 toBuffer:next destinationOffset:offset size:patch];
+    *uploaded += patch;
+    *copied += prefix+suffix;
+    return next;
 }
 - (BOOL)encode:(const EgretDecoded3D *)world delta:(BOOL)delta streamed:(BOOL)streamed retainHidden:(BOOL)retainHidden
        decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
@@ -158,6 +225,28 @@ static vector_float4 direction(const float value[3]) {
             return NO;
         }
     }
+    NSMutableDictionary<NSNumber *, EgretMetalInstances *> *nextInstances = [NSMutableDictionary new];
+    NSUInteger instanceUpload = 0, instanceCopy = 0, instanceDraws = 0;
+    id<MTLBlitCommandEncoder> blit = nil;
+    for (size_t i = 0; i < world->draw_count; ++i) {
+        const EgretInstance3D *group = egret_world3d_get_instances(decoder,i);
+        if (!group || nextInstances[@(group->group_id)]) continue;
+        EgretMetalInstances *old = delta ? _instances[@(group->group_id)] : nil;
+        EgretMetalInstances *candidate = [EgretMetalInstances new];
+        candidate.count = group->count;
+        candidate.matrices = [self instanceLane:old.matrices values:group->matrices count:group->count stride:64
+            start:group->matrix_start changed:group->matrix_count command:command blit:&blit
+            uploaded:&instanceUpload copied:&instanceCopy error:error];
+        if (!candidate.matrices) { [blit endEncoding]; return NO; }
+        if (group->colors) {
+            candidate.colors = [self instanceLane:old.colors values:group->colors count:group->count stride:16
+                start:group->color_start changed:group->color_count command:command blit:&blit
+                uploaded:&instanceUpload copied:&instanceCopy error:error];
+            if (!candidate.colors) { [blit endEncoding]; return NO; }
+        }
+        nextInstances[@(group->group_id)] = candidate;
+    }
+    [blit endEncoding];
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = target;
     pass.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -204,6 +293,12 @@ static vector_float4 direction(const float value[3]) {
             return NO;
         }
         params.skinned = (pose != NULL);
+        const EgretInstance3D *group = egret_world3d_get_instances(decoder,i);
+        EgretMetalInstances *instance = group ? nextInstances[@(group->group_id)] : nil;
+        params.instanced = instance != nil;
+        params.instanceColors = instance.colors != nil;
+        [encoder setVertexBuffer:instance.matrices ?: _rigidPalette offset:0 atIndex:3];
+        [encoder setVertexBuffer:instance.colors ?: _whiteInstanceColor offset:0 atIndex:4];
         // At most 3,584 bytes. Metal copies the inline data for this command buffer.
         // Rust keeps the pointer stable for this decode, so adjacent draws can share the binding.
         if (!paletteBound || pose != lastPose || jointCount != lastCount) {
@@ -223,11 +318,22 @@ static vector_float4 direction(const float value[3]) {
         [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
         [encoder setFragmentTexture:dataPages[@(m->metal_rough_page)] atIndex:1];
         [encoder setFragmentTexture:dataPages[@(m->normal_page)] atIndex:2];
-        [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length / sizeof(uint32_t)
-                             indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0];
+        if (instance) {
+            [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length / sizeof(uint32_t)
+                                 indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0
+                               instanceCount:instance.count];
+            ++instanceDraws;
+        } else {
+            [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length / sizeof(uint32_t)
+                                 indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0];
+        }
     }
     [encoder endEncoding];
     _pendingMeshes = next;
+    _pendingInstances = nextInstances;
+    _pendingInstanceUploadBytes = instanceUpload;
+    _pendingInstanceCopyBytes = instanceCopy;
+    _pendingInstancedDrawCalls = instanceDraws;
     _pendingWireBytes = wireBytes;
     _pendingUploadBytes = uploadBytes;
     return YES;

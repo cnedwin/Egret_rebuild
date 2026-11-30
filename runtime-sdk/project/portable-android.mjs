@@ -69,9 +69,13 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
   const worldVersion = advanced && typeof native.portableWorldVersion === 'function' ? native.portableWorldVersion() : 0;
   const advancedWorld = worldVersion >= 7;
+  const instanceVersion=typeof native.worldInstancingVersion==='function' ? native.worldInstancingVersion() : 0;
+  const instancedWorld3D=advanced && Number.isInteger(instanceVersion) && instanceVersion>=1;
   const sharedGameCapabilities = [
-    ...(worldVersion >= 5 ? ['world3d','world3d.skinning','world3d.residentGeometry'] : []),
-    ...(advancedWorld ? ['world3d.streamGeometry','world3d.advanced'] : []),
+    ...(worldVersion >= 5 || instancedWorld3D ? ['world3d','world3d.residentGeometry'] : []),
+    ...(worldVersion >= 5 ? ['world3d.skinning'] : []),
+    ...(advancedWorld || instancedWorld3D ? ['world3d.streamGeometry'] : []),
+    ...(advancedWorld ? ['world3d.advanced'] : []),
     ...(worldVersion >= 8 ? ['world3d.transparent'] : []),
     ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
@@ -85,7 +89,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(images && {images})
     }));
   },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,sharedGameCapabilities});
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

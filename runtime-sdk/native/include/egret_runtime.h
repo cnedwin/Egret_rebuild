@@ -21,6 +21,19 @@ int32_t egret_chunk_encode_base64(const uint8_t *source, size_t length,
 uint32_t egret_renderer_project_frame_version(void);
 /* Highest portable World3D profile supported by this GLES binary, independent of the host opt-in. */
 uint32_t egret_renderer_portable_world_version(void);
+/* Independent E3D9 instancing protocol; does not advertise material or effects support. */
+uint32_t egret_renderer_world_instancing_version(void);
+/* Committed instance-store allocation and actual accepted-frame native calls.
+ * Upload bytes exclude GPU copies and geometry; copy bytes count GPU buffer
+ * copies. Draw/triangle counters include World3D main, shadow and reflection
+ * passes, not the subsequent HUD or presentation. No GPU duration is implied. */
+size_t egret_renderer_world_instance_bytes(const EgretRenderer *renderer);
+size_t egret_renderer_world_instance_upload_bytes(const EgretRenderer *renderer);
+size_t egret_renderer_world_instance_copy_bytes(const EgretRenderer *renderer);
+uint32_t egret_renderer_world_instanced_draw_calls(const EgretRenderer *renderer);
+uint32_t egret_renderer_world_draw_calls(const EgretRenderer *renderer);
+uint64_t egret_renderer_world_triangles(const EgretRenderer *renderer);
+uint64_t egret_renderer_world_instanced_triangles(const EgretRenderer *renderer);
 
 /* Calls are serialized on the owning GL thread with its GLES 3 context current.
  * abandon is the sole exception: after context loss it frees CPU state only.
@@ -49,7 +62,7 @@ int32_t egret_renderer_release(EgretRenderer *renderer, uint32_t page);
  * This describes each logical CPU/GPU copy; it does not estimate driver allocation overhead. */
 size_t egret_renderer_world_geometry_bytes(const EgretRenderer *renderer);
 /* E3G1 stages indexed World3D geometry without drawing or changing the confirmed scene.
- * Call all batches and the matching E3D7/8 once on the same GL thread before swapping.
+ * Call all batches and the matching E3D7/8/9 once on the same GL thread before swapping.
  * Each packet is at most 2 MiB. A lost generation needs all definitions again. */
 int32_t egret_renderer_draw(EgretRenderer *renderer, const uint8_t *frame,
                             size_t length, uint32_t physical_width,
@@ -64,7 +77,7 @@ int32_t egret_renderer_draw_portable(EgretRenderer *renderer, const uint8_t *fra
 /* Discard uncommitted E3G1 GPU uploads after a VM or host error while this
  * renderer's EGL context is current. Its confirmed meshes remain drawable. */
 void egret_renderer_discard_world_batches(EgretRenderer *renderer);
-/* Adds E3D3/4/6 and staged E3G1/E3D7 for the shared portable profile.
+/* Adds E3D3/4/6 and staged E3G1 with E3D7/E3D9 for the shared portable profile.
  * Android custom E3D8 uses egret_renderer_draw and requires world capability 9.
  * Status 4 requests a complete snapshot. Only acknowledge the packet to the
  * producing VM after EGL presentation succeeds; retire the renderer on lost swap. */

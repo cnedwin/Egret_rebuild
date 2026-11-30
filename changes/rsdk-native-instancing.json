@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK explicit native World3D instancing",
+    "body": "Add an opt-in streamed E3D9 profile with independently negotiated host capability, bounded instance groups, separate matrix/color updates and native instanced GLES3/Metal draws. A Rally model comparison measures draw reduction, pixels, incremental transport and recovery on Windows and Fold7; broader material/device and sustained performance qualification remain scoped separately."
+  },
+  "zh": {
+    "title": "RSDK 原生 World3D 显式实例化",
+    "body": "新增显式流式 E3D9 配置、独立宿主能力协商、有界实例组、矩阵／颜色独立更新以及 GLES3／Metal 原生实例化绘制。Rally 模型对照在 Windows 与 Fold7 实测绘制量、像素、增量传输和恢复；更广材质、机型及持续性能分别限定验收。"
+  }
+}

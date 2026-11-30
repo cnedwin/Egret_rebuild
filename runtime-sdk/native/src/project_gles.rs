@@ -2,7 +2,8 @@
 //! Composite into a linear-light sRGB attachment and resolve to the window's
 //! premultiplied display bytes. The EGR1 benchmark retains its direct path.
 use crate::{frame::{Batch, Header, PAGE_SLOTS, MULTIPLY, ADD, LINEAR}, gl::*, gles::{link_program, VERTEX}, project_color::decode_srgb};
-use crate::{world_frame::WorldFrame, world_gles::{WorldPipeline, PendingMeshes}};
+use crate::{world_frame::{WorldFrame,InstanceRows}, world_gles::{WorldPipeline,PendingMeshes,PendingInstances}};
+use std::collections::BTreeMap;
 use std::ptr;
 
 #[path = "project_effects.rs"]
@@ -144,7 +145,8 @@ impl ProjectPipeline {
 
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
-                                mut pending: PendingMeshes) -> bool {
+                                mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>) -> bool {
+        let mut pending_instances=PendingInstances::default();
         let shadow_size = world.map_or(0, |scene| scene.lighting.shadow_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
         let Some((required, maximum)) = crate::project_target_budget::capacity_with_world_targets(
@@ -170,7 +172,7 @@ impl ProjectPipeline {
             let Some(pipeline) = &mut self.world else { return false; };
             glDepthMask(TRUE);
             glClear(COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT);
-            let rendered = pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, self.target, physical);
+            let rendered = pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, &instance_rows, &mut pending_instances, self.target, physical);
             // Even a refused/missing draw must not leak its blend and depth
             // writes into the HUD or the next clear of this reusable target.
             glDepthMask(TRUE);
@@ -244,7 +246,7 @@ impl ProjectPipeline {
         glDrawArrays(TRIANGLES, 0, 3);
         if glGetError() != 0 { return false; }
         if let (Some(scene), Some(pipeline)) = (world, self.world.as_mut()) {
-            pipeline.commit(scene, &mut pending);
+            pipeline.commit(scene, &mut pending, instance_rows, &mut pending_instances);
         }
         true
     }

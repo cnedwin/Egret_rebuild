@@ -6,11 +6,13 @@ import {withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
 
 // Preserve the original iOS entry name and diagnostics while sharing one native scene contract.
 export function createIosScene(bridge,openGame) {
+  const instanceVersion=typeof bridge.worldInstancingVersion==='function' ? bridge.worldInstancingVersion() : 0;
+  const instancedWorld3D=Number.isInteger(instanceVersion) && instanceVersion>=1;
   return createPortableScene(bridge,host => {
     const text = createGlyphRasterizer(bridge,host.signal);
     const images = createIosImages(bridge,host.signal);
     return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images})}));
-  },'iOS',{advanced2D:true,sharedGameCapabilities:[
+  },'iOS',{advanced2D:true,instancedWorld3D,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry'
   ]});
 }

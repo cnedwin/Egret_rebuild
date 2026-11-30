@@ -14,8 +14,18 @@ final class PlayerGpu {
         try { return portableWorldVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
     }
+    private static native int worldInstancingVersionNative();
+    static int worldInstancingVersion() {
+        try { return worldInstancingVersionNative(); }
+        catch (UnsatisfiedLinkError ignored) { return 0; }
+    }
     static native long create();
     static native long worldGeometryBytes(long handle);
+    private static native long[] worldInstanceStatsNative(long handle, int wireBytes, long frameId);
+    static long[] worldInstanceStats(long handle, int wireBytes, long frameId) {
+        try { return worldInstanceStatsNative(handle, wireBytes, frameId); }
+        catch (UnsatisfiedLinkError ignored) { return null; }
+    }
     static native void destroy(long handle, boolean current);
     static native int upload(long handle, int page, int width, int height, ByteBuffer pixels);
     static native int prepareWorldPage(long handle, int page, ByteBuffer pixels, boolean linearData);

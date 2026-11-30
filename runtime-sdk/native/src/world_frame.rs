@@ -18,12 +18,17 @@ pub(crate) const SKIN_MAGIC: u32 = u32::from_le_bytes(*b"E3D5");
 pub(crate) const SKIN_DELTA_MAGIC: u32 = u32::from_le_bytes(*b"E3D6");
 pub(crate) const RESIDENT_MAGIC: u32 = u32::from_le_bytes(*b"E3D7");
 pub(crate) const EFFECT_MAGIC: u32 = u32::from_le_bytes(*b"E3D8");
+pub(crate) const INSTANCED_MAGIC: u32 = u32::from_le_bytes(*b"E3D9");
 const GEOMETRY_BATCH_MAGIC: u32 = u32::from_le_bytes(*b"E3G1");
 const GEOMETRY_LIMIT: usize = 16 * 1024 * 1024;
 pub(crate) const SKIN_STRIDE: usize = 68;
 // 56 mat4 uniforms leave room for the camera and model on minimum-spec GLES3.
 const MAX_JOINTS: usize = 56;
 const SKIN_DRAW_BYTES: usize = 128;
+const INSTANCE_DRAW_BYTES: usize = 132;
+const MAX_INSTANCE_GROUPS: usize = 64;
+const MAX_INSTANCE_ROWS: u32 = 4096;
+const MAX_TOTAL_INSTANCE_ROWS: u32 = 8192;
 pub(crate) const TEXTURED_LIMIT: usize = 2 * 1024 * 1024;
 const FRAME_HEADER: usize = 160;
 const DRAW_BYTES: usize = 88;
@@ -40,6 +45,7 @@ pub(crate) struct Geometry<'a> {
 
 pub(crate) struct Draw {
     pub geometry: u32,
+    pub instance_group: u32,
     pub page: usize,
     pub double_sided: bool,
     pub lighting_policy: u8,
@@ -81,7 +87,119 @@ pub(crate) struct WorldFrame<'a> {
     pub shader_draws: Vec<FragmentDraw>,
     pub geometry: Vec<Geometry<'a>>,
     pub draws: Vec<Draw>,
+    pub instance_updates: Vec<InstanceUpdate>,
     pub overlay: &'a [u8],
+}
+
+// E3D9 has a separate bounded instance lane; matrices and colors are row ranges
+// of the acknowledged preceding draw, never an expansion of mesh definitions.
+pub(crate) struct InstanceUpdate {
+    pub group_id: u32,
+    pub geometry_id: u32,
+    pub count: u32,
+    pub matrix_start: u32,
+    pub matrix_count: u32,
+    pub color_start: u32,
+    pub color_count: u32,
+    matrices: Vec<f32>,
+    colors: Option<Vec<f32>>,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct InstanceRows {
+    pub geometry_id: u32,
+    pub count: u32,
+    pub matrices: Vec<f32>,
+    pub colors: Option<Vec<f32>>,
+    pub matrix_start: u32,
+    pub matrix_count: u32,
+    pub color_start: u32,
+    pub color_count: u32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum InstanceError { Invalid, MissingBase }
+
+fn valid_range(start: u32, count: u32, active: u32) -> bool {
+    (count != 0 || start == 0) && start.checked_add(count).is_some_and(|end| end <= active)
+}
+
+fn parse_instance_updates(mut section: &[u8]) -> Option<Vec<InstanceUpdate>> {
+    let (head,tail) = section.split_at_checked(4)?;
+    let groups = word(head,0) as usize;
+    if groups > MAX_INSTANCE_GROUPS { return None; }
+    section = tail;
+    let mut result = Vec::with_capacity(groups);
+    let mut ids = BTreeSet::new();
+    let mut total = 0u32;
+    for _ in 0..groups {
+        let (head, tail) = section.split_at_checked(32)?;
+        let [group_id, geometry_id, count, flags, matrix_start, matrix_count, color_start, color_count] =
+            std::array::from_fn(|i| word(head,i*4));
+        total = total.checked_add(count)?;
+        if group_id == 0 || geometry_id == 0 || !ids.insert(group_id) ||
+            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > 1 ||
+            !valid_range(matrix_start,matrix_count,count) || !valid_range(color_start,color_count,count) ||
+            (flags == 0 && color_count != 0) { return None; }
+        let (matrix_bytes, tail) = tail.split_at_checked((matrix_count as usize).checked_mul(64)?)?;
+        let (color_bytes, tail) = tail.split_at_checked((color_count as usize).checked_mul(16)?)?;
+        let mut matrices = Vec::with_capacity(matrix_count as usize * 16);
+        for row in matrix_bytes.chunks_exact(64) { matrices.extend(floats::<16>(row,0)?); }
+        let colors = if flags == 1 {
+            let mut values=Vec::with_capacity(color_count as usize * 4);
+            for row in color_bytes.chunks_exact(16) {
+                let color=floats::<4>(row,0)?;
+                if color[3] != 1. || !color[..3].iter().all(|v|(0. ..=1.).contains(v)) { return None; }
+                values.extend(color);
+            }
+            Some(values)
+        } else { None };
+        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,matrices,colors});
+        section=tail;
+    }
+    section.is_empty().then_some(result)
+}
+
+// Resolve a lane into an owned candidate from the last acknowledged draw. A
+// grown suffix must be supplied by this draw; missing prior data cannot be
+// filled with identity matrices, zeroes, or white colors.
+fn resolve_lane(old: Option<&[f32]>, active: u32, stride: usize, start: u32, count: u32,
+                changed: &[f32], missing: &InstanceError) -> Result<Vec<f32>,InstanceError> {
+    let old=old.unwrap_or(&[]);
+    let previous=(old.len()/stride).min(active as usize);
+    if !valid_range(start,count,active) || old.len()%stride!=0 || changed.len()!=count as usize*stride {return Err(InstanceError::Invalid);}
+    let end=(start+count) as usize;
+    if previous < active as usize && ((start as usize)>previous || end != active as usize) {
+        return Err(if *missing==InstanceError::MissingBase {InstanceError::MissingBase} else {InstanceError::Invalid});
+    }
+    let mut result=Vec::with_capacity(active as usize*stride);
+    result.extend_from_slice(&old[..previous*stride]);
+    result.resize(active as usize*stride,0.);
+    result[start as usize*stride..end*stride].copy_from_slice(changed);
+    Ok(result)
+}
+
+/// Candidate state is private until the renderer accepts the entire frame.
+/// Only current groups survive; old formats never retain instance lanes.
+pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,InstanceRows>,
+                                reuse_previous: bool) -> Result<BTreeMap<u32,InstanceRows>,InstanceError> {
+    let mut current=BTreeMap::new();
+    let missing=if frame.base.is_some(){InstanceError::MissingBase}else{InstanceError::Invalid};
+    for update in &frame.instance_updates {
+        let old=previous.get(&update.group_id).filter(|old| reuse_previous && frame.base.is_some() &&
+            old.geometry_id==update.geometry_id);
+        let matrices=resolve_lane(old.map(|old|old.matrices.as_slice()),update.count,16,
+            update.matrix_start,update.matrix_count,&update.matrices,&missing)?;
+        let colors=match &update.colors {
+            Some(changed)=>Some(resolve_lane(old.and_then(|old|old.colors.as_deref()),update.count,4,
+                update.color_start,update.color_count,changed,&missing)?),
+            None=>None,
+        };
+        current.insert(update.group_id,InstanceRows {geometry_id:update.geometry_id,count:update.count,
+            matrices,colors,matrix_start:update.matrix_start,matrix_count:update.matrix_count,
+            color_start:update.color_start,color_count:update.color_count});
+    }
+    Ok(current)
 }
 
 fn word(bytes: &[u8], offset: usize) -> u32 {
@@ -252,8 +370,8 @@ impl<'a> WorldFrame<'a> {
         if let Some(base) = self.base {
             if previous != Some((base, self.format)) { return Err(DeltaError::MissingBase); }
         } else if self.batches.is_none() { return Ok(()); }
-        let draw_bytes = match self.format { SKIN_MAGIC => SKIN_DRAW_BYTES, TEXTURED_MAGIC => TEXTURED_DRAW_BYTES, _ => DRAW_BYTES };
-        let limit = match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT };
+        let draw_bytes = match self.format { INSTANCED_MAGIC => INSTANCE_DRAW_BYTES, SKIN_MAGIC => SKIN_DRAW_BYTES, TEXTURED_MAGIC => TEXTURED_DRAW_BYTES, _ => DRAW_BYTES };
+        let limit = match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT };
         let mut size = FRAME_HEADER + self.pose_bytes + self.overlay.len() + self.draws.len() * draw_bytes;
         // E3D7 has separate wire and residency limits and never rebuilds an oversized packet.
         if self.batches.is_some() { size = 0; }
@@ -342,6 +460,7 @@ impl<'a> WorldFrame<'a> {
             TEXTURED_MAGIC | TEXTURED_DELTA_MAGIC => (32, TEXTURED_DRAW_BYTES, TEXTURED_MAGIC),
             SKIN_MAGIC | SKIN_DELTA_MAGIC => (SKIN_STRIDE, SKIN_DRAW_BYTES, SKIN_MAGIC),
             RESIDENT_MAGIC | EFFECT_MAGIC => (SKIN_STRIDE, SKIN_DRAW_BYTES, RESIDENT_MAGIC),
+            INSTANCED_MAGIC => (SKIN_STRIDE, INSTANCE_DRAW_BYTES, INSTANCED_MAGIC),
             _ => return None,
         };
         let geometry_count = word(bytes, 12) as usize;
@@ -380,7 +499,7 @@ impl<'a> WorldFrame<'a> {
         } else { None };
         let mut batches = None;
         let mut retain_undrawn = false;
-        let base = if format == RESIDENT_MAGIC {
+        let base = if matches!(format, RESIDENT_MAGIC | INSTANCED_MAGIC) {
             let (header, tail) = rest.split_at_checked(12)?;
             let flags = word(header, 0);
             let prior = word(header, 4);
@@ -395,6 +514,17 @@ impl<'a> WorldFrame<'a> {
             if reset { None } else { Some(prior) }
         } else { base };
         if reflection.as_ref().is_some_and(|plan|base.is_none()&&!plan.update){return None;}
+        let instance_updates = if magic==INSTANCED_MAGIC {
+            let (length, tail)=rest.split_at_checked(4)?;
+            let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
+            rest=tail;
+            let updates=parse_instance_updates(instances)?;
+            if base.is_none() && updates.iter().any(|u| u.matrix_start!=0 || u.matrix_count!=u.count ||
+                (u.colors.is_some() && (u.color_start!=0 || u.color_count!=u.count))) { return None; }
+            updates
+        } else { Vec::new() };
+        let group_geometry: BTreeMap<u32,u32>=instance_updates.iter().map(|u|(u.group_id,u.geometry_id)).collect();
+        let mut referenced_groups=BTreeSet::new();
         let mut palettes = Vec::new();
         let mut pose_bytes = 0;
         if stride == SKIN_STRIDE {
@@ -445,13 +575,19 @@ impl<'a> WorldFrame<'a> {
                 (index<main_count && blended_pass && policy & 8 == 0) { return None; }
             if [page, normal_page, metal_rough_page].into_iter().any(|p| p >= crate::frame::PAGE_SLOTS)
                 || palette > palettes.len() { return None; }
+            let instance_group=if magic==INSTANCED_MAGIC {word(d,128)} else {0};
+            if instance_group != 0 {
+                if group_geometry.get(&instance_group)!=Some(&geometry_id) || transparent || palette!=0 {return None;}
+                referenced_groups.insert(instance_group);
+            }
             let opacity = if transparent { (flags >> 8) as f32 / 0xff_ffff as f32 } else { 1. };
-            draws.push(Draw { geometry: geometry_id, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
+            draws.push(Draw { geometry: geometry_id, instance_group, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
                 transparent, opacity,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
+        if referenced_groups.len()!=instance_updates.len(){return None;}
         // Reflection references have already been range checked. They must
         // never sample their own target, blend, or name a hidden receiver.
         if let Some(plan)=&reflection {
@@ -468,7 +604,7 @@ impl<'a> WorldFrame<'a> {
             fx, reflection, shader_catalog:None, shader_draws:Vec::new(),
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
-            ambient: radiance(bytes, 148)?, geometry, draws, overlay,
+            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, overlay,
         })
     }
 }
@@ -654,6 +790,124 @@ pub(crate) mod tests {
         for word in [u32::from(reset), if reset { 0 } else { 37 }, count] { bytes.extend(word.to_le_bytes()); }
         bytes.extend(&compact[FRAME_HEADER + 4..]);
         bytes
+    }
+
+    // A compact E3D9 packet uses the existing resident geometry envelope and
+    // places independently bounded matrix/color ranges before the palette.
+    pub(crate) fn instance_fixture(id: u32, base: Option<u32>, batches: u32, active: u32,
+                                  matrix_start: u32, matrix_count: u32, colors: bool,
+                                  color_start: u32, color_count: u32) -> Vec<u8> {
+        let old = resident_frame(base.is_none(), batches);
+        let mut bytes = old[..172].to_vec();
+        set(&mut bytes, 0, u32::from_le_bytes(*b"E3D9"));
+        set(&mut bytes, 4, id);
+        set(&mut bytes, 164, base.unwrap_or(0));
+        let mut section = Vec::new();
+        for field in [1, 123, 17, active, u32::from(colors), matrix_start, matrix_count, color_start, color_count] {
+            section.extend(field.to_le_bytes());
+        }
+        for instance in matrix_start..matrix_start + matrix_count {
+            for i in 0..16 {
+                let value = if i == 12 { instance as f32 + 1.0 } else if i % 5 == 0 { 1.0 } else { 0.0 };
+                section.extend(value.to_le_bytes());
+            }
+        }
+        for instance in color_start..color_start + color_count {
+            for value in [instance as f32 / 4096., 1., 0., 1.] { section.extend(value.to_le_bytes()); }
+        }
+        bytes.extend((section.len() as u32).to_le_bytes());
+        bytes.extend(section);
+        bytes.extend(0u32.to_le_bytes()); // no skin palettes
+        let offset = old.len() - 24 - SKIN_DRAW_BYTES;
+        let mut draw = old[offset..old.len()-24].to_vec();
+        set(&mut draw, 104, 0);
+        bytes.extend(draw);
+        bytes.extend(123u32.to_le_bytes());
+        let mut hud = old[old.len()-24..].to_vec();
+        set(&mut hud, 4, id);
+        bytes.extend(hud);
+        bytes
+    }
+
+    #[test]
+    fn instanced_resident_packet_is_recognized_without_expanding_geometry() {
+        let packet = instance_fixture(38, None, 1, 2, 0, 2, true, 0, 2);
+        assert!(WorldFrame::parse(&packet).is_some());
+    }
+
+    #[test]
+    fn instance_ranges_preserve_independent_acknowledged_lanes_and_require_grown_suffix() {
+        let full = instance_fixture(38, None, 1, 2, 0, 2, true, 0, 2);
+        let complete = WorldFrame::parse(&full).unwrap();
+        assert_eq!(complete.format, INSTANCED_MAGIC);
+        assert_eq!(complete.draws[0].instance_group,123);
+        assert!(complete.geometry.is_empty());
+        let original = resolve_instances(&complete,&BTreeMap::new(),false).unwrap();
+        let a=&original[&123];
+        assert_eq!((a.geometry_id,a.count,a.matrix_count,a.color_count),(17,2,2,2));
+        assert_eq!((a.matrices[12],a.matrices[28]),(1.,2.));
+        let bytes=instance_fixture(39,Some(38),0,2,0,0,true,1,1);
+        let update=WorldFrame::parse(&bytes).unwrap();
+        let next=resolve_instances(&update,&original,true).unwrap();
+        assert_eq!(next[&123].matrices,a.matrices);
+        assert_eq!((next[&123].matrix_count,next[&123].color_start,next[&123].color_count),(0,1,1));
+        assert_eq!(resolve_instances(&update,&BTreeMap::new(),false),Err(InstanceError::MissingBase));
+        assert_eq!(resolve_instances(&update,&original,false),Err(InstanceError::MissingBase));
+        let grow_bytes=instance_fixture(40,Some(39),0,3,2,1,true,2,1);
+        let grown=resolve_instances(&WorldFrame::parse(&grow_bytes).unwrap(),&next,true).unwrap();
+        assert_eq!(grown[&123].matrices.len(),48);
+        assert_eq!(grown[&123].matrices[44],3.);
+        assert_eq!(grown[&123].colors.as_ref().unwrap().len(),12);
+        let missing_bytes=instance_fixture(40,Some(39),0,3,2,1,true,0,0);
+        assert_eq!(resolve_instances(&WorldFrame::parse(&missing_bytes).unwrap(),&next,true),Err(InstanceError::MissingBase));
+        // Neither a refused draw nor its candidate can mutate old CPU rows.
+        assert_eq!(original[&123].count,2);
+        let shrink=instance_fixture(41,Some(40),0,1,0,0,false,0,0);
+        let shrunken=resolve_instances(&WorldFrame::parse(&shrink).unwrap(),&grown,true).unwrap();
+        assert_eq!(shrunken[&123].matrices.len(),16);
+        assert!(shrunken[&123].colors.is_none());
+        let introduce=instance_fixture(42,Some(41),0,1,0,0,true,0,0);
+        assert_eq!(resolve_instances(&WorldFrame::parse(&introduce).unwrap(),&shrunken,true),Err(InstanceError::MissingBase));
+        let legacy=resident_frame(true,1);
+        assert!(resolve_instances(&WorldFrame::parse(&legacy).unwrap(),&grown,false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn instance_packet_checks_exact_group_geometry_and_all_lane_bounds() {
+        let bytes = instance_fixture(38,None,1,2,0,2,true,0,2);
+        let draw=bytes.len()-24-132;
+        let color=212+128;
+        for (at,value) in [
+            (172,0),(172,u32::MAX),(176,65),(180,0),(184,18),(188,4097),(192,2),
+            (196,u32::MAX),(200,3),(204,1),(208,0),(212,f32::NAN.to_bits()),
+            (color,(-0.01f32).to_bits()),(color+12,0.5f32.to_bits()),(draw+128,0),
+            (draw+128,124),(draw,18),(draw+104,1),(draw+92,4),
+        ] {
+            let mut bad=bytes.clone();
+            set(&mut bad,at,value);
+            assert!(WorldFrame::parse(&bad).is_none(),"offset {at}, value {value}");
+        }
+        for end in 0..bytes.len() {assert!(WorldFrame::parse(&bytes[..end]).is_none());}
+        let incomplete=instance_fixture(38,None,1,2,0,1,true,0,2);
+        assert!(WorldFrame::parse(&incomplete).is_none());
+        let old=instance_fixture(39,Some(38),0,2,0,0,true,0,0);
+        let mut duplicate=old.clone();
+        let row=old[180..212].to_vec();
+        duplicate.splice(212..212,row);
+        set(&mut duplicate,172,68);
+        set(&mut duplicate,176,2);
+        assert!(WorldFrame::parse(&duplicate).is_none());
+        let mut too_many=old;
+        let row=too_many[180..212].to_vec();
+        too_many.splice(212..212,row.clone());
+        too_many.splice(244..244,row);
+        set(&mut too_many,172,100);
+        set(&mut too_many,176,3);
+        for (offset,id) in [(180,123),(212,124),(244,125)] {
+            set(&mut too_many,offset,id);
+            set(&mut too_many,offset+8,4096);
+        }
+        assert!(WorldFrame::parse(&too_many).is_none());
     }
 
     #[test]

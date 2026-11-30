@@ -14,7 +14,7 @@ final class WorldProjectPacket {
     static final int MAGIC = 0x31443345, TEXTURED_MAGIC = 0x32443345;
     static final int DELTA_MAGIC = 0x33443345, TEXTURED_DELTA_MAGIC = 0x34443345;
     static final int SKINNED_MAGIC = 0x35443345, SKINNED_DELTA_MAGIC = 0x36443345;
-    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, BATCH_MAGIC = 0x31473345;
+    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, INSTANCE_STREAM_MAGIC = 0x39443345, BATCH_MAGIC = 0x31473345;
     static final int RESIDENT_LIMIT = 16 * 1024 * 1024, MAX_BATCHES = 64;
     private static final int HEADER = 160, DRAW = 88, TEXTURED_DRAW = 96, SKINNED_DRAW = 128;
     private static final int MAX_JOINTS = 56;
@@ -27,35 +27,35 @@ final class WorldProjectPacket {
     }
 
     static boolean isDelta(int format) { return format == DELTA_MAGIC || format == TEXTURED_DELTA_MAGIC || format == SKINNED_DELTA_MAGIC; }
-    static boolean isStreamed(int format) { return format == STREAM_MAGIC || format == EFFECT_STREAM_MAGIC; }
+    static boolean isStreamed(int format) { return format == STREAM_MAGIC || format == EFFECT_STREAM_MAGIC || format == INSTANCE_STREAM_MAGIC; }
     static boolean isSkinned(int format) { return format == SKINNED_MAGIC || format == SKINNED_DELTA_MAGIC || isStreamed(format); }
     static boolean isTextured(int format) { return format == TEXTURED_MAGIC || format == TEXTURED_DELTA_MAGIC || isSkinned(format); }
     private static int fullFormat(int format) {
         return isSkinned(format) ? SKINNED_MAGIC : isTextured(format) ? TEXTURED_MAGIC : MAGIC;
     }
     private static int drawSize(int format) {
-        return isSkinned(format) ? SKINNED_DRAW : isTextured(format) ? TEXTURED_DRAW : DRAW;
+        return format == INSTANCE_STREAM_MAGIC ? 132 : isSkinned(format) ? SKINNED_DRAW : isTextured(format) ? TEXTURED_DRAW : DRAW;
     }
     static boolean isWorld(int format) { return format == MAGIC || isTextured(format) || format == DELTA_MAGIC; }
-    private static int headerSize(int format) { return isStreamed(format) ? 176 : HEADER + (isDelta(format) ? 4 : 0) + (isSkinned(format) ? 4 : 0); }
+    private static int headerSize(int format) { return format == INSTANCE_STREAM_MAGIC ? 184 : isStreamed(format) ? 176 : HEADER + (isDelta(format) ? 4 : 0) + (isSkinned(format) ? 4 : 0); }
 
     static boolean incremental(ByteBuffer data) {
         int format = data.getInt(0);
-        return isDelta(format) || (isStreamed(format) && data.limit() >= 176 && (data.getInt(160) & 1) == 0);
+        return isDelta(format) || (isStreamed(format) && data.limit() >= headerSize(format) && (data.getInt(160) & 1) == 0);
     }
 
     static boolean recovers(ByteBuffer rejected, ByteBuffer replacement) {
         if (rejected.limit() < 8 || replacement.limit() < 8 || rejected.getInt(4) != replacement.getInt(4)) return false;
         int format = rejected.getInt(0);
         if (isStreamed(format))
-            return replacement.getInt(0) == format && rejected.limit() >= 176 && replacement.limit() >= 176 &&
+            return replacement.getInt(0) == format && rejected.limit() >= headerSize(format) && replacement.limit() >= headerSize(format) &&
                 replacement.getInt(160) == (rejected.getInt(160) | 1) && replacement.getInt(164) == 0;
         return isDelta(format) && replacement.getInt(0) == fullFormat(format);
     }
 
     static int batchCount(ByteBuffer data) {
         if (!isStreamed(data.getInt(0))) return 0;
-        if (data.limit() < 176 || data.getInt(12) != 0) throw new IllegalArgumentException("Invalid World3D streamed frame");
+        if (data.limit() < headerSize(data.getInt(0)) || data.getInt(12) != 0) throw new IllegalArgumentException("Invalid World3D streamed frame");
         int flags = data.getInt(160), count = data.getInt(168);
         if ((flags & ~3) != 0 || ((flags & 1) != 0 && data.getInt(164) != 0) || count < 0 || count > MAX_BATCHES)
             throw new IllegalArgumentException("Invalid World3D streamed header");
@@ -201,7 +201,7 @@ final class WorldProjectPacket {
             throw new IllegalArgumentException("Invalid World3D draw table");
         for (int draw = end - draws * width; draw < end; draw += width) {
             visitPage(data.getInt(draw + DRAW), color);
-            if (width == SKINNED_DRAW) {
+            if (isSkinned(data.getInt(0))) {
                 visitPage(data.getInt(draw + 96), linear);
                 visitPage(data.getInt(draw + 100), linear);
             }

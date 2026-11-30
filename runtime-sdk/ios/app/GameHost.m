@@ -9,6 +9,7 @@
 #import "StreamDuelCheck.h"
 #endif
 #import "egret_frame2d.h"
+#import "egret_world3d.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <QuartzCore/QuartzCore.h>
@@ -50,7 +51,7 @@ static uint32_t packetWord(NSData *data,NSUInteger offset) {
     return value;
 }
 static BOOL streamDraw(NSData *packet) {
-    return packet.length >= 4 && !memcmp(packet.bytes,"E3D7",4);
+    return packet.length >= 4 && (!memcmp(packet.bytes,"E3D7",4) || !memcmp(packet.bytes,"E3D9",4));
 }
 // Read the owning ArrayBuffer length first. Copy its temporary data pointer before entering JSC again.
 static NSData *bufferData(JSValue *value, NSUInteger maximum) {
@@ -275,6 +276,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     JSValue *bridge = [JSValue valueWithNewObjectInContext:_context];
     _context[@"EgretNativePlayer"] = bridge;
     _context[@"EgretApple"] = bridge;
+    bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {
@@ -384,7 +386,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _streamBatches = _streamBatchBytes = _largestBatch = 0;
 #endif
     if (streamDraw(packet)) {
-        if (packet.length < 176 || packetWord(packet,160) > 3 || packetWord(packet,168) > 64) {
+        if (packet.length < (((const uint8_t *)packet.bytes)[3]=='9' ? 184u : 176u) || packetWord(packet,160) > 3 || packetWord(packet,168) > 64) {
             [_frame discardBatches];
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
                 userInfo:@{NSLocalizedDescriptionKey:@"Invalid World3D stream envelope"}];
@@ -431,11 +433,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         uint32_t frameId;
         memcpy(&frameId,header+4,sizeof(frameId));
         NSData *full = [self recoveryPacket:frameId];
-        const char *expected = header[3] == '7' ? "E3D7" :
+        const char *expected = header[3] == '7' ? "E3D7" : header[3] == '9' ? "E3D9" :
             (header[3] == '3' ? "E3D1" : header[3] == '4' ? "E3D2" : "E3D5");
         if (full.length < 8 || memcmp(full.bytes,expected,4) ||
             memcmp((const uint8_t *)full.bytes+4,header+4,sizeof(frameId)) ||
-            (header[3]=='7' && (full.length<176 || packetWord(full,160)!=(1 | packetWord(packet,160)) || packetWord(full,164)!=0))) {
+            ((header[3]=='7' || header[3]=='9') &&
+                (full.length<(header[3]=='9' ? 184u : 176u) || packet.length<(header[3]=='9' ? 184u : 176u) ||
+                 packetWord(full,160)!=(1 | packetWord(packet,160)) || packetWord(full,164)!=0))) {
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
                 userInfo:@{NSLocalizedDescriptionKey:@"Recovery returned the wrong World3D frame"}];
             return NO;
