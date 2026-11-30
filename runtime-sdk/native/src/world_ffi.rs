@@ -34,6 +34,7 @@ pub struct EgretWorld3D {
     reflection_draws: Vec<u32>,
     reflection_receivers: Vec<EgretReflectionReceiver3D>,
     post: Option<crate::world_post::WorldPost>,
+    sampler_codes: Vec<[u32;5]>,
     project_hud: Option<EgretProjectFrame2D>,
     palettes: Vec<Vec<[f32; 16]>>,
     // Keep descriptor lanes alive until the next decode, even on finish(0).
@@ -155,7 +156,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 7 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 8 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -322,6 +323,12 @@ pub unsafe extern "C" fn egret_world3d_get_surface_maps(world:*const EgretWorld3
     world.as_ref().and_then(|state|state.surface_maps.get(draw_index)).and_then(Option::as_ref).map_or(std::ptr::null(),|maps|maps)
 }
 
+/// Five packed per-use sampler descriptors, borrowed until the next decode.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_samplers(world:*const EgretWorld3D,draw_index:usize)->*const u32 {
+    world.as_ref().and_then(|state|state.sampler_codes.get(draw_index)).map_or(std::ptr::null(),|row|row.as_ptr())
+}
+
 /// Return 1 when this draw participates in the current frame's fog, or 0 when
 /// it opts out (including frames without LIT1). An absent draw returns -1.
 #[no_mangle]
@@ -382,7 +389,8 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.reflection=None;
         state.reflection_draws.clear();
         state.reflection_receivers.clear();
-    state.post=None;
+        state.post=None;
+        state.sampler_codes.clear();
         state.project_hud = None;
         state.staged = StagedMeshes::default();
         state.geometries.clear();
@@ -427,7 +435,8 @@ unsafe fn decode(
         state.reflection=None;
         state.reflection_draws.clear();
         state.reflection_receivers.clear();
-    state.post=None;
+        state.post=None;
+        state.sampler_codes.clear();
         state.project_hud = None;
         state.materials.clear();
         state.draw_palettes.clear();
@@ -525,6 +534,7 @@ unsafe fn decode(
         state.reflection_draws.extend(plan.mirror_draws.iter().map(|&d|d as u32));
         state.reflection_receivers.extend(plan.receivers.iter().map(|r|EgretReflectionReceiver3D{draw_index:r.index as u32,strength:r.strength,distortion:r.distortion}));
     }
+    state.sampler_codes.extend(frame.draws.iter().map(|d|d.sampler_codes));
     state.draws.clear();
     state.draws.extend(frame.draws.iter().map(|d| EgretDraw3D {
         geometry: d.geometry, page: d.page as u32, double_sided: u32::from(d.double_sided),

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK composable native texture samplers",
+    "body": "Add E3DB v8 independently negotiated UV0 repeat/clamp/mirror, nearest/linear and mip sampling, with device-admitted anisotropy, bounded per-use sampler state, shadow cutout parity and resident recovery."
+  },
+  "zh": {
+    "title": "RSDK 可组合原生纹理采样器",
+    "body": "新增独立协商 E3DB v8 UV0 重复／钳制／镜像、最近邻／线性及 mip 采样，按设备能力准入各向异性，实现有界独立复用状态、剪裁阴影一致和驻留恢复。"
+  }
+}

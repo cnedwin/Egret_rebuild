@@ -144,6 +144,8 @@ const EgretSurfaceMaps3D *egret_world3d_get_surface_maps(const EgretWorld3D *wor
 const EgretReflection3D *egret_world3d_get_reflection(const EgretWorld3D *world);
 uint32_t egret_world3d_get_reflection_draw(const EgretWorld3D *world,size_t ordinal);
 const EgretReflectionReceiver3D *egret_world3d_get_reflection_receiver(const EgretWorld3D *world,size_t ordinal);
+/* Five per-use packed sampler codes, borrowed for the current decode. */
+const uint32_t *egret_world3d_get_samplers(const EgretWorld3D *world,size_t draw_index);
 /* 1 draw participates in the fog, 0 opts out/no LIT1, -1 absent/invalid. */
 int32_t egret_world3d_get_draw_fog(const EgretWorld3D *world, size_t draw_index);
 void egret_world3d_finish_resident(EgretWorld3D *world, uint32_t accepted);

@@ -161,5 +161,5 @@ test('v6 reflection requires its own native and adapter admission, not just a fo
   const hud=new Uint8Array(24),h=new DataView(hud.buffer);[0x32524745,0,960,540,0,0].forEach((n,i)=>h.setUint32(i*4,n,true));const packet=world.encode(hud,new Map(),1,-1);
   current={...world,composableReflection:undefined,encode:()=>packet,recover:()=>packet};const forged=createPortableScene({},open,'v6',{...config,composableReflection:true});await forged.start();
   try{assert.throws(()=>forged.frame(0,1,-1),/reflection.*packet/i);}finally{await forged.close();}
-  for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composableReflection'],metafile:{inputs:{}}});assert.equal(report.admitted,true);assert.equal(report.profile.composableVersion,6);}
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composableReflection'],metafile:{inputs:{}}});assert.equal(report.admitted,true);assert.ok(report.profile.composableVersion>=6);}
 });

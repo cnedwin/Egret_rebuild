@@ -99,6 +99,8 @@ declare module '@egret/native-world3d' {
     readonly composableReflection?: true;
     /** Independently admitted scene-linear post pipeline (v7). */
     readonly composablePost?: true;
+    /** Independent per-use texture samplers (v8). */
+    readonly composableSamplers?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -130,6 +132,8 @@ declare module '@egret/native-world3d' {
       composableReflection?:boolean;
       /** Requires composableWorld3D and runtime version 7. */
       composablePost?:boolean;
+      /** Requires composableWorld3D and runtime version 8. */
+      composableSamplers?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
@@ -152,6 +156,8 @@ declare module '@egret/native-world3d' {
     firstPage?:number;signal?:AbortSignal;onProgress?:(bytesRead:number,totalBytes:number)=>void;
     /** Admit linear normal and metallic-roughness views for the streamed material profile. */
     streamGeometry?:boolean;
+    /** Admit non-default bounded UV0 wrap/filter samplers; renderer must also opt into v8. */
+    composableSamplers?:boolean;
   }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
 }
 

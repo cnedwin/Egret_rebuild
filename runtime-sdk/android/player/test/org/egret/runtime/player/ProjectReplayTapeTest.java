@@ -652,6 +652,20 @@ public final class ProjectReplayTapeTest {
         maps.putInt(mat+20,13).putInt(mat+24,14).putFloat(mat+28,1);
         int[] mapViews={0,0};WorldProjectPacket.visitTexturePages(maps,page->mapViews[0]+=page,page->mapViews[1]+=page);
         require(mapViews[0]==33 && mapViews[1]==50);
+        // The sampler table names an existing material use, never a new page.
+        int sampleBytes=8+12,extra=8+sampleBytes,newFx=fxBytes+extra;
+        ByteBuffer sampler=ByteBuffer.allocate(maps.limit()+extra).order(ByteOrder.LITTLE_ENDIAN);
+        sampler.put(maps.array(),0,mapHud).position(mapHud+extra);
+        sampler.put(maps.array(),mapHud,maps.limit()-mapHud).position(0);
+        sampler.putInt(16,(newFx<<16)|2).putInt(overlay+4,newFx).putInt(overlay+8,2);
+        sampler.putInt(mapHud,0x31504d53).putInt(mapHud+4,sampleBytes);
+        int smp=mapHud+8;sampler.putInt(smp,0x31504d53).putInt(smp+4,1);
+        sampler.putInt(smp+8,0).putInt(smp+12,3).putInt(smp+16,133);
+        int[] sameViews={0,0};WorldProjectPacket.visitTexturePages(sampler,page->sameViews[0]+=page,page->sameViews[1]+=page);
+        require(Arrays.equals(sameViews,mapViews));
+        sampler.putInt(smp+16,0x800);
+        try{WorldProjectPacket.visitTexturePages(sampler,page->{},page->{});throw new AssertionError();}
+        catch(IllegalArgumentException expected){}
         maps.putFloat(mat+16,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putFloat(mat+16,.5f).putInt(mat+8,256);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putInt(mat+8,11).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));

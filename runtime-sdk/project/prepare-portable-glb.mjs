@@ -12,7 +12,7 @@ const align4 = value => Math.ceil(value / 4) * 4;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 function invalid(message) { throw new Error('Portable model: ' + message); }
 
-function unpack(input) {
+function unpack(input,composableSamplers) {
   if (input.length < 28 || input.length > MAX_GLB_BYTES || input.readUInt32LE() !== 0x46546c67 ||
       input.readUInt32LE(4) !== 2 || input.readUInt32LE(8) !== input.length ||
       input.readUInt32LE(16) !== 0x4e4f534a) invalid('expected a GLB 2.0 JSON/BIN container up to 8 MiB');
@@ -45,13 +45,16 @@ function unpack(input) {
     if (!Array.isArray(skin.joints) || skin.joints.length < 1 || skin.joints.length > 56)
       invalid('portable skin requires 1–56 joints');
   }
-  // Native color pages have one sampler: repeat, linear and trilinear mipmaps.
+  // Keep legacy packages on the default sampler; v8 can opt into the same bounded
+  // wrap/filter conversion as the public glTF importer.
   for (const texture of doc.textures ?? []) {
     if (texture.sampler === undefined) continue;
     const sampler = doc.samplers?.[texture.sampler];
-    if (!Number.isInteger(texture.sampler) || !sampler || (sampler.wrapS ?? 10497) !== 10497 ||
-        (sampler.wrapT ?? 10497) !== 10497 || (sampler.magFilter ?? 9729) !== 9729 ||
-        (sampler.minFilter ?? 9987) !== 9987) invalid('unsupported native base-color texture sampler');
+    const wrap=composableSamplers?[10497,33071,33648]:[10497],
+      mag=composableSamplers?[9728,9729]:[9729],min=composableSamplers?[9728,9729,9984,9985,9986,9987]:[9987];
+    if (!Number.isInteger(texture.sampler) || !sampler || !wrap.includes(sampler.wrapS??10497) ||
+        !wrap.includes(sampler.wrapT??10497) || !mag.includes(sampler.magFilter??9729) ||
+        !min.includes(sampler.minFilter??9987)) invalid('unsupported native base-color texture sampler');
   }
   return { doc, binary: binary.subarray(0, size) };
 }
@@ -74,10 +77,11 @@ function imagePayload(input, mimeType, remaining, decodeJpeg) {
 }
 
 /** Decode embedded images offline. A supplied JPEG decoder must respect the remaining RGBA byte budget. */
-export function preparePortableGlb(source, {decodeJpeg} = {}) {
+export function preparePortableGlb(source, {decodeJpeg,composableSamplers=false} = {}) {
+  if(typeof composableSamplers!=='boolean')invalid('expected boolean composableSamplers option');
   if (!(source instanceof Uint8Array) || source.byteLength > MAX_GLB_BYTES) invalid('expected at most 8 MiB of GLB bytes');
   const input = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
-  const { doc, binary } = unpack(input);
+  const { doc, binary } = unpack(input,composableSamplers);
   const images = new Map();
   for (const image of doc.images ?? []) {
     if ((image.mimeType !== 'image/png' && !(image.mimeType === 'image/jpeg' && typeof decodeJpeg === 'function')) || image.uri !== undefined ||
@@ -147,7 +151,7 @@ export async function preparePortableGlbFile(input, output, options) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const { values } = parseArgs({ options: { input: { type: 'string' }, out: { type: 'string' } } });
-  if (!values.input || !values.out) throw new Error('Usage: prepare-portable-glb --input model.glb --out new.egret-model');
-  console.log(JSON.stringify(await preparePortableGlbFile(values.input, values.out), null, 2));
+  const { values } = parseArgs({ options: { input: { type: 'string' }, out: { type: 'string' }, 'composable-samplers': {type:'boolean'} } });
+  if (!values.input || !values.out) throw new Error('Usage: prepare-portable-glb --input model.glb --out new.egret-model [--composable-samplers]');
+  console.log(JSON.stringify(await preparePortableGlbFile(values.input, values.out,{composableSamplers:values['composable-samplers']===true}), null, 2));
 }

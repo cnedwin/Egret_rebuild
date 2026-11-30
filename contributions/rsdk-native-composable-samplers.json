@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/world_sampler_gles.rs",
+      "originRole": "First-party bounded GLES3 sampler lifetime and per-use binding implementation; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/sampler-metal-fixtures.mjs",
+      "originRole": "First-party original per-use sampler and retained pixel fixture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-composable-samplers.test.mjs",
+      "originRole": "First-party sparse wire and host capability regression; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-composable-samplers.md",
+      "originRole": "First-party English scoped sampler guide; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-composable-samplers.md",
+      "originRole": "First-party Chinese scoped sampler guide; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-composable-samplers-20261130.json",
+      "originRole": "Scoped actual Windows GPU source-bound sampler evidence; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-samplers.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-samplers.md"
+    }
+  ]
+}

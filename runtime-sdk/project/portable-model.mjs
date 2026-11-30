@@ -16,10 +16,11 @@ function unpackImage({ bytes, mimeType, uri }) {
 }
 
 /** Load an offline-prepared model through the host's cancelable, bounded stream. */
-export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onProgress, streamGeometry = false } = {}) {
+export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onProgress, streamGeometry = false, composableSamplers = false } = {}) {
   if (!Number.isInteger(firstPage) || firstPage < 1 || firstPage > 255)
     throw new RangeError('Invalid first portable model page');
   if (onProgress !== undefined && typeof onProgress !== 'function') throw new TypeError('Invalid progress callback');
+  if (typeof composableSamplers !== 'boolean') throw new TypeError('Expected a boolean composableSamplers option');
   if (typeof streamGeometry !== 'boolean') throw new TypeError('Expected a boolean streamGeometry option');
   if (signal?.aborted) throw signal.reason;
   const bytes = await readGlbContainer(assets, path, signal, onProgress);
@@ -37,18 +38,18 @@ export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onP
   } });
   try {
     if (signal?.aborted) throw signal.reason;
-    return bindModelPages(model, new Set(decoded.values()), firstPage, streamGeometry);
+    return bindModelPages(model, new Set(decoded.values()), firstPage, streamGeometry,composableSamplers);
   } catch (cause) { model.dispose(); throw cause; }
 }
 
 // Page accessors outlive loading. Keep the input, decoder and abort signal out
 // of their closure so a live model retains only its resources and page table.
-function bindModelPages(model, admitted, firstPage, streamGeometry) {
+function bindModelPages(model, admitted, firstPage, streamGeometry,composableSamplers) {
   const usage = new Map();
   let disposed = false;
   for (const texture of model.textures) {
-    const color = supportsWorldTexture(texture,'srgb');
-    const data = streamGeometry && supportsWorldTexture(texture,'linear');
+    const color = supportsWorldTexture(texture,'srgb',composableSamplers);
+    const data = streamGeometry && supportsWorldTexture(texture,'linear',composableSamplers);
     if (!(color || data) || !admitted.has(texture.source))
       throw new Error('Portable model requires straight sRGB base-color pages with the native texture sampler');
     // glTF can sample the very same image as sRGB base color and linear
