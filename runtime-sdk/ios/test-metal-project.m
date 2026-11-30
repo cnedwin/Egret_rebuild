@@ -1076,6 +1076,90 @@ static BOOL checkIbl(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static NSUInteger shadowDifference(NSData *from,NSData *to,NSInteger sign) {
+    if(!from||!to||from.length!=to.length)return 0;
+    const uint8_t *a=from.bytes,*b=to.bytes;
+    NSUInteger changed=0;
+    for(NSUInteger at=0;at<from.length;at+=4){
+        int delta=(int)b[at]+b[at+1]+b[at+2]-(int)a[at]-a[at+1]-a[at+2];
+        if(sign>0?delta>12:sign<0?delta<-12:abs(delta)>12)++changed;
+    }
+    return changed;
+}
+
+static BOOL checkAdvancedShadows(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-advanced-shadow.json") options:0 error:nil];
+    NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
+    NSArray<NSDictionary *> *profiles=manifest[@"profiles"];
+    if(!width||!height||profiles.count!=2)return NO;
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if(!target)return NO;
+    for(NSDictionary *profile in profiles){
+        NSError *error=nil;
+        MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        NSArray *pages=profile[@"pages"],*cases=profile[@"cases"];
+        if(!frame||!cases.count)return NO;
+        for(NSDictionary *page in pages)if(!uploadIblPage(frame,dir,page,NO))return NO;
+        NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+        for(NSDictionary *test in cases){
+            NSString *name=test[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+            NSUInteger batches=[test[@"batches"] unsignedIntegerValue],atlas=[test[@"atlasSize"] unsignedIntegerValue];
+            NSUInteger tiles=[test[@"tiles"] unsignedIntegerValue],draws=[test[@"shadowDraws"] unsignedIntegerValue];
+            NSUInteger allocations=frame.shadowAtlasAllocations;BOOL newAtlas=[test[@"allocatesAtlas"] boolValue];
+            if([name hasSuffix:@"-repeat"]){
+                int64_t tick=frame.confirmedFrameId;
+                NSUInteger priorTiles=frame.shadowTileCount,priorDraws=frame.shadowDrawCalls;
+                if(!stageMixedBatches(frame,dir,name,batches,&error)||
+                    ![frame discardPreparedWorld:packet target:target error:&error]||frame.confirmedFrameId!=tick||
+                    frame.shadowAtlasAllocations!=allocations||frame.shadowTileCount!=priorTiles||frame.shadowDrawCalls!=priorDraws||
+                    ![images[test[@"sameAs"]] isEqual:[frame readback:target]])return NO;
+            }
+            if(!packet||!stageMixedBatches(frame,dir,name,batches,&error)||
+                ![frame draw:packet target:target drawable:nil error:&error]){
+                NSLog(@"%@ advanced shadow refused: %@",name,error);return NO;
+            }
+            if(frame.shadowAtlasSize!=atlas||frame.shadowTileCount!=tiles||frame.shadowDrawCalls!=draws||
+                frame.shadowAtlasAllocations!=allocations+(NSUInteger)newAtlas||
+                (!batches&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))){
+                NSLog(@"%@ atlas/draw/geometry mismatch: %lu %lu %lu",name,(unsigned long)frame.shadowAtlasSize,
+                    (unsigned long)frame.shadowTileCount,(unsigned long)frame.shadowDrawCalls);return NO;
+            }
+            if([name hasSuffix:@"-repeat"]&&(frame.uploadedInstanceBytes||frame.copiedInstanceBytes))return NO;
+            NSData *actual=[frame readback:target];
+            if(actual.length!=width*height*4)return NO;
+            if(test[@"sameAs"]&&![images[test[@"sameAs"]] isEqual:actual]){
+                NSLog(@"%@ did not match unchanged or retired reference %@",name,test[@"sameAs"]);return NO;
+            }
+            for(NSString *relation in @[@"darkerThan",@"brighterThan",@"changedFrom"])if(test[relation]){
+                NSInteger sign=[relation isEqualToString:@"darkerThan"]?-1:[relation isEqualToString:@"brighterThan"]?1:0;
+                NSUInteger pixels=shadowDifference(images[test[relation]],actual,sign);
+                if(pixels<4){NSLog(@"%@ missing visible %@ contribution versus %@",name,relation,test[relation]);return NO;}
+                printf("%s %s: %lu changed pixels\n",name.UTF8String,relation.UTF8String,(unsigned long)pixels);
+            }
+            images[name]=actual;
+            if([test[@"recover"] boolValue]){
+                int64_t tick=frame.confirmedFrameId;[frame releasePages];
+                if(frame.shadowAtlasSize||frame.residentMeshCount||frame.residentInstanceBytes)return NO;
+                for(NSDictionary *page in pages)if(!uploadIblPage(frame,dir,page,NO))return NO;
+                NSString *full=[name stringByAppendingString:@".recover"];
+                if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                    ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                    frame.confirmedFrameId!=tick||frame.shadowAtlasSize!=atlas||frame.shadowTileCount!=tiles||
+                    frame.shadowDrawCalls!=draws||![actual isEqual:[frame readback:target]])return NO;
+            }
+        }
+        [frame releasePages];
+        if(frame.shadowAtlasSize||frame.shadowTileCount||frame.residentMeshCount||
+            frame.residentInstanceBytes||frame.residentTexturePayloadBytes||frame.confirmedFrameId!=-1)return NO;
+        printf("%s: %lu Metal atlas states, actual caster draws, pixel relations, abandons and fresh recovery passed\n",
+            [profile[@"kind"] UTF8String],(unsigned long)cases.count);
+    }
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -1127,7 +1211,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device)) return 1;
     }
     return 0;
 }

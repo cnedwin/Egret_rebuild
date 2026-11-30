@@ -24,7 +24,12 @@ struct WorldLighting {
     uint pointCount;
     uint4 tiledGrid;
 };
-struct WorldShadowParams { float4x4 matrix; float4 factors; };
+struct WorldShadowParams {
+    float4x4 matrices[4];
+    float4 factors[4], rects[4];
+    float4 splits, viewDepthPlane, selection;
+    uint4 info;
+};
 struct WorldVaryings {
     float4 clip [[position]];
     float3 location, normal;
@@ -77,20 +82,56 @@ fragment void worldShadowFragment(WorldVaryings in [[stage_in]],
     texture2d<float> baseMap [[texture(0)]], sampler uvSampler [[sampler(0)]], constant WorldParams &p [[buffer(1)]]) {
     if((p.materialModes&1) && baseMap.sample(uvSampler,in.uv).a*in.tint.a<p.alphaCutoff)discard_fragment();
 }
-static float moonVisibility(float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth) {
-    float4 clip=shadow.matrix*float4(position+n*shadow.factors.y,1);
+static float shadowFactor(uint slot,float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth) {
+    float4 factors=shadow.factors[slot],rect=shadow.rects[slot];
+    float4 clip=shadow.matrices[slot]*float4(position+n*factors.y,1);
     if(clip.w<=0.0f)return 1.0f;
     float3 at=clip.xyz/clip.w*.5f+.5f;
     if(any(at<0.0f)||any(at>1.0f))return 1.0f;
-    // Metal's texture origin is top-left; the shared light projection remains GLES-style.
-    float2 uv=float2(at.x,1.0f-at.y);
+    // Metal's texture origin is top-left, while depth projection is GL.
+    // Clamp all 3x3 comparison taps inside this tile, not the entire atlas.
+    float2 uv=rect.xy+float2(at.x,1.0f-at.y)*rect.zw;
     constexpr sampler compareSampler(coord::normalized,address::clamp_to_edge,filter::linear,compare_func::less_equal);
-    float radius=shadow.factors.z,lit=0;
+    float radius=factors.z,lit=0;
+    // Even a zero-radius comparison uses bilinear hardware filtering.
+    // Protect adjacent atlas tiles by half a texel; the old full tile
+    // retains its original clamp semantics.
+    float margin=shadow.info.x==0?radius:max(radius,0.5f/float(depth.get_width()));
+    float2 lower=rect.xy+margin,upper=rect.xy+rect.zw-margin;
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-        float2 tap=clamp(uv+float2(x,y)*radius,float2(radius),float2(1.0f-radius));
-        lit+=depth.sample_compare(compareSampler,tap,at.z-shadow.factors.x);
+        float2 tap=clamp(uv+float2(x,y)*radius,lower,upper);
+        lit+=depth.sample_compare(compareSampler,tap,at.z-factors.x);
     }
     return lit/9.0f;
+}
+static float directionalVisibility(float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth){
+    if(shadow.info.x==2)return 1.0f; // A point atlas never attenuates the sun.
+    if(shadow.info.x==0)return shadowFactor(0,position,n,shadow,depth);
+    float viewDepth=dot(shadow.viewDepthPlane.xyz,position)+shadow.viewDepthPlane.w;
+    uint count=shadow.info.y,cascade=0;
+    for(uint i=0;i+1<count;i++)if(viewDepth>shadow.splits[i])cascade=i+1;
+    float edge=shadow.splits[cascade];
+    if(viewDepth>=edge)return 1.0f;
+    float visible=shadowFactor(cascade,position,n,shadow,depth);
+    // Match Egret Web's overlap into the following split, fading to
+    // unshadowed beyond the final authored cascade distance.
+    float blend=smoothstep(edge*(1.0f-shadow.selection.x),edge,viewDepth);
+    if(blend>0.0f){
+        float next=cascade+1<count?shadowFactor(cascade+1,position,n,shadow,depth):1.0f;
+        visible=mix(visible,next,blend);
+    }
+    return visible;
+}
+static float pointVisibility(float3 fromLight,float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth){
+    const float k=0.5773502691896258f;
+    float d0=dot(fromLight,float3(k,k,k)),d1=dot(fromLight,float3(-k,-k,k));
+    float d2=dot(fromLight,float3(-k,k,-k)),d3=dot(fromLight,float3(k,-k,-k));
+    uint face=0;float best=d0;
+    // Strict comparison preserves Web's deterministic tetra face on ties.
+    if(d1>best){best=d1;face=1;}
+    if(d2>best){best=d2;face=2;}
+    if(d3>best)face=3;
+    return shadowFactor(face,position,n,shadow,depth);
 }
 // The same Standard GGX/Schlick direct-light equations as GLES3.
 static float3 directLight(float3 base,float3 diffuse,float roughness,float metallic,
@@ -164,14 +205,16 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
             float3 f0=mix(float3(0.04f),base,metallic);
             result+=prefiltered*(f0*scaleBias.x+scaleBias.y)*occlusion;
         }
-        result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz)*(p.shadowReceiver?moonVisibility(in.location,n,shadow,shadowDepth):1.0f);
+        result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz)*(p.shadowReceiver?directionalVisibility(in.location,n,shadow,shadowDepth):1.0f);
         result+=directLight(base,diffuse,roughness,metallic,n,view,lights.fillDirection.xyz,lights.fillColor.xyz);
         for (uint i=0;i<lights.pointCount;i++) {
             float3 delta=lights.pointAt[i].xyz-in.location;
             float distance=length(delta),range=lights.pointAt[i].w;
             float weight=range>0.0f?clamp(1.0f-pow(distance/range,4.0f),0.0f,1.0f):1.0f;
+            float visible=p.shadowReceiver&&shadow.info.x==2&&i==shadow.info.z?
+                pointVisibility(-delta,in.location,n,shadow,shadowDepth):1.0f;
             result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(distance,0.0001f),
-                lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
+                lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)))*visible;
         }
         if(lights.tiledGrid.w){
             uint2 at=min(uint2(in.clip.xy/float(lights.tiledGrid.z)),lights.tiledGrid.xy-1);
