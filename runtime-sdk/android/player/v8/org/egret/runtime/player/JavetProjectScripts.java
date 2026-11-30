@@ -322,6 +322,16 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
+        @V8Function public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
+        @V8Function public int projectLayerTransport(){return 2;}
+        @V8Function public boolean hostStartLayer(int id,String action,V8ValueArrayBuffer packet){
+            if(packet==null)return false;
+            ByteBuffer source=packet.getByteBuffer().duplicate();source.clear();
+            if(source.remaining()<16||source.remaining()>WorldProjectPacket.LAYER_WIRE_LIMIT)return false;
+            byte[] owned=new byte[source.remaining()];source.get(owned);
+            return owner.startLayer(id,action,owned,pages.snapshot());
+        }
+        @V8Function public void layerRecoveryReady(int token,boolean success){owner.ui.post(()->owner.layerRecoveryReady(token,success));}
         @V8Function public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @V8Function public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @V8Function public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }

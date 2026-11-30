@@ -24,9 +24,10 @@ final class WorldProjectPacket {
     private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
     private WorldProjectPacket() {}
 
+    static final int LAYER_FRAME_MAGIC=0x3152464c,LAYER_WIRE_LIMIT=24+PlayerGraphics.MAX_FRAME_BYTES;
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
     static int byteLimit(int magic) {
-        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : PlayerGraphics.MAX_FRAME_BYTES;
+        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : magic==LAYER_FRAME_MAGIC ? LAYER_WIRE_LIMIT+512*72 : PlayerGraphics.MAX_FRAME_BYTES;
     }
 
     static boolean isBatch(int format) {return format==BATCH_MAGIC||format==SEGMENT_MAGIC;}
@@ -143,6 +144,16 @@ final class WorldProjectPacket {
     // The live bridge only inspects the envelope. Native decoding checks the full packet before drawing.
     static int stageOffset(ByteBuffer data) {
         if (data.limit() < 24) return -1;
+        if(data.getInt(0)==LAYER_FRAME_MAGIC){
+            int count=data.getInt(12),length=data.getInt(8);
+            if(count<1||count>512||length<24||length>PlayerGraphics.MAX_FRAME_BYTES||data.getInt(4)!=data.limit()||
+                    data.getInt(16)!=0||data.getInt(20)!=0)return -1;
+            int offset=24+count*72;
+            if(offset>data.limit()-24||data.limit()-offset!=length)return -1;
+            int nested=data.getInt(offset);
+            if(nested<0x32524745||nested>0x37524745||(nested&0xffffff)!=0x524745||(data.getInt(offset+16)&255)!=255)return -1;
+            return offset;
+        }
         if (!isWorld(data.getInt(0))) return 0;
         int length = data.getInt(8);
         if (length < 24 || length > PlayerGraphics.MAX_FRAME_BYTES || length > data.limit() - headerSize(data.getInt(0))) return -1;
@@ -153,6 +164,13 @@ final class WorldProjectPacket {
                 && !(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && format==0x37524745)) ||
             data.getInt(offset + 4) != data.getInt(4) || (data.getInt(offset + 16) & 255) != 0) return -1;
         return offset;
+    }
+
+    static int frameId(byte[] bytes){
+        ByteBuffer data=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        int offset=data.getInt(0)==LAYER_FRAME_MAGIC?stageOffset(data):0;
+        if(offset<0)throw new IllegalArgumentException("Invalid retained layer foreground header");
+        return data.getInt(offset+4);
     }
 
     // Capability preflight precedes page upload and geometry staging. The

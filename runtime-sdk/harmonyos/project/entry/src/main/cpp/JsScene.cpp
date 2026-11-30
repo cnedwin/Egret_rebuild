@@ -129,6 +129,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_GetGlobal(env_, &global), "get renderer capability global");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectFrameVersion",Number(egret_renderer_project_frame_version())),"publish project frame capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectClipVersion",Number(egret_renderer_project_clip_version())),"publish affine clip capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectLayerVersion",Number(egret_renderer_project_layer_version())),"publish retained layer capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyProjectMaskVersion",
                     Number(egret_renderer_project_mask_version())), "publish alpha mask capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldInstancingVersion",
@@ -186,9 +187,10 @@ bool JsScene::Ready(uint32_t& width, uint32_t& height) {
     return true;
 }
 
-bool JsScene::Publish(const ApplyPage& apply) {
+bool JsScene::Publish(const ApplyPage& apply,bool fresh) {
     Scope active(*this);
-    return ApplyPages(Call("EgretHarmonyPages"), false, apply) == 0;
+    JSVM_Value value;Require(OH_JSVM_GetBoolean(env_,fresh,&value),"layer page generation");
+    return ApplyPages(Call("EgretHarmonyPages",&value,1), !fresh, apply) == 0;
 }
 
 int32_t JsScene::ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& apply) {
@@ -334,6 +336,35 @@ std::vector<HarmonyAssetRead> JsScene::ReadRequests(uint32_t capacity) {
     return result;
 }
 
+bool JsScene::HasLayerCommands(){
+    Scope active(*this);bool available=false;
+    Require(OH_JSVM_IsFunction(env_,Global("EgretHarmonyLayerRequests"),&available),"retained layer mailbox");if(!available)return false;
+    uint32_t count=0;Require(OH_JSVM_GetArrayLength(env_,Call("EgretHarmonyLayerRequests"),&count),"layer request count");
+    if(count>8)throw std::runtime_error("Too many retained layer requests");return count!=0;
+}
+bool JsScene::LayerCommands(uint32_t epoch,const ApplyPage& apply,const std::function<int32_t(bool,const uint8_t*,size_t)>& execute){
+    Scope active(*this);JSVM_Value requests=Call("EgretHarmonyLayerRequests");uint32_t count=0;
+    Require(OH_JSVM_GetArrayLength(env_,requests,&count),"layer request count");if(count>8)throw std::runtime_error("Too many retained layer requests");
+    for(uint32_t index=0;index<count;index++){
+        JSVM_Value request;Require(OH_JSVM_GetElement(env_,requests,index,&request),"layer request");
+        uint32_t id=Unsigned(Get(request,"id")),bake=Unsigned(Get(request,"ownerOperation"));void* bytes=nullptr;size_t length=0;
+        Require(OH_JSVM_GetArraybufferInfo(env_,Get(request,"data"),&bytes,&length),"layer packet bytes");
+        if(!id||bake>2||!bytes||length<16||length>24+24+4096*88||(bake!=1&&length!=16)||(bake==2&&std::memcmp(bytes,"LRD1",4)))throw std::runtime_error("Invalid retained layer request");
+        const bool pages=ApplyPages(Get(request,"pages"),true,apply)==0;
+        const int32_t status=pages?(bake==2?0:execute(bake!=0,static_cast<const uint8_t*>(bytes),length)):1;
+        const JSVM_Value reply[]={Number(id),Number(status),Number(epoch)};Call("EgretHarmonyLayerResult",reply,3);
+        Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_),"retained layer completion");
+        if(!pages)return false; // the next EGL generation republishes the authoritative source table
+    }
+    return true;
+}
+int32_t JsScene::LayerRestoreState(uint32_t epoch){
+    Scope active(*this);bool available=false;
+    Require(OH_JSVM_IsFunction(env_,Global("EgretHarmonyLayerRestoreState"),&available),"retained layer epoch gate");if(!available)return 1;
+    const JSVM_Value value=Number(epoch);int32_t result=0;
+    Require(OH_JSVM_GetValueInt32(env_,Call("EgretHarmonyLayerRestoreState",&value,1),&result),"layer recovery state");
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_),"layer recovery microtasks");return result;
+}
 bool JsScene::HasProgramPreparation(){
     Scope active(*this);
     bool available=false;Require(OH_JSVM_IsFunction(env_,Global("EgretHarmonyProgramRequests"),&available),"program preparation capability");

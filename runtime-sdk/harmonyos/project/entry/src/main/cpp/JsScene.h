@@ -26,7 +26,7 @@ public:
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
-    bool Publish(const ApplyPage& apply);
+    bool Publish(const ApplyPage& apply,bool fresh=true);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);
     std::string EditorRequests();
@@ -34,6 +34,10 @@ public:
     void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
+    bool HasLayerCommands();
+    // Process actual binary layer operations after their immutable page changes.
+    bool LayerCommands(uint32_t epoch,const ApplyPage& apply,const std::function<int32_t(bool,const uint8_t*,size_t)>& execute);
+    int32_t LayerRestoreState(uint32_t epoch);
     bool HasProgramPreparation();
     void PreparePrograms(const std::function<int32_t(const uint8_t*,size_t)>& prepare);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;

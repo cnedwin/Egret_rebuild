@@ -70,5 +70,17 @@ public final class ProjectHostServicesTest {
         check("true".equals(ordered.take(1)));check(effects[0]==0);ui.remove().run();check(effects[0]==1);
         check(ordered.start(2,"reload","{}"));ui.remove().run();ui.remove().run();ordered.cancel(2);
         check(ordered.take(2)==null&&effects[0]==1&&ui.isEmpty());ordered.close();
+
+        List<Integer> binaryEvents=new ArrayList<>();
+        ProjectHostServices binary=new ProjectHostServices(Collections.emptyMap(),ui::add,
+            (id,ok)->binaryEvents.add(ok?id:-id),error->{throw new AssertionError(error);});
+        byte[] frame=new byte[70000];frame[0]=76;
+        check(binary.startLayer(1,frame,(packet,reply)->{
+            check(packet==frame&&packet.length==70000&&packet[0]==76);reply.resolve("{\"epoch\":7}");return null;
+        }));
+        check(!binary.startLayer(1,frame,(packet,reply)->null));check(binaryEvents.isEmpty());
+        ui.remove().run();ui.remove().run();check(binaryEvents.equals(Collections.singletonList(1)));
+        check("{\"epoch\":7}".equals(binary.take(1)));check(binary.take(1)==null);
+        check(!binary.startLayer(2,new byte[15],(packet,reply)->null));binary.close();
     }
 }

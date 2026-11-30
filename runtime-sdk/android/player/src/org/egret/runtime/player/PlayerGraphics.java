@@ -33,7 +33,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final java.util.function.IntConsumer prepareWorldView = id -> prepareWorldView(id, false);
     private final java.util.function.IntConsumer prepareDataView = id -> prepareWorldView(id, true);
     private int width, height;
-    private boolean worldInstanceStatsSupported, projectClipSupported;
+    private boolean worldInstanceStatsSupported, projectClipSupported, projectLayerSupported;
     private int worldComposableVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
@@ -52,6 +52,40 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         return PlayerGpu.prepareWorldPrograms(handle,buffer);
     }
 
+    // Called on the actual GL owner before the layer bake or ordinary frame.
+    int layerReady(){return projectLayerSupported&&handle!=0&&context!=null&&context.equals(EGL14.eglGetCurrentContext())?0:-1;}
+    int layerCommand(boolean bake,byte[] packet,Map<Integer,Page> pages){
+        if(!projectLayerSupported||handle==0||context==null||!context.equals(EGL14.eglGetCurrentContext()))return -1;
+        try{
+            if(bake)syncPages(pages);
+            ByteBuffer bytes=ByteBuffer.allocateDirect(packet.length);bytes.put(packet).flip();
+            return PlayerGpu.layerCommand(handle,bytes,bake);
+        }catch(RuntimeException|LinkageError refused){return -1;}
+    }
+    private void syncPages(Map<Integer,Page> pages){
+        if(uploaded==pages)return;
+        Map<Integer,Page> live=new HashMap<>(uploaded);
+        boolean complete=false;
+        try{
+            for(int id:uploaded.keySet())if(!pages.containsKey(id)){
+                check(PlayerGpu.release(handle,id),"release",id);live.remove(id);
+                worldViews[id]=dataViews[id]=null;releases++;residentPages--;
+            }
+            for(Map.Entry<Integer,Page> entry:pages.entrySet()){
+                int id=entry.getKey();Page page=entry.getValue();
+                if(page==live.get(id))continue;
+                check(page.etc2Roles==0?PlayerGpu.upload(handle,id,page.width,page.height,page.data):PlayerGpu.uploadEtc2(handle,id,page.data),"upload",id);
+                worldViews[id]=dataViews[id]=null;
+                if(live.put(id,page)!=null)replacedPages++;else residentPages++;
+                uploads++;
+            }
+            complete=true;
+        }finally{
+            // A layer source upload can be refused without taking down the
+            // game. Keep accepted page operations coherent for the next retry.
+            uploaded=complete?pages:Collections.unmodifiableMap(live);
+        }
+    }
     // Snapshots share immutable pages. A frame always retains the page versions present
     // when its bytes crossed the bridge, even if a later input edits a texture.
     static final class Pages {
@@ -126,7 +160,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             this.pages = pages;
         }
         int id() {
-            return (bytes[4] & 255) | (bytes[5] & 255) << 8 | (bytes[6] & 255) << 16 | bytes[7] << 24;
+            if(bytes[0]=='L'&&bytes[1]=='F'&&bytes[2]=='R'&&bytes[3]=='1')return WorldProjectPacket.frameId(bytes);
+            return (bytes[4]&255)|(bytes[5]&255)<<8|(bytes[6]&255)<<16|bytes[7]<<24;
         }
     }
 
@@ -153,6 +188,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             worldInstanceStatsSupported = PlayerGpu.worldInstancingVersion() >= 1;
             worldComposableVersion = PlayerGpu.worldComposableVersion();
             projectClipSupported = PlayerGpu.projectClipVersion()>=1 && PlayerGpu.projectFrameVersion()>=7;
+            projectLayerSupported=PlayerGpu.projectLayerVersion()>=1;
             Arrays.fill(worldInstanceTotals, 0);
             contexts++;
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
@@ -172,27 +208,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             // An older native library must refuse a newer replay or live HUD
             // before changing the resident page or geometry generation.
             if(!projectClipSupported)WorldProjectPacket.requireAffineClip(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),0,0);
-            if (uploaded != frame.pages) {
-                for (int id : uploaded.keySet()) {
-                    if (!frame.pages.containsKey(id)) {
-                        check(PlayerGpu.release(handle, id), "release", id);
-                        worldViews[id] = dataViews[id] = null;
-                        releases++;
-                        residentPages--;
-                    }
-                }
-                for (Map.Entry<Integer, Page> entry : frame.pages.entrySet()) {
-                    int id = entry.getKey();
-                    Page page = entry.getValue();
-                    if (page == uploaded.get(id)) continue;
-                    check(page.etc2Roles==0?PlayerGpu.upload(handle,id,page.width,page.height,page.data):PlayerGpu.uploadEtc2(handle,id,page.data), "upload", id);
-                    worldViews[id] = dataViews[id] = null;
-                    if (uploaded.containsKey(id)) replacedPages++;
-                    else residentPages++;
-                    uploads++;
-                }
-                uploaded = frame.pages;
-            }
+            if(!projectLayerSupported&&frame.bytes[0]=='L'&&frame.bytes[1]=='F'&&frame.bytes[2]=='R'&&frame.bytes[3]=='1')throw new IllegalArgumentException("Native retained layer profile unavailable");
+            syncPages(frame.pages);
             // Stage bounded packets on this GL thread before the single visible draw.
             for (byte[] batch : frame.geometryBatches) {
                 copyCommands(batch);

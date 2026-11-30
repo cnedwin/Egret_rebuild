@@ -93,9 +93,9 @@ export function encodeLayerFrame(foreground,placements){
  * owner must encode source pages and acknowledge each completed bake/release.
  * Its acknowledgement includes the exact native epoch, identity and revision,
  * and means any superseded GPU target has retired safely. */
-export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,restoreBake,waitReady,signal}={}){
+export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,restoreBake,waitReady,retireSource,signal}={}){
   if(![prepareBake,submitBake,releaseNative,waitReady].every(fn=>typeof fn==='function')||
-    (restoreBake!==undefined&&typeof restoreBake!=='function'))throw TypeError('Actual native layer owner callbacks required');
+    (restoreBake!==undefined&&typeof restoreBake!=='function')||(retireSource!==undefined&&typeof retireSource!=='function'))throw TypeError('Actual native layer owner callbacks required');
   const handles=new WeakMap(),rows=new Set();let nextId=0,epoch=1,revision=0,placements=[],ready=true,closed=false,recovering=false;
   const stale=()=>refusal('cancelled native epoch');
   function check(){if(closed||signal?.aborted)throw signal?.reason??refusal('host closed');}
@@ -142,7 +142,9 @@ export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,r
           const ack=await submitBake(immutable.slice(),ctx);
           if(row.pending!==job||ctx.epoch!==epoch)throw stale();
           acknowledged(ack,ctx);
+          const superseded=row.committed?.id;
           row.committed={...info,packet:immutable};row.nativeEpoch=epoch;
+          if(superseded&&superseded!==info.id)retireSource?.(superseded);
           if(row.disposed)throw refusal('layer disposed');check();resolve();
         }catch(error){
           // First-use rejection may leave an admitted empty native handle.
@@ -172,7 +174,7 @@ export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,r
         const ack=await releaseNative(encodeLayerRelease(info.id,info.revision),ctx);
         if(ctx.epoch===epoch)acknowledged(ack,ctx);
       }
-      row.committed=undefined;rows.delete(row);
+      if(row.committed)retireSource?.(row.committed.id);row.committed=undefined;rows.delete(row);
     })();
     try{await row.release;}catch(error){row.release=undefined;throw error;}
   }
@@ -232,12 +234,31 @@ export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,r
       }
     }finally{if(targetEpoch===epoch)recovering=false;}
   }
-  async function close(){
+  // JavaScriptCore's Metal owner executes these callbacks synchronously. A
+  // real synchronous fence allows restoration before the next native draw,
+  // without pretending an arbitrary pending Promise is completed.
+  function recoverSync(){
+    check();if(ready||recovering)throw refusal('owner recovery already available or pending');
+    const targetEpoch=epoch;recovering=true;
+    const settled=value=>{if(value&&typeof value.then==='function')throw refusal('synchronous layer owner required');return value;};
+    try{
+      settled(waitReady());if(targetEpoch!==epoch)throw stale();check();ready=true;
+      for(const row of Array.from(rows).sort((a,b)=>a.id-b.id)){
+        if(row.disposed||!row.committed)continue;
+        if(!restoreBake)throw refusal('layer source recovery is unavailable');
+        const committed=row.committed,ctx=context(committed,targetEpoch),packet=committed.packet;
+        settled(restoreBake(packet.slice(),ctx));if(targetEpoch!==epoch)throw stale();if(row.disposed)continue;
+        const ack=settled(submitBake(packet.slice(),ctx));if(targetEpoch!==epoch)throw stale();
+        acknowledged(ack,ctx);row.nativeEpoch=epoch;
+        if(row.disposed)throw refusal('layer disposed during synchronous recovery');
+      }
+    }finally{if(targetEpoch===epoch)recovering=false;}
+  }  async function close(){
     if(closed&&!rows.size)return;closed=true;placements=[];signal?.removeEventListener?.('abort',ownerAborted);
     await Promise.all(Array.from(rows,row=>dispose(row)));
   }
   function ownerAborted(){invalidate();void close().catch(()=>{});}
   if(signal?.aborted)ownerAborted();else signal?.addEventListener?.('abort',ownerAborted,{once:true});
   return Object.freeze({createLayer,setPlacements,getStatus:status,get revision(){return revision;},
-    encodePresentation,invalidate,recover,whenReady:()=>waitReady(),close});
+    encodePresentation,invalidate,recover,recoverSync,whenReady:()=>waitReady(),close});
 }

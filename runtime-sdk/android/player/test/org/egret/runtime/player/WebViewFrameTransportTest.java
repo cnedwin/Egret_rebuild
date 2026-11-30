@@ -7,6 +7,7 @@ import java.util.Arrays;
 
 /** Exercises the command representation shipped in the WebView AAR, without a device. */
 public final class WebViewFrameTransportTest {
+    private static void check(boolean value){if(!value)throw new AssertionError();}
     private static void worldBudget(int magic, int limit) {
         int[] words = new int[limit / Integer.BYTES];
         words[0] = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? magic : Integer.reverseBytes(magic);
@@ -36,6 +37,12 @@ public final class WebViewFrameTransportTest {
         worldBudget(0x41443345, WorldProjectPacket.TEXTURED_LIMIT);
         worldBudget(0x42443345, WorldProjectPacket.TEXTURED_LIMIT);
         worldBudget(WorldProjectPacket.DELTA_MAGIC, PlayerGraphics.MAX_FRAME_BYTES);
+        worldBudget(WorldProjectPacket.LAYER_FRAME_MAGIC,WorldProjectPacket.LAYER_WIRE_LIMIT+512*72);
+        ByteBuffer layer=ByteBuffer.allocate(120).order(ByteOrder.LITTLE_ENDIAN);
+        layer.putInt(WorldProjectPacket.LAYER_FRAME_MAGIC).putInt(120).putInt(24).putInt(1).putInt(0).putInt(0);
+        layer.position(96);layer.putInt(0x32524745).putInt(17).putInt(100).putInt(60).putInt(255).putInt(0);
+        check(WorldProjectPacket.stageOffset(layer)==96&&WorldProjectPacket.frameId(layer.array())==17);
+        layer.putInt(12,513);check(WorldProjectPacket.stageOffset(layer)==-1);
         if (PlayerScripts.unpackCommandWords(null) != null
                 || PlayerScripts.unpackCommandWords(new int[5]) != null
                 || PlayerScripts.unpackCommandWords(new int[PlayerGraphics.MAX_FRAME_BYTES / Integer.BYTES + 1]) != null) {

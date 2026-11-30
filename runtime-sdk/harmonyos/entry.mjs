@@ -28,6 +28,7 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     composableSsao:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=11,
     composableCustomPost:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=11,
     compressedEtc2:Number.isInteger(globalThis.EgretHarmonyWorldCompressedEtc2Version)&&globalThis.EgretHarmonyWorldCompressedEtc2Version>=1,
+    projectLayerVersion:globalThis.EgretHarmonyProjectLayerVersion,
     nativeProgramPrewarm:Number.isInteger(globalThis.EgretHarmonyWorldProgramPrewarmVersion)&&globalThis.EgretHarmonyWorldProgramPrewarmVersion>=1,
     composableSceneScale:Number.isInteger(globalThis.EgretHarmonyWorldSceneScaleVersion)&&globalThis.EgretHarmonyWorldSceneScaleVersion===1},
   globalThis.EgretHarmonyAudio);
@@ -43,7 +44,7 @@ session.ready.then(layout => {
 // Each native call runs on the same owning thread, and borrows returned ArrayBuffers only
 // until upload or draw has completed. The session owns all underlying game assets.
 globalThis.EgretHarmonyTick = timestamp => advanceClock(timestamp);
-globalThis.EgretHarmonyPages = () => session.pages();
+globalThis.EgretHarmonyPages = fresh => session.pages(fresh);
 globalThis.EgretHarmonyReadRequests = capacity => session.readRequests(capacity);
 globalThis.EgretHarmonyReadResult = (id, data) => session.readResult(id, data);
 globalThis.EgretHarmonyEditorRequests = () => JSON.stringify(session.editorRequests());
@@ -53,6 +54,9 @@ globalThis.EgretHarmonyNetworkRequests = () => JSON.stringify(session.networkReq
 globalThis.EgretHarmonyNetworkResult = (id, ok, text) => session.networkResult(id, ok, text);
 globalThis.EgretHarmonyProgramRequests = () => session.programRequests();
 globalThis.EgretHarmonyProgramResult = (id,count) => session.programResult(id,count);
+globalThis.EgretHarmonyLayerRequests = () => session.layerRequests();
+globalThis.EgretHarmonyLayerResult = (id,status,epoch) => session.layerResult(id,status,epoch);
+globalThis.EgretHarmonyLayerRestoreState = epoch => session.layerRestoreState(epoch);
 globalThis.EgretHarmonyFrame = (tick, epoch, previous) => session.frame(tick, epoch, previous);
 globalThis.EgretHarmonyWorldGeometryBatch = (epoch, frameId, ordinal) => session.worldGeometryBatch(epoch, frameId, ordinal);
 globalThis.EgretHarmonyRecoverWorldFrame = (epoch, frameId) => session.recoverWorldFrame(epoch, frameId);

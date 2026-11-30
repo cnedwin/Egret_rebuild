@@ -13,6 +13,7 @@ export function defineSharedGame({width,height,clearColor,requires = [],create})
     throw new RangeError('Invalid shared game clear color');
   if (typeof create !== 'function') throw new TypeError('Expected a shared game factory');
   const admitted = validateSharedGameCapabilities(requires,'Required shared game capabilities');
+  if(admitted.includes('ui.staticLayers')&&admitted.includes('world3d'))throw new RangeError('ui.staticLayers is standalone 2D only');
   if (admitted.some(id => id.startsWith('world3d.')) && !admitted.includes('world3d'))
     throw new RangeError('A World3D feature requires the world3d capability');
   if (admitted.includes('world3d.composableLighting') && !admitted.includes('world3d.composable'))

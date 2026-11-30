@@ -142,6 +142,8 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
     textResult, hostResult,
     ...(portableCapture && {
       capture,
+      // The layer owner may borrow the real page table while setup is awaiting GPU acknowledgement.
+      layerPages(){if(stopped||!engine)throw Error('Project unavailable');return pageSnapshot??=Object.freeze([...resident.values()].map(entry=>entry.page));},
       currentPages() {
         if (stopped || !game) throw new Error('Project unavailable');
         // Keep stable page identities between frames. The portable renderer

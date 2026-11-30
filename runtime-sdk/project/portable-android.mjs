@@ -82,6 +82,12 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const advanced = Number.isInteger(frameVersion) && frameVersion>=6;
   const maskVersion=typeof native.projectMaskVersion==='function' ? native.projectMaskVersion() : 0;
   const alphaMask=advanced && Number.isInteger(maskVersion) && maskVersion>=1;
+  const layerVersion=typeof native.projectLayerVersion==='function'?native.projectLayerVersion():0;
+  const layerTransport=typeof native.projectLayerTransport==='function'?native.projectLayerTransport():0;
+  const staticLayers=advanced&&Number.isInteger(layerVersion)&&layerVersion>=1&&[1,2].includes(layerTransport)&&
+    ['hostStartLayer','hostCancel','hostTake','layerRecoveryReady'].every(key=>typeof native[key]==='function');
+  if(staticLayers)bridge.hostStartLayer=(id,action,packet)=>native.hostStartLayer(id,action,
+    layerTransport===2?packet:base64(new Uint8Array(packet)));
   const clipVersion=typeof native.projectClipVersion==='function' ? native.projectClipVersion() : 0;
   const affineClip=Number.isInteger(frameVersion) && frameVersion>=7 && Number.isInteger(clipVersion) && clipVersion>=1;
   // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
@@ -133,7 +139,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       ...(images && {images}),
       ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,staticLayers,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,segmentedGeometry,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch;
 
@@ -175,6 +181,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       });
       return opening;
     },
+    restoreLayers(epoch){return scene.restoreLayers(epoch);},
     frame(_elapsedMs, epoch, previousFrameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
       if(dynamicViewport) {

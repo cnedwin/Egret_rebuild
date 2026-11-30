@@ -135,6 +135,14 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @JavascriptInterface public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @JavascriptInterface public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
+        @JavascriptInterface public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
+        @JavascriptInterface public int projectLayerTransport(){return 1;}
+        @JavascriptInterface public boolean hostStartLayer(int id,String action,String encoded){
+            if(encoded==null||encoded.length()>((WorldProjectPacket.LAYER_WIRE_LIMIT+2)/3)*4)return false;
+            try{return owner.startLayer(id,action,android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP),pages.snapshot());}
+            catch(IllegalArgumentException invalid){return false;}
+        }
+        @JavascriptInterface public void layerRecoveryReady(int token,boolean success){owner.ui.post(()->owner.layerRecoveryReady(token,success));}
         @JavascriptInterface public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @JavascriptInterface public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @JavascriptInterface public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }

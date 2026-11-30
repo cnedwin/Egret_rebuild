@@ -8,7 +8,7 @@ declare module '@egret/native-game' {
   import type { createPortableWorld3D, PortableWorldView } from '@egret/native-world3d';
 
   export type SharedGameCapability =
-    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'images' | 'network'
+    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.staticLayers' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
     | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry'
     | 'host.textEditor' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
@@ -23,10 +23,25 @@ declare module '@egret/native-game' {
     readonly network?: ReturnType<typeof createPlayerNetwork>;
   };
 
+  /** Native standalone 2D retained GPU layer. Updates resolve on actual owner acceptance. */
+  export interface NativeStaticLayer {
+    readonly state: 'empty' | 'ready' | 'stale' | 'disposed';
+    update(frame: ReturnType<PortableGame['capture']>): Promise<void>;
+    dispose(): Promise<void>;
+  }
+  export interface NativeStaticLayers {
+    createLayer(): NativeStaticLayer;
+    setPlacements(placements: readonly {layer: NativeStaticLayer; x: number; y: number; width: number; height: number;
+      effect?: {bounds: {x: number; y: number; width: number; height: number}; multiply?: readonly [number,number,number]; add?: readonly [number,number,number]}}[]): void;
+    getStatus(): Readonly<{residentBytes:number;readyLayers:number;pendingLayers:number;handles:number;recoveryBytes:number}>;
+    readonly revision: number;
+    whenReady(): Promise<void>;
+  }
   /** Use services only when declared, admitted and present; browser-only APIs are never added. */
   export type SharedGameServices = Omit<PlayerServices,'assets'|'storage'> & Partial<Pick<PlayerServices,'assets'|'storage'>> &
     Pick<PortableHost,'images'|'text'|'audio'> & {
       readonly sharedGameCapabilities: readonly SharedGameCapability[];
+      readonly staticLayers?: NativeStaticLayers;
       readonly network?: ReturnType<typeof createPlayerNetwork>;
     };
 

@@ -14,6 +14,8 @@ export async function openEngineProject(definition, host, {
   const clipAdmitted=affineClip===true && host.sharedGameCapabilities?.includes('ui.affineClip')===true;
   const native = {projectFrameVersion: () => clipAdmitted ? 7 : subtreeEffects || maskAdmitted ? 6 : 0, projectMaskVersion:()=>maskAdmitted ? 1 : 0, projectClipVersion:()=>clipAdmitted ? 1 : 0, state: value => state(JSON.parse(value)), editorHost:host.host};
   if (host.audio) native.playSound = name => host.audio.play(name);
+  const wantsLayers=definition.requires?.includes('ui.staticLayers')===true;
+  if(wantsLayers&&(transparentStage||typeof host.createStaticLayers!=='function'))throw Error('Native retained layers require a standalone 2D owner');
   const project = createPlayerProject(definition, native, undefined, services => ({
     ...services,
     assets: host.assets,
@@ -22,7 +24,8 @@ export async function openEngineProject(definition, host, {
     ...(host.images && {images:host.images}),
     ...(host.text && {text:host.text}),
     ...(host.audio && {audio: host.audio}),
-    ...(host.network && {network: host.network})
+    ...(host.network && {network: host.network}),
+    ...(wantsLayers&&{staticLayers:host.createStaticLayers(project.layerPages)})
   }), true, raster, {transparentStage});
   let opened = false;
   // Before open returns, the outer host has not yet acquired the game object.

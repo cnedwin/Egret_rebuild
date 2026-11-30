@@ -106,6 +106,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSUInteger _timerGeneration;
     uint32_t _tick;
     uint32_t _rendererEpoch;
+    BOOL _layerOpeningRenderer;
 #if EGRET_DUEL_DIAGNOSTICS
     NSUInteger _streamBatches, _streamBatchBytes, _largestBatch;
     void (^_yardPresented)(NSArray *);
@@ -395,6 +396,19 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"projectMaskVersion"] = ^uint32_t { return egret_frame2d_project_mask_version(); };
     // This host implements EGR7's per-draw and final-effect affine coverage.
     bridge[@"projectClipVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_clip_version()); };
+    // Actual Metal retained target operations. Do not expose the descriptor
+    // capability if this host has no physical/simulated Metal device.
+    bridge[@"projectLayerVersion"]=^uint32_t{GameHost *host=owner;return host&&host->_device?1u:0u;};
+    bridge[@"layerEnsure"]=^BOOL{GameHost *host=owner;return host&&[host ensureLayerRenderer];};
+    bridge[@"layerEpoch"]=^NSUInteger{GameHost *host=owner;return host?host->_rendererEpoch:0;};
+    bridge[@"layerBake"]=^BOOL(JSValue *value){
+        GameHost *host=owner;NSData *packet=bufferData(value,24+24+4096*88);
+        return host&&host->_frame&&packet&&[host->_frame bakeLayer:packet error:NULL];
+    };
+    bridge[@"layerRelease"]=^BOOL(JSValue *value){
+        GameHost *host=owner;NSData *packet=bufferData(value,16);
+        return host&&host->_frame&&packet&&[host->_frame releaseLayer:packet error:NULL];
+    };
     bridge[@"projectFrameVersion"] = ^uint32_t { return egret_frame2d_project_clip_version()>=1 ? 7u : 6u; };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
@@ -579,11 +593,23 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (error) *error = reason;
     return NO;
 }
+- (BOOL)ensureLayerRenderer {
+    if(_closed||_suspended||!_device)return NO;
+    if(_frame)return YES;
+    NSError *error=nil;++_rendererEpoch;
+    _frame=[[MetalFrame alloc] initWithDevice:_device error:&error];
+    _layerOpeningRenderer=!_ready&&_frame!=nil;
+    return _frame!=nil;
+}
 - (BOOL)restoreRenderer {
     NSError *error = nil;
-    ++_rendererEpoch;
-    _frame = [[MetalFrame alloc] initWithDevice:_device error:&error];
-    if (!_frame || ![[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool]) {
+    BOOL reuse=_layerOpeningRenderer&&_frame!=nil;_layerOpeningRenderer=NO;
+    if(!reuse){++_rendererEpoch;_frame=[[MetalFrame alloc] initWithDevice:_device error:&error];}
+    JSValue *scene=_context[@"EgretIosScene"];
+    BOOL published=_frame&&[[scene invokeMethod:@"publish" withArguments:@[@(!reuse)]] toBool];
+    JSValue *restore=[scene valueForProperty:@"restoreLayersSync"];
+    BOOL layers=published&&(restore.isUndefined||[[scene invokeMethod:@"restoreLayersSync" withArguments:@[@(_rendererEpoch)]] toBool]);
+    if (!published||!layers) {
         [_frame releasePages];
         _frame = nil;
         [self fail:error.localizedDescription ?: @"Could not restore the scene atlas"];
