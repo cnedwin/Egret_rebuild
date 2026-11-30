@@ -14,8 +14,9 @@ import java.io.PrintWriter;
 import org.egret.runtime.player.EgretPlayerView;
 
 /** The game owns the whole content area of this standalone app. */
-public final class GameActivity extends Activity {
+public final class GameActivity extends Activity implements EgretPlayerView.StandaloneWindowOwner {
     private EgretPlayerView player;
+    private boolean reopening;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -42,6 +43,9 @@ public final class GameActivity extends Activity {
                 }
                 Toast.makeText(GameActivity.this, message, Toast.LENGTH_LONG).show();
             }
+            @Override public void onClosed(){
+                if(reopening&&!isFinishing()&&!isDestroyed()){reopening=false;recreate();}
+            }
         });
         content.addView(player, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -50,6 +54,11 @@ public final class GameActivity extends Activity {
                 Gravity.CENTER));
         GameInsets.apply(content);
         setContentView(content);
+    }
+
+    @Override public void requestGameReopen(){
+        if(reopening||isFinishing()||isDestroyed())return;
+        reopening=true;player.close();
     }
 
     @SuppressWarnings("deprecation")

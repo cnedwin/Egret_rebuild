@@ -12,6 +12,8 @@ public final class ProjectHostServices {
     public interface Reply {
         void resolve(String json);
         void reject(String message);
+        /** Run an owner-side follow-up only after the script actually consumes a successful reply. */
+        default void resolveWhenTaken(String json,Runnable afterTake){throw new UnsupportedOperationException("Deferred host acknowledgment unavailable");}
     }
 
     @FunctionalInterface
@@ -28,6 +30,7 @@ public final class ProjectHostServices {
         Runnable cancel;
         boolean complete;
         String response;
+        Runnable afterTake;
     }
 
     private final Map<String, Handler> handlers;
@@ -66,6 +69,7 @@ public final class ProjectHostServices {
         Reply reply = new Reply() {
             @Override public void resolve(String text) { finish(id, request, true, text); }
             @Override public void reject(String text) { finish(id, request, false, text); }
+            @Override public void resolveWhenTaken(String text,Runnable afterTake){finish(id,request,true,text,Objects.requireNonNull(afterTake));}
         };
         try {
             Runnable cancel = handler.begin(json, reply);
@@ -78,12 +82,16 @@ public final class ProjectHostServices {
     }
 
     private void finish(int id, Request request, boolean ok, String text) {
+        finish(id,request,ok,text,null);
+    }
+    private void finish(int id, Request request, boolean ok, String text,Runnable afterTake) {
         boolean valid = text != null && text.length() <= 65536;
         synchronized (this) {
             if (requests.get(id) != request || request.complete) return;
             request.complete = true;
             request.cancel = null;
             request.response = valid ? text : "Invalid channel reply";
+            request.afterTake=valid&&ok?afterTake:null;
         }
         ui.execute(() -> {
             synchronized (this) { if (requests.get(id) != request) return; }
@@ -91,10 +99,10 @@ public final class ProjectHostServices {
         });
     }
 
-    synchronized String take(int id) {
-        Request request = requests.get(id);
-        if (request == null || !request.complete) return null;
-        requests.remove(id);
+    String take(int id) {
+        final Request request;
+        synchronized(this){request=requests.get(id);if(request==null||!request.complete)return null;requests.remove(id);}
+        if(request.afterTake!=null)ui.execute(()->{synchronized(this){if(closed)return;}safely(request.afterTake);});
         return request.response;
     }
 

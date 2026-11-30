@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Android standalone window and input ownership",
+    "body": "Opt-in Android window controls read actual bars, focus and reopen after old resources and saves retire; route common keys separately from touch. Physical Fold7 verifies viewport change, injected key events, restore and persisted reopen."
+  },
+  "zh": {
+    "title": "Android 独立宿主窗口与输入所有权",
+    "body": "可选窗口控制核对真实系统栏和焦点，旧资源及存档退出后重开；常用键与触控分别路由。实体 Fold7 验证视口变化、注入按键、恢复及持久化重开。"
+  }
+}

@@ -407,6 +407,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   }
   return Object.freeze({
     start, publish, touch, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize,
+    keyEvent(type,sample){if(!game||paused||closing||typeof game.dispatchKey!=='function')return false;return game.dispatchKey(type,sample)===true;},
     editorEvent(event) {
       if (!game || paused || closing) return false;
       game.input?.(event);

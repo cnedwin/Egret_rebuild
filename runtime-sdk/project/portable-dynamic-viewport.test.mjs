@@ -9,6 +9,22 @@ const viewport=(revision,width,height,pixelRatio=2)=>({revision,width,height,
   pixelWidth:width*pixelRatio,pixelHeight:height*pixelRatio,pixelRatio,insets:{left:3,top:5,right:7,bottom:2}});
 function dimensions(packet){const view=new DataView(packet);return [view.getUint32(8,true),view.getUint32(12,true)];}
 
+test('a pending surface layout retains non-positional key release',async()=>{
+  let measured=viewport(1,320,180);const keys=[];
+  const native={projectViewportVersion:()=>1,projectViewport:()=>JSON.stringify(measured),windowControlsVersion:()=>1,
+    hostStart(){return false;},hostCancel(){},hostTake(){},page(){},releasePage(){}};
+  const player=createAndroidPortableProject({width:320,height:180,dynamicViewport:true,openGame(){return {
+    width:320,height:180,pages:[],capture(){},resize(){},confirmFrame(){},retireFrame(){},close(){},dispatchKey(type,sample){keys.push([type,sample.code]);return true;}
+  };}},native);
+  await player.start();try{
+    assert.equal(player.input({type:'keyDown',code:'KeyW',key:'w'}),true);
+    measured=viewport(2,400,240);
+    assert.equal(player.input({type:'keyUp',code:'KeyW',key:'w'}),true);
+    assert.equal(player.input({type:'down',id:0,x:100,y:100}),false);
+    assert.deepEqual(keys,[['down','KeyW'],['up','KeyW']]);
+  }finally{await player.close();}
+});
+
 test('Android dynamic stage measures before open, projects contacts, and acknowledges only actual draws',async()=>{
   let measured=viewport(1,400,300),host;
   const calls=[],events=[];

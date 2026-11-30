@@ -34,12 +34,13 @@ export function readNativeCapabilityRequirements(value) {
   return requirementList(value.required);
 }
 
-function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
+function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,windowControlsEnabled) {
   if (!targets.includes(target)) throw Error('Unknown native capability target: '+target);
-  if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean') throw Error('Invalid native capability profile flags');
+  if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean'||typeof windowControlsEnabled!=='boolean') throw Error('Invalid native capability profile flags');
   if (networkEnabled && target === 'openharmony-api20')
     throw Error('Network provider is unavailable for '+target);
   const android = target === 'android';
+  if(windowControlsEnabled&&!android)throw Error('Standalone window controls require Android');
   if (!['standard','trimmed'].includes(v8Profile)) throw Error('Unknown embedded V8 capability profile');
   const harmony = target === 'harmonyos' || target === 'openharmony-api20';
   // This describes the capabilities admitted by the selected source exporter
@@ -56,13 +57,13 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     composableVersion:12,
     composableGlslHooksVersion:android||harmony?1:0,
     projectMaskVersion:1,
-    compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios'
+    compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',...(windowControlsEnabled&&{windowControlsEnabled:true})
   };
   const available = [...shared];
   available.push('host.textEditor');
   if(android||harmony)available.push('world3d.composableGlslHooks');
   if(target!=='ios')available.push('world3d.composableCustomPost');
-  if (android) available.push(...androidEffects);
+  if (android) available.push(...androidEffects,...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');
   return {profile, available:[...validateSharedGameCapabilities(available)].sort(sort)};
@@ -100,11 +101,11 @@ function isBrowserOnly(specifier, resolved) {
  * host-independent dependency. For opaque copied bundles we warn, not assert.
  */
 export function analyzeGameCapabilities({
-  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,
+  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,windowControlsEnabled=false,
   projectRoot, workspaceRoot, workingDirectory=process.cwd()
 }) {
   const requiredIds = requirementList(required);
-  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile);
+  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile,windowControlsEnabled);
   const unsupportedRequirements = requiredIds.filter(id => !available.includes(id));
   const unsupportedImports=[], potentialBrowserBundles=[];
   let unsupportedImportCount=0, potentialBrowserBundleCount=0;

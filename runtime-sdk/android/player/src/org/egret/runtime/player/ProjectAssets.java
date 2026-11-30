@@ -32,6 +32,7 @@ final class ProjectAssets {
     final boolean strictScripts;
     final boolean requiresWasm;
     final boolean dynamicViewport;
+    final boolean nativeWindowControls;
 
     ProjectAssets(Context context, String root) throws Exception {
         this.assets = context.getAssets();
@@ -67,6 +68,9 @@ final class ProjectAssets {
         if (manifest.has("dynamicViewport") && !(viewport instanceof Boolean))
             throw new IOException("Expected dynamicViewport boolean");
         dynamicViewport = Boolean.TRUE.equals(viewport);
+        Object windowControls=manifest.opt("nativeWindowControls");
+        if(manifest.has("nativeWindowControls")&&!(windowControls instanceof Boolean))throw new IOException("Expected nativeWindowControls boolean");
+        nativeWindowControls=Boolean.TRUE.equals(windowControls);
         width = manifest.getInt("width");
         height = manifest.getInt("height");
         if (width < 1 || width > 16384 || height < 1 || height > 16384)

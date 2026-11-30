@@ -88,3 +88,9 @@ E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性�
 ### v6–v8 已接纳的 Apple 执行证据
 
 已合并 [PR #651 的 Apple 门禁](https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010) 在对应提交上验证 5 个可组合反射状态（8,552 个变化像素）、9 个场景线性 HDR 后处理状态（普通／加法 HDR、调色、泛光、HUD 隔离、目标复用、尺寸切换和恢复）、3 个采样器状态／9 个探针、以及 3 个同时携带 LIT1 REF1 MAT1 PST1 SMP1、两个实例组和不变 EGR6 HUD 的 Metal 组合状态。iOS 26.2 iPhone 16 模拟器完成 JavaScriptCore、Rust 解码、Metal 像素、释放和重建。以上为托管原生与模拟器结果，不代表实体 iPhone 性能或验收，后续 v9–v12 契约另行验证。
+
+## Android 独立宿主的窗口及键盘所有权
+
+Android 独立工程可显式填写 `nativeWindowControls: true`，声明 `host.windowControls` 和／或 `input.keyboard`。嵌入布局拒绝该选项，宿主必须在 API 30 或以上实际拥有 Activity 窗口。从 `@egret/android-player-portable` 调用 `await createAndroidNativeWindow(host)` 获取真实系统栏可见状态；`toggleFullscreen`、`refresh`、`focus` 和 `reload` 使用原生可取消宿主动作，并可订阅已确认的窗口可见性变化。重开响应只表示受理，且 VM 需先实际取回应答：独立 Activity 等待旧播放器、GPU 及待提交存档关闭后才重新创建。不更改全系统手机设置。显式启用的画布将有界常用按键样本交给游戏可选 `dispatchKey(type,sample)`；失焦或生命周期暂停释放按键，不吞系统导航／音量行为。原触控及固定视口默认行为不变。
+
+实体 Fold7（Android 17、裁剪 V8）通过原生全屏／窗态切换、实际布局版本变化、焦点和 Android 系统注入 W 按下／松开，再重开并核对持久化计数 4→5。窗态画布为 2,292×1,001 像素，全屏为 2,418×1,080，恢复后原尺寸精确一致。新 Activity 使用全新视口且无旧按键，退出恢复原前台。首次短测已通过全屏，因采集文件重名中止；相同 APK 修正采集后完整通过。独立复审进一步发现应答／关闭竞态及待布局期间按键释放的问题；修正后新 AAR 和最终验收 APK 再次通过实机路线。可见性回调由确认的状态、切换或刷新触发，并非未刷新时任意系统手势。这里是实体设备真实 UI 行为和系统注入键事件，不是实体键盘、读屏或 iOS／鸿蒙窗口验收。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-window-controls-20261130.json)。

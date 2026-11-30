@@ -39,9 +39,10 @@ try {
   await stageAndroidLibraries(work, values.channel);
   if (values.network !== undefined) await installPlayerNetwork(work, activity, values.network);
   await writeAppResources(work, values);
-  const {orientation} = await exportProject(project, path.join(source, 'assets/game'), esbuild,
+  const {orientation,nativeWindowControls} = await exportProject(project, path.join(source, 'assets/game'), esbuild,
     {verifyDeliveryInputs: values['verify-delivery-inputs'], capabilityReport:values['capability-report'],
       networkEnabled:values.network !== undefined});
+  if(nativeWindowControls&&layout!=='standalone')throw Error('nativeWindowControls requires a standalone app');
   const screenOrientation = orientation === 'landscape' ? 'sensorLandscape' : orientation;
   await copyFile(new URL('./consumers/settings.gradle', import.meta.url), path.join(work, 'settings.gradle'));
   for (const script of ['revision.gradle', 'device.gradle']) {

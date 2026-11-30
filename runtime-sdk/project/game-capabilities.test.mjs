@@ -17,6 +17,12 @@ test('native frame-rate opt-in admits only supported integer requests',()=>{
   for(const rate of [30,60,90,120])assert.equal(readNativeFrameRate(rate),rate);
   for(const rate of [null,0,24,59.94,144,'60',[],{},true])assert.throws(()=>readNativeFrameRate(rate),/nativeFrameRate/);
 });
+test('window and keyboard availability belong only to the explicit standalone Android profile',()=>{
+  const required=['host.windowControls','input.keyboard'],metafile={inputs:{'game.mjs':{imports:[]}}};
+  assert.equal(analyzeGameCapabilities({target:'android',required,metafile}).admitted,false);
+  assert.equal(analyzeGameCapabilities({target:'android',required,metafile,windowControlsEnabled:true}).admitted,true);
+  assert.throws(()=>analyzeGameCapabilities({target:'ios',required,metafile,windowControlsEnabled:true}),/require Android/);
+});
 
 test('native capability declaration is explicit, bounded and unique', () => {
   assert.equal(readNativeCapabilityRequirements(undefined), undefined);
