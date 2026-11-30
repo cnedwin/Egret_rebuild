@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import {InstancedMesh3D,Lod3D,Object3D,PlanarReflection3D,RenderList3D,RenderTarget3D} from '@egret/engine/world3d';
 
+import {extendAdvancedWorldShadows} from './world3d-advanced-shadows.mjs';
+
 // A single planar target is owned by the native device, not by the game's CPU page table.
 const MAGIC=0x31464552, HEADER=128, MAX=4096;
 function refuse(reason){throw new RangeError('Native planar reflection: '+reason);}
@@ -80,7 +82,7 @@ function sameLights(a,b,tiledLights=false) {
 }
 function sameConfig(a,b) {
   return a&&a.scene===b.scene&&a.target===b.target&&a.targetVersion===b.targetVersion&&
-    a.layerMask===b.layerMask&&a.shadows===b.shadows&&a.shadowSize===b.shadowSize&&a.clipBias===b.clipBias&&a.interval===b.interval&&
+    a.layerMask===b.layerMask&&a.shadows===b.shadows&&a.shadowSize===b.shadowSize&&a.shadowKind===b.shadowKind&&a.clipBias===b.clipBias&&a.interval===b.interval&&
     a.refreshToken===b.refreshToken&&same(a.size,b.size)&&same(a.plane,b.plane)&&same(a.hidden,b.hidden);
 }
 function policyOffset(bytes) {return 128+new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(4,true)*28;}
@@ -105,8 +107,8 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
   // authored draw identities can still share resident geometry, palettes and rows.
   const mirrorList=new RenderList3D();mirrorList.autoInstanceThreshold=composable?8:0;
   return function planWorldReflection({scene,camera,descriptor,main,frameId,prior}) {
-    const mainItems=main.items,lighting=main.bytes,receivers=[];
-    if(descriptor===undefined) return {items:mainItems,lighting,receivers:new Set()};
+    const mainItems=main.items,lighting=main.bytes,advancedShadow=main.advancedShadow,receivers=[];
+    if(descriptor===undefined) return {items:mainItems,lighting,advancedShadow,receivers:new Set()};
     const {mirror,plane,hidden=[],refreshToken=0}=descriptor??{};
     if(!(mirror instanceof PlanarReflection3D)||!supportedTarget(mirror.target)||mirror.texture!==mirror.target.texture||
        mirror.toneMapping!=='none'||!Number.isSafeInteger(mirror.interval)||mirror.interval<1||typeof mirror.shadows!=='boolean'||
@@ -114,15 +116,16 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
        new Set(hidden).size!==hidden.length||hidden.some(node=>!(node instanceof Object3D)||!descendant(node,scene)))
       refuse('unsupported reflector or target configuration');
     const mainCount=mainItems.length,start=lighting?policyOffset(lighting):0;
+    const shadowOnly=index=>Boolean(advancedShadow?.shadowOnly.has(index)||(lighting&&(lighting[start+index]&8)));
     for(let index=0;index<mainCount;index++) {
       const item=mainItems[index],material=item.material;
-      if((lighting&&(lighting[start+index]&8))||!material.reflectionMap||isDisabledReflection(material))continue;
+      if(shadowOnly(index)||!material.reflectionMap||isDisabledReflection(material))continue;
       if(material.reflectionMap!==mirror.texture||material.shading!=='standard'||material.alphaMode!=='opaque')
         refuse('only opaque Standard receivers of this target are supported');
       if(!hidden.some(node=>descendant(item.mesh,node)))refuse('reflection receiver must be in the hidden subtree list');
       receivers.push({index,strength:material.reflectionStrength,distortion:material.reflectionDistortion});
     }
-    if(!receivers.length)return {items:mainItems,lighting,receivers:new Set()};
+    if(!receivers.length)return {items:mainItems,lighting,advancedShadow,receivers:new Set()};
     // Lod3D selects children by mutating visibility while a render list is built.
     // Refuse it until the portable pass can isolate camera-specific selections.
     scene.traverse(node=>{if(node instanceof Lod3D)refuse('camera-dependent LOD in a reflection view');});
@@ -133,7 +136,7 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
     if(!sameLights(main.list,mirrorList,tiledLights))refuse('mirror must reuse the main lighting environment');
     const ordinary=new Map(),mirrorOnly=[],mirrorDraws=[];
     for(let index=0;index<mainCount;index++) {
-      if(lighting&&(lighting[start+index]&8))continue;
+      if(shadowOnly(index))continue;
       const item=mainItems[index],entries=ordinary.get(item.mesh)??[];
       entries.push({index,item});ordinary.set(item.mesh,entries);
     }
@@ -146,10 +149,11 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
       else {mirrorDraws.push(mainCount+mirrorOnly.length);mirrorOnly.push(item);}
     }
     const items=mirrorOnly.length?[...mainItems,...mirrorOnly]:mainItems;
-    const target=mirror.target,size=[target.width,target.height],shadowSize=lighting?
+    const target=mirror.target,size=[target.width,target.height],shadowSize=advancedShadow?.bytes?advancedShadow.atlasSize:lighting?
       new DataView(lighting.buffer,lighting.byteOffset,lighting.byteLength).getUint32(8,true):0;
     const shadows=Boolean(mirror.shadows&&shadowSize);
-    const config={scene,target,targetVersion:target.version,size,layerMask:pass.layerMask>>>0,shadows,shadowSize,
+    const extendedShadow=extendAdvancedWorldShadows(advancedShadow,{items,mirrorShadows:shadows,mirrorPoints:mirrorList.pointLights});
+    const config={scene,target,targetVersion:target.version,size,layerMask:pass.layerMask>>>0,shadows,shadowSize,shadowKind:advancedShadow?.bytes?advancedShadow.kind:undefined,
       clipBias:mirror.clipBias,interval:mirror.interval,refreshToken,plane:Array.from(plane),hidden:[...hidden]};
     const update=!(sameConfig(prior?.config,config)&&prior.age+1<mirror.interval);
     const state={config,age:update?0:prior.age+1,contentFrame:update?frameId:prior.contentFrame};
@@ -158,7 +162,7 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
       viewProjection:mirror.camera.viewProjectionMatrix,eye:mirror.camera.matrixWorld.subarray(12,15),mirrorDraws,receivers};
     const block=encodeReflectionPlan({...common,contentFrame:state.contentFrame,update});
     const refreshBlock=update?block:encodeReflectionPlan({...common,contentFrame:frameId,update:true});
-    return {items,lighting:extendLighting(scene,lighting,mainCount,mirrorOnly,shadows),receivers:new Set(receivers.map(r=>r.index)),
-      block,refreshBlock,state,refreshState,pointList:tiledLights?mirrorList:undefined};
+    return {items,lighting:extendLighting(scene,lighting,mainCount,mirrorOnly,shadows&&!advancedShadow),advancedShadow:extendedShadow,receivers:new Set(receivers.map(r=>r.index)),
+      block,refreshBlock,state,refreshState,shadows,pointList:tiledLights?mirrorList:undefined};
   };
 }

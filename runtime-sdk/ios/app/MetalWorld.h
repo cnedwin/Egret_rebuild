@@ -7,6 +7,12 @@
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
 @property(nonatomic,readonly) NSUInteger meshCount, wireGeometryBytes, uploadedGeometryBytes;
 @property(nonatomic,readonly) NSUInteger postTargetCount, postTargetAllocations;
+@property(nonatomic,readonly) NSUInteger shadowAtlasSize, shadowAtlasAllocations, shadowTileCount, shadowDrawCalls;
+@property(nonatomic,readonly) NSUInteger environmentCubeCount, environmentCubeAllocations, environmentCubeBytes;
+/// A native page publication or retirement invalidates any derived cube that used it.
+- (void)invalidateEnvironmentPage:(NSUInteger)slot;
+/// Charge the retained cube and any replacement generation before allocating.
+- (BOOL)canPrepareEnvironment:(const EgretIbl3D *)ibl remainingBytes:(NSUInteger)remaining;
 @property(nonatomic,readonly) NSUInteger instanceGroupCount, residentInstanceBytes, uploadedInstanceBytes, copiedInstanceBytes, instancedDrawCalls;
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSArray<NSNumber *> *)residentMeshIds;

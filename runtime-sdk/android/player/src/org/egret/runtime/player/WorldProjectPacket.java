@@ -177,18 +177,19 @@ final class WorldProjectPacket {
         if (data.getInt(0) == MIXED_STREAM_MAGIC && length != 0) return -1;
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
-            int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1;
-            boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false;
-            if(blocks<1 || blocks>10)return -1;
+            int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1,legacyShadowSize=-1;
+            boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false,legacyShadowZero=false;
+            if(blocks<1 || blocks>12)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:kind==0x314c4249?13:kind==0x32444853?14:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
                     if(!validLighting(data,cursor,cursor+n,count))return -1;
                     directCount=data.getInt(cursor+4);
-                    int size=data.getInt(cursor+8);
+                    int size=data.getInt(cursor+8);legacyShadowSize=size;
+                    legacyShadowZero=true;for(int at=28;at<104;at+=4)legacyShadowZero &= data.getFloat(cursor+at)==0;
                     if(size!=0 && data.getFloat(cursor+36)>size*.5f)return -1;
                 }else if(order==4){
                     // Reflection owns a private target, not an imported page.
@@ -202,6 +203,8 @@ final class WorldProjectPacket {
                 else if(order==10 && !validTiledLights(data,cursor,n,directCount,reflected))return -1;
                 else if(order==11 && (!postSeen||!validDepthPost(data,cursor,n)))return -1;
                 else if(order==12 && (!postSeen||!validSceneScale(data,cursor,n)))return -1;
+                else if(order==13 && !validIbl(data,cursor,n,count))return -1;
+                else if(order==14 && (directCount<0||legacyShadowSize!=0||!legacyShadowZero||!validAdvancedShadows(data,cursor,n,count,directCount)))return -1;
                 hookCatalogSeen |= order==8;hookDrawsSeen |= order==9;
                 cursor+=n;last=order;
             }
@@ -319,6 +322,16 @@ final class WorldProjectPacket {
         long start=176L+Integer.toUnsignedLong(data.getInt(172));
         if(count>PlayerGraphics.MAX_QUADS || start<180 || start>data.limit() || end<HEADER || end-132L*count<start+4)
             throw new IllegalArgumentException("Invalid World3D composable draw table");
+        // Capability belongs to the linked native renderer, even for forged
+        // direct packets that did not pass through the JS host adapter.
+        if(composableVersion<14&&(data.getInt(16)>>>16)!=0&&data.getInt(end)==0x31584657){
+            int blocks=data.getInt(end+8),at=end+16;
+            for(int i=0;i<blocks;i++){
+                if(composableVersion<13&&data.getInt(at)==0x314c4249)throw new IllegalArgumentException("World3D IBL requires renderer version 13");
+                if(data.getInt(at)==0x32444853)throw new IllegalArgumentException("World3D advanced shadows require renderer version 14");
+                at+=8+data.getInt(at+4);
+            }
+        }
         int tag=data.getInt(176),groups=tag&0x3fffffff;long cursor=180,total=0,full=4;boolean advanced=false,large=tag<0,hdr=(tag&0x40000000)!=0;
         if(hdr && composableVersion<12)throw new IllegalArgumentException("World3D HDR instance colors require renderer version 12");
         if(large && composableVersion<12)throw new IllegalArgumentException("World3D large instances require renderer version 12");
@@ -376,11 +389,59 @@ final class WorldProjectPacket {
                 if(kind==0x3154414d)for(int row=cursor+8;row<cursor+n;row+=12){
                     visitPage(data.getInt(row),color);visitPage(data.getInt(row+4),linear);
                 }
+                if(kind==0x314c4249){
+                    IntConsumer view=(data.getInt(cursor+20)&1)!=0?color:linear;
+                    for(int face=0;face<6;face++)visitPage(data.getInt(cursor+28+4*face),view);
+                }
                 cursor+=n;
             }
         }
     }
 
+    private static boolean validAdvancedShadows(ByteBuffer data,int at,int n,int draws,int directCount){
+        if(n<80||draws<1||draws>4096||data.getInt(at+4)!=n||data.getInt(at+28)!=0||
+            data.getInt(at+32)!=draws||data.getInt(at+76)!=0)return false;
+        int atlas=data.getInt(at+8),tiles=data.getInt(at+12),kind=data.getInt(at+16);
+        if(atlas<128||atlas>2048||(atlas&(atlas-1))!=0||tiles<2||tiles>4||
+            n!=80L+80L*tiles+4L*draws)return false;
+        int main=data.getInt(at+20),mirror=data.getInt(at+24);
+        for(int p=36;p<=72;p+=4)if(!Float.isFinite(data.getFloat(at+p)))return false;
+        if(kind==1){
+            float near=data.getFloat(at+36),blend=data.getFloat(at+72);
+            if(main!=-1||mirror!=-1||near<=0||blend<=0||blend>=1)return false;
+            double norm=0;for(int off=56;off<68;off+=4){double v=data.getFloat(at+off);norm+=v*v;}
+            if(Math.abs(Math.sqrt(norm)-1)>1e-4)return false;
+            for(int i=0;i<tiles;i++){float split=data.getFloat(at+40+4*i);if(split<=near)return false;near=split;}
+            for(int i=tiles;i<4;i++)if(data.getInt(at+40+4*i)!=0)return false;
+        }else if(kind==2){
+            if(tiles!=4||main<0||main>=directCount||mirror< -1||mirror>=8)return false;
+            for(int p=36;p<=72;p+=4)if(data.getInt(at+p)!=0)return false;
+        }else return false;
+        for(int i=0;i<tiles;i++){
+            int tile=at+80+80*i;
+            for(int p=0;p<=72;p+=4)if(!Float.isFinite(data.getFloat(tile+p)))return false;
+            if(data.getFloat(tile+68)<0||data.getFloat(tile+72)<0||data.getFloat(tile+72)>atlas*.25f||data.getInt(tile+76)!=0)return false;
+        }
+        int allowedMask=(1<<tiles)-1;boolean hasCaster=false;
+        for(int i=0;i<draws;i++){
+            int row=data.getInt(at+80+80*tiles+4*i),mask=row&15;
+            if((row&~63)!=0||(mask&~allowedMask)!=0||((row&32)!=0&&(mask==0||(row&16)!=0)))return false;
+            hasCaster|=mask!=0;
+        }
+        return hasCaster;
+    }
+    private static boolean validIbl(ByteBuffer data,int at,int n,int draws){
+        if(n!=60L+8L*draws||n<60||data.getInt(at+4)!=n||data.getInt(at+8)==0||data.getInt(at+12)==0||
+            data.getInt(at+52)!=draws||data.getInt(at+56)!=0)return false;
+        int edge=data.getInt(at+16),flags=data.getInt(at+20);float intensity=data.getFloat(at+24);
+        if(edge<1||edge>1024||(edge&(edge-1))!=0||(flags&~15)!=0||!Float.isFinite(intensity)||intensity<0||intensity>16)return false;
+        for(int i=0;i<6;i++){int slot=data.getInt(at+28+4*i);if(slot<1||slot>255)return false;}
+        for(int i=0;i<draws;i++){
+            float value=data.getFloat(at+60+8*i);
+            if(!Float.isFinite(value)||value<0||value>16||(data.getInt(at+64+8*i)&~1)!=0)return false;
+        }
+        return true;
+    }
     private static boolean validSceneScale(ByteBuffer data,int at,int n){
         if(n!=24||data.getInt(at+20)!=0)return false;
         int w=data.getInt(at+4),h=data.getInt(at+8),pw=data.getInt(at+12),ph=data.getInt(at+16);

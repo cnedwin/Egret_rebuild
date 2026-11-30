@@ -128,13 +128,14 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         || width*height*4 != rgba.length || rgba.length > 16*1024*1024)
         return NO;
     NSUInteger bytes = pageBytes(width,height,worldColor) + (worldData ? pageBytes(width,height,YES) : 0);
-    if (_residentBytes + bytes > 64*1024*1024) return NO;
+    if (_residentBytes + _world.environmentCubeBytes + bytes > 64*1024*1024) return NO;
     id<MTLTexture> replacement = [self texture:rgba width:width height:height mipmapped:worldColor linearData:NO];
     id<MTLTexture> maps = worldData ? [self texture:rgba width:width height:height mipmapped:YES linearData:YES] : nil;
     if (!replacement || (worldData && !maps) ||
         egret_frame2d_page(_decoder,(uint32_t)slot,(uint32_t)width,(uint32_t)height)) return NO;
     _residentBytes+=bytes;_residentBytes-=[_pageCharges[@(slot)] unsignedIntegerValue];
     _pageCharges[@(slot)]=@(bytes);
+    [_world invalidateEnvironmentPage:slot];
     _dataPages[@(slot)] = maps;
     _pages[@(slot)] = replacement;
 #if EGRET_DUEL_DIAGNOSTICS
@@ -168,25 +169,33 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretEtc2Info info={0};
     if(slot<1||slot>255||![MetalFrame supportsCompressedEtc2:_device]||egret_etc2_page_info(packet.bytes,packet.length,&info))return NO;
     NSUInteger bytes=info.payload_bytes*((info.roles&1?1:0)+(info.roles&2?1:0));
-    if(_residentBytes+bytes>64*1024*1024)return NO;
+    if(_residentBytes+_world.environmentCubeBytes+bytes>64*1024*1024)return NO;
     id<MTLTexture> color=info.roles&1?[self etc2Texture:packet info:info linearData:NO]:nil;
     id<MTLTexture> linearData=info.roles&2?[self etc2Texture:packet info:info linearData:YES]:nil;
     if(((info.roles&1)&&!color)||((info.roles&2)&&!linearData)||egret_frame2d_world_only_page(_decoder,(uint32_t)slot,info.roles))return NO;
     // No HUD texture or generated RGBA mip storage. Keep the old generation
     // alive through all allocations, then atomically publish exactly its roles.
     NSNumber *key=@(slot);_residentBytes+=bytes;_residentBytes-=[_pageCharges[key] unsignedIntegerValue];_pageCharges[key]=@(bytes);
+    [_world invalidateEnvironmentPage:slot];
     [_pages removeObjectForKey:key];_worldPages[key]=color;_dataPages[key]=linearData;
 #if EGRET_DUEL_DIAGNOSTICS
     _pageVersions[key]=@(++_pageSerial);
 #endif
     return YES;
 }
-- (NSUInteger)residentTexturePayloadBytes{return _residentBytes;}
+- (NSUInteger)residentTexturePayloadBytes{return _residentBytes+_world.environmentCubeBytes;}
 - (NSUInteger)stagedGeometryPayloadBytes {return egret_world3d_staged_geometry_bytes(_worldDecoder);}
 - (NSUInteger)geometryAssemblyPeakBytes {return egret_world3d_geometry_assembly_peak(_worldDecoder);}
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
 - (NSUInteger)postTargetCount { return _world.postTargetCount; }
 - (NSUInteger)postTargetAllocations { return _world.postTargetAllocations; }
+- (NSUInteger)shadowAtlasSize { return _world.shadowAtlasSize; }
+- (NSUInteger)shadowAtlasAllocations { return _world.shadowAtlasAllocations; }
+- (NSUInteger)shadowTileCount { return _world.shadowTileCount; }
+- (NSUInteger)shadowDrawCalls { return _world.shadowDrawCalls; }
+- (NSUInteger)environmentCubeCount { return _world.environmentCubeCount; }
+- (NSUInteger)environmentCubeAllocations { return _world.environmentCubeAllocations; }
+- (NSUInteger)environmentCubeBytes { return _world.environmentCubeBytes; }
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSDictionary<NSNumber *,NSNumber *> *)pageVersions { return [_pageVersions copy]; }
 - (NSArray<NSNumber *> *)residentMeshIds { return [_world residentMeshIds] ?: @[]; }
@@ -235,6 +244,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if(!charge)return YES;
     if(egret_frame2d_page(_decoder,(uint32_t)slot,0,0))return NO;
     _residentBytes-=charge.unsignedIntegerValue;[_pageCharges removeObjectForKey:key];
+    [_world invalidateEnvironmentPage:slot];
     // Earlier command buffers retain their textures until their work completes.
     [_pages removeObjectForKey:key];
 #if EGRET_DUEL_DIAGNOSTICS
@@ -359,7 +369,14 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         // Rust has checked the streamed header. A reset may only draw definitions in this transaction.
         uint8_t flags = stream ? ((const uint8_t *)source.bytes)[160] : 0;
         if (stream) delta = !(flags & 1);
-        if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed composable:composable decoder:_worldDecoder
+        // The source pages and derived cube share this native texture
+        // residency budget. The independent World/HUD attachment budget is
+        // still enforced by the decoder; neither one substitutes the other.
+        if(!_world)return nil;
+        if(![_world canPrepareEnvironment:egret_world3d_get_ibl(_worldDecoder) remainingBytes:64*1024*1024-_residentBytes]){
+            if(error)*error=failure(@"Metal environment cube exceeds texture residency budget");return nil;
+        }
+        if (![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed composable:composable decoder:_worldDecoder
             target:target command:command pages:_worldPages dataPages:_dataPages clear:clear error:error]) return nil;
         if (projectHUD) {
             // The world and every HUD effect share this submission. Begin with

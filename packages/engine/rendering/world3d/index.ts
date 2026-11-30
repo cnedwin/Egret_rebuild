@@ -361,3 +361,12 @@ export type { GlbExportOptions3D } from './Export3D.js';
 export type { SimplifyOptions3D, SimplifyResult3D } from './Simplify3D.js';
 export { retargetAnimationClip3D } from './Retarget3D.js';
 export type { RetargetOptions3D } from './Retarget3D.js';
+
+export {
+  cascadeSplits3D,
+  planShadowAtlas3D,
+  type ShadowAtlasPlan3D,
+  type ShadowAtlasTile3D,
+  type ShadowCascadePlan3D,
+  type ShadowPointPlan3D
+} from './ShadowPlan3D.js';

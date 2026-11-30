@@ -736,6 +736,61 @@ public final class ProjectReplayTapeTest {
         maps.putFloat(mat+16,.5f).putInt(mat+8,256);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putInt(mat+8,11).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
 
+        // IBL1 owns six actual face pages: visit the declared transfer-function
+        // role before native preparation and refuse old compositor binaries.
+        int iblBytes=60+2*8,iblFx=16+8+iblBytes,iblAt=overlay+24;
+        ByteBuffer ibl=ByteBuffer.allocate(composable.limit()+iblFx).order(ByteOrder.LITTLE_ENDIAN);
+        ibl.put(composable.array(),0,overlay).position(overlay+iblFx);
+        ibl.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        ibl.putInt(16,(iblFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,iblFx).putInt(overlay+8,1);
+        ibl.putInt(overlay+16,0x314c4249).putInt(overlay+20,iblBytes);
+        ibl.putInt(iblAt,0x314c4249).putInt(iblAt+4,iblBytes).putInt(iblAt+8,1).putInt(iblAt+12,1)
+            .putInt(iblAt+16,4).putInt(iblAt+20,15).putFloat(iblAt+24,.8f).putInt(iblAt+52,2);
+        for(int i=0;i<6;i++)ibl.putInt(iblAt+28+4*i,21+i);
+        ibl.putFloat(iblAt+60,1).putFloat(iblAt+68,2);
+        int[] iblPages={0,0};WorldProjectPacket.visitTexturePages(ibl,p->iblPages[0]+=p,p->iblPages[1]+=p);
+        require(iblPages[0]==150&&iblPages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(ibl,12));
+        WorldProjectPacket.requireAdvancedTransparency(ibl,13);
+        ibl.putInt(iblAt+20,14);Arrays.fill(iblPages,0);
+        WorldProjectPacket.visitTexturePages(ibl,p->iblPages[0]+=p,p->iblPages[1]+=p);
+        require(iblPages[0]==9&&iblPages[1]==165);
+        ibl.putInt(iblAt+28,0);invalidBatch(()->WorldProjectPacket.visitTexturePages(ibl,p->{}));
+        ibl.putInt(iblAt+28,21).putFloat(iblAt+60,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(ibl,p->{}));
+        ibl.putFloat(iblAt+60,1).putInt(iblAt+72,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(ibl,p->{}));
+        // SHD2 uses the original direct-light lane with no legacy shadow tile,
+        // adds no page visits, and requires the linked compositor revision 14.
+        int shLight=132,shBytes=80+2*80+2*4,shFx=16+8+shLight+8+shBytes;
+        ByteBuffer advancedShadow=ByteBuffer.allocate(composable.limit()+shFx).order(ByteOrder.LITTLE_ENDIAN);
+        advancedShadow.put(composable.array(),0,overlay).position(overlay+shFx);
+        advancedShadow.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        advancedShadow.putInt(16,(shFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,shFx).putInt(overlay+8,2);
+        int shLit=overlay+24,shHead=shLit+shLight,sh=shHead+8;
+        advancedShadow.putInt(overlay+16,0x3154494c).putInt(overlay+20,shLight).putInt(shLit,0x3154494c);
+        advancedShadow.putInt(shHead,0x32444853).putInt(shHead+4,shBytes);
+        advancedShadow.putInt(sh,0x32444853).putInt(sh+4,shBytes).putInt(sh+8,128).putInt(sh+12,2)
+            .putInt(sh+16,1).putInt(sh+20,-1).putInt(sh+24,-1).putInt(sh+32,2)
+            .putFloat(sh+36,.1f).putFloat(sh+40,5).putFloat(sh+44,10).putFloat(sh+64,-1).putFloat(sh+72,.1f);
+        for(int shTile=0;shTile<2;shTile++){
+            int at=sh+80+80*shTile;
+            for(int k=0;k<4;k++)advancedShadow.putFloat(at+20*k,1);
+            advancedShadow.putFloat(at+72,1);
+        }
+        int shRows=sh+80+160;
+        advancedShadow.putInt(shRows,17).putInt(shRows+4,18);
+        int[] shPages={0,0};WorldProjectPacket.visitTexturePages(advancedShadow,p->shPages[0]+=p,p->shPages[1]+=p);
+        require(shPages[0]==9&&shPages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedShadow,13));
+        WorldProjectPacket.requireAdvancedTransparency(advancedShadow,14);
+        advancedShadow.putInt(shRows,16).putInt(shRows+4,16);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putInt(shRows,17).putInt(shRows+4,18).putFloat(sh+64,-2);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putFloat(sh+64,-1).putFloat(shLit+40,1);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putFloat(shLit+40,0);
+        advancedShadow.putInt(shRows,24);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putInt(shRows,17).putInt(sh+8,2560);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putInt(sh+8,128).putFloat(sh+44,4);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
         // PST1 has no resource page fields. Its exact finite descriptor must
         // be validated before any page transfer, and E3D8 still refuses it.
         int postBytes=48,postFx=16+8+postBytes;

@@ -1,0 +1,7 @@
+{
+  "schemaVersion":1,
+  "files":[
+    {"path":"runtime-sdk/project/world3d-advanced-shadow-fixtures.mjs","originRole":"First-party shared GLES and Metal directional cascade and tetrahedral point shadow scene, with hidden real instanced and skinned cutout casters; Apache-2.0.","criticalComment":true}
+  ],
+  "documents":[]
+}

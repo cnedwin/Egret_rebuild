@@ -24,6 +24,20 @@ test('window and keyboard availability belong only to the explicit standalone An
   assert.throws(()=>analyzeGameCapabilities({target:'ios',required,metafile,windowControlsEnabled:true}),/require Android/);
 });
 
+test('source exporters admit the v13 image-based lighting profile on all three native backends',()=>{
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['world3d.composableIbl'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);
+    assert.ok(report.profile.composableVersion>=13,target);
+  }
+});
+test('source exporters admit advanced v14 shadow atlas on all three native backends',()=>{
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['world3d.composableAdvancedShadows'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);
+    assert.equal(report.profile.composableVersion,14,target);
+  }
+});
 test('native capability declaration is explicit, bounded and unique', () => {
   assert.equal(readNativeCapabilityRequirements(undefined), undefined);
   assert.deepEqual(readNativeCapabilityRequirements({required:['world3d','ui']}), ['ui','world3d']);

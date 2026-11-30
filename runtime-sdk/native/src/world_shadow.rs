@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A single directional depth tile; all names are owned by the current EGL generation.
+//! A legacy directional tile or bounded SHD2 atlas. All GPU names belong to the current EGL generation.
 use super::{Mesh, PendingMeshes, PendingInstances,HookGpuProgram};
 use crate::world_shader::hooks::HookProgram;
 use crate::{gl::*, gles::{link_program,link_program_diagnostic}, world_frame::{Draw,WorldFrame}};
@@ -201,14 +201,18 @@ impl ShadowMap {
     }
     pub(super) unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances, white:u32,pages:&[u32;crate::frame::PAGE_SLOTS],samplers:&super::SamplerCache,hooks:&[HookGpuProgram]) -> bool {
         let mut sampling=samplers.bindings();
-        let size = frame.lighting.shadow_size;
+        let size = frame.shadow_target_size();
         // The attached depth texture must not remain bound as an input sampler.
+        glActiveTexture(TEXTURE0+3);
+        glBindTexture(TEXTURE_2D,0);
+        glBindSampler(3,0);
         glActiveTexture(TEXTURE0);
         if !self.prepare(size) { return false; }
         if frame.draws.iter().any(|d|d.instance_group!=0 && d.lighting_policy&1!=0) && !self.prepare_instances(){return false;}
         glBindTexture(TEXTURE_2D,white);
         glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
         glViewport(0, 0, size as i32, size as i32);
+        glDisable(SCISSOR_TEST);
         glDisable(CULL_FACE);
         glDisable(BLEND);
         glEnable(DEPTH_TEST);
@@ -217,58 +221,78 @@ impl ShadowMap {
         glClear(DEPTH_BUFFER_BIT);
         glEnable(POLYGON_OFFSET_FILL);
         glPolygonOffset(1.5, 4.);
-        let mut active_program=0;
-        let mut last_pose = None;
+        // One full depth clear and bounded slots. Every tile uses its own light
+        // transform and caster mask; never replay a main or mirror color list.
+        let count = frame.advanced_shadow.as_ref().map_or(1, |plan| plan.tiles.len());
         let mut complete = true;
-        for (draw_index,d) in frame.draws.iter().enumerate().filter(|(_,d)|d.lighting_policy&1!=0) {
-            sampling.bind(0,d.sampler_codes[0]);
-            let Some(mesh) = pending.0.get(&d.geometry).or_else(||meshes.get(&d.geometry)) else { complete=false; break; };
-            let hook=frame.hook_draws.binary_search_by_key(&draw_index,|h|h.draw).ok().map(|i|&frame.hook_draws[i]);
-            if let Some((h,p))=hook.and_then(|h|hooks.get((h.id-1)as usize).and_then(|entry|entry.shadow[h.variant>>1].as_ref()).map(|p|(h,p))){
-                if active_program!=p.program{glUseProgram(p.program);glUniformMatrix4fv(p.matrix,1,FALSE,frame.lighting.shadow_matrix.as_ptr());active_program=p.program;last_pose=None;}
-                if d.instance_group==0{
-                    glUniform1i(p.skin,i32::from(d.palette.is_some()));
-                    if let Some(index)=d.palette{if last_pose!=Some(index){let pose=&frame.palettes[index];glUniformMatrix4fv(p.bones,pose.len()as i32,FALSE,pose.as_ptr().cast());last_pose=Some(index);}}
+        for tile in 0..count {
+            let matrix = if let Some(plan) = &frame.advanced_shadow {
+                let edge = (size / 2) as i32;
+                let x = ((tile & 1) as i32) * edge;
+                let y = ((tile >> 1) as i32) * edge;
+                glViewport(x, y, edge, edge);
+                glEnable(SCISSOR_TEST);
+                glScissor(x, y, edge, edge);
+                &plan.tiles[tile].matrix
+            } else {
+                &frame.lighting.shadow_matrix
+            };
+            let mut active_program=0;
+            let mut last_pose = None;
+            for (draw_index,d) in frame.draws.iter().enumerate().filter(|(index,draw)|{
+                frame.advanced_shadow.as_ref().map_or(draw.lighting_policy&1!=0, |plan|plan.draws[*index].casts_in(tile))
+            }) {
+                sampling.bind(0,d.sampler_codes[0]);
+                let Some(mesh) = pending.0.get(&d.geometry).or_else(||meshes.get(&d.geometry)) else { complete=false; break; };
+                let hook=frame.hook_draws.binary_search_by_key(&draw_index,|h|h.draw).ok().map(|i|&frame.hook_draws[i]);
+                if let Some((h,p))=hook.and_then(|h|hooks.get((h.id-1)as usize).and_then(|entry|entry.shadow[h.variant>>1].as_ref()).map(|p|(h,p))){
+                    if active_program!=p.program{glUseProgram(p.program);glUniformMatrix4fv(p.matrix,1,FALSE,matrix.as_ptr());active_program=p.program;last_pose=None;}
+                    if d.instance_group==0{
+                        glUniform1i(p.skin,i32::from(d.palette.is_some()));
+                        if let Some(index)=d.palette{if last_pose!=Some(index){let pose=&frame.palettes[index];glUniformMatrix4fv(p.bones,pose.len()as i32,FALSE,pose.as_ptr().cast());last_pose=Some(index);}}
+                    }
+                    for (i,&location) in p.custom.iter().enumerate(){if location>=0{let v=&h.uniforms[4*i..4*i+4];glUniform4f(location,v[0],v[1],v[2],v[3]);}}
+                    p.mask.bind(d,white,pages);glUniformMatrix4fv(p.model,1,FALSE,d.world.as_ptr());
+                    if d.instance_group!=0{let Some(group)=instances.group(d.instance_group).copied()else{complete=false;break;};group.draw(mesh);instances.record_draw(mesh,Some(group));}
+                    else{glBindVertexArray(mesh.vao);glDrawElements(TRIANGLES,(mesh.indices.len()/4)as i32,UNSIGNED_INT,ptr::null());instances.record_draw(mesh,None);}
+                    continue;
                 }
-                for (i,&location) in p.custom.iter().enumerate(){if location>=0{let v=&h.uniforms[4*i..4*i+4];glUniform4f(location,v[0],v[1],v[2],v[3]);}}
-                p.mask.bind(d,white,pages);glUniformMatrix4fv(p.model,1,FALSE,d.world.as_ptr());
-                if d.instance_group!=0{let Some(group)=instances.group(d.instance_group).copied()else{complete=false;break;};group.draw(mesh);instances.record_draw(mesh,Some(group));}
-                else{glBindVertexArray(mesh.vao);glDrawElements(TRIANGLES,(mesh.indices.len()/4)as i32,UNSIGNED_INT,ptr::null());instances.record_draw(mesh,None);}
-                continue;
-            }
-            if d.instance_group!=0 {
-                let Some(group)=instances.group(d.instance_group).copied() else {complete=false;break;};
-                if active_program!=self.instance_program {
-                    glUseProgram(self.instance_program);
-                    glUniformMatrix4fv(self.instance_matrix,1,FALSE,frame.lighting.shadow_matrix.as_ptr());
-                    active_program=self.instance_program;
+                if d.instance_group!=0 {
+                    let Some(group)=instances.group(d.instance_group).copied() else {complete=false;break;};
+                    if active_program!=self.instance_program {
+                        glUseProgram(self.instance_program);
+                        glUniformMatrix4fv(self.instance_matrix,1,FALSE,matrix.as_ptr());
+                        active_program=self.instance_program;
+                    }
+                    self.instance_mask.bind(d,white,pages);
+                    glUniformMatrix4fv(self.instance_model,1,FALSE,d.world.as_ptr());
+                    group.draw(mesh);
+                    instances.record_draw(mesh,Some(group));
+                    continue;
                 }
-                self.instance_mask.bind(d,white,pages);
-                glUniformMatrix4fv(self.instance_model,1,FALSE,d.world.as_ptr());
-                group.draw(mesh);
-                instances.record_draw(mesh,Some(group));
-                continue;
-            }
-            if active_program!=self.program {
-                glUseProgram(self.program);
-                glUniformMatrix4fv(self.matrix,1,FALSE,frame.lighting.shadow_matrix.as_ptr());
-                active_program=self.program;
-                last_pose=None;
-            }
-            glUniform1i(self.skin, i32::from(d.palette.is_some()));
-            if let Some(index) = d.palette {
-                if last_pose != Some(index) {
-                    let pose = &frame.palettes[index];
-                    glUniformMatrix4fv(self.bones, pose.len() as i32, FALSE, pose.as_ptr().cast());
-                    last_pose = Some(index);
+                if active_program!=self.program {
+                    glUseProgram(self.program);
+                    glUniformMatrix4fv(self.matrix,1,FALSE,matrix.as_ptr());
+                    active_program=self.program;
+                    last_pose=None;
                 }
+                glUniform1i(self.skin, i32::from(d.palette.is_some()));
+                if let Some(index) = d.palette {
+                    if last_pose != Some(index) {
+                        let pose = &frame.palettes[index];
+                        glUniformMatrix4fv(self.bones, pose.len() as i32, FALSE, pose.as_ptr().cast());
+                        last_pose = Some(index);
+                    }
+                }
+                self.mask.bind(d,white,pages);
+                glUniformMatrix4fv(self.model, 1, FALSE, d.world.as_ptr());
+                glBindVertexArray(mesh.vao);
+                glDrawElements(TRIANGLES, (mesh.indices.len()/4) as i32, UNSIGNED_INT, ptr::null());
+                instances.record_draw(mesh,None);
             }
-            self.mask.bind(d,white,pages);
-            glUniformMatrix4fv(self.model, 1, FALSE, d.world.as_ptr());
-            glBindVertexArray(mesh.vao);
-            glDrawElements(TRIANGLES, (mesh.indices.len()/4) as i32, UNSIGNED_INT, ptr::null());
-            instances.record_draw(mesh,None);
+            if !complete { break; }
         }
+        glDisable(SCISSOR_TEST);
         glDisable(POLYGON_OFFSET_FILL);
         complete
     }
