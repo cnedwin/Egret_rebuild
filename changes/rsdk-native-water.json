@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "zh": {
+    "title": "原生内置 Water3D 合成",
+    "body": "可选 WAT1 保留原透明队列顺序，为内置水面一次复制不透明 GPU 颜色/深度，并在共享目标预算内记录反射色调继承和恢复身份。Windows GLES3 证据与移动真机、完整游戏验收分开。"
+  },
+  "en": {
+    "title": "Native built-in Water3D composition",
+    "body": "The additive WAT1 contract retains the authored late draw order, copies opaque GPU color/depth once for built-in water, and carries inherited mirror tone and recovery identity under the shared target budget. Windows GLES3 evidence is separate from mobile or complete-game acceptance."
+  }
+}

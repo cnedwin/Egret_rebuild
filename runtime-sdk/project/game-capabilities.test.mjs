@@ -42,7 +42,13 @@ test('both independent surface lanes are available in the v16 native source expo
   for(const target of ['android','ios','harmonyos','openharmony-api20'])for(const required of ['world3d.composableUvTransform','world3d.composableBillboards']){
     const report=analyzeGameCapabilities({target,required:[required],metafile:{inputs:{}}});
     assert.equal(report.admitted,true,target+' '+required);
-    assert.equal(report.profile.composableVersion,16,target);
+    assert.ok(report.profile.composableVersion>=16,target);
+  }
+});
+test('native source exporters recognize the typed water profile',()=>{
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['world3d.composableWater'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);assert.ok(report.profile.composableVersion>=19,target);
   }
 });
 test('native capability declaration is explicit, bounded and unique', () => {

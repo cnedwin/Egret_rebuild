@@ -161,6 +161,7 @@ declare module '@egret/native-world3d' {
     readonly composableAdvancedShadows?:true;
     readonly composableUvTransform?:true;
     readonly composableBillboards?:true;
+    readonly composableWater?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -215,6 +216,7 @@ declare module '@egret/native-world3d' {
       composableAdvancedShadows?:boolean;
       composableUvTransform?:boolean;
       composableBillboards?:boolean;
+      composableWater?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

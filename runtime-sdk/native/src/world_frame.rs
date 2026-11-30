@@ -10,6 +10,9 @@ pub(crate) mod lighting;
 #[path = "world_reflection.rs"]
 pub(crate) mod reflection;
 use reflection::ReflectionPlan;
+#[path="world_water.rs"]
+pub(crate) mod water;
+use water::WaterPlan;
 #[path = "world_tiled_lights.rs"]
 pub(crate) mod tiled_lights;
 use tiled_lights::TiledLights;
@@ -161,6 +164,7 @@ pub(crate) struct WorldFrame<'a> {
     pub advanced_shadow:Option<AdvancedShadowPlan>,
     pub uv_transforms:Option<UvTransformPlan>,
     pub billboards:Option<BillboardPlan>,
+    pub water:Option<WaterPlan>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
     pub hook_profile:bool,
@@ -637,7 +641,7 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some()||env.advanced_shadow.is_some()||env.uv_transforms.is_some()||env.billboards.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()&&env.advanced_shadow.is_none()&&env.uv_transforms.is_none()&&env.billboards.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some()||env.advanced_shadow.is_some()||env.uv_transforms.is_some()||env.billboards.is_some()||env.water.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()&&env.advanced_shadow.is_none()&&env.uv_transforms.is_none()&&env.billboards.is_none()&&env.water.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
@@ -645,6 +649,7 @@ impl<'a> WorldFrame<'a> {
         let scene_scale=match envelope.as_ref().and_then(|v|v.scene_scale) {Some(bytes) if post.is_some()=>Some(crate::world_post::WorldSceneScale::parse(bytes)?),Some(_)=>return None,None=>None};
         let uv_transforms=match envelope.as_ref().and_then(|v|v.uv_transforms){Some(block) if composable=>Some(UvTransformPlan::parse(block,draw_count)?),Some(_)=>return None,None=>None};
         let billboard_block=envelope.as_ref().and_then(|v|v.billboards);
+        let water=match envelope.as_ref().and_then(|v|v.water){Some(block) if composable=>Some(WaterPlan::parse(block,draw_count)?),Some(_)=>return None,None=>None};
         let ibl=match envelope.as_ref().and_then(|v|v.ibl) {Some(bytes) if composable=>Some(IblPlan::parse(bytes,draw_count)?),Some(_)=>return None,None=>None};
         let depth_post=match envelope.as_ref().and_then(|v|v.depth_post) {Some(bytes) if post.is_some()=>Some(crate::world_depth_post::WorldDepthPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
@@ -666,12 +671,16 @@ impl<'a> WorldFrame<'a> {
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
         let mut rest = bytes.get(FRAME_HEADER..draw_offset)?;
         let id = word(bytes, 4);
-        let reflection=match reflection_block {
+        let mut reflection=match reflection_block {
             Some(block)=>Some(ReflectionPlan::parse(block,id,draw_count)?),
             None=>None,
         };
         let billboards=match billboard_block{Some(block) if composable=>Some(BillboardPlan::parse(block,draw_count,reflection.is_some())?),Some(_)=>return None,None=>None};
         let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
+        if let Some(water)=&water{
+            if water.desc.opaque_count as usize>main_count||water.rows.keys().any(|&index|index>=main_count)||water.desc.mirror_tone!=0&&reflection.is_none(){return None;}
+            if let Some(plan)=&mut reflection{plan.key.tone_mode=water.desc.mirror_tone;plan.key.tone_exposure_bits=water.desc.mirror_exposure.to_bits();}
+        }
         let tiled_lights=match tiled_block {Some(block) if composable && lighting.enabled=>Some(TiledLights::parse(block,&lighting.points,reflection.is_some())?),Some(_)=>return None,None=>None};
         if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0&&advanced_shadow.is_none()){return None;}
         if let Some(shadow)=&advanced_shadow {
@@ -764,6 +773,7 @@ impl<'a> WorldFrame<'a> {
             let direct_policy=policies.get(index).copied().unwrap_or(0);
             let policy=advanced_shadow.as_ref().map_or(direct_policy,|plan|plan.draws[index].lighting_policy(direct_policy&4!=0));
             let transparent = flags & 4 != 0;
+            let water_draw=water.as_ref().is_some_and(|plan|plan.row(index).is_some());
             let masked = composable && flags & 8 != 0;
             let unlit = composable && flags & 16 != 0;
             let additive = composable && flags & 32 != 0;
@@ -779,7 +789,7 @@ impl<'a> WorldFrame<'a> {
             // E3D7/8 allow ordinary blend flags. E3DA adds them to a distinct
             // instanced stream; E3D9 retains its opaque-only contract.
             // A shadow-only draw never enters the blend pass.
-            if transparent {
+            if transparent || water_draw {
                 if !matches!(format,RESIDENT_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) || (!composable && flags & 0xf8 != 0) || policy & 9 != 0 { return None; }
                 if index<main_count {blended_pass = true;}
             } else if (!composable && flags > (if stride == SKIN_STRIDE { 3 } else { 1 })) ||
@@ -796,6 +806,7 @@ impl<'a> WorldFrame<'a> {
                 referenced_groups.insert(instance_group);
             }
             let maps=material_rows.as_ref().map_or_else(SurfaceMaps::default,|rows|rows[index]);
+            if water_draw&&(transparent||masked||unlit||flags&1==0||policy&9!=0||instance_group!=0||palette!=0||page!=0||normal_page!=0||metal_rough_page!=0||maps.emission!=0||maps.occlusion!=0||metallic!=0.){return None;}
             if unlit && (maps.emission!=0 || maps.occlusion!=0) { return None; }
             let sampler_codes=sampler_rows.as_ref().map_or([0;5],|rows|rows[index]);
             if sampler_codes.into_iter().zip([page,metal_rough_page,normal_page,maps.emission,maps.occlusion]).any(|(code,page)| code!=0&&page==0){return None;}
@@ -810,9 +821,19 @@ impl<'a> WorldFrame<'a> {
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
         if referenced_groups.len()!=instance_updates.len(){return None;}
+        if let Some(plan)=&water{
+            if !plan.rows.is_empty(){
+                let prefix=plan.desc.opaque_count as usize;
+                for (index,draw) in draws.iter().take(main_count).enumerate(){
+                    if index<prefix&&(draw.transparent||draw.lighting_policy&8!=0||billboards.as_ref().is_some_and(|p|p.row(index).is_some())){return None;}
+                    if index>=prefix&&!draw.transparent&&draw.lighting_policy&8==0&&plan.row(index).is_none(){return None;}
+                }
+            }
+        }
         if ibl.as_ref().is_some_and(|plan|!plan.valid_materials(|i|draws[i].unlit)){return None;}
         let hook_draws=match hook_block{Some(bytes)=>parse_hook_draws(bytes,draws.len(),|i|draws[i].instance_group!=0,lighting.enabled,hook_catalog.as_ref())?,None=>Vec::new()};
         if billboards.as_ref().is_some_and(|plan|hook_draws.iter().any(|hook|plan.row(hook.draw).is_some())){return None;}
+        if water.as_ref().is_some_and(|plan|!plan.rows.is_empty()&&hook_draws.iter().any(|hook|hook.draw<plan.desc.opaque_count as usize||plan.row(hook.draw).is_some())){return None;}
         if draws.iter().enumerate().any(|(i,d)|!d.advanced_transparency&&d.albedo.iter().any(|&v|v>1.)&&hook_draws.binary_search_by_key(&i,|h|h.draw).is_err()){return None;}
         // REF1 has independent camera ordering, with a transparent suffix in v6.
         // No mirror-only draw can cast into the main map or sample its own target.
@@ -820,6 +841,7 @@ impl<'a> WorldFrame<'a> {
             let mut blended=false;
             for &index in &plan.mirror_draws {
                 let d=&draws[index];
+                if water.as_ref().is_some_and(|p|p.row(index).is_some()){return None;}
                 if d.lighting_policy&8!=0 || (d.transparent&&!composable) || (!d.transparent&&blended) {return None;}
                 blended|=d.transparent;
             }
@@ -836,7 +858,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, segmented_geometry, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, post, depth_post, scene_scale, ibl, advanced_shadow, uv_transforms, billboards, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, depth_post, scene_scale, ibl, advanced_shadow, uv_transforms, billboards, water, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
@@ -2068,6 +2090,33 @@ pub(crate) mod tests {
         let mut aux=vec![0;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,3);
         for (kind,bytes) in [(b"LIT1",lighting),(b"REF1",reflection),(b"MAT1",mat)]{aux.extend(kind);aux.extend((bytes.len()as u32).to_le_bytes());aux.extend(bytes);}
         let len=aux.len();set(&mut aux,4,len as u32);set(&mut packet,16,((len as u32)<<16)|6);packet.extend(aux);packet.extend(hud);packet
+    }
+
+
+    pub(crate) fn composable_water_fixture(id:u32,base:Option<u32>,batches:u32,refresh:bool,tone:u32)->Vec<u8>{
+        let mut packet=composable_reflection_fixture(id,base,batches,refresh);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let count=(word(&packet,16)&0xffff)as usize;let length=(word(&packet,16)>>16)as usize;
+        let mut fx=packet.split_off(packet.len()-length);
+        let draw=packet.len()-count*INSTANCE_DRAW_BYTES+3*INSTANCE_DRAW_BYTES;
+        // Keep three opaque prefix draws, followed by a rigid water surface.
+        set(&mut packet,draw-INSTANCE_DRAW_BYTES+92,0);
+        for (offset,value) in [(84,0),(88,0),(92,1),(96,0),(100,0),(104,0),(128,0)]{set(&mut packet,draw+offset,value);}
+        let mut water=vec![0;264];water[..4].copy_from_slice(b"WAT1");set(&mut water,4,264);
+        set(&mut water,8,3);set(&mut water,12,1);set(&mut water,16,tone);set(&mut water,24,1f32.to_bits());
+        for offset in [32,96]{for lane in [0,5,10,15]{set(&mut water,offset+4*lane,1f32.to_bits());}}
+        set(&mut water,160,3);
+        for (i,f) in [0.7f32,1.33,0.5,6.,1.,0.1,0.2,0.3,2.25,0.06,7.,1.,1.,0.,0.5,0.12,0.9,0.03,0.,0.,0.5,1.,0.35,3.].into_iter().enumerate(){set(&mut water,164+4*i,f.to_bits());}
+        let lanes=word(&fx,8);set(&mut fx,8,lanes+1);fx.extend_from_slice(b"WAT1");fx.extend(264u32.to_le_bytes());fx.extend(water);
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|count as u32);packet.extend(fx);packet.extend(hud);packet
+    }
+    #[test]
+    fn water_draw_admission_owns_order_and_keeps_reflection_mode_in_content_identity(){
+        let packet=composable_water_fixture(38,None,1,true,1);let frame=WorldFrame::parse(&packet).unwrap();
+        let plan=frame.water.as_ref().unwrap();assert_eq!(plan.desc.opaque_count,3);assert_eq!(plan.row(3).unwrap().uniforms[0],2.25);
+        assert!(frame.draws[3].depth_write&&!frame.draws[3].transparent);assert_eq!(frame.reflection.unwrap().key.tone_mode,1);
+        let water=packet.windows(4).rposition(|p|p==b"WAT1").unwrap();
+        for (offset,value) in [(water+160,2),(water+16,3),(water+260,1),(water+8,4)]{let mut bad=packet.clone();set(&mut bad,offset,value);assert!(WorldFrame::parse(&bad).is_none());}
     }
 
     #[test]
