@@ -349,7 +349,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
-    if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
+    if ((!hudFormats.has(h.getUint32(0, true)) && !(composable && h.getUint32(0,true)===0x37524745)) || h.getUint8(16) !== 0) reject('transparent HUD required');
     if (mixed && h.getUint32(0,true)!==0x32524745) reject('mixed materials require a transparent EGR2 HUD');
     if (
       scene.environment ||

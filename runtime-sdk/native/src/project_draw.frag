@@ -45,6 +45,9 @@ vec4 readTap(ivec2 texel, ivec2 lo, ivec2 end) {
 }
 
 void main() {
+#ifdef EGRET_AFFINE_CLIP
+    if (!affineVisible()) discard;
+#endif
     ivec2 size = textureSize(page, 0);
     ivec2 lo = ivec2(round(region.xy * vec2(size)));
     ivec2 end = ivec2(round(region.zw * vec2(size)));

@@ -14,6 +14,26 @@
       "path": "runtime-sdk/native/src/frame_affine_clip.rs",
       "originRole": "First-party bounded immutable affine clip packet parser and independent shared decoder descriptor. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_clip.frag",
+      "originRole": "First-party lazy GLES shader exact logical-stage half-open rectangle test. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_gles.rs",
+      "originRole": "First-party GLES frame-local clip uniform binder, no native resource ownership changes. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip-probe.mjs",
+      "originRole": "First-party actual public affine display tree and independent analytical pixel oracle. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip-fixtures.mjs",
+      "originRole": "First-party portable affine clip packet corpus and exact recovery generation for native qualification. Apache-2.0.",
+      "criticalComment": true
     }
   ]
 }

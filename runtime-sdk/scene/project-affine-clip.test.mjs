@@ -99,3 +99,23 @@ test('public rotated and skewed Sprite ancestors capture affine clips on draws a
     assert.deepEqual(encodeProjectFrame(axisFrame,3,new Map(),{affineClip:true}),oldBytes);
   }finally{scope.dispose();await engine.dispose();}
 });
+
+test('only explicit composable World3D accepts the newer transparent EGR7 HUD and retains it for recovery',async()=>{
+  const {createAffineClipProbe}=await import('./project-affine-clip-probe.mjs');
+  const {Scene3D,createPerspectiveCamera3D}=await import('@egret/engine/world3d');
+  const {createPortableWorld3D}=await import('../project/portable-world3d.mjs');
+  const probe=await createAffineClipProbe('nested');
+  try{
+    const hud=encodeProjectFrame(probe.capture(true),1,probe.pages,{affineClip:true});
+    assert.equal(word(view(hud),0),0x37524745);
+    const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1.2}).setPosition(0,0,4).lookAt(0,0,0);
+    scene.addChild(camera);
+    const old=createPortableWorld3D(()=>({scene,camera}),{skinning:true,residentGeometry:true,streamGeometry:true,advancedWorld3D:true});
+    assert.throws(()=>old.encode(hud,new Map(),1,0),/transparent EGR2 HUD/);
+    const current=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true});
+    const bytes=current.encode(hud,new Map(),1,0);
+    assert.equal(word(view(bytes),0),0x42443345);
+    assert.deepEqual(bytes.slice(-hud.length),hud);
+    assert.deepEqual(current.recover(1,1).slice(-hud.length),hud);
+  }finally{await probe.close();}
+});
