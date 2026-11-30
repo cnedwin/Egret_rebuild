@@ -20,6 +20,8 @@ final class PlayerGpu {
     }
     private static native int projectTintVersionNative();
     static int projectTintVersion(){try{return projectTintVersionNative();}catch(UnsatisfiedLinkError ignored){return 0;}}
+    private static native int projectSrgbBlendVersionNative();
+    static int projectSrgbBlendVersion(){try{return projectSrgbBlendVersionNative();}catch(UnsatisfiedLinkError old){return 0;}}
     private static native int projectLayerVersionNative();
     static int projectLayerVersion(){try{return projectLayerVersionNative();}catch(UnsatisfiedLinkError old){return 0;}}
     static native int layerCommand(long handle,ByteBuffer packet,boolean bake);

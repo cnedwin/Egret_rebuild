@@ -29,6 +29,7 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     composableCustomPost:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=11,
     compressedEtc2:Number.isInteger(globalThis.EgretHarmonyWorldCompressedEtc2Version)&&globalThis.EgretHarmonyWorldCompressedEtc2Version>=1,
     projectLayerVersion:globalThis.EgretHarmonyProjectLayerVersion,
+    projectSrgbBlendVersion:globalThis.EgretHarmonyProjectSrgbBlendVersion,
     nativeProgramPrewarm:Number.isInteger(globalThis.EgretHarmonyWorldProgramPrewarmVersion)&&globalThis.EgretHarmonyWorldProgramPrewarmVersion>=1,
     composableAdvancedShadows:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=14,
     composableUvTransform:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=15,

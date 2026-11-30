@@ -37,7 +37,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private int projectFrameVersion,projectClipVersion,projectTintVersion;
     private int worldComposableVersion;
     private boolean projectLayerSupported;
-    private int projectLayerVersion;
+    private int projectLayerVersion,projectSrgbBlendVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
     // Immutable JNI result, published atomically to the UI diagnostics reader.
@@ -191,6 +191,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             worldInstanceStatsSupported = PlayerGpu.worldInstancingVersion() >= 1;
             worldComposableVersion = PlayerGpu.worldComposableVersion();
             projectFrameVersion=PlayerGpu.projectFrameVersion();projectClipVersion=PlayerGpu.projectClipVersion();projectTintVersion=PlayerGpu.projectTintVersion();
+            projectSrgbBlendVersion=PlayerGpu.projectSrgbBlendVersion();
             projectLayerVersion=PlayerGpu.projectLayerVersion();projectLayerSupported=projectLayerVersion>=1;
             Arrays.fill(worldInstanceTotals, 0);
             contexts++;
@@ -212,6 +213,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             // before changing the resident page or geometry generation.
             if(projectFrameVersion<8||projectClipVersion<1||projectTintVersion<1)WorldProjectPacket.requireProjectExtensions(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),projectFrameVersion,projectClipVersion,projectTintVersion);
             if(!projectLayerSupported&&frame.bytes[0]=='L'&&frame.bytes[1]=='F'&&frame.bytes[2]=='R'&&frame.bytes[3]=='1')throw new IllegalArgumentException("Native retained layer profile unavailable");
+            if(projectSrgbBlendVersion<1)WorldProjectPacket.requireSrgbBlend(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),0);
             if(projectLayerVersion<2)WorldProjectPacket.requireLayeredHud(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),projectLayerVersion);
             syncPages(frame.pages);
             // Stage bounded packets on this GL thread before the single visible draw.

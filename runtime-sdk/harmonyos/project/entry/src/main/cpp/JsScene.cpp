@@ -130,6 +130,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectFrameVersion",Number(egret_renderer_project_frame_version())),"publish project frame capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectClipVersion",Number(egret_renderer_project_clip_version())),"publish affine clip capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectTintVersion",Number(egret_renderer_project_tint_version())),"publish Spine tint capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectSrgbBlendVersion",Number(egret_renderer_project_srgb_blend_version())),"publish coded UI capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyProjectLayerVersion",Number(egret_renderer_project_layer_version())),"publish retained layer capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyProjectMaskVersion",
                     Number(egret_renderer_project_mask_version())), "publish alpha mask capability");

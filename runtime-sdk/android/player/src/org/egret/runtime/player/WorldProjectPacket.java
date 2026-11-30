@@ -24,10 +24,10 @@ final class WorldProjectPacket {
     private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
     private WorldProjectPacket() {}
 
-    static final int LAYER_FRAME_MAGIC=0x3152464c,LAYER_WORLD_HUD_MAGIC=0x3252464c,LAYER_WIRE_LIMIT=24+PlayerGraphics.MAX_FRAME_BYTES;
+    static final int LAYER_FRAME_MAGIC=0x3152464c,LAYER_WORLD_HUD_MAGIC=0x3252464c,CODED_COLOR_MAGIC=0x31524243,LAYER_WIRE_LIMIT=24+PlayerGraphics.MAX_FRAME_BYTES;
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
     static int byteLimit(int magic) {
-        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : magic==LAYER_FRAME_MAGIC ? LAYER_WIRE_LIMIT+512*72 : PlayerGraphics.MAX_FRAME_BYTES;
+        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : magic==LAYER_FRAME_MAGIC ? LAYER_WIRE_LIMIT+512*72 : magic==CODED_COLOR_MAGIC?LAYER_WIRE_LIMIT:PlayerGraphics.MAX_FRAME_BYTES;
     }
 
     static boolean isBatch(int format) {return format==BATCH_MAGIC||format==SEGMENT_MAGIC;}
@@ -153,17 +153,30 @@ final class WorldProjectPacket {
         if(nested<0x32524745||nested>0x38524745||(nested&0xffffff)!=0x524745||(data.getInt(offset+16)&255)!=alpha)return -1;
         return offset;
     }
+    private static int codedBodyOffset(ByteBuffer data,int at,int length,int alpha){
+        if(length<48||length>LAYER_WIRE_LIMIT||at<0||at>data.limit()-length||
+            data.getInt(at+8)!=length||data.getInt(at+12)!=length-24||data.getInt(at+16)!=0||data.getInt(at+20)!=0)return -1;
+        int stage=at+24,magic=data.getInt(stage);
+        return magic>=0x32524745&&magic<=0x35524745&&(magic&0xffffff)==0x524745&&
+            data.getInt(stage+4)==data.getInt(at+4)&&(data.getInt(stage+16)&255)==alpha?stage:-1;
+    }
     // Raw HUD suffix offset is the end of the streamed World3D draw/FX lanes,
     // not necessarily the logical stage header of a nested LFR2 HUD.
     private static int hudOffset(ByteBuffer data){
         if(data.limit()<24)return -1;
         int outer=data.getInt(0);
         if(outer==LAYER_FRAME_MAGIC)return layerBodyOffset(data,0,data.limit(),255);
+        if(outer==CODED_COLOR_MAGIC)return codedBodyOffset(data,0,data.limit(),255);
         if(!isWorld(outer))return 0;
         int length=data.getInt(8);
         if(length<24||length>LAYER_WIRE_LIMIT+512*72||length>data.limit()-headerSize(outer))return -1;
         int offset=data.limit()-length,format=data.getInt(offset);
         if((offset&3)!=0)return -1;
+        if(format==CODED_COLOR_MAGIC){
+            if(outer!=COMPOSABLE_STREAM_MAGIC||codedBodyOffset(data,offset,length,0)<0||
+                data.getInt(offset+4)!=data.getInt(4))return -1;
+            return offset;
+        }
         if(format==LAYER_WORLD_HUD_MAGIC){
             if(outer!=COMPOSABLE_STREAM_MAGIC)return -1;
             int stage=layerBodyOffset(data,offset,length,0);
@@ -178,14 +191,24 @@ final class WorldProjectPacket {
     static int stageOffset(ByteBuffer data){
         int at=hudOffset(data);
         if(at<0)return -1;
-        return data.getInt(0)==COMPOSABLE_STREAM_MAGIC&&data.getInt(at)==LAYER_WORLD_HUD_MAGIC
-            ? layerBodyOffset(data,at,data.limit()-at,0):at;
+        if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC){
+            if(data.getInt(at)==LAYER_WORLD_HUD_MAGIC)return layerBodyOffset(data,at,data.limit()-at,0);
+            if(data.getInt(at)==CODED_COLOR_MAGIC)return codedBodyOffset(data,at,data.limit()-at,0);
+        }
+        return at;
     }
     static void requireLayeredHud(ByteBuffer data,int layerVersion){
         int at=hudOffset(data);
         if(at<0)throw new IllegalArgumentException("Invalid World3D HUD envelope");
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC&&data.getInt(at)==LAYER_WORLD_HUD_MAGIC&&layerVersion<2)
             throw new IllegalArgumentException("Layered World3D HUD requires retained layer version 2");
+    }
+
+    static void requireSrgbBlend(ByteBuffer data,int version){
+        int raw=hudOffset(data);if(raw<0)throw new IllegalArgumentException("Invalid coded HUD envelope");
+        if(version<1&&(data.getInt(0)==CODED_COLOR_MAGIC||
+          (data.getInt(0)==COMPOSABLE_STREAM_MAGIC&&data.getInt(raw)==CODED_COLOR_MAGIC)))
+            throw new IllegalArgumentException("Encoded sRGB UI requires native blend profile 1");
     }
 
     static int frameId(byte[] bytes){

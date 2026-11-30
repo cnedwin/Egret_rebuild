@@ -330,6 +330,7 @@ public final class JavetProjectScripts extends ScriptSession {
     @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
         @V8Function public int projectTintVersion() { return PlayerGpu.projectTintVersion(); }
+        @V8Function public int projectSrgbBlendVersion(){return PlayerGpu.projectSrgbBlendVersion();}
         @V8Function public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
         @V8Function public int projectLayerTransport(){return 2;}
         @V8Function public boolean hostStartLayer(int id,String action,V8ValueArrayBuffer packet){

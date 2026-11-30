@@ -8,7 +8,8 @@ import {Sprite,createEngine} from '@egret/engine';
 import {Mesh3D,Scene3D,createPerspectiveCamera3D,createPlaneGeometry3D,createUnlitMaterial3D} from '@egret/engine/world3d';
 import {captureHost} from './scene.mjs';
 import {encodeProjectFrame} from './project-frame.mjs';
-import {encodeLayerBake,encodeLayerWorldHud,encodeLayerRelease} from './project-static-layers.mjs';
+import {encodeLayerBake,encodeLayerWorldHud,encodeLayerRelease,encodeLayerFrame} from './project-static-layers.mjs';
+import {createSpineTintProbe,spineTintProbes,LOGICAL,BACKGROUND} from './project-spine-tint-probe.mjs';
 import {createPortableWorld3D,nativeWorldSceneScale} from '../project/portable-world3d.mjs';
 
 const physical=[64,48],logical=[32,24],tile=64;
@@ -108,4 +109,46 @@ export async function writeLayeredWorldFixtures(dir){
   step('release-a2','release',0,0,{file:write('release-a2',encodeLayerRelease(1,2))});
   assert.ok(operations[0].batches>0);
   writeFileSync(join(dir,'native-layered-world-hud.json'),JSON.stringify({physical,logical,operations}));
+}
+
+/** Integration seam: a real EGR8 foreground retains both parameters and
+ * screen policy while an independently baked old rectangle layer is placed. */
+export async function writeLayeredTintIntegrationFixtures(dir){
+  const {first}=await captures(),source=await createSpineTintProbe('world-hud');
+  const operations=[],rows=[{id:1,revision:1,x:0,y:0,width:4,height:4}];
+  const save=(name,op,packet,bytes,ready,extra={})=>{
+    const file=packet?name+(op==='upload'?'.rgba':'.bin'):undefined;
+    if(file)writeFileSync(join(dir,file),packet);
+    operations.push({name,op,bytes,ready,accept:true,...(file&&{file}),...extra});
+  };
+  const setup=suffix=>{
+    save('tint-layer-bake'+suffix,'bake',first,64,1);
+    for(const {slot,width,height,pixels} of source.uploads)
+      save('tint-page-'+slot+suffix,'upload',pixels,64,1,{slot,width,height});
+  };
+  try{
+    setup('');
+    const checks=spineTintProbes('world-hud');
+    const stageProbe=probe(1,1,red),others=checks.slice(1);
+    const standalone=encodeProjectFrame(source.capture(false),41,source.pages,{affineClip:true,spineTintScreen:true});
+    assert.equal(Buffer.from(standalone).toString('ascii',0,4),'EGR8');
+    save('tint-standalone-layer','draw',encodeLayerFrame(standalone,rows),64,1,{batches:0,drawCalls:1,
+      probes:[stageProbe,...others.slice(0,2),probe(23,15,BACKGROUND,2)]});
+    const scene=new Scene3D();scene.background=[1,1,0];
+    const camera=createPerspectiveCamera3D({aspect:LOGICAL[0]/LOGICAL[1]}).setPosition(0,0,4).lookAt(0,0,0);scene.addChild(camera);
+    const world=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,composableLayeredHud:true,
+      streamGeometry:true,residentGeometry:true});
+    const transparent=encodeProjectFrame(source.capture(true),42,source.pages,{affineClip:true,spineTintScreen:true});
+    const packet=world.encode(encodeLayerWorldHud(transparent,rows),new Map(),1,-1);
+    const recovery=world.recover(1,42);
+    for(const [name,data] of [['tint-world-layer',packet],['tint-world-recovery',recovery]]){
+      if(name==='tint-world-recovery'){save('tint-fresh-reset','reset',null,0,0);setup('-recovery');}
+      const count=new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(168,true);
+      for(let i=0;i<count;i++)writeFileSync(join(dir,name+'.batch'+i),world.geometryBatch(1,42,i));
+      save(name,'draw',data,64,1,{batches:count,drawCalls:1,probes:[stageProbe,...others],
+        ...(name==='tint-world-recovery'&&{sameAs:'tint-world-layer'})});
+    }
+    save('tint-layer-release','release',encodeLayerRelease(1,1),0,0);
+  }finally{await source.close();}
+  writeFileSync(join(dir,'native-layered-tint-integration.json'),JSON.stringify({physical:LOGICAL,logical:LOGICAL,bakeCount:2,refusals:0,operations}));
 }

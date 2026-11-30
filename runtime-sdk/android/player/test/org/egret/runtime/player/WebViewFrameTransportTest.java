@@ -53,6 +53,19 @@ public final class WebViewFrameTransportTest {
         try{WorldProjectPacket.requireAffineClip(mixed,6,1);throw new AssertionError();}catch(IllegalArgumentException expected){}
         mixed.putInt(284,124);check(WorldProjectPacket.stageOffset(mixed)==-1);
         mixed.putInt(284,123).putInt(296,255);check(WorldProjectPacket.stageOffset(mixed)==-1);
+        ByteBuffer coded=ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
+        coded.putInt(WorldProjectPacket.CODED_COLOR_MAGIC).putInt(9).putInt(48).putInt(24).putInt(0).putInt(0);
+        coded.putInt(0x32524745).putInt(9).putInt(100).putInt(60).putInt(255).putInt(0);
+        check(WorldProjectPacket.stageOffset(coded)==24&&WorldProjectPacket.frameId(coded.array())==9);
+        WorldProjectPacket.requireSrgbBlend(coded,1);
+        try{WorldProjectPacket.requireSrgbBlend(coded,0);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        ByteBuffer codedWorld=ByteBuffer.allocate(232).order(ByteOrder.LITTLE_ENDIAN);
+        codedWorld.putInt(0,WorldProjectPacket.COMPOSABLE_STREAM_MAGIC).putInt(4,9).putInt(8,48);
+        codedWorld.position(184);codedWorld.put(coded.array());codedWorld.putInt(224,0);
+        check(WorldProjectPacket.stageOffset(codedWorld)==208&&WorldProjectPacket.frameId(codedWorld.array())==9);
+        WorldProjectPacket.requireSrgbBlend(codedWorld,1);
+        try{WorldProjectPacket.requireSrgbBlend(codedWorld,0);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        codedWorld.putInt(212,8);check(WorldProjectPacket.stageOffset(codedWorld)==-1);
         if (PlayerScripts.unpackCommandWords(null) != null
                 || PlayerScripts.unpackCommandWords(new int[5]) != null
                 || PlayerScripts.unpackCommandWords(new int[PlayerGraphics.MAX_FRAME_BYTES / Integer.BYTES + 1]) != null) {

@@ -46,6 +46,9 @@ JNIEXPORT jint JNICALL METHOD(projectTintVersionNative)(JNIEnv *env,jclass cls) 
     return (jint)egret_renderer_project_tint_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(projectSrgbBlendVersionNative)(JNIEnv *env,jclass cls){
+    return (jint)egret_renderer_project_srgb_blend_version();
+}
 JNIEXPORT jint JNICALL METHOD(projectLayerVersionNative)(JNIEnv *env,jclass cls){
     return (jint)egret_renderer_project_layer_version();
 }

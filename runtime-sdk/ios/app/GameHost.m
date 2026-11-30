@@ -402,6 +402,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"projectFrameVersion"] = ^uint32_t { return egret_frame2d_project_tint_version()>=1 ? 8u : egret_frame2d_project_clip_version()>=1 ? 7u : 6u; };
     // Actual Metal retained target operations. Do not expose the descriptor
     // capability if this host has no physical/simulated Metal device.
+    bridge[@"projectSrgbBlendVersion"]=^uint32_t{GameHost *host=owner;return host&&host->_device?1u:0u;};
     bridge[@"projectLayerVersion"]=^uint32_t{GameHost *host=owner;return host&&host->_device?2u:0u;};
     bridge[@"layerEnsure"]=^BOOL{GameHost *host=owner;return host&&[host ensureLayerRenderer];};
     bridge[@"layerEpoch"]=^NSUInteger{GameHost *host=owner;return host?host->_rendererEpoch:0;};

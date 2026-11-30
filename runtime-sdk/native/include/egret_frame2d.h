@@ -109,6 +109,10 @@ const uint8_t *egret_frame2d_premultiplied_codes(void);
  * Returns the same status codes as the baseline decoder. The physical root and
  * auxiliary planes must fit the shared 64 MiB limit. Failure clears the output.
  * Packet and output must be valid, disjoint, and separate from decoder storage. */
+/* CBR1 normal-only standalone display-code UI. The checked target budget
+ * includes the additional physical coded color plane. */
+int32_t egret_frame2d_decode_coded_project(EgretFrame2D *decoder,const uint8_t *packet,size_t length,
+    uint32_t width,uint32_t height,EgretProjectFrame2D *out);
 int32_t egret_frame2d_decode_project(EgretFrame2D *decoder, const uint8_t *packet, size_t length,
                                     uint32_t width, uint32_t height, EgretProjectFrame2D *out);
 

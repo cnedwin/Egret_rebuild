@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/scene/coded-color-frame.mjs",
+      "originRole": "First-party bounded native display-code envelope and source admission; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/coded-color-fixtures.mjs",
+      "originRole": "First-party actual Egret scene capture and independent color arithmetic pixel oracle; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/coded-color-frame.test.mjs",
+      "originRole": "First-party wire validation and capture policy regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-coded-color.test.mjs",
+      "originRole": "First-party actual shared/native host profile admission, frame and recovery contracts; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/coded_color_frame.rs",
+      "originRole": "First-party native display-code envelope, decoded batches and bounded admission; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-coded-ui.md",
+      "originRole": "First-party English API, contract and evidence record; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-coded-ui.md",
+      "originRole": "First-party Chinese API, contract and evidence record; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-coded-ui-fold7-20261130.json",
+      "originRole": "First-party sanitized physical Android signed fixture receipt, includes unasserted reference samples and exact recovery."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-coded-ui.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-coded-ui.md"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ uint32_t egret_renderer_project_tint_version(void);
 /* Independent static GPU layer owner operations, only on the renderer's EGL thread.
  * The explicit bake/release acknowledgements include completion; ordinary presentation does not. */
 uint32_t egret_renderer_project_layer_version(void);
+uint32_t egret_renderer_project_srgb_blend_version(void);
 int32_t egret_renderer_bake_layer(EgretRenderer *renderer,const uint8_t *packet,size_t length);
 int32_t egret_renderer_release_layer(EgretRenderer *renderer,const uint8_t *packet,size_t length);
 size_t egret_renderer_layer_bytes(const EgretRenderer *renderer);

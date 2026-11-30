@@ -80,6 +80,16 @@ void main() {
     float factor=opacity*linearLight.a*materialLight.a;
     pixel=vec4(factor*(v*materialLight.rgb+(vec3(a)-v)*materialDark),factor*a);
 #else
-    pixel = vec4(value.rgb * linearRGB(color.rgb) * linearLight.rgb, value.a) * (opacity * linearLight.a);
+    vec4 tinted = vec4(value.rgb * linearRGB(color.rgb) * linearLight.rgb, value.a) * (opacity * linearLight.a);
+#ifdef EGRET_CODED_COLOR
+    // Encode each unassociated source once before source-over mixing in
+    // the explicit display-code RGBA8 target, as the browser canvas does.
+    float a = clamp(tinted.a, 0.0, 1.0);
+    vec3 u = clamp(a > 0.0 ? tinted.rgb / a : tinted.rgb, vec3(0.0), vec3(1.0));
+    vec3 e = mix(12.92 * u, 1.055 * pow(u, vec3(1.0 / 2.4)) - 0.055, greaterThan(u, vec3(0.0031308)));
+    pixel = vec4(a > 0.0 ? a * e : e, a);
+#else
+    pixel = tinted;
+#endif
 #endif
 }

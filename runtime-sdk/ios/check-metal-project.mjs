@@ -32,7 +32,8 @@ import {writeAdvancedShadowFixtures} from '../project/world3d-advanced-shadow-fi
 import {writeWorldSurfaceFixtures} from '../project/world3d-surface-fixtures.mjs';
 import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
 import {writeStaticLayerFixtures} from '../scene/project-static-layer-fixtures.mjs';
-import {writeLayeredWorldFixtures} from '../scene/project-layer-worldhud-fixtures.mjs';
+import {writeLayeredWorldFixtures,writeLayeredTintIntegrationFixtures} from '../scene/project-layer-worldhud-fixtures.mjs';
+import {writeCodedColorFixtures} from '../scene/coded-color-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -204,6 +205,8 @@ if (import.meta.main) {
     mkdirSync(spineTintDir); await writeSpineTintFixtures(spineTintDir);
     await writeStaticLayerFixtures(dir);
     await writeLayeredWorldFixtures(dir);
+    await writeLayeredTintIntegrationFixtures(dir);
+    await writeCodedColorFixtures(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});

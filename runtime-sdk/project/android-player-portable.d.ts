@@ -69,6 +69,8 @@ declare module '@egret/android-player-portable' {
     /** Return the same immutable array and descriptors until the owned atlas pages change. */
     currentPages?():readonly PortablePage[];
     readonly world3D?:PortableWorldView;
+    /** Optional native display-coded normal source-over profile, fixed on open. */
+    readonly blendSpace?:'linear'|'srgb';
     capture(tick:number):ReturnType<Engine['captureSharedFrame']>;
     input?(event:NativeTouch|NativeEditorEvent):void;
     dispatchKey?(type:'down'|'up',sample:NativeKeyboardSample):boolean;
@@ -126,6 +128,7 @@ declare module '@egret/native-world3d' {
     /** E3DB resident draw, instances, material modes, palettes and advanced HUD lanes. */
     readonly composableWorld3D?: true;
     readonly composableLayeredHud?: true;
+    readonly composableSrgbHud?: true;
     /** E3DB v2 optional bounded direct lighting and fog lane; no shadows or FX. */
     readonly composableLighting?: true;
     /** Composable light lane also admits a bounded directional shadow tile (v3). */
@@ -182,6 +185,7 @@ declare module '@egret/native-world3d' {
       composableWorld3D?:boolean;
       /** Requires native ui.staticLayersWorldHud and composableWorld3D. */
       composableLayeredHud?:boolean;
+      composableSrgbHud?:boolean;
       /** Requires composableWorld3D and runtime version 2. Admits fill, points and exponential fog. */
       composableLighting?:boolean;
       /** Requires composableLighting and runtime version 3. One directional shadow tile. */

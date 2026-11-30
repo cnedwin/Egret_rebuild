@@ -3,7 +3,7 @@
 use crate::frame::MAX_DIMENSION;
 use crate::project_layer_ffi::{EgretLayerCache2D,EgretLayerPlacement2D};
 use crate::project_layers::LayerError;
-use crate::frame_ffi::{decode_project_with_post, decode_quads, EgretDecoded2D, EgretFrame2D, EgretProjectFrame2D};
+use crate::frame_ffi::{decode_project_profile,decode_project_with_post, decode_quads, EgretDecoded2D, EgretFrame2D, EgretProjectFrame2D};
 use crate::world_frame::{Geometry, InstanceError, InstanceRows, StagedMeshes, WorldFrame, TEXTURED_LIMIT, resolve_instances};
 use std::{collections::BTreeMap, slice};
 use crate::world_frame::tiled_lights::{TiledCache,Point};
@@ -228,7 +228,7 @@ pub unsafe extern "C" fn egret_world3d_decode(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
-    decode(world, pages, packet, length, width, height, out, Profile::Rigid,std::ptr::null())
+    decode(world, pages, packet, length, width, height, out, Profile::Rigid,std::ptr::null(),false)
 }
 
 #[no_mangle]
@@ -236,7 +236,7 @@ pub unsafe extern "C" fn egret_world3d_decode_portable(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
-    decode(world, pages, packet, length, width, height, out, Profile::Full,std::ptr::null())
+    decode(world, pages, packet, length, width, height, out, Profile::Full,std::ptr::null(),false)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -250,7 +250,7 @@ pub unsafe extern "C" fn egret_world3d_decode_resident(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
-    decode(world, pages, packet, length, width, height, out, Profile::Resident,std::ptr::null())
+    decode(world, pages, packet, length, width, height, out, Profile::Resident,std::ptr::null(),false)
 }
 
 /// The mixed profile preserves the old resident layout and opts in to E3DA only here.
@@ -259,7 +259,7 @@ pub unsafe extern "C" fn egret_world3d_decode_mixed_resident(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
-    decode(world, pages, packet, length, width, height, out, Profile::MixedResident,std::ptr::null())
+    decode(world, pages, packet, length, width, height, out, Profile::MixedResident,std::ptr::null(),false)
 }
 
 /// Opt into the composable E3DB resident frame; existing entries stay unchanged.
@@ -268,16 +268,22 @@ pub unsafe extern "C" fn egret_world3d_decode_composable_resident(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
-    decode(world, pages, packet, length, width, height, out, Profile::ComposableResident,std::ptr::null())
+    decode(world, pages, packet, length, width, height, out, Profile::ComposableResident,std::ptr::null(),false)
 }
 
+/// Separate encoded UI output profile; existing composable/layered entries
+/// cannot reinterpret a coded HUD as normal linear-PMA rendering.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_decode_composable_coded_resident(
+    world:*mut EgretWorld3D,pages:*mut EgretFrame2D,packet:*const u8,length:usize,width:u32,height:u32,out:*mut EgretDecoded3D
+)->i32{decode(world,pages,packet,length,width,height,out,Profile::ComposableResident,std::ptr::null(),true)}
 /// Independently negotiated cached World3D HUD. The same live layer cache
 /// that executed LBK1/LRL1 validates its exact retained target identities.
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_decode_composable_layered_resident(
     world:*mut EgretWorld3D,pages:*mut EgretFrame2D,cache:*const EgretLayerCache2D,packet:*const u8,length:usize,
     width:u32,height:u32,out:*mut EgretDecoded3D
-)->i32{decode(world,pages,packet,length,width,height,out,Profile::ComposableResident,cache)}
+)->i32{decode(world,pages,packet,length,width,height,out,Profile::ComposableResident,cache,false)}
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_layered_hud(world:*const EgretWorld3D,count:*mut usize)->*const EgretLayerPlacement2D{
     let Some(count)=count.as_mut()else{return std::ptr::null();};*count=0;
@@ -570,7 +576,7 @@ pub unsafe extern "C" fn egret_world3d_get_palette(
 
 unsafe fn decode(
     world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
-    width: u32, height: u32, out: *mut EgretDecoded3D, profile: Profile,layer_cache:*const EgretLayerCache2D,
+    width: u32, height: u32, out: *mut EgretDecoded3D, profile: Profile,layer_cache:*const EgretLayerCache2D,coded_profile:bool,
 ) -> i32 {
     // Each call ends the lifetime of the preceding palette, including rejected frames.
     let mut state = world.as_mut();
@@ -626,6 +632,7 @@ unsafe fn decode(
     };
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
+    if frame.coded_hud&&!coded_profile{return 1;}
     let layered_hud=if let Some(rows)=frame.layer_placements.as_ref(){
         let Some(cache)=layer_cache.as_ref()else{return 1;};
         let dimension=|offset|u32::from_le_bytes(frame.overlay[offset..offset+4].try_into().expect("validated HUD header"))as f32;
@@ -659,9 +666,11 @@ unsafe fn decode(
     if frame.ibl.as_ref().is_some_and(|plan|plan.faces.iter().any(|&slot|pages.raw_page_size(slot as usize)!=Some([plan.edge,plan.edge]))){return 2;}
     let mut hud = EgretDecoded2D::default();
     let mut project_hud=None;
-    if frame.format == crate::world_frame::COMPOSABLE_MAGIC && (!frame.overlay.starts_with(b"EGR2")||!layered_hud.is_empty()) {
+    if frame.format == crate::world_frame::COMPOSABLE_MAGIC && (!frame.overlay.starts_with(b"EGR2")||!layered_hud.is_empty()||frame.coded_hud) {
         let mut project = EgretProjectFrame2D::default();
-        let status = decode_project_with_post(pages, frame.overlay, width, height, true, frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao, &mut project);
+        let status = if frame.coded_hud{
+            decode_project_profile(pages,frame.overlay,width,height,true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,2,&mut project)
+        }else{decode_project_with_post(pages,frame.overlay,width,height,true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,&mut project)};
         if status != 0 { return status; }
         project_hud=Some(project);
     } else {
@@ -1159,6 +1168,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn coded_world_hud_requires_independent_decoder_and_retains_identity(){
+        use crate::world_frame::tests::{batch_packet,composable_material_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let wrap=|mut world:Vec<u8>,frame_id:u32|{
+            let n=u32::from_le_bytes(world[8..12].try_into().unwrap())as usize;
+            world.truncate(world.len()-n);
+            let tail:Vec<u8>=[0x31524243u32,frame_id,48,24,0,0,0x32524745,frame_id,320,192,0,0].iter().flat_map(|v|v.to_le_bytes()).collect();
+            world[8..12].copy_from_slice(&(tail.len() as u32).to_le_bytes());world.extend(tail);world
+        };
+        let reset=wrap(composable_material_fixture(38,None,1),38);
+        let bad=wrap(composable_material_fixture(39,Some(38),0),37);
+        let plain=composable_material_fixture(39,Some(38),0);
+        unsafe{
+            for page in [7,8,9,10]{assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let stage=||{
+                let batch=batch_packet(38,0,1,17);let mut geometries=std::ptr::null();let mut n=0;
+                assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometries,&mut n),0);
+            };
+            let decode=|p:&[u8],out:&mut _|egret_world3d_decode_composable_coded_resident(world,pages,p.as_ptr(),p.len(),320,192,out);
+            stage();assert_eq!(egret_world3d_decode_composable_resident(world,pages,reset.as_ptr(),reset.len(),320,192,&mut out),1);
+            assert!(egret_world3d_get_project_hud(world).is_null());
+            stage();assert_eq!(decode(&reset,&mut out),0);
+            assert!(!egret_world3d_get_project_hud(world).is_null());
+            egret_world3d_finish_resident(world,1);
+            assert_eq!(decode(&bad,&mut out),1);
+            assert!(egret_world3d_get_project_hud(world).is_null());
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,plain.as_ptr(),plain.len(),320,192,&mut out),0);
+            egret_world3d_reset_resident(world);
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
     #[test]
     fn layered_world_hud_requires_live_exact_layer_owner_without_republishing_failed_world(){
         use crate::world_frame::tests::{batch_packet,composable_material_fixture};

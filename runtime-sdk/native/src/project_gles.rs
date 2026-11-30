@@ -20,6 +20,8 @@ use post::PostPipeline;
 
 const DRAW: &[u8] = concat!("#version 300 es\n", include_str!("project_draw.frag"), "\0").as_bytes();
 const ATLAS_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_MAPPED_ATLAS\n", include_str!("project_draw.frag"), "\0").as_bytes();
+const CODED_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_CODED_COLOR\n", include_str!("project_draw.frag"), "\0").as_bytes();
+const CODED_ATLAS_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_CODED_COLOR\n#define EGRET_MAPPED_ATLAS\n", include_str!("project_draw.frag"), "\0").as_bytes();
 const AFFINE_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_AFFINE_CLIP\n", include_str!("project_affine_clip.frag"), include_str!("project_draw.frag"), "\0").as_bytes();
 const AFFINE_ATLAS_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_AFFINE_CLIP\n#define EGRET_MAPPED_ATLAS\n", include_str!("project_affine_clip.frag"), include_str!("project_draw.frag"), "\0").as_bytes();
 const TINT_DRAW: &[u8]=concat!("#version 300 es\n#define EGRET_SPINE_TINT\n",include_str!("project_draw.frag"),"\0").as_bytes();
@@ -37,6 +39,63 @@ void main(){vec4 p=texelFetch(working,ivec2(gl_FragCoord.xy),0);\n\
 vec3 c=p.a>0.0 ? p.a*encoded(clamp(p.rgb/p.a,0.0,1.0)) : vec3(0);\n\
 pixel=vec4(srgbWindow ? decoded(c) : c,p.a);}\n\0";
 
+const CODED_TRANSFER: &[u8] = b"#version 300 es\nprecision highp float;\n\
+uniform highp sampler2D working;uniform bool toCode;uniform bool srgbWindow;out vec4 pixel;\n\
+vec3 encoded(vec3 x){return mix(12.92*x,1.055*pow(x,vec3(1.0/2.4))-0.055,greaterThan(x,vec3(0.0031308)));}\n\
+vec3 decoded(vec3 x){return mix(x/12.92,pow((x+0.055)/1.055,vec3(2.4)),greaterThan(x,vec3(0.04045)));}\n\
+void main(){vec4 p=texelFetch(working,ivec2(gl_FragCoord.xy),0);\n\
+vec3 c=toCode ? (p.a>0.0 ? p.a*encoded(clamp(p.rgb/p.a,0.0,1.0)) : vec3(0.0)) : p.rgb;\n\
+pixel=vec4(!toCode && srgbWindow ? decoded(c) : c,p.a);}\n\0";
+
+/// One opt-in owner-local display-code attachment. The linear world and
+/// output targets retain their existing lifetime; a mode change retires the
+/// extra plane instead of retaining uncharged GPU memory.
+struct CodedOutput {
+    program:u32,to_code:i32,srgb_window:i32,
+    framebuffer:u32,texture:u32,size:[u32;2],
+}
+impl CodedOutput {
+    unsafe fn create()->Option<Self>{
+        let program=link_program(RESOLVE_VERTEX,CODED_TRANSFER)?;
+        let to_code=glGetUniformLocation(program,b"toCode\0".as_ptr().cast());
+        let srgb_window=glGetUniformLocation(program,b"srgbWindow\0".as_ptr().cast());
+        if to_code<0||srgb_window<0{glDeleteProgram(program);return None;}
+        Some(Self{program,to_code,srgb_window,framebuffer:0,texture:0,size:[0;2]})
+    }
+    unsafe fn trim(&mut self){
+        glDeleteFramebuffers(1,&self.framebuffer);glDeleteTextures(1,&self.texture);
+        self.framebuffer=0;self.texture=0;self.size=[0;2];
+    }
+    unsafe fn destroy(&self){
+        glDeleteFramebuffers(1,&self.framebuffer);glDeleteTextures(1,&self.texture);glDeleteProgram(self.program);
+    }
+    unsafe fn prepare(&mut self,size:[u32;2])->bool{
+        if self.size==size&&self.framebuffer!=0{return true;}
+        // The previous plane is not a presentation or recovery base. Retire
+        // it before allocating a differently sized plane within the budget.
+        self.trim();
+        glActiveTexture(TEXTURE0);glBindSampler(0,0);
+        glGenTextures(1,&mut self.texture);glBindTexture(TEXTURE_2D,self.texture);
+        for (key,value) in [(TEXTURE_MIN_FILTER,NEAREST),(TEXTURE_MAG_FILTER,NEAREST),(TEXTURE_WRAP_S,CLAMP_TO_EDGE),(TEXTURE_WRAP_T,CLAMP_TO_EDGE)]{
+            glTexParameteri(TEXTURE_2D,key,value);
+        }
+        glTexImage2D(TEXTURE_2D,0,RGBA8,size[0] as i32,size[1] as i32,0,RGBA,UNSIGNED_BYTE,ptr::null());
+        glGenFramebuffers(1,&mut self.framebuffer);glBindFramebuffer(FRAMEBUFFER,self.framebuffer);
+        glFramebufferTexture2D(FRAMEBUFFER,COLOR_ATTACHMENT0,TEXTURE_2D,self.texture,0);
+        let complete=glCheckFramebufferStatus(FRAMEBUFFER)==FRAMEBUFFER_COMPLETE;
+        glBindFramebuffer(FRAMEBUFFER,0);
+        if self.framebuffer==0||self.texture==0||!complete||glGetError()!=0{self.trim();return false;}
+        self.size=size;true
+    }
+    unsafe fn transfer(&self,source:u32,vao:u32,to_code:bool,srgb_window:bool){
+        glDisable(BLEND);glDisable(SCISSOR_TEST);glDisable(DEPTH_TEST);glDisable(CULL_FACE);
+        glActiveTexture(TEXTURE0);glBindSampler(0,0);
+        glUseProgram(self.program);glBindVertexArray(vao);
+        glUniform1i(self.to_code,i32::from(to_code));glUniform1i(self.srgb_window,i32::from(srgb_window));
+        glBindTexture(TEXTURE_2D,source);glDrawArrays(TRIANGLES,0,3);
+    }
+}
+
 struct DrawProgram {
     name: u32,
     size: i32,
@@ -50,10 +109,11 @@ struct DrawProgram {
 }
 
 impl DrawProgram {
-    unsafe fn create(mapped: bool, affine: bool, tint:bool) -> Option<Self> {
-        let fragment = match (mapped,affine,tint) {
-            (false,false,false)=>DRAW,(true,false,false)=>ATLAS_DRAW,(false,true,false)=>AFFINE_DRAW,(true,true,false)=>AFFINE_ATLAS_DRAW,
-            (false,false,true)=>TINT_DRAW,(true,false,true)=>TINT_ATLAS_DRAW,(false,true,true)=>TINT_AFFINE_DRAW,(true,true,true)=>TINT_AFFINE_ATLAS_DRAW,
+    unsafe fn create(mapped: bool, affine: bool, tint:bool,coded:bool) -> Option<Self> {
+        let fragment = match (mapped,affine,tint,coded) {
+            (false,false,false,false)=>DRAW,(true,false,false,false)=>ATLAS_DRAW,(false,true,false,false)=>AFFINE_DRAW,(true,true,false,false)=>AFFINE_ATLAS_DRAW,
+            (false,false,true,false)=>TINT_DRAW,(true,false,true,false)=>TINT_ATLAS_DRAW,(false,true,true,false)=>TINT_AFFINE_DRAW,(true,true,true,false)=>TINT_AFFINE_ATLAS_DRAW,
+            (false,false,false,true)=>CODED_DRAW,(true,false,false,true)=>CODED_ATLAS_DRAW,_=>return None,
         };
         let name = link_program(if tint{TINT_VERTEX}else{VERTEX},fragment)?;
         let affine_uniforms = if affine {
@@ -88,6 +148,10 @@ pub(crate) struct ProjectPipeline {
     affine_draw: Option<DrawProgram>,
     affine_mapped_draw: Option<DrawProgram>,
     tint_draws:[Option<DrawProgram>;4],
+    coded_draw:Option<DrawProgram>,
+    coded_mapped_draw:Option<DrawProgram>,
+    coded_output:Option<CodedOutput>,
+    srgb_window:bool,
     resolve: u32,
     resolve_vao: u32,
     target: u32,
@@ -101,13 +165,13 @@ pub(crate) struct ProjectPipeline {
 
 impl ProjectPipeline {
     pub(crate) unsafe fn create() -> Option<Self> {
-        let draw = DrawProgram::create(false,false,false)?;
+        let draw = DrawProgram::create(false,false,false,false)?;
         let Some(resolve) = link_program(RESOLVE_VERTEX, RESOLVE) else {
             glDeleteProgram(draw.name);
             return None;
         };
         let mut p = Self {
-            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(), resolve,
+            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(),coded_draw:None,coded_mapped_draw:None,coded_output:None,srgb_window:false,resolve,
             resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], effects: Effects::default(), post:PostPipeline::default(),
         };
         glGenVertexArrays(1, &mut p.resolve_vao);
@@ -116,7 +180,8 @@ impl ProjectPipeline {
         let mut encoding = 0;
         glBindFramebuffer(FRAMEBUFFER, 0);
         glGetFramebufferAttachmentParameteriv(FRAMEBUFFER, BACK, FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, &mut encoding);
-        glUniform1i(srgb_window, i32::from(encoding == SRGB));
+        p.srgb_window=encoding==SRGB;
+        glUniform1i(srgb_window, i32::from(p.srgb_window));
         // Both linked sampler uniforms default to texture unit zero.
         if srgb_window < 0 || p.resolve_vao == 0 || glGetError() != 0 {
             p.destroy();
@@ -134,7 +199,8 @@ impl ProjectPipeline {
         glDeleteTextures(1, &self.target_texture);
         glDeleteVertexArrays(1, &self.resolve_vao);
         glDeleteProgram(self.draw.name);
-        for draw in [&self.mapped_draw,&self.affine_draw,&self.affine_mapped_draw].into_iter().chain(self.tint_draws.iter()).flatten() { glDeleteProgram(draw.name); }
+        for draw in [&self.mapped_draw,&self.affine_draw,&self.affine_mapped_draw,&self.coded_draw,&self.coded_mapped_draw].into_iter().chain(self.tint_draws.iter()).flatten() { glDeleteProgram(draw.name); }
+        if let Some(output)=&self.coded_output{output.destroy();}
         glDeleteProgram(self.resolve);
     }
 
@@ -193,7 +259,7 @@ impl ProjectPipeline {
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>, environment:u32,bake_target:Option<u32>,
-                                retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>) -> bool {
+                                retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>,coded:bool) -> bool {
         let mut pending_instances=PendingInstances::default();
         let shadow_size = world.map_or(0, WorldFrame::shadow_target_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
@@ -206,11 +272,15 @@ impl ProjectPipeline {
         let scaled=world_size!=physical;
         // A bake uses its own transparent GPU target and never mutates the
         // active window/effect/world targets or resolves to the window.
+        if coded&&(bake_target.is_some()||retained.is_some()||!crate::coded_color_frame::normal_batches(header,batches)){return false;}
         if bake_target.is_some()&&(world.is_some()||retained.is_some()||!header.effects.is_empty()){return false;}
         if bake_target.is_none(){
-        let Some((required, maximum)) = crate::project_target_budget::capacity_with_scene_scale(
-            physical,world_size, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,depth_post.is_some_and(|p|p.ssao_active()),&header.effects,batches
+        let Some((required, maximum)) = crate::project_target_budget::capacity_with_scene_scale_extra(
+            physical,world_size, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,depth_post.is_some_and(|p|p.ssao_active()),&header.effects,batches,usize::from(coded)
         ) else { return false; };
+        // The new working-set admission excludes any disabled or old-sized
+        // coded attachment. Retire it before allocating other effect targets.
+        if let Some(output)=&mut self.coded_output{if output.framebuffer!=0&&(!coded||output.size!=physical){output.trim();}}
         if let Some(pipeline) = &mut self.world { pipeline.trim_targets(shadow_size,mirror); }
         if self.physical != physical { self.effects.trim(0); }
         else { self.effects.trim(maximum); }
@@ -218,30 +288,41 @@ impl ProjectPipeline {
         if !self.resize(physical, world.is_some()&&post.is_none()) || !self.effects.prepare(physical,required,header.effects.iter().any(|group|group.clip_id!=0)) { return false; }
         if let Some(plan)=post { if !self.post.prepare(world_size,scaled,plan,depth_post) {return false;} }
         if world.is_some() && self.world.is_none() { self.world = Some(WorldPipeline::create()); }
+        if coded{
+            if self.coded_output.is_none(){self.coded_output=CodedOutput::create();}
+            if !self.coded_output.as_mut().is_some_and(|output|output.prepare(physical)){return false;}
+        }
         }
         // Old axis-only packets use unchanged shader programs. Only a frame
         // with an affinely clipped draw needs the corresponding lazy variant.
         let affine = !header.clip_sets.is_empty() && batches.iter().any(|batch|batch.clip_id!=0);
-        let draw = if header.two_color {
+        let draw = if coded {
+            let cached=if header.mapped{&mut self.coded_mapped_draw}else{&mut self.coded_draw};
+            if cached.is_none(){*cached=DrawProgram::create(header.mapped,false,false,true);}
+            let Some(draw)=cached.as_ref()else{return false;};
+            draw
+        }else if header.two_color {
             let cached=&mut self.tint_draws[usize::from(header.mapped)+2*usize::from(affine)];
-            if cached.is_none(){*cached=DrawProgram::create(header.mapped,affine,true);}
+            if cached.is_none(){*cached=DrawProgram::create(header.mapped,affine,true,false);}
             let Some(draw)=cached.as_ref()else{return false;};draw
         } else if affine || header.mapped {
             let cached = match (header.mapped,affine) {
                 (true,true)=>&mut self.affine_mapped_draw,(false,true)=>&mut self.affine_draw,
                 (true,false)=>&mut self.mapped_draw,(false,false)=>unreachable!(),
             };
-            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine,false); }
+            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine,false,false); }
             let Some(draw)=cached.as_ref() else {return false;};
             draw
         } else { &self.draw };
-        let color_target=bake_target.unwrap_or_else(||if post.is_some(){self.post.framebuffer()}else{self.target});
+        let coded_output=self.coded_output.as_ref().filter(|_|coded);
+        let color_target=bake_target.unwrap_or_else(||if let Some(output)=coded_output.filter(|_|world.is_none()){output.framebuffer}else if post.is_some(){self.post.framebuffer()}else{self.target});
         glBindFramebuffer(FRAMEBUFFER,color_target);
-        if bake_target.is_some()||retained.is_some(){glDisable(DEPTH_TEST);glDisable(CULL_FACE);glActiveTexture(TEXTURE0);glBindSampler(0,0);}
+        if bake_target.is_some()||retained.is_some()||coded{glDisable(DEPTH_TEST);glDisable(CULL_FACE);glActiveTexture(TEXTURE0);glBindSampler(0,0);}
         glDisable(SCISSOR_TEST);
         let [r, g, b, a] = world.map_or(header.clear, |scene| scene.clear);
         let alpha = f32::from(a)/255.;
-        glClearColor(decode_srgb(r) as f32 * alpha, decode_srgb(g) as f32 * alpha, decode_srgb(b) as f32 * alpha, alpha);
+        if coded&&world.is_none(){glClearColor(f32::from(r)/255.*alpha,f32::from(g)/255.*alpha,f32::from(b)/255.*alpha,alpha);}
+        else{glClearColor(decode_srgb(r) as f32 * alpha, decode_srgb(g) as f32 * alpha, decode_srgb(b) as f32 * alpha, alpha);}
         if let Some(scene) = world {
             let Some(pipeline) = &mut self.world else { return false; };
             glViewport(0,0,world_size[0] as i32,world_size[1] as i32);
@@ -261,6 +342,12 @@ impl ProjectPipeline {
             glClear(COLOR_BUFFER_BIT);
         }
         glViewport(0,0,physical[0] as i32,physical[1] as i32);
+        if let Some(output)=coded_output.filter(|_|world.is_some()){
+            // The resolved world has an sRGB color attachment whose sample is
+            // linear. Convert it once into display codes before UI blending.
+            glBindFramebuffer(FRAMEBUFFER,output.framebuffer);
+            output.transfer(self.target_texture,self.resolve_vao,true,false);
+        }
         if let Some((layers,placements))=retained{
             // World post-processing resolves into the physical HUD target before
             // these premultiplied layers (and before all dynamic overlay draws).
@@ -342,10 +429,14 @@ impl ProjectPipeline {
         glDisable(BLEND);
         glBindFramebuffer(FRAMEBUFFER, 0);
         if bake_target.is_some(){return glGetError()==0;}
-        glUseProgram(self.resolve);
-        glBindVertexArray(self.resolve_vao);
-        glBindTexture(TEXTURE_2D, self.target_texture);
-        glDrawArrays(TRIANGLES, 0, 3);
+        if let Some(output)=coded_output{
+            output.transfer(output.texture,self.resolve_vao,false,self.srgb_window);
+        }else{
+            glUseProgram(self.resolve);
+            glBindVertexArray(self.resolve_vao);
+            glBindTexture(TEXTURE_2D, self.target_texture);
+            glDrawArrays(TRIANGLES, 0, 3);
+        }
         if glGetError() != 0 { return false; }
         if let (Some(scene), Some(pipeline)) = (world, self.world.as_mut()) {
             pipeline.commit(scene, &mut pending, instance_rows, &mut pending_instances);

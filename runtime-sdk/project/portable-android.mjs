@@ -82,6 +82,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const advanced = Number.isInteger(frameVersion) && frameVersion>=6;
   const maskVersion=typeof native.projectMaskVersion==='function' ? native.projectMaskVersion() : 0;
   const alphaMask=advanced && Number.isInteger(maskVersion) && maskVersion>=1;
+  const srgbBlendVersion=native.projectSrgbBlendVersion?.()??0;
   const layerVersion=typeof native.projectLayerVersion==='function'?native.projectLayerVersion():0;
   const layerTransport=typeof native.projectLayerTransport==='function'?native.projectLayerTransport():0;
   const staticLayers=advanced&&Number.isInteger(layerVersion)&&layerVersion>=1&&[1,2].includes(layerTransport)&&
@@ -145,7 +146,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       ...(images && {images}),
       ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,segmentedGeometry,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
 

@@ -450,7 +450,7 @@ impl EgretRenderer {
             if self.project.is_none(){self.project=ProjectPipeline::create();}
             match (header,self.project.as_mut()){
                 (Some(header),Some(pipeline))=>pipeline.render(&header,meta.size,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-                    &self.batches,None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None),
+                    &self.batches,None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None,false),
                 _=>false
             }
         }else{false};
@@ -475,7 +475,7 @@ impl EgretRenderer {
         let Some(pipeline)=self.project.as_mut()else{return GPU_FAILURE;};
         let previous=self.layers.draw_calls;
         if pipeline.render(&header,physical,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-            &self.batches,None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements))){
+            &self.batches,None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements)),false){
             0
         }else{self.layers.draw_calls=previous;GPU_FAILURE}
     }
@@ -536,12 +536,18 @@ impl EgretRenderer {
             }
             Some(scene)
         } else { None };
-        let hud = world.as_ref().map_or(bytes, |frame| frame.overlay);
+        let standalone_coded=bytes.starts_with(b"CBR1");
+        let coded=standalone_coded||world.as_ref().is_some_and(|frame|frame.coded_hud);
+        let hud=if standalone_coded{
+            let Some(body)=crate::coded_color_frame::decode(bytes,255)else{return INVALID;};
+            body
+        }else{world.as_ref().map_or(bytes,|frame|frame.overlay)};
         let header = match frame::prepare_lit_frame(hud, &self.page_sizes, &mut self.vertices, &mut self.batches, &mut self.indices, &mut self.lights,&mut self.darks) {
             Ok(header) => header,
             Err(error) => return error as i32,
         };
         if !header.project && self.batches.iter().any(|b| !self.opaque_pages[b.page]) { return INVALID; }
+        if coded&&!crate::coded_color_frame::normal_batches(&header,&self.batches){return INVALID;}
         // Resolve all retained HUD identities against this renderer generation before
         // GPU work. A stale layer cannot express a lost World3D predecessor.
         let retained=match world.as_ref().and_then(|scene|scene.layer_placements.as_ref()){
@@ -577,7 +583,7 @@ impl EgretRenderer {
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
             let previous=self.layers.draw_calls;
             let count=retained.as_ref().map_or(0,|placements|placements.len() as u32);
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements))) {
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements)),coded) {
                 environment.commit(self);
                 self.layers.draw_calls=count;
                 0
@@ -609,6 +615,8 @@ fn layer_status(error:LayerError)->i32{
 }
 #[no_mangle]
 pub extern "C" fn egret_renderer_project_layer_version()->u32{2}
+#[no_mangle]
+pub extern "C" fn egret_renderer_project_srgb_blend_version()->u32{1}
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_bake_layer(ptr:*mut EgretRenderer,bytes:*const u8,length:usize)->i32{
     let Some(renderer)=ptr.as_mut()else{return INVALID;};
@@ -949,7 +957,7 @@ unsafe fn draw_packet(
     }
     if portable {
         let allowed = match frame.get(..4) {
-            Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5" | b"LFR1") => true,
+            Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5" | b"LFR1" | b"CBR1") => true,
             Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D9") => profile.resident(),
             Some(b"E3DA") => matches!(profile, DrawProfile::PortableMixedResident | DrawProfile::PortableComposableResident),
             Some(b"E3DB" | b"E3G2") => profile==DrawProfile::PortableComposableResident,
@@ -968,7 +976,7 @@ unsafe fn draw_packet(
     }
     let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9") || frame.starts_with(b"E3DA") || frame.starts_with(b"E3DB");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1" | b"CBR1")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
     if result==0&&!matches!(frame.get(..4),Some(b"LFR1"|b"E3DB")){renderer.layers.draw_calls=0;}
     if resident && result != 0 {

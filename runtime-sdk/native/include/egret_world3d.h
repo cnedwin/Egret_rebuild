@@ -144,6 +144,9 @@ int32_t egret_world3d_decode_mixed_resident(EgretWorld3D *world, EgretFrame2D *p
 int32_t egret_world3d_decode_composable_resident(EgretWorld3D *world, EgretFrame2D *pages,
                                                 const uint8_t *packet, size_t length, uint32_t width,
                                                 uint32_t height, EgretDecoded3D *out);
+/* CBR1 transparent coded HUD; old composable entry never interprets it as linear. */
+int32_t egret_world3d_decode_composable_coded_resident(EgretWorld3D *world,EgretFrame2D *pages,
+    const uint8_t *packet,size_t length,uint32_t width,uint32_t height,EgretDecoded3D *out);
 /* Separately admitted LFR2 transparent E3DB HUD. Cache must be the actual
  * renderer owner; returned placement view is borrowed until next decode/reset. */
 int32_t egret_world3d_decode_composable_layered_resident(EgretWorld3D *world,EgretFrame2D *pages,const EgretLayerCache2D *cache,
