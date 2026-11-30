@@ -28,6 +28,8 @@ WAT1 明确传递 160 字节的相机、反射继承色调映射和不透明绘�
 
 该证据确认明确准入的 GLES 着色器、复制边界和恢复，不代表完整 Rally 游戏、网页与原生精确颜色一致、持续功耗或 Apple 真机通过。Metal 实现和实际平台运行另有对应的源码、宿主、构建和真机证据；源配置和未经签名的商业 HAP 不等于真机验收。
 
+组合原生 Android Release 夹具 `d470403be978bce7e975d271bd9ee0afaca9dfdb` 在实体 Galaxy Z Fold7 的裁剪 V8/GLES3 上通过：23 个创作状态、八次新上下文恢复与对应 1502×1001 完整画面逐像素一致、34 个独立雾／天空探针最大单通道误差 1，以及 12 个水面／环境画面对照。稳定反射与被遮挡普通透明变体逐像素不变；波浪及继承的反射色调映射分别有 392,234 与 8,378 个像素通道差大于 2。稳态波浪在主动恢复前的累计几何桥接字节保持 106,480。六张天空源页在纯水面阶段前全部退休，最终活动组合场景重新发布；退出恢复原前台与亮屏解锁。这里为注入输入及程序化原生 GPU 正确性，不是完整 Rally 游戏、性能或功耗认证。[实体组合记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-water-fog-sky-fold7-20261130.json)。
+
 ### Metal HDR 配置（iOS）
 
 实际 Metal 源码对接使用相同 WAT1 材质和原始创作公式，但**非空 Water3D 绘制行**需要显式协商的 PST1 场景线性配置。选择的 view 提供真实 `post:{...}`（空的明确 post 对象选择原有 HDR 默认），同时配置 `composablePost:true` 并声明 `world3d.composablePost` 与 `world3d.composableWater`。iOS 宿主数据包预检和 Metal 解码器均拒绝直接 LDR 水面行。仅镜面色调的 WAT1 描述符不需要副本或 HDR。导出器通过 `profile.waterRequiresPost` 描述限制；实际嵌入原生渲染器独立报告第 19 版。

@@ -1,0 +1,2506 @@
+{
+  "status": "passed",
+  "date": "2026-11-30T16:21:15.237Z",
+  "artifact": {
+    "bytes": 64813071,
+    "sha256": "9013bb7ad8a3ade57782832f404a2e81a568d21a8fa0ca9ce47dbbfdf2a2ce5f"
+  },
+  "cases": [
+    {
+      "name": "phase-1",
+      "step": 1,
+      "state": {
+        "id": 1,
+        "name": "fog-sky",
+        "expected": [
+          [
+            8,
+            8,
+            208,
+            164,
+            79,
+            3
+          ],
+          [
+            135,
+            88,
+            208,
+            164,
+            79,
+            3
+          ],
+          [
+            32,
+            48,
+            214,
+            131,
+            169,
+            3
+          ],
+          [
+            72,
+            48,
+            133,
+            149,
+            202,
+            3
+          ],
+          [
+            112,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            72,
+            16,
+            208,
+            164,
+            79,
+            5
+          ]
+        ],
+        "worldDraws": 4,
+        "skyDraws": 1,
+        "recoverySkyDraws": 1,
+        "cube": true,
+        "cubeBytes": 384,
+        "phase": "fog",
+        "globalStep": 1
+      },
+      "contexts": 1,
+      "frames": 236,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 4,
+        "worldTriangles": 7,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 209,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 840,
+        "generationSampledWorldTriangles": 1470,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 1,
+      "geometryBatchBridgeBytes": 332,
+      "residentPages": 6,
+      "uploads": 6,
+      "releases": 0,
+      "replacedPages": 0,
+      "screenSha256": "89bb538e0db52df7fb07b067af837e2136848d5e8b8772c7d492b75a8b9a70aa",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "0eab7cbbc70b4e6e49316993e02e8140c7908d4551b843e2285b6b5897872d2a",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              208,
+              164,
+              79
+            ],
+            "expected": [
+              208,
+              164,
+              79
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 135,
+            "y": 88,
+            "actual": [
+              208,
+              164,
+              79
+            ],
+            "expected": [
+              208,
+              164,
+              79
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 32,
+            "y": 48,
+            "actual": [
+              213,
+              131,
+              169
+            ],
+            "expected": [
+              214,
+              131,
+              169
+            ],
+            "delta": 1,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              133,
+              149,
+              202
+            ],
+            "expected": [
+              133,
+              149,
+              202
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 112,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 16,
+            "actual": [
+              208,
+              164,
+              79
+            ],
+            "expected": [
+              208,
+              164,
+              79
+            ],
+            "delta": 0,
+            "tolerance": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-2",
+      "step": 2,
+      "state": {
+        "id": 2,
+        "name": "rally-distances",
+        "expected": [
+          [
+            8,
+            8,
+            168,
+            114,
+            45,
+            3
+          ],
+          [
+            135,
+            88,
+            168,
+            114,
+            45,
+            3
+          ],
+          [
+            32,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            72,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            112,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            72,
+            16,
+            168,
+            114,
+            45,
+            5
+          ]
+        ],
+        "worldDraws": 4,
+        "skyDraws": 1,
+        "recoverySkyDraws": 1,
+        "cube": true,
+        "cubeBytes": 384,
+        "phase": "fog",
+        "globalStep": 2
+      },
+      "contexts": 1,
+      "frames": 1121,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 4,
+        "worldTriangles": 7,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 1069,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 1680,
+        "generationSampledWorldTriangles": 2940,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 1680,
+        "generationSampledFrames": 420
+      },
+      "geometryBatchPackets": 1,
+      "geometryBatchBridgeBytes": 332,
+      "residentPages": 6,
+      "uploads": 6,
+      "releases": 0,
+      "replacedPages": 0,
+      "screenSha256": "85dc63d58efe7bea5673df4e96b6b20f6f7c4bf082787573211d7ccbdefc31b3",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "86b032f3270c5167d47fbf09d33f4a697f56f7e889a8c75dbf482ea21c30ac8c",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              168,
+              114,
+              45
+            ],
+            "expected": [
+              168,
+              114,
+              45
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 135,
+            "y": 88,
+            "actual": [
+              168,
+              114,
+              45
+            ],
+            "expected": [
+              168,
+              114,
+              45
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 32,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 112,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 16,
+            "actual": [
+              168,
+              114,
+              45
+            ],
+            "expected": [
+              168,
+              114,
+              45
+            ],
+            "delta": 0,
+            "tolerance": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-3",
+      "step": 3,
+      "state": {
+        "id": 3,
+        "name": "sky-before-transparent",
+        "expected": [
+          [
+            8,
+            8,
+            168,
+            114,
+            45,
+            3
+          ],
+          [
+            135,
+            88,
+            168,
+            114,
+            45,
+            3
+          ],
+          [
+            32,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            72,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            112,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            72,
+            16,
+            129,
+            177,
+            112,
+            5
+          ]
+        ],
+        "worldDraws": 5,
+        "skyDraws": 1,
+        "recoverySkyDraws": 1,
+        "cube": true,
+        "cubeBytes": 384,
+        "phase": "fog",
+        "globalStep": 3
+      },
+      "contexts": 1,
+      "frames": 2100,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 9,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 2059,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 2730,
+        "generationSampledWorldTriangles": 4830,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 2520,
+        "generationSampledFrames": 630
+      },
+      "geometryBatchPackets": 1,
+      "geometryBatchBridgeBytes": 332,
+      "residentPages": 6,
+      "uploads": 6,
+      "releases": 0,
+      "replacedPages": 0,
+      "screenSha256": "df9c19595c781842360fe6226ca3a19f4450e996b3c975b4b47db23161db79b0",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "f37af1e799afba6b7fb5b5db358fec905199a0449c9bf2b5a7f91216d7b42e00",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              168,
+              114,
+              45
+            ],
+            "expected": [
+              168,
+              114,
+              45
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 135,
+            "y": 88,
+            "actual": [
+              168,
+              114,
+              45
+            ],
+            "expected": [
+              168,
+              114,
+              45
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 32,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 112,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 16,
+            "actual": [
+              129,
+              178,
+              112
+            ],
+            "expected": [
+              129,
+              177,
+              112
+            ],
+            "delta": 1,
+            "tolerance": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-4",
+      "step": 4,
+      "state": {
+        "id": 4,
+        "name": "restore-legacy-fog",
+        "expected": [
+          [
+            8,
+            8,
+            0,
+            0,
+            0,
+            3
+          ],
+          [
+            135,
+            88,
+            0,
+            0,
+            0,
+            3
+          ],
+          [
+            32,
+            48,
+            205,
+            135,
+            179,
+            3
+          ],
+          [
+            72,
+            48,
+            173,
+            144,
+            195,
+            3
+          ],
+          [
+            112,
+            48,
+            217,
+            128,
+            162,
+            3
+          ],
+          [
+            72,
+            16,
+            0,
+            0,
+            0,
+            5
+          ]
+        ],
+        "worldDraws": 3,
+        "skyDraws": 0,
+        "recoverySkyDraws": 0,
+        "cube": false,
+        "cubeBytes": 0,
+        "phase": "fog",
+        "globalStep": 4
+      },
+      "contexts": 1,
+      "frames": 2988,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 3,
+        "worldTriangles": 6,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 2935,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 3360,
+        "generationSampledWorldTriangles": 6090,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 3360,
+        "generationSampledFrames": 840
+      },
+      "geometryBatchPackets": 1,
+      "geometryBatchBridgeBytes": 332,
+      "residentPages": 0,
+      "uploads": 6,
+      "releases": 6,
+      "replacedPages": 0,
+      "screenSha256": "9575e771c5cd5028be0050b1bbe6e6abdc06c2320da88ecd49421c994f974d7b",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "3702d1afaf272cab5f890954d75025a43f3279aae0165c5ba1f74ad26759f4ad",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 135,
+            "y": 88,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 32,
+            "y": 48,
+            "actual": [
+              205,
+              135,
+              179
+            ],
+            "expected": [
+              205,
+              135,
+              179
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              173,
+              144,
+              195
+            ],
+            "expected": [
+              173,
+              144,
+              195
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 112,
+            "y": 48,
+            "actual": [
+              217,
+              128,
+              162
+            ],
+            "expected": [
+              217,
+              128,
+              162
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 16,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "delta": 0,
+            "tolerance": 7
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-5",
+      "step": 5,
+      "state": {
+        "id": 5,
+        "name": "mirror-refresh",
+        "expected": [
+          [
+            8,
+            8,
+            208,
+            164,
+            79,
+            3
+          ],
+          [
+            72,
+            48,
+            88,
+            136,
+            188,
+            6
+          ]
+        ],
+        "worldDraws": 3,
+        "skyDraws": 2,
+        "recoverySkyDraws": 2,
+        "cube": true,
+        "cubeBytes": 384,
+        "phase": "fog",
+        "globalStep": 5
+      },
+      "contexts": 1,
+      "frames": 3861,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 3,
+        "worldTriangles": 4,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 3816,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 3853,
+        "generationSampledWorldTriangles": 6794,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 4204,
+        "generationSampledFrames": 1051
+      },
+      "geometryBatchPackets": 1,
+      "geometryBatchBridgeBytes": 332,
+      "residentPages": 6,
+      "uploads": 12,
+      "releases": 6,
+      "replacedPages": 0,
+      "screenSha256": "3f261279e2a18fcdd00c4cff581c8ec9289c3561c67c7e26c797909fd4df1ee0",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "75c3e9d461d780fa0be0c11d63e9c71875e7dc268a05bd286db09dde365de2c1",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              208,
+              164,
+              79
+            ],
+            "expected": [
+              208,
+              164,
+              79
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              88,
+              136,
+              188
+            ],
+            "expected": [
+              88,
+              136,
+              188
+            ],
+            "delta": 0,
+            "tolerance": 8
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-6",
+      "step": 6,
+      "state": {
+        "id": 6,
+        "name": "mirror-reuse",
+        "expected": [
+          [
+            8,
+            8,
+            208,
+            164,
+            79,
+            3
+          ],
+          [
+            72,
+            48,
+            88,
+            136,
+            188,
+            6
+          ]
+        ],
+        "worldDraws": 2,
+        "skyDraws": 1,
+        "recoverySkyDraws": 2,
+        "cube": true,
+        "cubeBytes": 384,
+        "phase": "fog",
+        "globalStep": 6
+      },
+      "contexts": 1,
+      "frames": 4788,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 2,
+        "worldTriangles": 3,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 4733,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 4343,
+        "generationSampledWorldTriangles": 7494,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 5044,
+        "generationSampledFrames": 1261
+      },
+      "geometryBatchPackets": 1,
+      "geometryBatchBridgeBytes": 332,
+      "residentPages": 6,
+      "uploads": 12,
+      "releases": 6,
+      "replacedPages": 0,
+      "screenSha256": "532fc1aee47ec61c537d642c9eae34accee47eca5197db191b109c732499b801",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "75c3e9d461d780fa0be0c11d63e9c71875e7dc268a05bd286db09dde365de2c1",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              208,
+              164,
+              79
+            ],
+            "expected": [
+              208,
+              164,
+              79
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              88,
+              136,
+              188
+            ],
+            "expected": [
+              88,
+              136,
+              188
+            ],
+            "delta": 0,
+            "tolerance": 8
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-6-recovery",
+      "step": 6,
+      "state": {
+        "id": 6,
+        "name": "mirror-reuse",
+        "expected": [
+          [
+            8,
+            8,
+            208,
+            164,
+            79,
+            3
+          ],
+          [
+            72,
+            48,
+            88,
+            136,
+            188,
+            6
+          ]
+        ],
+        "worldDraws": 2,
+        "skyDraws": 1,
+        "recoverySkyDraws": 2,
+        "cube": true,
+        "cubeBytes": 384,
+        "phase": "fog",
+        "globalStep": 6
+      },
+      "contexts": 2,
+      "frames": 5350,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 2,
+      "geometryBatchBridgeBytes": 664,
+      "residentPages": 6,
+      "uploads": 18,
+      "releases": 12,
+      "replacedPages": 0,
+      "screenSha256": "532fc1aee47ec61c537d642c9eae34accee47eca5197db191b109c732499b801",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "75c3e9d461d780fa0be0c11d63e9c71875e7dc268a05bd286db09dde365de2c1",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              208,
+              164,
+              79
+            ],
+            "expected": [
+              208,
+              164,
+              79
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              88,
+              136,
+              188
+            ],
+            "expected": [
+              88,
+              136,
+              188
+            ],
+            "delta": 0,
+            "tolerance": 8
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-7",
+      "step": 7,
+      "state": {
+        "id": 7,
+        "name": "hdr-mirror-reuse",
+        "expected": [
+          [
+            8,
+            8,
+            233,
+            205,
+            125,
+            3
+          ],
+          [
+            72,
+            48,
+            147,
+            205,
+            232,
+            6
+          ]
+        ],
+        "worldDraws": 2,
+        "skyDraws": 1,
+        "recoverySkyDraws": 2,
+        "cube": true,
+        "cubeBytes": 384,
+        "phase": "fog",
+        "globalStep": 7
+      },
+      "contexts": 2,
+      "frames": 6223,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 2,
+        "worldTriangles": 3,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 6177,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 490,
+        "generationSampledWorldTriangles": 700,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 2,
+      "geometryBatchBridgeBytes": 664,
+      "residentPages": 6,
+      "uploads": 18,
+      "releases": 12,
+      "replacedPages": 0,
+      "screenSha256": "e44013706777f0546574e7487ee4164ff133f52fe129992f685f012951b457bf",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "c34cc2e3d4e116f6c5c104ac447340bd0f229e724b8ea54b3babb14dc8108c18",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              233,
+              205,
+              125
+            ],
+            "expected": [
+              233,
+              205,
+              125
+            ],
+            "delta": 0,
+            "tolerance": 5
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              147,
+              205,
+              232
+            ],
+            "expected": [
+              147,
+              205,
+              232
+            ],
+            "delta": 0,
+            "tolerance": 8
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-8",
+      "step": 8,
+      "state": {
+        "id": 8,
+        "name": "release-shared-cube",
+        "expected": [
+          [
+            8,
+            8,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            72,
+            48,
+            0,
+            0,
+            0,
+            1
+          ]
+        ],
+        "worldDraws": 0,
+        "skyDraws": 0,
+        "recoverySkyDraws": 0,
+        "cube": false,
+        "cubeBytes": 0,
+        "phase": "fog",
+        "globalStep": 8
+      },
+      "contexts": 2,
+      "frames": 7101,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 7053,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 490,
+        "generationSampledWorldTriangles": 700,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 1680,
+        "generationSampledFrames": 420
+      },
+      "geometryBatchPackets": 2,
+      "geometryBatchBridgeBytes": 664,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "a8e9ef982ff4edc250feb7c4b3e925ab9e1e2a0be097c6dadcfb303db1504158",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "954316b710f1a69f103a45d7ee7c1614a77d65edfdc52b17dcc086de0afe3c92",
+        "probes": [
+          {
+            "x": 8,
+            "y": 8,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "delta": 0,
+            "tolerance": 3
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "delta": 0,
+            "tolerance": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "phase-9",
+      "step": 9,
+      "state": {
+        "id": 0,
+        "name": "water-original",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 9
+      },
+      "contexts": 2,
+      "frames": 7985,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 7939,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 1820,
+        "generationSampledWorldTriangles": 444220,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 2520,
+        "generationSampledFrames": 630
+      },
+      "geometryBatchPackets": 3,
+      "geometryBatchBridgeBytes": 106480,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "a6e2070a34c63da1cd38186cc7d95f088ea5a9cfaf47ad7de196e85a50f7ead7",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "e9ee2141c4d2f5a2f1b031a2e5441fd020138d2f8e6fe7f142da22e60fa3bb07",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-10",
+      "step": 10,
+      "state": {
+        "id": 1,
+        "name": "water-steady",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 10
+      },
+      "contexts": 2,
+      "frames": 8954,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 8902,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 3155,
+        "generationSampledWorldTriangles": 889836,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 3364,
+        "generationSampledFrames": 841
+      },
+      "geometryBatchPackets": 3,
+      "geometryBatchBridgeBytes": 106480,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "a6e2070a34c63da1cd38186cc7d95f088ea5a9cfaf47ad7de196e85a50f7ead7",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "e9ee2141c4d2f5a2f1b031a2e5441fd020138d2f8e6fe7f142da22e60fa3bb07",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-11",
+      "step": 11,
+      "state": {
+        "id": 2,
+        "name": "water-wave",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 11
+      },
+      "contexts": 2,
+      "frames": 9865,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 9813,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 4485,
+        "generationSampledWorldTriangles": 1333356,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 4204,
+        "generationSampledFrames": 1051
+      },
+      "geometryBatchPackets": 3,
+      "geometryBatchBridgeBytes": 106480,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "7876ebb1a080d7fbc97ac6f41220cc335f29d3a87b1f101c0c49ed330927d16b",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "32161ace9df6fb29461f119bc986bbc3751d813200263f80fccaf8082a2a2b21",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-11-recovery",
+      "step": 11,
+      "state": {
+        "id": 2,
+        "name": "water-wave",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 11
+      },
+      "contexts": 3,
+      "frames": 10448,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 4,
+      "geometryBatchBridgeBytes": 212296,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "7876ebb1a080d7fbc97ac6f41220cc335f29d3a87b1f101c0c49ed330927d16b",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "32161ace9df6fb29461f119bc986bbc3751d813200263f80fccaf8082a2a2b21",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-12",
+      "step": 12,
+      "state": {
+        "id": 3,
+        "name": "water-under-transparent",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 12
+      },
+      "contexts": 3,
+      "frames": 11357,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 6,
+        "worldTriangles": 2108,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 11294,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 1610,
+        "generationSampledWorldTriangles": 446880,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 5,
+      "geometryBatchBridgeBytes": 214108,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "93dfa61ba16cd2f783283217e375ee7f6a07efe80fd0f6b0adff8ed5a644b1a5",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "32161ace9df6fb29461f119bc986bbc3751d813200263f80fccaf8082a2a2b21",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-13",
+      "step": 13,
+      "state": {
+        "id": 4,
+        "name": "water-front-transparent",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 13
+      },
+      "contexts": 3,
+      "frames": 12256,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 6,
+        "worldTriangles": 2108,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 12205,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 3220,
+        "generationSampledWorldTriangles": 893760,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 1680,
+        "generationSampledFrames": 420
+      },
+      "geometryBatchPackets": 6,
+      "geometryBatchBridgeBytes": 215920,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "3626c68ddbffa5ff020b9647595e3240e170bc6f5357b5ffe441b25f17dc27c6",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "ce5f76e8231a75a4e44086ec762cbde0e74fccd40c22ec6384b7614ccb292704",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-14",
+      "step": 14,
+      "state": {
+        "id": 5,
+        "name": "water-opaque-replacement",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 14
+      },
+      "contexts": 3,
+      "frames": 13155,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 13105,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 4550,
+        "generationSampledWorldTriangles": 1337280,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 2520,
+        "generationSampledFrames": 630
+      },
+      "geometryBatchPackets": 6,
+      "geometryBatchBridgeBytes": 215920,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "440b0b10d95785f9d9043ff5e6a03f16b61cf7551c48dd622c3502b611dfb066",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "0b0cfedc748a8d94324b7ea461eea0173debb39fc19f15f023d168176c2b1729",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-15",
+      "step": 15,
+      "state": {
+        "id": 6,
+        "name": "water-mirror-none",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 15
+      },
+      "contexts": 3,
+      "frames": 14060,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 14005,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 5880,
+        "generationSampledWorldTriangles": 1780800,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 3360,
+        "generationSampledFrames": 840
+      },
+      "geometryBatchPackets": 6,
+      "geometryBatchBridgeBytes": 215920,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "23d72b1c7546abc05e21c671f9d00a4efdaa2cb7acab70a9686e640dc6f91d15",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "7f8d4d4fe0e49ac5c13a877f32018808a626662120082b2f776876eeb7d62116",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-15-recovery",
+      "step": 15,
+      "state": {
+        "id": 6,
+        "name": "water-mirror-none",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 15
+      },
+      "contexts": 4,
+      "frames": 14633,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 7,
+      "geometryBatchBridgeBytes": 321736,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "23d72b1c7546abc05e21c671f9d00a4efdaa2cb7acab70a9686e640dc6f91d15",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "7f8d4d4fe0e49ac5c13a877f32018808a626662120082b2f776876eeb7d62116",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-16",
+      "step": 16,
+      "state": {
+        "id": 7,
+        "name": "water-hdr",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 16
+      },
+      "contexts": 4,
+      "frames": 15582,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 15527,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 1330,
+        "generationSampledWorldTriangles": 443520,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 7,
+      "geometryBatchBridgeBytes": 321736,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "f6afabfb000dfddc2b771a85fe733dca7fcd320e73741a00473a81d5e6a8d9a0",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "5ac25c0f222eb6cfc671010a9717931af450822f4787a581c51e00e39892cf99",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-16-recovery",
+      "step": 16,
+      "state": {
+        "id": 7,
+        "name": "water-hdr",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 16
+      },
+      "contexts": 5,
+      "frames": 16157,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 8,
+      "geometryBatchBridgeBytes": 427552,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "f6afabfb000dfddc2b771a85fe733dca7fcd320e73741a00473a81d5e6a8d9a0",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "5ac25c0f222eb6cfc671010a9717931af450822f4787a581c51e00e39892cf99",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-17",
+      "step": 17,
+      "state": {
+        "id": 8,
+        "name": "water-cleared",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 17
+      },
+      "contexts": 5,
+      "frames": 17050,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 4,
+        "worldTriangles": 48,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 17004,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 840,
+        "generationSampledWorldTriangles": 10080,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 8,
+      "geometryBatchBridgeBytes": 427552,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "8b031e15b340fbc584e18701427d2c5dfddd1347b495f60a3914b8bcbd8c186b",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "a84c17f58267471312f5d30e1cd59b01ea3855eb7f5036eb886d1a9b0b8a9ab6",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-17-recovery",
+      "step": 17,
+      "state": {
+        "id": 8,
+        "name": "water-cleared",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 17
+      },
+      "contexts": 6,
+      "frames": 17627,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 9,
+      "geometryBatchBridgeBytes": 434728,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "8b031e15b340fbc584e18701427d2c5dfddd1347b495f60a3914b8bcbd8c186b",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "a84c17f58267471312f5d30e1cd59b01ea3855eb7f5036eb886d1a9b0b8a9ab6",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-18",
+      "step": 18,
+      "state": {
+        "id": 9,
+        "name": "water-copy-control",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 18
+      },
+      "contexts": 6,
+      "frames": 18516,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 4,
+        "worldTriangles": 2084,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 18462,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 840,
+        "generationSampledWorldTriangles": 437640,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 10,
+      "geometryBatchBridgeBytes": 533392,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "53a0b184ae7a25a39d091e73d6b15619fd345830e2cac619d7ce2d0fc19b57af",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "d94934655bca2a2d4db26bd6d3ed7596b6c04713e2f8c6a7b77d0114a0f82d2e",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-19",
+      "step": 19,
+      "state": {
+        "id": 10,
+        "name": "water-copy-hidden-blend",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 19
+      },
+      "contexts": 6,
+      "frames": 19415,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 19362,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 1890,
+        "generationSampledWorldTriangles": 877800,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 1680,
+        "generationSampledFrames": 420
+      },
+      "geometryBatchPackets": 11,
+      "geometryBatchBridgeBytes": 535204,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "53a0b184ae7a25a39d091e73d6b15619fd345830e2cac619d7ce2d0fc19b57af",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "d94934655bca2a2d4db26bd6d3ed7596b6c04713e2f8c6a7b77d0114a0f82d2e",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-20",
+      "step": 20,
+      "state": {
+        "id": 11,
+        "name": "water-copy-hidden-blend-color",
+        "recover": false,
+        "phase": "water",
+        "globalStep": 20
+      },
+      "contexts": 6,
+      "frames": 20318,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2096,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 20268,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 2940,
+        "generationSampledWorldTriangles": 1317960,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 2520,
+        "generationSampledFrames": 630
+      },
+      "geometryBatchPackets": 11,
+      "geometryBatchBridgeBytes": 535204,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "53a0b184ae7a25a39d091e73d6b15619fd345830e2cac619d7ce2d0fc19b57af",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "d94934655bca2a2d4db26bd6d3ed7596b6c04713e2f8c6a7b77d0114a0f82d2e",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-21",
+      "step": 21,
+      "state": {
+        "id": 12,
+        "name": "water-copy-opaque-color",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 21
+      },
+      "contexts": 6,
+      "frames": 21214,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 4,
+        "worldTriangles": 2084,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 21163,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 3780,
+        "generationSampledWorldTriangles": 1755600,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 3360,
+        "generationSampledFrames": 840
+      },
+      "geometryBatchPackets": 11,
+      "geometryBatchBridgeBytes": 535204,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "f5f49dd3b780211d3aa4da58b142e486c7ce0d759e1311bf6c7cb6161cf25a89",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "a79c2eca65073b23da499d17bddc526306df5b69e1c8622110f0e92ead1ab321",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-21-recovery",
+      "step": 21,
+      "state": {
+        "id": 12,
+        "name": "water-copy-opaque-color",
+        "recover": true,
+        "phase": "water",
+        "globalStep": 21
+      },
+      "contexts": 7,
+      "frames": 21784,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 12,
+      "geometryBatchBridgeBytes": 639232,
+      "residentPages": 0,
+      "uploads": 18,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "f5f49dd3b780211d3aa4da58b142e486c7ce0d759e1311bf6c7cb6161cf25a89",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "a79c2eca65073b23da499d17bddc526306df5b69e1c8622110f0e92ead1ab321",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-22",
+      "step": 22,
+      "state": {
+        "id": 0,
+        "name": "water-fog-sky-full",
+        "phase": "combined",
+        "globalStep": 22,
+        "recover": true
+      },
+      "contexts": 7,
+      "frames": 22671,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2085,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 22633,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 1330,
+        "generationSampledWorldTriangles": 440440,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 12,
+      "geometryBatchBridgeBytes": 639232,
+      "residentPages": 6,
+      "uploads": 24,
+      "releases": 18,
+      "replacedPages": 0,
+      "screenSha256": "4a54c0b596391bdae80fa7d88de283359b1b921ca718205ef77f59c38e5fba45",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "f6b6d8245fd16332130bc13593d2c3a500a65d04522af72a4cb800cf5d718a58",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-22-recovery",
+      "step": 22,
+      "state": {
+        "id": 0,
+        "name": "water-fog-sky-full",
+        "phase": "combined",
+        "globalStep": 22,
+        "recover": true
+      },
+      "contexts": 8,
+      "frames": 23239,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 13,
+      "geometryBatchBridgeBytes": 743260,
+      "residentPages": 6,
+      "uploads": 30,
+      "releases": 24,
+      "replacedPages": 0,
+      "screenSha256": "4a54c0b596391bdae80fa7d88de283359b1b921ca718205ef77f59c38e5fba45",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "f6b6d8245fd16332130bc13593d2c3a500a65d04522af72a4cb800cf5d718a58",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-23",
+      "step": 23,
+      "state": {
+        "id": 1,
+        "name": "water-fog-sky-background-changed",
+        "phase": "combined",
+        "globalStep": 23,
+        "recover": true
+      },
+      "contexts": 8,
+      "frames": 24125,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 5,
+        "worldTriangles": 2085,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4,
+        "sampledFrameId": 24080,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 1330,
+        "generationSampledWorldTriangles": 440440,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 840,
+        "generationSampledFrames": 210
+      },
+      "geometryBatchPackets": 13,
+      "geometryBatchBridgeBytes": 743260,
+      "residentPages": 6,
+      "uploads": 30,
+      "releases": 24,
+      "replacedPages": 0,
+      "screenSha256": "d2309b4689a183c515dc9a54f1121b75779bc18ff321a271bc5ecf817f6a20d1",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "315c0f722caaeb0402beada8ce3c78346f7b8728a5a1226575b32001a32deaaf",
+        "probes": []
+      }
+    },
+    {
+      "name": "phase-23-recovery",
+      "step": 23,
+      "state": {
+        "id": 1,
+        "name": "water-fog-sky-background-changed",
+        "phase": "combined",
+        "globalStep": 23,
+        "recover": true
+      },
+      "contexts": 9,
+      "frames": 24691,
+      "world": {
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 0,
+        "worldDrawCalls": 0,
+        "worldTriangles": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 0,
+        "sampledFrameId": -1,
+        "generationSampledUploadedBytes": 0,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 0,
+        "generationSampledWorldDrawCalls": 0,
+        "generationSampledWorldTriangles": 0,
+        "generationSampledInstancedTriangles": 0,
+        "generationSampledInstanceSectionWireBytes": 0,
+        "generationSampledFrames": 0
+      },
+      "geometryBatchPackets": 14,
+      "geometryBatchBridgeBytes": 847288,
+      "residentPages": 6,
+      "uploads": 36,
+      "releases": 30,
+      "replacedPages": 0,
+      "screenSha256": "3109e6d54afe04e9e1484bf2eee1b8cc9e1284a3a162d27950acf33378d6ed1a",
+      "sample": {
+        "width": 1502,
+        "height": 1001,
+        "surfaceSha256": "315c0f722caaeb0402beada8ce3c78346f7b8728a5a1226575b32001a32deaaf",
+        "probes": []
+      }
+    }
+  ],
+  "health": [
+    {
+      "at": "2026-11-30T16:21:16.1Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:21:36.73Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:21:56.365Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:22:17.121Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:22:36.831Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:22:56.469Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:23:16.321Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:23:39.082Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:24:00.487Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:24:20.245Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T16:24:42.447Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    }
+  ],
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true,
+    "input": "Android shell injected taps, not human input"
+  },
+  "relations": [
+    {
+      "a": "phase-9",
+      "b": "phase-10",
+      "kind": "same",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 0,
+      "exactDifferentPixels": 0,
+      "maxChannelDifference": 0
+    },
+    {
+      "a": "phase-10",
+      "b": "phase-11",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 392234,
+      "exactDifferentPixels": 448109,
+      "maxChannelDifference": 214
+    },
+    {
+      "a": "phase-11",
+      "b": "phase-12",
+      "kind": "same",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 0,
+      "exactDifferentPixels": 0,
+      "maxChannelDifference": 0
+    },
+    {
+      "a": "phase-11",
+      "b": "phase-13",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 17665,
+      "exactDifferentPixels": 21904,
+      "maxChannelDifference": 65
+    },
+    {
+      "a": "phase-13",
+      "b": "phase-14",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 605964,
+      "exactDifferentPixels": 607338,
+      "maxChannelDifference": 181
+    },
+    {
+      "a": "phase-14",
+      "b": "phase-15",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 8378,
+      "exactDifferentPixels": 28307,
+      "maxChannelDifference": 8
+    },
+    {
+      "a": "phase-15",
+      "b": "phase-16",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 1137055,
+      "exactDifferentPixels": 1464545,
+      "maxChannelDifference": 138
+    },
+    {
+      "a": "phase-16",
+      "b": "phase-17",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 433876,
+      "exactDifferentPixels": 501319,
+      "maxChannelDifference": 212
+    },
+    {
+      "a": "phase-18",
+      "b": "phase-19",
+      "kind": "same",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 0,
+      "exactDifferentPixels": 0,
+      "maxChannelDifference": 0
+    },
+    {
+      "a": "phase-19",
+      "b": "phase-20",
+      "kind": "same",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 0,
+      "exactDifferentPixels": 0,
+      "maxChannelDifference": 0
+    },
+    {
+      "a": "phase-20",
+      "b": "phase-21",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 613026,
+      "exactDifferentPixels": 614088,
+      "maxChannelDifference": 181
+    },
+    {
+      "a": "phase-22",
+      "b": "phase-23",
+      "kind": "changed",
+      "width": 1502,
+      "height": 1001,
+      "differentPixels": 812866,
+      "exactDifferentPixels": 1134171,
+      "maxChannelDifference": 65
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": "Native trimmed V8/GLES3 signed Release procedural combined FOG2/SKY1/WAT1 probe, 23 states and 8 physical context recoveries. Injected taps; no full original Rally acceptance.",
+  "sourceRevision": "d470403be978bce7e975d271bd9ee0afaca9dfdb",
+  "beforeAfter": {
+    "cleanupFailures": 0,
+    "restoredForeground": true,
+    "awakeAfter": true,
+    "inputReadyAfter": true,
+    "keyguardAfter": false,
+    "keyguardBefore": false,
+    "stayOnRestored": true,
+    "awakeBefore": true
+  },
+  "identity": {
+    "driverSHA256": "691df7964cda8943f4472ab19db11503754b195e8baaf9f352af7940d242ca76",
+    "gameAdapterSHA256": "954717845ce47db50c65d61a491cd3b0a2d177f459a13ef4247133a7a28546d2",
+    "aarSHA256": "e90eb3192966f6a1af9a721f6d00f409f71cd76a33883c6f2d2645ad54a0db32",
+    "production": {
+      "runtime-sdk/project/world3d-fog-sky-probe.mjs": "0b4eb4ebf2a867f7c25a8dc9a5d7a2f7d5815610ead2c0a591b34e5aa4b25e0b",
+      "runtime-sdk/native/src/world_sky.frag": "2f769b8a5741da6367d494d450c03a3b9ea2d4e7676cc07b3093901e381b8e69",
+      "runtime-sdk/native/src/world_standard.frag": "f8d394f609fc31e0e77f0511e549a1d3e7b646ee2084b5c3e41bc431c28cd74f",
+      "runtime-sdk/native/src/world_gles.rs": "b3e80a8f9d7d4fa6e23b1f9b8ec023589dc12d9ea4b0763f2b310c0c8c6d3d8e",
+      "runtime-sdk/project/world3d-water-probe.mjs": "a08a74f49c32d82bc1fdccb3a9491266469f0adac395a15256f813705a647397"
+    },
+    "scriptSHA256": "9dad8cf6bf980fc65319219df8abebc6f2beadc4ba99a06a0460fdcbcae5b898"
+  }
+}

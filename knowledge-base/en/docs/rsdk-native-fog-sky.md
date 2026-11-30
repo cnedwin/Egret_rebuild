@@ -33,3 +33,5 @@ Reproduce the source corpus from a built engine using:
     node --input-type=module -e "import {writeWorldFogSkyFixtures} from './runtime-sdk/project/world3d-fog-sky-fixtures.mjs';writeWorldFogSkyFixtures(process.argv[1])" EXISTING_DIRECTORY
 
 The same host-neutral scene is in `runtime-sdk/project/world3d-fog-sky-probe.mjs`. Rust packet/ABI and Android JVM replay regressions validate the actual decoder, resource dependency, rejection/reset, and nested profile admission.
+
+Physical Fold7 qualification reuses this scene in the combined water route, including six-page cube retirement, actual mirror and HDR color, and exact context recovery. See the [combined physical scope](rsdk-native-composable-water.md).

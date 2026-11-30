@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "originRole": "First-party physical Fold7 scoped native fog, sky and water validation; sanitized, no original game assets or private paths.",
+      "path": "verification/devices/rsdk-native-water-fog-sky-fold7-20261130.json"
+    },
+    {
+      "originRole": "First-party physical Fold7 scoped thin transmission validation and preserved USB interruption; sanitized, no original game assets or private paths.",
+      "path": "verification/devices/rsdk-native-thin-transmission-fold7-20261201.json"
+    }
+  ],
+  "documents": []
+}

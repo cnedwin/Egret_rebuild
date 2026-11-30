@@ -33,3 +33,5 @@
     node --input-type=module -e "import {writeWorldFogSkyFixtures} from './runtime-sdk/project/world3d-fog-sky-fixtures.mjs';writeWorldFogSkyFixtures(process.argv[1])" EXISTING_DIRECTORY
 
 同一宿主无关场景位于 `runtime-sdk/project/world3d-fog-sky-probe.mjs`。Rust 帧包／ABI 和 Android JVM 回放回归验证真实解码器、资源依赖、拒绝／重置及嵌套配置准入。
+
+实体 Fold7 验收在组合水面路线复用本场景，覆盖六张立方体源页退休、实际反射及 HDR 色彩和精确上下文恢复。见[组合实体范围](rsdk-native-composable-water.md)。
