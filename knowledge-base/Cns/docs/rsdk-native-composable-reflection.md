@@ -49,3 +49,7 @@ Windows RTX 5090 Laptop，实际 ANGLE D3D11 GLES3：五个共享夹具状态包
 Android JVM 传输检查 REF1 格式，保留颜色／数据纹理访问；原生 Rust 验证共享解码及目标预算。Android 与 OpenHarmony ARM64 Rust 交叉目标检查通过。共享 Metal 夹具消费同样的五组包；实体 Apple 设备及后续平台执行需单列结果。不可据此声称完整原作高画质或全游戏兼容。
 
 受保护的 [Apple CI #651](https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010) 实际执行五个 Metal 反射状态（8,552 个变化像素），驻留组合、复用、释放和恢复均通过；实体 iPhone 及后续组合场景仍须分别验证。
+
+### 复用旧反射时的恢复语义
+
+同刻完整恢复固定当前主绘制、相机、骨骼、采样器、反射策略及其他逻辑状态。若已确认帧刻意沿用上一次周期的旧反射纹理，图形上下文丢失时这些旧像素也丢失。恢复依据当前已捕获逻辑反射重绘，建立新的已确认反射标识并延续既有间隔；不保证过期纹理像素指纹。原始《风雪山神庙》后段受控路线保留首次严格像素对照失败记录，将差异定位于反射接收面（或其泛光贡献）；后续原生绘制复用新标识，未重传贴图或几何。[范围证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/native-exact-original-late-snowtemple-windows-20261130.json)。

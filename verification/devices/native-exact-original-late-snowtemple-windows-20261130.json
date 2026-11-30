@@ -1,0 +1,832 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "source": {
+    "repository": "cnedwin/PortedGamesEgret",
+    "path": "SnowTemple",
+    "revision": "8b7db2a36a58499020aa93fe11bbedb29f96dffe",
+    "route": "Unmodified original author-provided auto bot and seed 7; no state mutation or alternate scene"
+  },
+  "engine": {
+    "repository": "cnedwin/Egret_rebuild",
+    "revision": "a915a22565608deae7dfc88168cd6a80d5cace71"
+  },
+  "device": {
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "physicalSurface": [
+      1440,
+      810
+    ],
+    "sceneTarget": [
+      1440,
+      810
+    ],
+    "quality": "high"
+  },
+  "sourceRoute": {
+    "steps": 4990,
+    "stage": "done",
+    "mode": "result",
+    "roles": [
+      "hero",
+      "blade",
+      "shield",
+      "bow",
+      "lu"
+    ],
+    "events": [
+      "stage-road-0",
+      "stage-yard-0",
+      "hero-stars",
+      "hero-cut",
+      "mirror-enter",
+      "mirror-exit",
+      "stage-yard-1",
+      "hero-hurt",
+      "hero-rain",
+      "stage-gate-1",
+      "choice",
+      "stage-boss-1",
+      "boss-roam",
+      "boss-windup",
+      "boss-strike",
+      "boss-recover",
+      "boss-rage",
+      "stage-done-1"
+    ],
+    "packets": 40,
+    "packetErrors": 0,
+    "largestDrawPacketBytes": 1598560,
+    "largestGeometryBatchBytes": 2097152,
+    "limitPerPacket": 2097152,
+    "observedSourceErrors": 0
+  },
+  "nativeGpu": {
+    "prewarmPrograms": 38,
+    "prewarmCpuSingleSampleMs": 2712.708799983375,
+    "frames": [
+      {
+        "name": "mirror-enter",
+        "pixelSha256": "856697e3907d386b9ad84f24013fc773da46e0d55b482d1b869390dbb93fbc93",
+        "reflectionFlags": 3,
+        "packetBytes": 1494080,
+        "geometryBatchBytes": 36040820,
+        "pageTransferBytes": 52728728,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 449.43310000235215,
+        "geometryBytes": 36039284,
+        "instanceBytes": 1325856,
+        "uploadBytes": 1325856,
+        "gpuCopyBytes": 0,
+        "worldDraws": 113,
+        "instanceDraws": 12,
+        "worldTriangles": 6298885,
+        "instanceTriangles": 3794230
+      },
+      {
+        "name": "mirror-enter-steady",
+        "pixelSha256": "978c986306de60c7eccedd909dffac4c73a72bfb5377a7dd3c29f5cb0c40d5b0",
+        "reflectionFlags": 2,
+        "packetBytes": 242656,
+        "geometryBatchBytes": 0,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 2.344899985473603,
+        "geometryBytes": 36039284,
+        "instanceBytes": 1325296,
+        "uploadBytes": 91216,
+        "gpuCopyBytes": 144,
+        "worldDraws": 75,
+        "instanceDraws": 10,
+        "worldTriangles": 4435602,
+        "instanceTriangles": 2772622
+      },
+      {
+        "name": "mirror-exit",
+        "pixelSha256": "e0e3e5dffb7bfb86d1e2ca8130c5eaee9d4a7828ad0fdd7a6b8a7971e4cb8b37",
+        "reflectionFlags": null,
+        "packetBytes": 1512692,
+        "geometryBatchBytes": 36069548,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 7.774300000164658,
+        "geometryBytes": 36067884,
+        "instanceBytes": 1323536,
+        "uploadBytes": 1323536,
+        "gpuCopyBytes": 0,
+        "worldDraws": 92,
+        "instanceDraws": 10,
+        "worldTriangles": 4488632,
+        "instanceTriangles": 2772626
+      },
+      {
+        "name": "mirror-exit-steady",
+        "pixelSha256": "571e7a4551923f96661b1eadbc721d97a1811b953c58e62ffc91f43a9c9300d5",
+        "reflectionFlags": null,
+        "packetBytes": 263580,
+        "geometryBatchBytes": 0,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 1.888600003439933,
+        "geometryBytes": 36067884,
+        "instanceBytes": 1323776,
+        "uploadBytes": 91376,
+        "gpuCopyBytes": 400,
+        "worldDraws": 91,
+        "instanceDraws": 10,
+        "worldTriangles": 4469470,
+        "instanceTriangles": 2772632
+      },
+      {
+        "name": "stage-yard-1",
+        "pixelSha256": "b2ea79dca6bc9c4bb477ff8312b7404c2835ff9723182a81564f955b045b2945",
+        "reflectionFlags": 3,
+        "packetBytes": 1525564,
+        "geometryBatchBytes": 42117924,
+        "pageTransferBytes": 5832704,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 7.7680000104010105,
+        "geometryBytes": 42116100,
+        "instanceBytes": 1323600,
+        "uploadBytes": 1323600,
+        "gpuCopyBytes": 0,
+        "worldDraws": 181,
+        "instanceDraws": 12,
+        "worldTriangles": 7362792,
+        "instanceTriangles": 3828234
+      },
+      {
+        "name": "stage-yard-1-steady",
+        "pixelSha256": "8be4644aa22b19a2fea16ada5d6db5b2972375d1aa4fa4a7ccee1787e0ae9ad9",
+        "reflectionFlags": 2,
+        "packetBytes": 254624,
+        "geometryBatchBytes": 0,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 1.8205000087618828,
+        "geometryBytes": 42116100,
+        "instanceBytes": 1323760,
+        "uploadBytes": 89216,
+        "gpuCopyBytes": 496,
+        "worldDraws": 120,
+        "instanceDraws": 10,
+        "worldTriangles": 5151802,
+        "instanceTriangles": 2772582
+      },
+      {
+        "name": "hero-rain",
+        "pixelSha256": "50d637a138d2470547e825ff1f397025d64c38cca6c3417ea13eb8b343d63448",
+        "reflectionFlags": 3,
+        "packetBytes": 1498976,
+        "geometryBatchBytes": 57719944,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 8.619000029284507,
+        "geometryBytes": 57717672,
+        "instanceBytes": 1328880,
+        "uploadBytes": 1328880,
+        "gpuCopyBytes": 0,
+        "worldDraws": 158,
+        "instanceDraws": 12,
+        "worldTriangles": 7324714,
+        "instanceTriangles": 3998592
+      },
+      {
+        "name": "hero-rain-steady",
+        "pixelSha256": "120e6011886198213fe51b41a46a01e19b8311decea595faa6c9527e5c1df86b",
+        "reflectionFlags": 2,
+        "packetBytes": 248616,
+        "geometryBatchBytes": 0,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 1.7816000035963953,
+        "geometryBytes": 57717672,
+        "instanceBytes": 1329040,
+        "uploadBytes": 95136,
+        "gpuCopyBytes": 272,
+        "worldDraws": 107,
+        "instanceDraws": 10,
+        "worldTriangles": 5052002,
+        "instanceTriangles": 2772706
+      },
+      {
+        "name": "stage-gate-1",
+        "pixelSha256": "5f4bb2b716c6ef4bc7cdcb553fe6064f8d49670f39545f659c838478a994426d",
+        "reflectionFlags": 3,
+        "packetBytes": 1409712,
+        "geometryBatchBytes": 57714968,
+        "pageTransferBytes": 121512,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 8.60499998088926,
+        "geometryBytes": 57712760,
+        "instanceBytes": 1330320,
+        "uploadBytes": 1330320,
+        "gpuCopyBytes": 0,
+        "worldDraws": 236,
+        "instanceDraws": 12,
+        "worldTriangles": 7327222,
+        "instanceTriangles": 3998632
+      },
+      {
+        "name": "stage-gate-1-steady",
+        "pixelSha256": "ba979c73c234f19f143f67a08f2252849e98241dcc2fea7817a2306bbab4e2f9",
+        "reflectionFlags": 2,
+        "packetBytes": 261132,
+        "geometryBatchBytes": 0,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 1.6670000040903687,
+        "geometryBytes": 57712760,
+        "instanceBytes": 1330416,
+        "uploadBytes": 97424,
+        "gpuCopyBytes": 1536,
+        "worldDraws": 148,
+        "instanceDraws": 10,
+        "worldTriangles": 5019572,
+        "instanceTriangles": 2772742
+      },
+      {
+        "name": "boss-rage",
+        "pixelSha256": "baf7a9fad20a7c81ea44dec90d43b919c477ef42e0f45328605f8d42ea1d53cc",
+        "reflectionFlags": 3,
+        "packetBytes": 1372560,
+        "geometryBatchBytes": 44023752,
+        "pageTransferBytes": 21216,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 16.361699963454157,
+        "geometryBytes": 44022120,
+        "instanceBytes": 1330672,
+        "uploadBytes": 1330672,
+        "gpuCopyBytes": 0,
+        "worldDraws": 102,
+        "instanceDraws": 13,
+        "worldTriangles": 6557414,
+        "instanceTriangles": 3930938
+      },
+      {
+        "name": "boss-rage-steady",
+        "pixelSha256": "5ead1a90d7de3a2c68711fc377e9c349a02ac48408c1ba71bdbe0204553facfc",
+        "reflectionFlags": 2,
+        "packetBytes": 122752,
+        "geometryBatchBytes": 0,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 1.4335000305436552,
+        "geometryBytes": 44022120,
+        "instanceBytes": 1330912,
+        "uploadBytes": 97648,
+        "gpuCopyBytes": 240,
+        "worldDraws": 71,
+        "instanceDraws": 11,
+        "worldTriangles": 5218420,
+        "instanceTriangles": 3351844
+      },
+      {
+        "name": "chapter-result",
+        "pixelSha256": "82ec26e2606d4e7b1c5742ce60aa85d0148ec747b18bad416d9cf745f33639ea",
+        "reflectionFlags": 3,
+        "packetBytes": 1352700,
+        "geometryBatchBytes": 43294316,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 5.285600025672466,
+        "geometryBytes": 43292844,
+        "instanceBytes": 1320736,
+        "uploadBytes": 1320736,
+        "gpuCopyBytes": 0,
+        "worldDraws": 97,
+        "instanceDraws": 10,
+        "worldTriangles": 6206160,
+        "instanceTriangles": 3453564
+      }
+    ],
+    "restored": [
+      {
+        "name": "mirror-enter-steady",
+        "pixelSha256": "7c9e6ba2524d7a7b13363355a65c1387948b843b3ae6681e3db2f41ab51e361b",
+        "exactPixelMatch": false,
+        "comparison": {
+          "maxChannelDifference": 7,
+          "changedComponents": 677,
+          "differentPixels": 521
+        },
+        "pixelBounds": [
+          672,
+          43,
+          884,
+          430
+        ],
+        "originalReflectionFlags": 2,
+        "recoveryReflectionFlags": 3,
+        "packetBytes": 1493520,
+        "geometryBatchBytes": 36040820,
+        "pageTransferBytes": 52728728,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 2999.850400025025,
+        "geometryBytes": 36039284,
+        "instanceBytes": 1325296,
+        "uploadBytes": 1325296,
+        "gpuCopyBytes": 0,
+        "worldDraws": 113,
+        "instanceDraws": 12,
+        "worldTriangles": 6298871,
+        "instanceTriangles": 3794216,
+        "hudPacketSha256": "776836368a896d8b7632a3eac60311f5bceee8ad575b7edaab15a883f68359c8",
+        "hudPacketIdentical": true,
+        "samePageReceipt": true,
+        "nonReflectionMaterialAndPostLanesEqual": true,
+        "unexpectedLaneChanges": [],
+        "receiverProjectedBounds": [
+          562,
+          0,
+          886,
+          809
+        ],
+        "visibleReceiverTriangles": 210,
+        "differenceWithinReceiverBounds": true,
+        "drawTableIdentical": true,
+        "cameraAndClearIdentical": true,
+        "originalMirrorContentFrame": 729,
+        "recoveryMirrorContentFrame": 730
+      },
+      {
+        "name": "mirror-exit-steady",
+        "pixelSha256": "571e7a4551923f96661b1eadbc721d97a1811b953c58e62ffc91f43a9c9300d5",
+        "exactPixelMatch": true,
+        "comparison": {
+          "maxChannelDifference": 0,
+          "changedComponents": 0,
+          "differentPixels": 0
+        },
+        "pixelBounds": null,
+        "originalReflectionFlags": null,
+        "recoveryReflectionFlags": null,
+        "packetBytes": 1512764,
+        "geometryBatchBytes": 36069548,
+        "pageTransferBytes": 52728728,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 2983.979999960866,
+        "geometryBytes": 36067884,
+        "instanceBytes": 1323776,
+        "uploadBytes": 1323776,
+        "gpuCopyBytes": 0,
+        "worldDraws": 91,
+        "instanceDraws": 10,
+        "worldTriangles": 4469470,
+        "instanceTriangles": 2772632,
+        "hudPacketSha256": "95ef8844efa223cee7e30803449adc0d44037ac9f4c6d87630dfd6afe009a9a2",
+        "hudPacketIdentical": true,
+        "samePageReceipt": true,
+        "nonReflectionMaterialAndPostLanesEqual": true,
+        "unexpectedLaneChanges": [],
+        "drawTableIdentical": true,
+        "cameraAndClearIdentical": true
+      },
+      {
+        "name": "stage-yard-1-steady",
+        "pixelSha256": "1215d35185637e96f1cf6ae8e449f226f60eda77d82f999bfc2793cf5a55637f",
+        "exactPixelMatch": false,
+        "comparison": {
+          "maxChannelDifference": 6,
+          "changedComponents": 946,
+          "differentPixels": 553
+        },
+        "pixelBounds": [
+          635,
+          62,
+          797,
+          173
+        ],
+        "originalReflectionFlags": 2,
+        "recoveryReflectionFlags": 3,
+        "packetBytes": 1505952,
+        "geometryBatchBytes": 42117924,
+        "pageTransferBytes": 58561432,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 3009.835400036536,
+        "geometryBytes": 42116100,
+        "instanceBytes": 1323760,
+        "uploadBytes": 1323760,
+        "gpuCopyBytes": 0,
+        "worldDraws": 182,
+        "instanceDraws": 12,
+        "worldTriangles": 7366700,
+        "instanceTriangles": 3828238,
+        "hudPacketSha256": "ff9c2d7e5aab21ec20977bd46c96d72be4bb961dbfa3e6f43dcc535f390302d5",
+        "hudPacketIdentical": true,
+        "samePageReceipt": true,
+        "nonReflectionMaterialAndPostLanesEqual": true,
+        "unexpectedLaneChanges": [],
+        "receiverProjectedBounds": [
+          618,
+          38,
+          970,
+          525
+        ],
+        "visibleReceiverTriangles": 192,
+        "differenceWithinReceiverBounds": true,
+        "drawTableIdentical": true,
+        "cameraAndClearIdentical": true,
+        "originalMirrorContentFrame": 1020,
+        "recoveryMirrorContentFrame": 1021
+      },
+      {
+        "name": "hero-rain-steady",
+        "pixelSha256": "364dacfecf7f78005126454c2eae194ebbb4b0d5262e670ccc0dca762e59dd11",
+        "exactPixelMatch": false,
+        "comparison": {
+          "maxChannelDifference": 2,
+          "changedComponents": 85,
+          "differentPixels": 79
+        },
+        "pixelBounds": [
+          13,
+          134,
+          287,
+          664
+        ],
+        "originalReflectionFlags": 2,
+        "recoveryReflectionFlags": 3,
+        "packetBytes": 1499304,
+        "geometryBatchBytes": 57719944,
+        "pageTransferBytes": 58097432,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 3014.514999988023,
+        "geometryBytes": 57717672,
+        "instanceBytes": 1329040,
+        "uploadBytes": 1329040,
+        "gpuCopyBytes": 0,
+        "worldDraws": 159,
+        "instanceDraws": 12,
+        "worldTriangles": 7358770,
+        "instanceTriangles": 3998596,
+        "hudPacketSha256": "837c77559ce15b21ee231aea7f51da88cb5fd5a036934dc3a9baf18009680888",
+        "hudPacketIdentical": true,
+        "samePageReceipt": true,
+        "nonReflectionMaterialAndPostLanesEqual": true,
+        "unexpectedLaneChanges": [],
+        "receiverProjectedBounds": [
+          0,
+          0,
+          467,
+          802
+        ],
+        "visibleReceiverTriangles": 244,
+        "differenceWithinReceiverBounds": true,
+        "drawTableIdentical": true,
+        "cameraAndClearIdentical": true,
+        "originalMirrorContentFrame": 1670,
+        "recoveryMirrorContentFrame": 1671
+      },
+      {
+        "name": "stage-gate-1-steady",
+        "pixelSha256": "20d804fb8c809398666da200e8a12c272567907f9fd3521499861078569b9d5c",
+        "exactPixelMatch": false,
+        "comparison": {
+          "maxChannelDifference": 3,
+          "changedComponents": 196,
+          "differentPixels": 139
+        },
+        "pixelBounds": [
+          160,
+          151,
+          230,
+          646
+        ],
+        "originalReflectionFlags": 2,
+        "recoveryReflectionFlags": 3,
+        "packetBytes": 1510908,
+        "geometryBatchBytes": 57714968,
+        "pageTransferBytes": 58063528,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 3002.6376000023447,
+        "geometryBytes": 57712760,
+        "instanceBytes": 1330416,
+        "uploadBytes": 1330416,
+        "gpuCopyBytes": 0,
+        "worldDraws": 236,
+        "instanceDraws": 12,
+        "worldTriangles": 7293174,
+        "instanceTriangles": 3964584,
+        "hudPacketSha256": "6079e807f3b5383ea2e7ba40661b47be52aecb8ba15f89713a70c0cbcbf9c071",
+        "hudPacketIdentical": true,
+        "samePageReceipt": true,
+        "nonReflectionMaterialAndPostLanesEqual": true,
+        "unexpectedLaneChanges": [],
+        "receiverProjectedBounds": [
+          0,
+          0,
+          488,
+          809
+        ],
+        "visibleReceiverTriangles": 260,
+        "differenceWithinReceiverBounds": true,
+        "drawTableIdentical": true,
+        "cameraAndClearIdentical": true,
+        "originalMirrorContentFrame": 1891,
+        "recoveryMirrorContentFrame": 1892
+      },
+      {
+        "name": "boss-rage-steady",
+        "pixelSha256": "b85c58bc156b92e0b46d25e19802b4efc373893f1d0884198b64aef50207226d",
+        "exactPixelMatch": false,
+        "comparison": {
+          "maxChannelDifference": 36,
+          "changedComponents": 17879,
+          "differentPixels": 7201
+        },
+        "pixelBounds": [
+          81,
+          238,
+          584,
+          544
+        ],
+        "originalReflectionFlags": 2,
+        "recoveryReflectionFlags": 3,
+        "packetBytes": 1372800,
+        "geometryBatchBytes": 44023752,
+        "pageTransferBytes": 57963232,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 3032.223200018052,
+        "geometryBytes": 44022120,
+        "instanceBytes": 1330912,
+        "uploadBytes": 1330912,
+        "gpuCopyBytes": 0,
+        "worldDraws": 102,
+        "instanceDraws": 13,
+        "worldTriangles": 6557420,
+        "instanceTriangles": 3930944,
+        "hudPacketSha256": "a8c007bfd3e2722c57354fe293794477be476e5171d720a8c37e2eacd674a704",
+        "hudPacketIdentical": true,
+        "samePageReceipt": true,
+        "nonReflectionMaterialAndPostLanesEqual": true,
+        "unexpectedLaneChanges": [],
+        "receiverProjectedBounds": [
+          285,
+          401,
+          619,
+          460
+        ],
+        "visibleReceiverTriangles": 240,
+        "differenceWithinReceiverBounds": false,
+        "differenceBeyondProjectedBoundsPixels": 204,
+        "drawTableIdentical": true,
+        "cameraAndClearIdentical": true,
+        "originalMirrorContentFrame": 3651,
+        "recoveryMirrorContentFrame": 3652
+      },
+      {
+        "name": "chapter-result",
+        "pixelSha256": "82ec26e2606d4e7b1c5742ce60aa85d0148ec747b18bad416d9cf745f33639ea",
+        "exactPixelMatch": true,
+        "comparison": {
+          "maxChannelDifference": 0,
+          "changedComponents": 0,
+          "differentPixels": 0
+        },
+        "pixelBounds": null,
+        "originalReflectionFlags": 3,
+        "recoveryReflectionFlags": 3,
+        "packetBytes": 1352700,
+        "geometryBatchBytes": 43294316,
+        "pageTransferBytes": 57942016,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 3051.6816999879666,
+        "geometryBytes": 43292844,
+        "instanceBytes": 1320736,
+        "uploadBytes": 1320736,
+        "gpuCopyBytes": 0,
+        "worldDraws": 97,
+        "instanceDraws": 10,
+        "worldTriangles": 6206160,
+        "instanceTriangles": 3453564,
+        "hudPacketSha256": "191fca8a2cbf6f77b2101f54856f8cd16a280ac07e8799179bdd08a8f1b75565",
+        "hudPacketIdentical": true,
+        "samePageReceipt": true,
+        "nonReflectionMaterialAndPostLanesEqual": true,
+        "unexpectedLaneChanges": [],
+        "drawTableIdentical": true,
+        "cameraAndClearIdentical": true,
+        "originalMirrorContentFrame": 5216,
+        "recoveryMirrorContentFrame": 5216
+      }
+    ],
+    "retired": true,
+    "sourceSampledFrames": 13,
+    "freshContextSamples": 7,
+    "exactPixelMatches": 2,
+    "cachedReflectorRefreshed": 5,
+    "rawPrivateResultSha256": "35f473447b7d579b5eaecfef7591818bad0fe4cd73f23a2c01e72b5ef8b85653"
+  },
+  "recoveryPolicy": {
+    "definition": "A lost graphics context rebuilds the mirror from the frozen current logical frame. A previously reused mirror texture is not retained/read back. Other scene/HUD payloads remain unchanged; fresh reflection and downstream post may vary from a stale displayed texture.",
+    "evidence": "A first strict pixel-identical check failed on cached reflection reuse. Four diff bounds lie within the projected receiver; boss-rage spread extends outside. In-memory diagnostic disabled only bloom in copied PST1 packets and localized difference inside the receiver polygon bounds; the original content and release configuration are unmodified.",
+    "initialStrictFailure": {
+      "name": "mirror-enter-steady",
+      "differentPixels": 521,
+      "maxChannelDifference": 7,
+      "sourceFlags": 2,
+      "restoredFlags": 3
+    },
+    "bossPostIsolation": {
+      "scope": "DIAGNOSTIC ONLY: private in-memory PST1 mutation; original packets and source untouched; no production quality change",
+      "receiverBounds": [
+        285,
+        401,
+        619,
+        460
+      ],
+      "comparisons": [
+        {
+          "mode": "no-bloom",
+          "differentPixels": 7155,
+          "maxChannelDifference": 35,
+          "bounds": [
+            286,
+            403,
+            517,
+            458
+          ]
+        },
+        {
+          "mode": "no-bloom-no-fxaa",
+          "differentPixels": 6726,
+          "maxChannelDifference": 38,
+          "bounds": [
+            287,
+            404,
+            515,
+            457
+          ]
+        }
+      ]
+    },
+    "followup": {
+      "scope": "Actual source same-tick mirror restored, then next authored frame reuses refreshed content identity",
+      "refresh": {
+        "frameId": 697,
+        "geometryBase": 0,
+        "mirrorContentFrame": 697,
+        "mirrorFlags": 3
+      },
+      "next": {
+        "frameId": 698,
+        "geometryBase": 697,
+        "mirrorContentFrame": 697,
+        "mirrorFlags": 2
+      },
+      "recoveredPixelSha256": "ec18765ee4ed5a5984572ab484141ae8b720477661310c7fa0bc008717385c3d",
+      "nextPixelSha256": "5e37ead50201a9630b21390534d946b7ded180b10a31c97864233b23dedb8f15",
+      "recovered": {
+        "packetBytes": 1493920,
+        "geometryBatchBytes": 36040820,
+        "pageTransferBytes": 52728728,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 3009.8707999568433,
+        "geometryBytes": 36039284,
+        "instanceBytes": 1325696,
+        "uploadBytes": 1325696,
+        "gpuCopyBytes": 0,
+        "worldDraws": 113,
+        "instanceDraws": 12,
+        "worldTriangles": 6298881,
+        "instanceTriangles": 3794226
+      },
+      "nextMetrics": {
+        "packetBytes": 242992,
+        "geometryBatchBytes": 0,
+        "pageTransferBytes": 0,
+        "sceneScale": [
+          1440,
+          810,
+          1440,
+          810
+        ],
+        "drawCpuMsSingleSample": 1.9847999792546034,
+        "geometryBytes": 36039284,
+        "instanceBytes": 1325776,
+        "uploadBytes": 91552,
+        "gpuCopyBytes": 288,
+        "worldDraws": 75,
+        "instanceDraws": 10,
+        "worldTriangles": 4435614,
+        "instanceTriangles": 2772634
+      }
+    }
+  },
+  "caveats": [
+    "A controlled deterministic whole-run text raster is used; no native system font, accessibility or audio acceptance.",
+    "Original authored auto bot is a source/packet route, not physical or human complete-game acceptance. Only selected native GPU late frames were drawn.",
+    "Only numeric fingerprints and provenance are public; original assets and screenshots remain private.",
+    "Single CPU samples are not a p95, GPU timing, display latency or mobile performance acceptance."
+  ]
+}

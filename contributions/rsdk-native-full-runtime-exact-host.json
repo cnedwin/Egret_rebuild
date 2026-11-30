@@ -43,6 +43,10 @@
     {
       "path": "verification/devices/native-exact-original-snowtemple-windows-20261130.json",
       "originRole": "First-party source-bound, sanitized Windows native GPU evidence; no original assets or screenshots redistributed; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/native-exact-original-late-snowtemple-windows-20261130.json",
+      "originRole": "First-party source-bound, sanitized late original gameplay/RTX evidence; no original assets or screenshots redistributed; Apache-2.0."
     }
   ],
   "documents": [
