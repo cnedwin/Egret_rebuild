@@ -35,6 +35,10 @@ declare module '@egret/android-player-portable' {
     }>;
     /** Optional native playback of manifest-declared, packaged audio. */
     readonly audio?: Readonly<{
+      /** Portable scene transport observers, when provided by the current JS adapter. */
+      readonly state?:'running'|'suspended'|'closed';
+      subscribe?(listener:(state:'running'|'suspended'|'closed')=>void):()=>void;
+      onTick?(listener:()=>void):()=>void;
       /** Returns a voice handle or zero if refused. Android prepares asynchronously and supports exact frame ranges for PCM16 WAV. */
       play(path:string, options?:Readonly<{first?:number;count?:number;loop?:boolean;gain?:number;pan?:number}>):number;
       gain(voice:number,value:number):boolean;

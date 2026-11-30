@@ -49,3 +49,49 @@ test('Android does not advertise incomplete portable audio services', async t =>
   await p.player.start();
   assert.equal(p.host.audio, undefined);
 });
+
+test('the current scene reports audio foreground and retirement before bridge invalidation', async()=>{
+  const events=[];
+  const p=projectWith({
+    audioPlay(){return 11;},audioGain(){return true;},audioAlive(){return true;},
+    audioStop(id){events.push(['stop',id]);return true;},audioMaster(){return true;}
+  });
+  await p.player.start();
+  const audio=p.host.audio;
+  assert.equal(audio.state,'running');
+  const voice=audio.play('audio/a.wav');
+  audio.subscribe(state=>{
+    events.push([state,audio.state]);
+    if(state==='closed') assert.equal(audio.stop(voice),true);
+  });
+  p.player.pause();
+  p.player.resume();
+  await p.player.close();
+  assert.equal(audio.state,'closed');
+  assert.deepEqual(events,[['suspended','suspended'],['running','running'],['closed','closed'],['stop',11]]);
+});
+
+test('audio tick observers belong to the actual portable scene capture, not a synthetic timer',async()=>{
+  const {openGame}=await import('../ios/fixture-game.mjs');
+  let ticks=0;
+  let host;
+  const player=createAndroidPortableProject({width:320,height:192,openGame(services) {
+    host=services;
+    host.audio.onTick(()=>ticks++);
+    return openGame(services);
+  }},{
+    page(){},releasePage(){},audioPlay(){return 0;},audioGain(){return false;},
+    audioAlive(){return false;},audioStop(){return false;},audioMaster(){return true;}
+  });
+  await player.start();
+  assert.equal(ticks,0);
+  player.frame(0);player.frame(17);
+  assert.equal(ticks,2);
+  player.pause();
+  assert.throws(()=>player.frame(34));
+  assert.equal(ticks,2);
+  player.resume();player.frame(51);
+  assert.equal(ticks,3);
+  await player.close();
+  assert.throws(()=>host.audio.onTick(()=>{}),{name:'AbortError'});
+});
