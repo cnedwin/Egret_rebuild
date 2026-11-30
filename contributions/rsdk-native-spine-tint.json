@@ -27,6 +27,20 @@
     {
       "path": "knowledge-base/Cns/docs/rsdk-native-spine-tint.md",
       "originRole": "Original Chinese behavior and validation contract. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-spine-tint-gles-20261130.json",
+      "originRole": "First-party native Windows GPU procedural Spine receipt."
+    },
+    {
+      "path": "verification/devices/rsdk-native-spine-tint-fold7-20261130.json",
+      "originRole": "First-party physical Fold7 Spine receipt and Harmony build qualification."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-spine-tint.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-spine-tint.md"
     }
   ]
 }
