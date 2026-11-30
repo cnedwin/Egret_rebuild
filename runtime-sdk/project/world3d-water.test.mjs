@@ -5,6 +5,8 @@ import {Scene3D,Water3D,Mesh3D,createBoxGeometry3D,createStandardMaterial3D,crea
 import {createPortableWorld3D} from './portable-world3d.mjs';
 import {createIosScene} from '../ios/scene.mjs';
 import {createEngine} from '@egret/engine';
+import {createNativeWorldPageRegistry} from './native-world-pages.mjs';
+import {createFogSkyProbeScenario} from './world3d-fog-sky-probe.mjs';
 
 const base={composableWorld3D:true,residentGeometry:true,streamGeometry:true,composableReflection:true};
 function hud(id){const b=new Uint8Array(24),v=new DataView(b.buffer);[0x32524745,id,320,192,0,0].forEach((n,i)=>v.setUint32(i*4,n,true));return b;}
@@ -28,6 +30,21 @@ test('generic custom source or malformed water uniforms never gain scene resourc
  assert.throws(()=>native.encode(hud(0),new Map(),1,-1),/water/i);water.material.shader.uniforms[2]=7;
  water.material.shader=createCustomShader3D({key:'world3d-water',glsl:'vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}'});
  assert.throws(()=>native.encode(hud(0),new Map(),1,-1),/water|unsupported Standard/i);water.reflection.dispose();
+});
+
+test('water, linear fog and shared cube sky retain their ordered lanes in one recovery frame',()=>{
+ const {scene,water,camera,current}=setup();const skies=createFogSkyProbeScenario();const cube=skies.scene.environment;
+ scene.environment=scene.background=cube;scene.fog={kind:'linear',near:1,far:16,color:[.07,.21,.5]};
+ const registry=createNativeWorldPageRegistry();registry.capture(scene);
+ const native=createPortableWorld3D(current,{...base,composableLighting:true,composableIbl:true,composableLinearFog:true,composableSkyCube:true,composableWater:true});
+ const pages=registry.capture(scene),colorPages=new Map(),dataPages=new Map();
+ for(const page of pages)(page.worldData?dataPages:colorPages).set(page.source,page.slot);
+ const first=native.encode(hud(0),colorPages,1,-1,dataPages);
+ const lane=blocks(first);
+ assert.deepEqual([...lane.keys()].slice(-4),[0x314c4249,0x32474f46,0x31594b53,0x31544157]);
+ const recovery=blocks(native.recover(1,0));
+ for(const kind of [0x314c4249,0x32474f46,0x31594b53,0x31544157])assert.deepEqual(recovery.get(kind),lane.get(kind));
+ registry.dispose();water.reflection.dispose();skies.close();
 });
 
 test('actual iOS water host requires explicit readable post target, rejects direct LDR before native submission',async()=>{

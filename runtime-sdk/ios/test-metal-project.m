@@ -1384,6 +1384,63 @@ static NSUInteger waterChangedPixels(NSData *a,NSData *b){
     for(NSUInteger i=0;i<a.length;i+=4)if(memcmp(left+i,right+i,4))count++;
     return count;
 }
+static BOOL checkMetalThin(NSString *dir,id<MTLDevice> device){
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"metal-thin-transmission.json") options:0 error:nil];
+    NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
+    NSArray *profiles=manifest[@"profiles"];if(!width||!height||profiles.count!=4)return NO;
+    NSUInteger recovered=0,refused=0,states=0,probes=0;
+    for(NSDictionary *profile in profiles){
+        NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        id<MTLTexture> target=affineTarget(device,width,height);if(!frame||!target)return NO;
+        NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+        for(NSDictionary *test in profile[@"cases"]){
+            NSString *name=test[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+            if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error))return NO;
+            BOOL accepted=[frame draw:packet target:target drawable:nil error:&error];
+            if([test[@"refuse"] boolValue]){
+                if(accepted||!error||frame.confirmedFrameId!=-1||frame.residentMeshCount||frame.sceneCopyTargetBytes)return NO;
+                ++refused;continue;
+            }
+            NSUInteger bytes=[test[@"targetBytes"] unsignedIntegerValue];
+            if(!accepted||frame.confirmedFrameId!=[test[@"id"] longLongValue]||frame.sceneCopyTargetBytes!=bytes){
+                NSLog(@"%@ Metal thin draw/target ownership failed (%lu/%lu): %@",name,(unsigned long)frame.sceneCopyTargetBytes,(unsigned long)bytes,error);return NO;
+            }
+            if(![test[@"batches"] unsignedIntegerValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
+            NSData *image=[frame readback:target];if(image.length!=width*height*4)return NO;
+            if(test[@"sameAs"]&&![image isEqual:images[test[@"sameAs"]]]){NSLog(@"%@ thin equality failed %@",name,test[@"sameAs"]);return NO;}
+            if(test[@"differentFrom"]&&waterChangedPixels(image,images[test[@"differentFrom"]])<[test[@"minDifferentPixels"] unsignedIntegerValue]){
+                NSLog(@"%@ thin authored effect missing %@",name,test[@"differentFrom"]);return NO;
+            }
+            for(NSArray *point in test[@"expected"]){
+                NSUInteger x=[point[0] unsignedIntegerValue],y=[point[1] unsignedIntegerValue];if(x>=width||y>=height)return NO;
+                const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x);int tol=[point[5] intValue];
+                if(abs(pixel[2]-[point[2] intValue])>tol||abs(pixel[1]-[point[3] intValue])>tol||
+                    abs(pixel[0]-[point[4] intValue])>tol||pixel[3]!=255){
+                    NSLog(@"%@ thin expected %@ got %u,%u,%u,%u",name,point,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+                }
+                ++probes;
+            }
+            images[name]=image;++states;
+            if([test[@"recover"] boolValue]){
+                int64_t tick=frame.confirmedFrameId;[frame releasePages];
+                if(frame.sceneCopyTargetBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+                NSString *full=[name stringByAppendingString:@".recover"];
+                if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                    ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                    frame.confirmedFrameId!=tick||frame.sceneCopyTargetBytes!=bytes||![image isEqual:[frame readback:target]]){
+                    NSLog(@"%@ Metal thin fresh-context recovery failed: %@",name,error);return NO;
+                }
+                ++recovered;
+            }
+        }
+        [frame releasePages];
+        if(frame.sceneCopyTargetBytes||frame.residentTexturePayloadBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    }
+    if(states!=13||recovered!=13||refused!=1||probes!=10)return NO;
+    printf("Metal native thin transmission: %lu states, %lu analytical pixels, %lu exact fresh recoveries, %lu direct-main refusal passed\n",
+        (unsigned long)states,(unsigned long)probes,(unsigned long)recovered,(unsigned long)refused);
+    return YES;
+}
 static BOOL checkMetalWater(NSString *dir,id<MTLDevice> device){
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"metal-native-water.json") options:0 error:nil];
     NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
@@ -1763,7 +1820,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkFogSky(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkWorldSourceFixtures(dir,device,@"world-surface-extensions.json") || !checkWorldSourceFixtures(dir,device,@"world-metal-hooks.json") || !checkMetalWater(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkFogSky(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkWorldSourceFixtures(dir,device,@"world-surface-extensions.json") || !checkWorldSourceFixtures(dir,device,@"world-metal-hooks.json") || !checkMetalWater(dir,device) || !checkMetalThin(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
     }
     return 0;
 }

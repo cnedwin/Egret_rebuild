@@ -260,6 +260,9 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               ,constant WorldWaterParams &water [[buffer(5)]],texture2d<float> opaqueColor [[texture(8)]],
                               depth2d<float> opaqueDepth [[texture(9)]]
 #endif
+#ifdef EGRET_METAL_THIN_TRANSMISSION
+                              ,constant float4 &thinParams [[buffer(6)]],texture2d<float> thinColor [[texture(8)]]
+#endif
                               ) {
     float4 texel = baseMap.sample(baseSampler, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
@@ -270,6 +273,9 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
 #ifdef EGRET_METAL_WATER
     float waterThrough=0.0f,sceneDistance=1.0e9f,surfaceDistance=0.0f;
     float3 passed=float3(0),waterTint=float3(0);
+#endif
+#ifdef EGRET_METAL_THIN_TRANSMISSION
+    float thinThrough=0.0f;float3 thinPassed=float3(0),thinTint=float3(0);
 #endif
     // Unlit still respects the material color, texture, vertex/instance color,
     // emission and the existing tone-mapping contract, but ignores the lights.
@@ -320,6 +326,21 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         passed/=12.0f;
         waterTint=base*pow(max(water.attenuation.xyz,float3(.0001f)),float3(max(sceneDistance-surfaceDistance,0.0f)/water.refraction.w));
         base*=1.0f-waterThrough;
+#endif
+#ifdef EGRET_METAL_THIN_TRANSMISSION
+        // Exact admitted zero-thickness Standard transmission. The spiral's
+        // vertical coordinate is inverted once into native top-left storage.
+        thinThrough=thinParams.x*(1.0f-metallic)*(1.0f-(.04f+.96f*pow(1.0f-max(dot(n,view),0.0f),5.0f)));
+        float2 pixelUV=in.clip.xy/thinParams.yz;
+        float4 here=p.viewProjection*float4(in.location,1.0f);
+        float spread=roughness*roughness*.25f/max(here.w,1.0f);
+        constexpr sampler colorLinear(coord::normalized,address::clamp_to_edge,filter::linear);
+        for(int i=0;i<12;i++){
+            float turn=float(i)*2.399963f,reach=sqrt((float(i)+.5f)/12.0f)*spread;
+            float2 uv=clamp(pixelUV+float2(cos(turn),-sin(turn))*reach,float2(0),float2(1));
+            thinPassed+=thinColor.sample(colorLinear,uv).rgb;
+        }
+        thinPassed/=12.0f;thinTint=base;base*=1.0f-thinThrough;
 #endif
         float3 diffuse = base * (1 - metallic);
         float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(occlusionSampler,in.uv).r,p.occlusionStrength) : 1.0f;
@@ -404,6 +425,9 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     }
 #ifdef EGRET_METAL_WATER
     mapped+=passed*waterTint*waterThrough*reflectionVisibility;
+#endif
+#ifdef EGRET_METAL_THIN_TRANSMISSION
+    mapped+=thinPassed*thinTint*thinThrough*reflectionVisibility;
 #endif
 #ifdef EGRET_METAL_FRAGMENT_HOOK
     return float4(clamp(mapped + reflected * reflectionVisibility,0.0f,p.sceneLinear?65504.0f:1.0f),p.blendOpacity<0.0f?1.0f:alpha);

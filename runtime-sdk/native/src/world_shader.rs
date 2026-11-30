@@ -309,6 +309,7 @@ pub(crate) struct WorldFxEnvelope<'a> {
     pub linear_fog:Option<&'a [u8]>,
     pub sky_cube:Option<&'a [u8]>,
     pub water:Option<&'a [u8]>,
+    pub thin_transmission:Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -322,7 +323,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 19 {
+        if count > 20 {
             return None;
         }
         let mut offset = HEADER;
@@ -350,6 +351,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"FOG2" => 17,
                 b"SKY1" => 18,
                 b"WAT1" => 19,
+                b"TRN1" => 20,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -382,6 +384,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 17 if block.len()==20 => result.linear_fog=Some(block),
                 18 if block.len()==16 => result.sky_cube=Some(block),
                 19 if block.len()>=160 => result.water=Some(block),
+                20 if block.len()>=40 => result.thin_transmission=Some(block),
                 _ => return None,
             }
             last = order;

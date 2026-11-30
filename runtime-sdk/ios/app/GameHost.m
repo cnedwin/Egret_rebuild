@@ -393,7 +393,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"worldSegmentedGeometryVersion"] = ^uint32_t { return egret_world3d_segmented_geometry_version(); };
     // Cap the Apple path at implemented composable material features even
     // if a later shared decoder adds a GLES-only profile.
-    bridge[@"worldComposableVersion"] = ^uint32_t { return MIN(19u,egret_world3d_composable_version()); };
+    bridge[@"worldComposableVersion"] = ^uint32_t { return MIN(20u,egret_world3d_composable_version()); };
     bridge[@"worldComposableMetalHooksVersion"] = ^uint32_t { GameHost *host=owner;return host&&host->_device?egret_world3d_metal_hooks_version():0; };
     bridge[@"worldComposableMetalPostVersion"] = ^uint32_t { GameHost *host=owner;return host&&host->_device?egret_world3d_metal_post_version():0; };
     bridge[@"worldCompressedEtc2Version"]=^uint32_t{GameHost *host=owner;return host&&[MetalFrame supportsCompressedEtc2:host->_device]?1:0;};

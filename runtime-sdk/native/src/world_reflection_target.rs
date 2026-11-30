@@ -84,6 +84,8 @@ impl ReflectionTarget {
         if plan.update {self.cache.can_sample(plan.key)}else{self.cache.can_reuse(plan.key)}
     }
     pub fn texture(&self)->u32{self.texture}
+    // Only the owner uses the attached target as a read framebuffer.
+    pub(super) fn framebuffer(&self)->u32{self.framebuffer}
     pub fn commit(&mut self,plan:&ReflectionPlan){
         if plan.update {let _=self.cache.commit(plan.key);}
     }

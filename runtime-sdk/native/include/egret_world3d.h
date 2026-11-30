@@ -53,6 +53,10 @@ typedef struct { uint32_t opaque_count,row_count,mirror_tone; float mirror_expos
 typedef struct { float transmission,ior,thickness,attenuation_distance,softness,attenuation[3],uniforms[16]; } EgretWaterDraw3D;
 const EgretWater3D* egret_world3d_get_water(const EgretWorld3D* world);
 const EgretWaterDraw3D* egret_world3d_get_water_draw(const EgretWorld3D* world,size_t draw);
+typedef struct { uint32_t main_opaque_count,mirror_opaque_count,row_count,main_samples,mirror_samples; } EgretThinTransmission3D;
+typedef struct { float transmission,ior; } EgretThinTransmissionDraw3D;
+const EgretThinTransmission3D* egret_world3d_get_thin_transmission(const EgretWorld3D* world);
+const EgretThinTransmissionDraw3D* egret_world3d_get_thin_transmission_draw(const EgretWorld3D* world,size_t draw);
 
 typedef struct { float rotation; uint32_t flags; } EgretBillboard3D;
 typedef struct {
