@@ -16,6 +16,9 @@ use tiled_lights::TiledLights;
 #[path = "world_ibl.rs"]
 pub(crate) mod ibl;
 use ibl::IblPlan;
+#[path = "world_advanced_shadow.rs"]
+pub(crate) mod advanced_shadow;
+use advanced_shadow::AdvancedShadowPlan;
 use lighting::Lighting;
 use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
 use crate::world_shader::hooks::{HookCatalog,HookDraw,parse_draws as parse_hook_draws};
@@ -152,6 +155,7 @@ pub(crate) struct WorldFrame<'a> {
     pub depth_post: Option<crate::world_depth_post::WorldDepthPost>,
     pub scene_scale: Option<crate::world_post::WorldSceneScale>,
     pub ibl:Option<IblPlan>,
+    pub advanced_shadow:Option<AdvancedShadowPlan>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
     pub hook_profile:bool,
@@ -470,6 +474,11 @@ impl<M> StagedMeshes<M> {
 pub(crate) enum DeltaError { MissingBase, OverBudget }
 
 impl<'a> WorldFrame<'a> {
+    /// One full atlas or the legacy directional target, never both.
+    pub(crate) fn shadow_target_size(&self)->u32 {
+        self.advanced_shadow.as_ref().map_or(self.lighting.shadow_size,|plan|plan.atlas_size)
+    }
+
     /// Validate references and the size of the equivalent full packet before issuing any GL calls.
     #[cfg(test)]
     pub fn validate_delta(&self, previous: Option<(u32, u32)>, resident_bytes: impl Fn(u32) -> Option<usize>) -> Result<(), DeltaError> {
@@ -610,7 +619,7 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some()||env.advanced_shadow.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()&&env.advanced_shadow.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
@@ -620,7 +629,14 @@ impl<'a> WorldFrame<'a> {
         let depth_post=match envelope.as_ref().and_then(|v|v.depth_post) {Some(bytes) if post.is_some()=>Some(crate::world_depth_post::WorldDepthPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
         let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
-        let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
+        let lighting_block=envelope.as_ref().map_or(auxiliary,|v|v.lighting);
+        let (lighting, policies) = Lighting::parse(lighting_block, draw_count)?;
+        let advanced_shadow=match envelope.as_ref().and_then(|v|v.advanced_shadow){
+            Some(block) if composable&&lighting.enabled&&lighting.shadow_size==0&&
+                lighting_block[28..104].iter().all(|&byte|byte==0)&&policies.iter().all(|&flag|flag&!4==0)=>
+                Some(AdvancedShadowPlan::parse(block,draw_count)?),
+            Some(_)=>return None,None=>None,
+        };
         // E3DB maps/reflections share the envelope, not the legacy custom-effect registry.
         let reflection_block=envelope.as_ref().and_then(|v|v.reflection);
         let tiled_block=envelope.as_ref().and_then(|v|v.tiled);
@@ -636,7 +652,11 @@ impl<'a> WorldFrame<'a> {
         };
         let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
         let tiled_lights=match tiled_block {Some(block) if composable && lighting.enabled=>Some(TiledLights::parse(block,&lighting.points,reflection.is_some())?),Some(_)=>return None,None=>None};
-        if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0){return None;}
+        if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0&&advanced_shadow.is_none()){return None;}
+        if let Some(shadow)=&advanced_shadow {
+            let mirror_points=tiled_lights.as_ref().and_then(|tiled|tiled.mirror.as_ref()).map(|(direct,_)|direct.as_slice());
+            if !shadow.matches_point_lists(&lighting.points,mirror_points,reflection.as_ref().is_some_and(|plan|plan.shadows)){return None;}
+        }
         let base = if matches!(magic, DELTA_MAGIC | TEXTURED_DELTA_MAGIC | SKIN_DELTA_MAGIC) {
             let (prefix, tail) = rest.split_at_checked(4)?;
             let previous = word(prefix, 0);
@@ -720,7 +740,8 @@ impl<'a> WorldFrame<'a> {
             let (metal_rough_page, normal_page, palette, normal_scale) = if stride == SKIN_STRIDE {
                 (word(d, 96) as usize, word(d, 100) as usize, word(d, 104) as usize, floats(d, 108)?)
             } else { (0, 0, 0, [1.; 2]) };
-            let policy = policies.get(index).copied().unwrap_or(0);
+            let direct_policy=policies.get(index).copied().unwrap_or(0);
+            let policy=advanced_shadow.as_ref().map_or(direct_policy,|plan|plan.draws[index].lighting_policy(direct_policy&4!=0));
             let transparent = flags & 4 != 0;
             let masked = composable && flags & 8 != 0;
             let unlit = composable && flags & 16 != 0;
@@ -730,6 +751,8 @@ impl<'a> WorldFrame<'a> {
             if !albedo.iter().all(|v|(0. ..=if advanced_transparency||hook_block.is_some() {16.} else {1.}).contains(v)) {return None;}
             if composable && ((flags & 128 != 0 && !advanced_transparency) || (advanced_transparency && !transparent) || (masked && transparent) || (additive && !transparent) ||
                 (!masked && !transparent && flags >> 8 != 0)) { return None; }
+            if advanced_shadow.is_some()&&policy&2!=0&&(unlit||
+                (index>=main_count&&!reflection.as_ref().is_some_and(|plan|plan.shadows))){return None;}
             // A reflected-only draw cannot join the main shadow or blend pass.
             if index>=main_count && ((!composable && transparent) || policy&9!=0) {return None;}
             // E3D7/8 allow ordinary blend flags. E3DA adds them to a distinct
@@ -789,7 +812,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, segmented_geometry, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, post, depth_post, scene_scale, ibl, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, depth_post, scene_scale, ibl, advanced_shadow, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
@@ -1267,6 +1290,84 @@ pub(crate) mod tests {
         set(&mut no_lit,start+24,0);assert!(WorldFrame::parse(&no_lit).is_none());
     }
 
+    fn advanced_shadow_block(kind:u32, rows:&[u32], mirrored:bool)->Vec<u8> {
+        let tile_count=if kind==1{2}else{4};
+        let mut bytes=vec![0;80+tile_count*80+rows.len()*4];
+        let length=bytes.len()as u32;
+        for (at,value) in [(0,u32::from_le_bytes(*b"SHD2")),(4,length),(8,1024),(12,tile_count as u32),(16,kind),
+            (20,if kind==1{u32::MAX}else{0}),(24,if mirrored{0}else{u32::MAX}),(32,rows.len()as u32)] {set(&mut bytes,at,value);}
+        if kind==1{
+            for (at,value) in [(36,0.5f32),(40,10.),(44,20.),(64,-1.),(72,0.1)]{set(&mut bytes,at,value.to_bits());}
+        }
+        for k in 0..tile_count {
+            let start=80+80*k;
+            for i in [0,5,10,15]{set(&mut bytes,start+4*i,1f32.to_bits());}
+            set(&mut bytes,start+64,0.001f32.to_bits());set(&mut bytes,start+68,0.02f32.to_bits());set(&mut bytes,start+72,2f32.to_bits());
+        }
+        for (i,row) in rows.iter().enumerate(){set(&mut bytes,80+80*tile_count+4*i,*row);}
+        bytes
+    }
+
+    pub(crate) fn composable_advanced_shadow_fixture(id:u32,base:Option<u32>,batches:u32,kind:u32)->Vec<u8>{
+        let mut packet=composable_lighting_fixture(id,base,batches);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let lighting=packet.split_off(packet.len()-160);
+        let shadow=advanced_shadow_block(kind,&[3|16,2|16,16,0],false);
+        let mut fx=vec![0u8;16];fx[..4].copy_from_slice(b"WFX1");set(&mut fx,8,2);
+        for bytes in [&lighting,&shadow]{fx.extend_from_slice(&bytes[..4]);fx.extend((bytes.len()as u32).to_le_bytes());fx.extend_from_slice(bytes);}
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|4);packet.extend(fx);packet.extend(hud);packet
+    }
+
+    #[test]
+    fn composable_advanced_shadows_own_draw_roles_and_refuse_legacy_or_ambiguous_wire(){
+        for kind in [1,2]{
+            let packet=composable_advanced_shadow_fixture(38,None,1,kind);
+            let parsed=WorldFrame::parse(&packet).expect("valid SHD2");
+            assert_eq!(parsed.shadow_target_size(),1024);
+            assert_eq!(parsed.lighting.shadow_size,0);
+            let shadow=parsed.advanced_shadow.as_ref().unwrap();
+            assert_eq!(shadow.tiles.len(),if kind==1{2}else{4});
+            assert_eq!(shadow.draws[0].caster_mask,3);
+            assert_eq!(parsed.draws.iter().map(|d|d.lighting_policy).collect::<Vec<_>>(),[7,3,6,0]);
+            assert!(parsed.draws[0].alpha_cutoff.is_some()&&parsed.draws[0].instance_group!=0);
+            assert!(parsed.draws[1].palette.is_some());
+            let aux=packet.len()-parsed.overlay.len()-(word(&packet,16)>>16)as usize;
+            let lit=aux+24;let block=lit+160+8;let rows=block+80+shadow.tiles.len()*80;
+            for (at,value) in [(0,EFFECT_MAGIC),(lit+8,128),(lit+28,0.001f32.to_bits()),
+                (lit+40,1f32.to_bits()),(rows+8,1),(rows+12,16),(rows+12,32),(rows,0xff)]{
+                let mut bad=packet.clone();set(&mut bad,at,value);
+                assert!(WorldFrame::parse(&bad).is_none(),"SHD2 accepted ambiguous {at}/{value}");
+            }
+            if kind==2{
+                let mut bad=packet.clone();set(&mut bad,block+20,1);
+                assert!(WorldFrame::parse(&bad).is_none(),"point index must exist in direct LIT1");
+                let mut bad=packet.clone();set(&mut bad,block+24,0);
+                assert!(WorldFrame::parse(&bad).is_none(),"mirror index without active mirror shadows");
+            }
+        }
+    }
+
+    #[test]
+    fn composable_point_atlas_mirror_roles_are_checked_against_actual_reflection(){
+        let mut packet=composable_reflection_fixture(38,None,1,true);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let mut fx=packet.split_off(packet.len()-(word(&packet,16)>>16)as usize);
+        let reflection=16+8+164+8;
+        set(&mut fx,reflection+28,3); // actual refreshed reflection with shadow sharing
+        let shadow=advanced_shadow_block(2,&[3|16,0,16,0,16,0],true);
+        set(&mut fx,8,4);fx.extend_from_slice(b"SHD2");fx.extend((shadow.len()as u32).to_le_bytes());let shadow_start=fx.len();fx.extend(shadow);
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|6);
+        let fx_start=packet.len();packet.extend(fx);packet.extend(hud);
+        let parsed=WorldFrame::parse(&packet).unwrap();
+        assert!(parsed.reflection.as_ref().unwrap().shadows);
+        assert_eq!(parsed.advanced_shadow.as_ref().unwrap().mirror_point_index,Some(0));
+        let mut forged=packet.clone();set(&mut forged,fx_start+shadow_start+24,1);
+        assert!(WorldFrame::parse(&forged).is_none());
+        let mut forged=packet.clone();set(&mut forged,fx_start+shadow_start+400+16,1); // mirror-only row cannot cast
+        assert!(WorldFrame::parse(&forged).is_none());
+        let mut forged=packet.clone();set(&mut forged,fx_start+reflection+28,1); // mirror point index now forged
+        assert!(WorldFrame::parse(&forged).is_none());
+    }
     pub(crate) fn composable_shadow_fixture(id: u32, base: Option<u32>, batches: u32) -> Vec<u8> {
         let mut packet = composable_lighting_fixture(id, base, batches);
         let hud_len = word(&packet, 8) as usize;

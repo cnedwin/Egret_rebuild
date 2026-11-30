@@ -303,6 +303,7 @@ pub(crate) struct WorldFxEnvelope<'a> {
     pub depth_post: Option<&'a [u8]>,
     pub scene_scale: Option<&'a [u8]>,
     pub ibl:Option<&'a [u8]>,
+    pub advanced_shadow:Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -316,7 +317,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 13 {
+        if count > 14 {
             return None;
         }
         let mut offset = HEADER;
@@ -338,6 +339,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"DPT1" => 11,
                 b"RSL1" => 12,
                 b"IBL1" => 13,
+                b"SHD2" => 14,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -364,6 +366,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 11 if block.len() >= 160 => result.depth_post = Some(block),
                 12 if block.len()==24 => result.scene_scale=Some(block),
                 13 if block.len()>=60 => result.ibl=Some(block),
+                14 if block.len()>=80 => result.advanced_shadow=Some(block),
                 _ => return None,
             }
             last = order;

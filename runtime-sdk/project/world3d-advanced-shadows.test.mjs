@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  InstancedMesh3D, Mesh3D, RenderList3D, Scene3D, createBoxGeometry3D,
+  InstancedMesh3D, Mesh3D, PlanarReflection3D, RenderList3D, Scene3D, createBoxGeometry3D,
   createDirectionalLight3D, createOrthographicCamera3D, createPerspectiveCamera3D,
   createPointLight3D, createSpotLight3D, createStandardMaterial3D, createUnlitMaterial3D, planShadowAtlas3D
 } from '@egret/engine/world3d';
 import { planAdvancedWorldShadows, extendAdvancedWorldShadows, encodeAdvancedShadowPlan,
   shadowFogPolicies, SHD2_MAGIC, SHD2_NONE } from './world3d-advanced-shadows.mjs';
+
+import {createPortableWorld3D} from './portable-world3d.mjs';
 
 const shadows = {mapSize: 1024};
 const all = list => [...list.opaque, ...list.transparent];
@@ -205,4 +207,97 @@ test('two cascades preserve cutout casters and reject unsupported depth draws wi
   grouped.layers=2;grouped.setPosition(0,0,-4);f.scene.addChild(grouped);
   f.build();
   assert.throws(f.plan,/grouped or partial shadow geometry/);
+});
+
+const options={composableWorld3D:true,residentGeometry:true,streamGeometry:true,composableLighting:true,composableShadows:true};
+function hud(id){const bytes=new Uint8Array(24),v=new DataView(bytes.buffer);[0x32524745,id,320,192,0,0].forEach((n,i)=>v.setUint32(4*i,n,true));return bytes;}
+function lanes(packet){
+  const v=view(packet),count=v.getUint32(16,true)>>>16,start=packet.length-v.getUint32(8,true)-count;
+  if(!count)return new Map();
+  if(v.getUint32(start,true)!==0x31584657)return new Map([[v.getUint32(start,true),packet.slice(start,start+count)]]);
+  const data=new Map();
+  for(let at=start+16;at<start+count;){const kind=v.getUint32(at,true),size=v.getUint32(at+4,true);data.set(kind,packet.slice(at+8,at+8+size));at+=8+size;}
+  return data;
+}
+
+test('E3DB SHD2 is opt-in, keeps legacy LIT1 zero shadow fields and recovers immutable captured matrices',()=>{
+  const f=setup();
+  f.scene.fog={kind:'exponential',color:[.2,.3,.4],density:.01};
+  const current=()=>({scene:f.scene,camera:f.camera,shadows});
+  assert.throws(()=>createPortableWorld3D(current,options).encode(hud(0),new Map(),1,-1),/shadow projection/);
+  assert.throws(()=>createPortableWorld3D(current,{...options,composableShadows:false,composableAdvancedShadows:true}),/advanced shadows/i);
+  assert.throws(()=>createPortableWorld3D(current,{...options,composableAdvancedShadows:1}),/advanced shadows/i);
+  const world=createPortableWorld3D(current,{...options,composableAdvancedShadows:true});
+  assert.equal(world.composableAdvancedShadows,true);
+  const first=lanes(world.encode(hud(0),new Map(),1,-1));
+  assert.deepEqual([...first.keys()],[0x3154494c,SHD2_MAGIC]);
+  const lit=first.get(0x3154494c),shd=first.get(SHD2_MAGIC);
+  assert.ok(lit.slice(28,104).every(n=>n===0));
+  assert.equal(words(lit,8,1)[0],0);
+  const drawCount=words(shd,32,1)[0];
+  assert.ok(lit.slice(128,128+drawCount).every(n=>n===4||n===0));
+  f.camera.setPosition(1,5,12).lookAt(0,0,-5);
+  const replay=lanes(world.recover(1,0));
+  assert.deepEqual(replay.get(SHD2_MAGIC),shd);
+  const next=world.encode(hud(1),new Map(),1,0);
+  assert.equal(view(next).getUint32(168,true),0);
+  assert.notDeepEqual(lanes(next).get(SHD2_MAGIC),shd);
+  f.light.shadow.cascades=1;
+  const legacy=lanes(world.encode(hud(2),new Map(),1,1));
+  assert.equal(legacy.has(SHD2_MAGIC),false);
+  assert.equal(words(legacy.get(0x3154494c),8,1)[0],1024);
+});
+
+test('actual E3DB mirror excludes SHD2 shadow-only batches and only the point atlas can share mirror shadows',()=>{
+  for(const kind of ['point','cascade']){
+    const f=setup({kind});
+    const mirror=new PlanarReflection3D({width:64,height:64});mirror.toneMapping='none';mirror.shadows=true;
+    const groundMaterial=createStandardMaterial3D({});groundMaterial.reflectionMap=mirror.texture;groundMaterial.reflectionStrength=.5;
+    const ground=f.mesh([0,-1,-4],{material:groundMaterial,castShadow:false});
+    const current=()=>({scene:f.scene,camera:f.camera,shadows,reflection:{mirror,plane:[0,1,0,0],hidden:[ground]}});
+    const world=createPortableWorld3D(current,{...options,composableAdvancedShadows:true,composableReflection:true,composableTiledLights:true});
+    if(kind==='cascade'){
+      assert.throws(()=>world.encode(hud(0),new Map(),1,-1),/cascade.*mirror/);
+      mirror.shadows=false;
+    }
+    const payload=world.encode(hud(0),new Map(),1,-1),data=lanes(payload);
+    const ref=data.get(0x31464552),shd=data.get(SHD2_MAGIC),lit=data.get(0x3154494c);
+    assert.ok(ref&&shd&&lit);
+    const mainCount=words(ref,32,1)[0],mirrorCount=words(ref,36,1)[0],drawCount=words(shd,32,1)[0];
+    const masks=words(shd,80+80*words(shd,12,1)[0],drawCount),indices=words(ref,128,mirrorCount);
+    assert.ok(indices.every(index=>(masks[index]&32)===0));
+    assert.ok(masks.slice(mainCount).every(mask=>(mask&15)===0));
+    assert.equal(words(ref,28,1)[0]&2,kind==='point'?2:0);
+    assert.equal(words(shd,24,1)[0]===SHD2_NONE,kind!=='point');
+    assert.ok(lit.slice(128+28*words(lit,4,1)[0],128+28*words(lit,4,1)[0]+drawCount).every(n=>(n&11)===0));
+    mirror.dispose();
+  }
+});
+
+test('TIL1 uses the real ranked mirror direct point row, while disabling authored shadows deliberately clears SHD2',()=>{
+  const f=setup({kind:'point'});
+  f.light.setPosition(0,0,8);f.light.intensity=12;
+  for(let i=0;i<12;i++){
+    const lamp=createPointLight3D({intensity:2,range:30});
+    lamp.setPosition((i%3-1)*2,i<6?6:-6,8+Math.floor((i%6)/3));f.scene.addChild(lamp);
+  }
+  const mirror=new PlanarReflection3D({width:64,height:64});mirror.toneMapping='none';mirror.shadows=true;
+  const groundMaterial=createStandardMaterial3D({});groundMaterial.reflectionMap=mirror.texture;groundMaterial.reflectionStrength=.5;
+  const ground=f.mesh([0,-1,-4],{material:groundMaterial,castShadow:false});
+  let currentShadows=shadows;
+  const world=createPortableWorld3D(()=>({scene:f.scene,camera:f.camera,shadows:currentShadows,
+    reflection:{mirror,plane:[0,1,0,0],hidden:[ground]}}),{...options,composableAdvancedShadows:true,composableReflection:true,composableTiledLights:true});
+  const data=lanes(world.encode(hud(0),new Map(),1,-1)),shd=data.get(SHD2_MAGIC),til=data.get(0x314c4954),lit=data.get(0x3154494c);
+  assert.ok(til&&shd);
+  const main=words(shd,20,1)[0],reflected=words(shd,24,1)[0],overflow=words(til,4,1)[0];
+  assert.deepEqual(floats(lit,128+28*main,7),floats(til,20+28*overflow+28*reflected,7));
+  assert.equal(words(til,12,1)[0],8);
+  currentShadows=false;
+  const disabled=lanes(world.encode(hud(1),new Map(),1,0));
+  assert.equal(disabled.has(SHD2_MAGIC),false);
+  assert.equal(words(disabled.get(0x3154494c),4,1)[0],8);
+  assert.equal(words(disabled.get(0x31464552),28,1)[0]&2,0);
+  currentShadows=shadows;
+  assert.ok(lanes(world.encode(hud(2),new Map(),1,1)).has(SHD2_MAGIC));
+  mirror.dispose();
 });
