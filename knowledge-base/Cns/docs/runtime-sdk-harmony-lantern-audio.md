@@ -23,6 +23,20 @@ node runtime-sdk/harmonyos/prepare.mjs --project out/lantern-game --verify-deliv
 
 适配保留原音效、声道和防重复策略，独立音效/配乐开关沿用原 `lantern-effects`、`lantern-music` 存档键。启用音频方案时，原生浮层在标题、游戏、暂停和结算视图提供这两个开关。动态音乐音量跟随原 dim/court 状态并采用有界 0.9 秒交叉渐变；快速换幕时先停止更早的渐出音轨，再接纳新配乐。原生输出归宿主生命周期，游戏关闭时回收其剩余音轨。
 
+### Android 原生包
+
+同一预处理游戏提供独立的 Android 入口，通过既有原生播放器安装 `openGame`，与原来静音的 `prepare.mjs` 对照分开。没有加入第二套关卡逻辑或音频实现。HarmonyOS 使用的 `portableEntry` 保持不变。
+
+```sh
+node runtime-sdk/android/player/build-aar.mjs --project out/lantern-game --v8-profile trimmed --out out/player.aar
+node runtime-sdk/android/player/create-app.mjs --project out/lantern-game --layout standalone --aar out/player.aar \
+  --esbuild /path/to/esbuild --id org.example.lantern --name 'Lantern Shadows' --out out/lantern-android
+# 在生成的 Android 工程中使用既有的本地 Release 签名流程。
+gradle assembleRelease
+```
+
+Android 导出器将 `@egret/native-engine-project` 解析到与 HarmonyOS 相同的第一方捕获门面。外部打包回归在注册该别名前失败，修复后通过；已从此前固定的音频预处理工程成功导出 85 个声明资源。外部游戏文件和音频母带不加入引擎仓库。原生绘制、操作、生命周期及音频验收仍需 Android 真机的独立证据，不能仅凭导出成功认定通过。
+
 ## 实测与边界
 
 四项本地单测覆盖便携音轨策略、速率转换、输出终止后重试及快速换幕。实际原作导出通过 Node 宿主替身打开：开始操作请求第一幕配乐和音效库开场锣声；独立原生浮层开关均可点按并保存偏好，关闭后所有音轨回收。生成的 PCM 资产已读回，验证了实际采样范围和缓存预算。

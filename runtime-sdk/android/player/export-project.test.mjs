@@ -130,3 +130,20 @@ test('a handoff refuses modules resolved outside the delivery and leaves no part
   await assert.rejects(access(output), {code: 'ENOENT'});
   await exportProject(game, output, process.env.EGRET_PLAYER_ESBUILD);
 });
+
+test('external Android portable game resolves the shared native engine project', {
+  skip: !process.env.EGRET_PLAYER_ESBUILD && 'Requires the pinned exporter'
+}, async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'egret-portable-project-export-'));
+  t.after(() => rm(project, {recursive: true, force: true}));
+  const output = path.join(project, 'out');
+  await writeFile(path.join(project, 'project.json'), JSON.stringify({width: 960, height: 540, entry: 'index.html', pages: []}));
+  await writeFile(path.join(project, 'index.html'), '<script src="game.js"></script>');
+  await writeFile(path.join(project, 'main.mjs'), [
+    "import { installAndroidPortableProject } from '@egret/android-player-portable';",
+    "import { openEngineProject } from '@egret/native-engine-project';",
+    'globalThis.factory = [installAndroidPortableProject, openEngineProject];'
+  ].join('\n'));
+  await exportProject(project, output, process.env.EGRET_PLAYER_ESBUILD);
+  assert.ok((await readFile(path.join(output, 'game.js'), 'utf8')).includes('globalThis.factory'));
+});

@@ -41,10 +41,17 @@ for (const file of ['glb-container', 'input-files', 'host-services', 'player-sto
   'portable-model-format', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting'])
   common.add('runtime-sdk/project/' + file + '.mjs');
 
+// Keep portable game prep available in the two validated packaging paths.
+const lanternPortable = ['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 'portable-raster.mjs', 'portable-lettering.java',
+    'assets-jpeg.java', 'assets-lettering.mjs', 'assets-prepare.mjs', 'assets.mjs',
+    'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs',
+    'portable-audio.mjs', 'prepare-audio.mjs', 'check-portable-audio.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file);
+
 const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'prepare.mjs', 'entry.mjs',
   'scene.mjs', 'glyphs.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
   'observe-project.mjs'].map(file => 'runtime-sdk/ios/' + file));
 const harmonyos = new Set([
+  ...lanternPortable, 'runtime-sdk/examples/lantern-shadows/qa-audio-probe.mjs',
   'runtime-sdk/ios/packaged-assets.mjs', 'runtime-sdk/ios/images.mjs',
   'runtime-sdk/examples/snowtemple/prepare-harmony-audio.mjs',
   'knowledge-base/en/docs/harmonyos-snowtemple-audio.md', 'knowledge-base/Cns/docs/harmonyos-snowtemple-audio.md',
@@ -55,10 +62,6 @@ const harmonyos = new Set([
   'knowledge-base/en/docs/runtime-sdk-harmony-audio.md', 'knowledge-base/Cns/docs/runtime-sdk-harmony-audio.md',
   ...['portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'portable-android-text', 'network', 'network-profile']
     .map(file => 'runtime-sdk/project/' + file + '.mjs'),
-  ...['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 'portable-raster.mjs', 'portable-lettering.java',
-    'assets-jpeg.java', 'assets-lettering.mjs', 'assets-prepare.mjs', 'assets.mjs',
-    'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs',
-    'portable-audio.mjs', 'prepare-audio.mjs', 'check-portable-audio.mjs', 'qa-audio-probe.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file),
   ...['README.md', 'README.zh-CN.md', 'prepare.mjs', 'build.mjs', 'entry.mjs', 'session.mjs',
     'clock.mjs', 'asset-layout.mjs', 'asset-reads.mjs', 'packaged-assets.mjs',
     'check-prepared.mjs', 'check-save-entry.mjs', 'check-network-entry.mjs', 'check-editor-panel.mjs',
@@ -74,6 +77,7 @@ const harmonyos = new Set([
     'project/entry/src/main/cpp/CMakeLists.txt'].map(file => 'runtime-sdk/harmonyos/' + file)
 ]);
 const android = new Set(['icu-19dfb44.LICENSE', 'v8-15.8.62.52.NOTICES'].map(file => 'third-party/' + file));
+for (const file of lanternPortable) android.add(file);
 for (const file of ['v8-dependencies.mjs', 'v8-provenance.json', 'src/chunk_base64.c', 'src/renderer_jni.c',
   'network/install.mjs', 'network/licenses/Java-WebSocket-1.6.0.LICENSE', 'network/licenses/slf4j-2.0.13.LICENSE',
   'network/src/org/egret/runtime/network/PlayerNetwork.java']) android.add('runtime-sdk/android/' + file);

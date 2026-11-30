@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Reuse portable Lantern game preparation on Android",
+    "body": "The Android project exporter resolves the shared native engine façade, and the audio-enabled Lantern Shadows portable preparer generates its standalone native Android entry while retaining the HarmonyOS entry and historical muted comparison. The source kit includes the shared preparation tools. External bundling is verified independently from on-device rendering and audio."
+  },
+  "zh": {
+    "title": "Android 复用便携版《灯影·闹天宫》游戏预处理",
+    "body": "Android 工程导出器解析共享原生引擎门面，启用音频的便携版《灯影·闹天宫》预处理生成独立 Android 原生入口，同时保留 HarmonyOS 入口与历史静音对照；源码工具包纳入共享预处理工具。外部打包验证与真机渲染和音频验收分别记录。"
+  }
+}

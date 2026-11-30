@@ -76,6 +76,18 @@ try {
   },null,2)+'\n');
   newAssets.add('notices/lettering-font.LICENSE.txt');
   newAssets.add('notices/portable-source.json');
+  // Keep the portable entry shared across all hosts. The Android entry installs it
+  // into the existing native player lifecycle rather than the old muted raster path.
+  await writeFile(path.join(game,'main.mjs'),[
+    "import { installAndroidPortableProject } from '@egret/android-player-portable';",
+    "import { lanternProject } from './campaign.mjs';",
+    "import { openGame } from './portable.mjs';",
+    'installAndroidPortableProject({width:lanternProject.width,height:lanternProject.height,openGame});'
+  ].join('\n')+'\n');
+  await writeFile(path.join(game,'notices/game-source.txt'),
+    'Lantern Shadows, cnedwin/PortedGamesEgret@7b774670237666d73247cc793c55530f7f7c1e5f\n'+
+    'Game and generated art: Apache-2.0. The portable adapter replaces browser I/O and keeps the original campaign and control rules. '+
+    (values.audio?'The prepared project includes the original synthesized music and foley.':'Audio is muted for this comparison.')+'\n');
   project.portableEntry = 'portable.mjs';
   project.orientation = 'landscape';
   project.assets = [...newAssets];

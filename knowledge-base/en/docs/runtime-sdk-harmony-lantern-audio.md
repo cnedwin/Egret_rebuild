@@ -23,6 +23,20 @@ The generated project includes one 32 kHz mono PCM16 cue bank with 19 effect gro
 
 The campaign reuses its original effects, pan and repeat limits; separate effects/score toggles remain persistent through the original `lantern-effects` and `lantern-music` storage keys. The native overlay exposes these toggles on the title, gameplay, paused and result views when the audio profile is enabled. Dynamic music level follows the original dim/court state and a bounded 0.9-second crossfade. A rapid change retires an earlier fading deck before accepting another. The host owns the native output lifetime; the game retires its remaining voices on close.
 
+### Android native package
+
+The same prepared game has a standalone Android entry that installs `openGame` through the existing native player. This is separate from the original muted `prepare.mjs` comparison. No duplicate campaign logic or second audio implementation is introduced. The prepared `portableEntry` remains unchanged for HarmonyOS.
+
+```sh
+node runtime-sdk/android/player/build-aar.mjs --project out/lantern-game --v8-profile trimmed --out out/player.aar
+node runtime-sdk/android/player/create-app.mjs --project out/lantern-game --layout standalone --aar out/player.aar \
+  --esbuild /path/to/esbuild --id org.example.lantern --name 'Lantern Shadows' --out out/lantern-android
+# In the generated Android project, use the established local Release signing procedure.
+gradle assembleRelease
+```
+
+The Android exporter resolves `@egret/native-engine-project` against the same first-party capture façade as HarmonyOS. The external bundling regression fails before that alias is registered and passes afterward. Exporting the 85 declared assets succeeds from the exact previously prepared audio project; the external game's files and audio masters are not added to the engine repository. Native draw, interaction, lifetime and audio acceptance still require separate Android device evidence, not merely the successful export.
+
 ## Evidence and limits
 
 Four local unit tests cover the portable voice policy, rate transformation, terminal-output retry, and rapid transitions. The actual prepared original campaign was opened with a Node host double: its Start input requested Act I score and the opening gong from the packaged cue bank; both native-overlay preferences toggled independently and persisted, and closing retired all voices. The generated PCM assets were decoded and their actual ranges and cache budget verified.
