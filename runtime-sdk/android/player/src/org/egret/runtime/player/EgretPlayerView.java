@@ -38,6 +38,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private final Listener listener;
     final ProjectHostServices hostServices;
     private ProjectAssets project;
+    private PlayerFramePacer framePacer;
     ProjectSaveStorage saves;
     private boolean drainingSaves;
     private Runnable closeAfterSaves;
@@ -110,6 +111,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         setBackgroundColor(Color.BLACK);
         try {
             project = new ProjectAssets(activity, projectAssetDir);
+            framePacer = new PlayerFramePacer(project.nativeFrameRate);
             graphics = new PlayerGraphics(this);
             surface = new GLSurfaceView(activity);
             surface.setEGLContextClientVersion(3);
@@ -185,6 +187,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             addView(surface, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER));
         }
         foreground = true;
+        framePacer.reset();
         foregroundStartNs = SystemClock.elapsedRealtimeNanos();
         if (surfacePaused) {
             surface.onResume();
@@ -250,6 +253,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     void surfaceReady(int token) {
         if (ending || token != epoch || surfacePaused) return;
         if (contextAtLastReady != graphics.contexts) {
+            framePacer.reset();
             // Invalidate an outstanding JS or native callback when a context is
             // replaced outside Activity lifecycle (e.g. the window loses EGL).
             if (contextAtLastReady != 0) {
@@ -278,6 +282,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private void tick(long vsyncNs) {
         scheduled = false;
         if (!isPlaying() || !gpuReady || busy) return;
+        // Benchmark playback keeps its original deterministic cadence.
+        if (benchmark == null && !framePacer.admit(vsyncNs)) { schedule(); return; }
         busy = true;
         if (benchmark != null && benchmark.redrawTerminal(this)) return;
         double elapsedMs = benchmark != null ? benchmark.elapsedMs() :
@@ -454,7 +460,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 .put("generationSampledFrames", instance == null ? -1 : instance[16]);
             return new JSONObject().put("ready", ready).put("foreground", foreground).put("closed", closed)
                 .put("benchmark", benchmark == null ? null : benchmark.diagnostics())
-                .put("lastError", lastError).put("scriptHost", benchmark != null && benchmark.replays() ? "native-replay" : BundledScripts.PROFILE).put("vmVersion", vmVersion).put("intl", vmIntl).put("codeCache", codeCacheStats)
+                .put("lastError", lastError).put("nativeFrameRate", project==null?0:project.nativeFrameRate).put("scriptHost", benchmark != null && benchmark.replays() ? "native-replay" : BundledScripts.PROFILE).put("vmVersion", vmVersion).put("intl", vmIntl).put("codeCache", codeCacheStats)
                 .put("music", music.snapshot()).put("portableAudio", portableAudio.snapshot()).put("timing", timing.snapshot()).put("frames", frames).put("lastFrameId", lastFrameId).put("contexts", graphics == null ? 0 : graphics.contexts)
                 .put("uploads", graphics == null ? 0 : graphics.uploads).put("releases", graphics == null ? 0 : graphics.releases)
                 .put("replacedPages", graphics == null ? 0 : graphics.replacedPages)

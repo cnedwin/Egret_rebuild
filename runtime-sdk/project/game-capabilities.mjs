@@ -10,6 +10,13 @@ const maxRequired = 64;
 const maxFindings = 128;
 const sort = (a,b) => a < b ? -1 : a > b ? 1 : 0;
 
+/** A native cadence request is optional; it never overrides a device's refresh capability. */
+export function readNativeFrameRate(value) {
+  if(value===undefined)return undefined;
+  if(![30,60,90,120].includes(value))throw new TypeError('nativeFrameRate must be 30, 60, 90 or 120');
+  return value;
+}
+
 function requirementList(values) {
   if (!Array.isArray(values) || values.length > maxRequired ||
       values.some(value => typeof value !== 'string' || !/^[a-zA-Z][a-zA-Z0-9.]{0,63}$/.test(value)) ||

@@ -142,7 +142,14 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
             [owner routeContact:phase contact:touch point:point];
         };
         _surface.colorPixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
-        _surface.preferredFramesPerSecond = 60;
+        NSURL *rateURL=[NSBundle.mainBundle URLForResource:@"frame-rate" withExtension:@"txt"];
+        NSString *rate=rateURL?[[NSString stringWithContentsOfURL:rateURL encoding:NSUTF8StringEncoding error:NULL]
+            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]:@"60";
+        if (!rate || ![@[@"30",@"60",@"90",@"120"] containsObject:rate]) {
+            [self fail:@"Invalid native frame-rate request"];return;
+        }
+        // MetalKit negotiates the actual display cadence; this is a request, not a GPU time claim.
+        _surface.preferredFramesPerSecond = rate.integerValue;
         _surface.paused = YES;
         _surface.delegate = self;
         [self.view insertSubview:_surface belowSubview:_label];

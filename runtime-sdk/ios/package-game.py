@@ -102,6 +102,10 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
         raise ValueError("The signed game contains an unexpected or missing network profile.")
     if (scene / "network-profile.json").is_file():
         resources.append("network-profile.json")
+    if (scene / "frame-rate.txt").is_file() != (app / "frame-rate.txt").is_file():
+        raise ValueError("The signed game contains an unexpected or missing frame-rate request.")
+    if (scene / "frame-rate.txt").is_file():
+        resources.append("frame-rate.txt")
     if (scene / "spine-core-4.3.13.LICENSE").is_file():
         resources.append("spine-core-4.3.13.LICENSE")
     resources.extend(file.name for file in scene.glob("asset-*.data"))

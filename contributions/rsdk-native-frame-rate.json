@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerFramePacer.java",
+      "originRole": "First-party native display timestamp deadline controller; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/test/org/egret/runtime/player/PlayerFramePacerTest.java",
+      "originRole": "First-party deterministic refresh/cap and lifecycle tests; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-frame-rate-20261130.json",
+      "originRole": "Sanitized first-party physical Fold7 source-matched ABBA cadence and pixel evidence; no private identifiers or game assets."
+    }
+  ],
+  "documents": []
+}
