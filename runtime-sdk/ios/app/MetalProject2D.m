@@ -73,7 +73,9 @@ static id<MTLRenderCommandEncoder> begin(id<MTLCommandBuffer> command, id<MTLTex
     pass.colorAttachments[0].loadAction = load;
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     pass.colorAttachments[0].clearColor = clear;
-    return [command renderCommandEncoderWithDescriptor:pass];
+    id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
+    [encoder setViewport:(MTLViewport){0,0,target.width,target.height,0,1}];
+    return encoder;
 }
 
 static id<MTLRenderPipelineState> pipelineWithFormat(id<MTLDevice> device, id<MTLLibrary> lib,

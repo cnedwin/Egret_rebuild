@@ -590,6 +590,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         return nil;
     }
     [encoder setRenderPipelineState:_pipeline];
+    [encoder setViewport:(MTLViewport){0,0,target.width,target.height,0,1}];
     [encoder setVertexBuffer:vertices offset:0 atIndex:0];
     [encoder setVertexBytes:scene.logical_size length:sizeof(scene.logical_size) atIndex:1];
     for (size_t i=0; i<scene.draw_count; ++i) {
@@ -646,13 +647,13 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     id<MTLTexture> texture=_pages[@(slot)];
     return texture?[self readback:texture]:nil;
 }
-- (NSData *)readbackQuadUV:(NSData *)packet width:(NSUInteger)width height:(NSUInteger)height {
+- (NSDictionary<NSString *,NSData *> *)readbackQuadUV:(NSData *)packet width:(NSUInteger)width height:(NSUInteger)height {
     if(!width||width>64||!height||height>64)return nil;
     EgretDecoded2D scene={0};
     if(egret_frame2d_decode(_decoder,packet.bytes,packet.length,(uint32_t)width,(uint32_t)height,&scene))return nil;
     id<MTLBuffer> vertices=[_device newBufferWithBytes:scene.vertices length:scene.vertex_count*sizeof(EgretVertex2D) options:MTLResourceStorageModeShared];
     MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:width height:height mipmapped:NO];
-    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    desc.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;desc.storageMode=MTLStorageModePrivate;
     id<MTLTexture> target=[_device newTextureWithDescriptor:desc];
     MTLRenderPipelineDescriptor *pipeline=[MTLRenderPipelineDescriptor new];
     pipeline.vertexFunction=[_shaders newFunctionWithName:@"quadVertex"];
@@ -666,6 +667,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     id<MTLCommandBuffer> command=[_queue commandBuffer];
     id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
     if(!encoder)return nil;
+    [encoder setViewport:(MTLViewport){0,0,width,height,0,1}];
     [encoder setRenderPipelineState:state];[encoder setVertexBuffer:vertices offset:0 atIndex:0];
     [encoder setVertexBytes:scene.logical_size length:sizeof(scene.logical_size) atIndex:1];
     for(size_t i=0;i<scene.draw_count;i++){
@@ -673,8 +675,24 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         [encoder setScissorRect:(MTLScissorRect){draw->scissor[0],draw->scissor[1],draw->scissor[2],draw->scissor[3]}];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
     }
-    [encoder endEncoding];[self commitCommand:command];[command waitUntilCompleted];
-    return command.status==MTLCommandBufferStatusCompleted?[self readback:target]:nil;
+    [encoder endEncoding];
+    // An independent compute read into linear shared storage distinguishes the
+    // renderer from the tiny private-target blit/readback implementation.
+    id<MTLFunction> function=[_shaders newFunctionWithName:@"quadUvReadProbe"];
+    if(!function)return nil;
+    id<MTLComputePipelineState> readState=[_device newComputePipelineStateWithFunction:function error:nil];
+    id<MTLBuffer> values=[_device newBufferWithLength:width*height*sizeof(vector_float4) options:MTLResourceStorageModeShared];
+    id<MTLComputeCommandEncoder> compute=[command computeCommandEncoder];
+    if(!readState||!values||!compute){[compute endEncoding];return nil;}
+    vector_uint2 dims={(uint32_t)width,(uint32_t)height};
+    [compute setComputePipelineState:readState];[compute setTexture:target atIndex:0];
+    [compute setBuffer:values offset:0 atIndex:0];[compute setBytes:&dims length:sizeof(dims) atIndex:1];
+    [compute dispatchThreadgroups:MTLSizeMake((width+3)/4,(height+3)/4,1) threadsPerThreadgroup:MTLSizeMake(4,4,1)];
+    [compute endEncoding];[self commitCommand:command];[command waitUntilCompleted];
+    if(command.status!=MTLCommandBufferStatusCompleted)return nil;
+    NSData *blit=[self readback:target];
+    NSData *raw=[NSData dataWithBytes:values.contents length:width*height*sizeof(vector_float4)];
+    return blit?@{@"blit":blit,@"compute":raw}:nil;
 }
 - (NSData *)readback:(id<MTLTexture>)target {
     NSUInteger row = ((target.width * 4 + 255) / 256) * 256;

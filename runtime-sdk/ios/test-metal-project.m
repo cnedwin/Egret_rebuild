@@ -1374,7 +1374,7 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
     MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
     if(!frame||!target)return NO;
     NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
-    NSData *last=nil;NSUInteger bakes=0,probes=0;
+    NSData *last=nil;NSUInteger bakes=0,probes=0;BOOL diagnosticsOK=YES;
     for(NSDictionary *row in operations){
         NSString *name=row[@"name"],*op=row[@"op"];BOOL actual=NO,accept=[row[@"accept"] boolValue];error=nil;
         NSData *packet=row[@"file"]?load(dir,row[@"file"]):nil;
@@ -1397,32 +1397,46 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
                 if(packet.length<48||memcmp(packet.bytes,"LBK1",4)||memcmp((const uint8_t *)packet.bytes+24,"EGR2",4))return NO;
                 NSMutableData *control=[[packet subdataWithRange:NSMakeRange(24,packet.length-24)] mutableCopy];
                 ((uint8_t *)control.mutableBytes)[16]=255;
-                NSData *uv=[frame readbackQuadUV:control width:4 height:4];
-                if(uv.length!=64)return NO;
-                BOOL uvMatches=YES;
-                for(NSUInteger y=0;y<4;y++)for(NSUInteger x=0;x<4;x++){
-                    const uint8_t *point=(const uint8_t *)uv.bytes+4*(y*4+x);
-                    int u=(int)round(255.0*(x+.5)/4),v=(int)round(255.0*(y+.5)/4);
-                    if(abs(point[2]-u)>1||abs(point[1]-v)>1){
-                        NSLog(@"Retained source interpolated UV (%lu,%lu) expected %d,%d got %u,%u",(unsigned long)x,(unsigned long)y,u,v,point[2],point[1]);uvMatches=NO;
+                for(NSUInteger extent=4;extent<=16;extent*=4){
+                    NSDictionary<NSString *,NSData *> *uv=[frame readbackQuadUV:control width:extent height:extent];
+                    NSData *blit=uv[@"blit"],*compute=uv[@"compute"];
+                    if(blit.length!=extent*extent*4||compute.length!=extent*extent*4*sizeof(float)){
+                        NSLog(@"Retained source UV diagnostic dimensions invalid (%lu)",(unsigned long)extent);diagnosticsOK=NO;continue;
                     }
+                    int worstBlit=0,worstCompute=0;NSUInteger differences=0;
+                    for(NSUInteger y=0;y<extent;y++)for(NSUInteger x=0;x<extent;x++){
+                        NSUInteger at=y*extent+x;
+                        const uint8_t *point=(const uint8_t *)blit.bytes+4*at;
+                        const float *value=(const float *)compute.bytes+4*at;
+                        int u=(int)round(255.0*(x+.5)/extent),v=(int)round(255.0*(y+.5)/extent);
+                        int cu=isfinite(value[0])?(int)roundf(255*value[0]):-1000,cv=isfinite(value[1])?(int)roundf(255*value[1]):-1000;
+                        worstBlit=MAX(worstBlit,MAX(abs(point[2]-u),abs(point[1]-v)));
+                        worstCompute=MAX(worstCompute,MAX(abs(cu-u),abs(cv-v)));
+                        if(abs(cu-point[2])>1||abs(cv-point[1])>1)++differences;
+                        if((x==0||x==extent-1)&&(y==0||y==extent-1))
+                            NSLog(@"UV %lu at (%lu,%lu) expected %d,%d; blit %u,%u; compute %d,%d",(unsigned long)extent,(unsigned long)x,(unsigned long)y,u,v,point[2],point[1],cu,cv);
+                    }
+                    NSLog(@"UV %lu maximum deviations blit=%d compute=%d; %lu readback differences",(unsigned long)extent,worstBlit,worstCompute,(unsigned long)differences);
+                    if(worstBlit>1||worstCompute>1||differences)diagnosticsOK=NO;
                 }
-                if(!uvMatches)return NO;
-                MTLTextureDescriptor *controlDesc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:4 height:4 mipmapped:NO];
-                controlDesc.usage=MTLTextureUsageRenderTarget;controlDesc.storageMode=MTLStorageModePrivate;
-                id<MTLTexture> controlTarget=[device newTextureWithDescriptor:controlDesc];
-                if(!controlTarget||![frame draw:control target:controlTarget drawable:nil error:&error])return NO;
-                NSData *direct=[frame readback:controlTarget];
                 const int quadrant[4][3]={{255,0,0},{0,188,0},{0,0,255},{0,0,0}};
-                if(direct.length!=64)return NO;
-                BOOL directMatches=YES;
-                for(NSUInteger y=0;y<4;y++)for(NSUInteger x=0;x<4;x++){
-                    const int *want=quadrant[(y/2)*2+x/2];const uint8_t *pixel=(const uint8_t *)direct.bytes+4*(y*4+x);
-                    if(abs(pixel[2]-want[0])>1||abs(pixel[1]-want[1])>1||abs(pixel[0]-want[2])>1||pixel[3]!=255){
-                        NSLog(@"Retained source ordinary EGR2 control (%lu,%lu) got %u,%u,%u,%u",(unsigned long)x,(unsigned long)y,pixel[2],pixel[1],pixel[0],pixel[3]);directMatches=NO;
+                for(NSUInteger extent=4;extent<=16;extent*=4){
+                    MTLTextureDescriptor *controlDesc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:extent height:extent mipmapped:NO];
+                    controlDesc.usage=MTLTextureUsageRenderTarget;controlDesc.storageMode=MTLStorageModePrivate;
+                    id<MTLTexture> controlTarget=[device newTextureWithDescriptor:controlDesc];
+                    if(!controlTarget||![frame draw:control target:controlTarget drawable:nil error:&error])return NO;
+                    NSData *direct=[frame readback:controlTarget];if(direct.length!=extent*extent*4)return NO;
+                    NSUInteger wrong=0;
+                    for(NSUInteger y=0;y<extent;y++)for(NSUInteger x=0;x<extent;x++){
+                        const int *want=quadrant[(y/(extent/2))*2+x/(extent/2)];const uint8_t *pixel=(const uint8_t *)direct.bytes+4*(y*extent+x);
+                        if(abs(pixel[2]-want[0])>1||abs(pixel[1]-want[1])>1||abs(pixel[0]-want[2])>1||pixel[3]!=255){
+                            if(wrong<8)NSLog(@"Retained source ordinary EGR2 %lu control (%lu,%lu) got %u,%u,%u,%u",(unsigned long)extent,(unsigned long)x,(unsigned long)y,pixel[2],pixel[1],pixel[0],pixel[3]);
+                            ++wrong;
+                        }
                     }
+                    NSLog(@"Retained ordinary EGR2 %lu control: %lu wrong pixels",(unsigned long)extent,(unsigned long)wrong);
+                    if(wrong)diagnosticsOK=NO;
                 }
-                if(!directMatches)return NO;
             }
             actual=[frame bakeLayer:packet error:&error];if(actual)bakes++;
         }
@@ -1450,7 +1464,7 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
                         (unsigned long)x,(unsigned long)y,want[0],want[1],want[2],want[3],pixel[2],pixel[1],pixel[0],pixel[3]);matches=NO;
                 }
             }
-            if(!matches)return NO;
+            if(!matches)diagnosticsOK=NO;
         }
         if([op isEqualToString:@"releasePage"]&&frame.residentTexturePayloadBytes!=frame.residentLayerBytes)return NO;
         if([op isEqualToString:@"draw"]){
@@ -1471,7 +1485,7 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
             images[name]=image;last=image;
         }
     }
-    if(frame.residentTexturePayloadBytes||frame.residentLayerBytes||frame.readyLayers||bakes!=5)return NO;
+    if(!diagnosticsOK||frame.residentTexturePayloadBytes||frame.residentLayerBytes||frame.readyLayers||bakes!=5)return NO;
     printf("%lu Metal retained-layer operations, %lu real bakes, %lu pixel probes, source release, stale refusal and exact context recovery passed\n",
         (unsigned long)operations.count,(unsigned long)bakes,(unsigned long)probes);return YES;
 }

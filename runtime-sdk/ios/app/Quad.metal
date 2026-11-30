@@ -20,6 +20,10 @@ vertex VertexOut quadVertex(uint index [[vertex_id]], const device QuadVertex *v
 fragment float4 quadUvProbeFragment(VertexOut in [[stage_in]]) {
     return float4(in.uv,0,1);
 }
+kernel void quadUvReadProbe(texture2d<float,access::read> source [[texture(0)]],device float4 *out [[buffer(0)]],
+                            constant uint2 &size [[buffer(1)]],uint2 at [[thread_position_in_grid]]) {
+    if(all(at<size))out[at.y*size.x+at.x]=source.read(at);
+}
 // Address the exact clamped level-zero texel through a normalized nearest
 // sampler. The dimensions come from the bound MTLTexture, not a shader query.
 float4 exactPageTexel(texture2d<float> page,int2 at,float2 size){
