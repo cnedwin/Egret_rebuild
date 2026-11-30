@@ -27,12 +27,13 @@ final class ProjectPortableAudio {
         .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
 
     private final Handler ui;
+    private final PlayerPcmAudio pcm = new PlayerPcmAudio();
     private final ThreadPoolExecutor reader = new ThreadPoolExecutor(0, 1, 15, TimeUnit.SECONDS,
-        new ArrayBlockingQueue<>(MAX_VOICES), task -> new Thread(task, "Egret portable audio"));
+        new ArrayBlockingQueue<>(MAX_VOICES + 1), task -> new Thread(task, "Egret portable audio"));
     private final Map<Integer, Voice> voices = new HashMap<>();
     private final Map<String, byte[]> cache = new LinkedHashMap<>(8, .75f, true);
     private int next, sourceBytes, cacheBytes, starts, releases, refused;
-    private boolean foreground, closed, volumeQueued;
+    private boolean foreground, closed, volumeQueued, transportQueued;
     private double master = 1;
 
     private static final class Voice {
@@ -42,6 +43,7 @@ final class ProjectPortableAudio {
         double gain;
         byte[] source;
         int bytes;
+        int pcmId;
         MediaPlayer player;
         boolean prepared, started, stopped;
         Voice(int id, boolean loop, double gain, double pan) {
@@ -55,6 +57,7 @@ final class ProjectPortableAudio {
     ProjectPortableAudio(Handler ui) { this.ui = ui; }
 
     synchronized int play(ProjectAssets project, String path, double first, double count, boolean loop, double gain, double pan) {
+        prunePcm();
         if (!foreground || closed || voices.size() >= MAX_VOICES || next == Integer.MAX_VALUE
                 || !whole(first) || !whole(count) || !volume(gain) || !(pan >= -1 && pan <= 1)) return 0;
         try {
@@ -74,20 +77,24 @@ final class ProjectPortableAudio {
     private void prepare(Voice voice, ProjectAssets project, String path, int first, int count) {
         try {
             byte[] bytes;
+            double gain;
             synchronized (this) {
                 if (!current(voice)) return;
                 bytes = cache.get(path);
+                gain = voice.gain;
             }
-            if (bytes == null) {
-                bytes = project.readDeclared(path, MAX_ASSET_BYTES);
-                synchronized (this) {
-                    if (!current(voice)) return;
-                    remember(path, bytes);
-                }
-            }
+            // The native mixer caches decoded PCM once per declared path. A cache lookup
+            // avoids rereading or duplicating a cue bank for each overlapping voice.
+            if (admitPcm(voice, pcm.prepare(path, null, first, count, voice.loop, gain, voice.pan))) return;
+            if (bytes == null) bytes = project.readDeclared(path, MAX_ASSET_BYTES);
+            if (PlayerPcmAudio.wave(bytes)
+                    && admitPcm(voice, pcm.prepare(path, bytes, first, count, voice.loop, gain, voice.pan))) return;
+            // AAudio or the shared PCM format may be unavailable. Keep the existing
+            // MediaPlayer path for whole compressed clips and unsupported WAV formats.
             byte[] sound = ProjectAudioClip.frames(bytes, first, count);
             synchronized (this) {
                 if (!current(voice)) return;
+                if (!cache.containsKey(path)) remember(path, bytes);
                 if (sound.length > MAX_VOICE_BYTES - sourceBytes) { refuse(voice); return; }
                 voice.source = sound;
                 voice.bytes = sound.length;
@@ -99,16 +106,45 @@ final class ProjectPortableAudio {
         }
     }
 
-    private void remember(String path, byte[] bytes) {
-        while (cache.size() >= MAX_CACHE_ENTRIES || bytes.length > MAX_CACHE_BYTES - cacheBytes) {
-            java.util.Iterator<byte[]> oldest = cache.values().iterator();
-            cacheBytes -= oldest.next().length;
-            oldest.remove();
+    private synchronized boolean admitPcm(Voice voice, int id) {
+        if (!current(voice)) {
+            if (id > 0) pcm.stop(id);
+            return true;
         }
+        if (id <= 0) return false;
+        if (!pcm.commit(id, voice.gain)) { pcm.stop(id); return false; }
+        voice.pcmId = id;
+        trimCache(MAX_CACHE_BYTES - pcm.cachedBytes());
+        voice.prepared = true;
+        voice.started = true;
+        starts++;
+        return true;
+    }
+
+    /** Completed/terminal native voices retire before admission or observation. */
+    private void prunePcm() {
+        for (Voice voice : new ArrayList<>(voices.values())) {
+            if (voice.pcmId != 0 && !pcm.alive(voice.pcmId)) release(voice);
+        }
+    }
+    private void remember(String path, byte[] bytes) {
+        int available = MAX_CACHE_BYTES - pcm.cachedBytes();
+        if (bytes.length > available) return;
+        trimCache(available - bytes.length);
+        if (cache.size() >= MAX_CACHE_ENTRIES) evictOldest();
         cache.put(path, bytes);
         cacheBytes += bytes.length;
     }
 
+    private void trimCache(int available) {
+        while (cacheBytes > available && !cache.isEmpty()) evictOldest();
+    }
+
+    private void evictOldest() {
+        java.util.Iterator<byte[]> oldest = cache.values().iterator();
+        cacheBytes -= oldest.next().length;
+        oldest.remove();
+    }
     private synchronized void open(Voice voice) {
         if (!current(voice)) return;
         try {
@@ -147,15 +183,20 @@ final class ProjectPortableAudio {
     }
 
     synchronized boolean gain(double id, double value) {
+        prunePcm();
         Voice voice = voice(id);
         if (voice == null || !volume(value)) return false;
-        if (voice.gain != value) { voice.gain = value; queueVolume(); }
+        if (voice.gain != value) {
+            if (voice.pcmId != 0 && !pcm.gain(voice.pcmId, value)) return false;
+            voice.gain = value;
+            if (voice.pcmId == 0) queueVolume();
+        }
         return true;
     }
 
     synchronized boolean master(double value) {
         if (closed || !volume(value)) return false;
-        if (master != value) { master = value; queueVolume(); }
+        if (master != value) { master = value; pcm.master(master); queueVolume(); }
         return true;
     }
 
@@ -165,6 +206,7 @@ final class ProjectPortableAudio {
 
     private synchronized void syncVolume() {
         volumeQueued = false;
+        prunePcm();
         for (Voice voice : new ArrayList<>(voices.values())) {
             if (!voice.prepared || !current(voice)) continue;
             try { updateVolume(voice); }
@@ -173,13 +215,15 @@ final class ProjectPortableAudio {
     }
 
     private void updateVolume(Voice voice) {
+        if (voice.pcmId != 0) return;
         double gain = master * voice.gain;
         voice.player.setVolume((float)(gain * (1 - Math.max(0, voice.pan))), (float)(gain * (1 + Math.min(0, voice.pan))));
     }
 
-    synchronized boolean alive(double id) { return voice(id) != null; }
+    synchronized boolean alive(double id) { prunePcm(); return voice(id) != null; }
 
     synchronized boolean stop(double id) {
+        prunePcm();
         Voice voice = voice(id);
         if (voice == null) return false;
         voice.stopped = true;
@@ -193,8 +237,15 @@ final class ProjectPortableAudio {
     synchronized void setForeground(boolean active) {
         if (closed || foreground == active) return;
         foreground = active;
+        pcm.setForeground(active);
+        if (!transportQueued) {
+            transportQueued = true;
+            try { reader.execute(this::syncPcmTransport); }
+            catch (RejectedExecutionException closing) { transportQueued = false; }
+        }
+        prunePcm();
         for (Voice voice : new ArrayList<>(voices.values())) {
-            if (!voice.prepared || !current(voice)) continue;
+            if (!voice.prepared || !current(voice) || voice.pcmId != 0) continue;
             try {
                 if (active) start(voice);
                 else if (voice.player.isPlaying()) voice.player.pause();
@@ -202,12 +253,19 @@ final class ProjectPortableAudio {
         }
     }
 
+    private void syncPcmTransport() {
+        synchronized (this) { transportQueued = false; }
+        pcm.syncTransport();
+    }
+
     synchronized void close() {
         if (closed) return;
         closed = true;
         foreground = false;
         reader.shutdownNow();
+        pcm.setForeground(false);
         for (Voice voice : new ArrayList<>(voices.values())) release(voice);
+        pcm.close();
         cache.clear();
         cacheBytes = 0;
     }
@@ -217,6 +275,12 @@ final class ProjectPortableAudio {
         if (!voices.remove(voice.id, voice)) return;
         voice.source = null;
         sourceBytes -= voice.bytes;
+        if (voice.pcmId != 0) {
+            pcm.stop(voice.pcmId);
+            voice.pcmId = 0;
+            releases++;
+            return;
+        }
         if (voice.player == null) return;
         MediaPlayer player = voice.player;
         voice.player = null;
@@ -237,7 +301,9 @@ final class ProjectPortableAudio {
     private static boolean volume(double value) { return value >= 0 && value <= 1; }
 
     synchronized JSONObject snapshot() throws JSONException {
+        prunePcm();
         return new JSONObject().put("activeVoices", voices.size()).put("starts", starts).put("releases", releases)
-            .put("refused", refused).put("sourceBytes", sourceBytes).put("cachedBytes", cacheBytes);
+            .put("refused", refused).put("sourceBytes", sourceBytes).put("cachedBytes", cacheBytes + pcm.cachedBytes())
+            .put("mediaCachedBytes", cacheBytes).put("pcm", pcm.snapshot());
     }
 }

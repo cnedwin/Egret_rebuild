@@ -14,6 +14,11 @@ typedef struct {
 EgretAudioMixer* egret_audio_create(void);
 void egret_audio_destroy(EgretAudioMixer*);
 uint32_t egret_audio_reserve(const EgretAudioMixer*, uint32_t first, uint32_t count, bool loop, float gain, float pan);
+// Android can stage a clip without advancing it until the project accepts the asynchronous result.
+#ifdef __ANDROID__
+uint32_t egret_audio_reserve_deferred(const EgretAudioMixer*, uint32_t first, uint32_t count, bool loop, float gain, float pan);
+bool egret_audio_start(const EgretAudioMixer*, uint32_t);
+#endif
 // 0 = decode required; 1 = attached; 2 = no longer live or invalid range.
 uint32_t egret_audio_cached(const EgretAudioMixer*, uint32_t, const uint8_t*, size_t);
 bool egret_audio_load(const EgretAudioMixer*, uint32_t, const uint8_t*, size_t, const uint8_t*, size_t);

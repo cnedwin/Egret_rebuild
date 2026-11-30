@@ -156,6 +156,13 @@ final class PlayerScripts extends ScriptSession {
         }
         @JavascriptInterface public void edit(String initialText) { requestEdit(initialText); }
         @JavascriptInterface public void playSound(String path) { requestSound(path); }
+        @JavascriptInterface public int audioPlay(String path, double first, double count, boolean loop, double gain, double pan) {
+            return owner.ending ? 0 : owner.portableAudio.play(project, path, first, count, loop, gain, pan);
+        }
+        @JavascriptInterface public boolean audioGain(double id, double gain) { return owner.portableAudio.gain(id, gain); }
+        @JavascriptInterface public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
+        @JavascriptInterface public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
+        @JavascriptInterface public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
         @JavascriptInterface public void started() { owner.ui.post(owner::started); }
         @JavascriptInterface public void failure(String reason) { owner.reportFailure(reason); }
         @JavascriptInterface public void finished(String json) { owner.ui.post(() -> owner.finishClose(json, null)); }

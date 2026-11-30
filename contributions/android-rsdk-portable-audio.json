@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/android/src/audio_jni.c",
+      "originRole": "First-party Android AAudio/JNI transport, opaque callback-token handling and bounded array bridge, independently authored against the NDK declarations and https://developer.android.com/ndk/guides/audio/aaudio/aaudio with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerPcmAudio.java",
+      "originRole": "First-party Android native shared mixer lifetime, deferred voice admission and transport management, independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/runtime-sdk-android-portable-audio.md",
+      "originRole": "Original public English audio/service contract and bounded build evidence, AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/runtime-sdk-android-portable-audio.md",
+      "originRole": "Original public Chinese audio/service contract and bounded build evidence, AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-android-portable-audio.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-android-portable-audio.md"
+    }
+  ]
+}
