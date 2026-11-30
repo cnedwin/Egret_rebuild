@@ -22,10 +22,12 @@
   "analyticalProbes": 13,
   "maxChannelDifference": 1.0,
   "retirement": {
-    "residentGpuBytes": 0,
     "sampledFrameId": 5368,
     "residentPages": 0,
-    "worldDrawCalls": 0
+    "worldDrawCalls": 0,
+    "sampledWorldGeometryBytes": 0,
+    "previousFrameId": 4598,
+    "residentInstanceGpuBytes": 0
   },
   "runs": [
     {
@@ -189,7 +191,10 @@
               "delta": 0,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 296,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-2",
@@ -241,7 +246,10 @@
               "delta": 0,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 592,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-3",
@@ -293,7 +301,10 @@
               "delta": 0,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 592,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-3-recovery",
@@ -345,7 +356,10 @@
               "delta": 0,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 0,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-4",
@@ -397,7 +411,10 @@
               "delta": 1,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 592,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-5",
@@ -449,7 +466,10 @@
               "delta": 0,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 592,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-5-recovery",
@@ -501,7 +521,10 @@
               "delta": 0,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 0,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-6",
@@ -553,7 +576,10 @@
               "delta": 0,
               "tolerance": 7
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 592,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-7",
@@ -605,7 +631,10 @@
               "delta": 0,
               "tolerance": 9
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 888,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-8",
@@ -657,7 +686,10 @@
               "delta": 1,
               "tolerance": 9
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 1184,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-9",
@@ -709,7 +741,10 @@
               "delta": 1,
               "tolerance": 9
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 1184,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         },
         {
           "name": "phase-9-recovery",
@@ -761,7 +796,10 @@
               "delta": 1,
               "tolerance": 9
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 0,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52"
         }
       ],
       "status": "failed"
@@ -890,7 +928,11 @@
               "delta": 0,
               "tolerance": 9
             }
-          ]
+          ],
+          "sampledWorldGeometryBytes": 1184,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "lastFrameId": 930
         },
         {
           "name": "phase-11",
@@ -925,7 +967,11 @@
             "sha256": "94349d832ae23bfbf1a9c4cceeede11b2919ece9ff74d8c5ea2f6e49e9c3c525",
             "width": 1502
           },
-          "probes": []
+          "probes": [],
+          "sampledWorldGeometryBytes": 106916,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "lastFrameId": 1769
         },
         {
           "name": "phase-12",
@@ -960,7 +1006,11 @@
             "sha256": "1ff03aa101b114c9358ee2f99d8fec94a0da5281c30a409abfa2e970d2f535e0",
             "width": 1502
           },
-          "probes": []
+          "probes": [],
+          "sampledWorldGeometryBytes": 107212,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "lastFrameId": 2583
         },
         {
           "name": "phase-12-recovery",
@@ -995,7 +1045,11 @@
             "sha256": "1ff03aa101b114c9358ee2f99d8fec94a0da5281c30a409abfa2e970d2f535e0",
             "width": 1502
           },
-          "probes": []
+          "probes": [],
+          "sampledWorldGeometryBytes": 0,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "lastFrameId": 3206
         },
         {
           "name": "phase-13",
@@ -1030,7 +1084,11 @@
             "sha256": "94349d832ae23bfbf1a9c4cceeede11b2919ece9ff74d8c5ea2f6e49e9c3c525",
             "width": 1502
           },
-          "probes": []
+          "probes": [],
+          "sampledWorldGeometryBytes": 106028,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "lastFrameId": 3977
         },
         {
           "name": "phase-13-recovery",
@@ -1065,7 +1123,11 @@
             "sha256": "94349d832ae23bfbf1a9c4cceeede11b2919ece9ff74d8c5ea2f6e49e9c3c525",
             "width": 1502
           },
-          "probes": []
+          "probes": [],
+          "sampledWorldGeometryBytes": 0,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "lastFrameId": 4598
         },
         {
           "name": "retirement",
@@ -1100,7 +1162,11 @@
             "sha256": "954316b710f1a69f103a45d7ee7c1614a77d65edfdc52b17dcc086de0afe3c92",
             "width": 1502
           },
-          "probes": []
+          "probes": [],
+          "sampledWorldGeometryBytes": 0,
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "lastFrameId": 5368
         }
       ],
       "status": "passed"
