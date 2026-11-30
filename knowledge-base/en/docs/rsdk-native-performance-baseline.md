@@ -21,6 +21,8 @@ For identical linear-sRGB world blending intent, optionally use `?backend=webgl2
 
 Use the existing [native packaging guide](native-portable-project.md) to export the same project with the trimmed V8 Android Release AAR. For equal-buffer measurements only, an isolated test Activity may call `holder.setFixedSize(960,540)` on its own `GLSurfaceView`. This is not a production requirement or a claim that browser chrome has the same physical placement as a native window.
 
+For production quality profiles, the game may choose authored resolution, reflection/shadow/particle budgets and the supported post options. `nativeFrameRate` is an opt-in target, not a measured refresh guarantee. On the independently admitted GLES scene-scale/post profile, `nativeWorldSceneScale(viewport, ratio)` keeps the foreground UI at physical resolution while changing the World3D target. Existing low/mid/high authored game settings and their device measurements should determine a profile; no unqualified device-model-to-tier table or automatic thermal policy is implied. A same-quality benchmark fixes these choices before recording.
+
 ## Physical Android short comparison
 
 Galaxy Z Fold7, Android 17, Chrome 158, trimmed V8 15.8.62.52 (GLES3). A/B/B/A is browser/native/native/browser, four 45-second foreground observations with a 12-second warmup and isolated device lease. A separate actual Windows Edge 158 RTX 5090 check confirmed the 960×540 buffers and eight main-view draws/189,656 main-view triangles in WebGL2 and WebGPU; the 4.3 ms rAF p95 is a desktop callback measurement, not GPU time.

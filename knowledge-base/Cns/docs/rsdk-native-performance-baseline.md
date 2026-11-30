@@ -21,6 +21,8 @@ node runtime-sdk/examples/shared-game/prepare-browser.mjs --project <新工程> 
 
 使用既有[原生打包指南](native-portable-project.md)和裁剪 V8 Android Release AAR 打包同一工程。等缓冲对照时，独立验收 Activity 可对自己的 `GLSurfaceView` 调用 `holder.setFixedSize(960,540)`；这不是正式产品的限制，也不意味着浏览器工具栏与原生窗口的物理布局相同。
 
+正式游戏可以选择作者定义的分辨率、反射／阴影／粒子预算与已支持的后处理配置。`nativeFrameRate` 是可选节奏目标，不是刷新率保证。对于独立准入的 GLES 场景缩放和后处理配置，`nativeWorldSceneScale(viewport, ratio)` 改变 World3D 目标而保持前景 UI 的物理分辨率。根据游戏既有低／中／高档和实机测量决定档位；不暗示未经验收的机型自动分档或温控策略。同等画质对照应事先固定这些选项。
+
 ## Android 真机短时对照
 
 Galaxy Z Fold7，Android 17，Chrome 158，裁剪 V8 15.8.62.52（GLES3）。A/B/B/A 分别是浏览器/原生/原生/浏览器，4 段各 45 秒，先预热 12 秒，手机独占、前台运行。另在 Windows Edge 158、RTX 5090 上验证了 WebGL2 和 WebGPU 同样的 960×540 缓冲、8 次主视图绘制和 189,656 个主视图三角形；4.3 ms rAF p95 是 PC 帧回调数据而非 GPU 时间。

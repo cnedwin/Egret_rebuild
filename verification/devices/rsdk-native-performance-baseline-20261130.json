@@ -150,13 +150,45 @@
           "output": "direct",
           "status": "passed",
           "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-          "renderer": null
+          "renderer": {
+            "drawCalls": 8,
+            "triangles": 189656,
+            "geometries": 6,
+            "textures": 7
+          },
+          "buffers": [
+            [
+              960,
+              540
+            ],
+            [
+              960,
+              540
+            ]
+          ]
         },
         {
           "output": "linear-srgb",
           "status": "passed",
           "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-          "renderer": null
+          "renderer": {
+            "drawCalls": 8,
+            "triangles": 189656,
+            "geometries": 7,
+            "textures": 7,
+            "resolveDrawCalls": 1,
+            "resolveTriangles": 2
+          },
+          "buffers": [
+            [
+              960,
+              540
+            ],
+            [
+              960,
+              540
+            ]
+          ]
         }
       ],
       "fixedNormalizedProbes": {
