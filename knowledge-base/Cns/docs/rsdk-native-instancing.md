@@ -61,7 +61,7 @@ GLES3 使用 `glDrawElementsInstanced`，Metal 使用带实例数量的索引绘
 
 ## 复跑真实模型对照
 
-[实例化 Rally 准备器](../../../runtime-sdk/examples/instanced-rally/prepare.mjs)读取[按字节固定的 Rally 源码](../../../runtime-sdk/examples/rally/source.json)，保留原版静态模型描述、摆放方法，将带贴图的 `panda-kart.glb` 转为便携模型，附上原有源码及素材许可说明。本工程是对照场景，不是移植整个《锦绣飞车》。
+[实例化 Rally 准备器](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/instanced-rally/prepare.mjs)读取[按字节固定的 Rally 源码](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/rally/source.json)，保留原版静态模型描述、摆放方法，将带贴图的 `panda-kart.glb` 转为便携模型，附上原有源码及素材许可说明。本工程是对照场景，不是移植整个《锦绣飞车》。
 
 ```sh
 node runtime-sdk/examples/instanced-rally/prepare.mjs <pinned-Rally-directory> <new-project>

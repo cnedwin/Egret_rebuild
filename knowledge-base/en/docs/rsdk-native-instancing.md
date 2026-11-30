@@ -61,7 +61,7 @@ GLES3 calls `glDrawElementsInstanced`; Metal calls indexed primitives with an in
 
 ## Reproduce the real model comparison
 
-The [instanced Rally preparer](../../../runtime-sdk/examples/instanced-rally/prepare.mjs) reads the byte-pinned [Rally source](../../../runtime-sdk/examples/rally/source.json), retains its original static-model description and placement functions, converts a textured `panda-kart.glb` into the portable model, and keeps the source and artwork notices. It produces a comparison scene, not an entire port of Rally.
+The [instanced Rally preparer](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/instanced-rally/prepare.mjs) reads the byte-pinned [Rally source](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/examples/rally/source.json), retains its original static-model description and placement functions, converts a textured `panda-kart.glb` into the portable model, and keeps the source and artwork notices. It produces a comparison scene, not an entire port of Rally.
 
 ```sh
 node runtime-sdk/examples/instanced-rally/prepare.mjs <pinned-Rally-directory> <new-project>
