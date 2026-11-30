@@ -123,6 +123,11 @@ final class WorldProjectPacket {
 
     // The high half of the original draw count is zero for every pre-lighting frame.
     // The optional bounded block precedes the HUD and follows the final draw.
+    private static boolean validDepthPost(ByteBuffer data,int at,int bytes){
+        if(bytes<160||data.getInt(at+4)!=bytes)return false;
+        int flags=data.getInt(at+8),n=data.getInt(at+12);
+        return flags>=1&&flags<=3&&n>=0&&n<=8192&&bytes==160+((n+3)&~3)&&((flags&2)!=0)==(n>0)&&data.getInt(at+92)==0;
+    }
     private static int lightingStart(ByteBuffer data, int hud, int count) {
         int length = data.getInt(16) >>> 16;
         int start = hud - length;
@@ -130,11 +135,11 @@ final class WorldProjectPacket {
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
             int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1;
-            boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false;
-            if(blocks<1 || blocks>8)return -1;
+            boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false;
+            if(blocks<1 || blocks>9)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
@@ -147,11 +152,12 @@ final class WorldProjectPacket {
                     if(!validReflectionEnvelope(data,cursor,n,count))return -1;
                     reflected=true;
                 }else if(order==5 && !validMaterialMaps(data,cursor,n,count))return -1;
-                else if(order==6 && !validPost(data,cursor,n))return -1;
+                else if(order==6){if(!validPost(data,cursor,n))return -1;postSeen=true;}
                 else if(order==7 && !validSamplers(data,cursor,n,count))return -1;
                 else if(order==8){if(n<16||data.getInt(cursor+4)<1||data.getInt(cursor+4)>16||data.getInt(cursor+8)!=n||data.getInt(cursor+12)!=0)return -1;}
                 else if(order==9&&(n<16||data.getInt(cursor+4)!=count||data.getInt(cursor+8)<0||data.getInt(cursor+8)>count||data.getInt(cursor+12)!=0||16L+72L*data.getInt(cursor+8)!=n))return -1;
                 else if(order==10 && !validTiledLights(data,cursor,n,directCount,reflected))return -1;
+                else if(order==11 && (!postSeen||!validDepthPost(data,cursor,n)))return -1;
                 hookCatalogSeen |= order==8;hookDrawsSeen |= order==9;
                 cursor+=n;last=order;
             }

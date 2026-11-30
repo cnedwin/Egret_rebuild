@@ -752,6 +752,42 @@ static BOOL checkTiledLights(NSString *dir,id<MTLDevice> device) {
 }
 
 
+static BOOL checkDepthPost(NSString *dir,id<MTLDevice> device) {
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-depth-post-composable.json") options:0 error:nil];
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];if(cases.count!=6||!frame||!target)return NO;
+    NSMutableArray<NSData *> *images=[NSMutableArray new];
+    for(NSDictionary *record in cases){
+        NSString *name=record[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if([record[@"custom"] boolValue]){
+            if([name isEqualToString:@"depth-custom"]){if([frame draw:packet target:target drawable:nil error:&error])return NO;}
+            continue; // The next ordinary checkpoint must recover after this explicit refusal.
+        }
+        BOOL reset=[name isEqualToString:@"depth-disabled"];
+        NSString *stem=reset?[name stringByAppendingString:@".recover"]:name;
+        if(reset){[frame releasePages];packet=load(dir,[stem stringByAppendingPathExtension:@"bin"]);}
+        if(!packet||!stageMixedBatches(frame,dir,stem,[record[reset?@"recoveryBatches":@"batches"] unsignedIntegerValue],&error)||
+           ![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ depth post: %@",name,error);return NO;}
+        NSData *actual=[frame readback:target];if(actual.length!=144*96*4||frame.postTargetCount!=[record[@"targets"] unsignedIntegerValue])return NO;
+        const uint8_t *p=actual.bytes;size_t at=(8*144+8)*4;if(p[at]!=255||p[at+1]!=0||p[at+2]!=0||p[at+3]!=255)return NO;
+        if(images.count&&!reset&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
+        [images addObject:actual];
+        if([record[@"recover"] boolValue]&&!reset){int64_t tick=frame.confirmedFrameId;[frame releasePages];NSString *full=[name stringByAppendingString:@".recover"];
+          if(!stageMixedBatches(frame,dir,full,[record[@"recoveryBatches"] unsignedIntegerValue],&error)||
+             ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+             frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;}
+    }
+    if(images.count!=4||![images[1] isEqual:images[2]]||![images[0] isEqual:images[3]])return NO;
+    NSUInteger darker=0;const uint8_t *off=images[0].bytes,*on=images[1].bytes;
+    for(NSUInteger i=0;i<144*96;i++)if(off[4*i+1]>on[4*i+1]+2)darker++;
+    if(darker<8)return NO;
+    [frame releasePages];if(frame.postTargetCount||frame.residentMeshCount)return NO;
+    printf("Metal depth SSAO: %lu contact pixels, steady reuse, recovery and explicit GLSL refusal passed\n",(unsigned long)darker);return YES;
+}
+
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -803,7 +839,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device)) return 1;
     }
     return 0;
 }

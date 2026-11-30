@@ -79,6 +79,9 @@ declare module '@egret/native-world3d' {
     readonly brightness?: number;
     readonly contrast?: number;
     readonly saturation?: number;
+    readonly ssao?: Readonly<{radius?:number;intensity?:number;bias?:number}>;
+    /** Trusted packaged GLES GLSL hook only. Metal refuses this capability. */
+    readonly custom?: Readonly<{key:string;glsl:string;wgsl?:string;uniforms:Float32Array}>;
   }
   export interface PortableWorldView {
     readonly skinning?: true;
@@ -106,6 +109,8 @@ declare module '@egret/native-world3d' {
     readonly composableGlslHooks?: true;
     /** Independent bounded overflow point light lists (v10, requires composableLighting). */
     readonly composableTiledLights?: true;
+    readonly composableSsao?: true;
+    readonly composableCustomPost?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -144,6 +149,8 @@ declare module '@egret/native-world3d' {
       composableGlslHooks?:ReadonlyArray<{shader:CustomShader3D,variants?:readonly number[]}>;
       /** Requires composableLighting and runtime version 10. */
       composableTiledLights?:boolean;
+      composableSsao?:boolean;
+      composableCustomPost?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

@@ -161,15 +161,16 @@ impl ProjectPipeline {
         let shadow_size = world.map_or(0, |scene| scene.lighting.shadow_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
         let post=world.and_then(|scene|scene.post.as_ref());
-        let Some((required, maximum)) = crate::project_target_budget::capacity_with_post_targets(
-            physical, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,&header.effects,batches
+        let depth_post=world.and_then(|scene|scene.depth_post.as_ref());
+        let Some((required, maximum)) = crate::project_target_budget::capacity_with_depth_post_targets(
+            physical, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,depth_post.is_some_and(|p|p.ssao_active()),&header.effects,batches
         ) else { return false; };
         if let Some(pipeline) = &mut self.world { pipeline.trim_targets(shadow_size,mirror); }
         if self.physical != physical { self.effects.trim(0); }
         else { self.effects.trim(maximum); }
-        self.post.trim(physical,post);
+        self.post.trim(physical,post,depth_post);
         if !self.resize(physical, world.is_some()&&post.is_none()) || !self.effects.prepare(physical,required) { return false; }
-        if let Some(plan)=post { if !self.post.prepare(physical,plan) {return false;} }
+        if let Some(plan)=post { if !self.post.prepare(physical,plan,depth_post) {return false;} }
         if world.is_some() && self.world.is_none() { self.world = Some(WorldPipeline::create()); }
         // Compile the mapped shader only when a quad or mesh first needs atlas mapping.
         let draw = if header.mapped {
@@ -196,7 +197,7 @@ impl ProjectPipeline {
             glFrontFace(CCW);
             glDisable(CULL_FACE);
             if !rendered { return false; }
-            if let Some(plan)=post { if !self.post.resolve(plan,self.target,self.resolve_vao){return false;} }
+            if let Some(plan)=post { if !self.post.resolve(plan,depth_post,self.target,self.resolve_vao){return false;} }
         } else {
             glClear(COLOR_BUFFER_BIT);
         }

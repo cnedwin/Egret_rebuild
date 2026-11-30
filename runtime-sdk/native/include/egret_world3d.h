@@ -151,6 +151,9 @@ int32_t egret_world3d_get_draw_shadow(const EgretWorld3D *world, size_t draw_ind
 typedef struct { uint32_t flags,levels; float exposure,threshold,knee,intensity,vignette,brightness,contrast,saturation; } EgretWorldPost;
 /* Borrowed scene-linear post descriptor, null when absent. */
 const EgretWorldPost *egret_world3d_get_post(const EgretWorld3D *world);
+/* Current inverse projection and depth effects, borrowed for this decode. */
+typedef struct { uint32_t flags; float inverse_projection[16],ao[3]; } EgretDepthPost3D;
+const EgretDepthPost3D *egret_world3d_get_depth_post(const EgretWorld3D *world);
 const EgretSurfaceMaps3D *egret_world3d_get_surface_maps(const EgretWorld3D *world,size_t draw_index);
 /* Borrow until the next decode/reset/destroy. Absent descriptors are NULL,
  * invalid mirror draw ordinals return UINT32_MAX. No imported texture ID. */
