@@ -648,6 +648,26 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     id<MTLTexture> texture=_pages[@(slot)];
     return texture?[self readback:texture]:nil;
 }
+- (NSDictionary<NSString *,NSData *> *)finishDiagnosticTarget:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command {
+    NSUInteger width=target.width,height=target.height;
+    // An independent compute read into linear shared storage distinguishes the
+    // renderer from the tiny private-target blit/readback implementation.
+    id<MTLFunction> function=[_shaders newFunctionWithName:@"quadUvReadProbe"];
+    if(!function)return nil;
+    id<MTLComputePipelineState> readState=[_device newComputePipelineStateWithFunction:function error:nil];
+    id<MTLBuffer> values=[_device newBufferWithLength:width*height*sizeof(vector_float4) options:MTLResourceStorageModeShared];
+    id<MTLComputeCommandEncoder> compute=[command computeCommandEncoder];
+    if(!readState||!values||!compute){[compute endEncoding];return nil;}
+    vector_uint2 dims={(uint32_t)width,(uint32_t)height};
+    [compute setComputePipelineState:readState];[compute setTexture:target atIndex:0];
+    [compute setBuffer:values offset:0 atIndex:0];[compute setBytes:&dims length:sizeof(dims) atIndex:1];
+    [compute dispatchThreadgroups:MTLSizeMake((width+3)/4,(height+3)/4,1) threadsPerThreadgroup:MTLSizeMake(4,4,1)];
+    [compute endEncoding];[self commitCommand:command];[command waitUntilCompleted];
+    if(command.status!=MTLCommandBufferStatusCompleted)return nil;
+    NSData *blit=[self readback:target];
+    NSData *raw=[NSData dataWithBytes:values.contents length:width*height*sizeof(vector_float4)];
+    return blit?@{@"blit":blit,@"compute":raw}:nil;
+}
 - (NSDictionary<NSString *,NSData *> *)readbackQuadUV:(NSData *)packet width:(NSUInteger)width height:(NSUInteger)height {
     if(!width||width>64||!height||height>64)return nil;
     EgretDecoded2D scene={0};
@@ -678,23 +698,76 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
     }
     [encoder endEncoding];
-    // An independent compute read into linear shared storage distinguishes the
-    // renderer from the tiny private-target blit/readback implementation.
-    id<MTLFunction> function=[_shaders newFunctionWithName:@"quadUvReadProbe"];
-    if(!function)return nil;
-    id<MTLComputePipelineState> readState=[_device newComputePipelineStateWithFunction:function error:nil];
-    id<MTLBuffer> values=[_device newBufferWithLength:width*height*sizeof(vector_float4) options:MTLResourceStorageModeShared];
-    id<MTLComputeCommandEncoder> compute=[command computeCommandEncoder];
-    if(!readState||!values||!compute){[compute endEncoding];return nil;}
-    vector_uint2 dims={(uint32_t)width,(uint32_t)height};
-    [compute setComputePipelineState:readState];[compute setTexture:target atIndex:0];
-    [compute setBuffer:values offset:0 atIndex:0];[compute setBytes:&dims length:sizeof(dims) atIndex:1];
-    [compute dispatchThreadgroups:MTLSizeMake((width+3)/4,(height+3)/4,1) threadsPerThreadgroup:MTLSizeMake(4,4,1)];
-    [compute endEncoding];[self commitCommand:command];[command waitUntilCompleted];
-    if(command.status!=MTLCommandBufferStatusCompleted)return nil;
-    NSData *blit=[self readback:target];
-    NSData *raw=[NSData dataWithBytes:values.contents length:width*height*sizeof(vector_float4)];
-    return blit?@{@"blit":blit,@"compute":raw}:nil;
+    // The same immutable VBO is also copied as raw words into shared storage.
+    // Neither Metal vertex attributes nor varying interpolation participate.
+    if(scene.vertex_count>UINT32_MAX/5)return nil;
+    uint32_t wordCount=(uint32_t)scene.vertex_count*5;
+    if(!wordCount||vertices.length!=wordCount*sizeof(uint32_t))return nil;
+    NSData *cpuVertices=[NSData dataWithBytes:scene.vertices length:vertices.length];
+    id<MTLFunction> rawFunction=[_shaders newFunctionWithName:@"quadRawVertexReadProbe"];
+
+    id<MTLComputePipelineState> rawState=rawFunction?[_device newComputePipelineStateWithFunction:rawFunction error:nil]:nil;
+    id<MTLBuffer> rawVertices=[_device newBufferWithLength:vertices.length options:MTLResourceStorageModeShared];
+    id<MTLComputeCommandEncoder> rawCompute=[command computeCommandEncoder];
+    BOOL rawPrepared=rawState&&rawVertices&&rawCompute;
+    if(rawPrepared){
+        [rawCompute setComputePipelineState:rawState];[rawCompute setBuffer:vertices offset:0 atIndex:0];
+        [rawCompute setBuffer:rawVertices offset:0 atIndex:1];[rawCompute setBytes:&wordCount length:sizeof(wordCount) atIndex:2];
+        [rawCompute dispatchThreadgroups:MTLSizeMake((wordCount+15)/16,1,1) threadsPerThreadgroup:MTLSizeMake(16,1,1)];
+    }
+    [rawCompute endEncoding];
+    NSDictionary *result=[self finishDiagnosticTarget:target command:command];
+    if(!result)return nil;
+    NSMutableDictionary<NSString *,NSData *> *combined=[result mutableCopy];
+    combined[@"cpuVertices"]=cpuVertices;
+    if(rawPrepared)combined[@"gpuVertices"]=[NSData dataWithBytes:rawVertices.contents length:rawVertices.length];
+    return combined;
+}
+- (NSDictionary<NSString *,NSDictionary<NSString *,NSData *> *> *)readbackPositionControls:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height {
+    if(!width||width>64||!height||height>64)return nil;
+    id<MTLTexture> source=_pages[@(slot)];if(!source)return nil;
+    id<MTLFunction> vertex=[_shaders newFunctionWithName:@"filterVertex"];if(!vertex)return nil;
+    MTLTextureDescriptor *patternDesc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:2 height:2 mipmapped:NO];
+    patternDesc.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;patternDesc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> generated=[_device newTextureWithDescriptor:patternDesc];
+    id<MTLFunction> pattern=[_shaders newFunctionWithName:@"pixelPatternProbe"];
+    id<MTLComputePipelineState> patternState=generated&&pattern?[_device newComputePipelineStateWithFunction:pattern error:nil]:nil;
+    if(patternState){
+        id<MTLCommandBuffer> generate=[_queue commandBuffer];
+        id<MTLComputeCommandEncoder> write=[generate computeCommandEncoder];
+        if(write){
+            [write setComputePipelineState:patternState];[write setTexture:generated atIndex:0];
+            [write dispatchThreadgroups:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(2,2,1)];
+            [write endEncoding];[self commitCommand:generate];[generate waitUntilCompleted];
+            if(generate.status!=MTLCommandBufferStatusCompleted)generated=nil;
+        }else generated=nil;
+    }else generated=nil;
+    NSDictionary<NSString *,NSString *> *names=@{@"ramp":@"pixelRampProbe",@"read":@"pixelReadProbe",@"nearest":@"pixelNearestProbe",
+        @"generatedRead":@"pixelReadProbe",@"generatedNearest":@"pixelNearestProbe"};
+    NSMutableDictionary<NSString *,NSDictionary<NSString *,NSData *> *> *results=[NSMutableDictionary dictionary];
+    for(NSString *lane in @[@"ramp",@"read",@"nearest",@"generatedRead",@"generatedNearest"]){
+        id<MTLTexture> page=[lane hasPrefix:@"generated"]?generated:source;if(!page)continue;
+        MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:width height:height mipmapped:NO];
+        desc.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;desc.storageMode=MTLStorageModePrivate;
+        id<MTLTexture> target=[_device newTextureWithDescriptor:desc];
+        MTLRenderPipelineDescriptor *pipeline=[MTLRenderPipelineDescriptor new];pipeline.vertexFunction=vertex;
+        pipeline.fragmentFunction=[_shaders newFunctionWithName:names[lane]];pipeline.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm;
+        if(!target||!pipeline.fragmentFunction)continue;
+        id<MTLRenderPipelineState> state=[_device newRenderPipelineStateWithDescriptor:pipeline error:nil];if(!state)continue;
+        MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+        pass.colorAttachments[0].texture=target;pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+        pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+        id<MTLCommandBuffer> command=[_queue commandBuffer];
+        id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];if(!encoder)continue;
+        [encoder setViewport:(MTLViewport){0,0,width,height,0,1}];[encoder setRenderPipelineState:state];
+        vector_float4 sizes={(float)width,(float)height,(float)page.width,(float)page.height};
+        [encoder setFragmentBytes:&sizes length:sizeof(sizes) atIndex:0];
+        if(![lane isEqualToString:@"ramp"])[encoder setFragmentTexture:page atIndex:0];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];[encoder endEncoding];
+        NSDictionary *result=[self finishDiagnosticTarget:target command:command];if(!result)continue;
+        results[lane]=result;
+    }
+    return results;
 }
 - (NSData *)readback:(id<MTLTexture>)target {
     NSUInteger row = ((target.width * 4 + 255) / 256) * 256;

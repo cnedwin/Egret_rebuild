@@ -40,6 +40,8 @@
 - (NSData *)readbackProjectPage:(NSUInteger)slot;
 /// Test-only: read the compact EGR2 vertex UVs after actual GPU interpolation.
 - (NSDictionary<NSString *,NSData *> *)readbackQuadUV:(NSData *)packet width:(NSUInteger)width height:(NSUInteger)height;
+/// Test-only procedural position ramp, raw texel read and nearest source sampling.
+- (NSDictionary<NSString *,NSDictionary<NSString *,NSData *> *> *)readbackPositionControls:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height;
 /// Wait only for scheduling when retiring the foreground queue. No pending command returns NotEnqueued.
 - (MTLCommandBufferStatus)waitForLastScheduledCommand;
 - (void)releasePages;
