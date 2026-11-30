@@ -39,7 +39,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 13 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 14 }
 /// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}
@@ -343,6 +343,8 @@ struct LightUniforms {
     point_count: i32, point_at: [i32; 8], point_color: [i32; 8],
     tiled_grid:i32,
     shadow_matrix: i32, shadow_params: i32, receive_shadow: i32,
+    advanced_shadow: i32, shadow_tile_matrices: [i32;4], shadow_tile_params: [i32;4],
+    cascade_splits: i32, cascade_view_depth: i32, cascade_blend: i32,
 }
 
 enum CustomSource<'a>{Legacy(&'a str),Hooks(&'a HookProgram)}
@@ -382,10 +384,14 @@ impl WorldProgram {
                 fog_density: loc(b"fogDensity\0"), point_count: loc(b"pointCount\0"), point_at: locations("pointAt"),
                 point_color: locations("pointColor"),tiled_grid:loc(b"tiledGrid\0"), shadow_matrix: loc(b"lightMatrix\0"), shadow_params: loc(b"shadowParams\0"),
                 receive_shadow: loc(b"receiveShadow\0"),
+                advanced_shadow:loc(b"advancedShadow\0"),
+                shadow_tile_matrices:std::array::from_fn(|i|loc(format!("shadowTileMatrix[{i}]\0").as_bytes())),
+                shadow_tile_params:std::array::from_fn(|i|loc(format!("shadowTileParams[{i}]\0").as_bytes())),
+                cascade_splits:loc(b"cascadeSplits\0"),cascade_view_depth:loc(b"cascadeViewDepth\0"),cascade_blend:loc(b"cascadeBlend\0"),
             };
             let depth = loc(b"shadowDepth\0");let tiled=loc(b"tiledLights\0");
             if custom.is_none() && ([depth,tiled,u.tiled_grid,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.point_count,u.shadow_matrix,
-                u.shadow_params,u.receive_shadow].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1)) {
+                u.shadow_params,u.receive_shadow,u.advanced_shadow,u.cascade_splits,u.cascade_view_depth,u.cascade_blend].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1) || u.shadow_tile_matrices.contains(&-1) || u.shadow_tile_params.contains(&-1)) {
                 glDeleteProgram(program);
                 return None;
             }
@@ -638,7 +644,7 @@ impl WorldPipeline {
         }
         // Only changed instance streams allocate or copy. Keep the existing
         // shared submission error query after the shadow, world and HUD passes.
-        if lighting.shadow_size > 0 {
+        if frame.shadow_target_size() > 0 {
             let rendered = self.shadow.render(frame, &self.meshes, pending, instances, white, pages,&self.samplers,&self.hook_programs);
             glBindFramebuffer(FRAMEBUFFER, color_target);
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
@@ -699,7 +705,30 @@ impl WorldPipeline {
                 let [bias, offset, radius] = lighting.shadow_params;
                 glUniform3f(u.shadow_params, bias, offset, radius / lighting.shadow_size.max(1) as f32);
                 glUniformMatrix4fv(u.shadow_matrix, 1, FALSE, lighting.shadow_matrix.as_ptr());
+                // SHD2 never aliases the legacy directional descriptor. The
+                // mirror selects the point row from its own admitted light list.
+                if let Some(plan) = &frame.advanced_shadow {
+                    use crate::world_frame::advanced_shadow::AdvancedShadowKind;
+                    let kind = match plan.kind { AdvancedShadowKind::Cascade=>1., AdvancedShadowKind::Point=>2. };
+                    let point = if mirror.is_some() { plan.mirror_point_index } else { plan.main_point_index };
+                    let inv = 1. / plan.atlas_size as f32;
+                    glUniform4f(u.advanced_shadow, kind, plan.tiles.len() as f32, point.map_or(-1., |row|row as f32), inv);
+                    for (i,tile) in plan.tiles.iter().enumerate() {
+                        glUniformMatrix4fv(u.shadow_tile_matrices[i],1,FALSE,tile.matrix.as_ptr());
+                        glUniform3f(u.shadow_tile_params[i],tile.bias,tile.normal_bias,tile.radius_pixels*inv);
+                    }
+                    let [x,y,z,w]=plan.cascade_splits;
+                    glUniform4f(u.cascade_splits,x,y,z,w);
+                    let [x,y,z,w]=plan.view_depth_plane;
+                    glUniform4f(u.cascade_view_depth,x,y,z,w);
+                    glUniform1f(u.cascade_blend,plan.blend);
+                } else {
+                    // Important on reused programs after removing the shadow or
+                    // falling back to the independently retained LIT1 tile.
+                    glUniform4f(u.advanced_shadow,0.,0.,-1.,0.);
+                }
                 glActiveTexture(TEXTURE0 + 3);
+                glBindSampler(3,0);
                 glBindTexture(TEXTURE_2D, self.shadow.texture);
                 glActiveTexture(TEXTURE0);
             }
