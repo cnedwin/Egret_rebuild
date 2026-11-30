@@ -8,7 +8,7 @@ import {createIosScene} from '../ios/scene.mjs';
 import {createAndroidPortableProject} from './portable-android.mjs';
 import {createHarmonySession} from '../harmonyos/session.mjs';
 import {openEngineProject} from './portable-engine-project.mjs';
-import {defineSharedGame} from './shared-game.mjs';
+import {defineSharedGame,openSharedGame} from './shared-game.mjs';
 import {Scene3D,createPerspectiveCamera3D} from '@egret/engine/world3d';
 import {createPortableWorld3D} from './portable-world3d.mjs';
 import {layerWorldHudBody} from '../scene/project-static-layers.mjs';
@@ -263,5 +263,26 @@ test('world HUD rebake borrows the combined authoritative table and never releas
   try{await scene.start();assert(scene.publish(false));assert.equal(uploads,1);
     await layer.update(source.capture(4,4,0));assert.equal(uploads,1);assert.equal(releases,0);
     await layer.dispose();
+  }finally{await scene.close();}
+});
+
+test('public openSharedGame carries the explicit layered HUD adapter to real portable scene capture',async()=>{
+  let layer;
+  const definition=defineSharedGame({width:8,height:8,requires:['ui','world3d','world3d.composable','ui.staticLayers','ui.staticLayersWorldHud'],
+    async create({engine,scope,staticLayers}){
+      const world=scope.use(new Scene3D()),camera=createPerspectiveCamera3D({fov:60,aspect:1,near:.1,far:10});
+      const marker=engine.stage.addChild(scope.use(new Sprite()));marker.graphics.beginFill(0xff0000).drawRect(0,0,4,4).endFill();
+      layer=staticLayers.createLayer();await layer.update(engine.captureSharedFrame({width:4,height:4,clearAlpha:0,outputAlpha:'premultiplied'}));
+      marker.visible=false;staticLayers.setPlacements([{layer,x:0,y:0,width:4,height:4}]);
+      return {world3D:()=>({scene:world,camera})};
+    }});
+  const scene=createIosScene({projectLayerVersion:()=>2,worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>1,
+    layerEnsure:()=>true,layerEpoch:()=>1,layerBake:()=>true,layerRelease:()=>true,upload:()=>true,release:()=>true},host=>
+    openSharedGame(definition,host,{world3D:{kind:'native',compose:view=>createPortableWorld3D(view,
+      {residentGeometry:true,streamGeometry:true,composableWorld3D:true,composableLayeredHud:true})}}));
+  try{
+    await scene.start();const bytes=new Uint8Array(scene.frame(1,1,-1)),v=new DataView(bytes.buffer);
+    assert.equal(Buffer.from(bytes.subarray(bytes.length-v.getUint32(8,true),bytes.length-v.getUint32(8,true)+4)).toString(),'LFR2');
+    assert(scene.confirmFrame(1));await layer.dispose();
   }finally{await scene.close();}
 });

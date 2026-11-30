@@ -8,7 +8,7 @@ declare module '@egret/native-game' {
   import type { createPortableWorld3D, PortableWorldView } from '@egret/native-world3d';
 
   export type SharedGameCapability =
-    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.staticLayers' | 'ui.staticLayersWorldHud' | 'images' | 'network'
+    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.staticLayers' | 'ui.staticLayersWorldHud' | 'ui.srgbBlend' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
     | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry'
     | 'host.textEditor' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
@@ -56,6 +56,7 @@ declare module '@egret/native-game' {
     readonly width: number;
     readonly height: number;
     readonly clearColor?: number;
+    readonly blendSpace?: 'linear'|'srgb';
     /** Explicit runtime/export capabilities; include world3d for every 3D feature. */
     readonly requires: readonly SharedGameCapability[];
     create(services: SharedGameServices): SharedGameInstance | Promise<SharedGameInstance>;

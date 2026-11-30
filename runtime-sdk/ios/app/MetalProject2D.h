@@ -15,6 +15,9 @@
     loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
     pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
     layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count error:(NSError **)error;
+/** Render normal source-over into a dedicated encoded-PMA BGRA8Unorm plane. */
+- (BOOL)encodeCoded:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
 - (void)releaseTargets;
 - (void)trimPlanes:(NSUInteger)count target:(id<MTLTexture>)target;
 @end

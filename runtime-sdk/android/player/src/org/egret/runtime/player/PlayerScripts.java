@@ -136,6 +136,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @JavascriptInterface public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @JavascriptInterface public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
+        @JavascriptInterface public int projectSrgbBlendVersion(){return PlayerGpu.projectSrgbBlendVersion();}
         @JavascriptInterface public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
         @JavascriptInterface public int projectLayerTransport(){return 1;}
         @JavascriptInterface public boolean hostStartLayer(int id,String action,String encoded){

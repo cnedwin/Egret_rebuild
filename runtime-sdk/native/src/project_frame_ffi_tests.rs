@@ -300,3 +300,19 @@ fn composable_world_hud_validates_mask_page_before_publication_and_clears_on_ref
         egret_world3d_destroy(world);
     }
 }
+
+#[test]
+fn coded_project_requires_independent_decoder_and_charges_extra_target() {
+    let mut decoder=Decoder::new();
+    let plain:Vec<u8>=[0x32524745u32,41,32,24,255,0].iter().flat_map(|v|v.to_le_bytes()).collect();
+    let mut coded:Vec<u8>=[0x31524243u32,41,48,24,0,0].iter().flat_map(|v|v.to_le_bytes()).collect();
+    coded.extend(&plain);
+    assert_eq!(decoder.decode(&plain,[4096,4096]),0);
+    assert_eq!(decoder.decode(&coded,[32,24]),1);
+    let status=|decoder:&mut Decoder,size:[u32;2]|unsafe{egret_frame2d_decode_coded_project(decoder.handle,coded.as_ptr(),coded.len(),size[0],size[1],&mut decoder.out)};
+    assert_eq!(status(&mut decoder,[32,24]),0);
+    assert_eq!(decoder.out.logical_size,[32.,24.]);
+    assert_eq!(status(&mut decoder,[4096,4096]),1);
+    assert_eq!(decoder.out.command_count,0);
+    assert_eq!(status(&mut decoder,[32,24]),0);
+}

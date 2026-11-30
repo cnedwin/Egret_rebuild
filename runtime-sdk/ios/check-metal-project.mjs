@@ -29,6 +29,7 @@ import {writeSegmentedFixtures} from './segmented-metal-fixtures.mjs';
 import {writeAffineClipFixtures} from '../scene/project-affine-clip-fixtures.mjs';
 import {writeStaticLayerFixtures} from '../scene/project-static-layer-fixtures.mjs';
 import {writeLayeredWorldFixtures} from '../scene/project-layer-worldhud-fixtures.mjs';
+import {writeCodedColorFixtures} from '../scene/coded-color-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -193,6 +194,7 @@ if (import.meta.main) {
     await writeAffineClipFixtures(dir);
     await writeStaticLayerFixtures(dir);
     await writeLayeredWorldFixtures(dir);
+    await writeCodedColorFixtures(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});

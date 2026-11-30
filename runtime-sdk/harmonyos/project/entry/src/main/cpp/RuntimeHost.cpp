@@ -204,6 +204,10 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     uint8_t format = 0;
     uint32_t resetFlags = 1;
     const auto draw = [&](const uint8_t* bytes, size_t length) {
+        if(length>=4&&std::memcmp(bytes,"CBR1",4)==0){
+            if(egret_renderer_project_srgb_blend_version()<1)return int32_t{1};
+            return egret_renderer_draw(renderer_,bytes,length,physicalWidth,physicalHeight);
+        }
         if(length>=4&&std::memcmp(bytes,"LFR1",4)==0){
             if(egret_renderer_project_layer_version()<1)return int32_t{1};
             return egret_renderer_draw(renderer_,bytes,length,physicalWidth,physicalHeight);
@@ -217,6 +221,13 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
                 // LFR2 belongs only to E3DB and preserves the raw HUD suffix
                 // for streaming. Inspect the inner stage/clip profile, not the
                 // retained placement envelope's byte-length field.
+                if(std::memcmp(tail,"CBR1",4)==0){
+                    const auto word=[](const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);};
+                    if(bytes[3]!='B'||egret_renderer_project_srgb_blend_version()<1||hud<48||word(tail+8)!=hud||
+                        word(tail+12)!=hud-24||word(tail+16)||word(tail+20)||word(tail+4)!=word(bytes+4))return int32_t{1};
+                    tail+=24;
+                    if(word(tail+4)!=word(bytes+4)||tail[16]!=0)return int32_t{1};
+                }
                 if(std::memcmp(tail,"LFR2",4)==0){
                     const auto word=[](const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);};
                     if(bytes[3]!='B'||egret_renderer_project_layer_version()<2||hud<120||word(tail+4)!=hud)return int32_t{1};

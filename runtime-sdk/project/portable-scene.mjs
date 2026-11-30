@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
+import {CODED_COLOR_MAGIC,encodeCodedColorFrame,codedColorBody,validateCodedColorCapture} from '../scene/coded-color-frame.mjs';
 import {AFFINE_MAGIC} from '../scene/project-clips.mjs';
 import {createNativeStaticLayers,encodeLayerBake,LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {createPlayerStorage} from './player-storage.mjs';
@@ -56,7 +57,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, staticLayers = false, staticLayersWorldHud=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, staticLayers = false, staticLayersWorldHud=false, srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
   const synchronousLayers=typeof bridge.layerBake==='function'&&typeof bridge.layerRelease==='function'&&typeof bridge.layerEpoch==='function'&&typeof bridge.layerEnsure==='function';
   const asyncLayers=typeof bridge.hostStartLayer==='function'&&typeof bridge.hostCancel==='function'&&typeof bridge.hostTake==='function';
   const layersAdmitted=advanced2D===true&&staticLayers===true&&(synchronousLayers||asyncLayers);
@@ -66,6 +67,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
   const layeredHudAdmitted=layersAdmitted&&composableAdmitted&&staticLayersWorldHud===true;
+  const codedAdmitted=advanced2D===true&&srgbBlend===true;
   const composableLightingAdmitted = composableAdmitted && composableLighting === true;
   const composableShadowsAdmitted = composableLightingAdmitted && composableShadows === true;
   const composablePbrMapsAdmitted = composableAdmitted && composablePbrMaps === true;
@@ -100,11 +102,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(clipAdmitted ? ['ui.affineClip'] : []),
       ...(layersAdmitted ? ['ui.staticLayers'] : []),
       ...(layeredHudAdmitted?['ui.staticLayersWorldHud']:[]),
+      ...(codedAdmitted?['ui.srgbBlend']:[]),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
       ...(composableAdmitted ? ['world3d.composable'] : []),
@@ -152,7 +155,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const contacts = new Map();
   const resident = new Map();
   let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false;
-  let layerOwner,layerPlanner,nativeLayerEpoch,preparedLayerSources;
+  let layerOwner,layerPlanner,nativeLayerEpoch,preparedLayerSources,codedGame=false;
   // Captured placement revisions remain native readers until the actual
   // owner has acknowledged (or retired) that application frame.
   let layerFrame,layerOperations=0;
@@ -318,6 +321,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
 
   function validateWorldProfile(world) {
     const composable=world?.composableWorld3D===true;
+    if(world?.composableSrgbHud!==undefined&&(world.composableSrgbHud!==true||!composable||!codedAdmitted||world.composableLayeredHud===true))
+      throw Error(platform+' sRGB-coded World3D HUD is not enabled');
     if(world?.composableLayeredHud!==undefined&&(world.composableLayeredHud!==true||!composable||!layeredHudAdmitted))
       throw Error(platform+' World3D retained HUD layers are not enabled');
     if (world?.composableLighting !== undefined && (world.composableLighting !== true || !composable || !composableLightingAdmitted))
@@ -416,6 +421,13 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
           const header=new DataView(body.buffer,body.byteOffset,body.byteLength);kind=header.getUint32(0,true);
           if(header.getUint32(4,true)!==hudView.getUint32(4,true))throw Error(platform+' layered HUD frame identity mismatch');
         }
+        if(kind===CODED_COLOR_MAGIC){
+          if(magic!==COMPOSABLE_MAGIC||!codedAdmitted||!codedGame||world.composableSrgbHud!==true)
+            throw Error(platform+' sRGB-coded World3D HUD is not enabled');
+          const body=codedColorBody(packet.subarray(at),0);
+          const header=new DataView(body.buffer,body.byteOffset,body.byteLength);kind=header.getUint32(0,true);
+          if(header.getUint32(4,true)!==hudView.getUint32(4,true))throw Error(platform+' coded HUD frame identity mismatch');
+        }
         if(kind===AFFINE_MAGIC&&(magic!==COMPOSABLE_MAGIC||!clipAdmitted))throw Error(platform+' affine HUD packet requires the negotiated project clip profile');
       }
     }
@@ -494,6 +506,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     opening ??= Promise.resolve().then(() => openGame(host)).then(async created => {
       try {
         validateGame(created,platform);
+        if(created.blendSpace!==undefined&&created.blendSpace!=='linear'&&created.blendSpace!=='srgb')throw Error(platform+' invalid blend space');
+        codedGame=created.blendSpace==='srgb';
+        if(codedGame&&(!codedAdmitted||layerPlanner||
+          (created.world3D&&created.world3D.composableSrgbHud!==true)))throw Error(platform+' sRGB-coded UI unavailable');
         if(dynamicViewport&&(typeof created.resize!=='function'||created.width>4096||created.height>4096))
           throw Error(platform+' dynamic viewport requires a bounded resize owner');
         if(dynamicViewport&&(['confirmFrame','retireFrame'].some(key=>created[key]!==undefined&&typeof created[key]!=='function')||
@@ -627,7 +643,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         }
       }
       pendingCapture = undefined;
-      const bytes = encoder.encode(captured,index,atlas.bindings);
+      const coded=codedGame;
+      if(coded){
+        if(!codedAdmitted||layerPlanner||(world&&world.composableSrgbHud!==true))throw Error(platform+' sRGB-coded UI unavailable');
+        validateCodedColorCapture(captured);
+      }else if(world?.composableSrgbHud===true)throw Error(platform+' coded HUD requires explicit sRGB UI');
+      let bytes = encoder.encode(captured,index,atlas.bindings);
       const transparent = world !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
       const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);
@@ -636,6 +657,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         (magic!==AFFINE_MAGIC || clipAdmitted && (!transparent || world.composableWorld3D===true)));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
+      if(coded)bytes=encodeCodedColorFrame(bytes,expectedAlpha);
       if (transparent) {
         const hud=layerPlanner?layerPlanner.encodePresentation(bytes,true):bytes;
         const packet=world.encode(hud,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);

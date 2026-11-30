@@ -22,6 +22,11 @@ static BOOL hasLayeredWorldHud(NSData *packet){
     const uint8_t *bytes=packet.bytes;uint32_t hud=0;memcpy(&hud,bytes+8,4);
     return hud>=120&&hud<=packet.length-172&&!memcmp(bytes+packet.length-hud,"LFR2",4);
 }
+static BOOL hasCodedWorldHud(NSData *packet){
+    if(packet.length<172||memcmp(packet.bytes,"E3DB",4)!=0)return NO;
+    const uint8_t *bytes=packet.bytes;uint32_t hud=0;memcpy(&hud,bytes+8,4);
+    return hud>=48&&hud<=packet.length-172&&!memcmp(bytes+packet.length-hud,"CBR1",4);
+}
 static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped) {
     NSUInteger bytes = 0;
     for (;;) {
@@ -40,7 +45,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     id<MTLDevice> _device;
     id<MTLCommandQueue> _queue;
     id<MTLCommandBuffer> _lastCommittedCommand;
-    id<MTLRenderPipelineState> _pipeline;
+    id<MTLRenderPipelineState> _pipeline,_codedResolve;
+    id<MTLTexture> _codedHud,_codedWorld;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_pages;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_worldPages;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_dataPages;
@@ -322,7 +328,41 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if(_layerTextures.count)[self waitLayerReaders:NULL];
     [_layerTextures removeAllObjects];egret_layers2d_reset(_layerCache);_layerDrawCalls=0;
 }
+- (void)releaseCodedTargets{_codedHud=nil;_codedWorld=nil;}
+- (BOOL)prepareCodedTargets:(id<MTLTexture>)target world:(BOOL)world error:(NSError **)error{
+    if(target.pixelFormat!=MTLPixelFormatBGRA8Unorm_sRGB){if(error)*error=failure(@"Invalid coded UI output target");return NO;}
+    if(!_codedResolve){
+        MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+        desc.vertexFunction=[_shaders newFunctionWithName:@"filterVertex"];
+        desc.fragmentFunction=[_shaders newFunctionWithName:@"codedUiResolve"];
+        desc.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB;
+        if(!desc.vertexFunction||!desc.fragmentFunction)return NO;
+        _codedResolve=[_device newRenderPipelineStateWithDescriptor:desc error:error];if(!_codedResolve)return NO;
+    }
+    if(_codedHud&&(_codedHud.width!=target.width||_codedHud.height!=target.height))[self releaseCodedTargets];
+    if(!world)_codedWorld=nil;
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+        width:target.width height:target.height mipmapped:NO];
+    desc.storageMode=MTLStorageModePrivate;desc.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
+    if(!_codedHud)_codedHud=[_device newTextureWithDescriptor:desc];
+    if(world&&!_codedWorld){desc.pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB;_codedWorld=[_device newTextureWithDescriptor:desc];}
+    if(!_codedHud||(world&&!_codedWorld)){[self releaseCodedTargets];if(error)*error=failure(@"Cannot allocate admitted coded UI planes");return NO;}
+    return YES;
+}
+- (BOOL)resolveCoded:(id<MTLTexture>)target world:(BOOL)world command:(id<MTLCommandBuffer>)command error:(NSError **)error{
+    if(!_codedHud||target==_codedHud||(world&&(!_codedWorld||target==_codedWorld)))return NO;
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture=target;pass.colorAttachments[0].loadAction=MTLLoadActionDontCare;
+    pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
+    if(!encoder){if(error)*error=failure(@"Cannot resolve coded UI");return NO;}
+    uint32_t hasWorld=world?1u:0u;
+    [encoder setRenderPipelineState:_codedResolve];[encoder setFragmentBytes:&hasWorld length:sizeof(hasWorld) atIndex:0];
+    [encoder setFragmentTexture:_codedHud atIndex:0];[encoder setFragmentTexture:world?_codedWorld:_codedHud atIndex:1];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];[encoder endEncoding];return YES;
+}
 - (void)releasePages {
+    [self releaseCodedTargets];
     [self resetLayers];
     [_project2D releaseTargets];
     for(NSNumber *slot in _pageCharges.allKeys)[self releasePage:slot.unsignedIntegerValue];
@@ -374,6 +414,21 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretDecoded3D world = {0};
     // Rust's validated geometry ranges borrow the original input throughout copying to Metal.
     __attribute__((objc_precise_lifetime)) NSData *source = packet;
+    const BOOL codedStandalone=!isWorld&&source.length>=4&&!memcmp(source.bytes,"CBR1",4);
+    const BOOL codedWorld=isWorld&&hasCodedWorldHud(source);
+    if(!codedStandalone&&!codedWorld)[self releaseCodedTargets];
+    if(codedStandalone){
+        EgretProjectFrame2D project={0};
+        int status=egret_frame2d_decode_coded_project(_decoder,source.bytes,source.length,(uint32_t)target.width,(uint32_t)target.height,&project);
+        if(status){if(error)*error=[NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];return nil;}
+        [_project2D releaseTargets];
+        if(![self prepareCodedTargets:target world:NO error:error])return nil;
+        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+        id<MTLCommandBuffer> command=[_queue commandBuffer];
+        if(!_project2D||!command||![_project2D encodeCoded:&project decoder:_decoder target:_codedHud command:command pages:_pages error:error]||
+            ![self resolveCoded:target world:NO command:command error:error])return nil;
+        return command;
+    }
     // A retained frame is standalone and validated by the exact committed
     // layer revision table before any actual render command is encoded.
     if(!isWorld&&source.length>=4&&!memcmp(source.bytes,"LFR1",4)){
@@ -416,7 +471,10 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         // Distinct decoder entry points preserve legacy material and HUD limits.
         BOOL mixed = source.length >= 4 && !memcmp(source.bytes,"E3DA",4);
         BOOL composable = source.length >= 4 && !memcmp(source.bytes,"E3DB",4);
-        if(composable&&hasLayeredWorldHud(source))
+        if(composable&&codedWorld)
+            status=egret_world3d_decode_composable_coded_resident(_worldDecoder,_decoder,source.bytes,source.length,
+                    (uint32_t)target.width,(uint32_t)target.height,&world);
+        else if(composable&&hasLayeredWorldHud(source))
             status=egret_world3d_decode_composable_layered_resident(_worldDecoder,_decoder,_layerCache,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
         else if (composable)
@@ -449,6 +507,11 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if (status) {
         if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
         return nil;
+    }
+    if(codedWorld){
+        if(!projectHUD||layeredCount){if(error)*error=failure(@"Missing coded World3D HUD");return nil;}
+        [_project2D releaseTargets];
+        if(![self prepareCodedTargets:target world:YES error:error])return nil;
     }
     if (projectHUD) [_project2D trimPlanes:projectHUD->auxiliary_count target:target];
     else [_project2D releaseTargets];
@@ -487,11 +550,16 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         uint8_t flags = stream ? ((const uint8_t *)source.bytes)[160] : 0;
         if (stream) delta = !(flags & 1);
         if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed composable:composable decoder:_worldDecoder
-            target:target command:command pages:_worldPages dataPages:_dataPages clear:clear error:error]) return nil;
+            target:(codedWorld?_codedWorld:target) command:command pages:_worldPages dataPages:_dataPages clear:clear error:error]) return nil;
         if (projectHUD) {
             // The world and every HUD effect share this submission. Begin with
             // load, not clear, so advanced HUDs preserve previously drawn pixels.
             if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+            if(codedWorld){
+                if(!_project2D||![_project2D encodeCoded:projectHUD decoder:_decoder target:_codedHud command:command pages:_pages error:error]||
+                    ![self resolveCoded:target world:YES command:command error:error])return nil;
+                return command;
+            }
             if (!_project2D || ![_project2D encode:projectHUD decoder:_decoder target:target loadExistingColor:YES command:command pages:_pages
                 layerTextures:layeredTextures layerPlacements:layeredHUD layerCount:layeredCount error:error]) return nil;
             _encodedLayerPlacements=layeredCount;

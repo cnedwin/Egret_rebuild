@@ -28,7 +28,7 @@ fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float,access::
 }
 
 struct ProjectVertexOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; };
-struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter; };
+struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter,codedOutput; };
 struct AffineClip { float inverse[6],rect[4]; };
 struct ClipParams { uint count; float logicalScale[2]; AffineClip clips[8]; };
 
@@ -103,12 +103,31 @@ fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<floa
     } else {
         c = projectTap(page,int2(floor(q)),lo,end,draw,codes);
     }
-    return float4(c.rgb*linearRGB(in.tint.rgb)*in.light.rgb,c.a) * (draw.opacity*in.tint.a*in.light.a);
+    float4 value=float4(c.rgb*linearRGB(in.tint.rgb)*in.light.rgb,c.a)*(draw.opacity*in.tint.a*in.light.a);
+    // Match the browser's encoded blend recipe after ordinary linear tint,
+    // before the GPU's normal source-over blend in a non-sRGB color target.
+    if(draw.codedOutput){
+        float a=saturate(value.a);
+        return float4(a>0?a*displayRGB(saturate(value.rgb/a)):float3(0),a);
+    }
+    return value;
 }
 
 vertex float4 filterVertex(uint id [[vertex_id]]) {
     float2 p = id == 0 ? float2(-1,-1) : (id == 1 ? float2(3,-1) : float2(-1,3));
     return float4(p,0,1);
+}
+
+fragment float4 codedUiResolve(float4 position [[position]],texture2d<float,access::read> hud [[texture(0)]],
+    texture2d<float,access::read> world [[texture(1)]],constant uint &hasWorld [[buffer(0)]]){
+    uint2 at=uint2(position.xy);
+    float4 ui=hud.read(at);
+    float alpha=saturate(ui.a);float3 code=clamp(ui.rgb,float3(0),float3(alpha));
+    // The readable world plane is sRGB; sampling returns its linear value.
+    // Composite the HUD canvas' actual encoded PMA over encoded world, then
+    // decode only because the final Metal drawable writes sRGB again.
+    if(hasWorld)code+=displayRGB(saturate(world.read(at).rgb))*(1-alpha);
+    return float4(linearRGB(saturate(code)),1);
 }
 
 // The scalar layout mirrors FilterParams in MetalProject2D.m.

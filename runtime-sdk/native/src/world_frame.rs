@@ -161,6 +161,7 @@ pub(crate) struct WorldFrame<'a> {
     // LFR2 is only an E3DB HUD suffix. Retain its full wire charge independently
     // from the inner EGR bytes used by the existing compositor.
     pub layer_placements: Option<Vec<crate::project_layers::LayerPlacement>>,
+    pub coded_hud:bool,
     overlay_wire_bytes:usize,
 }
 
@@ -595,11 +596,14 @@ impl<'a> WorldFrame<'a> {
         }
         let hud_offset = bytes.len().checked_sub(word(bytes, 8) as usize)?;
         let wire_overlay=&bytes[hud_offset..];
-        let (overlay,layer_placements)=if wire_overlay.starts_with(b"LFR2"){
+        let (overlay,layer_placements,coded_hud)=if wire_overlay.starts_with(b"LFR2"){
             if magic!=COMPOSABLE_MAGIC{return None;}
             let (body,rows)=crate::project_layers::decode_world_hud(wire_overlay).ok()?;
-            (body,Some(rows))
-        }else{(wire_overlay,None)};
+            (body,Some(rows),false)
+        }else if wire_overlay.starts_with(b"CBR1"){
+            if magic!=COMPOSABLE_MAGIC{return None;}
+            (crate::coded_color_frame::decode(wire_overlay,0)?,None,true)
+        }else{(wire_overlay,None,false)};
         // E3DA v1 is the common simple-light profile, independent of the
         // advanced GLES-only lighting/FX and advanced HUD revisions.
         if magic==MIXED_MAGIC && (lighting_bytes!=0 || !overlay.starts_with(b"EGR2")) { return None; }
@@ -795,7 +799,7 @@ impl<'a> WorldFrame<'a> {
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
-            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, large_instance_profile, overlay,layer_placements,overlay_wire_bytes:wire_overlay.len(),
+            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, large_instance_profile, overlay,layer_placements,coded_hud,overlay_wire_bytes:wire_overlay.len(),
         })
     }
 }

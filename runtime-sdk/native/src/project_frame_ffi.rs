@@ -183,6 +183,17 @@ pub unsafe extern "C" fn egret_frame2d_decode_project(
     decode_project(state, bytes, width, height, false, 0, output)
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_decode_coded_project(
+    decoder:*mut EgretFrame2D,packet:*const u8,length:usize,width:u32,height:u32,out:*mut EgretProjectFrame2D,
+)->i32{
+    let Some(out)=out.as_mut()else{return 1;};*out=EgretProjectFrame2D::default();
+    let Some(state)=decoder.as_mut()else{return 1;};state.invalidate_project_masks();
+    if packet.is_null()||!(48..=24+frame::MAX_FRAME_BYTES).contains(&length){return 1;}
+    let Some(bytes)=crate::coded_color_frame::decode(std::slice::from_raw_parts(packet,length),255)else{return 1;};
+    decode_project_profile(state,bytes,width,height,false,0,None,None,false,1,out)
+}
+
 /// A world overlay shares the frame buffers and target budget with standalone
 /// project rendering, but loads the existing world color instead of clearing it.
 pub(crate) fn decode_project(
@@ -196,6 +207,14 @@ pub(crate) fn decode_project_with_post(
     state:&mut EgretFrame2D,bytes:&[u8],width:u32,height:u32, world_overlay:bool,shadow_size:u32,
     reflection:Option<[u32;2]>, post:Option<&crate::world_post::WorldPost>, ssao:bool, output:&mut EgretProjectFrame2D,
 )->i32 {
+    decode_project_profile(state,bytes,width,height,world_overlay,shadow_size,reflection,post,ssao,0,output)
+}
+/// A coded profile owns a physical display-code HUD attachment and, for
+/// Metal World3D, a readable finished world attachment distinct from the drawable.
+pub(crate) fn decode_project_profile(
+    state:&mut EgretFrame2D,bytes:&[u8],width:u32,height:u32,world_overlay:bool,shadow_size:u32,
+    reflection:Option<[u32;2]>,post:Option<&crate::world_post::WorldPost>,ssao:bool,coded_planes:usize,output:&mut EgretProjectFrame2D,
+)->i32{
     *output = EgretProjectFrame2D::default();
     state.invalidate_project_masks();
     if !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&bytes.len())
@@ -210,7 +229,8 @@ pub(crate) fn decode_project_with_post(
         Ok(header) => header,
         Err(error) => return error as i32,
     };
-    publish_project(state,header,[width,height],world_overlay,shadow_size,reflection,post,ssao,output)
+    if coded_planes>0&&!crate::coded_color_frame::normal_batches(&header,&state.batches){return 1;}
+    publish_project(state,header,[width,height],world_overlay,shadow_size,reflection,post,ssao,coded_planes,output)
 }
 
 /// Adopt one already validated retained-layer nested frame, preserving the
@@ -221,14 +241,14 @@ pub(crate) fn adopt_layer_frame(state:&mut EgretFrame2D,frame:crate::project_lay
     if physical.iter().any(|n|!(1..=frame::MAX_DIMENSION).contains(n)){return 1;}
     state.vertices=frame.vertices;state.batches=frame.batches;
     state.project.indices=frame.indices;state.project.lights=frame.lights;
-    publish_project(state,frame.header,physical,false,0,None,None,false,output)
+    publish_project(state,frame.header,physical,false,0,None,None,false,0,output)
 }
 fn publish_project(state:&mut EgretFrame2D,header:frame::Header,physical:[u32;2],world_overlay:bool,
     shadow_size:u32,reflection:Option<[u32;2]>,post:Option<&crate::world_post::WorldPost>,ssao:bool,
-    output:&mut EgretProjectFrame2D)->i32 {
+    coded_planes:usize,output:&mut EgretProjectFrame2D)->i32 {
     let project=&mut state.project;
-    let Some((required, _)) = project_target_budget::capacity_with_depth_post_targets(
-        physical, world_overlay, shadow_size, reflection,post,ssao,&header.effects, &state.batches,
+    let Some((required, _)) = project_target_budget::capacity_with_scene_scale_extra(
+        physical,physical,world_overlay, shadow_size, reflection,post,ssao,&header.effects, &state.batches,coded_planes,
     ) else { return 1; };
     project.commands.clear();
     project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));
