@@ -283,8 +283,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false } = {}) {
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
+  if(typeof composableHdrInstances!=='boolean'||(composableHdrInstances&&!composable))reject('HDR instance colors require an explicit composable frame');
   if(typeof composableLargeInstances!=='boolean'||(composableLargeInstances&&!composable))reject('large instances require an explicit composable frame');
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
@@ -320,7 +321,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection,tiledLights:composableTiledLights}) : undefined;
   const effectProfile=!composable&&Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog(),hookCatalog=hookRegistry?.catalog();
-  const instances=allowInstancing ? createInstancePlanner(composableParticles,composableAdvancedTransparency,composableLargeInstances) : undefined;
+  const instances=allowInstancing ? createInstancePlanner(composableParticles,composableAdvancedTransparency,composableLargeInstances,composableHdrInstances) : undefined;
   const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
@@ -495,7 +496,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       auxiliary=recoveryAux;lightingBytes=auxiliary.length;reflectionState=reflected?.refreshState;
     }
     const instanceGroups=instances?.groups(items,previous?.format===streamFormat && acknowledged ? previous.instances : undefined);
-    const instanceSection=instanceGroups && encodeInstanceSection(instanceGroups,streamBase ? previous.instances : undefined,composableLargeInstances);
+    const instanceSection=instanceGroups && encodeInstanceSection(instanceGroups,streamBase ? previous.instances : undefined,composableLargeInstances,composableHdrInstances);
     if (instanceSection) size+=4+instanceSection.byteLength;
     const batches = stream ? planBatches(geometryBytes, streamBase) : undefined;
     const delta = !stream && reusedCount > 0;
@@ -639,7 +640,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         // Rebuild the sidecar from the original captured active rows, never
         // from the live mesh (which may have changed after this submission).
         const oldLength=new DataView(source.buffer,source.byteOffset,source.byteLength).getUint32(172,true);
-        const fullRows=encodeInstanceSection(previous.instances,undefined,composableLargeInstances);
+        const fullRows=encodeInstanceSection(previous.instances,undefined,composableLargeInstances,composableHdrInstances);
         const replacement=new Uint8Array(source.byteLength-oldLength+fullRows.byteLength);
         replacement.set(source.subarray(0,172));
         new DataView(replacement.buffer).setUint32(172,fullRows.byteLength,true);

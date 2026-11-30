@@ -631,6 +631,9 @@ public final class ProjectReplayTapeTest {
         invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,11));
         WorldProjectPacket.requireAdvancedTransparency(advancedRows,12);
         advancedRows.putInt(188,16385);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,12));
+        advancedRows.putInt(176,0x40000001).putInt(188,1);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,11));
+        WorldProjectPacket.requireAdvancedTransparency(advancedRows,12);
         advancedRows.putInt(176,1).putInt(188,4097);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,12));
         // E3DB has a bounded LIT1 lane. Texture-page visits keep the draw
         // table before it and reject malformed shadow sizes and other effects.

@@ -33,7 +33,7 @@ function countOf(mesh,maximum=MAX_ACTIVE_GROUP) {
  * drawn active prefixes survive as immutable wire snapshots, not the full
  * allocated capacity or an offscreen scene owner.
  */
-export function createInstancePlanner(allowParticles=false,allowAdvancedTransparency=false,large=false) {
+export function createInstancePlanner(allowParticles=false,allowAdvancedTransparency=false,large=false,hdrOpaque=false) {
   const groupLimit=large?LARGE_ACTIVE_GROUP:MAX_ACTIVE_GROUP,totalLimit=large?LARGE_ACTIVE_TOTAL:MAX_ACTIVE_TOTAL;
   // Wire mode 0: opaque/cutout, 2: normalized additive v5, 4: HDR transparent v9.
   const modeOf=material=>allowAdvancedTransparency && material?.alphaMode==='blend' ? 4 : allowParticles && isAdditiveParticleMaterial(material) ? 2 : 0;
@@ -52,7 +52,7 @@ export function createInstancePlanner(allowParticles=false,allowAdvancedTranspar
     for (let i=0;i<count*MATRIX;i++) if (!Number.isFinite(matrices[i])) reject('nonfinite instance matrix');
     if (colors) {
       for (let i=0;i<count*colorSize;i++) {
-        const alpha=colorSize===4 && i%4===3, maximum=mode===4 && !alpha ? 16 : 1;
+        const alpha=colorSize===4 && i%4===3, maximum=(mode===4 || (hdrOpaque && mode===0)) && !alpha ? 16 : 1;
         if (!Number.isFinite(colors[i]) || colors[i]<0 || colors[i]>maximum || (alpha && !mode && colors[i]!==1))
           reject('instance color requires bounded RGB and opaque alpha outside admitted transparent groups');
       }
@@ -157,11 +157,11 @@ export function fullInstanceSectionBytes(groups) {
 }
 
 /** Serialize only changed active ranges, in deterministic draw order. */
-export function encodeInstanceSection(groups,base,large=false) {
+export function encodeInstanceSection(groups,base,large=false,hdrOpaque=false) {
   const {entries,bytes}=sectionPlan(groups,base);
   const data=new Uint8Array(bytes),view=new DataView(data.buffer);
   // The opt-in tag is deliberately invalid on earlier decoders and on E3D9/E3DA.
-  view.setUint32(0,entries.length+(large?0x80000000:0),true);
+  view.setUint32(0,entries.length+(large?0x80000000:0)+(hdrOpaque?0x40000000:0),true);
   let offset=4;
   for (const {row,matrix,color} of entries) {
     const header=[row.id,row.geometry,row.count,(Number(Boolean(row.colors))|row.mode),matrix.start,matrix.count,color.start,color.count];

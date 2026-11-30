@@ -23,7 +23,7 @@ function fixture(){
 function inspect(packet){
   const v=new DataView(packet.buffer,packet.byteOffset,packet.byteLength),word=o=>v.getUint32(o,true);
   const tagged=word(176),groups=[];let at=180;
-  for(let i=0;i<(tagged&0x7fffffff);i++){
+  for(let i=0;i<(tagged&0x3fffffff);i++){
     const row=Array.from({length:8},(_,n)=>word(at+n*4));groups.push(row);at+=32+row[5]*64+row[7]*16;
   }
   assert.equal(at,176+word(172));return {tagged,groups,batches:word(168),bytes:packet.byteLength};
@@ -72,4 +72,36 @@ test('v12 host and explicit adapter opt-in guard forged large sidecars',async()=
     const report=analyzeGameCapabilities({target,required:['world3d.composableLargeInstances'],metafile:{inputs:{}}});
     assert.ok(report.admitted,target);assert.ok(report.profile.composableVersion>=12);
   }
+});
+
+test('v12 HDR opaque instance rows need independent opt-in and retain alpha one',()=>{
+  const f=fixture(),reed=f.add(15100),hdr={...large,composableHdrInstances:true};
+  reed.setColorAt(15099,1.3087695,.7,.9,1);
+  assert.throws(()=>createPortableWorld3D(()=>f,large).encode(hud(0),new Map(),1,-1),/color/i);
+  const adapter=createPortableWorld3D(()=>f,hdr);
+  assert.equal(adapter.composableHdrInstances,true);
+  const original=adapter.encode(hud(0),new Map(),1,-1);
+  assert.equal(inspect(original).tagged,0xc0000001);
+  assert.ok(Math.abs(new DataView(original.buffer).getFloat32(212+15100*64+15099*16,true)-1.3087695)<1e-6);
+  reed.setColorAt(15099,16,.7,.9,1);
+  const delta=inspect(adapter.encode(hud(1),new Map(),1,0));
+  assert.deepEqual(delta.groups[0].slice(6,8),[15099,1]);assert.equal(delta.batches,0);
+  reed.setColorAt(15099,16,.7,.9,.999);
+  assert.throws(()=>adapter.encode(hud(2),new Map(),1,1),/color/i);
+  reed.setColorAt(15099,16.01,.7,.9,1);
+  assert.throws(()=>adapter.encode(hud(2),new Map(),1,1),/color/i);
+});
+
+test('HDR instance negotiation is independent from the large-row profile',async()=>{
+  const f=fixture(),grass=f.add(2);grass.setColorAt(0,1.5,.8,.7,1);
+  const adapter=createPortableWorld3D(()=>f,{...base,composableHdrInstances:true});
+  const packet=adapter.encode(hud(0),new Map(),1,-1);assert.equal(inspect(packet).tagged,0x40000001);
+  let view=adapter;
+  const open=async host=>{const engine=await createEngine({host});return {width:160,height:120,pages:[],world3D:view,capture:()=>engine.captureSharedFrame({width:160,height:120,clearAlpha:0}),close:()=>engine.dispose()};};
+  const profile={advanced2D:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true};
+  const older=createPortableScene({},open,'v11',{...profile,composableLargeInstances:true});
+  await assert.rejects(older.start(),/HDR instance/i);await older.close().catch(()=>{});
+  view={...adapter,composableHdrInstances:undefined,encode:()=>packet,recover:()=>packet};
+  const guard=createPortableScene({},open,'forged',{...profile,composableHdrInstances:true});
+  await guard.start();try{assert.throws(()=>guard.frame(0,1,-1),/HDR instance.*packet/i);assert.throws(()=>guard.recoverWorldFrame(1,0),/HDR instance.*packet/i);}finally{await guard.close();}
 });

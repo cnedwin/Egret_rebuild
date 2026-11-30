@@ -373,7 +373,7 @@ test('all three native hosts gate composable lighting by their renderer version,
       {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
     const i=createIosScene({...common,...probe},open('ios'+version));
     const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
-      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12});
+      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12});
     runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
   }
   try{
@@ -391,6 +391,7 @@ test('all three native hosts gate composable lighting by their renderer version,
       assert.equal(capabilities.includes('world3d.composableAdvancedTransparency'),version>=9,name+version);
       assert.equal(capabilities.includes('world3d.composableTiledLights'),version>=10,name+version);
       assert.equal(capabilities.includes('world3d.composableLargeInstances'),version>=12,name+version);
+      assert.equal(capabilities.includes('world3d.composableHdrInstances'),version>=12,name+version);
       assert.equal(capabilities.includes('world3d.composableSsao'),version>=11,name+version);
       assert.equal(capabilities.includes('world3d.composableCustomPost'),version>=11&&name!=='ios',name+version);
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);

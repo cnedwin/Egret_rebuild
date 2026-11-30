@@ -115,6 +115,8 @@ declare module '@egret/native-world3d' {
     readonly composableTiledLights?: true;
     /** Opt-in bounded E3DB v12 rows: 16,384 per group, 24,576 total. */
     readonly composableLargeInstances?: true;
+    /** Independent v12 finite opaque HDR instance RGB range; alpha remains one. */
+    readonly composableHdrInstances?: true;
     readonly composableSsao?: true;
     readonly composableCustomPost?: true;
     readonly advancedWorld3D?: true;
@@ -156,6 +158,7 @@ declare module '@egret/native-world3d' {
       /** Requires composableLighting and runtime version 10. */
       composableTiledLights?:boolean;
       composableLargeInstances?:boolean;
+      composableHdrInstances?:boolean;
       composableSsao?:boolean;
       composableCustomPost?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */

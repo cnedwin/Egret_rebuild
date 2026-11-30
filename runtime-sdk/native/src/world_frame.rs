@@ -38,6 +38,7 @@ const MAX_TOTAL_INSTANCE_ROWS: u32 = 8192;
 const MAX_LARGE_INSTANCE_ROWS:u32=16384;
 const MAX_TOTAL_LARGE_ROWS:u32=24576;
 const LARGE_INSTANCE_TAG:u32=0x80000000;
+const HDR_INSTANCE_TAG:u32=0x40000000;
 pub(crate) const TEXTURED_LIMIT: usize = 2 * 1024 * 1024;
 const FRAME_HEADER: usize = 160;
 const DRAW_BYTES: usize = 88;
@@ -164,6 +165,7 @@ pub(crate) struct InstanceUpdate {
     pub color_start: u32,
     pub color_count: u32,
     pub mode: u32,
+    hdr_opaque:bool,
     matrices: Vec<f32>,
     colors: Option<Vec<f32>>,
 }
@@ -188,8 +190,8 @@ fn valid_range(start: u32, count: u32, active: u32) -> bool {
 }
 
 // Validate the newly supplied and fully resolved ranges with the same lane rule.
-fn instance_color_valid(color:&[f32], mode:u32)->bool {
-    let maximum=if mode==4 {16.} else {1.};
+fn instance_color_valid(color:&[f32], mode:u32,hdr_opaque:bool)->bool {
+    let maximum=if mode==4 || (hdr_opaque&&mode==0){16.} else {1.};
     color[..3].iter().all(|v|(0. ..=maximum).contains(v)) && (0. ..=1.).contains(&color[3]) && (mode!=0 || color[3]==1.)
 }
 
@@ -197,8 +199,9 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
     let (head,tail) = section.split_at_checked(4)?;
     let tag=word(head,0);
     let large=tag&LARGE_INSTANCE_TAG!=0;
-    if large&&!composable{return None;}
-    let groups=(tag&!LARGE_INSTANCE_TAG)as usize;
+    let hdr_opaque=tag&HDR_INSTANCE_TAG!=0;
+    if (large||hdr_opaque)&&!composable{return None;}
+    let groups=(tag&!(LARGE_INSTANCE_TAG|HDR_INSTANCE_TAG))as usize;
     let group_limit=if large{MAX_LARGE_INSTANCE_ROWS}else{MAX_INSTANCE_ROWS};
     let total_limit=if large{MAX_TOTAL_LARGE_ROWS}else{MAX_TOTAL_INSTANCE_ROWS};
     if groups > MAX_INSTANCE_GROUPS { return None; }
@@ -226,12 +229,12 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
             let mut values=Vec::with_capacity(color_count as usize * 4);
             for row in color_bytes.chunks_exact(16) {
                 let color=floats::<4>(row,0)?;
-                if !instance_color_valid(&color,mode) {return None;}
+                if !instance_color_valid(&color,mode,hdr_opaque) {return None;}
                 values.extend(color);
             }
             Some(values)
         } else { None };
-        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,mode,matrices,colors});
+        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,mode,hdr_opaque,matrices,colors});
         section=tail;
     }
     section.is_empty().then_some(result)
@@ -274,7 +277,7 @@ pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,
         };
         // A delta may retain earlier HDR/fractional rows: changing mode must
         // not silently relabel any retained row with a stricter range.
-        if colors.as_ref().is_some_and(|rows| rows.chunks_exact(4).any(|color|!instance_color_valid(color,update.mode))) {
+        if colors.as_ref().is_some_and(|rows| rows.chunks_exact(4).any(|color|!instance_color_valid(color,update.mode,update.hdr_opaque))) {
             return Err(InstanceError::Invalid);
         }
         current.insert(update.group_id,InstanceRows {geometry_id:update.geometry_id,count:update.count,
@@ -1375,6 +1378,27 @@ pub(crate) mod tests {
         assert_eq!(resolve_instances(&WorldFrame::parse(&introduce).unwrap(),&shrunken,true),Err(InstanceError::MissingBase));
         let legacy=resident_frame(true,1);
         assert!(resolve_instances(&WorldFrame::parse(&legacy).unwrap(),&grown,false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn hdr_opaque_instance_profile_never_relaxes_alpha_or_retained_rows() {
+        let mut full=instance_fixture(38,None,1,2,0,2,true,0,2);
+        set(&mut full,0,COMPOSABLE_MAGIC);
+        set(&mut full,212+128,1.3087695f32.to_bits());
+        assert!(WorldFrame::parse(&full).is_none());
+        set(&mut full,176,0x40000001);
+        let frame=WorldFrame::parse(&full).unwrap();
+        let rows=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(rows[&123].colors.as_ref().unwrap()[0],1.3087695);
+        let mut delta=instance_fixture(39,Some(38),0,2,0,0,true,0,0);
+        set(&mut delta,0,COMPOSABLE_MAGIC);
+        assert_eq!(resolve_instances(&WorldFrame::parse(&delta).unwrap(),&rows,true),Err(InstanceError::Invalid));
+        set(&mut delta,176,0x40000001);
+        assert!(resolve_instances(&WorldFrame::parse(&delta).unwrap(),&rows,true).is_ok());
+        set(&mut full,212+128+12,0.99f32.to_bits());
+        assert!(WorldFrame::parse(&full).is_none());
+        set(&mut full,212+128+12,1f32.to_bits());set(&mut full,212+128,16.01f32.to_bits());
+        assert!(WorldFrame::parse(&full).is_none());
     }
 
     #[test]

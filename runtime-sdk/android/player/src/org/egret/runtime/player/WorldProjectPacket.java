@@ -275,7 +275,8 @@ final class WorldProjectPacket {
         long start=176L+Integer.toUnsignedLong(data.getInt(172));
         if(count>PlayerGraphics.MAX_QUADS || start<180 || start>data.limit() || end<HEADER || end-132L*count<start+4)
             throw new IllegalArgumentException("Invalid World3D composable draw table");
-        int tag=data.getInt(176),groups=tag&0x7fffffff;long cursor=180,total=0,full=4;boolean advanced=false,large=tag<0;
+        int tag=data.getInt(176),groups=tag&0x3fffffff;long cursor=180,total=0,full=4;boolean advanced=false,large=tag<0,hdr=(tag&0x40000000)!=0;
+        if(hdr && composableVersion<12)throw new IllegalArgumentException("World3D HDR instance colors require renderer version 12");
         if(large && composableVersion<12)throw new IllegalArgumentException("World3D large instances require renderer version 12");
         if(groups>64)throw new IllegalArgumentException("Invalid World3D instance groups");
         for(int i=0;i<groups;i++) {
