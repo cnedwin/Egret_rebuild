@@ -50,8 +50,12 @@ static uint32_t packetWord(NSData *data,NSUInteger offset) {
     memcpy(&value,(const uint8_t *)data.bytes+offset,sizeof(value));
     return value;
 }
+static NSUInteger streamHeaderLength(uint8_t format) {
+    return format == '7' ? 176u : (format == '9' || format == 'A' ? 184u : 0u);
+}
 static BOOL streamDraw(NSData *packet) {
-    return packet.length >= 4 && (!memcmp(packet.bytes,"E3D7",4) || !memcmp(packet.bytes,"E3D9",4));
+    return packet.length >= 4 && !memcmp(packet.bytes,"E3D",3) &&
+        streamHeaderLength(((const uint8_t *)packet.bytes)[3]) != 0;
 }
 // Read the owning ArrayBuffer length first. Copy its temporary data pointer before entering JSC again.
 static NSData *bufferData(JSValue *value, NSUInteger maximum) {
@@ -277,6 +281,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _context[@"EgretNativePlayer"] = bridge;
     _context[@"EgretApple"] = bridge;
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
+    bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {
@@ -386,7 +391,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _streamBatches = _streamBatchBytes = _largestBatch = 0;
 #endif
     if (streamDraw(packet)) {
-        if (packet.length < (((const uint8_t *)packet.bytes)[3]=='9' ? 184u : 176u) || packetWord(packet,160) > 3 || packetWord(packet,168) > 64) {
+        if (packet.length < streamHeaderLength(((const uint8_t *)packet.bytes)[3]) || packetWord(packet,160) > 3 || packetWord(packet,168) > 64) {
             [_frame discardBatches];
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
                 userInfo:@{NSLocalizedDescriptionKey:@"Invalid World3D stream envelope"}];
@@ -433,12 +438,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         uint32_t frameId;
         memcpy(&frameId,header+4,sizeof(frameId));
         NSData *full = [self recoveryPacket:frameId];
-        const char *expected = header[3] == '7' ? "E3D7" : header[3] == '9' ? "E3D9" :
+        const char *expected = header[3] == '7' ? "E3D7" : header[3] == '9' ? "E3D9" : header[3] == 'A' ? "E3DA" :
             (header[3] == '3' ? "E3D1" : header[3] == '4' ? "E3D2" : "E3D5");
+        NSUInteger streamLength = streamHeaderLength(header[3]);
         if (full.length < 8 || memcmp(full.bytes,expected,4) ||
             memcmp((const uint8_t *)full.bytes+4,header+4,sizeof(frameId)) ||
-            ((header[3]=='7' || header[3]=='9') &&
-                (full.length<(header[3]=='9' ? 184u : 176u) || packet.length<(header[3]=='9' ? 184u : 176u) ||
+            (streamLength &&
+                (full.length<streamLength || packet.length<streamLength ||
                  packetWord(full,160)!=(1 | packetWord(packet,160)) || packetWord(full,164)!=0))) {
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
                 userInfo:@{NSLocalizedDescriptionKey:@"Recovery returned the wrong World3D frame"}];

@@ -18,6 +18,7 @@
          delta:(BOOL)delta
       streamed:(BOOL)streamed
   retainHidden:(BOOL)retainHidden
+         mixed:(BOOL)mixed
        decoder:(const EgretWorld3D *)decoder
         target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command

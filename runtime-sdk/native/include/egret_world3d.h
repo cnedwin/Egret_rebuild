@@ -35,6 +35,8 @@ typedef struct {
 
 /* Independent portable E3D9 ABI admission probe. */
 uint32_t egret_world3d_instancing_version(void);
+/* Independent E3DA simple-light mixed-material ABI admission probe. */
+uint32_t egret_world3d_mixed_materials_version(void);
 EgretWorld3D *egret_world3d_create(void);
 void egret_world3d_destroy(EgretWorld3D *world);
 /* Full E3D1/2 with a transparent EGR2 overlay. Pass the existing 2D page registry.
@@ -74,9 +76,18 @@ const EgretMaterial3D *egret_world3d_get_material(const EgretWorld3D *world, siz
 int32_t egret_world3d_decode_resident(EgretWorld3D *world, EgretFrame2D *pages,
                                      const uint8_t *packet, size_t length, uint32_t width,
                                      uint32_t height, EgretDecoded3D *out);
+/* Like decode_resident, additionally admits E3DA mixed opaque instances and
+ * ordinary blended draws. The original entry still refuses E3DA. */
+int32_t egret_world3d_decode_mixed_resident(EgretWorld3D *world, EgretFrame2D *pages,
+                                           const uint8_t *packet, size_t length, uint32_t width,
+                                           uint32_t height, EgretDecoded3D *out);
+/* 1 ordinary blended draw, 0 opaque (opacity 1), -1 absent/invalid.
+ * The scalar is owned by the caller. A rejected decode or reset invalidates
+ * all previous blend information. No existing descriptor layout changes. */
+int32_t egret_world3d_get_blend(const EgretWorld3D *world, size_t draw_index, float *opacity);
 void egret_world3d_finish_resident(EgretWorld3D *world, uint32_t accepted);
 void egret_world3d_reset_resident(EgretWorld3D *world);
-/* E3D9 only. Borrow full contiguous matrix (count*16) and optional color
+/* E3D9/E3DA only. Borrow full contiguous matrix (count*16) and optional color
  * (count*4) rows, plus independently changed ranges in row units. Colors
  * are NULL when absent. Ordinary draws return NULL. A rejected decode
  * exposes no descriptors. Lanes survive finish(0) for the caller's borrowed

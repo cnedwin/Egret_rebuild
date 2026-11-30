@@ -29,6 +29,10 @@ pub extern "C" fn egret_renderer_portable_world_version() -> u32 {
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_instancing_version() -> u32 { 1 }
 
+/// Negotiate the common E3DA mixed-material profile separately from E3D9 and effects.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
+
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
 

@@ -4,7 +4,7 @@ import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 import { planWorldLighting } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
-import {INSTANCE_MAGIC,INSTANCE_DRAW,createInstancePlanner,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
+import {INSTANCE_MAGIC,MIXED_MAGIC,INSTANCE_DRAW,createInstancePlanner,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
 
 // Full packets are self-contained checkpoints. Deltas carry the complete draw list
 // and only reference geometry retained by the acknowledged draw in the same device epoch.
@@ -229,9 +229,13 @@ function mergeStreamDefinitions(visible, base) {
 }
 
 export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false } = {}) {
-  if (allowInstancing && (!allowStreaming || allowTransparent || customRegistry || allowReflection))
-    reject('instancing requires its explicit streamed opaque profile without custom fragments or planar reflection');
-  if (allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
+  const mixed = allowInstancing && allowTransparent;
+  // A distinct wire profile lets old native decoders keep E3D9 opaque-only.
+  if (mixed && (advancedStream || portableSkin || customRegistry || allowReflection || !allowStreaming))
+    reject('mixed materials require the simple rigid streamed profile without advanced lighting or effects');
+  if (allowInstancing && (!allowStreaming || customRegistry || allowReflection))
+    reject('instancing requires its explicit streamed profile without custom fragments or planar reflection');
+  if (!mixed && allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
     reject('transparent materials require the advanced streamed profile');
   if (customRegistry && (!advancedStream || !allowStreaming || portableSkin))
     reject('custom fragment materials require the advanced streamed profile');
@@ -240,7 +244,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const effectProfile=Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
   const instances=allowInstancing ? createInstancePlanner() : undefined;
-  const streamFormat=allowInstancing ? INSTANCE_MAGIC : STREAM_MAGIC;
+  const streamFormat=allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
   // Explicit instance groups are opt-in; do not change ordinary draw ordering via automatic folding.
@@ -251,6 +255,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
+    if (mixed && h.getUint32(0,true)!==0x32524745) reject('mixed materials require a transparent EGR2 HUD');
     if (
       scene.environment ||
       scene.clippingPlanes.length ||
@@ -295,6 +300,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
     let reflectionState=reflected?.state;
     let auxiliary = lighting, lightingBytes = lighting?.byteLength ?? 0;
+    if (mixed && lightingBytes) reject('mixed materials require simple lighting without an advanced envelope');
     const streamedMaterials = portableSkin && items.some(({ material }) => material.vertexColors ||
       material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
     if (portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
@@ -397,7 +403,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const bg = scene.background ?? [0, 0, 0];
     const rgba = ((colorByte(bg[0]) * 256 + colorByte(bg[1])) * 256 + colorByte(bg[2])) * 256 + 255;
     [
-      stream ? (allowInstancing ? INSTANCE_MAGIC : effectProfile ? FX_MAGIC : STREAM_MAGIC) : delta ? (skinFormat ? SKINNED_DELTA_MAGIC : extended ? TEXTURED_DELTA_MAGIC : DELTA_MAGIC) : format,
+      stream ? (allowInstancing ? streamFormat : effectProfile ? FX_MAGIC : STREAM_MAGIC) : delta ? (skinFormat ? SKINNED_DELTA_MAGIC : extended ? TEXTURED_DELTA_MAGIC : DELTA_MAGIC) : format,
       frameId,
       hud.byteLength,
       stream ? 0 : geometryBytes.size - reusedCount,
@@ -464,7 +470,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if (extended) {
         v.setUint32(offset + 88, texturePage(item.material.map, item.geometry, pages, 'srgb'), true);
         // v8 reserves flag bit 2 for normal blending and high 24 bits for
-        // UNORM opacity in E3D7 only. Existing opaque draws keep their bytes.
+        // UNORM opacity in E3D7/E3D8 and the independently admitted E3DA.
+        // Existing opaque draws keep their bytes.
         const alpha = item.material.alphaMode==='blend' ? 4 | (Math.round(item.material.opacity * 0xffffff) << 8) : 0;
         v.setUint32(offset + 92, (item.material.side === 'double' ? 1 : 0) | (item.material.vertexColors ? 2 : 0) | alpha, true);
       }

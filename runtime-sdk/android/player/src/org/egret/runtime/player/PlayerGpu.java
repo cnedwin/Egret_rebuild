@@ -19,6 +19,11 @@ final class PlayerGpu {
         try { return worldInstancingVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
     }
+    private static native int worldMixedMaterialsVersionNative();
+    static int worldMixedMaterialsVersion() {
+        try { return worldMixedMaterialsVersionNative(); }
+        catch (UnsatisfiedLinkError ignored) { return 0; }
+    }
     static native long create();
     static native long worldGeometryBytes(long handle);
     private static native long[] worldInstanceStatsNative(long handle, int wireBytes, long frameId);

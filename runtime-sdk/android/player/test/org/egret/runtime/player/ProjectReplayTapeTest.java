@@ -546,6 +546,27 @@ public final class ProjectReplayTapeTest {
         PlayerGraphics.Frame instanced = new PlayerGraphics.Frame(6,instances.array(),Collections.emptyMap(),WorldProjectPacket.Batches.EMPTY);
         reject(()->recorder.add(instanced));
         require(recorder.size()==0);
+        // The mixed stream shares framing and texture ownership with E3D9,
+        // but never replays through the opaque predecessor format.
+        ByteBuffer mixed=ByteBuffer.wrap(instances.array().clone()).order(ByteOrder.LITTLE_ENDIAN);
+        mixed.putInt(0,0x41443345);
+        require(WorldProjectPacket.isWorld(0x41443345) && WorldProjectPacket.isStreamed(0x41443345));
+        require(WorldProjectPacket.stageOffset(mixed)==overlay && WorldProjectPacket.incremental(mixed));
+        require(WorldProjectPacket.byteLimit(0x41443345)==WorldProjectPacket.TEXTURED_LIMIT);
+        int[] mixedViews={0,0};
+        WorldProjectPacket.visitTexturePages(mixed,page->mixedViews[0]+=page,page->mixedViews[1]+=page);
+        require(mixedViews[0]==9 && mixedViews[1]==24);
+        instanceReset.putInt(0,0x41443345);
+        require(WorldProjectPacket.recovers(mixed,instanceReset) && !WorldProjectPacket.recovers(instances,instanceReset));
+        shortHeader.putInt(0,0x41443345);
+        invalidBatch(()->WorldProjectPacket.batchCount(shortHeader));
+        mixed.putInt(overlay,0x33524745); require(WorldProjectPacket.stageOffset(mixed)==-1);
+        mixed.putInt(overlay,0x32524745);
+        mixed.putInt(16, (4<<16)|2);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(mixed,page->{}));
+        mixed.putInt(16,2);
+        PlayerGraphics.Frame mixedFrame=new PlayerGraphics.Frame(6,mixed.array(),Collections.emptyMap(),WorldProjectPacket.Batches.EMPTY);
+        reject(()->recorder.add(mixedFrame));require(recorder.size()==0);
         PlayerGraphics.Frame streamed = new PlayerGraphics.Frame(6, draw.array(), Collections.emptyMap(), packets);
         reject(() -> recorder.add(streamed));
         require(recorder.size() == 0);

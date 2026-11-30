@@ -10,12 +10,13 @@ struct WorldParams {
     float4 emissive;
     float2 normalScale;
     uint metalMap, normalMap, instanced, instanceColors;
+    float blendOpacity;
 };
 struct WorldVaryings {
     float4 clip [[position]];
     float3 location, normal;
     float2 uv;
-    float3 tint;
+    float4 tint;
 };
 vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                  const device float *geometry [[buffer(0)]], constant WorldParams &p [[buffer(1)]],
@@ -53,15 +54,16 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
     float4 clip = p.viewProjection * world;
     // The shared camera projects to GLES [-w,+w]. Metal clips depth at [0,+w].
     clip.z = (clip.z + clip.w) * 0.5;
-    float3 tint = p.tint ? float3(v[13],v[14],v[15]) : float3(1);
-    if (p.instanceColors) tint *= colors[instance].rgb;
+    float4 tint = p.tint ? float4(v[13],v[14],v[15],v[16]) : float4(1);
+    if (p.instanceColors) tint *= colors[instance];
     return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),tint};
 }
 fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_facing]],
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
                               texture2d<float> normalMap [[texture(2)]], constant WorldParams &p [[buffer(1)]]) {
     constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
-    float3 base = p.albedoRoughness.rgb * baseMap.sample(repeatMap, in.uv).rgb * in.tint;
+    float4 texel = baseMap.sample(repeatMap, in.uv);
+    float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float3 n = normalize(in.normal) * (front ? 1.0f : -1.0f);
     float2 factors = float2(p.albedoRoughness.w,p.metallic);
     if (p.metalMap) factors *= metalRough.sample(repeatMap,in.uv).gb;
@@ -99,5 +101,5 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     }
     result += p.emissive.rgb;
     float3 mapped = result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
-    return float4(clamp(mapped, 0.0f, 1.0f), 1);
+    return float4(clamp(mapped, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : texel.a * in.tint.a * p.blendOpacity);
 }

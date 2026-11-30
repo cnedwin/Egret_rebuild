@@ -65,6 +65,93 @@ static BOOL checkInstances(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// E3DA uses exact ordinary draw depth/alpha semantics alongside retained instances.
+// Analytical probes distinguish sorted blending from depth writes and compare
+// each instanced result with an equivalent scene of separate opaque draws.
+static BOOL stageMixedBatches(MetalFrame *frame,NSString *dir,NSString *prefix,NSUInteger count,NSError **error) {
+    for (NSUInteger i=0;i<count;i++) {
+        NSData *batch=load(dir,[NSString stringWithFormat:@"%@.batch%lu",prefix,(unsigned long)i]);
+        if (!batch || ![frame stageBatch:batch error:error]) return NO;
+    }
+    return YES;
+}
+static BOOL checkMixed(NSString *dir,id<MTLDevice> device) {
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-mixed.json") options:0 error:nil];
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MetalFrame *plain=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc],reference=[device newTextureWithDescriptor:desc];
+    NSData *alpha=load(dir,@"mixed-alpha.rgba");
+    if (!frame || !plain || !target || !reference || cases.count!=7 || alpha.length!=4 ||
+        ![frame upload:alpha slot:1 width:1 height:1 worldColor:YES] ||
+        ![plain upload:alpha slot:1 width:1 height:1 worldColor:YES]) return NO;
+    for (NSDictionary *test in cases) {
+        NSString *name=test[@"name"],*plainName=[name stringByAppendingString:@".plain"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if (!packet || !stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error) ||
+            !stageMixedBatches(plain,dir,plainName,[test[@"plainBatches"] unsignedIntegerValue],&error)) {
+            NSLog(@"%@ mixed batch refused: %@",name,error);return NO;
+        }
+        if ([test[@"discard"] boolValue]) {
+            int64_t before=frame.confirmedFrameId;
+            NSUInteger meshes=frame.residentMeshCount,bytes=frame.residentInstanceBytes;
+            NSData *old=[frame readback:target];
+            if (![frame discardPreparedWorld:packet target:target error:&error] ||
+                frame.confirmedFrameId!=before || frame.residentMeshCount!=meshes || frame.residentInstanceBytes!=bytes ||
+                ![old isEqual:[frame readback:target]]) return NO;
+        }
+        if (![frame draw:packet target:target drawable:nil error:&error] ||
+            ![plain draw:load(dir,[plainName stringByAppendingPathExtension:@"bin"]) target:reference drawable:nil error:&error]) {
+            NSLog(@"%@ mixed draw refused: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target],*expected=[plain readback:reference];
+        if (actual.length!=144*96*4 || expected.length!=actual.length) return NO;
+        const uint8_t *a=actual.bytes,*b=expected.bytes;
+        for (NSUInteger i=0;i<actual.length;i++) {
+            if (abs(a[i]-b[i])>1) { NSLog(@"%@ mixed instance differs at byte %lu",name,(unsigned long)i);return NO; }
+        }
+        for (NSArray *probe in test[@"probes"]) {
+            unsigned x=[probe[0] unsignedIntValue],y=[probe[1] unsignedIntValue];
+            const uint8_t *pixel=a+4*(144*y+x);
+            int tolerance=[probe[5] intValue];
+            if (abs(pixel[2]-[probe[2] intValue])>tolerance || abs(pixel[1]-[probe[3] intValue])>tolerance ||
+                abs(pixel[0]-[probe[4] intValue])>tolerance || pixel[3]!=255) {
+                NSLog(@"%@ expected %@ read RGBA %u,%u,%u,%u",name,probe,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+            }
+        }
+        if (frame.instanceGroupCount!=[test[@"group"] unsignedIntegerValue] ||
+            frame.residentInstanceBytes!=[test[@"residentBytes"] unsignedIntegerValue] ||
+            frame.instancedDrawCalls!=[test[@"draws"] unsignedIntegerValue] ||
+            frame.uploadedInstanceBytes!=[test[@"upload"] unsignedIntegerValue] ||
+            frame.copiedInstanceBytes!=[test[@"copy"] unsignedIntegerValue] ||
+            frame.residentMeshCount!=3 ||
+            (frame.confirmedFrameId>1 && (frame.wireGeometryBytes || frame.uploadedGeometryBytes))) {
+            NSLog(@"%@ unexpected mixed retention or upload counters",name);return NO;
+        }
+        if ([test[@"recover"] boolValue]) {
+            int64_t tick=frame.confirmedFrameId;
+            [frame releasePages];
+            if (frame.residentMeshCount || frame.residentInstanceBytes || frame.confirmedFrameId!=-1 ||
+                ![frame upload:alpha slot:1 width:1 height:1 worldColor:YES]) return NO;
+            NSString *fullName=[name stringByAppendingString:@".recover"];
+            if (!stageMixedBatches(frame,dir,fullName,[test[@"recoveryBatches"] unsignedIntegerValue],&error) ||
+                ![frame draw:load(dir,[fullName stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error] ||
+                ![actual isEqual:[frame readback:target]] || frame.confirmedFrameId!=tick ||
+                frame.residentMeshCount!=3 || frame.residentInstanceBytes!=128 ||
+                frame.uploadedInstanceBytes!=128 || frame.copiedInstanceBytes || !frame.wireGeometryBytes) {
+                NSLog(@"%@ mixed same-tick full recovery failed: %@",name,error);return NO;
+            }
+        }
+    }
+    [frame releasePages];[plain releasePages];
+    if (frame.residentMeshCount || frame.instanceGroupCount || frame.residentInstanceBytes || frame.confirmedFrameId!=-1) return NO;
+    printf("7 Metal mixed frames: sorted straight alpha, opaque depth, vertex/texture/opacity, retained streams and recovery passed\n");
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -116,7 +203,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device)) return 1;
     }
     return 0;
 }

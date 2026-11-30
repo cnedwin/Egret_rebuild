@@ -42,6 +42,10 @@ JNIEXPORT jint JNICALL METHOD(worldInstancingVersionNative)(JNIEnv *env, jclass 
     return (jint)egret_renderer_world_instancing_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(worldMixedMaterialsVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_mixed_materials_version();
+}
+
 JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlong handle) {
     return (jlong)egret_renderer_world_geometry_bytes((EgretRenderer *)(intptr_t)handle);
 }

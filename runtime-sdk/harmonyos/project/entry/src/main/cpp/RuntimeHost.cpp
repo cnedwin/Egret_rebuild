@@ -178,7 +178,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         if (!(bytes[0] == 'E' && bytes[1] == '3' && bytes[2] == 'G' && bytes[3] == '1')) {
             candidate = WorldId(bytes, length);
             format = candidate >= 0 ? bytes[3] : 0;
-            if ((format == '7' || format == '9') && length >= 164) resetFlags = (bytes[160] & 2u) | 1u;
+            if ((format == '7' || format == '9' || format == 'A') && length >= 164) resetFlags = (bytes[160] & 2u) | 1u;
         }
         // Standalone advanced 2D uses the shared GLES project executor. Keep
         // World3D and EGR2 on the existing portable-resident profile, with its
@@ -188,6 +188,10 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
             if (bytes[16] != 255) return int32_t{1}; // Opaque standalone target only.
             return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         }
+        // E3DA uses its independent portable admission rather than the advanced
+        // effect build flag. Its E3G1 batches are unchanged.
+        if (format == 'A' && bytes[0]=='E' && bytes[1]=='3' && bytes[2]=='D')
+            return egret_renderer_draw_portable_mixed_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
         // Advanced packets use the same renderer and residency transaction as Android,
         // but only an explicitly prepared HAP enables this broader native profile.
         if (EGRET_HARMONY_ADVANCED_WORLD3D && bytes[0]=='E' && bytes[1]=='3' && (bytes[2]=='D' || bytes[2]=='G'))
@@ -197,7 +201,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     try {
         drawStatus = scene_.Frame(tick_, epoch_, presentedWorld_, PageWriter(), draw);
         if (drawStatus == 4 && candidate >= 0) {
-            const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : format == '7' ? '7' : format == '9' ? '9' : '5';
+            const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : format == '7' ? '7' : format == '9' ? '9' : format == 'A' ? 'A' : '5';
             drawStatus = scene_.RecoverFrame(epoch_, static_cast<uint32_t>(candidate), expected, resetFlags, draw);
         }
     } catch (...) {

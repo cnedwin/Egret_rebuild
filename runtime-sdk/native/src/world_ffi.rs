@@ -22,6 +22,7 @@ pub struct EgretWorld3D {
     draws: Vec<EgretDraw3D>,
     materials: Vec<EgretMaterial3D>,
     draw_palettes: Vec<Option<usize>>,
+    blend: Vec<(bool,f32)>,
     palettes: Vec<Vec<[f32; 16]>>,
     // Keep descriptor lanes alive until the next decode, even on finish(0).
     // Accepted lanes move into confirmed without copying their backing arrays.
@@ -100,6 +101,9 @@ pub struct EgretDecoded3D {
 pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 
 #[no_mangle]
+pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
+
+#[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
     Box::into_raw(Box::default())
 }
@@ -128,7 +132,10 @@ pub unsafe extern "C" fn egret_world3d_decode_portable(
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Profile { Rigid, Full, Resident }
+enum Profile { Rigid, Full, Resident, MixedResident }
+impl Profile {
+    fn resident(self) -> bool { matches!(self,Self::Resident|Self::MixedResident) }
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_decode_resident(
@@ -136,6 +143,15 @@ pub unsafe extern "C" fn egret_world3d_decode_resident(
     width: u32, height: u32, out: *mut EgretDecoded3D,
 ) -> i32 {
     decode(world, pages, packet, length, width, height, out, Profile::Resident)
+}
+
+/// The mixed profile preserves the old resident layout and opts in to E3DA only here.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_decode_mixed_resident(
+    world: *mut EgretWorld3D, pages: *mut EgretFrame2D, packet: *const u8, length: usize,
+    width: u32, height: u32, out: *mut EgretDecoded3D,
+) -> i32 {
+    decode(world, pages, packet, length, width, height, out, Profile::MixedResident)
 }
 
 /// Decode one independently bounded upload. Only metadata survives this call;
@@ -181,6 +197,18 @@ pub unsafe extern "C" fn egret_world3d_get_material(
         .map_or(std::ptr::null(), |material| material)
 }
 
+/// Query blend state without changing the existing C draw/material descriptors.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_blend(
+    world:*const EgretWorld3D, draw_index:usize, opacity:*mut f32,
+) -> i32 {
+    let Some(out)=opacity.as_mut() else { return -1; };
+    *out=1.;
+    let Some(&(transparent,value))=world.as_ref().and_then(|state|state.blend.get(draw_index)) else { return -1; };
+    *out=value;
+    i32::from(transparent)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_instances(
     world: *const EgretWorld3D, draw_index: usize,
@@ -208,6 +236,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.instance_views.clear();
         state.decoded_instances.clear();
         state.confirmed = GeometryReceipt::default();
+        state.blend.clear();
         state.staged = StagedMeshes::default();
         state.geometries.clear();
     }
@@ -238,7 +267,8 @@ unsafe fn decode(
         state.pending = None;
         state.instance_views.clear();
         state.decoded_instances.clear();
-        if profile != Profile::Resident { state.confirmed = GeometryReceipt::default(); }
+        if !profile.resident() { state.confirmed = GeometryReceipt::default(); }
+        state.blend.clear();
         state.materials.clear();
         state.draw_palettes.clear();
         state.palettes.clear();
@@ -255,12 +285,13 @@ unsafe fn decode(
     let allowed = match &bytes[..4] {
         b"E3D1" | b"E3D2" => true,
         b"E3D5" => profile != Profile::Rigid,
-        b"E3D3" | b"E3D4" | b"E3D6" | b"E3D7" | b"E3D9" => profile == Profile::Resident,
+        b"E3D3" | b"E3D4" | b"E3D6" | b"E3D7" | b"E3D9" => profile.resident(),
+        b"E3DA" => profile == Profile::MixedResident,
         _ => false,
     };
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
-    if profile == Profile::Resident {
+    if profile.resident() {
         let base = &state.confirmed;
         if frame.batches.is_some() && !staged.complete(&frame) { return 1; }
         let mesh = |id| staged.meshes.get(&id).filter(|_| frame.batches.is_some())
@@ -289,12 +320,13 @@ unsafe fn decode(
         vertex_colors: u32::from(d.vertex_colors), normal_page: d.normal_page as u32,
         metal_rough_page: d.metal_rough_page as u32, normal_scale: d.normal_scale, emissive: d.emissive,
     }));
+    state.blend.extend(frame.draws.iter().map(|d|(d.transparent,d.opacity)));
     state.draws.clear();
     state.draws.extend(frame.draws.iter().map(|d| EgretDraw3D {
         geometry: d.geometry, page: d.page as u32, double_sided: u32::from(d.double_sided),
         world: d.world, albedo: d.albedo, roughness: d.roughness, metallic: d.metallic,
     }));
-    if profile == Profile::Resident {
+    if profile.resident() {
         let mut meshes = BTreeMap::new();
         if frame.base.is_some() {
             meshes.extend(state.confirmed.meshes.iter()
@@ -370,6 +402,60 @@ mod tests {
             assert_eq!(decode(&bytes, &mut result), 1);
             egret_frame2d_destroy(pages);
             egret_world3d_destroy(world);
+        }
+    }
+
+    #[test]
+    fn mixed_material_decode_uses_separate_admission_and_keeps_legacy_descriptors() {
+        let world=egret_world3d_create();
+        let pages=egret_frame2d_create();
+        let batch=crate::world_frame::tests::batch_packet(38,0,1,17);
+        let reset=crate::world_frame::tests::mixed_material_fixture(38,None,1);
+        let delta=crate::world_frame::tests::mixed_material_fixture(39,Some(38),0);
+        let mut out=EgretDecoded3D::default();
+        unsafe {
+            let mut opacity=0.;
+            let decode=|input:&[u8], out:&mut _| egret_world3d_decode_mixed_resident(
+                world,pages,input.as_ptr(),input.len(),320,192,out);
+            for page in [7,8,9] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let stage=|| {
+                let mut geometry=std::ptr::null(); let mut count=0;
+                assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);
+                assert_eq!(count,1);
+            };
+            assert_eq!(egret_world3d_mixed_materials_version(),1);
+            stage();
+            assert_eq!(egret_world3d_decode_resident(world,pages,reset.as_ptr(),reset.len(),320,192,&mut out),1);
+            assert!(out.draws.is_null());
+            assert_eq!(egret_world3d_get_blend(world,0,&mut opacity),-1);
+            stage(); assert_eq!(decode(&reset,&mut out),0);
+            assert_eq!(out.draw_count,3);
+            assert_eq!(egret_world3d_get_blend(world,0,&mut opacity),0);
+            assert_eq!(opacity,1.);
+            assert_eq!(egret_world3d_get_blend(world,1,&mut opacity),1);
+            assert!((opacity-0.5).abs()<1e-6);
+            assert_eq!(egret_world3d_get_blend(world,2,&mut opacity),1);
+            assert!((opacity-0.25).abs()<1e-6);
+            assert_eq!(egret_world3d_get_blend(world,3,&mut opacity),-1);
+            assert_eq!(egret_world3d_get_blend(world,0,std::ptr::null_mut()),-1);
+            assert!(!egret_world3d_get_instances(world,0).is_null());
+            assert!(egret_world3d_get_instances(world,1).is_null());
+            // An abandoned draw cannot establish the predecessor.
+            egret_world3d_finish_resident(world,0);
+            assert_eq!(decode(&delta,&mut out),4);
+            assert_eq!(egret_world3d_get_blend(world,1,&mut opacity),-1);
+            assert!(out.draws.is_null());
+            stage(); assert_eq!(decode(&reset,&mut out),0);
+            egret_world3d_finish_resident(world,1);
+            assert_eq!(decode(&delta,&mut out),0);
+            let group=&*egret_world3d_get_instances(world,0);
+            assert_eq!((group.count,group.matrix_count,group.color_count),(2,0,0));
+            assert_eq!(egret_world3d_get_blend(world,2,&mut opacity),1);
+            egret_world3d_finish_resident(world,1);
+            egret_world3d_reset_resident(world);
+            assert_eq!(egret_world3d_get_blend(world,1,&mut opacity),-1);
+            assert_eq!(decode(&delta,&mut out),4);
+            egret_frame2d_destroy(pages);egret_world3d_destroy(world);
         }
     }
 
