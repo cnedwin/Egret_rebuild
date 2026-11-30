@@ -443,6 +443,8 @@ unsafe fn decode(
     };
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
+    // Metal has no GLSL compiler. A direct forged call must not bypass host admission.
+    if frame.hook_profile{return 1;}
     let reflection_size=frame.reflection.as_ref().map(|plan|plan.key.size);
     if crate::project_target_budget::capacity_with_world_targets([width,height], true, frame.lighting.shadow_size, reflection_size, &[], &[]).is_none() { return 1; }
     if profile.resident() {
@@ -598,6 +600,12 @@ mod tests {
             egret_frame2d_destroy(pages);
             egret_world3d_destroy(world);
         }
+    }
+
+    #[test]
+    fn metal_ffi_never_admits_trusted_glsl_hook_packets(){
+        let packet=crate::world_frame::tests::composable_hooks_fixture(38,None,1);let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        unsafe{assert_eq!(egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,&mut out),1);assert!(out.draws.is_null());egret_world3d_destroy(world);egret_frame2d_destroy(pages);}
     }
 
     #[test]

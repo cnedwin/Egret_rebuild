@@ -87,9 +87,14 @@ vec3 directLight(vec3 base, vec3 diffuse, float roughness, float metallic, vec3 
     return vec3(0.0);
 }
 
-#ifdef EGRET_CUSTOM_FRAGMENT
+#if defined(EGRET_CUSTOM_FRAGMENT) || defined(EGRET_CUSTOM_NORMAL)
 uniform vec4 uCustom[4];
+#endif
+#ifdef EGRET_CUSTOM_FRAGMENT
 /*EGRET_FRAGMENT_HOOK*/
+#endif
+#ifdef EGRET_CUSTOM_NORMAL
+/*EGRET_NORMAL_HOOK*/
 #endif
 
 void main() {
@@ -104,6 +109,10 @@ void main() {
     alpha *= tint.a;
     if (hasMetalRough) factors *= texture(metalRoughMap, uv).gb;
     if (hasNormal) n = mappedNormal(n);
+#endif
+    // The custom normal refines Standard lighting, after base normal-map decoding.
+#ifdef EGRET_CUSTOM_NORMAL
+    if(materialMode.y<0.5)n=normalize(customNormal(n,worldPosition,uv));
 #endif
     // Cutout fragments do not write either color or depth. Instance and vertex tint alpha are included.
     if (materialMode.x >= 0.0 && alpha < materialMode.x) discard;

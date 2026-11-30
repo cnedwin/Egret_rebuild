@@ -132,6 +132,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_mixed_materials_version())), "publish mixed-material capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldComposableVersion",
                     Number(egret_renderer_world_composable_version())), "publish composable capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldComposableGlslHooksVersion",
+                    Number(egret_renderer_world_composable_glsl_hooks_version())),"publish trusted GLSL capability");
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;

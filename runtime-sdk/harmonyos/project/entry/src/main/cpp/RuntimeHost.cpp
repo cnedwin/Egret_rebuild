@@ -221,6 +221,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony GLES recovery exhausted");
         return true;
     }
+    if(drawStatus==5)throw std::runtime_error("Native trusted GLSL hook catalog failed to compile; see renderer diagnostics");
     if (drawStatus != 0) throw std::runtime_error("Rust rejected Harmony frame");
     if (!eglSwapBuffers(display_, surface_)) {
         Detach(eglGetError() == EGL_CONTEXT_LOST);

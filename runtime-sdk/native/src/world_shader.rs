@@ -2,6 +2,9 @@
 //! CPU validation of the optional native CustomShader3D fragment catalog and draw table.
 //! No shader code is executed here; a GLES host owns compilation and program retirement.
 
+#[path = "world_glsl_hooks.rs"]
+pub(crate) mod hooks;
+
 pub(crate) const MAX_PROGRAMS: usize = 16;
 pub(crate) const MAX_SOURCE_BYTES: usize = 8192;
 const MAX_CATALOG_BYTES: usize = 65536;
@@ -283,7 +286,7 @@ pub(crate) fn fragment_draws(
 const MAX_FX_BYTES: usize = 65532;
 
 /// WFX1 is a typed auxiliary region; legacy frames may pass LIT1 directly.
-/// E3D8 uses shader/reflector sections; E3DB admits LIT1, MAT1 and REF1.
+/// E3D8 uses legacy shader/reflector sections; E3DB admits the independent trusted GLSL hook lanes.
 /// REF1 carries an independently validated bounded reflector; earlier profiles refuse E3D8.
 #[derive(Debug, Default)]
 pub(crate) struct WorldFxEnvelope<'a> {
@@ -292,6 +295,8 @@ pub(crate) struct WorldFxEnvelope<'a> {
     pub fragments: Option<&'a [u8]>,
     pub reflection: Option<&'a [u8]>,
     pub materials: Option<&'a [u8]>,
+    pub hook_catalog:Option<&'a [u8]>,
+    pub hook_draws:Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -305,7 +310,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 5 {
+        if count > 7 {
             return None;
         }
         let mut offset = HEADER;
@@ -319,6 +324,8 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"C3D1" => 3,
                 b"REF1" => 4,
                 b"MAT1" => 5,
+                b"HKS1"=>8,
+                b"HKD1"=>9,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -337,6 +344,8 @@ impl<'a> WorldFxEnvelope<'a> {
                 3 => result.fragments = Some(block),
                 4 if block.len() >= 128 => result.reflection = Some(block),
                 5 if block.len() >= 8 => result.materials = Some(block),
+                8 if block.len()>=16=>result.hook_catalog=Some(block),
+                9 if block.len()>=16=>result.hook_draws=Some(block),
                 _ => return None,
             }
             last = order;

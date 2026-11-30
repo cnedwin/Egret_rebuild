@@ -110,7 +110,7 @@ async function createAudio(assets,files,signal) {
   return {audio,pause:()=>ctx.suspend(),resume:()=>ctx.resume(),close};
 }
 
-export async function createReferenceBrowserHost(project,signal,base) {
+export async function createReferenceBrowserHost(project,signal,base,backend) {
   const names=[...(project.assets??[]),...(project.pages??[]).map(page=>page.src)];
   const assets=createBrowserProjectAssets(base,[...new Set(names)],signal);
   const audio=await createAudio(assets,names.filter(name=>name.endsWith('.wav')),signal);
@@ -120,7 +120,7 @@ export async function createReferenceBrowserHost(project,signal,base) {
     saveWrite:(key,value)=>{localStorage.setItem(prefix+key,value);return true;},
     saveRemove:key=>{localStorage.removeItem(prefix+key);return true;}
   },signal,'Browser');
-  const capabilities=['assets','input.touch','storage','ui','ui.text','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableReflection',...(audio?['audio']:[])];
+  const capabilities=['assets','input.touch','storage','ui','ui.text','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableReflection',...(backend==='webgl2'?['world3d.composableGlslHooks']:[]),...(audio?['audio']:[])];
   const host=Object.freeze({assets,storage,signal,raster:createRaster(assets,signal),
     capabilities:Object.freeze(capabilities),...(audio&&{audio:audio.audio}),
     host:Object.freeze({async call(){throw Object.assign(Error('This reference browser adapter has no host provider'),{name:'NotSupportedError'});}}),

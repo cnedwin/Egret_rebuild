@@ -47,7 +47,7 @@ async function launch() {
   }
   run.close=close;
   try {
-    run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href));
+    run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href),backend);
     life.signal.throwIfAborted();
     const alpha=worldMode?'premultiplied':'opaque';
     run.hud=backend==='webgpu'?createSharedWebGPUHost({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableReadback:true}):

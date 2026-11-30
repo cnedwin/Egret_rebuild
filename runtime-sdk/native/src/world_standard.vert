@@ -20,6 +20,10 @@ uniform mat4 viewProjection;
 uniform mat4 model;
 out highp vec3 worldPosition;
 out highp vec3 worldNormal;
+#ifdef EGRET_CUSTOM_VERTEX
+uniform vec4 uCustom[4];
+/*EGRET_VERTEX_HOOK*/
+#endif
 
 void main() {
     mat4 transform = model;
@@ -38,6 +42,11 @@ void main() {
     tint *= instanceColor;
 #endif
     vec4 p = transform * vec4(position, 1.0);
+#ifdef EGRET_CUSTOM_VERTEX
+    // Browser hook receives authored local normal/UV/color after model, bone and
+    // instance transforms, before projecting the resulting world position.
+    p.xyz=customVertex(p.xyz,position,normal,texcoord,useVertexColor?vertexColor:vec4(1.0));
+#endif
     worldPosition = p.xyz;
     uv = texcoord;
     // Match World3D's zero normal matrix for collapsed transforms.

@@ -46,10 +46,11 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     nativeWorldVersion: android ? 10 : 0,
     instancingVersion:1,
     mixedMaterialsVersion:1,
-    composableVersion:6
+    composableVersion:6,
+    composableGlslHooksVersion:android||harmony?1:0
   };
   const available = [...shared];
-  if (android || harmony) available.push('ui.text','host.textEditor');
+  if (android || harmony) available.push('ui.text','host.textEditor','world3d.composableGlslHooks');
   if (android) available.push(...androidEffects);
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');

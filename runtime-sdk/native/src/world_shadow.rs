@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A single directional depth tile; all names are owned by the current EGL generation.
-use super::{Mesh, PendingMeshes, PendingInstances};
-use crate::{gl::*, gles::link_program, world_frame::{Draw,WorldFrame}};
+use super::{Mesh, PendingMeshes, PendingInstances,HookGpuProgram};
+use crate::world_shader::hooks::HookProgram;
+use crate::{gl::*, gles::{link_program,link_program_diagnostic}, world_frame::{Draw,WorldFrame}};
 use std::{collections::BTreeMap, ptr};
 
 const VERTEX: &[u8] = b"#version 300 es
@@ -71,6 +72,26 @@ impl MaskUniforms {
         glUniform1i(self.has_map,i32::from(draw.alpha_cutoff.is_some() && draw.page!=0));
         if draw.alpha_cutoff.is_some() {glBindTexture(TEXTURE_2D,if draw.page==0 {white}else{pages[draw.page]});}
     }
+}
+
+// Use the exact color-pass vertex transform and trusted custom vertex hook. The
+// browser depth pass intentionally does not execute custom normal/fragment
+// code; only the established alpha-mask test may discard depth fragments.
+const HOOK_FRAGMENT:&[u8]=b"#version 300 es\nprecision highp float;\nin highp vec2 uv;\nin highp vec4 tint;\nuniform highp sampler2D baseMap;\nuniform bool hasMap;\nuniform float alphaCutoff;\nvoid main(){if(alphaCutoff>=0.0 && tint.a*(hasMap?texture(baseMap,uv).a:1.0)<alphaCutoff)discard;}\0";
+pub(super) struct ShadowHookProgram{program:u32,matrix:i32,model:i32,bones:i32,skin:i32,custom:[i32;4],mask:MaskUniforms}
+impl ShadowHookProgram{
+    pub(super) unsafe fn create(h:&HookProgram,instanced:bool)->Option<Self>{
+        let mut source=String::from("#version 300 es\n#define EGRET_SKIN_FRAME\n#define EGRET_CUSTOM_VERTEX\n");
+        if instanced{source.push_str("#define EGRET_INSTANCE_FRAME\n");}
+        source.push_str(&include_str!("world_standard.vert").replace("/*EGRET_VERTEX_HOOK*/",&h.vertex));source.push('\0');
+        let program=match link_program_diagnostic(source.as_bytes(),HOOK_FRAGMENT){Ok(program)=>program,Err(stage)=>{eprintln!("Egret trusted GLSL program {} shadow instance={instanced} failed at {stage}",h.id);return None;}};
+        let loc=|s:&[u8]|glGetUniformLocation(program,s.as_ptr().cast());
+        let matrix=loc(b"viewProjection\0");let model=loc(b"model\0");let bones=loc(b"bones[0]\0");let skin=loc(b"skinned\0");
+        let Some(mask)=MaskUniforms::locate(program)else{glDeleteProgram(program);return None;};
+        if matrix<0||model<0{glDeleteProgram(program);return None;}
+        Some(Self{program,matrix,model,bones,skin,custom:std::array::from_fn(|i|loc(format!("uCustom[{i}]\0").as_bytes())),mask})
+    }
+    pub(super) unsafe fn destroy(&self){glDeleteProgram(self.program);}
 }
 
 pub(super) struct ShadowMap {
@@ -171,7 +192,7 @@ impl ShadowMap {
         self.instance_model=model;
         true
     }
-    pub unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances, white:u32,pages:&[u32;crate::frame::PAGE_SLOTS]) -> bool {
+    pub(super) unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances, white:u32,pages:&[u32;crate::frame::PAGE_SLOTS],hooks:&[HookGpuProgram]) -> bool {
         let size = frame.lighting.shadow_size;
         // The attached depth texture must not remain bound as an input sampler.
         glActiveTexture(TEXTURE0);
@@ -191,8 +212,21 @@ impl ShadowMap {
         let mut active_program=0;
         let mut last_pose = None;
         let mut complete = true;
-        for d in frame.draws.iter().filter(|d| d.lighting_policy & 1 != 0) {
+        for (draw_index,d) in frame.draws.iter().enumerate().filter(|(_,d)|d.lighting_policy&1!=0) {
             let Some(mesh) = pending.0.get(&d.geometry).or_else(||meshes.get(&d.geometry)) else { complete=false; break; };
+            let hook=frame.hook_draws.binary_search_by_key(&draw_index,|h|h.draw).ok().map(|i|&frame.hook_draws[i]);
+            if let Some((h,p))=hook.and_then(|h|hooks.get((h.id-1)as usize).and_then(|entry|entry.shadow[h.variant>>1].as_ref()).map(|p|(h,p))){
+                if active_program!=p.program{glUseProgram(p.program);glUniformMatrix4fv(p.matrix,1,FALSE,frame.lighting.shadow_matrix.as_ptr());active_program=p.program;last_pose=None;}
+                if d.instance_group==0{
+                    glUniform1i(p.skin,i32::from(d.palette.is_some()));
+                    if let Some(index)=d.palette{if last_pose!=Some(index){let pose=&frame.palettes[index];glUniformMatrix4fv(p.bones,pose.len()as i32,FALSE,pose.as_ptr().cast());last_pose=Some(index);}}
+                }
+                for (i,&location) in p.custom.iter().enumerate(){if location>=0{let v=&h.uniforms[4*i..4*i+4];glUniform4f(location,v[0],v[1],v[2],v[3]);}}
+                p.mask.bind(d,white,pages);glUniformMatrix4fv(p.model,1,FALSE,d.world.as_ptr());
+                if d.instance_group!=0{let Some(group)=instances.group(d.instance_group).copied()else{complete=false;break;};group.draw(mesh);instances.record_draw(mesh,Some(group));}
+                else{glBindVertexArray(mesh.vao);glDrawElements(TRIANGLES,(mesh.indices.len()/4)as i32,UNSIGNED_INT,ptr::null());instances.record_draw(mesh,None);}
+                continue;
+            }
             if d.instance_group!=0 {
                 let Some(group)=instances.group(d.instance_group).copied() else {complete=false;break;};
                 if active_program!=self.instance_program {

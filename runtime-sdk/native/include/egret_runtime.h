@@ -27,6 +27,8 @@ uint32_t egret_renderer_world_instancing_version(void);
 uint32_t egret_renderer_world_mixed_materials_version(void);
 /* Independent E3DB composable material, skin, instance and HUD profile. */
 uint32_t egret_renderer_world_composable_version(void);
+/* Separate trusted project GLSL hook compiler capability, GLES only. */
+uint32_t egret_renderer_world_composable_glsl_hooks_version(void);
 /* Committed instance-store allocation and actual accepted-frame native calls.
  * Upload bytes exclude GPU copies and geometry; copy bytes count GPU buffer
  * copies. Draw/triangle counters include World3D main, shadow and reflection

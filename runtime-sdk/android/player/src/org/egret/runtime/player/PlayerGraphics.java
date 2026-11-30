@@ -181,7 +181,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 owner.ui.post(() -> owner.missingWorldBase(frame));
                 return;
             }
-            check(status, "draw", frame.id());
+            check(status,status==PlayerGpu.HOOK_COMPILE_FAILED?"compile trusted GLSL hook catalog (see renderer diagnostics)":"draw",frame.id());
             if (owner.timing.isEnabled()) {
                 sampledWorldGeometryBytes = PlayerGpu.worldGeometryBytes(handle);
                 if (worldInstanceStatsSupported) {
