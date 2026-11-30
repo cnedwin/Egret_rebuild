@@ -1,0 +1,219 @@
+name: RSDK release and registry packages
+on:
+  push:
+    tags: ['rsdk-v*']
+  pull_request:
+    paths:
+      - '.github/workflows/rsdk-release.yml'
+      - 'runtime-sdk/preview/**'
+      - 'tools/pack-rsdk-release.mjs'
+      - 'tools/rsdk-distribution/**'
+      - 'tests/publication/rsdk-release.test.mjs'
+
+permissions: {}
+concurrency:
+  group: rsdk-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Package and install the exact RSDK source kits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      commit: ${{ steps.pack.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Verify packaging contract and immutable source identities
+        id: pack
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import runpy; print(runpy.run_path('runtime-sdk/preview/pack.py')['VERSION'])")
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          commit=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF_NAME" = "rsdk-v$version"
+            test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+            git merge-base --is-ancestor "$commit" origin/main
+          fi
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
+          node --test tests/publication/rsdk-release.test.mjs
+          python3 runtime-sdk/preview/test_pack.py
+          python3 runtime-sdk/preview/pack.py --revision "$commit" --out "$RUNNER_TEMP/kits"
+          (cd "$RUNNER_TEMP/kits" && sha256sum -c SHA256SUMS)
+          node tools/pack-rsdk-release.mjs --kits "$RUNNER_TEMP/kits" --version "$version" \
+            --source-commit "$commit" --out "$RUNNER_TEMP/release"
+          for scope in egret cnedwin-egret; do
+            consumer=$(mktemp -d)
+            (cd "$consumer" && printf '%s\n' '{"name":"rsdk-consumer","private":true,"type":"module"}' > package.json &&
+              npm install --ignore-scripts --no-audit --no-fund --offline --cache "$consumer/cache" \
+                "$RUNNER_TEMP/release/$scope-rsdk-$version.tgz" "$RUNNER_TEMP/release/$scope-rsdk-build-tools-$version.tgz" &&
+              node node_modules/.bin/egret-rsdk verify android &&
+              node node_modules/.bin/egret-rsdk verify ios &&
+              node node_modules/.bin/egret-rsdk verify harmonyos &&
+              node node_modules/.bin/egret-rsdk extract android extracted &&
+              node extracted/runtime-sdk/preview/verify.mjs)
+          done
+          cat "$RUNNER_TEMP/release/rsdk-release.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push'
+        with:
+          name: egret-rsdk-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Publish independent RSDK release
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.pack.outputs.commit }}
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-rsdk-release
+          path: ${{ runner.temp }}/release
+      - name: Attach exactly the verified kits and registry archives
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_COMMIT"
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version==$v and .sourceCommit==$c' "$release/rsdk-release.json"
+          (cd "$release" && jq -r '(.kits[],.packages[]) | "\(.sha256)  \(.file)"' rsdk-release.json | sha256sum -c --strict &&
+            sha256sum -c SHA256SUMS && echo "$(jq -r .manifestSha256 rsdk-release.json)  rsdk-manifest.json" | sha256sum -c -)
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Egret Runtime SDK $VERSION** · independent of the Egret Engine npm version.
+
+          Three source kits and their build tools for Android, iOS and HarmonyOS; download a platform ZIP or the exact npm archives. Kit and package source: \`$SOURCE_COMMIT\`. Toolchains, signing certificates and store deployment are not included. [Build guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/knowledge-base/en/docs/rsdk-developer-preview.md).
+
+          **白鹭 Runtime SDK $VERSION** · 版本独立于白鹭引擎 JavaScript 包。
+
+          Android、iOS 与 HarmonyOS 三套原生源码构建包及构建工具，提供准确源码与 SHA-256 清单，不包含专有工具链、签名密钥或上架授权。[中文构建说明](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/knowledge-base/Cns/docs/rsdk-developer-preview.md)。
+          EOF
+          meta="$RUNNER_TEMP/release-api.json"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$meta" 2> "$RUNNER_TEMP/release-error"; then
+            jq -e --arg tag "$TAG" '.tag_name==$tag and .draft==false and .prerelease==false' "$meta"
+            expected=$(find "$release" -maxdepth 1 -type f -printf '%f\n' | sort)
+            observed=$(jq -r '.assets[].name' "$meta" | sort)
+            test "$expected" = "$observed"
+            for file in "$release"/*; do
+              digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+              jq -e --arg n "$(basename "$file")" --arg d "$digest" '.assets | any(.name==$n and .digest==$d)' "$meta"
+            done
+          else
+            grep -q 'HTTP 404' "$RUNNER_TEMP/release-error"
+            # Do not displace the current Egret Engine latest release with a different version series.
+            gh release create "$TAG" "$release"/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+              --title "Egret Runtime SDK $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+
+  github-packages:
+    name: Publish and independently install both GitHub RSDK packages
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: [pack, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.pack.outputs.commit }}
+      TAG: ${{ github.ref_name }}
+      REGISTRY: https://npm.pkg.github.com
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-rsdk-release
+          path: ${{ runner.temp }}/release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.7.0'
+          registry-url: https://npm.pkg.github.com
+          scope: '@cnedwin'
+      - name: Publish verified SDK first, then matching build tools
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version==$v and .sourceCommit==$c' "$release/rsdk-release.json"
+          for package in egret-rsdk egret-rsdk-build-tools; do
+            name="@cnedwin/$package"
+            file="$release/cnedwin-$package-$VERSION.tgz"
+            integrity=$(jq -er --arg n "$name" '.packages[] | select(.registry=="github" and .name==$n) | .integrity' "$release/rsdk-release.json")
+            test "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$integrity"
+            tar -xOzf "$file" package/package.json | jq -e --arg n "$name" --arg v "$VERSION" --arg r "$REGISTRY" '.name==$n and .version==$v and .publishConfig.registry==$r'
+            metadata="$RUNNER_TEMP/package.json"
+            status=$(curl -sS -o "$metadata" -w '%{http_code}' -H "Authorization: Bearer $NODE_AUTH_TOKEN" "$REGISTRY/@cnedwin%2f$package")
+            if [[ "$status" == 200 ]]; then
+              gh api "users/cnedwin/packages/npm/$package" | jq -e --arg repo "$GITHUB_REPOSITORY" '.repository.full_name==$repo'
+              if jq -e --arg v "$VERSION" '.versions | has($v)' "$metadata" > /dev/null; then
+                jq -e --arg v "$VERSION" --arg h "$integrity" '.versions[$v].dist.integrity==$h' "$metadata"
+                continue
+              fi
+              jq -e --arg v "$VERSION" '.["dist-tags"].latest | select(type=="string" and test("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")) | (split(".") | map(tonumber)) <= ($v | split(".") | map(tonumber))' "$metadata"
+            elif [[ "$status" != 404 ]]; then
+              echo "Registry metadata returned HTTP $status" >&2; exit 1
+            fi
+            npm publish "$file" --registry="$REGISTRY" --tag latest --ignore-scripts
+          done
+      - name: Install from an empty registry consumer and verify all three kits
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          printf '%s\n' '{"name":"rsdk-registry-consumer","private":true,"type":"module"}' > package.json
+          for attempt in {1..8}; do
+            if npm install --registry="$REGISTRY" --cache="$consumer/cache" --save-exact --ignore-scripts --no-audit --no-fund "@cnedwin/egret-rsdk@$VERSION" "@cnedwin/egret-rsdk-build-tools@$VERSION"; then break; fi
+            if [[ "$attempt" == 8 ]]; then exit 1; fi
+            sleep 4
+          done
+          cp "$release/rsdk-release.json" .
+          cmp "$release/rsdk-manifest.json" node_modules/@cnedwin/egret-rsdk/rsdk-manifest.json
+          cmp "$release/rsdk-manifest.json" node_modules/@cnedwin/egret-rsdk-build-tools/rsdk-manifest.json
+          env -u NODE_AUTH_TOKEN -u GH_TOKEN -u GITHUB_TOKEN node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import { createHash } from 'node:crypto';
+          const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
+          const release=read('rsdk-release.json'), lock=read('package-lock.json').packages;
+          assert.equal(release.sourceCommit,process.env.SOURCE_COMMIT);
+          assert.equal(release.version,process.env.VERSION);
+          for(const p of release.packages.filter(p=>p.registry==='github')){const installed=lock['node_modules/'+p.name];assert.equal(installed.integrity,p.integrity);assert.equal(installed.version,release.version);assert.equal(new URL(installed.resolved).origin,process.env.REGISTRY);}
+          for(const k of release.kits){const bytes=fs.readFileSync('node_modules/@cnedwin/egret-rsdk/kits/'+k.file);assert.equal(bytes.length,k.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),k.sha256);}
+          JS
+          for platform in android ios harmonyos; do node node_modules/.bin/egret-rsdk verify "$platform"; done
+          node node_modules/.bin/egret-rsdk extract ios extracted
+          node extracted/runtime-sdk/preview/verify.mjs
+          for package in egret-rsdk egret-rsdk-build-tools; do
+            for attempt in {1..8}; do
+              if gh api "users/cnedwin/packages/npm/$package" > metadata.json && jq -e --arg r "$GITHUB_REPOSITORY" '.repository.full_name==$r' metadata.json; then break; fi
+              if [[ "$attempt" == 8 ]]; then exit 1; fi
+              sleep 4
+            done
+            visibility=$(jq -er '.visibility | select(.=="public" or .=="private" or .=="internal")' metadata.json)
+            printf 'Verified @cnedwin/%s@%s from %s; visibility: %s\n' "$package" "$VERSION" "$REGISTRY" "$visibility" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
