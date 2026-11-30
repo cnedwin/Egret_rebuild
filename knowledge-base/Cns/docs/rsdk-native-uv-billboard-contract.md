@@ -31,3 +31,5 @@ Android、iOS 和 HarmonyOS 的便携宿主服务及能力诊断分别协商 v15
 ## Android 实体设备验收
 
 Galaxy Z Fold7（SM-F966U1，Android 17，裁剪 V8／GLES3 Release APK）在实际 1,502 × 1,001 画面上完成 21 个程序化场景及七个恢复状态。v3 运行中七次新上下文恢复的画面摘要与恢复前完全一致。UV／材质／裁切变化、独立作者参考、面向镜头、实例复用及可见反射广告牌均通过既有关系检查。在夹具明确要求复用的状态下未重传不变几何。最终状态的驻留贴图页为零。十次设备健康检查均确认亮屏解锁。此前手机 v2 运行因测试脚本的参考名称查找错误而失败，本次仅纠正测试查找，没有修改引擎。[实际 APK 及逐态数值记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-uv-billboard-fold7-20261130.json)。这是真实 Android 渲染与注入触控证据，不代表真人操作、GPU 耗时、功耗、温控或完整游戏验收。
+
+28 次画面采集还通过 29 个分析像素探针，最大 RGB 误差为零。另行商用 DevEco ARM64 Release HAP 构建完成 34／34 项任务；未签名包体 3,626,726 字节（SHA-256 `864a975693ef2b90bc975789eb2a5c494e8241fd8298b38553581519c5cb588c`）。未主张签名、安装或鸿蒙实体设备渲染通过。

@@ -732,5 +732,17 @@
       }
     }
   ],
-  "diagnosticNote": "Frame counters can be unavailable immediately after reattachment; these rows deliberately omit those diagnostics rather than claiming zero draws."
+  "diagnosticNote": "Frame counters can be unavailable immediately after reattachment; these rows deliberately omit those diagnostics rather than claiming zero draws.",
+  "analyticalProbes": 29,
+  "maximumAnalyticalProbeError": 0,
+  "harmonyCommercialBuild": {
+    "outcome": "built unsigned",
+    "platform": "arm64 commercial HarmonyOS",
+    "mode": "Release HAP",
+    "successfulTasks": 34,
+    "bytes": 3626726,
+    "sha256": "864a975693ef2b90bc975789eb2a5c494e8241fd8298b38553581519c5cb588c",
+    "installed": false,
+    "physicalAcceptance": false
+  }
 }

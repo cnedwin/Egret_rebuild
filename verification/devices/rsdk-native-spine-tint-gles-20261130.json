@@ -1,0 +1,385 @@
+{
+  "renderer": {
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  },
+  "projectVersion": 8,
+  "clipVersion": 1,
+  "tintVersion": 1,
+  "states": [
+    {
+      "name": "neutral",
+      "format": "EGR2",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "62d52ea1ee5db648c821bb4fdfb9c98cb9de93782b449d7f4896413d5ff5dcfb",
+      "probes": 4,
+      "maxError": 0,
+      "bad": []
+    },
+    {
+      "name": "screen",
+      "format": "EGR8",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "72ba78fc485b75e39927aac9574cea46bf5805db3753f8181293b9b48eb64ef2",
+      "probes": 4,
+      "maxError": 0,
+      "bad": []
+    },
+    {
+      "name": "material",
+      "format": "EGR8",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "021590e74ecd3ce23cbb98b486ff0d2e2f2b0200f66b5f2a773af245a7eec799",
+      "probes": 4,
+      "maxError": 1,
+      "bad": []
+    },
+    {
+      "name": "vertex",
+      "format": "EGR8",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "0a544da9f53a01315fcdeb77bb964c54827a87ed981a92b130138daeaf51d3e7",
+      "probes": 4,
+      "maxError": 1,
+      "bad": []
+    },
+    {
+      "name": "both",
+      "format": "EGR8",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "abccd083402af983832933e9eb4a169d2edeb66caeed82bfbf83c572ce247b3e",
+      "probes": 4,
+      "maxError": 1,
+      "bad": []
+    },
+    {
+      "name": "effect",
+      "format": "EGR8",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "3b820cb6313d71e81d2521dd9cd78a8ed73d6a7a9152ffa7d0bfc3b6737fa01d",
+      "probes": 4,
+      "maxError": 0,
+      "bad": []
+    },
+    {
+      "name": "affine-mapped",
+      "format": "EGR8",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "5336c48739d61624b761d0182a9d6ef657165cd11618b54632b6fa3ca82aa1ed",
+      "probes": 4,
+      "maxError": 0,
+      "bad": []
+    },
+    {
+      "name": "world-hud",
+      "format": "E3DB",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "67215f1e8250d82e69e587f75aafb3cd8e6fe047b03c6f8d94ae9f9b720aa9dc",
+      "probes": 4,
+      "maxError": 1,
+      "bad": []
+    },
+    {
+      "name": "spine-weighted",
+      "format": "EGR8",
+      "physical": [
+        24,
+        16
+      ],
+      "sha256": "74a48efa894d13b54be84f88ae8912d269e586f95ec9686ba04e1ad2b05644a2",
+      "probes": 4,
+      "maxError": 1,
+      "bad": []
+    }
+  ],
+  "recoveries": [
+    {
+      "name": "neutral",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "screen",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "material",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "vertex",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "both",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "effect",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "affine-mapped",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "world-hud",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "spine-weighted",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    }
+  ],
+  "sequence": [
+    {
+      "name": "neutral",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "both",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "screen",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "vertex",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "material",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "affine-mapped",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "effect",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "spine-weighted",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "neutral",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    }
+  ],
+  "refusals": [
+    {
+      "name": "screen",
+      "badTableBytes": 1
+    },
+    {
+      "name": "material",
+      "badTableBytes": 1
+    },
+    {
+      "name": "vertex",
+      "badTableBytes": 1
+    },
+    {
+      "name": "both",
+      "badTableBytes": 1
+    },
+    {
+      "name": "effect",
+      "badTableBytes": 1
+    },
+    {
+      "name": "affine-mapped",
+      "badTableBytes": 1
+    },
+    {
+      "name": "spine-weighted",
+      "badTableBytes": 1
+    }
+  ],
+  "failedProbes": [],
+  "schemaVersion": 1,
+  "scope": "Physical Windows RTX native EGL GLES3; programmatically authored numerical Spine and synthetic material fixture; no iOS/HarmonyOS/mobile, game, GPU-time or performance acceptance",
+  "testedImplementationLineage": "cd0924b35f367b70ea5e1a10b67113dd7472c1d8",
+  "artifact": {
+    "nativeProbeSha256": "87696f2af6ab911ebce2a8118c1ffe87c3547efe5ad682f41f381788d9a2f77d",
+    "fixtureManifestSha256": "f687e59a0d4e5cb85ea5b454e272c2e2a45597c28c574afe32fcaf0e2cc4bec1"
+  },
+  "inputPackets": [
+    {
+      "file": "affine-mapped-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "affine-mapped.bin",
+      "sha256": "01b3b6aa2a8878f0d55c2b2aceb30fc05790f35fb85088398c23d4cb368de3c7"
+    },
+    {
+      "file": "affine-mapped.recover.bin",
+      "sha256": "01b3b6aa2a8878f0d55c2b2aceb30fc05790f35fb85088398c23d4cb368de3c7"
+    },
+    {
+      "file": "both-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "both.bin",
+      "sha256": "037f5df31160df2014e1d49e56ca5d30c8e87e94909497c883eaf70b5f3e031e"
+    },
+    {
+      "file": "both.recover.bin",
+      "sha256": "037f5df31160df2014e1d49e56ca5d30c8e87e94909497c883eaf70b5f3e031e"
+    },
+    {
+      "file": "effect-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "effect.bin",
+      "sha256": "ceb5c95d14a2e00be4e1eb6881025e7ea17c72dc0d9a64a92dbec9c523b4f486"
+    },
+    {
+      "file": "effect.recover.bin",
+      "sha256": "ceb5c95d14a2e00be4e1eb6881025e7ea17c72dc0d9a64a92dbec9c523b4f486"
+    },
+    {
+      "file": "material-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "material.bin",
+      "sha256": "938e1a945571057c731c102d6d8e69eb02e75c7621772845587cc0550c79dcc6"
+    },
+    {
+      "file": "material.recover.bin",
+      "sha256": "938e1a945571057c731c102d6d8e69eb02e75c7621772845587cc0550c79dcc6"
+    },
+    {
+      "file": "neutral-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "neutral.bin",
+      "sha256": "3905fbfc1fc68a3d105d8b2d38205ae27eb6e7a0262fa106154d3ae6199a20a4"
+    },
+    {
+      "file": "neutral.recover.bin",
+      "sha256": "3905fbfc1fc68a3d105d8b2d38205ae27eb6e7a0262fa106154d3ae6199a20a4"
+    },
+    {
+      "file": "screen-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "screen.bin",
+      "sha256": "02bef39701987bf479b35bcd288eca8593344dfd493ffa109c52433639e6335e"
+    },
+    {
+      "file": "screen.recover.bin",
+      "sha256": "02bef39701987bf479b35bcd288eca8593344dfd493ffa109c52433639e6335e"
+    },
+    {
+      "file": "spine-weighted-1.rgba",
+      "sha256": "b3582a8171091b5f72b2cb26ad9c1ba5f6d8f76d6a8f6bdf5b254d357c2a8dcd"
+    },
+    {
+      "file": "spine-weighted-2.rgba",
+      "sha256": "51980f21e84731ce4998156c0539e3f9c27852db39288908650cff6ff92195f3"
+    },
+    {
+      "file": "spine-weighted.bin",
+      "sha256": "1c87a7b59321e79f65227f0a7354f1ee7248b33a82b5fb52789068e8ca102002"
+    },
+    {
+      "file": "spine-weighted.recover.bin",
+      "sha256": "1c87a7b59321e79f65227f0a7354f1ee7248b33a82b5fb52789068e8ca102002"
+    },
+    {
+      "file": "vertex-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "vertex.bin",
+      "sha256": "ffefe93caa1e491c90563e80474c7232329796c596779bb23e1c1bc076ebec35"
+    },
+    {
+      "file": "vertex.recover.bin",
+      "sha256": "ffefe93caa1e491c90563e80474c7232329796c596779bb23e1c1bc076ebec35"
+    },
+    {
+      "file": "world-hud-1.rgba",
+      "sha256": "d2c729778c2334a56a08673d3a68b09a947bafce364656372e73fc9cdaffcf5a"
+    },
+    {
+      "file": "world-hud.bin",
+      "sha256": "8943f6f14c8d17222276303c623efc7ab70bba4a1083680645669402a86448e1"
+    },
+    {
+      "file": "world-hud.recover.bin",
+      "sha256": "8943f6f14c8d17222276303c623efc7ab70bba4a1083680645669402a86448e1"
+    }
+  ],
+  "qualificationNote": "Renderer test was performed before common FFI metadata and platform host completion. The cumulative Apple corpus regenerated all 28 identical input files; physical device and Metal remain independent."
+}

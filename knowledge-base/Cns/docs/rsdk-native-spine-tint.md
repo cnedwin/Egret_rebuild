@@ -14,7 +14,7 @@
 
 ## 验证及边界
 
-Windows 实体 RTX 5090 Laptop GPU 在 ANGLE D3D11 GLES3 路径渲染九种场景：旧中性帧、纯 Screen、材质双色、顶点双色、组合双色、离屏效果、映射图集加仿射裁剪、透明 World3D HUD，以及由第一方程序化数值数据生成的真实双页加权 Spine 显示。36 个独立像素探针最大差为一个 8 位通道级；九次全新上下文恢复与九次同渲染器场景切换逐字节一致。七个损坏包均被拒绝。未使用商业美术素材。这不代表实体 iPhone／HarmonyOS、真人输入、性能目标、所有 Spine Editor 导出方式或任意自定义混合的验收。Apple Metal 夹具由独立的有硬件条件 CI 验证。
+Windows 实体 RTX 5090 Laptop GPU 在 ANGLE D3D11 GLES3 路径渲染九种场景：旧中性帧、纯 Screen、材质双色、顶点双色、组合双色、离屏效果、映射图集加仿射裁剪、透明 World3D HUD，以及由第一方程序化数值数据生成的真实双页加权 Spine 显示。36 个独立像素探针最大差为一个 8 位通道级；九次全新上下文恢复与九次同渲染器场景切换逐字节一致。七个损坏包均被拒绝。[Windows 原生 GPU 证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-spine-tint-gles-20261130.json)。未使用商业美术素材。这不代表实体 iPhone／HarmonyOS、真人输入、性能目标、所有 Spine Editor 导出方式或任意自定义混合的验收。Apple Metal 夹具由独立的有硬件条件 CI 验证。
 
 在已构建、具备声明依赖的工程中可生成像素夹具并复跑：
 
