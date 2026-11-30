@@ -37,6 +37,7 @@ import {writeLayeredWorldFixtures,writeLayeredTintIntegrationFixtures} from '../
 import {writeCodedColorFixtures} from '../scene/coded-color-fixtures.mjs';
 import {writeMetalHookFixtures} from '../project/world3d-metal-hook-fixtures.mjs';
 import {writeMetalWaterFixtures} from './water-metal-fixtures.mjs';
+import {writeMetalThinFixtures} from './thin-metal-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -205,6 +206,7 @@ if (import.meta.main) {
     writeWorldSurfaceFixtures(dir);
     writeMetalHookFixtures(dir);
     writeMetalWaterFixtures(dir);
+    writeMetalThinFixtures(dir);
     // EGR7 and EGR8 each have effect/world-hud case names. Keep their
     // actual independent packets and probes in separate corpus directories.
     const spineTintDir=join(dir,'spine-tint');

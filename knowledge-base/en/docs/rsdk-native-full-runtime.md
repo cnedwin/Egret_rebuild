@@ -20,7 +20,7 @@ This is a delivery plan, not a current availability table. Platform and device e
 
 ## Delivered scope of the R1–R6 integration
 
-The R1–R6 Android target now has the bounded native source profiles described below: composable resident material/skin/HUD through v16, lighting/shadows/PBR, native UI text/mask/editor, HDR and reflection/depth post, independent trusted GLSL hooks, segmented original geometry, native ETC2, native program preparation, host storage/network/window contracts, optional PCM dynamics, frame pacing and world-only scale. Capabilities are announced by the installed renderer/host, not inferred from the exporter alone. Existing projects continue with the old opt-ins and resource budgets.
+The R1–R6 target now has the bounded native source profiles described below: composable resident material/skin/HUD through v20, lighting/shadows/PBR, native UI text/mask/editor, HDR and reflection/depth post, independently authored GLES GLSL and Metal MSL hooks, segmented original geometry, native ETC2, native program preparation, host storage/network/window contracts, optional PCM dynamics, frame pacing and world-only scale on their declared hosts. Capabilities are announced by the installed renderer/host, not inferred from the exporter alone. Existing projects continue with the old opt-ins and resource budgets.
 
 The protected integration through [PR #655](https://github.com/cnedwin/Egret_rebuild/pull/655) added bounded cube [image-based lighting](rsdk-native-composable-ibl.md), directional cascade and point-light [shadow atlases](rsdk-native-shadow-atlas-contract.md), and independent [UV0 and billboard](rsdk-native-uv-billboard-contract.md) profiles on GLES and Metal. R3 adds [retained static and World3D HUD layers](rsdk-native-static-layers.md), separate encoded-sRGB UI, and [native declarative views](rsdk-native-declarative-views.md). The pinned original NezhaSea market (including confirmation, sale, cached drag reuse and ring merge) and PeachCreek empty-lot inspector run with the same source modules on actual Windows dual backends and Fold7 trimmed V8, with cancellation, resource retirement and reopening captured separately. The physical result is representative UI, not whole-game or human IME certification. The earlier missing Unicode property literal support is resolved by [bounded build-only lowering](rsdk-trimmed-unicode.md), not full Intl or a browser emulation layer.
 
@@ -153,6 +153,10 @@ The independent project packet profiles now include exact affine rectangle clipp
 ### Native linear fog and shared cube background
 
 The independently negotiated environment lanes preserve the original browser distance curve and a single IBL/background cube owner (v17/v18). Actual Windows GLES3 analytical transparency, mirror reuse, HDR and recovery are recorded separately from complete game or mobile qualification. [Native environment contract](rsdk-native-fog-sky.md).
+
+### Thin Standard transmission and authored shader contracts
+
+The v20 bounded thin dielectric lane shares the WAT opaque-and-sky main snapshot and owns a separate reflected copy only when required. Physical Fold7 fog/sky/water and thin transmission, Windows native GPU and the original Rally high-quality Windows browser route are separately scoped. See [water](rsdk-native-composable-water.md), [thin transmission and representative results](rsdk-native-thin-transmission.md), and [authored Metal hooks](rsdk-native-metal-hooks.md). The Metal path requires explicit HDR/post for visible main water or thin-glass rows, while the independent reflected thin lane can use its direct mirror target. This is an explicit authoring constraint, not a silent quality downgrade. GLSL-only game hooks require equivalent authored MSL before Metal admission.
 
 ## R6 controlled quality and performance
 

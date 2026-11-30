@@ -848,6 +848,20 @@ public final class ProjectReplayTapeTest {
         fogSky.putFloat(lightAt+12,0).putFloat(fogAt+12,220);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
         fogSky.putFloat(fogAt+12,1320).putInt(fogAt+16,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
         fogSky.putInt(fogAt+16,0).putFloat(skyAt+8,17);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        // TRN1 borrows only the immutable scene color and ordered final draws.
+        int thinBytes=40,thinFx=16+8+thinBytes,thinAt=overlay+24;
+        ByteBuffer thin=ByteBuffer.allocate(composable.limit()+thinFx).order(ByteOrder.LITTLE_ENDIAN);
+        thin.put(composable.array(),0,overlay).position(overlay+thinFx);
+        thin.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        thin.putInt(16,(thinFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,thinFx).putInt(overlay+8,1);
+        thin.putInt(overlay+16,0x314e5254).putInt(overlay+20,thinBytes);
+        thin.putInt(thinAt,0x314e5254).putInt(thinAt+4,thinBytes).putInt(thinAt+8,1).putInt(thinAt+16,1)
+            .putInt(thinAt+24,1).putFloat(thinAt+32,1f).putFloat(thinAt+36,1.5f);
+        WorldProjectPacket.visitTexturePages(thin,p->{});invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(thin,19));WorldProjectPacket.requireAdvancedTransparency(thin,20);
+        thin.putInt(thinAt+12,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
+        thin.putInt(thinAt+12,0).putInt(thinAt+28,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
+        thin.putInt(thinAt+28,0).putFloat(thinAt+32,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
+        thin.putFloat(thinAt+32,1).putFloat(thinAt+36,3.1f);invalidBatch(()->WorldProjectPacket.visitTexturePages(thin,p->{}));
         // WAT1 is a typed camera/scene-copy contract, never a page reference.
         int waterBytes=264,waterFx=16+8+waterBytes,waterAt=overlay+24;
         ByteBuffer water=ByteBuffer.allocate(composable.limit()+waterFx).order(ByteOrder.LITTLE_ENDIAN);

@@ -20,7 +20,7 @@
 
 ## R1–R6 整合交付范围
 
-R1–R6 的 Android 目标现已具备以下有界原生源码档位：可组合驻留材质／蒙皮／HUD 至 v16、光照／阴影／PBR、原生 UI 文字／遮罩／编辑、HDR／反射／深度后处理、独立受信 GLSL 钩子、原始几何分段、原生 ETC2、程序预准备、宿主存档／网络／窗口服务、可选 PCM 动态处理、帧节奏与仅世界场景缩放。安装后的渲染器／宿主实际报告能力，不能只根据导出器推断；旧工程沿用原选择与资源预算。
+R1–R6 目标现已具备以下有界原生源码档位：可组合驻留材质／蒙皮／HUD 至 v20、光照／阴影／PBR、原生 UI 文字／遮罩／编辑、HDR／反射／深度后处理、分别手写的 GLES GLSL 和 Metal MSL 钩子，以及其所声明宿主上的原始几何分段、原生 ETC2、程序预准备、存档／网络／窗口服务、可选 PCM 动态处理、帧节奏与仅世界场景缩放。安装后的渲染器／宿主实际报告能力，不能只根据导出器推断；旧工程沿用原选择与资源预算。
 
 至 [PR #655](https://github.com/cnedwin/Egret_rebuild/pull/655) 的保护式整合已新增有界直通立方体[图像环境光照](rsdk-native-composable-ibl.md)、定向级联和点光源[阴影图集](rsdk-native-shadow-atlas-contract.md)，以及独立协商的[UV0 与广告牌](rsdk-native-uv-billboard-contract.md)，均有 GLES 和 Metal 实现。R3 新增[驻留静态图层及 World3D HUD](rsdk-native-static-layers.md)、独立编码 sRGB UI 和[原生声明式视图](rsdk-native-declarative-views.md)。固定原源码的哪吒闹海集市（确认、出售、缓存拖影复用和法宝合成）及桃溪县令空地详情，使用同一来源模块，在 Windows 实体 GPU 双后端和 Fold7 裁剪 V8 实测；取消、资源退休和重开独立记录。这是真实代表性界面，不等于全部玩法或真人输入法验收。此前缺失的 Unicode 属性正则字面量经[有界构建期转换](rsdk-trimmed-unicode.md)解决，不代表完整 Intl 或浏览器模拟。
 
@@ -153,6 +153,10 @@ Android 独立工程可显式填写 `nativeWindowControls: true`，声明 `host.
 ### 原生线性雾与共享立方体背景
 
 v17／v18 独立协商的环境通道保留浏览器原距离曲线与单个 IBL／背景立方体所有者。实际 Windows GLES3 透明、反射复用、HDR 与恢复证据独立于完整游戏和手机资格。[原生环境契约](rsdk-native-fog-sky.md)。
+
+### 薄层 Standard 透射与手写着色器契约
+
+v20 有界薄层电介质通道复用 WAT 主视图不透明及天空快照，按需持有独立反射快照。Fold7 实体雾／天空／水面及薄层透射、Windows 原生 GPU 及真实 Rally 高画质 Windows 浏览器路线分别记录范围。[水面](rsdk-native-composable-water.md)、[薄层透射及代表性证据](rsdk-native-thin-transmission.md)、[手写 Metal 钩子](rsdk-native-metal-hooks.md)。Metal 主视图可见水面或玻璃需显式 HDR／post，独立反射薄层可用直出镜面目标；这是明确创作约束而非静默减画质。仅含 GLSL 的游戏钩子须有作者提供等价 MSL 后才准入 Metal。
 
 ## R6 受控画质与性能
 

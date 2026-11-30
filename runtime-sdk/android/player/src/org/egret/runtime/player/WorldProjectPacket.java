@@ -282,6 +282,18 @@ final class WorldProjectPacket {
         }
         return true;
     }
+    private static boolean validThinTransmission(ByteBuffer data,int at,int bytes,int draws,boolean reflected){
+        if(bytes<40||data.getInt(at+4)!=bytes||data.getInt(at+20)!=0)return false;
+        int main=data.getInt(at+8),mirror=data.getInt(at+12),rows=data.getInt(at+16);
+        if(main<0||main>draws||mirror<0||mirror>draws||!reflected&&mirror!=0||rows<1||rows>Math.min(draws,256)||bytes!=24+16*rows)return false;
+        int previous=-1;
+        for(int i=0;i<rows;i++){
+            int row=at+24+i*16,draw=data.getInt(row);float transmission=data.getFloat(row+8),ior=data.getFloat(row+12);
+            if(draw<=previous||draw>=draws||data.getInt(row+4)!=0||!Float.isFinite(transmission)||transmission<.0001f||transmission>1||!Float.isFinite(ior)||ior<1||ior>3)return false;
+            previous=draw;
+        }
+        return true;
+    }
     private static boolean validWater(ByteBuffer data,int at,int bytes,int draws,boolean reflected){
         if(bytes<160||data.getInt(at+4)!=bytes||data.getInt(at+20)!=0||data.getInt(at+28)!=0)return false;
         int prefix=data.getInt(at+8),rows=data.getInt(at+12),tone=data.getInt(at+16);float exposure=data.getFloat(at+24);
@@ -309,10 +321,10 @@ final class WorldProjectPacket {
             int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1,legacyShadowSize=-1;
             boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false,legacyShadowZero=false,iblSeen=false;
             float litDensity=Float.NaN;
-            if(blocks<1 || blocks>19)return -1;
+            if(blocks<1 || blocks>20)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:kind==0x314c4249?13:kind==0x32444853?14:kind==0x31545655?15:kind==0x314c4942?16:kind==0x32474f46?17:kind==0x31594b53?18:kind==0x31544157?19:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:kind==0x314c4249?13:kind==0x32444853?14:kind==0x31545655?15:kind==0x314c4942?16:kind==0x32474f46?17:kind==0x31594b53?18:kind==0x31544157?19:kind==0x314e5254?20:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
@@ -345,6 +357,7 @@ final class WorldProjectPacket {
                     float intensity=data.getFloat(cursor+8);if(!Float.isFinite(intensity)||intensity<0||intensity>16)return -1;
                 }
                 else if(order==19&&!validWater(data,cursor,n,count,reflected))return -1;
+                else if(order==20&&!validThinTransmission(data,cursor,n,count,reflected))return -1;
                 hookCatalogSeen |= order==8;hookDrawsSeen |= order==9;
                 cursor+=n;last=order;
             }
@@ -464,7 +477,7 @@ final class WorldProjectPacket {
             throw new IllegalArgumentException("Invalid World3D composable draw table");
         // Capability belongs to the linked native renderer, even for forged
         // direct packets that did not pass through the JS host adapter.
-        if(composableVersion<19&&(data.getInt(16)>>>16)!=0&&data.getInt(end)==0x31584657){
+        if(composableVersion<20&&(data.getInt(16)>>>16)!=0&&data.getInt(end)==0x31584657){
             int blocks=data.getInt(end+8),at=end+16;
             for(int i=0;i<blocks;i++){
                 if(composableVersion<13&&data.getInt(at)==0x314c4249)throw new IllegalArgumentException("World3D IBL requires renderer version 13");
@@ -474,6 +487,7 @@ final class WorldProjectPacket {
                 if(composableVersion<17&&data.getInt(at)==0x32474f46)throw new IllegalArgumentException("World3D linear fog requires renderer version 17");
                 if(composableVersion<18&&data.getInt(at)==0x31594b53)throw new IllegalArgumentException("World3D sky cube requires renderer version 18");
                 if(composableVersion<19&&data.getInt(at)==0x31544157)throw new IllegalArgumentException("World3D water requires renderer version 19");
+                if(composableVersion<20&&data.getInt(at)==0x314e5254)throw new IllegalArgumentException("World3D thin transmission requires renderer version 20");
                 at+=8+data.getInt(at+4);
             }
         }
