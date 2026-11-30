@@ -26,4 +26,4 @@ cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 
 记录前后台、取消、增益及声像、重复音效和关闭时使用现有播放器诊断。物理扬声器输出、蓝牙、通话及音频焦点中断、路由断开、更多机型及音频延迟仍属独立验收范围。AAudio 使用根据已安装的 NDK 声明及 [Android NDK 音频生命周期文档](https://developer.android.com/ndk/guides/audio/aaudio/aaudio) 独立实现。
 
-[11 月 30 日 Fold7 验收](runtime-sdk-android-parity.md)记录了灯影三幕开场、静音与恢复后的非零帧计数、前后台稳定回调计数和两款独立安装游戏，并保留实际听感、中断、路由及闲置功耗验收边界。
+[11 月 30 日 Fold7 验收](runtime-sdk-android-parity.md)记录了灯影三幕开场、静音与恢复以及后台稳定期的 PCM 计数。一位测试者还在同一台手机上对第一幕做了整体听感评价。输出路线、声学延迟和闲置功耗尚未测量。
