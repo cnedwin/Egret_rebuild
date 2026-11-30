@@ -40,7 +40,9 @@ import { openGame } from './game.mjs';
 installAndroidPortableProject({width:160,height:120,openGame});
 ```
 
-用正常的 `create-app.mjs --project ... --aar ... --esbuild ... --id ... --out ...` 导出示例目录，Gradle 执行 `assembleRelease` 或 `bundleRelease`。TypeScript 工程包含 `runtime-sdk/project/android-player-portable.d.ts` 及工程播放器声明。此别名由 RSDK 导出器提供，不是独立 npm 包。Android 移交工具包包含共用源码及类型的全部导入闭包；用该工具包导出外部游戏时使用 `--verify-delivery-inputs`。
+用正常的 `create-app.mjs --project ... --aar ... --esbuild ... --id ... --out ...` 导出示例目录，Gradle 执行 `assembleRelease` 或 `bundleRelease`。TypeScript 工程包含 `runtime-sdk/project/android-player-portable.d.ts` 及工程播放器声明。此别名由 RSDK 导出器提供，不是独立 npm 包。
+
+对于共享引擎工程，Android 导出器还从 HarmonyOS 共用源码解析带类型的 `@egret/native-engine-project` 适配器和可选的 `@egret/native-player-network` 客户端。网络操作复用原 Activity 服务并要求显式 HTTPS/WSS 来源配置；别名本身不授予网络访问权限。Android 移交工具包包含共用源码及类型的全部导入闭包；用该工具包导出外部游戏时使用 `--verify-delivery-inputs`。
 
 原生渲染器上报工程帧版本 6 或更高时，接受 EGR3 旋转／裁边图集、EGR4 索引网格、EGR5 采样和混合、EGR6 隔离 2D 效果。独立 2D 输出仍须不透明。旧 AAR 或未提供版本信息的 AAR 保留 EGR2 入口。扩展 World3D 独立要求原生便携世界能力版本 7，仅支持 2D v6 的 AAR 不能被视为支持扩展 World3D。不支持的高级场景将在打开时拒绝，而不会静默减配。游戏可主动启用与 HarmonyOS 共用的高级 World3D 配置：
 

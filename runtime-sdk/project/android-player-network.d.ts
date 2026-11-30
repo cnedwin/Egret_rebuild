@@ -23,3 +23,7 @@ declare module '@egret/android-player-network' {
     connect(url: string, signal?: AbortSignal): Promise<PlayerSocket>;
   };
 }
+
+declare module '@egret/native-player-network' {
+  export { createPlayerNetwork, type PlayerHttpOptions, type PlayerSocket } from '@egret/android-player-network';
+}

@@ -13,14 +13,42 @@ final class PlayerPcmAudio {
     private static final int READY = 1;
     private static final int TERMINAL = 3;
 
-    static { System.loadLibrary("egret_player"); }
-
     private final ReentrantReadWriteLock lifetime = new ReentrantReadWriteLock();
     private final Object transport = new Object();
-    private long mixer = create();
+    private long mixer;
     private long output;
     private volatile long currentToken;
     private volatile boolean foreground;
+    private double masterGain = 1;
+    private boolean closed, nativeUnavailable;
+
+    /** The class and silent projects need no native audio linkage or allocation. */
+    private boolean ensureMixer() {
+        lifetime.writeLock().lock();
+        try {
+            if (closed || nativeUnavailable || !foreground) return false;
+            if (mixer != 0) return true;
+            long handle = 0;
+            try {
+                // Load inside the optional PCM path, not the player's construction
+                // or diagnostics, so an unavailable JNI ABI leaves MediaPlayer usable.
+                System.loadLibrary("egret_player");
+                handle = create();
+                if (handle == 0) return false;
+                active(handle, foreground);
+                master(handle, (float)masterGain);
+                mixer = handle;
+                return true;
+            } catch (LinkageError | RuntimeException unavailable) {
+                nativeUnavailable = true;
+                if (handle != 0) {
+                    try { destroy(handle); }
+                    catch (LinkageError | RuntimeException ignored) {}
+                }
+                return false;
+            }
+        } finally { lifetime.writeLock().unlock(); }
+    }
 
     static boolean wave(byte[] bytes) {
         return bytes != null && bytes.length >= 12
@@ -36,9 +64,11 @@ final class PlayerPcmAudio {
     int prepare(String path, byte[] bytes, int first, int count, boolean loop, double gain, double pan) {
         byte[] key = path.getBytes(StandardCharsets.UTF_8);
         if (key.length == 0 || key.length > 128 || (bytes != null && !wave(bytes))) return 0;
+        if (bytes != null && !ensureMixer()) return 0;
         lifetime.readLock().lock();
         try {
-            if (mixer == 0 || !foreground) return 0;
+            if (closed || nativeUnavailable || !foreground) return 0;
+            if (mixer == 0) return NEEDS_BYTES;
             synchronized (transport) {
                 discardTerminal();
                 if (output == 0) {
@@ -90,13 +120,18 @@ final class PlayerPcmAudio {
 
     void master(double value) {
         lifetime.readLock().lock();
-        try { if (mixer != 0) master(mixer, (float)value); }
+        try {
+            if (closed) return;
+            masterGain = value;
+            if (mixer != 0) master(mixer, (float)value);
+        }
         finally { lifetime.readLock().unlock(); }
     }
 
     void setForeground(boolean value) {
         lifetime.readLock().lock();
         try {
+            if (closed) return;
             foreground = value;
             if (mixer != 0) active(mixer, value);
         } finally { lifetime.readLock().unlock(); }
@@ -116,7 +151,8 @@ final class PlayerPcmAudio {
     private boolean outputLive() {
         // The registry token remains safe after the stream has been closed.
         // Game/UI observers do not wait for output construction or route transitions.
-        int state = tokenState(currentToken);
+        long token = currentToken;
+        int state = token == 0 ? MISSING : tokenState(token);
         return state != MISSING && state != TERMINAL;
     }
 
@@ -132,6 +168,7 @@ final class PlayerPcmAudio {
     void close() {
         lifetime.writeLock().lock();
         try {
+            closed = true;
             foreground = false;
             if (mixer == 0) return;
             active(mixer, false);

@@ -40,7 +40,9 @@ import { openGame } from './game.mjs';
 installAndroidPortableProject({width:160,height:120,openGame});
 ```
 
-Export the sample directory with the normal `create-app.mjs --project ... --aar ... --esbuild ... --id ... --out ...` command and Gradle `assembleRelease` or `bundleRelease`. Include `runtime-sdk/project/android-player-portable.d.ts` and its player-project declarations in a TypeScript project. This alias is supplied by the RSDK exporter, not a separate npm package. The Android handoff kit contains all shared source and type imports; use `--verify-delivery-inputs` when exporting an external project's game from that kit.
+Export the sample directory with the normal `create-app.mjs --project ... --aar ... --esbuild ... --id ... --out ...` command and Gradle `assembleRelease` or `bundleRelease`. Include `runtime-sdk/project/android-player-portable.d.ts` and its player-project declarations in a TypeScript project. This alias is supplied by the RSDK exporter, not a separate npm package.
+
+For a shared engine project, the Android exporter also resolves the typed `@egret/native-engine-project` adapter and the optional `@egret/native-player-network` client from the same source used by HarmonyOS. Network operations use the existing Activity provider and an explicit HTTPS/WSS origin profile; an alias alone does not grant network access. The Android handoff kit contains all shared source and type imports; use `--verify-delivery-inputs` when exporting an external project's game from that kit.
 
 A renderer reporting native project-frame version 6 or later accepts EGR3 rotated/trimmed atlases, EGR4 indexed meshes, EGR5 sampling/blending and EGR6 isolated 2D effects. Standalone output remains opaque. An older or unversioned AAR retains the EGR2 entry. Extended World3D independently requires the native portable-world capability version 7: an AAR supporting 2D v6 alone must not be treated as supporting extended World3D. An unsupported advanced world is rejected during startup, not silently simplified. A game can explicitly opt into the same advanced World3D profile as HarmonyOS:
 

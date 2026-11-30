@@ -216,6 +216,16 @@ test('Android renderer v6 publishes advanced 2D and 3D portable frames without a
   const old = createAndroidPortableProject({width:192,height:128,openGame:open3D},{...native,portableWorldVersion:undefined});
   try { await assert.rejects(old.start(),error=>/advanced World3D/.test(error.errors?.[0]?.message ?? error.message)); }
   finally { await old.close().catch(()=>{}); }
+  let showWorld=false;
+  const dynamic=createAndroidPortableProject({width:192,height:128,async openGame(host) {
+    const game=await open3D(host);
+    return {...game,get world3D(){return showWorld?game.world3D:undefined;}};
+  }},{...native,portableWorldVersion:undefined});
+  try {
+    await dynamic.start();
+    showWorld=true;
+    assert.throws(()=>dynamic.frame(0,2,-1),/advanced World3D/);
+  } finally { await dynamic.close(); }
 });
 
 test('portable Android exposes bounded image decode, raster and owned native editor events', async () => {

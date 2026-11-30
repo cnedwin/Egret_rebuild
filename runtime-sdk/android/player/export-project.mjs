@@ -112,6 +112,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   workspace.set('@egret/android-player-world3d', path.join(root, 'runtime-sdk/project/world3d-player.mjs'));
   workspace.set('@egret/android-play3d-session', path.join(root, 'packages/engine/dist/web/world3d/BrowserPlay3D.js'));
   workspace.set('@egret/android-player-network', path.join(root, 'runtime-sdk/project/network.mjs'));
+  workspace.set('@egret/native-player-network', path.join(root, 'runtime-sdk/project/network.mjs'));
   workspace.set('@egret/android-original5', path.join(root, 'runtime-sdk/project/original5-player.mjs'));
   workspace.set('@egret/android-player-project', path.join(root, 'runtime-sdk/project/player-project.mjs'));
   workspace.set('@egret/android-player-portable', path.join(root, 'runtime-sdk/project/portable-android.mjs'));

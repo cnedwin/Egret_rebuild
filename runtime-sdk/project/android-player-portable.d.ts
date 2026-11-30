@@ -96,3 +96,24 @@ declare module '@egret/native-world3d' {
     streamGeometry?:boolean;
   }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
 }
+
+// A common source adapter, not a separate package. The portable host owns native lifetime.
+declare module '@egret/native-engine-project' {
+  import type { PlayerDefinition, PlayerGame, PlayerServices } from '@egret/android-player-project';
+  import type { PortableGame, PortableHost } from '@egret/android-player-portable';
+
+  export type PortablePlayerServices = PlayerServices & Pick<PortableHost,'images'|'text'|'audio'>;
+  export type PortablePlayerDefinition = Omit<PlayerDefinition,'create'> & {
+    create(services:PortablePlayerServices):PlayerGame|Promise<PlayerGame>;
+  };
+  export function openEngineProject(
+    definition:PortablePlayerDefinition,
+    host:PortableHost,
+    options?:Readonly<{
+      raster?:PortableHost['raster'];
+      state?:(value:unknown)=>void;
+      clock?:()=>number;
+      subtreeEffects?:boolean;
+    }>
+  ):Promise<PortableGame>;
+}

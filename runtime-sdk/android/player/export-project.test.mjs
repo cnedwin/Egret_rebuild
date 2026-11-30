@@ -142,7 +142,8 @@ test('external Android portable game resolves the shared native engine project',
   await writeFile(path.join(project, 'main.mjs'), [
     "import { installAndroidPortableProject } from '@egret/android-player-portable';",
     "import { openEngineProject } from '@egret/native-engine-project';",
-    'globalThis.factory = [installAndroidPortableProject, openEngineProject];'
+    "import { createPlayerNetwork } from '@egret/native-player-network';",
+    'globalThis.factory = [installAndroidPortableProject, openEngineProject, createPlayerNetwork];'
   ].join('\n'));
   await exportProject(project, output, process.env.EGRET_PLAYER_ESBUILD);
   assert.ok((await readFile(path.join(output, 'game.js'), 'utf8')).includes('globalThis.factory'));
