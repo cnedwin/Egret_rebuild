@@ -153,6 +153,8 @@ declare module '@egret/native-world3d' {
     readonly composableSceneScale?:true;
     /** Native cubemap environment illumination, composable renderer v13. */
     readonly composableIbl?:true;
+    /** Native four-tile shadow atlas, compositor v14, requires lighting and shadows. */
+    readonly composableAdvancedShadows?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -201,6 +203,7 @@ declare module '@egret/native-world3d' {
       composableCustomPost?:boolean;
       composableSceneScale?:boolean;
       composableIbl?:boolean;
+      composableAdvancedShadows?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

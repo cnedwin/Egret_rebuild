@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native directional cascades and point shadow atlas",
+    "body": "Shares the existing World3D planner with the opt-in v14 GLES/Metal compositor and preserves bounded target ownership, shadow-only caster ordering, legacy mode and exact recovery."
+  },
+  "zh": {
+    "title": "原生级联与点光源阴影图集",
+    "body": "将现有 World3D 阴影规划器复用于可选 v14 GLES/Metal 合成器，保留有界目标资源、深度专用遮挡顺序、旧模式与精确恢复。"
+  }
+}
