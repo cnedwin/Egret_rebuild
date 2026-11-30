@@ -245,12 +245,31 @@ The [seven-panel game](examples/advanced-2d/board.mjs) exercises these APIs thro
 
 On November 30, 2026, seven system-delivered XCTest taps cycled through all seven panels on an iPhone 15 Pro Max. The patch panel matched after pressing Home and reactivating the game. The JPEG panel matched after termination and a cold launch. [Touch and lifecycle verification](../../verification/devices/ios-advanced-2d-touch-20261130.json)
 
+## Whole-run text and shared UI pages
+
+A native game can require `ui.text` in both its shared definition and `nativeCapabilities.required`. A new Apple host exposes `host.raster` only when it provides the image decoder, whole-run measurements, ink metrics, grapheme boundaries and drawing operations, together with manifest chunk reading. Old hosts with only `host.text.rasterizeGlyphs` retain that distinct glyph-atlas capability. Strict exporter admission describes the current source player, not an installed third-party archive.
+
+CoreText shapes each complete string using the selected system family, requested weight/italic style and native font fallback. `measureText` returns advance widths; `measureTextInk` reports ascender, descender and a signed ink rectangle in baseline coordinates; `graphemes` returns native composed-character segments with valid UTF-16 boundaries. `drawText` paints styled runs from the logical top of their ascent boxes, using the requested maximum width, fill and optional outline radius. It publishes owned, top-to-bottom straight sRGB RGBA8 pixels. Games should use real measured advances and grapheme boundaries in their existing line-breaking layout.
+
+```js
+const runs = [{ text: 'Egret 白鹭 Á 👩‍👧', size: 24, weight: 600, fontFamily: 'sans-serif' }];
+const [width] = host.raster.measureText(runs);
+const [ink] = host.raster.measureTextInk(runs);
+const image = host.raster.drawText(280, 48, [{
+  ...runs[0], x: 6, y: 4, maxWidth: 268,
+  color: '#f4e8d0', strokeWidth: 1, strokeColor: '#305070'
+}]);
+```
+
+Within `openSharedGame` or `openEngineProject` setup, `services.raster.acquireText(width, height, runs)` reuses the existing leased text-page cache. The game uses a Bitmap and releases its lease at replacement/close, not a second texture store. PNG assets use `loadPng(path, width, height, signal)` through the manifest chunk reader and the same ImageIO decoder as `host.images`, with an 8 MiB encoded limit and exact requested dimensions. The raster limit is 1,048,576 pixels, 4,096 per axis, at most 256 runs and 4,096 UTF-16 units per run (43,690 combined text/family units). Explicit cancellation or scene close refuses new raster operations and aborts pending file reads.
+
+Native font choice and Unicode implementation can differ by platform and OS version. This service does not yet advertise the full optional Paragraph geometry/font-set provider or native IME, editing, or network support. It does not embed external fonts or a WebView. The focused JS tests exercise capability negotiation, invalid UTF-16, ownership, cancellation and actual shared-game page leases. On macOS, the iOS workflow compiles `test-run-raster.m` and the same production CoreText/JavaScriptCore binding files to check real shaping, fallback, outline, graphemes and RGBA pixels. These are not physical iPhone qualification.
 ## Native boundary
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.
 
 With `residentGeometry: true`, Metal accepts E3D3/E3D4/E3D6 for the acknowledged predecessor. A missing base recovers the same tick as a full frame. Replacing the renderer starts a fresh mesh bank.
 
-The baseline EGR2 profile draws nearest-sampled quads over an opaque clear, including texture alpha, crop and axis-aligned clips. Native 3D uses the Rust interface in `egret_world3d.h` for rigid meshes and E3D5 skinned meshes with four weights per vertex. The iOS host supports system-font glyph atlases and playback of named audio assets. Advanced lights and shadows, editable text with an input method and effects beyond EGR6 remain open. The host provides touch, app-private storage and reconstruction of live texture pages after backgrounding. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+The baseline EGR2 profile draws nearest-sampled quads over an opaque clear, including texture alpha, crop and axis-aligned clips. Native 3D uses the Rust interface in `egret_world3d.h` for rigid meshes and E3D5 skinned meshes with four weights per vertex. The iOS host supports system-font whole-run text raster, glyph atlases and playback of named audio assets. Advanced lights and shadows, editable text with an input method and effects beyond EGR6 remain open. The host provides touch, app-private storage and reconstruction of live texture pages after backgrounding. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 The combined RSDK candidate `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` also passed the actual [Xcode and iOS Simulator job](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730). Its two independent launches exercised the native named resource bridge: 262,147 bytes delivered in five chunks, the label 白鹭😀 and missing/oversize/cancel/interrupted/retried cases. Both launches retained the expected four rendered pixels, exact reconstructed pixels, one released atlas, controlled UIKit contact sequence and private save persistence. [Receipt and screenshot](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [unsigned device archive](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617). These are simulator and unsigned-build results, not signed physical iPhone acceptance.

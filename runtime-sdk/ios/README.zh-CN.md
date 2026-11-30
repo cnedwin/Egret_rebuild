@@ -245,12 +245,31 @@ iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG �
 
 2026 年 11 月 30 日，在 iPhone 15 Pro Max 上，XCTest 经系统派发七次点按，依次切换画面并回到首个场景。在局部更新画面按下主屏幕键，再激活游戏，截图与切换前相同。在 JPEG 画面终止应用并冷启动，截图也与终止前相同。[系统点按与生命周期验证](../../verification/devices/ios-advanced-2d-touch-20261130.json)
 
+## 完整文字段与共享 UI 图页
+
+原生游戏可以在共享定义及 `nativeCapabilities.required` 中要求 `ui.text`。新的 Apple 宿主只有实际提供图片解码、完整文字段测量、墨迹边界、书写素边界及绘制操作，以及清单分块读取，才暴露 `host.raster`。仅提供 `host.text.rasterizeGlyphs` 的旧宿主仍保留独立的字形图集能力，不会误报完整文字段支持。严格导出检查描述当前源码播放器配置，并不代表已安装的第三方包已通过验收。
+
+CoreText 对整个字符串塑形，按选定系统字体族、字重、斜体及原生字体回退完成测量和绘制。`measureText` 返回进宽；`measureTextInk` 返回上升量、下降量及相对基线的有符号墨迹矩形；`graphemes` 返回具有有效 UTF-16 边界的原生组合字符段；`drawText` 从逻辑上升盒顶部绘制带样式的文字段，按指定最大宽度压缩、填色并可选描边，返回自有、从上到下的直通 Alpha sRGB RGBA8 像素。游戏现有换行排版使用真实测得的进宽及书写素边界，而非估算字符宽度。
+
+```js
+const runs = [{ text: 'Egret 白鹭 Á 👩‍👧', size: 24, weight: 600, fontFamily: 'sans-serif' }];
+const [width] = host.raster.measureText(runs);
+const [ink] = host.raster.measureTextInk(runs);
+const image = host.raster.drawText(280, 48, [{
+  ...runs[0], x: 6, y: 4, maxWidth: 268,
+  color: '#f4e8d0', strokeWidth: 1, strokeColor: '#305070'
+}]);
+```
+
+在 `openSharedGame` 或 `openEngineProject` 的初始化中，可用 `services.raster.acquireText(width, height, runs)` 复用既有租约式文字图页缓存，游戏使用 Bitmap，在替换或关闭时释放租约，而不是维护第二套纹理。PNG 通过 `loadPng(path, width, height, signal)` 复用清单分块读取和 `host.images` 的 ImageIO 解码器，编码数据上限 8 MiB，解码尺寸需与请求一致。绘制最多 1,048,576 像素、各轴不超过 4,096；每次不超过 256 个文字段，单段不超过 4,096 个 UTF-16 单元（文字与字体族合计 43,690 单元）。显式取消或场景关闭时拒绝新栅格操作，终止待完成文件读取。
+
+各平台和系统版本的实际字体与 Unicode 实现可能不同。这项能力不声明可选 Paragraph 的完整几何／字体集合服务、原生输入法、文字编辑或网络能力，也不嵌入外部字体或 WebView。集中 JS 测试覆盖能力协商、非法 UTF-16、所有权、取消及真实共享游戏图页租约。macOS 的 iOS CI 编译 `test-run-raster.m` 与生产 CoreText／JavaScriptCore 绑定源码，验证实际塑形、回退、描边、书写素和 RGBA 像素；不能将其当作实体 iPhone 验收。
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
 设置 `residentGeometry: true` 后，Metal 可以在已确认的前序帧上绘制 E3D3/E3D4/E3D6。前序几何缺失时，宿主从同一游戏时刻的完整帧恢复。重建渲染器后重新建立网格缓冲。
 
-基础 EGR2 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的字形图集与具名音频资源播放。高级灯光与阴影、含输入法的文字编辑和超出 EGR6 的效果仍需另行接入。宿主提供触摸、应用私有存档，并在从后台返回时重建当前使用的纹理页。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+基础 EGR2 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的完整文字段栅格、字形图集与具名音频资源播放。高级灯光与阴影、含输入法的文字编辑和超出 EGR6 的效果仍需另行接入。宿主提供触摸、应用私有存档，并在从后台返回时重建当前使用的纹理页。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。

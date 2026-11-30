@@ -40,6 +40,8 @@ The common factory has `update(elapsedMs)`, `input(event)`, `pause()`, `resume()
 | Network | Explicit, configured host provider; the runtime probes its capability operation before setup, not a remote server. |
 | 3D | Scene/model ownership remains in the same Scope. Native composer opt-ins must match the installed renderer profile; a browser renderer is not native protocol evidence. |
 
+The iOS source player now offers the same portable whole-run raster operations through CoreText/JavaScriptCore. Declare `ui.text` only for games using the full run interface; at runtime all five low-level operations must be present (including native image loading and the manifest chunk-reading bridge). The shared project uses its existing text-page leases. CoreText supplies shaped metrics, Unicode graphemes, styled pixels and native font fallback; the game continues to own line breaking. Source export, native Mac checks, simulator and physical iPhone coverage are separate. The native IME and full optional paragraph geometry/font-set provider remain outside this work package. See the [iOS whole-run text guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.md#whole-run-text-and-shared-ui-pages).
+
 ## Export before packaging
 
 In `project.json`, retain the normal asset list and entry, then add:

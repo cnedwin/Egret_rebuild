@@ -3,6 +3,7 @@
 #import "MetalFrame.h"
 #import "AssetReads.h"
 #import "GlyphAtlas.h"
+#import "RunRaster.h"
 #import "ImageDecoder.h"
 #import "GameAudio.h"
 #if EGRET_DUEL_DIAGNOSTICS
@@ -290,6 +291,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         if (!host || host->_closed) return nil;
         return EgretDecodeImageForJS(bufferData(input,16*1024*1024),host->_context);
     };
+    EgretInstallRunRaster(bridge,^BOOL {
+        GameHost *host=owner;
+        return host && !host->_closed;
+    });
     bridge[@"rasterizeGlyphs"] = ^BOOL(NSString *characters, int cell, int fontSize, JSValue *destination) {
         GameHost *host = owner;
         if (!host || host->_closed) return NO;

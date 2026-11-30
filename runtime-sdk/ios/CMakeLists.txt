@@ -53,7 +53,7 @@ file(GLOB asset_resources "${EGRET_SCENE_DIR}/asset-*.data")
 list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/MetalFrame.m app/MetalWorld.m
+add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/RunRaster.m app/RunRasterBindings.m app/MetalFrame.m app/MetalWorld.m
   app/GameAudio.m app/AssetReads.m app/ImageDecoder.m app/MetalProject2D.m ${resources})
 # The playable device application uses the same production renderer as the
 # simulator. Only the simulator and explicitly configured QA bundle carry its duel oracle.

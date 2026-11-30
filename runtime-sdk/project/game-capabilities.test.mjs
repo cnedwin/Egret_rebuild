@@ -32,7 +32,7 @@ test('target profiles distinguish explicit rendering and network admission', () 
   assert.deepEqual(analyzeGameCapabilities({target:'android',required,metafile:metadata,networkEnabled:true}).unsupportedRequirements,
     ['world3d.future']);
   const ios=analyzeGameCapabilities({target:'ios',required,metafile:metadata});
-  assert.deepEqual(ios.unsupportedRequirements,['host.textEditor','network','ui.text','world3d.advanced',
+  assert.deepEqual(ios.unsupportedRequirements,['host.textEditor','network','world3d.advanced',
     'world3d.customFragment','world3d.future','world3d.planarReflection','world3d.transparent']);
   const harmony=analyzeGameCapabilities({target:'harmonyos',required,metafile:metadata,networkEnabled:true,advancedWorld3D:true});
   assert.deepEqual(harmony.unsupportedRequirements,['world3d.customFragment','world3d.future',
@@ -129,7 +129,7 @@ test('all three exporters admit the narrow native entry and enforce the same str
     'export async function openGame() { return play; }',
     'globalThis.fixture = openGame;'
   ].join('\n');
-  await writeGame(goodSource,['ui']);
+  await writeGame(goodSource,['ui','ui.text']);
   for (const [target,exportGame] of Object.entries(publicExport)) {
     const out=path.join(directory,'admitted-'+target);
     await exportGame(out);
@@ -137,7 +137,7 @@ test('all three exporters admit the narrow native entry and enforce the same str
     assert.equal(report.mode,'required');
     assert.equal(report.profile.platform,target);
     assert.equal(report.admitted,true,JSON.stringify(report.unsupportedImports));
-    assert.deepEqual(report.required,['ui']);
+    assert.deepEqual(report.required,['ui','ui.text']);
   }
   await writeGame(goodSource,['world3d','world3d.instancing','world3d.mixedMaterials']);
   for (const [target,exportGame] of Object.entries(publicExport)) {
