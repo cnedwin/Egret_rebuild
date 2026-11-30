@@ -164,6 +164,7 @@ declare module '@egret/native-world3d' {
     readonly composableLinearFog?:true;
     readonly composableSkyCube?:true;
     readonly composableWater?:true;
+    readonly composableThinTransmission?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;

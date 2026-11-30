@@ -38,3 +38,34 @@ test('thin lane refuses depth-writing, textured, thick, shadow-casting or arbitr
   assert.throws(()=>encodeThinTransmissionPlan([solid(),glass()],1,1,[1],1),/transparent order/i);
   assert.throws(()=>encodeThinTransmissionPlan([solid(),glass()],1,1),/transparent order/i);
 });
+
+test('actual E3DB thin-only lane, declared host gate and recovery are independently enforced',async()=>{
+  const {createThinOnlyProbe,createThinMirrorProbe,createCombinedThinWaterProbe}=await import('./world3d-thin-transmission-probe.mjs');
+  const {createPortableWorld3D}=await import('./portable-world3d.mjs');
+  const {createPortableScene}=await import('./portable-scene.mjs');
+  const {createEngine}=await import('@egret/engine');
+  const base={composableWorld3D:true,residentGeometry:true,streamGeometry:true,composableReflection:true,composablePost:true};
+  const makeHud=(id,w,h)=>{const b=new Uint8Array(24),v=new DataView(b.buffer);[0x32524745,id,w,h,0,0].forEach((x,i)=>v.setUint32(i*4,x,true));return b;};
+  function lane(packet,kind){const v=new DataView(packet.buffer,packet.byteOffset,packet.byteLength),n=v.getUint32(16,true)>>>16,start=packet.length-v.getUint32(8,true)-n;
+    if(!n)return;for(let at=start+16;at<start+n;){const len=v.getUint32(at+4,true);if(v.getUint32(at,true)===kind)return new Uint8Array(packet.buffer,packet.byteOffset+at+8,len);at+=8+len;}}
+  const sceneProbe=createThinOnlyProbe();sceneProbe.step(1);
+  assert.throws(()=>createPortableWorld3D(sceneProbe.view,base).encode(makeHud(1,144,96),new Map(),1,-1),/unsupported.*material/i);
+  const world=createPortableWorld3D(sceneProbe.view,{...base,composableThinTransmission:true});
+  const cfg={advanced2D:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,composableReflection:true,composablePost:true};
+  let current=world;
+  const open=async host=>{const engine=await createEngine({host});return {width:144,height:96,pages:[],world3D:current,capture:()=>engine.captureSharedFrame({width:144,height:96,clearAlpha:0}),close:()=>engine.dispose()};};
+  const old=createPortableScene({},open,'v19',cfg);await assert.rejects(old.start(),/thin transmission/i);await old.close().catch(()=>{});
+  const modern=createPortableScene({},open,'v20',{...cfg,composableThinTransmission:true});await modern.start();
+  let packet;try{packet=new Uint8Array(modern.frame(0,1,-1));assert.equal(new DataView(lane(packet,0x314e5254).buffer,lane(packet,0x314e5254).byteOffset).getUint32(16,true),1);}finally{await modern.close();}
+  current={...world,composableThinTransmission:undefined,encode:()=>packet,recover:()=>packet};
+  const forged=createPortableScene({},open,'forged',cfg);await forged.start();
+  try{assert.throws(()=>forged.frame(0,1,-1),/thin transmission/i);assert.throws(()=>forged.recoverWorldFrame(1,0),/thin transmission/i);}finally{await forged.close();sceneProbe.close();}
+  const mirror=createThinMirrorProbe();mirror.step(0);mirror.step(1);
+  const mw=createPortableWorld3D(mirror.view,{...base,composableThinTransmission:true});
+  const mp=mw.encode(makeHud(1,144,96),new Map(),1,-1),mLane=lane(mp,0x314e5254);
+  const data=new DataView(mLane.buffer,mLane.byteOffset,mLane.length);assert.equal(data.getUint32(12,true),1);assert.deepEqual(lane(mw.recover(1,1),0x314e5254),mLane);mirror.close();
+  const both=createCombinedThinWaterProbe();both.step(1);
+  const bw=createPortableWorld3D(both.view,{...base,composableWater:true,composableThinTransmission:true});
+  const bp=bw.encode(makeHud(1,144,96),new Map(),1,-1);
+  assert.ok(lane(bp,0x31544157)&&lane(bp,0x314e5254));const recovery=bw.recover(1,1);assert.deepEqual(lane(recovery,0x31544157),lane(bp,0x31544157));assert.deepEqual(lane(recovery,0x314e5254),lane(bp,0x314e5254));both.close();
+});

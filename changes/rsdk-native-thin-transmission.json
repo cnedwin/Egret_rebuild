@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "en": {
+    "title": "Bounded native thin Standard transmission",
+    "body": "Adds independent E3DB v20 TRN1 with immutable opaque-and-sky color reuse, authored alpha/roughness/tint, mirror/target lifecycle and strict old-binary refusal."
+  },
+  "zh": {
+    "title": "有界原生薄层 Standard 透射",
+    "body": "新增独立 E3DB v20 TRN1，复用不可变不透明及天空颜色、保留作者 Alpha／粗糙度／色调，覆盖反射／目标生命周期并拒绝旧二进制。"
+  }
+}

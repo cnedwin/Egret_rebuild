@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import {isBuiltinWaterMaterial3D,InstancedMesh3D,mat4Invert} from '@egret/engine/world3d';
 
+import {nativeThinTransmissionRow} from './world3d-thin-transmission.mjs';
+
 const MAGIC=0x31544157,HEADER=160,ROW=104,MAX=8;
 const refuse=reason=>{throw new RangeError('Native Water3D: '+reason);};
 const number=(n,min,max)=>typeof n==='number'&&Number.isFinite(Math.fround(n))&&n>=min&&n<=max;
@@ -8,9 +10,10 @@ const matrix=m=>m?.length===16&&Array.from(m).every(n=>number(n,-1e20,1e20));
 
 /** No untrusted shader can request opaque scene resources. Only exact built-in water
  * source and its original material policy are admitted; uniform values remain dynamic. */
-export function nativeWaterRow(item){
+export function nativeWaterRow(item,thinTransmission=false){
   const {material:m,mesh}=item;
   if(!isBuiltinWaterMaterial3D(m)){
+    if(thinTransmission&&m.transmission>0){nativeThinTransmissionRow(item);return undefined;}
     if(m.transmission>0||m.softness>0)refuse('only the built-in water material may read opaque scene color and depth');
     return undefined;
   }
@@ -28,11 +31,11 @@ export function nativeWaterRow(item){
   return {values:[m.transmission,m.ior,m.thickness,m.attenuationDistance,m.softness,...m.attenuationColor,...u]};
 }
 
-export function encodeWorldWater(items,opaqueCount,activeCount,camera,mirrorTone){
+export function encodeWorldWater(items,opaqueCount,activeCount,camera,mirrorTone,thinTransmission=false){
   if(!Number.isInteger(opaqueCount)||opaqueCount<0||opaqueCount>activeCount||activeCount>items.length)refuse('invalid opaque draw boundary');
   const rows=new Map();
   items.forEach((item,index)=>{
-    const row=nativeWaterRow(item);
+    const row=nativeWaterRow(item,thinTransmission);
     if(row){
       if(index<opaqueCount||index>=activeCount)refuse('water belongs to the main transparent order only');
       if(rows.size>=MAX)refuse('too many simultaneously visible water draws');

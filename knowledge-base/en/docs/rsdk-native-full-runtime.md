@@ -151,3 +151,7 @@ The independent project packet profiles now include exact affine rectangle clipp
 ### Native linear fog and shared cube background
 
 The independently negotiated environment lanes preserve the original browser distance curve and a single IBL/background cube owner (v17/v18). Actual Windows GLES3 analytical transparency, mirror reuse, HDR and recovery are recorded separately from complete game or mobile qualification. [Native environment contract](rsdk-native-fog-sky.md).
+
+### Thin Standard transmission
+
+The v20 bounded thin dielectric lane shares the WAT opaque-and-sky main snapshot and owns a separate reflected copy only when required. Actual procedural Windows native GPU and original Rally high-quality browser route evidence are separately scoped. [Thin transmission and representative results](rsdk-native-thin-transmission.md).

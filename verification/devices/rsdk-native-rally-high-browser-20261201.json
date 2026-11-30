@@ -1,0 +1,1059 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "game": {
+    "repository": "https://github.com/cnedwin/PortedGamesEgret",
+    "revision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+    "sourceReceipt": {
+      "files": 43,
+      "bytes": 9911129,
+      "sha256": "40a8eec4664fd019aab68baeda977acc657a76483cb37e32384adfed1c401333"
+    }
+  },
+  "engine": {
+    "officialRevision": "a345a1451f93d592664d1cd078e39a9d258687cc",
+    "browserArtifact": "7fcadb058cbd7cf3b07af5aefd0950e04e5165da",
+    "candidateEnvironment": "f4a3bd59",
+    "note": "Browser package relevant rendering/project source byte-equivalent; static redirects use actual package import paths. Original game source and art were not changed."
+  },
+  "scope": "Actual original source/browser high quality selected stone bridge. Original rules and semantic actions; automated accelerated race, not human/complete gameplay, no frame-time comparison or native device certification.",
+  "runs": [
+    {
+      "backend": "webgpu",
+      "gpu": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": ""
+      },
+      "titleModels": {
+        "loaded": [
+          "paper-lantern",
+          "panda-kart",
+          "guardian-lion",
+          "panda-driver",
+          "lion-kart",
+          "lion-head",
+          "monkey-head",
+          "pagoda",
+          "drum",
+          "cloud-gate",
+          "start-gate",
+          "monkey-kart"
+        ],
+        "failures": {}
+      },
+      "quality": "high",
+      "bridgeRuleSteps": {
+        "stage": "bridge",
+        "n": 1699,
+        "s": 902.8252912098262,
+        "clock": 34.52076666666525,
+        "bridge": true,
+        "index": 301
+      },
+      "physicalResolution": [
+        1280,
+        820
+      ],
+      "sceneFog": {
+        "kind": "linear",
+        "color": [
+          0.4819522370506978,
+          0.6320426176206414,
+          0.6870308121546249
+        ],
+        "near": 220,
+        "far": 1320
+      },
+      "sharedCube": true,
+      "environmentIntensity": 0.53,
+      "backgroundIntensity": 1,
+      "cube": {
+        "edge": 64,
+        "colorSpace": "srgb"
+      },
+      "lights": [
+        {
+          "name": "Light3D",
+          "shadow": {
+            "cascades": 1,
+            "mapSize": 1024,
+            "distance": 100
+          },
+          "castShadow": false
+        },
+        {
+          "name": "Light3D",
+          "shadow": {
+            "cascades": 1,
+            "mapSize": 1024,
+            "distance": 100
+          },
+          "castShadow": false
+        },
+        {
+          "name": "Light3D",
+          "shadow": {
+            "cascades": 3,
+            "mapSize": 2048,
+            "distance": 110
+          },
+          "castShadow": true
+        }
+      ],
+      "waters": [
+        {
+          "type": "Water3D",
+          "mesh": "water",
+          "transmission": 0.7,
+          "ior": 1.33,
+          "thickness": 0.5,
+          "softness": 1,
+          "alphaMode": "opaque",
+          "opacity": 1,
+          "depthWrite": true,
+          "depthTest": true,
+          "side": "double",
+          "metallic": 0,
+          "roughness": 0.06,
+          "color": [
+            0.04970656707882881,
+            0.34670406579971313,
+            0.4793201684951782
+          ],
+          "attenuationDistance": 6,
+          "attenuationColor": [
+            0.013702083379030228,
+            0.11443537473678589,
+            0.1946178376674652
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": true
+          },
+          "reflection": {
+            "width": 512,
+            "height": 512,
+            "interval": 3,
+            "shadows": true
+          },
+          "geometry": {
+            "vertices": 4225,
+            "index": 24576
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        }
+      ],
+      "renderer": {
+        "shadowEnabled": true,
+        "shadowAtlasSize": 2048,
+        "shadowAtlasSizeSource": "renderer default (original game no override)",
+        "transmissionMainExtent": [
+          1280,
+          820
+        ],
+        "info": {
+          "frame": 2555,
+          "drawCalls": 100,
+          "triangles": 1060482,
+          "visited": 216,
+          "culled": 100,
+          "lightsDropped": 0,
+          "lightsTiled": 0,
+          "shadowMaps": 3,
+          "programs": 69,
+          "geometries": 161,
+          "textures": 51
+        },
+        "post": {
+          "enabled": true,
+          "ssao": true,
+          "bloom": true,
+          "fxaa": true
+        }
+      },
+      "nativeAdmission": {
+        "status": "refused",
+        "reason": "Actual browser Texture3D contains Canvas/decoded image source, not bounded straight CPU RGBA page; portable source preparation is still required."
+      },
+      "errors": [],
+      "sourceVendorAliases": {
+        "/vendor/engine/dist/pointerInput.js": "/vendor/engine/dist/input/pointerInput.js",
+        "/vendor/engine/dist/keyboardInput.js": "/vendor/engine/dist/input/keyboardInput.js",
+        "/packages/engine/dist/web/screen.js": "/vendor/engine/dist/web/screen.js",
+        "/packages/engine/dist/web/world3d/app3D.js": "/vendor/engine/dist/web/world3d/app3D.js",
+        "/packages/engine/dist/web/world3d/post3D.js": "/vendor/engine/dist/web/world3d/post3D.js"
+      },
+      "screenshotSha256": "dd0041b6de45dfc237a5f154567fd6b5361aeb2d200c8bff781e505eb66e0c10"
+    },
+    {
+      "backend": "webgl2",
+      "gpu": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      },
+      "titleModels": {
+        "loaded": [
+          "lion-kart",
+          "paper-lantern",
+          "panda-kart",
+          "panda-driver",
+          "monkey-head",
+          "guardian-lion",
+          "monkey-kart",
+          "drum",
+          "lion-head",
+          "pagoda",
+          "start-gate",
+          "cloud-gate"
+        ],
+        "failures": {}
+      },
+      "quality": "high",
+      "bridgeRuleSteps": {
+        "stage": "bridge",
+        "n": 1715,
+        "s": 903.1423691111665,
+        "clock": 34.8042333333319,
+        "bridge": true,
+        "index": 301
+      },
+      "physicalResolution": [
+        1280,
+        820
+      ],
+      "sceneFog": {
+        "kind": "linear",
+        "color": [
+          0.4819522370506978,
+          0.6320426176206414,
+          0.6870308121546249
+        ],
+        "near": 220,
+        "far": 1320
+      },
+      "sharedCube": true,
+      "environmentIntensity": 0.53,
+      "backgroundIntensity": 1,
+      "cube": {
+        "edge": 64,
+        "colorSpace": "srgb"
+      },
+      "lights": [
+        {
+          "name": "Light3D",
+          "shadow": {
+            "cascades": 1,
+            "mapSize": 1024,
+            "distance": 100
+          },
+          "castShadow": false
+        },
+        {
+          "name": "Light3D",
+          "shadow": {
+            "cascades": 1,
+            "mapSize": 1024,
+            "distance": 100
+          },
+          "castShadow": false
+        },
+        {
+          "name": "Light3D",
+          "shadow": {
+            "cascades": 3,
+            "mapSize": 2048,
+            "distance": 110
+          },
+          "castShadow": true
+        }
+      ],
+      "waters": [
+        {
+          "type": "Water3D",
+          "mesh": "water",
+          "transmission": 0.7,
+          "ior": 1.33,
+          "thickness": 0.5,
+          "softness": 1,
+          "alphaMode": "opaque",
+          "opacity": 1,
+          "depthWrite": true,
+          "depthTest": true,
+          "side": "double",
+          "metallic": 0,
+          "roughness": 0.06,
+          "color": [
+            0.04970656707882881,
+            0.34670406579971313,
+            0.4793201684951782
+          ],
+          "attenuationDistance": 6,
+          "attenuationColor": [
+            0.013702083379030228,
+            0.11443537473678589,
+            0.1946178376674652
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": true
+          },
+          "reflection": {
+            "width": 512,
+            "height": 512,
+            "interval": 3,
+            "shadows": true
+          },
+          "geometry": {
+            "vertices": 4225,
+            "index": 24576
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        },
+        {
+          "type": "Mesh3D",
+          "mesh": "",
+          "transmission": 1,
+          "ior": 1.5,
+          "thickness": 0,
+          "softness": 0,
+          "alphaMode": "blend",
+          "opacity": 0.4,
+          "depthWrite": false,
+          "depthTest": true,
+          "side": "front",
+          "metallic": 0,
+          "roughness": 0.1,
+          "color": [
+            1,
+            0.6795424818992615,
+            0.1441284716129303
+          ],
+          "attenuationDistance": null,
+          "attenuationColor": [
+            1,
+            1,
+            1
+          ],
+          "fog": true,
+          "maps": {
+            "map": false,
+            "normalMap": false,
+            "metalRoughMap": false,
+            "emissiveMap": false,
+            "occlusionMap": false,
+            "transmissionMap": false,
+            "thicknessMap": false,
+            "reflectionMap": false
+          },
+          "reflection": null,
+          "geometry": {
+            "vertices": 375,
+            "index": 2016
+          }
+        }
+      ],
+      "renderer": {
+        "shadowEnabled": false,
+        "shadowAtlasSize": 2048,
+        "shadowAtlasSizeSource": "renderer default (original game no override)",
+        "transmissionMainExtent": [
+          1280,
+          820
+        ],
+        "info": {
+          "frame": 2566,
+          "drawCalls": 119,
+          "triangles": 1116926,
+          "visited": 217,
+          "culled": 60,
+          "lightsDropped": 0,
+          "lightsTiled": 0,
+          "shadowMaps": 0,
+          "programs": 60,
+          "geometries": 162,
+          "textures": 51
+        },
+        "post": {
+          "enabled": true,
+          "ssao": true,
+          "bloom": true,
+          "fxaa": true
+        }
+      },
+      "nativeAdmission": {
+        "status": "refused",
+        "reason": "Actual browser Texture3D contains Canvas/decoded image source, not bounded straight CPU RGBA page; portable source preparation is still required."
+      },
+      "errors": [],
+      "sourceVendorAliases": {
+        "/vendor/engine/dist/pointerInput.js": "/vendor/engine/dist/input/pointerInput.js",
+        "/vendor/engine/dist/keyboardInput.js": "/vendor/engine/dist/input/keyboardInput.js",
+        "/packages/engine/dist/web/screen.js": "/vendor/engine/dist/web/screen.js",
+        "/packages/engine/dist/web/world3d/app3D.js": "/vendor/engine/dist/web/world3d/app3D.js",
+        "/packages/engine/dist/web/world3d/post3D.js": "/vendor/engine/dist/web/world3d/post3D.js"
+      },
+      "screenshotSha256": "e8af4f93fe910bb9c4f987687469c629548fdab7f54d3f9cc1d946a1e1272494"
+    }
+  ],
+  "sourceObservations": {
+    "directionalAtlas": "Renderer default overall 2048 square, common ShadowPlan3D partitions into 1024-square tiles; 3 authored cascades (source mapSize2048, cascadeDistance110). No silent native tile downscale.",
+    "transmission": "Original Water3D samples current scene color/depth; seven procedural golden-bell domes in original source can transmit thin ordinary color (not all necessarily visible in selected tick). Shared immutable opaque + sky capture per view, main 1280x820 and reflection target512x512; browser per-view 12 taps. WAT and TRN features independently gated."
+  },
+  "retainedFailedDriverAttempts": [
+    {
+      "reason": "Static host exact old pointer import map referenced moved module paths; current package import redirects only.",
+      "status": "failed before title"
+    },
+    {
+      "reason": "Private test tried nonexistent bridge property on source sample result; corrected to actual source track.bridge[sample.index].",
+      "status": "failed selection"
+    },
+    {
+      "reason": "Private admission import relative packages paths were not routed; final route correctly redirects to actual built modules.",
+      "status": "browser bridge actual reached; diagnostic failed"
+    }
+  ]
+}

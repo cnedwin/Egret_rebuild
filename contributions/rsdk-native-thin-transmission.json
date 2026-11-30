@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-thin-transmission.mjs",
+      "originRole": "First-party bounded thin transmission wire capture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-thin-transmission.test.mjs",
+      "originRole": "First-party source and forged host regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-thin-transmission-probe.mjs",
+      "originRole": "First-party original procedural optical scene using public author settings; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-thin-transmission-fixtures.mjs",
+      "originRole": "First-party native GPU packet and recovery fixtures; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_thin_transmission.rs",
+      "originRole": "First-party immutable descriptor validation and target charging; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-thin-transmission.md",
+      "originRole": "First-party English contract and scoped actual results."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-thin-transmission.md",
+      "originRole": "First-party Chinese contract and scoped actual results."
+    },
+    {
+      "path": "verification/devices/rsdk-native-thin-transmission-gles-20261201.json",
+      "originRole": "Sanitized original procedural actual Windows GPU evidence."
+    },
+    {
+      "path": "verification/devices/rsdk-native-rally-high-browser-20261201.json",
+      "originRole": "Sanitized public source original Rally representative browser route, no art or private paths."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-thin-transmission.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-thin-transmission.md"
+    }
+  ]
+}

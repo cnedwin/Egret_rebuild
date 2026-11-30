@@ -270,7 +270,9 @@ impl ProjectPipeline {
             None=>physical,
         };
         let scaled=world_size!=physical;
-        let Some(water_bytes)=world.and_then(|scene|scene.water.as_ref()).map_or(Some(0),|plan|plan.extra_bytes(world_size,post.is_some()))else{return false;};
+        let Some(water_bytes)=world.map_or(Some(0),|scene|scene.scene_readback_bytes(world_size,post.is_some()))else{return false;};
+        let main_copy=world.is_some_and(|scene|scene.water.as_ref().is_some_and(|p|!p.rows.is_empty())||scene.thin_transmission.as_ref().is_some_and(|p|p.main_samples()));
+        let mirror_copy=world.filter(|scene|scene.thin_transmission.as_ref().is_some_and(|p|p.mirror_samples())).and_then(|scene|scene.reflection.as_ref()).map(|p|p.key.size);
         // A bake uses its own transparent GPU target and never mutates the
         // active window/effect/world targets or resolves to the window.
         if coded&&(bake_target.is_some()||retained.is_some()||!crate::coded_color_frame::normal_batches(header,batches)){return false;}
@@ -282,7 +284,7 @@ impl ProjectPipeline {
         // The new working-set admission excludes any disabled or old-sized
         // coded attachment. Retire it before allocating other effect targets.
         if let Some(output)=&mut self.coded_output{if output.framebuffer!=0&&(!coded||output.size!=physical){output.trim();}}
-        if let Some(pipeline) = &mut self.world { pipeline.trim_targets(shadow_size,mirror);pipeline.trim_water((water_bytes>0).then_some((world_size,post.is_some()))); }
+        if let Some(pipeline) = &mut self.world { pipeline.trim_targets(shadow_size,mirror);pipeline.trim_water(main_copy.then_some((world_size,post.is_some())),mirror_copy); }
         if self.physical != physical { self.effects.trim(0); }
         else { self.effects.trim(maximum); }
         self.post.trim(world_size,scaled,post,depth_post);

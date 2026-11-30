@@ -156,6 +156,10 @@ vec3 directLight(vec3 base, vec3 diffuse, float roughness, float metallic, vec3 
 #if defined(EGRET_CUSTOM_FRAGMENT) || defined(EGRET_CUSTOM_NORMAL)
 uniform vec4 uCustom[4];
 #endif
+#ifdef EGRET_THIN_TRANSMISSION
+uniform float thinTransmission;
+uniform highp sampler2D thinSceneColor;
+#endif
 #ifdef EGRET_WATER
 uniform mat4 waterView,waterInverseProjection;
 uniform vec4 waterRefraction; // transmission, ior, thickness, attenuation distance
@@ -212,6 +216,23 @@ void main() {
     passed/=12.0;
     vec3 waterTint=base*pow(max(waterAttenuation,vec3(0.0001)),vec3(max(sceneDistance-surfaceDistance,0.0)/waterRefraction.w));
     base*=1.0-through;
+    #endif
+    #ifdef EGRET_THIN_TRANSMISSION
+    // Thin Standard glass owns no volume or scene depth. Its zero thickness
+    // leaves the origin at the current pixel, while roughness spreads the same
+    // spiral of twelve source taps used by Egret's browser Standard shader.
+    float thinThrough=thinTransmission*(1.0-metallic)*(1.0-(0.04+0.96*pow(1.0-max(dot(n,v),0.0),5.0)));
+    vec2 pixelUV=gl_FragCoord.xy/vec2(textureSize(thinSceneColor,0));
+    vec4 here=viewProjection*vec4(worldPosition,1.0);
+    float spread=roughness*roughness*0.25/max(here.w,1.0);
+    vec3 thinPassed=vec3(0.0);
+    for(int i=0;i<12;i++){
+      float turn=float(i)*2.399963,reach=sqrt((float(i)+0.5)/12.0)*spread;
+      thinPassed+=texture(thinSceneColor,clamp(pixelUV+vec2(cos(turn),sin(turn))*reach,vec2(0.0),vec2(1.0))).rgb;
+    }
+    thinPassed/=12.0;
+    vec3 thinTint=base;
+    base*=1.0-thinThrough;
     #endif
     vec3 diffuse = base * (1.0 - metallic);
     float occlusion=1.0;
@@ -314,6 +335,9 @@ void main() {
 #ifdef EGRET_WATER
     // The copied source is already in the main pass' current output domain.
     mapped+=passed*waterTint*through*mirrorVisibility;
+#endif
+#ifdef EGRET_THIN_TRANSMISSION
+    mapped+=thinPassed*thinTint*thinThrough*mirrorVisibility;
 #endif
 #ifdef EGRET_CUSTOM_FRAGMENT
     pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, egretLinearScene ? 65504.0 : 1.0), blendOpacity < 0.0 ? 1.0 : alpha);

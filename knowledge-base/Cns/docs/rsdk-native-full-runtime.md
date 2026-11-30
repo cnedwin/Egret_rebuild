@@ -151,3 +151,7 @@ Android 独立工程可显式填写 `nativeWindowControls: true`，声明 `host.
 ### 原生线性雾与共享立方体背景
 
 v17／v18 独立协商的环境通道保留浏览器原距离曲线与单个 IBL／背景立方体所有者。实际 Windows GLES3 透明、反射复用、HDR 与恢复证据独立于完整游戏和手机资格。[原生环境契约](rsdk-native-fog-sky.md)。
+
+### 薄层 Standard 透射
+
+v20 有界薄层电介质通道复用 WAT 主视图不透明及天空快照，按需持有独立反射快照。程序化 Windows 原生 GPU 和真实 Rally 高画质浏览器验证分别记录范围。[薄层透射及代表性证据](rsdk-native-thin-transmission.md)。

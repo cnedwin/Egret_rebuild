@@ -59,6 +59,13 @@ test('native source exporters recognize the typed water profile only on its impl
   }
   assert.equal(analyzeGameCapabilities({target:"ios",required:["world3d.composableWater"],metafile:{inputs:{}}}).admitted,false);
 });
+test('thin transmission source profile is independently versioned',()=>{
+  for(const target of ['android','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['world3d.composableThinTransmission'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);assert.ok(report.profile.composableVersion>=20,target);
+  }
+  assert.equal(analyzeGameCapabilities({target:'ios',required:['world3d.composableThinTransmission'],metafile:{inputs:{}}}).admitted,false);
+});
 test('native capability declaration is explicit, bounded and unique', () => {
   assert.equal(readNativeCapabilityRequirements(undefined), undefined);
   assert.deepEqual(readNativeCapabilityRequirements({required:['world3d','ui']}), ['ui','world3d']);

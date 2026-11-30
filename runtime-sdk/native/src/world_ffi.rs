@@ -46,6 +46,8 @@ pub struct EgretWorld3D {
     billboard_bases:[Option<[f32;9]>;2],
     water:Option<crate::world_frame::water::WaterDescriptor3D>,
     water_rows:BTreeMap<usize,crate::world_frame::water::WaterDraw3D>,
+    thin_transmission:Option<crate::world_frame::thin_transmission::ThinTransmissionDescriptor3D>,
+    thin_rows:BTreeMap<usize,crate::world_frame::thin_transmission::ThinTransmissionDraw3D>,
     draw_shadow: Vec<u8>,
     surface_maps: Vec<Option<EgretSurfaceMaps3D>>,
     reflection: Option<EgretReflection3D>,
@@ -213,7 +215,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 19 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 20 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -560,7 +562,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.draw_fog.clear();
         state.shadow = None;
         state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
-        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;state.water=None;state.water_rows.clear();
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;state.water=None;state.water_rows.clear();state.thin_transmission=None;state.thin_rows.clear();
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -613,7 +615,7 @@ unsafe fn decode(
         state.draw_fog.clear();
         state.shadow = None;
         state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
-        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;state.water=None;state.water_rows.clear();
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;state.water=None;state.water_rows.clear();state.thin_transmission=None;state.thin_rows.clear();
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -658,7 +660,7 @@ unsafe fn decode(
     if frame.hook_profile||frame.scene_scale.is_some(){return 1;} // Metal does not advertise the GLES scene-scale target.
     let reflection_size=frame.reflection.as_ref().map(|plan|plan.key.size);
     let ssao=frame.depth_post.as_ref().is_some_and(|p|p.ssao_active());
-    let Some(water_bytes)=frame.water.as_ref().map_or(Some(0),|plan|plan.extra_bytes([width,height],frame.post.is_some()))else{return 1;};
+    let Some(water_bytes)=frame.scene_readback_bytes([width,height],frame.post.is_some())else{return 1;};
     if crate::project_target_budget::capacity_with_scene_readback([width,height],[width,height],true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,&[],&[],0,water_bytes).is_none() { return 1; }
     if profile.resident() {
         let base = &state.confirmed;
@@ -752,6 +754,7 @@ unsafe fn decode(
         state.billboard_rows.extend(plan.rows.iter().map(|row|row.map(|value|EgretBillboard3D{rotation:value.rotation,flags:value.flags})));
     }
     if let Some(plan)=&frame.water{state.water=Some(plan.desc);state.water_rows=plan.rows.clone();}
+    if let Some(plan)=&frame.thin_transmission{state.thin_transmission=Some(plan.desc);state.thin_rows=plan.rows.clone();}
     state.draw_shadow.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 11));
     state.depth_post=frame.depth_post.as_ref().map(|p|p.descriptor);
     state.post=frame.post;
@@ -999,6 +1002,31 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn thin_ffi_descriptor_retires_after_invalid_or_replaced_frame(){
+        use crate::world_frame::tests::{batch_packet,composable_thin_fixture,composable_material_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let packet=composable_thin_fixture(38,false);let batch=batch_packet(38,0,1,17);
+        unsafe{
+            assert_eq!(std::mem::size_of::<crate::world_frame::thin_transmission::ThinTransmissionDescriptor3D>(),20);
+            assert_eq!(std::mem::size_of::<crate::world_frame::thin_transmission::ThinTransmissionDraw3D>(),8);
+            for page in [7,8,9,10]{assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let stage=||{let mut g=std::ptr::null();let mut n=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);};
+            let decode=|p:&[u8],out:&mut _|egret_world3d_decode_composable_resident(world,pages,p.as_ptr(),p.len(),320,192,out);
+            assert!(egret_world3d_get_thin_transmission(world).is_null());
+            stage();assert_eq!(decode(&packet,&mut out),0);
+            let desc=&*egret_world3d_get_thin_transmission(world);
+            assert_eq!((desc.main_opaque_count,desc.mirror_opaque_count,desc.row_count,desc.main_samples,desc.mirror_samples),(2,0,1,1,0));
+            assert_eq!((*egret_world3d_get_thin_transmission_draw(world,2)).ior,1.5);
+            assert!(egret_world3d_get_thin_transmission_draw(world,1).is_null());egret_world3d_finish_resident(world,1);
+            assert_ne!(decode(&[],&mut out),0);assert!(egret_world3d_get_thin_transmission(world).is_null());
+            egret_world3d_reset_resident(world);stage();assert_eq!(decode(&packet,&mut out),0);egret_world3d_finish_resident(world,1);
+            egret_world3d_reset_resident(world);assert!(egret_world3d_get_thin_transmission_draw(world,2).is_null());
+            stage();assert_eq!(decode(&composable_material_fixture(38,None,1),&mut out),0);assert!(egret_world3d_get_thin_transmission(world).is_null());
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
 
     #[test]
     fn water_ffi_lifetime_and_unconfirmed_mirror_tone_are_checked(){
@@ -1794,4 +1822,14 @@ pub unsafe extern "C" fn egret_world3d_get_linear_fog(world:*const EgretWorld3D,
 pub unsafe extern "C" fn egret_world3d_get_sky(world:*const EgretWorld3D,out:*mut crate::world_frame::fog_sky::SkyCubeDescriptor)->i32{
     let Some(state)=world.as_ref() else{return -1;};if out.is_null(){return -1;}
     let present=state.sky_cube.is_some();out.write(state.sky_cube.unwrap_or_default());i32::from(present)
+}
+
+/// Descriptor and rows borrow only the current accepted native draw; rejection/reset retires them.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_thin_transmission(world:*const EgretWorld3D)->*const crate::world_frame::thin_transmission::ThinTransmissionDescriptor3D{
+    world.as_ref().and_then(|state|state.thin_transmission.as_ref()).map_or(std::ptr::null(),|item|item)
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_thin_transmission_draw(world:*const EgretWorld3D,draw:usize)->*const crate::world_frame::thin_transmission::ThinTransmissionDraw3D{
+    world.as_ref().and_then(|state|state.thin_rows.get(&draw)).map_or(std::ptr::null(),|item|item)
 }

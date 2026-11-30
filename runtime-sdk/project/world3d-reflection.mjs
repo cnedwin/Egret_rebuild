@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {nativeThinTransmissionRow} from './world3d-thin-transmission.mjs';
 import {InstancedMesh3D,Lod3D,Object3D,PlanarReflection3D,RenderList3D,RenderTarget3D} from '@egret/engine/world3d';
 
 import {extendAdvancedWorldShadows} from './world3d-advanced-shadows.mjs';
@@ -102,7 +103,7 @@ function sameDraw(a,b) {
 /** Capture a single planar reflector without mutating the main scene's visibility,
  * draw order or lighting. Only an acknowledged previous state may authorize reuse.
  * The refresh block is the same original tick for native geometry recovery. */
-export function createWorldReflectionPlanner({composable=false,tiledLights=false,water=false}={}) {
+export function createWorldReflectionPlanner({composable=false,tiledLights=false,water=false,thinTransmission=false}={}) {
   // Separate camera-specific collectors own independent automatic groups; explicitly
   // authored draw identities can still share resident geometry, palettes and rows.
   const mirrorList=new RenderList3D();mirrorList.autoInstanceThreshold=composable?8:0;
@@ -135,17 +136,21 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
     mirrorList.build(scene,mirror.camera,pass);
     if(!composable&&mirrorList.transparent.length)refuse('transparent mirror draws are not supported');
     if(!sameLights(main.list,mirrorList,tiledLights))refuse('mirror must reuse the main lighting environment');
-    const ordinary=new Map(),mirrorOnly=[],mirrorDraws=[];
+    const ordinary=new Map(),mirrorOnly=[],mirrorDraws=[];let mirrorOpaqueCount=0;
     for(let index=0;index<mainCount;index++) {
       if(shadowOnly(index))continue;
       const item=mainItems[index],entries=ordinary.get(item.mesh)??[];
       entries.push({index,item});ordinary.set(item.mesh,entries);
     }
     const mirrorItems=composable?[...mirrorList.opaque,...mirrorList.transparent]:mirrorList.opaque;
+    const opaqueMirrorItems=new Set(mirrorList.opaque);
     for(const item of mirrorItems) {
       if(composable&&item.mesh instanceof InstancedMesh3D&&item.mesh.count===0)continue;
       if(item.material.reflectionMap&&!isDisabledReflection(item.material))refuse('reflection target feedback in mirror draw');
-      if(water&&(item.material.transmission>0||item.material.softness>0))refuse('transmitting water cannot sample its own mirror');
+      if(water&&(item.material.transmission>0||item.material.softness>0)){
+        if(!thinTransmission||!nativeThinTransmissionRow(item))refuse('transmitting water cannot sample its own mirror');
+      }
+      if(opaqueMirrorItems.has(item))mirrorOpaqueCount++;
       const existing=ordinary.get(item.mesh)?.find(entry=>sameDraw(entry.item,item));
       if(existing)mirrorDraws.push(existing.index);
       else {mirrorDraws.push(mainCount+mirrorOnly.length);mirrorOnly.push(item);}
@@ -165,6 +170,6 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
     const block=encodeReflectionPlan({...common,contentFrame:state.contentFrame,update});
     const refreshBlock=update?block:encodeReflectionPlan({...common,contentFrame:frameId,update:true});
     return {items,lighting:extendLighting(scene,lighting,mainCount,mirrorOnly,shadows&&!advancedShadow),advancedShadow:extendedShadow,receivers:new Set(receivers.map(r=>r.index)),
-      block,refreshBlock,state,refreshState,shadows,tone,mirrorCamera:mirror.camera,pointList:tiledLights?mirrorList:undefined};
+      block,refreshBlock,state,refreshState,shadows,tone,mirrorDraws,mirrorOpaqueCount,mirrorCamera:mirror.camera,pointList:tiledLights?mirrorList:undefined};
   };
 }

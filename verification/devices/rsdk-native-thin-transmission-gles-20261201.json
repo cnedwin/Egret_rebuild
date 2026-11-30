@@ -1,0 +1,851 @@
+{
+  "status": "passed",
+  "profiles": [
+    {
+      "name": "thin-only",
+      "states": [
+        {
+          "name": "thin-control",
+          "sha256": "3deb6c83d0dadf5a06e72824e80d8f193a7396ed00ba283958043cfb07572571",
+          "row": {
+            "name": "thin-control",
+            "expected": [
+              [
+                72,
+                48,
+                112,
+                172,
+                197,
+                5
+              ]
+            ],
+            "recover": true,
+            "batches": 1,
+            "thinRows": 0,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": false,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                112,
+                172,
+                197
+              ],
+              "expected": [
+                112,
+                172,
+                197
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ],
+          "geometryBytes": 296,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 1,
+          "instanceDraws": 0,
+          "worldTriangles": 2,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-glass",
+          "sha256": "32392e6ad41f9e0aaa10bb22a8b964a825d2c220756443b73abbef71fb75a8b4",
+          "row": {
+            "name": "thin-glass",
+            "expected": [
+              [
+                72,
+                48,
+                175,
+                202,
+                175,
+                5
+              ]
+            ],
+            "differentFrom": "thin-control",
+            "minDifferentPixels": 100,
+            "recover": true,
+            "batches": 1,
+            "thinRows": 1,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": false,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                175,
+                201,
+                175
+              ],
+              "expected": [
+                175,
+                202,
+                175
+              ],
+              "delta": 1,
+              "tolerance": 5
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 2,
+          "instanceDraws": 0,
+          "worldTriangles": 4,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-overlap",
+          "sha256": "1533260c0e63cd50af294e99ba8b00240cfbcea9c86ce3d886bf2653fb85a085",
+          "row": {
+            "name": "thin-overlap",
+            "expected": [
+              [
+                72,
+                48,
+                202,
+                217,
+                160,
+                5
+              ]
+            ],
+            "differentFrom": "thin-glass",
+            "minDifferentPixels": 100,
+            "recover": true,
+            "batches": 0,
+            "thinRows": 2,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": true,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                202,
+                217,
+                160
+              ],
+              "expected": [
+                202,
+                217,
+                160
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 3,
+          "instanceDraws": 0,
+          "worldTriangles": 6,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-unrelated-transparency",
+          "sha256": "8516ce91d0a00e7b1494fb7e71f8ed37c963efa0bf8293ce15d23f4a085a243a",
+          "row": {
+            "name": "thin-unrelated-transparency",
+            "expected": [
+              [
+                72,
+                48,
+                218,
+                206,
+                138,
+                5
+              ]
+            ],
+            "differentFrom": "thin-overlap",
+            "minDifferentPixels": 100,
+            "recover": true,
+            "batches": 0,
+            "thinRows": 2,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": true,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                219,
+                206,
+                138
+              ],
+              "expected": [
+                218,
+                206,
+                138
+              ],
+              "delta": 1,
+              "tolerance": 5
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 4,
+          "instanceDraws": 0,
+          "worldTriangles": 8,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-hdr",
+          "sha256": "d547970290790189055081ccd5c0cda07c1267172a39a8a066a98960688c8d1b",
+          "row": {
+            "name": "thin-hdr",
+            "expected": [
+              [
+                72,
+                48,
+                238,
+                229,
+                191,
+                5
+              ]
+            ],
+            "differentFrom": "thin-unrelated-transparency",
+            "minDifferentPixels": 100,
+            "recover": true,
+            "batches": 0,
+            "thinRows": 2,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": true,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                238,
+                229,
+                191
+              ],
+              "expected": [
+                238,
+                229,
+                191
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 4,
+          "instanceDraws": 0,
+          "worldTriangles": 8,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-cleared",
+          "sha256": "3deb6c83d0dadf5a06e72824e80d8f193a7396ed00ba283958043cfb07572571",
+          "row": {
+            "name": "thin-cleared",
+            "expected": [
+              [
+                72,
+                48,
+                112,
+                172,
+                197,
+                5
+              ]
+            ],
+            "sameAs": "thin-control",
+            "recover": true,
+            "batches": 0,
+            "thinRows": 0,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": true,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                112,
+                172,
+                197
+              ],
+              "expected": [
+                112,
+                172,
+                197
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 1,
+          "instanceDraws": 0,
+          "worldTriangles": 2,
+          "instanceTriangles": 0
+        }
+      ],
+      "recoveries": [
+        {
+          "name": "thin-control",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "3deb6c83d0dadf5a06e72824e80d8f193a7396ed00ba283958043cfb07572571"
+        },
+        {
+          "name": "thin-glass",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "32392e6ad41f9e0aaa10bb22a8b964a825d2c220756443b73abbef71fb75a8b4"
+        },
+        {
+          "name": "thin-overlap",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "1533260c0e63cd50af294e99ba8b00240cfbcea9c86ce3d886bf2653fb85a085"
+        },
+        {
+          "name": "thin-unrelated-transparency",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "8516ce91d0a00e7b1494fb7e71f8ed37c963efa0bf8293ce15d23f4a085a243a"
+        },
+        {
+          "name": "thin-hdr",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "d547970290790189055081ccd5c0cda07c1267172a39a8a066a98960688c8d1b"
+        },
+        {
+          "name": "thin-cleared",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "3deb6c83d0dadf5a06e72824e80d8f193a7396ed00ba283958043cfb07572571"
+        }
+      ],
+      "relations": [
+        {
+          "from": "thin-control",
+          "to": "thin-glass",
+          "kind": "different",
+          "maxChannelDifference": 63,
+          "changedComponents": 4800,
+          "differentPixels": 1600
+        },
+        {
+          "from": "thin-glass",
+          "to": "thin-overlap",
+          "kind": "different",
+          "maxChannelDifference": 27,
+          "changedComponents": 4800,
+          "differentPixels": 1600
+        },
+        {
+          "from": "thin-overlap",
+          "to": "thin-unrelated-transparency",
+          "kind": "different",
+          "maxChannelDifference": 22,
+          "changedComponents": 4800,
+          "differentPixels": 1600
+        },
+        {
+          "from": "thin-unrelated-transparency",
+          "to": "thin-hdr",
+          "kind": "different",
+          "maxChannelDifference": 53,
+          "changedComponents": 41472,
+          "differentPixels": 13824
+        },
+        {
+          "from": "thin-control",
+          "to": "thin-cleared",
+          "kind": "same",
+          "maxChannelDifference": 0,
+          "changedComponents": 0,
+          "differentPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "thin-mirror",
+      "states": [
+        {
+          "name": "thin-mirror-control",
+          "sha256": "96954a6120284d78d2022aa607194542743ae88a4e97f6b81df9932dba23c751",
+          "row": {
+            "name": "thin-mirror-control",
+            "expected": [
+              [
+                72,
+                48,
+                97,
+                144,
+                173,
+                7
+              ]
+            ],
+            "recover": true,
+            "batches": 1,
+            "thinRows": 0,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": true,
+            "zeroUpload": false,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                97,
+                144,
+                173
+              ],
+              "expected": [
+                97,
+                144,
+                173
+              ],
+              "delta": 0,
+              "tolerance": 7
+            }
+          ],
+          "geometryBytes": 296,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 3,
+          "instanceDraws": 0,
+          "worldTriangles": 6,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-mirror-refresh",
+          "sha256": "219cefd2c648cd598583368417fb1fe4b097b549fff66e5f67a742b12b3356d3",
+          "row": {
+            "name": "thin-mirror-refresh",
+            "expected": [
+              [
+                72,
+                48,
+                161,
+                174,
+                154,
+                7
+              ]
+            ],
+            "differentFrom": "thin-mirror-control",
+            "minDifferentPixels": 30,
+            "recover": true,
+            "batches": 1,
+            "thinRows": 1,
+            "waterRows": 0,
+            "mirrorThinRows": 1,
+            "reflectionUpdate": true,
+            "zeroUpload": false,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                161,
+                173,
+                154
+              ],
+              "expected": [
+                161,
+                174,
+                154
+              ],
+              "delta": 1,
+              "tolerance": 7
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 4,
+          "instanceDraws": 0,
+          "worldTriangles": 8,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-mirror-reuse",
+          "sha256": "219cefd2c648cd598583368417fb1fe4b097b549fff66e5f67a742b12b3356d3",
+          "row": {
+            "name": "thin-mirror-reuse",
+            "expected": [
+              [
+                72,
+                48,
+                161,
+                174,
+                154,
+                7
+              ]
+            ],
+            "sameAs": "thin-mirror-refresh",
+            "recover": true,
+            "batches": 0,
+            "thinRows": 1,
+            "waterRows": 0,
+            "mirrorThinRows": 1,
+            "reflectionUpdate": false,
+            "zeroUpload": true,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                161,
+                173,
+                154
+              ],
+              "expected": [
+                161,
+                174,
+                154
+              ],
+              "delta": 1,
+              "tolerance": 7
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 2,
+          "instanceDraws": 0,
+          "worldTriangles": 4,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "thin-mirror-cleared",
+          "sha256": "96954a6120284d78d2022aa607194542743ae88a4e97f6b81df9932dba23c751",
+          "row": {
+            "name": "thin-mirror-cleared",
+            "expected": [
+              [
+                72,
+                48,
+                97,
+                144,
+                173,
+                7
+              ]
+            ],
+            "sameAs": "thin-mirror-control",
+            "recover": true,
+            "batches": 0,
+            "thinRows": 0,
+            "waterRows": 0,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": true,
+            "zeroUpload": true,
+            "recoveryBatches": 1
+          },
+          "samples": [
+            {
+              "x": 72,
+              "y": 48,
+              "actual": [
+                97,
+                144,
+                173
+              ],
+              "expected": [
+                97,
+                144,
+                173
+              ],
+              "delta": 0,
+              "tolerance": 7
+            }
+          ],
+          "geometryBytes": 592,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 3,
+          "instanceDraws": 0,
+          "worldTriangles": 6,
+          "instanceTriangles": 0
+        }
+      ],
+      "recoveries": [
+        {
+          "name": "thin-mirror-control",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "96954a6120284d78d2022aa607194542743ae88a4e97f6b81df9932dba23c751"
+        },
+        {
+          "name": "thin-mirror-refresh",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "219cefd2c648cd598583368417fb1fe4b097b549fff66e5f67a742b12b3356d3"
+        },
+        {
+          "name": "thin-mirror-reuse",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "219cefd2c648cd598583368417fb1fe4b097b549fff66e5f67a742b12b3356d3"
+        },
+        {
+          "name": "thin-mirror-cleared",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "96954a6120284d78d2022aa607194542743ae88a4e97f6b81df9932dba23c751"
+        }
+      ],
+      "relations": [
+        {
+          "from": "thin-mirror-control",
+          "to": "thin-mirror-refresh",
+          "kind": "different",
+          "maxChannelDifference": 64,
+          "changedComponents": 5292,
+          "differentPixels": 1764
+        },
+        {
+          "from": "thin-mirror-refresh",
+          "to": "thin-mirror-reuse",
+          "kind": "same",
+          "maxChannelDifference": 0,
+          "changedComponents": 0,
+          "differentPixels": 0
+        },
+        {
+          "from": "thin-mirror-control",
+          "to": "thin-mirror-cleared",
+          "kind": "same",
+          "maxChannelDifference": 0,
+          "changedComponents": 0,
+          "differentPixels": 0
+        }
+      ]
+    },
+    {
+      "name": "water-thin",
+      "states": [
+        {
+          "name": "combined-water-control",
+          "sha256": "8c0e843f73a2919c44a87a5d6c8cd874fc1bcf695c2d73a4d0db0ed9dab3343a",
+          "row": {
+            "name": "combined-water-control",
+            "expected": [],
+            "recover": true,
+            "batches": 1,
+            "thinRows": 0,
+            "waterRows": 1,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": false,
+            "recoveryBatches": 1
+          },
+          "samples": [],
+          "geometryBytes": 105732,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 5,
+          "instanceDraws": 0,
+          "worldTriangles": 2096,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "combined-water-glass",
+          "sha256": "4fde6699a8df076c0cbdcaf66b09e9ec827c6bb48abfe818531dee8d5adb52e9",
+          "row": {
+            "name": "combined-water-glass",
+            "expected": [],
+            "differentFrom": "combined-water-control",
+            "minDifferentPixels": 30,
+            "recover": true,
+            "batches": 1,
+            "thinRows": 1,
+            "waterRows": 1,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": false,
+            "recoveryBatches": 1
+          },
+          "samples": [],
+          "geometryBytes": 106028,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 6,
+          "instanceDraws": 0,
+          "worldTriangles": 2098,
+          "instanceTriangles": 0
+        },
+        {
+          "name": "combined-water-restored",
+          "sha256": "8c0e843f73a2919c44a87a5d6c8cd874fc1bcf695c2d73a4d0db0ed9dab3343a",
+          "row": {
+            "name": "combined-water-restored",
+            "expected": [],
+            "sameAs": "combined-water-control",
+            "recover": true,
+            "batches": 0,
+            "thinRows": 0,
+            "waterRows": 1,
+            "mirrorThinRows": 0,
+            "reflectionUpdate": null,
+            "zeroUpload": true,
+            "recoveryBatches": 1
+          },
+          "samples": [],
+          "geometryBytes": 106028,
+          "instanceBytes": 0,
+          "uploadBytes": 0,
+          "gpuCopyBytes": 0,
+          "worldDraws": 5,
+          "instanceDraws": 0,
+          "worldTriangles": 2096,
+          "instanceTriangles": 0
+        }
+      ],
+      "recoveries": [
+        {
+          "name": "combined-water-control",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "8c0e843f73a2919c44a87a5d6c8cd874fc1bcf695c2d73a4d0db0ed9dab3343a"
+        },
+        {
+          "name": "combined-water-glass",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "4fde6699a8df076c0cbdcaf66b09e9ec827c6bb48abfe818531dee8d5adb52e9"
+        },
+        {
+          "name": "combined-water-restored",
+          "pixelComparison": {
+            "maxChannelDifference": 0,
+            "changedComponents": 0,
+            "differentPixels": 0
+          },
+          "sha256": "8c0e843f73a2919c44a87a5d6c8cd874fc1bcf695c2d73a4d0db0ed9dab3343a"
+        }
+      ],
+      "relations": [
+        {
+          "from": "combined-water-control",
+          "to": "combined-water-glass",
+          "kind": "different",
+          "maxChannelDifference": 130,
+          "changedComponents": 3073,
+          "differentPixels": 1072
+        },
+        {
+          "from": "combined-water-control",
+          "to": "combined-water-restored",
+          "kind": "same",
+          "maxChannelDifference": 0,
+          "changedComponents": 0,
+          "differentPixels": 0
+        }
+      ]
+    }
+  ],
+  "renderer": {
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  },
+  "identities": {
+    "sourceFiles": {
+      "runtime-sdk/native/src/project_gles.rs": "3c382160ae2de1e1e0d7f09a10691a3ef8792aeb65560bbe6aae091fd77d84f9",
+      "runtime-sdk/native/src/world_gles.rs": "dd9d4b085c6d6921d950e7dc47b5180621a28604017e085cc260bd92f7de98d2",
+      "runtime-sdk/native/src/world_standard.frag": "f5d2aea8df54c8862cabb6a0a7400c5b905d44eee69ec72fac19449899fbf48d",
+      "runtime-sdk/native/src/world_reflection_target.rs": "2e01319d295c18ae06d724097611ef6824d33c4db547ecaa0773771fc5b8c8d4",
+      "runtime-sdk/native/src/world_frame.rs": "8168f5308fbc1eb5a9bac93cdb646e6199e771443171fdd62f4e6ebea74ffbfc",
+      "runtime-sdk/native/src/world_thin_transmission.rs": "f3f35a3838fe5d6d85214ee3ef7fcb594100cb1e8fd9a876d809be0c9af1e755",
+      "runtime-sdk/project/world3d-thin-transmission-probe.mjs": "2caa0ee3e4065d021354f963888664ff101a99bf106837cdaeace31af706e650",
+      "runtime-sdk/project/world3d-thin-transmission-fixtures.mjs": "1a89787026851ce4fc5020d698d4b21c2e3ab7f6a0fddf0cf70e354feb4bdeb2"
+    },
+    "probeDllSHA256": "04930254e24a29ea3275baad1973d68440567f709babf06c38e93a2e83d037c5",
+    "packetManifestSHA256": "bd7f3072d5da4704994bd64ca0067e2d74abeefb56ff825814776bb9f42627e1",
+    "procedureSHA256": "764fee60f07f2b1fd972b56e17e0d4de09ce7fc3d2ae214465dcbe31dad22838",
+    "sourceBase": "d470403be978bce7e975d271bd9ee0afaca9dfdb"
+  }
+}
