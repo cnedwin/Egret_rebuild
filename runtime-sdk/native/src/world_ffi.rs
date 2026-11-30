@@ -4,6 +4,7 @@ use crate::frame::MAX_DIMENSION;
 use crate::frame_ffi::{decode_project_with_post, decode_quads, EgretDecoded2D, EgretFrame2D, EgretProjectFrame2D};
 use crate::world_frame::{Geometry, InstanceError, InstanceRows, StagedMeshes, WorldFrame, TEXTURED_LIMIT, resolve_instances};
 use std::{collections::BTreeMap, slice};
+use crate::world_frame::tiled_lights::{TiledCache,Point};
 
 #[derive(Default)]
 struct GeometryReceipt {
@@ -27,6 +28,8 @@ pub struct EgretWorld3D {
     depth_write: Vec<bool>,
     material_modes: Vec<(i32, f32)>,
     lighting: Option<EgretLighting3D>,
+    tiled_caches:[TiledCache;2],
+    tiled_views:[Option<EgretTiledLights3D>;2],
     draw_fog: Vec<bool>,
     shadow: Option<EgretShadow3D>,
     draw_shadow: Vec<u8>,
@@ -89,6 +92,20 @@ pub struct EgretShadow3D {
     bias: f32,
     normal_bias: f32,
     radius: f32,
+}
+
+/// Current physical-view point table and camera-specific direct selection.
+#[repr(C)]
+pub struct EgretTiledLights3D {
+    tiles_x:u32,tiles_y:u32,tile_size:u32,tiled_count:u32,direct_count:u32,
+    direct:[[f32;7];8],texels:*const f32,float_count:usize,revision:u64,
+}
+fn tiled_view(cache:&mut TiledCache,direct:&[Point],extra:&[Point],projection:&[f32;16],size:[u32;2])->EgretTiledLights3D {
+    cache.prepare(extra,projection,size,true);
+    let mut rows=[[0.;7];8];rows[..direct.len()].copy_from_slice(direct);
+    let [tiles_x,tiles_y,tile_size,tiled_count]=cache.table.grid;
+    EgretTiledLights3D{tiles_x,tiles_y,tile_size,tiled_count,direct_count:direct.len()as u32,direct:rows,
+        texels:if cache.table.data.is_empty(){std::ptr::null()}else{cache.table.data.as_ptr()},float_count:cache.table.data.len(),revision:cache.revision}
 }
 
 /// Independent draw-local texture slots; the original material ABI stays unchanged.
@@ -157,7 +174,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 9 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 10 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -308,6 +325,12 @@ pub unsafe extern "C" fn egret_world3d_get_lighting(world: *const EgretWorld3D) 
     world.as_ref().and_then(|state| state.lighting.as_ref()).map_or(std::ptr::null(), |lighting| lighting)
 }
 
+/// Borrow a main (0) or reflected (1) physical tile table for the last decoded frame.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_tiled_lights(world:*const EgretWorld3D,mirror:u32)->*const EgretTiledLights3D {
+    world.as_ref().and_then(|state|state.tiled_views.get(mirror as usize)).and_then(Option::as_ref).map_or(std::ptr::null(),|v|v)
+}
+
 /// Borrow the current directional shadow tile, or null when absent.
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_shadow(world: *const EgretWorld3D) -> *const EgretShadow3D {
@@ -390,6 +413,8 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
+        state.tiled_views=[None,None];
+        state.tiled_caches=Default::default();
         state.draw_fog.clear();
         state.shadow = None;
         state.draw_shadow.clear();
@@ -437,6 +462,7 @@ unsafe fn decode(
         state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
+        state.tiled_views=[None,None];
         state.draw_fog.clear();
         state.shadow = None;
         state.draw_shadow.clear();
@@ -526,6 +552,14 @@ unsafe fn decode(
             fill_direction: lighting.fill_direction, fill_color: lighting.fill_color,
             point_count: lighting.points.len() as u32, points,
         });
+    }
+    if let Some(tiled)=&frame.tiled_lights {
+        let (direct,extra)=tiled.for_view(&lighting.points,false);
+        state.tiled_views[0]=Some(tiled_view(&mut state.tiled_caches[0],direct,extra,&frame.view_projection,[width,height]));
+        if let Some(plan)=&frame.reflection {
+            let (direct,extra)=tiled.for_view(&lighting.points,true);
+            state.tiled_views[1]=Some(tiled_view(&mut state.tiled_caches[1],direct,extra,&plan.view_projection,plan.key.size));
+        }
     }
     state.draw_fog.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 4 != 0));
     if lighting.shadow_size!=0 {
@@ -636,6 +670,27 @@ mod tests {
     fn metal_ffi_never_admits_trusted_glsl_hook_packets(){
         let packet=crate::world_frame::tests::composable_hooks_fixture(38,None,1);let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
         unsafe{assert_eq!(egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,&mut out),1);assert!(out.draws.is_null());egret_world3d_destroy(world);egret_frame2d_destroy(pages);}
+    }
+
+    #[test]
+    fn tiled_descriptor_borrows_bounded_physical_data_and_is_invalidated_by_refusal() {
+        use crate::world_frame::tests::{batch_packet,composable_tiled_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let batch=batch_packet(38,0,1,17);let frame=composable_tiled_fixture(38,None,1);
+        unsafe {
+            assert!(egret_world3d_get_tiled_lights(world,0).is_null());
+            for p in [7,8,9,10]{assert_eq!(egret_frame2d_page(pages,p,2,2),0);}
+            let mut geometry=std::ptr::null();let mut count=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,frame.as_ptr(),frame.len(),320,192,&mut out),0);
+            let t=&*egret_world3d_get_tiled_lights(world,0);assert_eq!((t.tiles_x,t.tiles_y,t.tile_size,t.tiled_count,t.direct_count),(10,6,32,1,8));
+            assert_eq!(t.float_count,512*17*4);assert!(!t.texels.is_null());assert!(egret_world3d_get_tiled_lights(world,1).is_null());
+            let rev=t.revision;egret_world3d_finish_resident(world,1);
+            let delta=composable_tiled_fixture(39,Some(38),0);assert_eq!(egret_world3d_decode_composable_resident(world,pages,delta.as_ptr(),delta.len(),320,192,&mut out),0);
+            assert_eq!((*egret_world3d_get_tiled_lights(world,0)).revision,rev);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,delta.as_ptr(),0,320,192,&mut out),1);
+            assert!(egret_world3d_get_tiled_lights(world,0).is_null());
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
     }
 
     #[test]

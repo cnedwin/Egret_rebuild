@@ -7,6 +7,9 @@ pub(crate) mod lighting;
 #[path = "world_reflection.rs"]
 pub(crate) mod reflection;
 use reflection::ReflectionPlan;
+#[path = "world_tiled_lights.rs"]
+pub(crate) mod tiled_lights;
+use tiled_lights::TiledLights;
 use lighting::Lighting;
 use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
 use crate::world_shader::hooks::{HookCatalog,HookDraw,parse_draws as parse_hook_draws};
@@ -131,6 +134,7 @@ pub(crate) struct WorldFrame<'a> {
     pub ground: [f32; 3],
     pub ambient: [f32; 3],
     pub lighting: Lighting,
+    pub tiled_lights:Option<TiledLights>,
     pub fx: Option<WorldFxEnvelope<'a>>,
     pub reflection: Option<ReflectionPlan>,
     pub post: Option<crate::world_post::WorldPost>,
@@ -566,7 +570,7 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
@@ -576,6 +580,7 @@ impl<'a> WorldFrame<'a> {
         let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
         // E3DB maps/reflections share the envelope, not the legacy custom-effect registry.
         let reflection_block=envelope.as_ref().and_then(|v|v.reflection);
+        let tiled_block=envelope.as_ref().and_then(|v|v.tiled);
         let fx=if magic==EFFECT_MAGIC {envelope} else {None};
         // v3 PCF clamps taps inside the tile. Refuse an inverted clamp range without changing older profiles.
         if composable && lighting.shadow_size != 0 && lighting.shadow_params[2] > lighting.shadow_size as f32 * 0.5 { return None; }
@@ -587,6 +592,7 @@ impl<'a> WorldFrame<'a> {
             None=>None,
         };
         let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
+        let tiled_lights=match tiled_block {Some(block) if composable && lighting.enabled=>Some(TiledLights::parse(block,&lighting.points,reflection.is_some())?),Some(_)=>return None,None=>None};
         if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0){return None;}
         let base = if matches!(magic, DELTA_MAGIC | TEXTURED_DELTA_MAGIC | SKIN_DELTA_MAGIC) {
             let (prefix, tail) = rest.split_at_checked(4)?;
@@ -729,7 +735,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, post, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
@@ -1143,6 +1149,28 @@ pub(crate) mod tests {
         set(&mut packet, 16, ((lighting.len() as u32) << 16) | 4);
         packet.splice(hud_offset..hud_offset, lighting);
         packet
+    }
+
+    pub(crate) fn composable_tiled_fixture(id:u32,base:Option<u32>,batches:u32)->Vec<u8> {
+        let mut packet=composable_lighting_fixture(id,base,batches);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let mut lighting=packet.split_off(packet.len()-160);
+        let policy=lighting.split_off(156);let row=lighting[128..].to_vec();
+        for _ in 1..8 {lighting.extend(&row);}
+        lighting.extend(policy);set(&mut lighting,4,8);
+        let mut tile=b"TIL1".to_vec();for v in [1u32,0,0,0] {tile.extend(v.to_le_bytes());}
+        for v in [0f32,0.,2.,3.,1.,0.5,0.] {tile.extend(v.to_le_bytes());}
+        let mut fx=vec![0u8;16];fx[..4].copy_from_slice(b"WFX1");set(&mut fx,8,2);
+        for block in [&lighting,&tile] {fx.extend(&block[..4]);fx.extend((block.len()as u32).to_le_bytes());fx.extend(block);}
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|4);packet.extend(fx);packet.extend(hud);packet
+    }
+    #[test]
+    fn composable_tiled_lane_cannot_enter_legacy_or_unlit_wire() {
+        let bytes=composable_tiled_fixture(38,None,1);let frame=WorldFrame::parse(&bytes).unwrap();
+        assert_eq!(frame.lighting.points.len(),8);assert_eq!(frame.tiled_lights.unwrap().main[0],[0.,0.,2.,3.,1.,0.5,0.]);
+        let mut legacy=bytes.clone();set(&mut legacy,0,EFFECT_MAGIC);assert!(WorldFrame::parse(&legacy).is_none());
+        let mut no_lit=bytes.clone();let hud=word(&bytes,8)as usize;let start=bytes.len()-hud-(word(&bytes,16)>>16)as usize;
+        set(&mut no_lit,start+24,0);assert!(WorldFrame::parse(&no_lit).is_none());
     }
 
     pub(crate) fn composable_shadow_fixture(id: u32, base: Option<u32>, batches: u32) -> Vec<u8> {

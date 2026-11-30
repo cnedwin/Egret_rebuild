@@ -21,6 +21,14 @@ typedef struct {
     uint32_t point_count;
     float points[8][7]; /* xyz, range, linear rgb; unused rows are zero. */
 } EgretLighting3D;
+/* TIL1 view-specific direct points and physical 512 x 17 RGBA32F tile table. */
+typedef struct {
+    uint32_t tiles_x,tiles_y,tile_size,tiled_count,direct_count;
+    float direct[8][7];
+    const float *texels;
+    size_t float_count;
+    uint64_t revision;
+} EgretTiledLights3D;
 /* One directional shadow tile; descriptor is independent of direct lighting. */
 typedef struct {
     uint32_t map_size;
@@ -130,6 +138,9 @@ const EgretProjectFrame2D *egret_world3d_get_project_hud(const EgretWorld3D *wor
 /* NULL when no LIT1 is present or the previous view was invalidated. Borrowed
  * until the next decode/reset/destroy. This descriptor has no GPU shadow data. */
 const EgretLighting3D *egret_world3d_get_lighting(const EgretWorld3D *world);
+/* Borrow the current main (0) or mirror (1) TIL1 view until next decode/reset.
+ * NULL when absent. The table can be empty with independent mirror direct points. */
+const EgretTiledLights3D *egret_world3d_get_tiled_lights(const EgretWorld3D *world,uint32_t mirror);
 /* NULL when no directional tile exists, or the view was invalidated. */
 const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
 /* Independent depth writes, returning 1/0 or -1 for an absent draw. */

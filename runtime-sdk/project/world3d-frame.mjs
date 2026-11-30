@@ -2,7 +2,7 @@
 import {encodeWorldPost} from './world3d-post.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
-import { planWorldLighting } from './world3d-lighting.mjs';
+import { planWorldLighting, encodeTiledLightLane } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
 import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,isAdditiveParticleMaterial,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
@@ -282,7 +282,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false } = {}) {
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
@@ -299,6 +299,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     reject('composable samplers require the composable frame');
   if (typeof composableAdvancedTransparency!=='boolean' || (composableAdvancedTransparency && !composable))
     reject('composable advanced transparency requires the composable frame');
+  if(typeof composableTiledLights!=='boolean' || (composableTiledLights && !composableLighting))
+    reject('composable tiled lights require composable direct lighting');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || (allowReflection&&!composableReflection)))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -312,7 +314,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   if (customRegistry && (!advancedStream || !allowStreaming || portableSkin))
     reject('custom fragment materials require the advanced streamed profile');
   if (allowReflection && !composableReflection && (!advancedStream || !allowStreaming || portableSkin)) reject('planar reflection requires the advanced streamed profile');
-  const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection}) : undefined;
+  const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection,tiledLights:composableTiledLights}) : undefined;
   const effectProfile=!composable&&Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog(),hookCatalog=hookRegistry?.catalog();
   const instances=allowInstancing ? createInstancePlanner(composableParticles,composableAdvancedTransparency) : undefined;
@@ -369,7 +371,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const main=planWorldLighting(scene,list,shadows,allowTransparent);
+    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights);
     const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,
       prior:acknowledged ? previous.reflectionState : undefined});
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
@@ -411,11 +413,12 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
     const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws)){
+    const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList) : undefined;
+    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }

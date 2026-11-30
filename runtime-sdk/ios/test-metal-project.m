@@ -720,6 +720,38 @@ static BOOL checkComposableTransparency(NSString *dir,id<MTLDevice> device) {
 }
 
 
+static BOOL checkTiledLights(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-tiled-lights-composable.json") options:0 error:nil];
+    NSUInteger w=[manifest[@"width"] unsignedIntegerValue],h=[manifest[@"height"] unsignedIntegerValue];
+    NSArray *suites=manifest[@"suites"];if(w!=145||h!=97||suites.count!=2)return NO;
+    NSUInteger checked=0;
+    for(NSArray *suite in suites) {
+        NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:w height:h mipmapped:NO];
+        desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+        id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary new];
+        if(!frame||!target)return NO;
+        for(NSDictionary *record in suite){
+            NSString *name=record[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+            if(!packet||!stageMixedBatches(frame,dir,name,[record[@"batches"] unsignedIntegerValue],&error)||![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ tiled light refused: %@",name,error);return NO;}
+            NSData *actual=[frame readback:target];if(actual.length!=w*h*4||(images.count&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes)))return NO;
+            NSString *same=record[@"compareTo"],*different=record[@"differenceFrom"];
+            if(same){NSData *old=images[same];if(old.length!=actual.length)return NO;
+                const uint8_t *a=actual.bytes,*b=old.bytes;for(NSUInteger i=0;i<actual.length;i++)if(abs(a[i]-b[i])>1){NSLog(@"%@ differs from direct/mirror equivalent: %lu",name,(unsigned long)i);return NO;}}
+            if(different){NSData *old=images[different];if(old.length!=actual.length)return NO;const uint8_t *a=actual.bytes,*b=old.bytes;NSUInteger changed=0;
+                for(NSUInteger i=0;i<actual.length;i+=4)if(abs(a[i]-b[i])+abs(a[i+1]-b[i+1])+abs(a[i+2]-b[i+2])>3)changed++;
+                if(changed<16)return NO;}
+            images[name]=actual;checked++;
+            if([record[@"recover"] boolValue]){int64_t tick=frame.confirmedFrameId;[frame releasePages];NSString *full=[name stringByAppendingString:@".recover"];
+                if(!stageMixedBatches(frame,dir,full,[record[@"recoveryBatches"] unsignedIntegerValue],&error)||![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;}
+        }
+        [frame releasePages];if(frame.residentMeshCount||frame.residentInstanceBytes||frame.confirmedFrameId!=-1)return NO;
+    }
+    if(checked!=10)return NO;
+    printf("10 Metal tiled point states: direct equivalence, partial tiles, independent mirror lists, recovery and retirement passed\n");return YES;
+}
+
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -771,7 +803,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device)) return 1;
     }
     return 0;
 }

@@ -15,7 +15,7 @@ const STREAM_FRAME = 0x37443345, EFFECT_STREAM_FRAME = 0x38443345;
 const PORTABLE_HUD = 0x32524745;
 
 /** Opt in per game. A 2D-only bundle never needs to import the World3D renderer. */
-export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks } = {}) {
+export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks, composableTiledLights = false } = {}) {
   if (typeof instancing!=='boolean' || typeof transparentMaterials!=='boolean') throw new TypeError('Expected boolean world material options');
   if (typeof composableWorld3D!=='boolean') throw new TypeError('Expected boolean composableWorld3D option');
   if (typeof composableLighting!=='boolean') throw new TypeError('Expected boolean composableLighting option');
@@ -34,6 +34,8 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('composableAdvancedTransparency requires composableWorld3D and a boolean opt-in');
   if(composableGlslHooks!==undefined&&!composableWorld3D)throw new TypeError('composableGlslHooks requires composableWorld3D');
   const hookRegistry=composableGlslHooks===undefined?undefined:createComposableGlslRegistry(composableGlslHooks);
+  if(typeof composableTiledLights!=='boolean' || (composableTiledLights && !composableLighting))
+    throw new TypeError('composableTiledLights requires composableLighting and a boolean opt-in');
   if (composableWorld3D) {
     if (!residentGeometry || !streamGeometry || advancedWorld3D || customFragmentPrograms!==undefined || planarReflection)
       throw new TypeError('composable World3D requires resident streamed geometry without advanced effects');
@@ -61,7 +63,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('customFragmentPrograms requires advancedWorld3D, residentGeometry and streamGeometry');
   const customRegistry=customFragmentPrograms===undefined ? undefined : createPortableFragmentRegistry(customFragmentPrograms);
   const compose = createWorldProjectEncoder({portableSkin:skinning && !advancedWorld3D, allowStreaming:streamGeometry,
-    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection||composableReflection,allowInstancing:instancing,composable:composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,hookRegistry});
+    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection||composableReflection,allowInstancing:instancing,composable:composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,hookRegistry,composableTiledLights});
   let recoverable = false, streamed = false;
   return Object.freeze({
     ...(skinning && {skinning:true}),
@@ -77,6 +79,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     ...(composableSamplers && {composableSamplers:true}),
     ...(composableAdvancedTransparency && {composableAdvancedTransparency:true}),
     ...(hookRegistry&&{composableGlslHooks:true}),
+    ...(composableTiledLights && {composableTiledLights:true}),
     ...(advancedWorld3D && {advancedWorld3D:true}),
     ...(customRegistry && {customFragmentPrograms:true}),
     ...(planarReflection && {planarReflection:true}),

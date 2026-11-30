@@ -51,7 +51,7 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, sharedGameCapabilities = []} = {}) {
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -64,13 +64,14 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   const samplersAdmitted = composableAdmitted && composableSamplers === true;
   const advancedTransparencyAdmitted = composableAdmitted && composableAdvancedTransparency === true;
   const composableGlslHooksAdmitted=composableAdmitted&&composableGlslHooks===true;
+  const tiledLightsAdmitted = composableLightingAdmitted && composableTiledLights === true;
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='ui.alphaMask'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='ui.alphaMask'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
@@ -83,7 +84,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       ...(composablePostAdmitted ? ['world3d.composablePost'] : []),
       ...(samplersAdmitted ? ['world3d.composableSamplers'] : []),
       ...(advancedTransparencyAdmitted ? ['world3d.composableAdvancedTransparency'] : []),
-      ...(composableGlslHooksAdmitted ? ['world3d.composableGlslHooks'] : [])
+      ...(composableGlslHooksAdmitted ? ['world3d.composableGlslHooks'] : []),
+      ...(tiledLightsAdmitted ? ['world3d.composableTiledLights'] : [])
     ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
@@ -168,6 +170,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       throw Error(platform+' World3D composable advanced transparency profile is not enabled');
     if(world?.composableGlslHooks!==undefined&&(world.composableGlslHooks!==true||!composable||!composableGlslHooksAdmitted))
       throw Error(platform+' World3D composable GLSL hooks profile is not enabled');
+    if(world?.composableTiledLights!==undefined && (world.composableTiledLights!==true || world.composableLighting!==true || !tiledLightsAdmitted))
+      throw Error(platform+' World3D composable tiled light profile is not enabled');
     if (composable && (!composableAdmitted || world.instancing!==true || world.transparentMaterials!==true || world.mixedMaterials || world.advancedWorld3D ||
       world.customFragmentPrograms || world.planarReflection || world.requiredPortableWorldVersion ||
       typeof world.recover!=='function' || typeof world.geometryBatch!=='function'))
@@ -244,11 +248,11 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         if(view.getUint32(start,true)===0x3154494c)light(start,auxBytes);
         else {
           if(view.getUint32(start,true)!==0x31584657 || auxBytes<16 || view.getUint32(start+4,true)!==auxBytes || view.getUint32(start+12,true)!==0)invalid();
-          const count=view.getUint32(start+8,true);if(count<1 || count>7)invalid();
-          let cursor=start+16,last=0;
+          const count=view.getUint32(start+8,true);if(count<1 || count>8)invalid();
+          let cursor=start+16,last=0,hookCatalogSeen=false,hookDrawsSeen=false;
           for(let i=0;i<count;i++) {
             if(end-cursor<8)invalid();
-            const kind=view.getUint32(cursor,true),n=view.getUint32(cursor+4,true),order=kind===0x3154494c?1:kind===0x31464552?4:kind===0x3154414d?5:kind===0x31545350?6:kind===0x31504d53?7:kind===0x31534b48?8:kind===0x31444b48?9:0;
+            const kind=view.getUint32(cursor,true),n=view.getUint32(cursor+4,true),order=kind===0x3154494c?1:kind===0x31464552?4:kind===0x3154414d?5:kind===0x31545350?6:kind===0x31504d53?7:kind===0x31534b48?8:kind===0x31444b48?9:kind===0x314c4954?10:0;
             cursor+=8;if(order<=last || n<4 || (n&3)!==0 || n>end-cursor || view.getUint32(cursor,true)!==kind)invalid();
             if(order===1)light(cursor,n);
             else if(order===4){
@@ -260,9 +264,11 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
             else if(order===6 && (!composablePostAdmitted || world.composablePost!==true || n!==48))throw Error(platform+' World3D composable post packet is not enabled');
             else if(order===7 && (!samplersAdmitted || world.composableSamplers!==true))throw Error(platform+' World3D composable sampler packet is not enabled');
             else if((order===8||order===9)&&(!composableGlslHooksAdmitted||world.composableGlslHooks!==true))throw Error(platform+' World3D composable GLSL hooks packet is not enabled');
+            else if(order===10 && (!tiledLightsAdmitted || world.composableTiledLights!==true || world.composableLighting!==true))throw Error(platform+' World3D composable tiled light packet is not enabled');
+            hookCatalogSeen ||= order===8;hookDrawsSeen ||= order===9;
             cursor+=n;last=order;
           }
-          if(last<4 || last===8 || cursor!==end)invalid();
+          if(last<4 || (hookCatalogSeen&&!hookDrawsSeen) || cursor!==end)invalid();
         }
       }
     }

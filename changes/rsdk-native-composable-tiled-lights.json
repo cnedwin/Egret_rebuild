@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native World3D tiled point lights",
+    "body": "Add independently negotiated TIL1 ranged overflow point lights with per-view selection, bounded physical tile tables and native GLES3/Metal shading. Preserve direct LIT1, reflected camera ranking and resident recovery."
+  },
+  "zh": {
+    "title": "原生 World3D 分块点光源",
+    "body": "新增独立协商 TIL1 有范围额外点光源、逐视图选择、有界物理分块表及原生 GLES3／Metal 光照，保留直接 LIT1、反射相机排序和驻留恢复。"
+  }
+}
