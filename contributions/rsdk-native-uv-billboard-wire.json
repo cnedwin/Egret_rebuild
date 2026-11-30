@@ -39,6 +39,10 @@
     {
       "path": "verification/devices/rsdk-native-uv-billboard-gles-20261130.json",
       "originRole": "First-party physical Windows GPU receipt, scoped procedural packets, source identities and retained failed fixture observations."
+    },
+    {
+      "path": "verification/devices/rsdk-native-uv-billboard-fold7-20261130.json",
+      "originRole": "First-party physical Fold7 UV and billboard receipt and Harmony build qualification."
     }
   ],
   "documents": [
