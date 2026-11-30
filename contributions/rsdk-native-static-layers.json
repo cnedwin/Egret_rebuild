@@ -1,6 +1,7 @@
 {
   "schemaVersion":1,
   "files":[
+    {"path":"runtime-sdk/scene/project-layer-worldhud-fixtures.mjs","originRole":"First-party actual composable World3D and cached HUD capture, independent procedural pixel and ownership fixture; Apache-2.0.","criticalComment":true},
     {"path":"runtime-sdk/project/portable-static-layers.test.mjs","originRole":"First-party actual engine source ownership and controlled native host acknowledgement and recovery contracts; Apache-2.0."},
     {"path":"runtime-sdk/scene/project-static-layers.mjs","originRole":"First-party retained native layer protocol and lifecycle planner based on existing Egret browser layer semantics; Apache-2.0.","criticalComment":true},
     {"path":"runtime-sdk/scene/project-static-layers.test.mjs","originRole":"First-party actual shared frame capture and controlled native ownership contract regression; Apache-2.0."},

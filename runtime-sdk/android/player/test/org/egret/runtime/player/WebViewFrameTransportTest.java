@@ -43,6 +43,16 @@ public final class WebViewFrameTransportTest {
         layer.position(96);layer.putInt(0x32524745).putInt(17).putInt(100).putInt(60).putInt(255).putInt(0);
         check(WorldProjectPacket.stageOffset(layer)==96&&WorldProjectPacket.frameId(layer.array())==17);
         layer.putInt(12,513);check(WorldProjectPacket.stageOffset(layer)==-1);
+        ByteBuffer mixed=ByteBuffer.allocate(304).order(ByteOrder.LITTLE_ENDIAN);
+        mixed.putInt(0,WorldProjectPacket.COMPOSABLE_STREAM_MAGIC).putInt(4,123).putInt(8,120);
+        mixed.position(184);mixed.putInt(WorldProjectPacket.LAYER_WORLD_HUD_MAGIC).putInt(120).putInt(24).putInt(1).putInt(0).putInt(0);
+        mixed.position(280);mixed.putInt(0x37524745).putInt(123).putInt(100).putInt(60).putInt(0).putInt(0);
+        check(WorldProjectPacket.stageOffset(mixed)==280&&WorldProjectPacket.frameId(mixed.array())==123);
+        WorldProjectPacket.requireLayeredHud(mixed,2);WorldProjectPacket.requireAffineClip(mixed,7,1);
+        try{WorldProjectPacket.requireLayeredHud(mixed,1);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        try{WorldProjectPacket.requireAffineClip(mixed,6,1);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        mixed.putInt(284,124);check(WorldProjectPacket.stageOffset(mixed)==-1);
+        mixed.putInt(284,123).putInt(296,255);check(WorldProjectPacket.stageOffset(mixed)==-1);
         if (PlayerScripts.unpackCommandWords(null) != null
                 || PlayerScripts.unpackCommandWords(new int[5]) != null
                 || PlayerScripts.unpackCommandWords(new int[PlayerGraphics.MAX_FRAME_BYTES / Integer.BYTES + 1]) != null) {

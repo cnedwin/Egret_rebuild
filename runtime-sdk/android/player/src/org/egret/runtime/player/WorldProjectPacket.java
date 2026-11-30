@@ -24,7 +24,7 @@ final class WorldProjectPacket {
     private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
     private WorldProjectPacket() {}
 
-    static final int LAYER_FRAME_MAGIC=0x3152464c,LAYER_WIRE_LIMIT=24+PlayerGraphics.MAX_FRAME_BYTES;
+    static final int LAYER_FRAME_MAGIC=0x3152464c,LAYER_WORLD_HUD_MAGIC=0x3252464c,LAYER_WIRE_LIMIT=24+PlayerGraphics.MAX_FRAME_BYTES;
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
     static int byteLimit(int magic) {
         return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : magic==LAYER_FRAME_MAGIC ? LAYER_WIRE_LIMIT+512*72 : PlayerGraphics.MAX_FRAME_BYTES;
@@ -142,28 +142,50 @@ final class WorldProjectPacket {
     }
 
     // The live bridge only inspects the envelope. Native decoding checks the full packet before drawing.
-    static int stageOffset(ByteBuffer data) {
-        if (data.limit() < 24) return -1;
-        if(data.getInt(0)==LAYER_FRAME_MAGIC){
-            int count=data.getInt(12),length=data.getInt(8);
-            if(count<1||count>512||length<24||length>PlayerGraphics.MAX_FRAME_BYTES||data.getInt(4)!=data.limit()||
-                    data.getInt(16)!=0||data.getInt(20)!=0)return -1;
-            int offset=24+count*72;
-            if(offset>data.limit()-24||data.limit()-offset!=length)return -1;
-            int nested=data.getInt(offset);
-            if(nested<0x32524745||nested>0x37524745||(nested&0xffffff)!=0x524745||(data.getInt(offset+16)&255)!=255)return -1;
-            return offset;
-        }
-        if (!isWorld(data.getInt(0))) return 0;
-        int length = data.getInt(8);
-        if (length < 24 || length > PlayerGraphics.MAX_FRAME_BYTES || length > data.limit() - headerSize(data.getInt(0))) return -1;
-        int offset = data.limit() - length;
-        int format = data.getInt(offset);
-        if ((offset & 3) != 0 || (data.getInt(0) == MIXED_STREAM_MAGIC && format != 0x32524745) ||
-            (format != 0x32524745 && format != 0x33524745 && format != 0x34524745 && format != 0x35524745 && format != 0x36524745
-                && !(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && format==0x37524745)) ||
-            data.getInt(offset + 4) != data.getInt(4) || (data.getInt(offset + 16) & 255) != 0) return -1;
+    private static int layerBodyOffset(ByteBuffer data,int at,int length,int alpha){
+        if(length<120||length>LAYER_WIRE_LIMIT+512*72||at<0||at>data.limit()-length)return -1;
+        int count=data.getInt(at+12),body=data.getInt(at+8);
+        if(count<1||count>512||body<24||body>PlayerGraphics.MAX_FRAME_BYTES||data.getInt(at+4)!=length||
+                data.getInt(at+16)!=0||data.getInt(at+20)!=0)return -1;
+        int offset=at+24+count*72;
+        if(offset>at+length-24||at+length-offset!=body)return -1;
+        int nested=data.getInt(offset);
+        if(nested<0x32524745||nested>0x37524745||(nested&0xffffff)!=0x524745||(data.getInt(offset+16)&255)!=alpha)return -1;
         return offset;
+    }
+    // Raw HUD suffix offset is the end of the streamed World3D draw/FX lanes,
+    // not necessarily the logical stage header of a nested LFR2 HUD.
+    private static int hudOffset(ByteBuffer data){
+        if(data.limit()<24)return -1;
+        int outer=data.getInt(0);
+        if(outer==LAYER_FRAME_MAGIC)return layerBodyOffset(data,0,data.limit(),255);
+        if(!isWorld(outer))return 0;
+        int length=data.getInt(8);
+        if(length<24||length>LAYER_WIRE_LIMIT+512*72||length>data.limit()-headerSize(outer))return -1;
+        int offset=data.limit()-length,format=data.getInt(offset);
+        if((offset&3)!=0)return -1;
+        if(format==LAYER_WORLD_HUD_MAGIC){
+            if(outer!=COMPOSABLE_STREAM_MAGIC)return -1;
+            int stage=layerBodyOffset(data,offset,length,0);
+            return stage<0||data.getInt(stage+4)!=data.getInt(4)?-1:offset;
+        }
+        if(length>PlayerGraphics.MAX_FRAME_BYTES||(outer==MIXED_STREAM_MAGIC && format!=0x32524745)||
+            (format!=0x32524745&&format!=0x33524745&&format!=0x34524745&&format!=0x35524745&&format!=0x36524745&&
+                !(outer==COMPOSABLE_STREAM_MAGIC&&format==0x37524745))||
+            data.getInt(offset+4)!=data.getInt(4)||(data.getInt(offset+16)&255)!=0)return -1;
+        return offset;
+    }
+    static int stageOffset(ByteBuffer data){
+        int at=hudOffset(data);
+        if(at<0)return -1;
+        return data.getInt(0)==COMPOSABLE_STREAM_MAGIC&&data.getInt(at)==LAYER_WORLD_HUD_MAGIC
+            ? layerBodyOffset(data,at,data.limit()-at,0):at;
+    }
+    static void requireLayeredHud(ByteBuffer data,int layerVersion){
+        int at=hudOffset(data);
+        if(at<0)throw new IllegalArgumentException("Invalid World3D HUD envelope");
+        if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC&&data.getInt(at)==LAYER_WORLD_HUD_MAGIC&&layerVersion<2)
+            throw new IllegalArgumentException("Layered World3D HUD requires retained layer version 2");
     }
 
     static int frameId(byte[] bytes){
@@ -333,7 +355,7 @@ final class WorldProjectPacket {
     static void requireAdvancedTransparency(ByteBuffer data,int composableVersion) {
         if (data.limit()<4 || data.getInt(0)!=COMPOSABLE_STREAM_MAGIC) return;
         if (data.limit()<184) throw new IllegalArgumentException("Invalid World3D composable envelope");
-        int count=data.getInt(16)&0xffff,hud=stageOffset(data),end=lightingStart(data,hud,count);
+        int count=data.getInt(16)&0xffff,hud=hudOffset(data),end=lightingStart(data,hud,count);
         long start=176L+Integer.toUnsignedLong(data.getInt(172));
         if(count>PlayerGraphics.MAX_QUADS || start<180 || start>data.limit() || end<HEADER || end-132L*count<start+4)
             throw new IllegalArgumentException("Invalid World3D composable draw table");
@@ -374,7 +396,7 @@ final class WorldProjectPacket {
     static void visitTexturePages(ByteBuffer data, IntConsumer color, IntConsumer linear) {
         if (data.limit() < 24 || !isTextured(data.getInt(0))) return;
         int draws = data.getInt(16) & 0xffff;
-        int end = lightingStart(data, stageOffset(data), draws);
+        int end = lightingStart(data, hudOffset(data), draws);
         int header = headerSize(data.getInt(0)), width = drawSize(data.getInt(0));
         if (end < header || draws < 0 || draws > PlayerGraphics.MAX_QUADS || (long) draws * width > end - header)
             throw new IllegalArgumentException("Invalid World3D draw table");
@@ -462,7 +484,7 @@ final class WorldProjectPacket {
         ByteBuffer data = ByteBuffer.wrap(owned).order(ByteOrder.LITTLE_ENDIAN);
         if (data.limit() >= 4 && isStreamed(data.getInt(0)))
             throw new IOException("Recording streamed World3D geometry is not supported");
-        int end = stageOffset(data);
+        int end = hudOffset(data);
         if (end < HEADER) throw invalid();
         int format = data.getInt(0), header = headerSize(format);
         boolean delta = isDelta(format), textured = isTextured(format);

@@ -27,6 +27,12 @@ impl From<PhysicalPlacement> for EgretLayerPlacement2D {
     }
 }
 pub struct EgretLayerCache2D {ledger:LayerLedger,placements:Vec<EgretLayerPlacement2D>}
+impl EgretLayerCache2D{
+    pub(crate) fn validate_world_hud(&self,rows:&[project_layers::LayerPlacement],logical:[f32;2],physical:[u32;2])
+        ->Result<Vec<EgretLayerPlacement2D>,LayerError>{
+        Ok(project_layers::validate_placements(rows,&self.ledger,logical,physical)?.into_iter().map(EgretLayerPlacement2D::from).collect())
+    }
+}
 fn error(value:LayerError)->i32{match value{LayerError::MissingPage|LayerError::MissingLayer=>2,
     LayerError::Stale|LayerError::Pending=>3,LayerError::Budget=>4,LayerError::Invalid=>1}}
 #[no_mangle]

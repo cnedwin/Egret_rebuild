@@ -2,6 +2,7 @@
 #ifndef EGRET_WORLD3D_H
 #define EGRET_WORLD3D_H
 #include "egret_frame2d.h"
+#include "egret_layers2d.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -130,6 +131,11 @@ int32_t egret_world3d_decode_mixed_resident(EgretWorld3D *world, EgretFrame2D *p
 int32_t egret_world3d_decode_composable_resident(EgretWorld3D *world, EgretFrame2D *pages,
                                                 const uint8_t *packet, size_t length, uint32_t width,
                                                 uint32_t height, EgretDecoded3D *out);
+/* Separately admitted LFR2 transparent E3DB HUD. Cache must be the actual
+ * renderer owner; returned placement view is borrowed until next decode/reset. */
+int32_t egret_world3d_decode_composable_layered_resident(EgretWorld3D *world,EgretFrame2D *pages,const EgretLayerCache2D *cache,
+    const uint8_t *packet,size_t length,uint32_t width,uint32_t height,EgretDecoded3D *out);
+const EgretLayerPlacement2D *egret_world3d_get_layered_hud(const EgretWorld3D *world,size_t *count);
 /* 1 blended draw, 0 opaque/cutout (opacity 1), -1 absent/invalid.
  * The scalar is owned by the caller. A rejected decode or reset invalidates
  * all previous blend information. No existing descriptor layout changes. */

@@ -216,7 +216,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
     layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count error:(NSError **)error {
     if(count){
-        if(loadExistingColor||!placements||count!=layers.count||count>512)return fail(error,@"Invalid retained layer placements");
+        if((loadExistingColor&&scene->clear_rgba[3]!=0)||!placements||count!=layers.count||count>512)return fail(error,@"Invalid retained layer placements");
         if(!_layers)_layers=pipeline(_device,_library,@"retainedLayerVertex",@"retainedLayerFragment",Normal,error);
         if(!_layers)return NO;
     }

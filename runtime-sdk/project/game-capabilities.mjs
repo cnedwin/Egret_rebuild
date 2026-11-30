@@ -2,7 +2,7 @@
 import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
-const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.alphaMask','ui.affineClip','ui.staticLayers','images','world3d',
+const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.alphaMask','ui.affineClip','ui.staticLayers','ui.staticLayersWorldHud','images','world3d',
   'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableSsao','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.segmentedGeometry'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
@@ -56,7 +56,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     mixedMaterialsVersion:1,
     composableVersion:12,
     composableGlslHooksVersion:android||harmony?1:0,
-    projectMaskVersion:1,projectFrameVersion:7,projectClipVersion:1,projectLayerVersion:1,
+    projectMaskVersion:1,projectFrameVersion:7,projectClipVersion:1,projectLayerVersion:2,
     compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',
     segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
   };
@@ -107,7 +107,7 @@ export function analyzeGameCapabilities({
 }) {
   const requiredIds = requirementList(required);
   const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile,windowControlsEnabled);
-  const unsupportedRequirements = requiredIds.filter(id => !available.includes(id)||(id==='ui.staticLayers'&&requiredIds.includes('world3d')));
+  const unsupportedRequirements = requiredIds.filter(id => !available.includes(id)||(id==='ui.staticLayers'&&requiredIds.includes('world3d')&&!requiredIds.includes('ui.staticLayersWorldHud'))||(id==='ui.staticLayersWorldHud'&&(!requiredIds.includes('ui.staticLayers')||!requiredIds.includes('world3d.composable'))));
   const unsupportedImports=[], potentialBrowserBundles=[];
   let unsupportedImportCount=0, potentialBrowserBundleCount=0;
   const inputs = metafile?.inputs;

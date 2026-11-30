@@ -74,6 +74,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/scene/project-clips.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-static-layers.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-static-layer-fixtures.mjs", members)
+                    self.assertIn("runtime-sdk/scene/project-layer-worldhud-fixtures.mjs", members)
                     self.assertIn("runtime-sdk/native/src/project_layers.rs", members)
                     self.assertIn("runtime-sdk/native/src/project_layer_ffi.rs", members)
                     self.assertIn("runtime-sdk/native/src/project_layer_gles.rs", members)

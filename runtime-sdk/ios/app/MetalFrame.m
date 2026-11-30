@@ -17,6 +17,11 @@ static double linear(uint8_t code) {
     return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
 }
 static const NSUInteger TextureBudget=64*1024*1024;
+static BOOL hasLayeredWorldHud(NSData *packet){
+    if(packet.length<172||memcmp(packet.bytes,"E3DB",4)!=0)return NO;
+    const uint8_t *bytes=packet.bytes;uint32_t hud=0;memcpy(&hud,bytes+8,4);
+    return hud>=120&&hud<=packet.length-172&&!memcmp(bytes+packet.length-hud,"LFR2",4);
+}
 static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped) {
     NSUInteger bytes = 0;
     for (;;) {
@@ -331,7 +336,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 }
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error {
     BOOL isWorld = packet.length >= 4 && !memcmp(packet.bytes,"E3D",3);
-    BOOL hasLayers=packet.length>=4&&!memcmp(packet.bytes,"LFR1",4);
+    BOOL hasLayers=(packet.length>=4&&!memcmp(packet.bytes,"LFR1",4))||hasLayeredWorldHud(packet);
     _encodedLayerPlacements=0;
     if (!isWorld) [self discardBatches];
     id<MTLCommandBuffer> command = [self encode:packet world:isWorld target:target error:error];
@@ -403,13 +408,18 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         return command;
     }
     const EgretProjectFrame2D *projectHUD = NULL;
+    const EgretLayerPlacement2D *layeredHUD=NULL;size_t layeredCount=0;
+    NSMutableArray<id<MTLTexture>> *layeredTextures=nil;
     int status;
     if (isWorld) {
         if (!_worldDecoder) _worldDecoder = egret_world3d_create();
         // Distinct decoder entry points preserve legacy material and HUD limits.
         BOOL mixed = source.length >= 4 && !memcmp(source.bytes,"E3DA",4);
         BOOL composable = source.length >= 4 && !memcmp(source.bytes,"E3DB",4);
-        if (composable)
+        if(composable&&hasLayeredWorldHud(source))
+            status=egret_world3d_decode_composable_layered_resident(_worldDecoder,_decoder,_layerCache,source.bytes,source.length,
+                                      (uint32_t)target.width,(uint32_t)target.height,&world);
+        else if (composable)
             status = egret_world3d_decode_composable_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
         else if (mixed)
@@ -418,7 +428,19 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         else
             status = egret_world3d_decode_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
-        if (!status && composable) projectHUD = egret_world3d_get_project_hud(_worldDecoder);
+        if(!status&&composable){
+            projectHUD=egret_world3d_get_project_hud(_worldDecoder);
+            layeredHUD=egret_world3d_get_layered_hud(_worldDecoder,&layeredCount);
+            if(layeredCount){
+                if(!projectHUD||!layeredHUD){if(error)*error=failure(@"Missing layered World3D HUD descriptor");return nil;}
+                layeredTextures=[NSMutableArray arrayWithCapacity:layeredCount];
+                for(size_t i=0;i<layeredCount;i++){
+                    id<MTLTexture> layer=_layerTextures[@(layeredHUD[i].key.id)];
+                    if(!layer||layer==target){if(error)*error=failure(@"Missing or feedback retained World3D HUD target");return nil;}
+                    [layeredTextures addObject:layer];
+                }
+            }
+        }
         scene = world.hud;
     } else {
         status = egret_frame2d_decode(_decoder,source.bytes,source.length,(uint32_t)target.width,
@@ -470,7 +492,9 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             // The world and every HUD effect share this submission. Begin with
             // load, not clear, so advanced HUDs preserve previously drawn pixels.
             if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
-            if (!_project2D || ![_project2D encode:projectHUD decoder:_decoder target:target loadExistingColor:YES command:command pages:_pages error:error]) return nil;
+            if (!_project2D || ![_project2D encode:projectHUD decoder:_decoder target:target loadExistingColor:YES command:command pages:_pages
+                layerTextures:layeredTextures layerPlacements:layeredHUD layerCount:layeredCount error:error]) return nil;
+            _encodedLayerPlacements=layeredCount;
             return command;
         }
     }

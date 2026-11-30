@@ -34,7 +34,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final java.util.function.IntConsumer prepareDataView = id -> prepareWorldView(id, true);
     private int width, height;
     private boolean worldInstanceStatsSupported, projectClipSupported, projectLayerSupported;
-    private int worldComposableVersion;
+    private int worldComposableVersion,projectLayerVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
     // Immutable JNI result, published atomically to the UI diagnostics reader.
@@ -188,7 +188,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             worldInstanceStatsSupported = PlayerGpu.worldInstancingVersion() >= 1;
             worldComposableVersion = PlayerGpu.worldComposableVersion();
             projectClipSupported = PlayerGpu.projectClipVersion()>=1 && PlayerGpu.projectFrameVersion()>=7;
-            projectLayerSupported=PlayerGpu.projectLayerVersion()>=1;
+            projectLayerVersion=PlayerGpu.projectLayerVersion();projectLayerSupported=projectLayerVersion>=1;
             Arrays.fill(worldInstanceTotals, 0);
             contexts++;
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
@@ -209,6 +209,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             // before changing the resident page or geometry generation.
             if(!projectClipSupported)WorldProjectPacket.requireAffineClip(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),0,0);
             if(!projectLayerSupported&&frame.bytes[0]=='L'&&frame.bytes[1]=='F'&&frame.bytes[2]=='R'&&frame.bytes[3]=='1')throw new IllegalArgumentException("Native retained layer profile unavailable");
+            if(projectLayerVersion<2)WorldProjectPacket.requireLayeredHud(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),projectLayerVersion);
             syncPages(frame.pages);
             // Stage bounded packets on this GL thread before the single visible draw.
             for (byte[] batch : frame.geometryBatches) {

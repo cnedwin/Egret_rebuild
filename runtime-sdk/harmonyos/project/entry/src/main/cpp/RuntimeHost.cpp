@@ -214,6 +214,19 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
             const uint32_t hud=uint32_t(bytes[8])|(uint32_t(bytes[9])<<8)|(uint32_t(bytes[10])<<16)|(uint32_t(bytes[11])<<24);
             if(hud>=24 && hud<=length-24) {
                 const auto* tail=bytes+length-hud;
+                // LFR2 belongs only to E3DB and preserves the raw HUD suffix
+                // for streaming. Inspect the inner stage/clip profile, not the
+                // retained placement envelope's byte-length field.
+                if(std::memcmp(tail,"LFR2",4)==0){
+                    const auto word=[](const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);};
+                    if(bytes[3]!='B'||egret_renderer_project_layer_version()<2||hud<120||word(tail+4)!=hud)return int32_t{1};
+                    const uint32_t rows=word(tail+12);
+                    if(!rows||rows>512||word(tail+16)||word(tail+20))return int32_t{1};
+                    const uint32_t offset=24+72*rows;
+                    if(offset>hud-24||word(tail+8)!=hud-offset)return int32_t{1};
+                    tail+=offset;
+                    if(word(tail+4)!=word(bytes+4)||tail[16]!=0)return int32_t{1};
+                }
                 if(tail[0]=='E' && tail[1]=='G' && tail[2]=='R' && tail[3]=='7' &&
                     (bytes[3]!='B' || egret_renderer_project_frame_version()<7 || egret_renderer_project_clip_version()<1)) return int32_t{1};
             }

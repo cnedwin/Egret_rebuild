@@ -9,6 +9,9 @@ import {createAndroidPortableProject} from './portable-android.mjs';
 import {createHarmonySession} from '../harmonyos/session.mjs';
 import {openEngineProject} from './portable-engine-project.mjs';
 import {defineSharedGame} from './shared-game.mjs';
+import {Scene3D,createPerspectiveCamera3D} from '@egret/engine/world3d';
+import {createPortableWorld3D} from './portable-world3d.mjs';
+import {layerWorldHudBody} from '../scene/project-static-layers.mjs';
 
 async function actualScene(){
   const engine=await createEngine({host:captureHost()}),scope=engine.createScope();
@@ -201,4 +204,64 @@ test('Android acknowledges the old frame before issuing in-tick replacement and 
     assert.equal(captures,2);assert(project.confirmFrame(1,1));
     const disposal=layer.dispose(),release=await next();accept(release);await disposal;
   }finally{await project.close();}
+});
+
+test('version 2 actual retained HUD owner preserves E3DB identity and immutable same-tick transparent suffix',async()=>{
+  const source=await actualScene(),worldScene=new Scene3D(),camera=createPerspectiveCamera3D({fov:60,aspect:1,near:.1,far:20});
+  let layers,layer;
+  const bridge={projectFrameVersion:()=>7,projectLayerVersion:()=>2,worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>1,
+    layerEnsure:()=>true,layerEpoch:()=>1,layerBake:()=>true,layerRelease:()=>true,upload:()=>true,release:()=>true};
+  const scene=createIosScene(bridge,async host=>{
+    assert(host.sharedGameCapabilities.includes('ui.staticLayersWorldHud'));
+    layers=host.createStaticLayers(()=>[]);layer=layers.createLayer();await layer.update(source.capture(4,4,0));
+    layers.setPlacements([{layer,x:0,y:0,width:4,height:4}]);
+    return {width:8,height:8,pages:[],capture:()=>source.capture(8,8,0),close:source.close,
+      world3D:createPortableWorld3D(()=>({scene:worldScene,camera}),{residentGeometry:true,streamGeometry:true,composableWorld3D:true,composableLayeredHud:true})};
+  });
+  const tail=bytes=>{const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);return bytes.subarray(bytes.length-data.getUint32(8,true));};
+  try{
+    await scene.start();
+    const first=new Uint8Array(scene.frame(19,1,-1));assert.equal(Buffer.from(first.subarray(0,4)).toString(),'E3DB');
+    const hud=tail(first),inner=layerWorldHudBody(hud);assert.equal(Buffer.from(hud.subarray(0,4)).toString(),'LFR2');
+    assert.equal(new DataView(inner.buffer,inner.byteOffset,inner.byteLength).getUint32(4,true),19);
+    assert.equal(inner[16],0);
+    layers.setPlacements([]);
+    const recovery=new Uint8Array(scene.recoverWorldFrame(1,19));
+    assert.deepEqual(tail(recovery),hud,'same-tick replay must not use changed placements');
+    assert(scene.confirmFrame(19));
+    const plain=new Uint8Array(scene.frame(20,1,19)),plainHud=tail(plain);
+    assert.equal(Buffer.from(plainHud.subarray(0,3)).toString(),'EGR');
+    assert(scene.confirmFrame(20));await layer.dispose();
+  }finally{await scene.close();}
+});
+
+test('mixed retained HUD extension requires actual version 2 and explicit shared game opt-in',async()=>{
+  const base={width:8,height:8,create(){return {};}};
+  assert.throws(()=>defineSharedGame({...base,requires:['ui.staticLayersWorldHud']}),/requires/);
+  assert.deepEqual(defineSharedGame({...base,requires:['ui.staticLayers','world3d','world3d.composable','ui.staticLayersWorldHud']}).requires,
+    ['ui.staticLayers','world3d','world3d.composable','ui.staticLayersWorldHud']);
+  const source=await actualScene();
+  const scene=createIosScene({projectLayerVersion:()=>1,worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>1,
+    layerEnsure:()=>true,layerEpoch:()=>1,layerBake:()=>true,layerRelease:()=>true,upload:()=>true,release:()=>true},async host=>{
+    assert(!host.sharedGameCapabilities.includes('ui.staticLayersWorldHud'));
+    return {width:8,height:8,pages:[],capture:()=>source.capture(),close:source.close};
+  });
+  try{await scene.start();}finally{await scene.close();}
+});
+
+test('world HUD rebake borrows the combined authoritative table and never releases a live world texture page',async()=>{
+  const source=await actualScene(),worldScene=new Scene3D(),camera=createPerspectiveCamera3D({fov:60,aspect:1,near:.1,far:20});
+  const image={width:1,height:1},pixel=new Uint8Array([10,20,30,255]),worldPage={slot:9,source:image,width:1,height:1,pixels:()=>pixel,worldColor:true};
+  const pages=Object.freeze([worldPage]);let layer,uploads=0,releases=0;
+  const scene=createIosScene({projectLayerVersion:()=>2,worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>1,
+    layerEnsure:()=>true,layerEpoch:()=>1,layerBake:()=>true,layerRelease:()=>true,upload(){uploads++;return true;},release(){releases++;return true;}},async host=>{
+    const layers=host.createStaticLayers(()=>[]);layer=layers.createLayer();await layer.update(source.capture(4,4,0));
+    layers.setPlacements([{layer,x:0,y:0,width:4,height:4}]);
+    return {width:8,height:8,pages,currentPages:()=>pages,capture:()=>source.capture(8,8,0),close:source.close,
+      world3D:createPortableWorld3D(()=>({scene:worldScene,camera}),{residentGeometry:true,streamGeometry:true,composableWorld3D:true,composableLayeredHud:true})};
+  });
+  try{await scene.start();assert(scene.publish(false));assert.equal(uploads,1);
+    await layer.update(source.capture(4,4,0));assert.equal(uploads,1);assert.equal(releases,0);
+    await layer.dispose();
+  }finally{await scene.close();}
 });

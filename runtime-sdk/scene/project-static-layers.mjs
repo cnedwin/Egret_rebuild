@@ -2,7 +2,7 @@
 import {CancellationController} from '@egret/engine';
 import {encodeProjectFrame} from './project-frame.mjs';
 
-export const LAYER_BAKE=0x314b424c,LAYER_RELEASE=0x314c524c,LAYER_FRAME=0x3152464c;
+export const LAYER_BAKE=0x314b424c,LAYER_RELEASE=0x314c524c,LAYER_FRAME=0x3152464c,LAYER_WORLD_HUD=0x3252464c;
 const HEADER=24,ROW=72,MAX_FRAME=24+4096*88,LIMIT=8388608;
 export const NATIVE_LAYER_LIMITS=Object.freeze({handles:512,placements:512,edge:2048,bytes:32*1024*1024,recoveryBytes:16*1024*1024});
 const bakeFormats=new Set([0x32524745,0x33524745,0x35524745,0x37524745]);
@@ -70,13 +70,13 @@ export function encodeLayerRelease(id,revision){
 
 /** Envelope only the placements actually drawn. The existing 2D packet and
  * its painter order remain unchanged, and no world packet is reinterpreted. */
-export function encodeLayerFrame(foreground,placements){
+function encodeLayerEnvelope(foreground,placements,world){
   if(!Array.isArray(placements)||placements.length>NATIVE_LAYER_LIMITS.placements)throw refusal('placement budget');
   const body=frameHeader(foreground,foregroundFormats);
   if(!placements.length)return foreground;
-  if((body.getUint32(16,true)&255)!==255)throw refusal('opaque standalone 2D foreground required');
+  if((body.getUint32(16,true)&255)!==(world?0:255))throw refusal(world?'transparent World3D HUD required':'opaque standalone 2D foreground required');
   const packet=new Uint8Array(HEADER+ROW*placements.length+foreground.byteLength),v=view(packet);
-  [LAYER_FRAME,packet.length,foreground.byteLength,placements.length,0,0].forEach((word,i)=>v.setUint32(i*4,word,true));
+  [world?LAYER_WORLD_HUD:LAYER_FRAME,packet.length,foreground.byteLength,placements.length,0,0].forEach((word,i)=>v.setUint32(i*4,word,true));
   for(const [index,item] of placements.entries()){
     const rect=rectangle(item),light=effect(item.effect),at=HEADER+ROW*index;
     [uint(item.id),uint(item.revision),Number(light!==undefined),0].forEach((word,i)=>v.setUint32(at+4*i,word,true));
@@ -87,6 +87,20 @@ export function encodeLayerFrame(foreground,placements){
     }
   }
   packet.set(foreground,HEADER+ROW*placements.length);return packet;
+}
+
+export const encodeLayerFrame=(foreground,placements)=>encodeLayerEnvelope(foreground,placements,false);
+export const encodeLayerWorldHud=(foreground,placements)=>encodeLayerEnvelope(foreground,placements,true);
+/** Expose only the actual nested transparent project frame to the world encoder.
+ * Placement rows are validated again against the native owner before rendering. */
+export function layerWorldHudBody(packet){
+  if(!(packet instanceof Uint8Array)||packet.byteLength<HEADER+ROW+HEADER||packet.byteLength>HEADER+ROW*NATIVE_LAYER_LIMITS.placements+MAX_FRAME)throw refusal('invalid layered HUD length');
+  const v=view(packet),count=v.getUint32(12,true),at=HEADER+ROW*count;
+  if(v.getUint32(0,true)!==LAYER_WORLD_HUD||v.getUint32(4,true)!==packet.length||count<1||count>NATIVE_LAYER_LIMITS.placements||
+    v.getUint32(16,true)||v.getUint32(20,true)||packet.length-at!==v.getUint32(8,true))throw refusal('invalid layered HUD envelope');
+  const body=packet.subarray(at),header=frameHeader(body,foregroundFormats);
+  if(header.getUint8(16)!==0)throw refusal('transparent World3D HUD required');
+  return body;
 }
 
 /** Host-neutral layer-handle lifecycle. No GPU is emulated here: the actual
@@ -200,11 +214,11 @@ export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,r
     if(own.some(item=>rowState(item.row)!=='ready')||revision===Number.MAX_SAFE_INTEGER)throw refusal('placement layer is not ready');
     placements=Object.freeze(own);revision++;
   }
-  function encodePresentation(foreground){
-    active();return encodeLayerFrame(foreground,placements.map(({row,...placement})=>{
+  function encodePresentation(foreground,world=false){
+    active();return encodeLayerEnvelope(foreground,placements.map(({row,...placement})=>{
       if(rowState(row)!=='ready')throw refusal('placement layer is not ready');
       return {...placement,id:row.committed.id,revision:row.committed.revision};
-    }));
+    }),world);
   }
   function invalidate(){
     if(epoch===Number.MAX_SAFE_INTEGER)throw refusal('epoch exhausted');

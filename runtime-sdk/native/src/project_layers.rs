@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 const BAKE:u32=0x314b424c;
 const RELEASE:u32=0x314c524c;
 const PRESENT:u32=0x3152464c;
+pub(crate) const WORLD_HUD:u32=0x3252464c;
 const HEADER:usize=24;
 const ROW:usize=72;
 pub(crate) const MAX_HANDLES:usize=512;
@@ -133,19 +134,32 @@ impl LayerPlacement {
     }
 }
 pub(crate) struct LayerPresent {pub frame:LayerDrawFrame,pub placements:Vec<PhysicalPlacement>}
-pub(crate) fn decode_present(packet:&[u8],pages:&[[u32;2];PAGE_SLOTS],ledger:&LayerLedger,physical:[u32;2])->Result<LayerPresent>{
-    if !(2*HEADER+ROW..=HEADER+ROW*MAX_PLACEMENTS+MAX_FRAME_BYTES).contains(&packet.len())||word(packet,0)!=PRESENT||
-        word(packet,4) as usize!=packet.len()||word(packet,16)!=0||word(packet,20)!=0{return Err(LayerError::Invalid);}
+/// Parse the same canonical placement rows for either opaque standalone LFR1
+/// or a transparent HUD nested in E3DB. It does not access a GPU or ledger.
+fn placement_envelope(packet:&[u8],kind:u32)->Result<(&[u8],Vec<LayerPlacement>)>{
+    if !(2*HEADER+ROW..=HEADER+ROW*MAX_PLACEMENTS+MAX_FRAME_BYTES).contains(&packet.len())||
+        word(packet,0)!=kind||word(packet,4) as usize!=packet.len()||word(packet,16)!=0||word(packet,20)!=0{return Err(LayerError::Invalid);}
     let count=word(packet,12) as usize;
     if !(1..=MAX_PLACEMENTS).contains(&count){return Err(LayerError::Invalid);}
     let body_at=HEADER+ROW*count;
     if body_at>packet.len()||word(packet,8) as usize!=packet.len()-body_at{return Err(LayerError::Invalid);}
-    let frame=LayerDrawFrame::decode(&packet[body_at..],pages,false)?;
-    let mut placements=Vec::with_capacity(count);
-    for row in packet[HEADER..body_at].chunks_exact(ROW){
-        let item=LayerPlacement::decode(row)?;
-        ledger.resolve(item.layer)?;placements.push(item.physical(frame.header.size,physical)?);
-    }
+    let body=&packet[body_at..];
+    if !format(body,false)||word(body,16)&255!=if kind==WORLD_HUD{0}else{255}{return Err(LayerError::Invalid);}
+    let rows=packet[HEADER..body_at].chunks_exact(ROW).map(LayerPlacement::decode).collect::<Result<Vec<_>>>()?;
+    Ok((body,rows))
+}
+pub(crate) fn decode_world_hud(packet:&[u8])->Result<(&[u8],Vec<LayerPlacement>)>{
+    placement_envelope(packet,WORLD_HUD)
+}
+/// Layer IDs/revisions must be committed on this very device owner before
+/// any world or HUD draw proceeds.
+pub(crate) fn validate_placements(rows:&[LayerPlacement],ledger:&LayerLedger,logical:[f32;2],physical:[u32;2])->Result<Vec<PhysicalPlacement>>{
+    rows.iter().map(|row|{ledger.resolve(row.layer)?;row.physical(logical,physical)}).collect()
+}
+pub(crate) fn decode_present(packet:&[u8],pages:&[[u32;2];PAGE_SLOTS],ledger:&LayerLedger,physical:[u32;2])->Result<LayerPresent>{
+    let (body,rows)=placement_envelope(packet,PRESENT)?;
+    let frame=LayerDrawFrame::decode(body,pages,false)?;
+    let placements=validate_placements(&rows,ledger,frame.header.size,physical)?;
     Ok(LayerPresent{frame,placements})
 }
 

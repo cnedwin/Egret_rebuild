@@ -311,3 +311,14 @@ test('each source exporter declares the new pair of capabilities for affine nati
     assert.equal(report.profile.projectClipVersion,1);
   }
 });
+
+test('source exporters negotiate layered World3D HUD separately and refuse incomplete declarations',()=>{
+  const required=['world3d','world3d.composable','ui.staticLayers','ui.staticLayersWorldHud'];
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const profile=required=>analyzeGameCapabilities({target,required,metafile:{inputs:{}}});
+    assert.equal(profile(required).admitted,true,target);
+    assert.equal(profile(required).profile.projectLayerVersion,2);
+    assert.equal(profile(required.filter(id=>id!=='ui.staticLayersWorldHud')).admitted,false);
+    assert.equal(profile(required.filter(id=>id!=='world3d.composable')).admitted,false);
+  }
+});

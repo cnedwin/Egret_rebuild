@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {encodeWorldPost} from './world3d-post.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
@@ -296,7 +297,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableLayeredHud=false } = {}) {
   if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composable))reject('segmented geometry requires an explicit composable frame');
   const residentLimit=segmentedGeometry?SEGMENT_RESIDENT_LIMIT:RESIDENT_LIMIT;
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
@@ -347,8 +348,13 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   let previous;
   let trimRequested = false;
   function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages) {
-    if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
-    const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
+    if (!(hud instanceof Uint8Array) || hud.byteLength < 24) reject('HUD length');
+    const outer=new DataView(hud.buffer,hud.byteOffset,hud.byteLength);
+    const layered=outer.getUint32(0,true)===LAYER_WORLD_HUD;
+    if(layered&&(!composable||!composableLayeredHud))reject('layered HUD is not admitted');
+    const body=layered?layerWorldHudBody(hud):hud;
+    if(body.byteLength>BYTE_LIMIT)reject('HUD length');
+    const h=new DataView(body.buffer,body.byteOffset,body.byteLength);
     if ((!hudFormats.has(h.getUint32(0, true)) && !(composable && h.getUint32(0,true)===0x37524745)) || h.getUint8(16) !== 0) reject('transparent HUD required');
     if (mixed && h.getUint32(0,true)!==0x32524745) reject('mixed materials require a transparent EGR2 HUD');
     if (

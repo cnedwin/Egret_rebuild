@@ -15,7 +15,9 @@ export async function openEngineProject(definition, host, {
   const native = {projectFrameVersion: () => clipAdmitted ? 7 : subtreeEffects || maskAdmitted ? 6 : 0, projectMaskVersion:()=>maskAdmitted ? 1 : 0, projectClipVersion:()=>clipAdmitted ? 1 : 0, state: value => state(JSON.parse(value)), editorHost:host.host};
   if (host.audio) native.playSound = name => host.audio.play(name);
   const wantsLayers=definition.requires?.includes('ui.staticLayers')===true;
-  if(wantsLayers&&(transparentStage||typeof host.createStaticLayers!=='function'))throw Error('Native retained layers require a standalone 2D owner');
+  if(wantsLayers&&(typeof host.createStaticLayers!=='function'||(transparentStage&&
+    (!definition.requires?.includes('ui.staticLayersWorldHud')||!host.sharedGameCapabilities?.includes('ui.staticLayersWorldHud')))))
+    throw Error('Native retained layers require standalone 2D or admitted composable layered HUD');
   const project = createPlayerProject(definition, native, undefined, services => ({
     ...services,
     assets: host.assets,
