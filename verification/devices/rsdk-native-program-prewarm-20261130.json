@@ -1,0 +1,166 @@
+{
+  "date": "2026-11-30T10:59:14.365Z",
+  "desktop": {
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "scope": "Actual Windows RTX GLES3 owner program preparation, paired fresh contexts. Driver compiler cache may persist, scoped CPU function times only. Original program catalog private source used for compilation, not for full-game image evidence.",
+    "rows": [
+      {
+        "mode": "cold",
+        "tag": "a",
+        "prepareMs": 0,
+        "firstSubmitMs": 840.4225,
+        "programsBefore": 0,
+        "programsAfter": 16,
+        "pixelSha256": "1db6786d9bcb5436b3d499310a3ca828ce06897793fe958a04abb8463e621fa5",
+        "geometryBytes": 592
+      },
+      {
+        "mode": "warm",
+        "tag": "a",
+        "prepareMs": 1011.5962,
+        "firstSubmitMs": 65.381,
+        "programsBefore": 22,
+        "programsAfter": 22,
+        "pixelSha256": "1db6786d9bcb5436b3d499310a3ca828ce06897793fe958a04abb8463e621fa5",
+        "geometryBytes": 592
+      },
+      {
+        "mode": "warm",
+        "tag": "b",
+        "prepareMs": 1018.2696,
+        "firstSubmitMs": 66.6594,
+        "programsBefore": 22,
+        "programsAfter": 22,
+        "pixelSha256": "1db6786d9bcb5436b3d499310a3ca828ce06897793fe958a04abb8463e621fa5",
+        "geometryBytes": 592
+      },
+      {
+        "mode": "cold",
+        "tag": "b",
+        "prepareMs": 0,
+        "firstSubmitMs": 820.1495,
+        "programsBefore": 0,
+        "programsAfter": 16,
+        "pixelSha256": "1db6786d9bcb5436b3d499310a3ca828ce06897793fe958a04abb8463e621fa5",
+        "geometryBytes": 592
+      }
+    ],
+    "pixelExact": true,
+    "original": {
+      "catalogBytes": 16776,
+      "catalogSha256": "09c4395c8ad84aff09b83fe2c9b828bda77a16eac84b26958ccd609cbfabcad0",
+      "preparedPrograms": 38,
+      "prepareMs": 2715.8999,
+      "beforeVisibleGeometryBytes": 0
+    },
+    "retirement": "Actual GL completed-world return to UI verified program, geometry and instance counts all zero."
+  },
+  "android": {
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true
+    },
+    "status": "passed",
+    "artifact": {
+      "bytes": 64560015,
+      "sha256": "65e3775d36fb5a41b8905249c59ace38205b9ab2931692c43acae55373b1f7ea"
+    },
+    "profile": "trimmed V8/native GLES3",
+    "cases": [
+      {
+        "name": "initial",
+        "state": {
+          "changed": false,
+          "preparedPrograms": 12,
+          "prepareMs": 234
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 8872,
+          "dispatchToEnqueueUs": 1755,
+          "enqueueToCallbackUs": 964,
+          "generationUs": 1593,
+          "copyUs": 21
+        },
+        "geometryBatchBridgeBytes": 2428
+      },
+      {
+        "name": "particle-change",
+        "state": {
+          "changed": true,
+          "preparedPrograms": 12,
+          "prepareMs": 234
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9920,
+          "dispatchToEnqueueUs": 2292,
+          "enqueueToCallbackUs": 1405,
+          "generationUs": 2003,
+          "copyUs": 38
+        },
+        "geometryBatchBridgeBytes": 2428
+      },
+      {
+        "name": "clear",
+        "state": {
+          "changed": false,
+          "preparedPrograms": 12,
+          "prepareMs": 234
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9777,
+          "dispatchToEnqueueUs": 1795,
+          "enqueueToCallbackUs": 1531,
+          "generationUs": 1503,
+          "copyUs": 31
+        },
+        "geometryBatchBridgeBytes": 4856
+      }
+    ],
+    "reuse": {
+      "pixels": 1503502,
+      "different": 0,
+      "max": 0,
+      "mean": 0
+    },
+    "change": {
+      "pixels": 1503502,
+      "different": 28769,
+      "max": 109,
+      "mean": 0.9026625837544613
+    },
+    "clear": {
+      "pixels": 1503502,
+      "different": 0,
+      "max": 0,
+      "mean": 0
+    },
+    "recovery": {
+      "contexts": 2,
+      "compare": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      }
+    }
+  },
+  "harmony": {
+    "status": "unsigned commercial SDK HAP build; controlled JS mailbox tests",
+    "bytes": 3529629,
+    "sha256": "8331aecf10de2eabecd2ee3000d865d6b51e28c33c151f95062135aa66bb9400"
+  },
+  "retainedFailures": [
+    "First desktop warm case proved a HUD-only frame retired the prepared owner; fixed and reran.",
+    "First Fold7 opening returned AggregateError; diagnostic second run revealed ReferenceError: btoa is not defined in trimmed V8; fixed by host-neutral catalog Base64 and bounded initial EGL wait. Third passed."
+  ],
+  "limits": [
+    "No paired mobile cold/warm timing or entire game startup claim.",
+    "CPU call timing is not GPU execution.",
+    "No Apple arbitrary GLSL capability, no physical Harmony program timing."
+  ]
+}

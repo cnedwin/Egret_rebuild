@@ -21,7 +21,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     composableSamplers:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=8,
     composableAdvancedTransparency:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=9,
     composableGlslHooks:Number.isInteger(globalThis.EgretHarmonyWorldComposableGlslHooksVersion)&&globalThis.EgretHarmonyWorldComposableGlslHooksVersion>=1,
-    composableTiledLights:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=10},
+    composableTiledLights:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=10,
+    nativeProgramPrewarm:Number.isInteger(globalThis.EgretHarmonyWorldProgramPrewarmVersion)&&globalThis.EgretHarmonyWorldProgramPrewarmVersion>=1},
   globalThis.EgretHarmonyAudio);
 globalThis.EgretHarmonyHasAssets = Object.keys(manifest).length > 0;
 globalThis.EgretHarmonyHasNetwork = networkEnabled;
@@ -43,6 +44,8 @@ globalThis.EgretHarmonyEditorResult = (id, confirmed, text) => session.editorRes
 globalThis.EgretHarmonyEditorEvent = (id,type,text) => session.editorEvent(id,type,text);
 globalThis.EgretHarmonyNetworkRequests = () => JSON.stringify(session.networkRequests());
 globalThis.EgretHarmonyNetworkResult = (id, ok, text) => session.networkResult(id, ok, text);
+globalThis.EgretHarmonyProgramRequests = () => session.programRequests();
+globalThis.EgretHarmonyProgramResult = (id,count) => session.programResult(id,count);
 globalThis.EgretHarmonyFrame = (tick, epoch, previous) => session.frame(tick, epoch, previous);
 globalThis.EgretHarmonyWorldGeometryBatch = (epoch, frameId, ordinal) => session.worldGeometryBatch(epoch, frameId, ordinal);
 globalThis.EgretHarmonyRecoverWorldFrame = (epoch, frameId) => session.recoverWorldFrame(epoch, frameId);

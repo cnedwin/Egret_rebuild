@@ -117,6 +117,13 @@ impl Default for ShadowMap {
 }
 
 impl ShadowMap {
+    // Preserve any existing target; size zero compiles without allocating a depth image.
+    pub(super) unsafe fn prewarm_programs(&mut self) -> bool {
+        self.prepare(self.size) && self.prepare_instances()
+    }
+    pub(super) fn program_count(&self) -> usize {
+        usize::from(self.program!=0)+usize::from(self.instance_program!=0)
+    }
     pub unsafe fn trim(&mut self, size: u32) {
         if size == self.size { return; }
         glDeleteTextures(1, &self.texture);

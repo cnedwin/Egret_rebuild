@@ -69,7 +69,8 @@ declare module '@egret/android-player-portable' {
 declare module '@egret/native-world3d' {
   import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D } from '@egret/engine/world3d';
   import type { PlayerAssets } from '@egret/android-player-project';
-  import type { PortablePage } from '@egret/android-player-portable';
+  import type { PortablePage, PortableHost } from '@egret/android-player-portable';
+  export function prepareNativeWorldPrograms(host:PortableHost,declarations?:ReadonlyArray<{shader:CustomShader3D,variants?:readonly number[]}>,options?:Readonly<{signal?:AbortSignal}>):Promise<Readonly<{preparedPrograms:number}>>;
   /** Native scene-linear post parameters; the transparent 2D HUD is composed afterwards. */
   export interface NativeWorldPostOptions {
     readonly exposure?: number;

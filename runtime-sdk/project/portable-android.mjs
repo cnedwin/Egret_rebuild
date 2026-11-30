@@ -96,7 +96,8 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     ...(worldVersion >= 8 ? ['world3d.transparent'] : []),
     ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
-    ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor'] : [])
+    ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor',
+      ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[])] : [])
   ];
   const scene = createPortableScene(bridge,host => {
     const raster = createPlayerRaster(native,host.signal);

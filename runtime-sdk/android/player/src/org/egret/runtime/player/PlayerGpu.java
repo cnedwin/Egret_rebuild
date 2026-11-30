@@ -39,6 +39,12 @@ final class PlayerGpu {
         try{return worldComposableGlslHooksVersionNative();}
         catch(UnsatisfiedLinkError ignored){return 0;}
     }
+    private static native int worldProgramPrewarmVersionNative();
+    static int worldProgramPrewarmVersion(){
+        try{return worldProgramPrewarmVersionNative();}
+        catch(UnsatisfiedLinkError ignored){return 0;}
+    }
+    static native int prepareWorldPrograms(long handle,ByteBuffer catalog);
     static native long create();
     static native long worldGeometryBytes(long handle);
     private static native long[] worldInstanceStatsNative(long handle, int wireBytes, long frameId);

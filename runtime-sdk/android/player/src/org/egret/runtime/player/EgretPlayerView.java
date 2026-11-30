@@ -104,6 +104,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         registered.put("egret.music.position", music::position);
         registered.put("egret.music.play", (json, reply) -> music.play(project, json, reply));
         registered.put("egret.music.stop", (json, reply) -> { music.stop(); reply.resolve("true"); return null; });
+        registered.put("egret.prepareWorldPrograms", this::prepareWorldPrograms);
         hostServices = new ProjectHostServices(registered, task -> ui.post(task), (id, ok) -> {
             if (!ending && scripts != null) scripts.invoke("EgretPlayerProject.hostResult(" + id + "," + ok + ")");
         }, error -> ui.post(() -> notifyError("Channel cleanup failed: " + error.getClass().getSimpleName())));
@@ -239,6 +240,42 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     boolean isPlaying() { return foreground && scriptReady && !ending; }
+
+    /** Queue trusted catalog preparation on the same GL owner as subsequent draws. */
+    private Runnable prepareWorldPrograms(String json, ProjectHostServices.Reply reply){
+        final byte[] catalog;
+        try{
+            if(PlayerGpu.worldProgramPrewarmVersion()<1)throw new IllegalArgumentException("Unavailable native program preparation");
+            Object encoded=new JSONObject(json).get("catalog");
+            if(!(encoded instanceof String)||((String)encoded).length()>65500)throw new IllegalArgumentException("Invalid native program catalog");
+            catalog=android.util.Base64.decode((String)encoded,android.util.Base64.NO_WRAP);
+            if(catalog.length>49120)throw new IllegalArgumentException("Native program catalog exceeds host request limit");
+        }catch(JSONException|IllegalArgumentException failure){reply.reject("Invalid native program preparation: "+failure.getMessage());return null;}
+        java.util.concurrent.atomic.AtomicBoolean canceled=new java.util.concurrent.atomic.AtomicBoolean();
+        long deadline=SystemClock.elapsedRealtime()+30000;
+        final int requestedEpoch=epoch;
+        Runnable schedulePrepare=new Runnable(){@Override public void run(){
+            if(canceled.get())return;
+            if(ending||surface==null||requestedEpoch!=epoch){reply.reject("Native program preparation retired");return;}
+            // Script opening can precede Activity attachment; await the real EGL owner.
+            if(!foreground||!gpuReady){
+                if(SystemClock.elapsedRealtime()>=deadline){reply.reject("Native program preparation timed out");return;}
+                ui.postDelayed(this,16);return;
+            }
+            final int token=epoch;
+            surface.queueEvent(()->{
+                if(canceled.get())return;
+                int result=token==epoch?graphics.prepareWorldPrograms(catalog):-1;
+                ui.post(()->{
+                    if(canceled.get())return;
+                    if(result<=0||token!=epoch||ending||!foreground)reply.reject("Native program preparation failed or context retired");
+                    else reply.resolve("{\"preparedPrograms\":"+result+"}");
+                });
+            });
+        }};
+        schedulePrepare.run();
+        return ()->{canceled.set(true);ui.removeCallbacks(schedulePrepare);};
+    }
 
     void started() {
         if (ending || scriptReady) return;

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Prepare native material and shadow programs",
+    "body": "Expose cancellable bounded GLSL and built-in program preparation on GLES hosts. Keep loading HUD from retiring a pending prepared owner and restore normal world-exit ownership. Real Windows and Fold7 fixtures validate native calls, pixels and lifecycle; no full-game latency claim."
+  },
+  "zh": {
+    "title": "原生材质与阴影程序预准备",
+    "body": "GLES 宿主提供可取消有界 GLSL 及内置程序准备。避免 Loading UI 提前释放待用程序所有者，并保留世界退出释放语义。Windows 与 Fold7 实测原生接口、像素及生命周期，不声称整游戏延迟收益。"
+  }
+}

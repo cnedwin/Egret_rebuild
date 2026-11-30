@@ -110,17 +110,19 @@ bool RuntimeHost::Attach() {
         if (!renderer_) throw std::runtime_error("Cannot create Rust renderer");
         ++epoch_;
         presentedWorld_ = -1;
-        if (!scene_.Publish(PageWriter())) {
+        if (ready_ && !scene_.Publish(PageWriter())) {
             Detach();
             if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony atlas recovery exhausted");
             return false;
         }
+        pagesPublished_=ready_;
         return true;
     } catch (...) { Detach(); throw; }
 }
 
 void RuntimeHost::Detach(bool lost) noexcept {
     presentedWorld_ = -1;
+    pagesPublished_=false;
     if (renderer_) {
         // Never issue GL deletion against a different or lost context generation.
         if (!lost && display_ != EGL_NO_DISPLAY && context_ != EGL_NO_CONTEXT && surface_ != EGL_NO_SURFACE &&
@@ -151,15 +153,25 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     last_ = now;
     scene_.Advance(elapsed_);
     ready_ = scene_.Ready(width_, height_);
-    if (!ready_) return false;
-    width = width_; height = height_;
-    if (!surfaceId_) return true;
-    if (!Attach()) return true;
+    const bool preparing=scene_.HasProgramPreparation();
+    if (!ready_&&!preparing) return false;
+    if(ready_){width = width_; height = height_;}
+    if (!surfaceId_) return ready_;
+    if (!Attach()) return ready_;
     if ((eglGetCurrentContext() != context_ || eglGetCurrentSurface(EGL_DRAW) != surface_) &&
         !eglMakeCurrent(display_, surface_, surface_, context_)) {
         Detach(eglGetError() == EGL_CONTEXT_LOST);
         if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony context bind recovery exhausted");
-        return true;
+        return ready_;
+    }
+    // Only a real EGL context can acknowledge a prepared program catalog.
+    if(preparing)scene_.PreparePrograms([this](const uint8_t* data,size_t length){return egret_renderer_prepare_world_programs(renderer_,data,length);});
+    if(!ready_)return false;
+    if(!pagesPublished_){
+        if(!scene_.Publish(PageWriter())){
+            Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony atlas recovery exhausted");return true;
+        }
+        pagesPublished_=true;
     }
     EGLint physicalWidth = 0, physicalHeight = 0;
     if (!eglQuerySurface(display_, surface_, EGL_WIDTH, &physicalWidth) ||

@@ -78,3 +78,11 @@ E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性�
 在 RTX 5090 Laptop（ANGLE D3D11 GLES3）上，v8 组合夹具在同一帧完成方向光阴影、平面反射、不同采样器的 PBR 贴图、实例加法粒子、HDR Bloom/FXAA 与 EGR6 色彩矩阵 UI。未变化的反射复用像素精确一致；粒子变更产生 1,175 个不同像素，HUD 蓝色探针精确。首次驻留几何批传输 2,428 字节，后续归零；实例更新为 288、0 和 16 字节，反射更新／复用时为 6／4 次世界绘制。新上下文完整回放精确，退出后几何与实例资源归零。
 
 独立裁剪 V8 GLES3 Release 验收 APK 在实体 Fold7（Android 17）执行组合场景。共对照 1,503,502 个画面像素：复用、切后台重建（两个上下文）和清除粒子变更均精确一致；实际输入改变 28,796 个像素。短时帧提交间隔 p95 为 9.05–9.84 ms（30 帧预热后 180 样本），不属于完整游戏或同机成对性能结论。稳态几何传输未增加；测试退出独立 Activity 并恢复原前台。[组合真机回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composed-pipeline-20261130.json)。更广原生能力一致性、实体 iOS／鸿蒙、完整原作仍待验收。
+
+## R6 原生材质程序预准备
+
+独立协商 `world3d.nativeProgramPrewarm` 的 Android 与鸿蒙 GLES 宿主支持从 `@egret/native-world3d` 调用 `await prepareNativeWorldPrograms(host, declarations, {signal})`。组合世界编码器须使用同一不可变着色程序声明。不传声明时准备八个原生材质／实例和阴影程序。借用既有可取消宿主具名动作，接纳最长 49,120 字节的有界 Base64 目录，在真实当前 GLES 所有者上编译，包括游戏打开期间。只有已经准备但尚未持有场景数据的程序所有者可以跨 Loading UI 帧保留；一旦真实绘制世界，退出世界即按既有语义释放。上下文丢失后失效。返回数量是已驻留的材质／阴影程序，不涵盖全部 GPU 管线，准备不提交或确认可见帧。Metal 不声明任意 GLSL 预准备。GLES 对脚本调用者异步，但不保证 GPU 驱动并行链接。
+
+Windows RTX 5090 Laptop/ANGLE 自制 hook 夹具独立上下文冷／热／热／冷提交分别为 840.42／65.38／66.66／820.15 ms。准备本身分别需 1,011.60 和 1,018.27 ms；四轮画面一致，已准备的 22 个材质／阴影程序在首次绘制期间不增加。首轮暴露 Loading HUD 会提前释放目录的缺陷，修正后世界退出复验程序、几何和实例均归零。私有原版《风雪山神庙》目录（16,776 字节，七组声明）在不含几何时编译 38 个程序耗时 2,715.90 ms；不分发原作源码。以上为局部 CPU 调用时长；提前准备更多变体增加总工作量，不宣称点击到首帧或整游戏性能提升。
+
+实体 Fold7 独立裁剪 V8 GLES3 夹具通过异步动作报告 12 个已准备程序、234 ms 准备请求。输入、复用、后台恢复和清除通过：1,503,502 个像素中变更 28,769，其他对照精确一致。前两次在绘制前失败，裁剪 V8 缺少浏览器 `btoa`；改用便携编码并补回归后通过。鸿蒙邮箱回归覆盖布局就绪前准备、取消及重试，商用 SDK Release 未签名 HAP 构建通过；实体鸿蒙时长及 iOS 原生管线准备度分别验收。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-program-prewarm-20261130.json)。
