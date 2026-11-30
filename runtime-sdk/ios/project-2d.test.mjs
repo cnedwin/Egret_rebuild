@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createEngine, Sprite} from '@egret/engine';
+import {Bitmap,copyImageData2DPixels,createAssetRef,createAssetType,createEngine,createImageData2D,createTexture,isTexture,Sprite} from '@egret/engine';
+import {createIosScene} from './scene.mjs';
 import {createPortableScene} from '../project/portable-scene.mjs';
 
 async function openEffect(host) {
@@ -53,4 +54,42 @@ test('an iOS 2D slot retains its published page across a refused replacement and
     assert.equal(epoch,2);assert.equal(captures,1);
     assert.deepEqual(signals,[['upload',1],['upload',2],['upload',2]]);
   } finally {await scene.close();}
+});
+
+async function openAlphaMask(host) {
+  const engine=await createEngine({host}),scope=engine.createScope();
+  try {
+    const source=createImageData2D({width:2,height:1,pixels:Uint8Array.of(200,0,0,255,0,255,0,64)});
+    const type=createAssetType('ios-native-alpha-mask',isTexture);
+    engine.assets.register(type,{load:()=>createTexture(source),dispose:texture=>texture.dispose()});
+    const lease=scope.use(await engine.assets.acquire(createAssetRef(type,'mask')));
+    const mask=scope.use(new Bitmap(lease)),sprite=engine.stage.addChild(scope.use(new Sprite()));
+    sprite.graphics.beginFill(0xffffff).drawRect(2,2,4,4).endFill();
+    sprite.renderEffect={alphaMask:mask,maskRect:{x:2,y:2,width:4,height:4}};
+    return {width:8,height:8,pages:[{source,width:2,height:1,slot:1,pixels:()=>copyImageData2DPixels(source)}],
+      capture:()=>engine.captureSharedFrame({width:8,height:8,clearColor:0,clearAlpha:1,outputAlpha:'opaque'}),
+      async close(){try{scope.dispose();}finally{await engine.dispose();}}};
+  } catch(error){scope.dispose();await engine.dispose();throw error;}
+}
+
+test('iOS alpha mask is independently negotiated from EGR6 and keeps legacy hosts strict',async()=>{
+  for(const [version,supported] of [[undefined,false],[0,false],[1.5,false],[1,true]]){
+    let available;
+    const bridge={upload:()=>true,release:()=>true,...(version!==undefined&&{projectMaskVersion:()=>version})};
+    const game=createIosScene(bridge,host=>{
+      available=host.sharedGameCapabilities.includes('ui.alphaMask');
+      return openAlphaMask(host);
+    });
+    await game.start();
+    try{
+      assert.equal(available,supported);
+      assert.equal(game.publish(),true);
+      if(!supported)assert.throws(()=>game.frame(0),/mask/i);
+      else {
+        const packet=Buffer.from(game.frame(0));
+        assert.equal(packet.toString('ascii',0,4),'EGR6');
+        assert.equal(packet.readUInt32LE(28)&8,8);
+      }
+    }finally{await game.close();}
+  }
 });

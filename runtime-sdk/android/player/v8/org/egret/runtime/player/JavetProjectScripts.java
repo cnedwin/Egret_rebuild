@@ -320,6 +320,7 @@ public final class JavetProjectScripts extends ScriptSession {
         }
         @V8Function public void page(int id, int width, int height, String rgba) { pages.publish(id, width, height, rgba); }
         @V8Function public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
+    @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @V8Function public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @V8Function public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }

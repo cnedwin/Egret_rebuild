@@ -299,6 +299,8 @@ unsafe fn decode(
 ) -> i32 {
     // Each call ends the lifetime of the preceding palette, including rejected frames.
     let mut state = world.as_mut();
+    let mut pages = pages.as_mut();
+    if let Some(pages) = pages.as_deref_mut() { pages.invalidate_project_masks(); }
     // Every final draw consumes its staged chain, including a malformed or refused draw.
     let staged = state.as_deref_mut().map(|s| std::mem::take(&mut s.staged)).unwrap_or_default();
     if let Some(state) = state.as_deref_mut() {
@@ -315,7 +317,7 @@ unsafe fn decode(
     }
     let Some(out) = out.as_mut() else { return 1; };
     *out = EgretDecoded3D::default();
-    let (Some(state), Some(pages)) = (state, pages.as_mut()) else { return 1; };
+    let (Some(state), Some(pages)) = (state, pages) else { return 1; };
     if packet.is_null() || !(160..=TEXTURED_LIMIT).contains(&length)
         || !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height)
         || crate::project_target_budget::capacity_with_shadow([width,height], true, 0, &[], &[]).is_none() {

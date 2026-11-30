@@ -236,11 +236,11 @@ function canReuse(saved, cmd, material, frame, slots) {
 
 // Only the project player feeds this encoder immutable Engine captures. A command
 // can keep its identity while its material, atlas entry or page binding changes.
-export function createCapturedProjectEncoder({subtreeEffects = true} = {}) {
+export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false} = {}) {
   const records = [];
   return {
     encode(frame, frameId, pageIds) {
-      try { return encode(frame, frameId, pageIds, records, subtreeEffects); }
+      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask); }
       catch (error) { records.length = 0; throw error; }
     },
     clear() { records.length = 0; }
@@ -249,11 +249,11 @@ export function createCapturedProjectEncoder({subtreeEffects = true} = {}) {
 
 // pageIds is the project's Map from the original ImageData2D object to the
 // resident slot uploaded by its native host. Capture-local page order can vary.
-export function encodeProjectFrame(frame, frameId, pageIds) {
-  return encode(frame, frameId, pageIds);
+export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false} = {}) {
+  return encode(frame, frameId, pageIds, undefined, true, alphaMask);
 }
 
-function encode(frame, frameId, pageIds, records, subtreeEffects = true) {
+function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false) {
   if (frame.profile !== 'egret.shared-frame2d/1' || frame.colorRecipe !== 'egret.linear-srgb-pma/1' ||
       frame.targetRepresentation !== 'egret.srgb-pma8-target/1' ||
       !(frame.outputAlpha === 'premultiplied' || (frame.outputAlpha === 'opaque' && frame.clearAlpha === 1)))
@@ -290,7 +290,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true) {
         stack ??= [];
         if (++groupCount > MAX_EFFECT_GROUPS || stack.length >= MAX_EFFECT_DEPTH)
           throw new RangeError('Project effect group limit exceeded');
-        const group = prepareProjectEffect(effect, clipBounds(effect.clips, frame.width, frame.height));
+        const group = prepareProjectEffect(effect, clipBounds(effect.clips, frame.width, frame.height), slots, alphaMask);
         stack.push(command.boundaryId);
         groups.set(command, group);
         markerBytes += group.length;

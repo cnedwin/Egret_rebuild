@@ -8,6 +8,11 @@ final class PlayerGpu {
 
     static final int MISSING_WORLD_BASE = 4;
     static native int projectFrameVersion();
+    private static native int projectMaskVersionNative();
+    static int projectMaskVersion() {
+        try { return projectMaskVersionNative(); }
+        catch (UnsatisfiedLinkError ignored) { return 0; }
+    }
     private static native int portableWorldVersionNative();
     // A mismatched old native library must not advertise a newer wire contract.
     static int portableWorldVersion() {

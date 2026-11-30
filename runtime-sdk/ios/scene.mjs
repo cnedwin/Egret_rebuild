@@ -14,6 +14,8 @@ export function createIosScene(bridge,openGame) {
   const mixedWorld3D=instancedWorld3D && Number.isInteger(mixedVersion) && mixedVersion>=1;
   const composableVersion=typeof bridge.worldComposableVersion==='function' ? bridge.worldComposableVersion() : 0;
   const composableWorld3D=mixedWorld3D && Number.isInteger(composableVersion) && composableVersion>=1;
+  const maskVersion=typeof bridge.projectMaskVersion==='function' ? bridge.projectMaskVersion() : 0;
+  const alphaMask=Number.isInteger(maskVersion) && maskVersion>=1;
   const editorVersion=typeof bridge.textEditorVersion==='function' ? bridge.textEditorVersion() : 0;
   const editorAdmitted=Number.isInteger(editorVersion) && editorVersion>=1 && typeof bridge.editorWake==='function';
   let scene;
@@ -33,7 +35,7 @@ export function createIosScene(bridge,openGame) {
     const images = createIosImages(bridge,host.signal);
     const raster = createIosRunRaster(bridge,host,images);
     return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images}),...(raster && {raster})}));
-  },'iOS',{advanced2D:true,instancedWorld3D,mixedWorld3D,composableWorld3D,sharedGameCapabilities:[
+  },'iOS',{advanced2D:true,alphaMask,instancedWorld3D,mixedWorld3D,composableWorld3D,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
     ...(editorAdmitted ? ['host.textEditor'] : [])
   ]});

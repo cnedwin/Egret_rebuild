@@ -7,9 +7,11 @@ import {createPlayerProject} from './player-project.mjs';
  * The player still owns the engine, Scope, frame clock and texture bindings.
  */
 export async function openEngineProject(definition, host, {
-  raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false, transparentStage = false
+  raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false, alphaMask = host.sharedGameCapabilities?.includes('ui.alphaMask') === true, transparentStage = false
 } = {}) {
-  const native = {projectFrameVersion: () => subtreeEffects ? 6 : 0, state: value => state(JSON.parse(value)), editorHost:host.host};
+  // An option narrows a native host's advertised mask capability; it never expands it.
+  const maskAdmitted=alphaMask===true && (host.sharedGameCapabilities===undefined || host.sharedGameCapabilities.includes('ui.alphaMask'));
+  const native = {projectFrameVersion: () => subtreeEffects || maskAdmitted ? 6 : 0, projectMaskVersion:()=>maskAdmitted ? 1 : 0, state: value => state(JSON.parse(value)), editorHost:host.host};
   if (host.audio) native.playSound = name => host.audio.play(name);
   const project = createPlayerProject(definition, native, undefined, services => ({
     ...services,

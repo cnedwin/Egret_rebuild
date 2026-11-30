@@ -128,6 +128,7 @@ final class PlayerScripts extends ScriptSession {
             catch (RuntimeException e) { owner.reportFailure("Cannot publish project page: " + e); }
         }
         @JavascriptInterface public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
+    @JavascriptInterface public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @JavascriptInterface public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @JavascriptInterface public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @JavascriptInterface public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }

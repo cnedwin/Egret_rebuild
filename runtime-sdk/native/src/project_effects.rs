@@ -77,6 +77,11 @@ struct Program {
     strength: i32,
     inner: i32,
     knockout: i32,
+    has_mask: i32,
+    mask_inverse: i32,
+    mask_translate: i32,
+    mask_rect: i32,
+    stage_scale: i32,
 }
 
 impl Program {
@@ -97,9 +102,15 @@ impl Program {
             strength: uniform(b"strength\0"),
             inner: uniform(b"inner\0"),
             knockout: uniform(b"knockout\0"),
+            has_mask: uniform(b"hasMask\0"),
+            mask_inverse: uniform(b"maskInverse\0"),
+            mask_translate: uniform(b"maskTranslate\0"),
+            mask_rect: uniform(b"maskRect\0"),
+            stage_scale: uniform(b"stageScale\0"),
         };
         let content = uniform(b"content\0");
         let spread = uniform(b"spreadImage\0");
+        let mask = uniform(b"maskImage\0");
         if [
             p.operation,
             p.radius,
@@ -113,8 +124,9 @@ impl Program {
             p.strength,
             p.inner,
             p.knockout,
+            p.has_mask, p.mask_inverse, p.mask_translate, p.mask_rect, p.stage_scale,
             content,
-            spread,
+            spread, mask,
         ]
         .contains(&-1)
         {
@@ -124,6 +136,7 @@ impl Program {
         glUseProgram(name);
         glUniform1i(content, 0);
         glUniform1i(spread, 1);
+        glUniform1i(mask, 2);
         if glGetError() != 0 {
             glDeleteProgram(name);
             return None;
@@ -131,10 +144,12 @@ impl Program {
         Some(p)
     }
 
-    unsafe fn pass(&self, op: i32, radius: i32, target: u32, source: u32, spread: u32) {
+    unsafe fn pass(&self, op: i32, radius: i32, target: u32, source: u32, spread: u32, mask: u32) {
         glBindFramebuffer(FRAMEBUFFER, target);
         // Never leave a destination image bound to an active sampler, even for a branch
         // of the shader which does not sample that unit.
+        glActiveTexture(TEXTURE0 + 2);
+        glBindTexture(TEXTURE_2D, mask);
         glActiveTexture(TEXTURE0 + 1);
         glBindTexture(TEXTURE_2D, spread);
         glActiveTexture(TEXTURE0);
@@ -204,6 +219,7 @@ impl Effects {
         physical: [u32; 2],
         logical: [f32; 2],
         fullscreen_vao: u32,
+        mask_texture: Option<u32>,
     ) {
         let parent = if depth == 0 {
             base
@@ -233,11 +249,13 @@ impl Effects {
                 scratch.framebuffer,
                 source,
                 source,
+                source,
             );
             p.pass(
                 1,
                 kernel.blur[1],
                 self.targets[depth].framebuffer,
+                scratch.texture,
                 scratch.texture,
                 scratch.texture,
             );
@@ -249,7 +267,7 @@ impl Effects {
             let scratch = self.targets[depth + 1];
             glUniform1i(p.outline, i32::from(glow.outline));
             glUniform2i(p.shift, kernel.shift[0], -kernel.shift[1]);
-            p.pass(2, kernel.spread[0], scratch.framebuffer, source, source);
+            p.pass(2, kernel.spread[0], scratch.framebuffer, source, source, source);
             alpha_texture = scratch.texture;
             vertical_radius = kernel.spread[1];
             let channel = |at: u32| decode_srgb((glow.color >> at) as u8) as f32;
@@ -270,11 +288,22 @@ impl Effects {
             glUniformMatrix4fv(p.matrix, 1, FALSE, column_major.as_ptr());
             glUniform4f(p.bias, m[4] / 255., m[9] / 255., m[14] / 255., m[19] / 255.);
         }
+        glUniform1i(p.has_mask, i32::from(group.mask.is_some()));
+        if let Some(mask) = &group.mask {
+            let [a,b,c,d,tx,ty] = mask.inverse;
+            let [x,y,w,h] = mask.rect;
+            glUniform4f(p.mask_inverse, a,b,c,d);
+            glUniform2f(p.mask_translate, tx,ty);
+            glUniform4f(p.mask_rect, x,y,w,h);
+            glUniform2f(p.stage_scale, logical[0]/physical[0] as f32, logical[1]/physical[1] as f32);
+        }
         glEnable(SCISSOR_TEST);
         glScissor(clip[0], clip[1], clip[2], clip[3]);
         glEnable(BLEND);
         glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA);
-        p.pass(3, vertical_radius, parent, source, alpha_texture);
+        p.pass(3, vertical_radius, parent, source, alpha_texture, mask_texture.unwrap_or(source));
+        glActiveTexture(TEXTURE0 + 2);
+        glBindTexture(TEXTURE_2D, 0);
         glActiveTexture(TEXTURE0 + 1);
         glBindTexture(TEXTURE_2D, 0);
         glActiveTexture(TEXTURE0);

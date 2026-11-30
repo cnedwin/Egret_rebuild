@@ -8,7 +8,7 @@ declare module '@egret/native-game' {
   import type { createPortableWorld3D, PortableWorldView } from '@egret/native-world3d';
 
   export type SharedGameCapability =
-    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'ui' | 'ui.text' | 'ui.glyphs' | 'images' | 'network'
+    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'ui' | 'ui.text' | 'ui.glyphs' | 'ui.alphaMask' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
     | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable'
     | 'host.textEditor';
