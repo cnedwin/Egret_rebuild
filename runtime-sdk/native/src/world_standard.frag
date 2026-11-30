@@ -48,6 +48,7 @@ out vec4 pixel;
 #ifdef EGRET_LIT_FRAME
 uniform vec3 fillDirection, fillColor, fogColor;
 uniform float fogDensity;
+uniform vec2 fogRange; // FOG2 near/far, zero means legacy/disabled.
 uniform int pointCount;
 uniform vec4 pointAt[8];
 uniform vec3 pointColor[8];
@@ -295,9 +296,9 @@ void main() {
     #endif
 #endif
 #ifdef EGRET_LIT_FRAME
-    if (fogDensity > 0.0) {
+    if (fogDensity > 0.0 || fogRange.y > fogRange.x) {
         vec3 delta = eye-worldPosition;
-        float visibility = exp(-fogDensity*fogDensity*dot(delta,delta));
+        float visibility = fogRange.y > fogRange.x ? 1.0 - smoothstep(fogRange.x,fogRange.y,length(delta)) : exp(-fogDensity*fogDensity*dot(delta,delta));
         result = mix(fogColor, result, visibility);
         mirrorVisibility = visibility;
     }

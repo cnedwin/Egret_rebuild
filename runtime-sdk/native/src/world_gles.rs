@@ -194,6 +194,8 @@ impl Drop for PendingInstances {
 impl PendingInstances {
     pub(super) fn group(&self, id:u32) -> Option<&GpuInstanceGroup> { self.groups.get(&id) }
 
+    pub(super) fn record_sky(&mut self){self.stats.all_calls+=1;self.stats.all_triangles+=1;}
+
     pub(super) fn record_draw(&mut self, mesh:&Mesh, group:Option<GpuInstanceGroup>) {
         let triangles=(mesh.indices.len()/12) as u64 * group.map_or(1,|g|g.count) as u64;
         self.stats.all_calls+=1;
@@ -400,7 +402,7 @@ impl WaterUniforms{
 }
 
 struct LightUniforms {
-    fill_direction: i32, fill_color: i32, fog_color: i32, fog_density: i32,
+    fill_direction: i32, fill_color: i32, fog_color: i32, fog_density: i32, fog_range:i32,
     point_count: i32, point_at: [i32; 8], point_color: [i32; 8],
     tiled_grid:i32,
     shadow_matrix: i32, shadow_params: i32, receive_shadow: i32,
@@ -444,7 +446,7 @@ impl WorldProgram {
             let locations = |name: &str| std::array::from_fn(|i| loc(format!("{name}[{i}]\0").as_bytes()));
             let u = LightUniforms {
                 fill_direction: loc(b"fillDirection\0"), fill_color: loc(b"fillColor\0"), fog_color: loc(b"fogColor\0"),
-                fog_density: loc(b"fogDensity\0"), point_count: loc(b"pointCount\0"), point_at: locations("pointAt"),
+                fog_density: loc(b"fogDensity\0"), fog_range:loc(b"fogRange\0"), point_count: loc(b"pointCount\0"), point_at: locations("pointAt"),
                 point_color: locations("pointColor"),tiled_grid:loc(b"tiledGrid\0"), shadow_matrix: loc(b"lightMatrix\0"), shadow_params: loc(b"shadowParams\0"),
                 receive_shadow: loc(b"receiveShadow\0"),
                 advanced_shadow:loc(b"advancedShadow\0"),
@@ -453,7 +455,7 @@ impl WorldProgram {
                 cascade_splits:loc(b"cascadeSplits\0"),cascade_view_depth:loc(b"cascadeViewDepth\0"),cascade_blend:loc(b"cascadeBlend\0"),
             };
             let depth = loc(b"shadowDepth\0");let tiled=loc(b"tiledLights\0");
-            if custom.is_none() && ([depth,tiled,u.tiled_grid,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.point_count,u.shadow_matrix,
+            if custom.is_none() && ([depth,tiled,u.tiled_grid,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.fog_range,u.point_count,u.shadow_matrix,
                 u.shadow_params,u.receive_shadow,u.advanced_shadow,u.cascade_splits,u.cascade_view_depth,u.cascade_blend].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1) || u.shadow_tile_matrices.contains(&-1) || u.shadow_tile_params.contains(&-1)) {
                 glDeleteProgram(program);
                 return None;
@@ -522,8 +524,30 @@ struct HookGpuProgram {color:[Option<WorldProgram>;4],shadow:[Option<ShadowHookP
 impl HookGpuProgram{
     unsafe fn destroy(&self){for p in self.color.iter().flatten(){glDeleteProgram(p.program);}for p in self.shadow.iter().flatten(){p.destroy();}}
 }
+struct SkyProgram {program:u32,vao:u32,matrix:i32,intensity:i32,tone:i32}
+impl SkyProgram {
+    unsafe fn create()->Option<Self>{
+        const V:&[u8]=concat!("#version 300 es\n",include_str!("world_sky.vert"),"\0").as_bytes();
+        const F:&[u8]=concat!("#version 300 es\n",include_str!("world_sky.frag"),"\0").as_bytes();
+        let program=link_program_diagnostic(V,F).ok()?;let loc=|name:&[u8]|glGetUniformLocation(program,name.as_ptr().cast());
+        let matrix=loc(b"inverseViewProjection\0");let intensity=loc(b"intensity\0");let tone=loc(b"tone\0");let environment=loc(b"environment\0");
+        let mut vao=0;glGenVertexArrays(1,&mut vao);
+        if vao==0||[matrix,intensity,tone,environment].contains(&-1){if vao!=0{glDeleteVertexArrays(1,&vao);}glDeleteProgram(program);return None;}
+        glUseProgram(program);glUniform1i(environment,8);Some(Self{program,vao,matrix,intensity,tone})
+    }
+    unsafe fn draw(&self,descriptor:&crate::world_frame::fog_sky::SkyCubeDescriptor,mirror:bool,tone:(f32,f32),environment:u32)->bool{
+        let Some(matrix)=descriptor.matrix(mirror) else{return false;};if environment==0{return false;}
+        glDisable(BLEND);glDisable(CULL_FACE);glEnable(DEPTH_TEST);glDepthFunc(LEQUAL);glDepthMask(FALSE);
+        glActiveTexture(TEXTURE0+8);glBindSampler(8,0);glBindTexture(TEXTURE_CUBE_MAP,environment);glActiveTexture(TEXTURE0);
+        glUseProgram(self.program);glUniformMatrix4fv(self.matrix,1,FALSE,matrix.as_ptr());glUniform1f(self.intensity,descriptor.intensity);glUniform2f(self.tone,tone.0,tone.1);
+        glBindVertexArray(self.vao);glDrawArrays(TRIANGLES,0,3);true
+    }
+    unsafe fn destroy(&self){glDeleteVertexArrays(1,&self.vao);glDeleteProgram(self.program);}
+}
+
 pub(crate) struct WorldPipeline {
     samplers:SamplerCache,
+    sky_program:Option<SkyProgram>,
     programs: [Option<WorldProgram>; 4],
     instance_programs: [Option<WorldProgram>; 2],
     water_programs:[Option<WorldProgram>;2],water:WaterTarget,
@@ -543,12 +567,13 @@ pub(crate) struct WorldPipeline {
 
 impl WorldPipeline {
     pub fn create() -> Self {
-        Self { samplers:Default::default(), programs: Default::default(), instance_programs:Default::default(), water_programs:Default::default(),water:Default::default(),instance_rows:BTreeMap::new(),
+        Self { samplers:Default::default(), sky_program:None, programs: Default::default(), instance_programs:Default::default(), water_programs:Default::default(),water:Default::default(),instance_rows:BTreeMap::new(),
             instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, hook_catalog:None,hook_programs:Vec::new(), custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), tiled:Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
     pub unsafe fn destroy(&self) {
         self.samplers.destroy();
+        if let Some(sky)=&self.sky_program{sky.destroy();}
         retire_instance_groups(&self.instance_groups,&BTreeMap::new());
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
@@ -598,7 +623,7 @@ impl WorldPipeline {
         Some(self.program_count())
     }
     pub(crate) fn program_count(&self)->usize{
-        self.programs.iter().flatten().count()+self.instance_programs.iter().flatten().count()+self.water_programs.iter().flatten().count()+self.shadow.program_count()+
+        usize::from(self.sky_program.is_some())+self.programs.iter().flatten().count()+self.instance_programs.iter().flatten().count()+self.water_programs.iter().flatten().count()+self.shadow.program_count()+
             self.hook_programs.iter().map(|row|row.color.iter().flatten().count()+row.shadow.iter().flatten().count()).sum::<usize>()
     }
 
@@ -696,6 +721,7 @@ impl WorldPipeline {
         let slot = &mut self.programs[usize::from(skin) + 2 * usize::from(lighting.enabled)];
         if slot.is_none() { *slot = WorldProgram::create(skin, lighting.enabled,None,false); }
         if slot.is_none() {return false;}
+        if frame.sky_cube.is_some()&&self.sky_program.is_none(){self.sky_program=SkyProgram::create();if self.sky_program.is_none(){return false;}}
         if !rows.is_empty() {
             let program=&mut self.instance_programs[usize::from(lighting.enabled)];
             if program.is_none() { *program=WorldProgram::create(true,lighting.enabled,None,true); }
@@ -738,7 +764,7 @@ impl WorldPipeline {
                 if !self.reflection.begin_update(plan,clear) {return false;}
                 // Never bind the target being written as a sampler, including if a previous
                 // main pass left it on unit four. Mirror geometry has its own explicit order.
-                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan),environment,None) {return false;}
+                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan),environment,None,true) {return false;}
                 self.reflection.drawn(plan);
             }
             glBindFramebuffer(FRAMEBUFFER,color_target);
@@ -749,17 +775,27 @@ impl WorldPipeline {
             if !self.water.prepare(physical,frame.post.is_some()){return false;}
             glBindFramebuffer(FRAMEBUFFER,color_target);glViewport(0,0,physical[0]as i32,physical[1]as i32);
             let split=water.desc.opaque_count as usize;
-            if !self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,Some(0..split)){return false;}
-            // Skybox (when the independent SKY1 profile is integrated) belongs here, between opaque and snapshot.
+            if !self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,Some(0..split),true){return false;}
+            // The prefix pass owns the far-depth sky; it is present in the immutable opaque copy.
             if !self.water.snapshot(color_target,physical){return false;}
-            let result=self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,Some(split..frame.draws.len()));
+            let result=self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,Some(split..frame.draws.len()),false);
             WaterTarget::unbind();result
-        }else{self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,None)}
+        }else{self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,None,true)}
     }
 
     unsafe fn draw_pass(&self,frame:&WorldFrame<'_>,white:u32,
                         pages:&[u32;crate::frame::PAGE_SLOTS],data_pages:&[u32;crate::frame::PAGE_SLOTS],
-                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>,environment:u32,phase:Option<std::ops::Range<usize>>)->bool {
+                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>,environment:u32,phase:Option<std::ops::Range<usize>>,draw_sky:bool)->bool {
+        // Match the browser's opaque -> sky -> transparent ordering. The
+        // far-depth sky fills only uncovered pixels (no depth write), so even
+        // explicit non-depth-writing opaque rows keep their declared policy.
+        let sky = |instances:&mut PendingInstances| {
+            let Some(descriptor)=&frame.sky_cube else{return true;};
+            let Some(program)=&self.sky_program else{return false;};
+            let tone=mirror.map_or((if frame.post.is_some(){0.}else{1.},1.),|p|(p.key.tone_mode as f32,f32::from_bits(p.key.tone_exposure_bits)));
+            if !program.draw(descriptor,mirror.is_some(),tone,environment){return false;}
+            instances.record_sky();true
+        };
         let mut sampling=self.samplers.bindings();
         let skin=frame.format==SKIN_MAGIC||frame.batches.is_some();
         let lighting=&frame.lighting;
@@ -840,6 +876,7 @@ impl WorldPipeline {
         let mut last_reflection = None;
         let mut last_uv = None;
         let mut last_billboard = None;
+        let mut last_fog_range=None;
         let mut blending = None;
         let mut depth_write=true;
         let main_count=plan.map_or(frame.draws.len(),|p|p.main_count);
@@ -848,6 +885,7 @@ impl WorldPipeline {
         let range=phase.unwrap_or(0..draw_count);let range=range.start.min(draw_count)..range.end.min(draw_count);
         let first=range.start;let mut records=frame.shader_draws.iter().filter(|record|mirror.is_some()||record.draw>=first).peekable();
         let mut active_program=0;
+        let mut sky_pending=frame.sky_cube.is_some()&&draw_sky;
         for at in range {
             let draw_index=mirror.map_or(at,|p|p.mirror_draws[at]);
             let draw=&frame.draws[draw_index];
@@ -857,6 +895,10 @@ impl WorldPipeline {
             }else if records.peek().is_some_and(|record|record.draw==draw_index){records.next()}
             else {None};
             if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
+            if sky_pending&&draw.transparent{
+                if !sky(instances){return false;}
+                sky_pending=false;active_program=0;depth_write=false;blending=None;
+            }
             let hook=frame.hook_draws.binary_search_by_key(&draw_index,|h|h.draw).ok().map(|i|&frame.hook_draws[i]);
             let water=frame.water.as_ref().and_then(|p|p.row(draw_index));
             let program=if water.is_some(){
@@ -872,7 +914,7 @@ impl WorldPipeline {
                 prepared
             } else {base_program};
             if active_program!=program.program {
-                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;last_uv=None;last_billboard=None;
+                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;last_uv=None;last_billboard=None;last_fog_range=None;
             }
             // Reset sparse lanes on every program change and compare the actual
             // immutable row, avoiding extra per-draw calls for legacy frames.
@@ -929,6 +971,8 @@ impl WorldPipeline {
             if let Some(u) = &program.lighting {
                 glUniform1i(u.receive_shadow, i32::from(draw.lighting_policy & 2 != 0 && mirror.is_none_or(|p|p.shadows)));
                 glUniform1f(u.fog_density, if draw.lighting_policy & 4 != 0 { lighting.fog_density } else { 0. });
+                let range=if draw.lighting_policy&4!=0{frame.linear_fog.unwrap_or([0.,0.])}else{[0.,0.]};
+                if last_fog_range!=Some(range){glUniform2f(u.fog_range,range[0],range[1]);last_fog_range=Some(range);}
             }
             // Browser World3D reverses winding only for mirrored rigid nodes. A
             // skinned draw carries its bind matrix here, not a rigid node transform.
@@ -978,6 +1022,7 @@ impl WorldPipeline {
                 instances.record_draw(mesh,None);
             }
         }
+        if sky_pending&&!sky(instances){return false;}
         for unit in [4,5,6,7] {glActiveTexture(TEXTURE0+unit);glBindTexture(TEXTURE_2D,0);}
         glActiveTexture(TEXTURE0+8);
         glBindTexture(TEXTURE_CUBE_MAP,0);

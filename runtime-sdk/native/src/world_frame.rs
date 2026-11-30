@@ -18,6 +18,8 @@ pub(crate) mod tiled_lights;
 use tiled_lights::TiledLights;
 #[path = "world_ibl.rs"]
 pub(crate) mod ibl;
+#[path = "world_fog_sky.rs"]
+pub(crate) mod fog_sky;
 use ibl::IblPlan;
 #[path = "world_advanced_shadow.rs"]
 pub(crate) mod advanced_shadow;
@@ -161,6 +163,8 @@ pub(crate) struct WorldFrame<'a> {
     pub depth_post: Option<crate::world_depth_post::WorldDepthPost>,
     pub scene_scale: Option<crate::world_post::WorldSceneScale>,
     pub ibl:Option<IblPlan>,
+    pub linear_fog:Option<[f32;2]>,
+    pub sky_cube:Option<fog_sky::SkyCubeDescriptor>,
     pub advanced_shadow:Option<AdvancedShadowPlan>,
     pub uv_transforms:Option<UvTransformPlan>,
     pub billboards:Option<BillboardPlan>,
@@ -641,7 +645,7 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some()||env.advanced_shadow.is_some()||env.uv_transforms.is_some()||env.billboards.is_some()||env.water.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()&&env.advanced_shadow.is_none()&&env.uv_transforms.is_none()&&env.billboards.is_none()&&env.water.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some()||env.advanced_shadow.is_some()||env.uv_transforms.is_some()||env.billboards.is_some()||env.linear_fog.is_some()||env.sky_cube.is_some()||env.water.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()&&env.advanced_shadow.is_none()&&env.uv_transforms.is_none()&&env.billboards.is_none()&&env.linear_fog.is_none()&&env.sky_cube.is_none()&&env.water.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
@@ -656,6 +660,10 @@ impl<'a> WorldFrame<'a> {
         let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
         let lighting_block=envelope.as_ref().map_or(auxiliary,|v|v.lighting);
         let (lighting, policies) = Lighting::parse(lighting_block, draw_count)?;
+        let linear_fog=match envelope.as_ref().and_then(|v|v.linear_fog){
+            Some(block) if composable&&lighting.enabled&&lighting.fog_density==0.=>Some(fog_sky::parse_linear_fog(block)?),
+            Some(_)=>return None,None=>None};
+        let sky_block=envelope.as_ref().and_then(|v|v.sky_cube);
         let advanced_shadow=match envelope.as_ref().and_then(|v|v.advanced_shadow){
             Some(block) if composable&&lighting.enabled&&lighting.shadow_size==0&&
                 lighting_block[28..104].iter().all(|&byte|byte==0)&&policies.iter().all(|&flag|flag&!4==0)=>
@@ -675,6 +683,7 @@ impl<'a> WorldFrame<'a> {
             Some(block)=>Some(ReflectionPlan::parse(block,id,draw_count)?),
             None=>None,
         };
+        let sky_cube=match sky_block{Some(block) if composable&&ibl.is_some()&&clear[3]==255=>Some(fog_sky::SkyCubeDescriptor::parse(block,&floats(bytes,24)?,reflection.as_ref().map(|p|&p.view_projection))?),Some(_)=>return None,None=>None};
         let billboards=match billboard_block{Some(block) if composable=>Some(BillboardPlan::parse(block,draw_count,reflection.is_some())?),Some(_)=>return None,None=>None};
         let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
         if let Some(water)=&water{
@@ -858,7 +867,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, segmented_geometry, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, post, depth_post, scene_scale, ibl, advanced_shadow, uv_transforms, billboards, water, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, depth_post, scene_scale, ibl, linear_fog, sky_cube, advanced_shadow, uv_transforms, billboards, water, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
@@ -1657,6 +1666,38 @@ pub(crate) mod tests {
         let mut aux=Vec::new();for word in [u32::from_le_bytes(*b"WFX1"),(24+ibl.len())as u32,1,0,u32::from_le_bytes(*b"IBL1"),ibl.len()as u32]{aux.extend(word.to_le_bytes());}
         aux.extend(ibl);
         let at=frame.len()-24;frame.splice(at..at,aux.clone());set(&mut frame,16,(aux.len()as u32)<<16|1);frame
+    }
+
+    pub(crate) fn fog_sky_fixture(id:u32)->Vec<u8>{
+        let mut bytes=ibl_fixture(id);
+        let at=bytes.len()-24-92;
+        let ibl=bytes[at+24..at+92].to_vec();
+        let hud=bytes.split_off(bytes.len()-24);bytes.truncate(at);
+        let mut light=vec![0u8;132];light[..4].copy_from_slice(b"LIT1");
+        light[128]=4;
+        for (i,v) in [0.2f32,0.4,0.6].into_iter().enumerate(){set(&mut light,16+i*4,v.to_bits());}
+        let fog=[u32::from_le_bytes(*b"FOG2"),20,220f32.to_bits(),1320f32.to_bits(),0].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let sky=[u32::from_le_bytes(*b"SKY1"),16,0.5f32.to_bits(),0].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let mut aux=vec![0u8;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,4);
+        for lane in [&light,&ibl,&fog,&sky]{aux.extend(&lane[..4]);aux.extend((lane.len()as u32).to_le_bytes());aux.extend(lane);}
+        let n=aux.len();set(&mut aux,4,n as u32);set(&mut bytes,16,((n as u32)<<16)|1);
+        for i in 0..16{let value=if i%5==0{1f32}else{0f32};set(&mut bytes,24+4*i,value.to_bits());}
+        bytes.extend(aux);bytes.extend(hud);bytes
+    }
+
+    #[test]
+    fn composable_fog_sky_enforces_light_cube_and_canonical_order(){
+        let bytes=fog_sky_fixture(38);
+        let frame=WorldFrame::parse(&bytes).expect("valid shared cube and linear fog");
+        assert_eq!(frame.linear_fog,Some([220.,1320.]));
+        assert_eq!(frame.sky_cube.unwrap().intensity,0.5);
+        assert_eq!(frame.lighting.fog_density,0.);assert_eq!(frame.draws[0].lighting_policy&4,4);
+        let start=bytes.len()-24-284;let light=start+24;let ibl=light+140;let fog=ibl+76;let sky=fog+28;
+        for (at,value) in [(light+12,0.01f32.to_bits()),(start+16,0),(ibl+8,0),(fog+8,(-1f32).to_bits()),(fog+12,220f32.to_bits()),(fog+16,1),(sky+8,17f32.to_bits()),(sky+12,1),(24,0),(20,0),(0,MIXED_MAGIC)]{
+            let mut bad=bytes.clone();set(&mut bad,at,value);assert!(WorldFrame::parse(&bad).is_none(),"offset {at}");
+        }
+        let mut reordered=bytes.clone();let first=reordered[fog-8..sky-8].to_vec();let second=reordered[sky-8..sky+16].to_vec();
+        reordered.splice(fog-8..sky+16,second.into_iter().chain(first));assert!(WorldFrame::parse(&reordered).is_none());
     }
 
     #[test]
