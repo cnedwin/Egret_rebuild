@@ -1,0 +1,482 @@
+{
+  "schema": "egret-android-native-planar-reflection/1",
+  "date": "2026-11-30",
+  "build": {
+    "sourceCommit": "978156e3563c29e1f27e7e6cf5a504a2b9b9367b",
+    "profile": "Android portable World3D v10; trimmed V8",
+    "v8": "15.8.62.52",
+    "abi": "arm64-v8a",
+    "gles": 3,
+    "targetApi": 36,
+    "playerAar": {
+      "bytes": 17653987,
+      "sha256": "a0df4a55010631ec82e7b6ab45d068f91195a08a002fa96dabfb0aedd5006312"
+    },
+    "apk": {
+      "bytes": 64424861,
+      "sha256": "8b277c6b1ed0b41ea38a6333cc1a3bd41e71dbd11d2c98982ee991d4eb597ef2",
+      "signature": "APK Signature Scheme v2, one local QA signer"
+    },
+    "bundledScriptSha256": "2a75614826c741a6447bdc0bc7f18d19e716155e81db51fcda6abb8ae87b6999",
+    "fixtureSha256": "9899a83e6fcf1292a325056256de6c009e2c7741bf1875e4be36b43c52520d1a",
+    "localTests": {
+      "focusedNodePass": 39,
+      "nativeRustPass": 66,
+      "result": "pass"
+    }
+  },
+  "device": {
+    "model": "Samsung Galaxy Z Fold7 (SM-F966U1)",
+    "os": "Android 17",
+    "physical": true,
+    "deviceCount": 1,
+    "input": "ADB-injected touchscreen taps and background/resume; not a manual user test",
+    "healthChecks": 3,
+    "allRecordedHealthChecksAwakeUnlocked": true
+  },
+  "fixture": {
+    "logicalStage": [
+      960,
+      540
+    ],
+    "physicalStage": [
+      1780,
+      1001
+    ],
+    "mirrorTarget": [
+      640,
+      360
+    ],
+    "interval": 100000,
+    "plane": [
+      0,
+      1,
+      0,
+      0
+    ],
+    "clipBias": 0.03,
+    "mirrorShadows": false,
+    "mainCamera": {
+      "position": [
+        0,
+        4,
+        8
+      ],
+      "lookAt": [
+        0,
+        0.6,
+        0
+      ],
+      "fov": 50,
+      "near": 0.1,
+      "far": 50
+    },
+    "receiver": {
+      "size": [
+        8,
+        0.06,
+        8
+      ],
+      "position": [
+        0,
+        -0.03,
+        0
+      ],
+      "metallic": 1,
+      "roughness": 0.9,
+      "reflectionStrength": 1,
+      "reflectionDistortion": 0
+    },
+    "actor": {
+      "size": [
+        1.35,
+        1.65,
+        1
+      ],
+      "position": [
+        -1.1,
+        1.25,
+        0
+      ],
+      "initialEmission": [
+        1,
+        0.012,
+        0.008
+      ],
+      "changedEmission": [
+        0.01,
+        1,
+        0.018
+      ]
+    },
+    "logicalPixelSamples": [
+      [
+        404,
+        229
+      ],
+      [
+        412,
+        375
+      ],
+      [
+        55,
+        30
+      ]
+    ],
+    "sampleOrder": [
+      "main",
+      "reflection",
+      "HUD"
+    ],
+    "note": "The real camera projected the actor center to rounded [405,229]; a neighboring interior sample at [404,229] was used consistently."
+  },
+  "retainedFailure": {
+    "sourceCommit": "873511bfcdc5b3669af4bdceecee91805b290f7e",
+    "apk": {
+      "bytes": 64424849,
+      "sha256": "03f285855b5db9ec778ec23dd0d2ac9e818cbc5df8ebde7a25476fb8006b624f"
+    },
+    "fixtureSha256": "e541463783593854f1e651b5ff7e790b481793de15c78e78e1cc36cb9be6d971",
+    "status": "failed",
+    "observedSamples": [
+      [
+        232,
+        15,
+        9
+      ],
+      [
+        43,
+        56,
+        72
+      ],
+      [
+        255,
+        211,
+        42
+      ]
+    ],
+    "screenshotSha256": "efc27a38522ab27eb7cffe1d83c7e2bb3c7f4d4cf0cd53e9e67bee06374f37c1",
+    "reason": "createBoxGeometry3D takes a named options object; initial positional arguments silently created unit cubes; the receiver did not cover the virtual actor projection",
+    "repair": "Only the two private createBoxGeometry3D calls were changed from positional numbers to width/height/depth options; the initial artifact and failure remain identified. The corrected Android source additionally contains an independently reviewed older-host admission boundary fix."
+  },
+  "pairedBrowserDiagnostic": {
+    "environment": "Windows Chrome for Testing 157.0.8103.6, headless WebGL2 with ANGLE SwiftShader requested; not a hardware performance measurement",
+    "sameBrowserEngineAndCamera": true,
+    "failed": {
+      "mainRgba": [
+        232,
+        15,
+        9,
+        255
+      ],
+      "mirrorRgba": [
+        43,
+        56,
+        72,
+        255
+      ],
+      "lowerRedPixels": 0,
+      "glError": 0
+    },
+    "corrected": {
+      "mainRgba": [
+        232,
+        15,
+        9,
+        255
+      ],
+      "mirrorRgba": [
+        255,
+        29,
+        22,
+        255
+      ],
+      "lowerRedPixels": 10980,
+      "lowerRedBounds": [
+        361,
+        315,
+        455,
+        436
+      ],
+      "glError": 0
+    }
+  },
+  "physicalResult": {
+    "status": "passed",
+    "stages": [
+      {
+        "name": "mirror-initial",
+        "samples": [
+          [
+            232,
+            15,
+            9
+          ],
+          [
+            255,
+            29,
+            22
+          ],
+          [
+            255,
+            211,
+            42
+          ]
+        ],
+        "contexts": 1,
+        "frames": 613,
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 3600,
+        "inputEvents": 0,
+        "screenshotSha256": "0dfd45395a081e6c220cc610226fab8f9504e2c13ac735dd4c1c94b5dbcbb416"
+      },
+      {
+        "name": "mirror-reused",
+        "samples": [
+          [
+            12,
+            232,
+            24
+          ],
+          [
+            255,
+            29,
+            22
+          ],
+          [
+            255,
+            211,
+            42
+          ]
+        ],
+        "contexts": 1,
+        "frames": 871,
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 3600,
+        "inputEvents": 2,
+        "screenshotSha256": "566800057b1eac48e99fb7d78767f5b5f73e2d71ab39c5e6a0a6ec012921f37a"
+      },
+      {
+        "name": "mirror-refreshed",
+        "samples": [
+          [
+            12,
+            232,
+            24
+          ],
+          [
+            25,
+            255,
+            36
+          ],
+          [
+            255,
+            211,
+            42
+          ]
+        ],
+        "contexts": 1,
+        "frames": 1127,
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 3600,
+        "inputEvents": 4,
+        "screenshotSha256": "bb9e8ba34560b66f5138d1e9f968a7e6435456ea989fe92e60fe9aaf89216818"
+      },
+      {
+        "name": "mirror-restored",
+        "samples": [
+          [
+            12,
+            232,
+            24
+          ],
+          [
+            25,
+            255,
+            36
+          ],
+          [
+            255,
+            211,
+            42
+          ]
+        ],
+        "contexts": 2,
+        "frames": 1572,
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 7200,
+        "inputEvents": 4,
+        "screenshotSha256": "bb9e8ba34560b66f5138d1e9f968a7e6435456ea989fe92e60fe9aaf89216818"
+      }
+    ],
+    "background": {
+      "beforeSettlingFrames": 1198,
+      "settledFrames": 1198,
+      "foreground": false
+    },
+    "recovery": {
+      "pixels": 1781780,
+      "changedPixels": 0,
+      "maxChannelDelta": 0
+    },
+    "final": {
+      "frames": 1613,
+      "contexts": 2,
+      "geometryBatchPackets": 2,
+      "geometryBatchBridgeBytes": 7200,
+      "largestGeometryBatchBytes": 3600,
+      "largestStreamedDrawBytes": 688,
+      "inputEvents": 4
+    },
+    "reflectionRecords": [
+      {
+        "tag": "epoch-first",
+        "phase": 1,
+        "epoch": 0,
+        "frameId": 0,
+        "reset": true,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 0,
+        "update": true,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 1,
+        "packetBytes": 688
+      },
+      {
+        "tag": "steady",
+        "phase": 1,
+        "epoch": 0,
+        "frameId": 1,
+        "reset": false,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 0,
+        "update": false,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 0,
+        "packetBytes": 688
+      },
+      {
+        "tag": "phase-first",
+        "phase": 2,
+        "epoch": 0,
+        "frameId": 678,
+        "reset": false,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 0,
+        "update": false,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 0,
+        "packetBytes": 688
+      },
+      {
+        "tag": "steady",
+        "phase": 2,
+        "epoch": 0,
+        "frameId": 679,
+        "reset": false,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 0,
+        "update": false,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 0,
+        "packetBytes": 688
+      },
+      {
+        "tag": "phase-first",
+        "phase": 3,
+        "epoch": 0,
+        "frameId": 938,
+        "reset": false,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 938,
+        "update": true,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 0,
+        "packetBytes": 688
+      },
+      {
+        "tag": "steady",
+        "phase": 3,
+        "epoch": 0,
+        "frameId": 939,
+        "reset": false,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 938,
+        "update": false,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 0,
+        "packetBytes": 688
+      },
+      {
+        "tag": "epoch-first",
+        "phase": 3,
+        "epoch": 2,
+        "frameId": 1198,
+        "reset": true,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 1198,
+        "update": true,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 1,
+        "packetBytes": 688
+      },
+      {
+        "tag": "steady",
+        "phase": 3,
+        "epoch": 2,
+        "frameId": 1199,
+        "reset": false,
+        "targetId": 5,
+        "targetVersion": 1,
+        "contentFrame": 1198,
+        "update": false,
+        "mainCount": 2,
+        "mirrorDraws": 1,
+        "receivers": 1,
+        "mirrorOnly": 0,
+        "geometryBatches": 0,
+        "packetBytes": 688
+      }
+    ],
+    "recordScope": "Representative REF1 wire records at first, steady and transition frames, not exhaustive GPU pass counters."
+  },
+  "audit": {
+    "artifactHashes": "independently recomputed and matched both APKs, AARs, bundled JS, fixture source and all screenshots",
+    "stagePixels": "independently reread RGB channels in the entire letterboxed game surface; actual count matched",
+    "log": "independently parsed selected-app scoped log and matched reported REF1 records"
+  },
+  "limits": [
+    "The physical fixture contains no light shadow pass; reflected shadows, multiple real game scenes, mirror-only geometry drawing and material combinations beyond this fixture are not physically accepted.",
+    "No actual GPU timestamps, VRAM usage, or native GL pass count were captured. The 64 MiB attachment budget is a steady-state admission contract, not measured physical memory.",
+    "Close was not separately instrumented; device recovery was verified by context generation and exact stage pixels.",
+    "The signed test APK is a local artifact, not a Play Store release. Full Water3D wave/refraction/depth/foam and unnegotiated iOS/HarmonyOS profiles remain outside the result."
+  ]
+}
