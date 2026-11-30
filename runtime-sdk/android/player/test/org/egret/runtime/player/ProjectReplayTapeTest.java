@@ -683,6 +683,18 @@ public final class ProjectReplayTapeTest {
         post.putFloat(pst+16,1).putFloat(pst+20,1.42f).putFloat(pst+24,.36f).putFloat(pst+28,.18f)
             .putFloat(pst+32,.35f).putFloat(pst+36,1).putFloat(pst+40,1.13f).putFloat(pst+44,.94f);
         WorldProjectPacket.visitTexturePages(post,page->{});
+        // DPT1 requires the corresponding PST1 and introduces no imported page.
+        int depthBytes=160,depthExtra=8+depthBytes,postEnd=overlay+postFx;
+        ByteBuffer depth=ByteBuffer.allocate(post.limit()+depthExtra).order(ByteOrder.LITTLE_ENDIAN);
+        depth.put(post.array(),0,postEnd).position(postEnd+depthExtra);depth.put(post.array(),postEnd,post.limit()-postEnd).position(0);
+        depth.putInt(16,((postFx+depthExtra)<<16)|2).putInt(overlay+4,postFx+depthExtra).putInt(overlay+8,2);
+        depth.putInt(postEnd,0x31545044).putInt(postEnd+4,depthBytes);
+        int dpt=postEnd+8;depth.putInt(dpt,0x31545044).putInt(dpt+4,depthBytes).putInt(dpt+8,1);
+        for(int i=0;i<4;i++)depth.putFloat(dpt+16+20*i,1);
+        depth.putFloat(dpt+80,.67f).putFloat(dpt+84,1.14f).putFloat(dpt+88,.025f);
+        WorldProjectPacket.visitTexturePages(depth,page->{});
+        depth.putInt(dpt+8,4);invalidBatch(()->WorldProjectPacket.visitTexturePages(depth,page->{}));
+        depth.putInt(dpt+8,1).putInt(dpt+12,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(depth,page->{}));
         post.putFloat(pst+24,1.1f);invalidBatch(()->WorldProjectPacket.visitTexturePages(post,page->{}));
         post.putFloat(pst+24,.36f).putInt(pst+8,7);invalidBatch(()->WorldProjectPacket.visitTexturePages(post,page->{}));
         post.putInt(pst+8,4).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);

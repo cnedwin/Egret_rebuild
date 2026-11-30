@@ -26,6 +26,7 @@ mod project_gles;
 mod world_frame;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod world_post;
+mod world_depth_post;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod world_shader;
 #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]

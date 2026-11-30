@@ -20,6 +20,7 @@ import {writeReflectionFixtures} from './reflection-metal-fixtures.mjs';
 import {writeHdrPostFixtures} from './hdr-post-metal-fixtures.mjs';
 import {writeSamplerFixtures} from './sampler-metal-fixtures.mjs';
 import {writeComposedPipelineFixtures} from './composed-pipeline-metal-fixtures.mjs';
+import {writeDepthPostFixtures} from './depth-post-metal-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -175,6 +176,7 @@ if (import.meta.main) {
     writeHdrPostFixtures(dir);
     writeSamplerFixtures(dir);
     writeComposedPipelineFixtures(dir);
+    writeDepthPostFixtures(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});

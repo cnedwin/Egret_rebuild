@@ -1,0 +1,551 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "base": "776a30e8",
+  "scope": "R4 independently negotiated depth post source snapshot before final cumulative integration; native hardware results only for this snapshot",
+  "nativeWindows": {
+    "scope": "Actual RTX ANGLE native GLES3 DPT1 sampled-depth SSAO, independent trusted GLSL post, per-tick uniforms with resident geometry/EGR6 HUD and full recovery",
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "capability": 11,
+    "frames": [
+      {
+        "name": "depth-off",
+        "pixelSha256": "e9f5e1228b23db1ff0e7109ca9ed443ba6ac5d7e7c04914ad7eebb893d266f1e",
+        "hud": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 720,
+        "geometryBatchBytes": 640,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "depth-ao",
+        "pixelSha256": "d0ce9e2d3d3fc3912333d0484d9aceaad8fda84bab426fe1ba087a1c2b68e13d",
+        "hud": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 888,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "depth-ao-repeat",
+        "pixelSha256": "d0ce9e2d3d3fc3912333d0484d9aceaad8fda84bab426fe1ba087a1c2b68e13d",
+        "hud": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 888,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "depth-custom",
+        "pixelSha256": "4c5854f2eb65a6534ee07ac873894d0524c1ab8da001c06a00dce965dfc60293",
+        "hud": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 1044,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "depth-uniform",
+        "pixelSha256": "ddf7ddfe8819ce1e00dd43d5fd10ba65f6923a0b5aa2f7e31c6a55c215c3c192",
+        "hud": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 1044,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "depth-disabled",
+        "pixelSha256": "e9f5e1228b23db1ff0e7109ca9ed443ba6ac5d7e7c04914ad7eebb893d266f1e",
+        "hud": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 720,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      }
+    ],
+    "probes": 4,
+    "maxChannelError": 0,
+    "aoDarkerPixels": 2854,
+    "comparisons": {
+      "ao": {
+        "maxChannelDifference": 148,
+        "changedComponents": 8931,
+        "differentPixels": 2977
+      },
+      "steady": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "off": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "uniform": {
+        "maxChannelDifference": 45,
+        "changedComponents": 4032,
+        "differentPixels": 4032
+      }
+    },
+    "restored": {
+      "depth-ao-repeat": {
+        "pixelSha256": "d0ce9e2d3d3fc3912333d0484d9aceaad8fda84bab426fe1ba087a1c2b68e13d",
+        "packetBytes": 888,
+        "geometryBatchBytes": 640,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      "depth-uniform": {
+        "pixelSha256": "ddf7ddfe8819ce1e00dd43d5fd10ba65f6923a0b5aa2f7e31c6a55c215c3c192",
+        "packetBytes": 1044,
+        "geometryBatchBytes": 640,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      "depth-disabled": {
+        "pixelSha256": "e9f5e1228b23db1ff0e7109ca9ed443ba6ac5d7e7c04914ad7eebb893d266f1e",
+        "packetBytes": 720,
+        "geometryBatchBytes": 640,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      }
+    },
+    "retired": true,
+    "sourceFiles": [
+      {
+        "path": "runtime-sdk/native/src/frame.rs",
+        "bytes": 29375,
+        "sha256": "9400786e90ad778e3c5189df272736c909185048277338c56c545126b452a89e"
+      },
+      {
+        "path": "runtime-sdk/native/src/gl.rs",
+        "bytes": 7402,
+        "sha256": "66f1aa68113c142dc9e3a056ff8788b688f3dbf1323c6ccad64df48d83c13217"
+      },
+      {
+        "path": "runtime-sdk/native/src/gles.rs",
+        "bytes": 27840,
+        "sha256": "490bfd0f7547347ca884a0d42fb34d102ad0ebfe489f4e04c5a9d2c949cb944e"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_color.rs",
+        "bytes": 1907,
+        "sha256": "31b30d73b136b6b34a6ce33878ec2b7843b57a9f8af0c2cc7a27315642436afa"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_target_budget.rs",
+        "bytes": 7735,
+        "sha256": "f36c3be4147fe2d5ccb85757633046ad55180265d3ceec64029136b24907f94f"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_gles.rs",
+        "bytes": 12890,
+        "sha256": "f344801fde66914a04bf7a3618f73fbecbccd51b466a86b9c0f3e87e52cea5a4"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_frame.rs",
+        "bytes": 91956,
+        "sha256": "95c340c5ec705af342f77320592cf89aae10732d64b402b552c5c8f4c239e425"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_shader.rs",
+        "bytes": 17790,
+        "sha256": "86b0956e5a5e21d30821fb131d11c23acf8fc547a38edcb9ff3ab1fa2ac75f33"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_gles.rs",
+        "bytes": 38090,
+        "sha256": "161f4f22c8f13a477ccd19c51061e65333e74c44e585a91eb77f965db90ad974"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_standard.vert",
+        "bytes": 2051,
+        "sha256": "f9da83f1e780bd54091761ad03f4bd1406e36d82f0ba79a34a4c7f4292f1367e"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_standard.frag",
+        "bytes": 7861,
+        "sha256": "e0bbc18e554766f124f8e2532c50206e67524a7d9b181c9fe2c4da20a42e33ff"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_instance_upload.rs",
+        "bytes": 2430,
+        "sha256": "17e8eabfa36028220f61e38aca255f6334312989c9e55899d31ad92dbec95dad"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_shadow.rs",
+        "bytes": 10182,
+        "sha256": "e1bb61c252b1331be2b777400f281ec477962d18ccc7d72caf8072ab13f9c372"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_reflection_target.rs",
+        "bytes": 3809,
+        "sha256": "a4a7a15424c19552af2dae608dcf05e37f8f120f7eb3e60d1081269bb360b5b7"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_lighting.rs",
+        "bytes": 3282,
+        "sha256": "6016ac7bfe3ea0d111224c809f70e74e5215cb3ccfbc502138b7bc2da86714c5"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_reflection.rs",
+        "bytes": 8694,
+        "sha256": "135cd6a05c6eb336b88ac0a8e7bb11ad4256276151078ced210bb4776c0b09f3"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_sampler_gles.rs",
+        "bytes": 4137,
+        "sha256": "4bc28ba794192b5c927eb4f81db9b49988e998f5594afb4ab7e047fb7ddf843d"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_post.rs",
+        "bytes": 4116,
+        "sha256": "75eef540ea91d6d2088e8ed38574f6814cf330660e221836a378f48236459a67"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_post_gles.rs",
+        "bytes": 13933,
+        "sha256": "e7b3094eca62f7b04d5df438ee621b408779d8ab11aeee320eee41ea57989a76"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_post_compose.frag",
+        "bytes": 1700,
+        "sha256": "c95fc11802667c96a163d14fc925971d475c65835e9fb01f15345c8cdd96282c"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_post_down.frag",
+        "bytes": 1231,
+        "sha256": "4d28935d80fc6604133d9cfc38d3fc1ac8320207e1b39cd7092aa1111c42d8b8"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_post_fxaa.frag",
+        "bytes": 1275,
+        "sha256": "a0cac1a826557d793aa00c193d6aef0beeb7f52757d8312d419fdb0cb1211ec3"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_depth_post.rs",
+        "bytes": 6084,
+        "sha256": "9690345b471b8453b8d2d8370e48af1849852c331b260210c9a0137b0fcb1ae0"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_post_ssao.frag",
+        "bytes": 1478,
+        "sha256": "462886d00ca42562260f7a2ade57ad9436ec7c131b0ab71d741973bdbe6f9afe"
+      },
+      {
+        "path": "runtime-sdk/ios/depth-post-metal-fixtures.mjs",
+        "bytes": 3800,
+        "sha256": "f5d2540da5bcf720814367835c4293b6c8ac9a8c83d8b729d55cf917a3a8e34f"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-depth-post.mjs",
+        "bytes": 3534,
+        "sha256": "1f6bb178f0fe3da074fc41e4c4410269387c69c3ec0332e9cebcfde5bbfce2b5"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-post.mjs",
+        "bytes": 1802,
+        "sha256": "10cb0f4ea4583951d33ef32ff778da624f82fd5a16aa18b4ddec4a6e248fe29c"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-frame.mjs",
+        "bytes": 38175,
+        "sha256": "db5468b26ee787300723dd0bcad788063947767f14dff6ae7d1d12b2e2eb9d92"
+      },
+      {
+        "path": "runtime-sdk/project/portable-world3d.mjs",
+        "bytes": 9845,
+        "sha256": "32957b997559928ed053271616540a8eb623463b04b59dda6dcb0663bc496da5"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-custom-fragment.mjs",
+        "bytes": 8667,
+        "sha256": "bde2fe34e496fd670dcc3ded404504bebc2625030e8382359a2489693a44a739"
+      }
+    ],
+    "fixtures": [
+      {
+        "path": "fixtures/depth-ao-repeat.bin",
+        "bytes": 888,
+        "sha256": "743f9f912fd570ea628ae389b57ad616e042ed393dfb1572866532df05bba105"
+      },
+      {
+        "path": "fixtures/depth-ao-repeat.recover.batch0",
+        "bytes": 640,
+        "sha256": "9f1e5ae6e38f21d192f7e319ea120900d797b033d354cb74fb0aa7e615d18692"
+      },
+      {
+        "path": "fixtures/depth-ao-repeat.recover.bin",
+        "bytes": 888,
+        "sha256": "fc03feabdeabd04ad2cc4ad2a74557e5feaae70ec2ee556f6143a0d0b2117a52"
+      },
+      {
+        "path": "fixtures/depth-ao.bin",
+        "bytes": 888,
+        "sha256": "65f528c20d0233f4f1764cd300e17487e787994b7599a3a086d63a605705dd28"
+      },
+      {
+        "path": "fixtures/depth-custom.bin",
+        "bytes": 1044,
+        "sha256": "d26000950acca171cafebc5593db121800243d156393f715d43ff78c6218db87"
+      },
+      {
+        "path": "fixtures/depth-disabled.bin",
+        "bytes": 720,
+        "sha256": "47a4293bb3e5a67ff1ce9bd2ad816ac5aee5cd2355d8c480e66d42266a55a51d"
+      },
+      {
+        "path": "fixtures/depth-disabled.recover.batch0",
+        "bytes": 640,
+        "sha256": "74a5b50504688d0c83f66c0e40860cf1c435ce3a2cd628b4eec426b99e2c7089"
+      },
+      {
+        "path": "fixtures/depth-disabled.recover.bin",
+        "bytes": 720,
+        "sha256": "efe34b3013b4b3a4e00e569964d1c845958a2c21221977d24705c89a71b6165a"
+      },
+      {
+        "path": "fixtures/depth-off.batch0",
+        "bytes": 640,
+        "sha256": "5bea3afb26e3c03b8958802f3350ad7abea80b0538a64521ef647a8ab355163c"
+      },
+      {
+        "path": "fixtures/depth-off.bin",
+        "bytes": 720,
+        "sha256": "b51531ef8cec19b934836829e9eea69d9b93c50d232f0f0ea50287faab7e4d0a"
+      },
+      {
+        "path": "fixtures/depth-uniform.bin",
+        "bytes": 1044,
+        "sha256": "cc8c71a0f6fb22ec045e229f37fc91e6efc7cb41dba1fe3f9cd1d2a7d58a8dd5"
+      },
+      {
+        "path": "fixtures/depth-uniform.recover.batch0",
+        "bytes": 640,
+        "sha256": "8fc53701c8c4296d35b38de02ff378c959aca8ca23a3748776d76547527575d7"
+      },
+      {
+        "path": "fixtures/depth-uniform.recover.bin",
+        "bytes": 1044,
+        "sha256": "6bb88080842cc09605b7486738fef4158c8527b1e9196d70753f2a4e8bf3c337"
+      },
+      {
+        "path": "fixtures/world-depth-post-composable.json",
+        "bytes": 747,
+        "sha256": "414d07e904457e88fc8efe087ac6f1b8265f98054b234dd80720d24ef282207b"
+      }
+    ],
+    "dll": {
+      "path": "composable-gles3-probe.dll",
+      "bytes": 5500596,
+      "sha256": "a4b5929f5b33529d88e2773d93d54adf3bbecec3528528fbde48879fe9ab16c0"
+    },
+    "postCaptureEdits": [
+      {
+        "path": "runtime-sdk/native/src/project_target_budget.rs",
+        "scope": "Additional assertions in existing Rust cfg(test) budget regression only; the actual hardware source identity above is preserved.",
+        "bytes": 8066,
+        "sha256": "eb8d6d4b72da6b055a2b587fdc73a44026808421b059c94a37b2e1b573df3f72"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_depth_post.rs",
+        "scope": "Rustfmt readability-only after the physical capture; original source identity retained above.",
+        "bytes": 8907,
+        "sha256": "03e1cb5bada8c7d2870c1ff9e2c800a147f94ea2f09303cc72f7a12bcb4be709"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_post_gles.rs",
+        "scope": "Rustfmt readability-only after the physical capture; original source identity retained above.",
+        "bytes": 16079,
+        "sha256": "2778a535f6c10dcfa716be6f5ed4c0c5957c2aada2953a11bddd8e1dad86b472"
+      }
+    ]
+  },
+  "originalHook": {
+    "scope": "Original unmodified authored NIGHT_LOOK GLSL read from pinned SnowTemple source, synthetic geometry only; not game image acceptance",
+    "source": {
+      "path": "SnowTemple/src/view/look.mjs",
+      "sha256": "029f1eb951f6c762976aefb062f6931c6d094fd5c7095bdd114b04f1e0274212",
+      "hookSha256": "372ce0f82017d978b052de568f63bad4e72e14310bf001067febcadb9a58b8b6",
+      "hookBytes": 2319
+    },
+    "frames": [
+      {
+        "name": "snow-night-1",
+        "pixelSha256": "c524b5c7f39280e35f666080dc40e6fd71cac5a71549ce23bd4ee7190c1a5820",
+        "packetBytes": 3032,
+        "geometryBatchBytes": 640,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "snow-night-2",
+        "pixelSha256": "2bc49a3d939190d109e9d8f2d07da1885e4f590dcee97179f82e150662b88bd1",
+        "packetBytes": 3032,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      }
+    ],
+    "uniformChange": {
+      "maxChannelDifference": 92,
+      "changedComponents": 23135,
+      "differentPixels": 8894
+    },
+    "recoveredExact": true,
+    "fixtureHashes": [
+      {
+        "path": "night-fixture/night.json",
+        "bytes": 325,
+        "sha256": "463fcb25bf8f1f504cef3841353370b7027cd037b521db03dc0fa3cd30baa601"
+      },
+      {
+        "path": "night-fixture/snow-night-1.batch0",
+        "bytes": 640,
+        "sha256": "5bea3afb26e3c03b8958802f3350ad7abea80b0538a64521ef647a8ab355163c"
+      },
+      {
+        "path": "night-fixture/snow-night-1.bin",
+        "bytes": 3032,
+        "sha256": "2d20a352fecc77f3765a721bed52cc19d8756f6cdf75ff7fa56ec1a0131d3ce7"
+      },
+      {
+        "path": "night-fixture/snow-night-2.bin",
+        "bytes": 3032,
+        "sha256": "8091289010c4486e7aa5cdcfe453c88b0cfab1d6cae51ea549d87642562c2ec9"
+      },
+      {
+        "path": "night-fixture/snow-night-2.recover.batch0",
+        "bytes": 640,
+        "sha256": "2167b38b43511d03908b5c007fa73a5d508c37f0fe7c14c41aabfe0312152c2c"
+      },
+      {
+        "path": "night-fixture/snow-night-2.recover.bin",
+        "bytes": 3032,
+        "sha256": "d75faa4a2d3bad400742dd96212b0b51f24c0a608b71d41bf5e7209b2197d2ba"
+      }
+    ]
+  },
+  "sourceTests": {
+    "node": {
+      "pass": 280,
+      "optionalSkip": 2,
+      "fail": 0
+    },
+    "rust": {
+      "pass": 93,
+      "fail": 0
+    },
+    "finalTargetedNode": {
+      "pass": 20,
+      "fail": 0
+    },
+    "java": {
+      "replayAndTransportPassed": true
+    }
+  },
+  "remaining": [
+    "Apple Metal SSAO fixture authored; hardware not validated in this snapshot. Metal custom GLSL is explicitly unavailable. Physical Android, iPhone and HarmonyOS performance/visual parity are separate. Original source bytes are not distributed in this engine receipt."
+  ]
+}

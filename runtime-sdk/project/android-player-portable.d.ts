@@ -79,6 +79,9 @@ declare module '@egret/native-world3d' {
     readonly brightness?: number;
     readonly contrast?: number;
     readonly saturation?: number;
+    readonly ssao?: Readonly<{radius?:number;intensity?:number;bias?:number}>;
+    /** Trusted packaged GLES GLSL hook only. Metal refuses this capability. */
+    readonly custom?: Readonly<{key:string;glsl:string;wgsl?:string;uniforms:Float32Array}>;
   }
   export interface PortableWorldView {
     readonly skinning?: true;
@@ -101,6 +104,8 @@ declare module '@egret/native-world3d' {
     readonly composablePost?: true;
     /** Independent per-use texture samplers (v8). */
     readonly composableSamplers?: true;
+    readonly composableSsao?: true;
+    readonly composableCustomPost?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -134,6 +139,8 @@ declare module '@egret/native-world3d' {
       composablePost?:boolean;
       /** Requires composableWorld3D and runtime version 8. */
       composableSamplers?:boolean;
+      composableSsao?:boolean;
+      composableCustomPost?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

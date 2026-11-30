@@ -3,7 +3,7 @@ import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
 const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.alphaMask','images','world3d',
-  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers'];
+  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableSsao'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
 const maxRequired = 64;
@@ -46,11 +46,12 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     nativeWorldVersion: android ? 10 : 0,
     instancingVersion:1,
     mixedMaterialsVersion:1,
-    composableVersion:8,
+    composableVersion:11,
     projectMaskVersion:1
   };
   const available = [...shared];
   available.push('host.textEditor');
+  if(target!=='ios')available.push('world3d.composableCustomPost');
   if (android) available.push(...androidEffects);
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');

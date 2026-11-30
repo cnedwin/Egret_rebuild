@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK sampled-depth SSAO and GLES custom post",
+    "body": "Adds bounded DPT1 shared-depth visibility and trusted GLES-only custom post with exact camera unprojection, unchanged UI composition, native target budgets and same-tick recovery."
+  },
+  "zh": {
+    "title": "RSDK 原生共享深度 SSAO 与 GLES 自定义后处理",
+    "body": "新增有界 DPT1 共享深度遮蔽与 GLES 可信自定义后处理，保留准确相机反投影、HUD、目标预算及同刻恢复。"
+  }
+}

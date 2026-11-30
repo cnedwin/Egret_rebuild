@@ -367,18 +367,18 @@ test('all three native hosts gate composable lighting by their renderer version,
   const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
   const common={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,page(){},releasePage(){}};
   const runners=[];
-  for(const version of [0,1,2,3,4,5,6,7,8]){
+  for(const version of [0,1,2,3,4,5,6,7,8,11]){
     const probe=version===0?{}:{worldComposableVersion:()=>version};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+version)},
       {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
     const i=createIosScene({...common,...probe},open('ios'+version));
     const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
-      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8});
+      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableSsao:version>=11,composableCustomPost:version>=11});
     runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
   }
   try{
     await Promise.all(runners.map(([,ready])=>ready));
-    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8]){
+    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,11]){
       const capabilities=offered[name+version];
       assert.equal(capabilities.includes('world3d.composable'),version>=1,name+version);
       assert.equal(capabilities.includes('world3d.composableLighting'),version>=2,name+version);
@@ -388,6 +388,8 @@ test('all three native hosts gate composable lighting by their renderer version,
       assert.equal(capabilities.includes('world3d.composableReflection'),version>=6,name+version);
       assert.equal(capabilities.includes('world3d.composablePost'),version>=7,name+version);
       assert.equal(capabilities.includes('world3d.composableSamplers'),version>=8,name+version);
+      assert.equal(capabilities.includes('world3d.composableSsao'),version>=11,name+version);
+      assert.equal(capabilities.includes('world3d.composableCustomPost'),version>=11&&name!=='ios',name+version);
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
     }
   }finally{await Promise.all(runners.map(([session])=>session.close()));}
