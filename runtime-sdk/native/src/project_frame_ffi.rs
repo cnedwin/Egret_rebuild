@@ -10,6 +10,7 @@ pub(super) struct ProjectBuffers {
     lights: Vec<[f32; 4]>,
     commands: Vec<EgretCommand2D>,
     effects: Vec<EgretEffect2D>,
+    pub(super) masks: Vec<Option<EgretEffectMask2D>>,
 }
 
 #[repr(C)]
@@ -43,6 +44,25 @@ pub struct EgretEffect2D {
     strength: f32,
     alpha: f32,
     matrix: [f32; 20],
+}
+
+#[repr(C)]
+pub struct EgretEffectMask2D {
+    page: u32,
+    inverse: [f32; 6],
+    rect: [f32; 4],
+}
+
+/// Independently negotiated EGR6 mask descriptor; no existing ABI layout changes.
+#[no_mangle]
+pub extern "C" fn egret_frame2d_project_mask_version() -> u32 { 1 }
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_effect_mask(
+    decoder: *const EgretFrame2D, effect_index: usize,
+) -> *const EgretEffectMask2D {
+    decoder.as_ref().and_then(|state| state.project.masks.get(effect_index))
+        .and_then(Option::as_ref).map_or(ptr::null(), |mask| mask)
 }
 
 #[repr(C)]
@@ -121,9 +141,11 @@ pub unsafe extern "C" fn egret_frame2d_decode_project(
     decoder: *mut EgretFrame2D, packet: *const u8, length: usize,
     width: u32, height: u32, out: *mut EgretProjectFrame2D,
 ) -> i32 {
+    let mut state = decoder.as_mut();
+    if let Some(state) = state.as_deref_mut() { state.invalidate_project_masks(); }
     let Some(output) = out.as_mut() else { return 1; };
     *output = EgretProjectFrame2D::default();
-    let Some(state) = decoder.as_mut() else { return 1; };
+    let Some(state) = state else { return 1; };
     if packet.is_null() || !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&length)
         || !(1..=frame::MAX_DIMENSION).contains(&width) || !(1..=frame::MAX_DIMENSION).contains(&height) {
         return 1;
@@ -139,6 +161,7 @@ pub(crate) fn decode_project(
     world_overlay: bool, shadow_size: u32, output: &mut EgretProjectFrame2D,
 ) -> i32 {
     *output = EgretProjectFrame2D::default();
+    state.invalidate_project_masks();
     if !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&bytes.len())
         || !(1..=frame::MAX_DIMENSION).contains(&width)
         || !(1..=frame::MAX_DIMENSION).contains(&height)
@@ -159,6 +182,9 @@ pub(crate) fn decode_project(
     project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));
     project.effects.clear();
     project.effects.extend(header.effects.iter().map(|e| EgretEffect2D::from_effect(e, header.size, physical)));
+    project.masks.extend(header.effects.iter().map(|effect| effect.mask.map(|mask| EgretEffectMask2D {
+        page: mask.page as u32, inverse: mask.inverse, rect: mask.rect,
+    })));
     *output = EgretProjectFrame2D {
         logical_size: header.size, clear_rgba: header.clear, auxiliary_count: required as u32,
         vertices: buffer_ptr(&state.vertices), vertex_count: state.vertices.len(),

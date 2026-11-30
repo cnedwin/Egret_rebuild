@@ -253,7 +253,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         }
         if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
         id<MTLCommandBuffer> command = [_queue commandBuffer];
-        if (!_project2D || ![_project2D encode:&project target:target loadExistingColor:NO command:command pages:_pages error:error]) return nil;
+        if (!_project2D || ![_project2D encode:&project decoder:_decoder target:target loadExistingColor:NO command:command pages:_pages error:error]) return nil;
         return command;
     }
     const EgretProjectFrame2D *projectHUD = NULL;
@@ -287,8 +287,10 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     // Check its declared usage before we allocate meshes or encode a command.
     for (size_t i = 0; i < world.draw_count; ++i) {
         const EgretMaterial3D *material = egret_world3d_get_material(_worldDecoder,i);
+        const EgretSurfaceMaps3D *maps = egret_world3d_get_surface_maps(_worldDecoder,i);
         if (!material || !_worldPages[@(world.draws[i].page)] ||
-            !_dataPages[@(material->normal_page)] || !_dataPages[@(material->metal_rough_page)]) {
+            !_dataPages[@(material->normal_page)] || !_dataPages[@(material->metal_rough_page)] ||
+            (maps && (!_worldPages[@(maps->emissive_page)] || !_dataPages[@(maps->occlusion_page)]))) {
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:2
                                                 userInfo:@{NSLocalizedDescriptionKey:@"Required World3D texture usage was not prepared"}];
             return nil;
@@ -321,7 +323,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             // The world and every HUD effect share this submission. Begin with
             // load, not clear, so advanced HUDs preserve previously drawn pixels.
             if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
-            if (!_project2D || ![_project2D encode:projectHUD target:target loadExistingColor:YES command:command pages:_pages error:error]) return nil;
+            if (!_project2D || ![_project2D encode:projectHUD decoder:_decoder target:target loadExistingColor:YES command:command pages:_pages error:error]) return nil;
             return command;
         }
     }

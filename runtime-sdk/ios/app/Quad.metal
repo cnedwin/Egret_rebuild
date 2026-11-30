@@ -95,6 +95,8 @@ struct FilterParams {
     int operation, radius, dx, dy;
     uint hasMatrix, hasGlow, inner, knockout, outline, glowRGB;
     float strength, alpha, matrix[20];
+    uint hasMask;
+    float maskInverse[6], maskRect[4], logicalScale[2];
 };
 float4 readOrZero(texture2d<float,access::read> page, int2 at) {
     if (any(at < 0) || any(at >= int2(page.get_width(),page.get_height()))) return 0;
@@ -109,7 +111,8 @@ float spreadAlpha(texture2d<float,access::read> page, int2 at, int2 axis, consta
     return p.outline ? sum : sum/float(2*p.radius+1);
 }
 fragment float4 filterFragment(float4 position [[position]], texture2d<float,access::read> content [[texture(0)]],
-                               texture2d<float,access::read> spread [[texture(1)]], constant FilterParams &p [[buffer(0)]]) {
+                               texture2d<float,access::read> spread [[texture(1)]], texture2d<float,access::read> mask [[texture(2)]],
+                               constant FilterParams &p [[buffer(0)]]) {
     int2 at = int2(position.xy);
     if (p.operation < 2) {
         int2 axis = p.operation == 0 ? int2(1,0) : int2(0,1);
@@ -140,6 +143,22 @@ fragment float4 filterFragment(float4 position [[position]], texture2d<float,acc
             float4 edge = float4(glow,1)*k*(1-c.a);
             c = p.knockout ? edge : c+edge;
         }
+    }
+    // Sample only when compositing the completed filter. The mask is a
+    // top-left resident alpha image, not another blurred or colored target.
+    if (p.hasMask) {
+        float2 stage = position.xy * float2(p.logicalScale[0],p.logicalScale[1]);
+        float2 local = float2(p.maskInverse[0]*stage.x+p.maskInverse[2]*stage.y+p.maskInverse[4],
+                             p.maskInverse[1]*stage.x+p.maskInverse[3]*stage.y+p.maskInverse[5])
+                     - float2(p.maskRect[0],p.maskRect[1]);
+        float2 extent = float2(p.maskRect[2],p.maskRect[3]);
+        // Check the half-open bounds before dividing; nonfinite intermediate
+        // coordinates must also yield zero rather than an invalid texel index.
+        if (!all(local >= 0.0) || !all(local < extent)) return float4(0.0);
+        float2 uv = local/extent;
+        uint2 size = uint2(mask.get_width(),mask.get_height());
+        uint2 texel = min(uint2(floor(uv*float2(size))),size-1u);
+        c *= mask.read(texel).a;
     }
     return c;
 }

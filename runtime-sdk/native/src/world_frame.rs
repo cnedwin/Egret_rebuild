@@ -61,11 +61,30 @@ pub(crate) struct Draw {
     pub metal_rough_page: usize,
     pub normal_scale: [f32; 2],
     pub emissive: [f32; 3],
+    pub emissive_page: usize,
+    pub occlusion_page: usize,
+    pub occlusion_strength: f32,
     pub palette: Option<usize>,
     pub world: [f32; 16],
     pub albedo: [f32; 3],
     pub roughness: f32,
     pub metallic: f32,
+}
+
+#[derive(Clone,Copy)]
+struct SurfaceMaps { emission: usize, occlusion: usize, strength: f32 }
+impl Default for SurfaceMaps { fn default()->Self {Self {emission:0,occlusion:0,strength:1.}} }
+
+fn parse_surface_maps(bytes:&[u8],draws:usize)->Option<Vec<SurfaceMaps>> {
+    if bytes.len()!=8+draws.checked_mul(12)? || bytes.get(..4)?!=b"MAT1" || word(bytes,4)as usize!=draws {return None;}
+    let mut rows=Vec::with_capacity(draws);let mut used=false;
+    for row in bytes[8..].chunks_exact(12) {
+        let emission=word(row,0)as usize;let occlusion=word(row,4)as usize;
+        let [strength]=floats(row,8)?;
+        if emission>=crate::frame::PAGE_SLOTS || occlusion>=crate::frame::PAGE_SLOTS || !(0. ..=1.).contains(&strength) {return None;}
+        used|=emission!=0||occlusion!=0;rows.push(SurfaceMaps {emission,occlusion,strength});
+    }
+    used.then_some(rows)
 }
 
 pub(crate) struct WorldFrame<'a> {
@@ -106,6 +125,7 @@ pub(crate) struct InstanceUpdate {
     pub matrix_count: u32,
     pub color_start: u32,
     pub color_count: u32,
+    pub particle: bool,
     matrices: Vec<f32>,
     colors: Option<Vec<f32>>,
 }
@@ -129,7 +149,7 @@ fn valid_range(start: u32, count: u32, active: u32) -> bool {
     (count != 0 || start == 0) && start.checked_add(count).is_some_and(|end| end <= active)
 }
 
-fn parse_instance_updates(mut section: &[u8]) -> Option<Vec<InstanceUpdate>> {
+fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<InstanceUpdate>> {
     let (head,tail) = section.split_at_checked(4)?;
     let groups = word(head,0) as usize;
     if groups > MAX_INSTANCE_GROUPS { return None; }
@@ -141,25 +161,28 @@ fn parse_instance_updates(mut section: &[u8]) -> Option<Vec<InstanceUpdate>> {
         let (head, tail) = section.split_at_checked(32)?;
         let [group_id, geometry_id, count, flags, matrix_start, matrix_count, color_start, color_count] =
             std::array::from_fn(|i| word(head,i*4));
+        // Bit 1 independently marks a group belonging to the additive pass. Only E3DB can use it.
+        let particle = flags & 2 != 0;
+        let colored = flags & 1 != 0;
         total = total.checked_add(count)?;
         if group_id == 0 || geometry_id == 0 || !ids.insert(group_id) ||
-            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > 1 ||
+            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > (if composable { 3 } else { 1 }) ||
             !valid_range(matrix_start,matrix_count,count) || !valid_range(color_start,color_count,count) ||
-            (flags == 0 && color_count != 0) { return None; }
+            (!colored && color_count != 0) { return None; }
         let (matrix_bytes, tail) = tail.split_at_checked((matrix_count as usize).checked_mul(64)?)?;
         let (color_bytes, tail) = tail.split_at_checked((color_count as usize).checked_mul(16)?)?;
         let mut matrices = Vec::with_capacity(matrix_count as usize * 16);
         for row in matrix_bytes.chunks_exact(64) { matrices.extend(floats::<16>(row,0)?); }
-        let colors = if flags == 1 {
+        let colors = if colored {
             let mut values=Vec::with_capacity(color_count as usize * 4);
             for row in color_bytes.chunks_exact(16) {
                 let color=floats::<4>(row,0)?;
-                if color[3] != 1. || !color[..3].iter().all(|v|(0. ..=1.).contains(v)) { return None; }
+                if (!particle && color[3] != 1.) || !color.iter().all(|v|(0. ..=1.).contains(v)) { return None; }
                 values.extend(color);
             }
             Some(values)
         } else { None };
-        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,matrices,colors});
+        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,particle,matrices,colors});
         section=tail;
     }
     section.is_empty().then_some(result)
@@ -200,6 +223,11 @@ pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,
                 update.color_start,update.color_count,changed,&missing)?),
             None=>None,
         };
+        // A delta may retain earlier RGBA rows. A change back to an opaque or
+        // cutout draw cannot make an earlier fractional particle alpha valid.
+        if !update.particle && colors.as_ref().is_some_and(|rows| rows.iter().skip(3).step_by(4).any(|&a| a != 1.)) {
+            return Err(InstanceError::Invalid);
+        }
         current.insert(update.group_id,InstanceRows {geometry_id:update.geometry_id,count:update.count,
             matrices,colors,matrix_start:update.matrix_start,matrix_count:update.matrix_count,
             color_start:update.color_start,color_count:update.color_count});
@@ -493,8 +521,14 @@ impl<'a> WorldFrame<'a> {
         }
         let draw_end = hud_offset.checked_sub(lighting_bytes)?;
         let auxiliary=&bytes[draw_end..hud_offset];
-        let fx=if magic==EFFECT_MAGIC { Some(WorldFxEnvelope::parse(auxiliary)?) } else { None };
-        let (lighting, policies) = Lighting::parse(fx.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
+        let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
+        if let Some(env)=envelope.as_ref() {
+            if (magic==EFFECT_MAGIC && env.materials.is_some()) || (composable && (env.materials.is_none() || env.catalog.is_some() || env.fragments.is_some() || env.reflection.is_some())) {return None;}
+        }
+        let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
+        let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
+        // Keep the older shader registry independent: E3DB MAT1 is not a custom-effect profile.
+        let fx=if magic==EFFECT_MAGIC {envelope} else {None};
         // v3 PCF clamps taps inside the tile. Refuse an inverted clamp range without changing older profiles.
         if composable && lighting.shadow_size != 0 && lighting.shadow_params[2] > lighting.shadow_size as f32 * 0.5 { return None; }
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
@@ -533,12 +567,12 @@ impl<'a> WorldFrame<'a> {
             let (length, tail)=rest.split_at_checked(4)?;
             let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
             rest=tail;
-            let updates=parse_instance_updates(instances)?;
+            let updates=parse_instance_updates(instances, composable)?;
             if base.is_none() && updates.iter().any(|u| u.matrix_start!=0 || u.matrix_count!=u.count ||
                 (u.colors.is_some() && (u.color_start!=0 || u.color_count!=u.count))) { return None; }
             updates
         } else { Vec::new() };
-        let group_geometry: BTreeMap<u32,u32>=instance_updates.iter().map(|u|(u.group_id,u.geometry_id)).collect();
+        let group_geometry: BTreeMap<u32,(u32,bool)>=instance_updates.iter().map(|u|(u.group_id,(u.geometry_id,u.particle))).collect();
         let mut referenced_groups=BTreeSet::new();
         let mut palettes = Vec::new();
         let mut pose_bytes = 0;
@@ -599,15 +633,19 @@ impl<'a> WorldFrame<'a> {
                 || palette > palettes.len() { return None; }
             let instance_group=if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {word(d,128)} else {0};
             if instance_group != 0 {
-                if group_geometry.get(&instance_group)!=Some(&geometry_id) || transparent || palette!=0 {return None;}
+                // Keep normal-alpha groups refused: their individually sorted depth order is not represented.
+                if palette!=0 || (transparent && !additive) || group_geometry.get(&instance_group)!=Some(&(geometry_id,transparent && additive)) {return None;}
                 referenced_groups.insert(instance_group);
             }
+            let maps=material_rows.as_ref().map_or_else(SurfaceMaps::default,|rows|rows[index]);
+            if unlit && (maps.emission!=0 || maps.occlusion!=0) { return None; }
             let material_scalar = (flags >> 8) as f32 / 0xff_ffff as f32;
             let opacity = if transparent { material_scalar } else { 1. };
             let alpha_cutoff = masked.then_some(material_scalar);
             draws.push(Draw { geometry: geometry_id, instance_group, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
                 transparent, opacity, alpha_cutoff, unlit, additive,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
+                emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
@@ -853,6 +891,45 @@ pub(crate) mod tests {
         bytes
     }
 
+    #[test]
+    fn composable_particle_rows_require_matching_additive_draw_and_cannot_leak_alpha_into_opaque_delta() {
+        let mut reset=instance_fixture(38,None,1,2,0,2,true,0,2);
+        set(&mut reset,0,COMPOSABLE_MAGIC);
+        let draw=reset.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut reset,192,3); // row flag: colors and additive particle
+        set(&mut reset,draw+92,(0xffffff<<8)|4|16|32);
+        let color=212+128;
+        set(&mut reset,color+12,0.25f32.to_bits());
+        set(&mut reset,color+16+12,0.5f32.to_bits());
+        let frame=WorldFrame::parse(&reset).expect("composable additive particles");
+        assert!(frame.draws[0].transparent&&frame.draws[0].additive);
+        let first=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(first[&123].colors.as_ref().unwrap()[3],0.25);
+        assert_eq!(first[&123].colors.as_ref().unwrap()[7],0.5);
+        for (at,value) in [
+            (0,INSTANCED_MAGIC),(192,1),(192,7),(draw+92,(0xffffff<<8)|4),
+            (draw+92,16),(color+12,1.1f32.to_bits()),(color+12,f32::NAN.to_bits()),
+        ] {
+            let mut invalid=reset.clone();set(&mut invalid,at,value);
+            assert!(WorldFrame::parse(&invalid).is_none(),"invalid particle lane: {at} {value}");
+        }
+        let mut delta=instance_fixture(39,Some(38),0,2,0,0,true,1,1);
+        set(&mut delta,0,COMPOSABLE_MAGIC);
+        let draw=delta.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut delta,192,3);set(&mut delta,draw+92,(0x800000<<8)|4|16|32);
+        set(&mut delta,212+12,0.75f32.to_bits());
+        let frame=WorldFrame::parse(&delta).unwrap();
+        let next=resolve_instances(&frame,&first,true).unwrap();
+        assert_eq!(next[&123].matrices,first[&123].matrices);
+        assert_eq!(next[&123].colors.as_ref().unwrap()[3],0.25);
+        assert_eq!(next[&123].colors.as_ref().unwrap()[7],0.75);
+        // A producer cannot relabel the retained fractional colors as opaque.
+        let mut opaque=instance_fixture(40,Some(39),0,2,0,0,true,0,0);
+        set(&mut opaque,0,COMPOSABLE_MAGIC);
+        let frame=WorldFrame::parse(&opaque).unwrap();
+        assert_eq!(resolve_instances(&frame,&next,true),Err(InstanceError::Invalid));
+    }
+
     // One authored instance group plus two ordinary translucent draws. Ordered
     // draws deliberately share geometry so the mixed frame cannot fake work by
     // expanding the instance group to individual copies.
@@ -989,6 +1066,33 @@ pub(crate) mod tests {
         lighting[156..161].copy_from_slice(&[7,1,6,0,9]);
         set(&mut packet, 16, (164 << 16) | 5);
         packet.extend(lighting);packet.extend(hud);packet
+    }
+
+    pub(crate) fn composable_pbr_maps_fixture(id:u32,base:Option<u32>,batches:u32,lit:bool) -> Vec<u8> {
+        let mut packet=if lit {composable_lighting_fixture(id,base,batches)} else {composable_material_fixture(id,base,batches)};
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let old_len=(word(&packet,16)>>16)as usize;let lighting=packet.split_off(packet.len()-old_len);
+        let mut mat=vec![0;8+4*12];mat[..4].copy_from_slice(b"MAT1");set(&mut mat,4,4);
+        for (i,(emission,occlusion,strength)) in [(7,8,0.5f32),(0,9,1.),(9,0,1.),(0,0,1.)].into_iter().enumerate(){
+            set(&mut mat,8+12*i,emission);set(&mut mat,12+12*i,occlusion);set(&mut mat,16+12*i,strength.to_bits());
+        }
+        let mut envelope=vec![0;16];envelope[..4].copy_from_slice(b"WFX1");set(&mut envelope,8,if lit{2}else{1});
+        if lit {envelope.extend(b"LIT1");envelope.extend((lighting.len()as u32).to_le_bytes());envelope.extend(lighting);}
+        envelope.extend(b"MAT1");envelope.extend((mat.len()as u32).to_le_bytes());envelope.extend(mat);
+        let total=envelope.len()as u32;set(&mut envelope,4,total);set(&mut packet,16,(total<<16)|4);
+        packet.extend(envelope);packet.extend(hud);packet
+    }
+
+    #[test]
+    fn composable_pbr_maps_lane_admits_maps_beside_old_lit_wire_and_rejects_bad_rows() {
+        for lit in [false,true] {
+            let packet=composable_pbr_maps_fixture(38,None,1,lit);
+            let frame=WorldFrame::parse(&packet).expect("v4 MAT1 lane");assert!(frame.portable_layout());assert_eq!(frame.lighting.enabled,lit);
+            let offsets=packet.len()-frame.overlay.len()-56;
+            for (offset,value) in [(offsets+4,3),(offsets+8,256),(offsets+12,256),(offsets+16,f32::NAN.to_bits()),(offsets+16,1.1f32.to_bits()),(offsets+8+3*12,1)] {
+                let mut bad=packet.clone();set(&mut bad,offset,value);assert!(WorldFrame::parse(&bad).is_none(),"bad row {offset}");
+            }
+        }
     }
 
     #[test]

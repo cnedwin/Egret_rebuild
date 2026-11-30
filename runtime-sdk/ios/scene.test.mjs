@@ -241,3 +241,17 @@ test('iOS exposes composable World3D only after the native capability handshake'
     await scene.close();
   }
 });
+
+test('iOS PBR map admission requires the independent composable revision four',async()=>{
+  for(const [version,instanced,mixed,admitted] of [[3,1,1,false],[4,1,1,true],[4.5,1,1,false],[4,1,0,false],[4,0,1,false]]) {
+    let caps;
+    const scene=createIosScene({worldInstancingVersion:()=>instanced,
+      worldMixedMaterialsVersion:()=>mixed,worldComposableVersion:()=>version},async host=>{
+      caps=host.sharedGameCapabilities;
+      return {width:80,height:60,pages:[],capture(){},close(){}};
+    });
+    await scene.start();
+    assert.equal(caps.includes('world3d.composablePbrMaps'),admitted);
+    await scene.close();
+  }
+});

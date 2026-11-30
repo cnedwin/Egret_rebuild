@@ -191,3 +191,78 @@ fn backend_lookup_matches_canonical_upload_bytes_across_alpha_rows() {
     }
     assert_eq!(start, egret_frame2d_premultiplied_codes());
 }
+
+fn mask_enter(page: u32) -> Vec<u8> {
+    let mut bytes = words([128, 8]);
+    bytes.extend(words([0., 0., 16., 8.].map(f32::to_bits)));
+    bytes.extend(page.to_le_bytes());
+    bytes.extend(words([0.5, 0., 0., 0.25, -2., -1., 0., 0., 4., 4.].map(f32::to_bits)));
+    bytes
+}
+
+#[test]
+fn alpha_mask_is_a_current_borrowed_descriptor_and_missing_page_refuses() {
+    let mut d = Decoder::new();
+    let bytes = packet(b"EGR6", &[mask_enter(1), tagged(0, &quad()), words([129])]);
+    assert_eq!(d.decode(&bytes, [32, 16]), 0);
+    assert_eq!(d.out.effect_count, 1);
+    assert_eq!(d.out.auxiliary_count, 1, "mask alone never allocates scratch");
+    let mask = unsafe { &*egret_frame2d_get_effect_mask(d.handle, 0) };
+    assert_eq!(mask.page, 1);
+    assert_eq!(mask.inverse, [0.5, 0., 0., 0.25, -2., -1.]);
+    assert_eq!(mask.rect, [0., 0., 4., 4.]);
+    assert!(unsafe { egret_frame2d_get_effect_mask(d.handle, 1) }.is_null());
+    assert_eq!(unsafe { egret_frame2d_page(d.handle,1,8,4) },0);
+    assert!(unsafe { egret_frame2d_get_effect_mask(d.handle,0) }.is_null(), "page identity changed");
+    let missing = packet(b"EGR6", &[mask_enter(2), tagged(0, &quad()), words([129])]);
+    assert_eq!(d.decode(&missing, [32, 16]), 2);
+    assert!(unsafe { egret_frame2d_get_effect_mask(d.handle, 0) }.is_null());
+    let mut corrupt = bytes.clone();
+    for (offset,value) in [(48, 0), (52, f32::NAN.to_bits()), (52, 0), (84, (-1f32).to_bits())] {
+        corrupt.copy_from_slice(&bytes);
+        corrupt[offset..offset+4].copy_from_slice(&value.to_le_bytes());
+        assert_eq!(d.decode(&corrupt, [32,16]), 1, "bad mask at offset {offset}");
+    }
+    assert_eq!(d.decode(&bytes, [32,16]), 0);
+    assert_eq!(d.decode(&packet(b"EGR2", &[quad()]), [32,16]), 0);
+    assert!(unsafe { egret_frame2d_get_effect_mask(d.handle, 0) }.is_null());
+}
+
+#[test]
+fn composable_world_hud_validates_mask_page_before_publication_and_clears_on_refusal() {
+    use crate::world_ffi::*;
+    use crate::world_frame::tests::{batch_packet, composable_material_fixture};
+    let mut d = Decoder::new();
+    let mut packet = composable_material_fixture(38, None, 1);
+    let hud_len = u32::from_le_bytes(packet[8..12].try_into().unwrap()) as usize;
+    let hud_at = packet.len()-hud_len;
+    packet[hud_at+28] = 10; // Keep the existing blur and add mask lane.
+    let mask = mask_enter(11);
+    packet.splice(hud_at+52..hud_at+52, mask[24..].iter().copied());
+    packet[8..12].copy_from_slice(&((hud_len + 44) as u32).to_le_bytes());
+    let batch = batch_packet(38, 0, 1, 17);
+    let world = egret_world3d_create();
+    let mut out = EgretDecoded3D::default();
+    unsafe {
+        for page in [7,8,9,10] { assert_eq!(egret_frame2d_page(d.handle,page,2,2),0); }
+        let stage = || {
+            let mut geometry = ptr::null();
+            let mut count = 0;
+            assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);
+        };
+        let decode = |p: &[u8], out: &mut _| egret_world3d_decode_composable_resident(
+            world,d.handle,p.as_ptr(),p.len(),320,192,out);
+        stage();
+        assert_eq!(decode(&packet,&mut out),2);
+        assert!(egret_frame2d_get_effect_mask(d.handle,0).is_null());
+        assert_eq!(egret_frame2d_page(d.handle,11,2,2),0);
+        stage();
+        assert_eq!(decode(&packet,&mut out),0);
+        assert_eq!((*egret_frame2d_get_effect_mask(d.handle,0)).page,11);
+        assert!(!egret_world3d_get_project_hud(world).is_null());
+        assert_eq!(decode(&packet[..24],&mut out),1);
+        assert!(egret_frame2d_get_effect_mask(d.handle,0).is_null());
+        assert!(egret_world3d_get_project_hud(world).is_null());
+        egret_world3d_destroy(world);
+    }
+}

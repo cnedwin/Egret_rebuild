@@ -4,7 +4,7 @@ import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 import { planWorldLighting } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
-import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
+import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,isAdditiveParticleMaterial,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
 
 // Full packets are self-contained checkpoints. Deltas carry the complete draw list
 // and only reference geometry retained by the acknowledged draw in the same device epoch.
@@ -143,10 +143,10 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles) {
   if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
-  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask')) || m.shader || m.reflectionMap || mesh.skeleton))
+  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m))) || m.shader || m.reflectionMap || mesh.skeleton))
     reject('unsupported instanced material or skinning combination');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
     reject('skinned mesh missing joint or weight attributes');
@@ -157,7 +157,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
   const mask=composable && m.alphaMode === 'mask';
   if (mask && (!Number.isFinite(m.alphaCutoff) || m.alphaCutoff<0 || m.alphaCutoff>1 || m.opacity!==1 || !m.depthWrite))
     reject('unsupported alpha mask material');
-  if (composable && m.shading==='unlit' && (m.normalMap || m.metallicRoughnessMap || m.emissive.some(x=>x!==0)))
+  if (composable && m.shading==='unlit' && (m.normalMap || m.metallicRoughnessMap || m.emissive.some(x=>x!==0) || m.emissiveMap || m.occlusionMap))
     reject('unlit material requires base-color inputs');
   if (blended && (!allowTransparent || m.depthWrite || mesh.castShadow ||
       !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || m.softness))
@@ -171,8 +171,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     !m.toneMapped ||
     m.flatShading ||
     m.wireframe ||
-    m.occlusionMap ||
-    m.emissiveMap ||
+    (!composablePbrMaps && (m.occlusionMap || m.emissiveMap)) ||
     m.lightMap ||
     m.splat ||
     (m.shader && !allowCustom) ||
@@ -206,6 +205,24 @@ function texturePage(map, geometry, pages, colorSpace) {
   return page;
 }
 
+// MAT1 follows the exact final draw order (including shadow-only rows).
+// Color and data views may share an authored source but never the transfer function.
+function encodeSurfaceMaps(items,pages,dataPages) {
+  if (!items.some(({material})=>material.emissiveMap || material.occlusionMap)) return undefined;
+  const bytes=new Uint8Array(8+12*items.length),view=new DataView(bytes.buffer);
+  view.setUint32(0,0x3154414d,true);view.setUint32(4,items.length,true);
+  items.forEach(({material:m,geometry},i)=>{
+    if ((m.emissiveMap || m.occlusionMap) && m.shading!=='standard') reject('unlit material requires base-color inputs');
+    const strength=m.occlusionMap ? m.occlusionStrength : 1;
+    if (!Number.isFinite(strength) || strength<0 || strength>1) reject('invalid occlusion strength');
+    const at=8+i*12;
+    view.setUint32(at,texturePage(m.emissiveMap,geometry,pages,'srgb'),true);
+    view.setUint32(at+4,texturePage(m.occlusionMap,geometry,dataPages,'linear'),true);
+    view.setFloat32(at+8,strength,true);
+  });
+  return bytes;
+}
+
 // Batches reference immutable definitions until requested by a host; no combined checkpoint is allocated.
 function planBatches(geometries, acknowledged) {
   const batches = [];
@@ -233,11 +250,15 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false } = {}) {
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
     reject('composable shadows require the direct lighting lane');
+  if (typeof composablePbrMaps!=='boolean' || (composablePbrMaps && !composable))
+    reject('composable PBR maps require the composable frame');
+  if (typeof composableParticles!=='boolean' || (composableParticles && !composable))
+    reject('composable particles require the composable frame');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || allowReflection))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -254,7 +275,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const reflectionPlanner=allowReflection ? createWorldReflectionPlanner() : undefined;
   const effectProfile=Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
-  const instances=allowInstancing ? createInstancePlanner() : undefined;
+  const instances=allowInstancing ? createInstancePlanner(composableParticles) : undefined;
   const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
@@ -345,6 +366,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
+    const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages) : undefined;
+    if(materialLane){auxiliary=encodeWorldFx({lighting,materials:materialLane});lightingBytes=auxiliary.length;}
     const drawBytes = allowInstancing ? INSTANCE_DRAW : skinFormat ? SKINNED_DRAW : extended ? TEXTURED_DRAW : DRAW;
     const palettes = new Map();
     let paletteBytes = 0;
@@ -358,7 +381,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable);
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)

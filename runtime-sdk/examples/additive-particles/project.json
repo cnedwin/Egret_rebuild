@@ -1,0 +1,14 @@
+{
+  "name": "Additive Particles",
+  "width": 960,
+  "height": 640,
+  "orientation": "landscape",
+  "entry": "index.html",
+  "script": "main.mjs",
+  "portableEntry": "game.mjs",
+  "pages": [],
+  "assets": [],
+  "nativeCapabilities": {
+    "required": ["ui", "input.touch", "world3d", "world3d.composable", "world3d.composableParticles"]
+  }
+}

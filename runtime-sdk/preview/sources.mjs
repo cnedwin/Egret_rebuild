@@ -31,12 +31,18 @@ for (const file of ['prepare.mjs','main.mjs','shared.mjs','hud.mjs'])
 common.add('runtime-sdk/examples/rally/source.json');
 for (const file of ['prepare.mjs','game.mjs','main.mjs']) common.add('runtime-sdk/examples/instanced-rally/' + file);
 // The mixed-material fixture also requires the exact caller-owned FPS model and placement source.
-for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs','composable-lighting.mjs','composable-lighting-main.mjs','composable-shadow.mjs','composable-shadow-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
+for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs','composable-lighting.mjs','composable-lighting-main.mjs','composable-shadow.mjs','composable-shadow-main.mjs','composable-maps.mjs','composable-maps-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
+// Original procedural particles: no developer-owned assets are required.
+for (const file of ['game.mjs','main.mjs','project.json','index.html'])
+  common.add('runtime-sdk/examples/additive-particles/' + file);
+// The alpha mask panel generates original textures at runtime; no external assets.
+for (const file of ['game.mjs','main.mjs','project.json','index.html'])
+  common.add('runtime-sdk/examples/alpha-mask-ui/' + file);
 // Deliver the compact browser reference adapter and its preparation instructions with
 // every native kit; the pinned original game and its assets remain caller inputs.
 for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
   common.add('runtime-sdk/examples/shared-game/' + file);
-for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-shared-game-entry.md',
+for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-composable-particles.md','rsdk-native-alpha-mask.md','rsdk-shared-game-entry.md',
   'android-project-player.md', 'native-portable-project.md', 'runtime-sdk-harmonyos.md'])
   common.add('knowledge-base/' + language + '/docs/' + file);
 // The campaign adapter reads the original game's checkout at build time.
@@ -53,10 +59,10 @@ for (const file of [
 ]) common.add('runtime-sdk/examples/snowtemple/' + file);
 for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
-for (const file of ['glb-container', 'input-files', 'host-services', 'player-storage', 'player-text-assets', 'portable-model',
+for (const file of ['glb-container', 'input-files', 'host-services', 'editor-mailbox', 'player-storage', 'player-text-assets', 'portable-model',
   'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection',
   'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
-  'portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'network'])
+  'portable-engine-project', 'player-project', 'player-raster', 'portable-run-raster', 'player-text-pages', 'network'])
   common.add('runtime-sdk/project/' + file + '.mjs');
 for (const file of ['android-player-project', 'android-player-portable', 'android-player-network', 'shared-game', 'native-play3d-session'])
   common.add('runtime-sdk/project/' + file + '.d.ts');
@@ -69,7 +75,7 @@ const lanternPortable = ['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 
     'portable-audio.mjs', 'prepare-audio.mjs', 'check-portable-audio.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file);
 
 const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'prepare.mjs', 'entry.mjs',
-  'scene.mjs', 'glyphs.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
+  'scene.mjs', 'glyphs.mjs', 'raster.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
   'observe-project.mjs'].map(file => 'runtime-sdk/ios/' + file));
 for (const file of lanternPortable) ios.add(file);
 const harmonyos = new Set([

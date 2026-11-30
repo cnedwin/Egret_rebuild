@@ -1,0 +1,431 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "baseR2": "84874023",
+  "scope": "R4 additive groups with normalized alpha, exact incremental geometry and recovery; no ordinary blended groups or shader/HDR qualification.",
+  "nativeWindows": {
+    "scope": "Actual Windows hardware ANGLE D3D11 GLES3 composable additive particle fixture. No mobile/power/performance claim.",
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "capability": 5,
+    "frames": [
+      {
+        "name": "particle-initial",
+        "pixelSha256": "87731cea0f0ca101d5488ade1bf0a9d3a89e2a1012b0e82c2ab1b44b45a4b0d0",
+        "probes": [
+          {
+            "x": 44,
+            "y": 48,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              149,
+              0,
+              124,
+              255
+            ],
+            "expected": [
+              149,
+              0,
+              124,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 100,
+            "y": 48,
+            "actual": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "maxError": 0
+          }
+        ],
+        "packetBytes": 876,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 240,
+        "uploadBytes": 240,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 1,
+        "worldTriangles": 10,
+        "instanceTriangles": 6
+      },
+      {
+        "name": "particle-alpha",
+        "pixelSha256": "35973735188a87e448a23e17bf46d8c57b62803737f3df13ac6bfc7a645f5847",
+        "probes": [
+          {
+            "x": 44,
+            "y": 48,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              108,
+              0,
+              124,
+              255
+            ],
+            "expected": [
+              108,
+              0,
+              124,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 100,
+            "y": 48,
+            "actual": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "maxError": 0
+          }
+        ],
+        "packetBytes": 652,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 240,
+        "uploadBytes": 16,
+        "gpuCopyBytes": 32,
+        "worldDraws": 3,
+        "instanceDraws": 1,
+        "worldTriangles": 10,
+        "instanceTriangles": 6
+      },
+      {
+        "name": "particle-front",
+        "pixelSha256": "5f36212a302b66a66d0de422f5e88405705185e71a4d7c26e358c6043b0e1105",
+        "probes": [
+          {
+            "x": 44,
+            "y": 48,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              108,
+              0,
+              124,
+              255
+            ],
+            "expected": [
+              108,
+              0,
+              124,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 100,
+            "y": 48,
+            "actual": [
+              232,
+              232,
+              0,
+              255
+            ],
+            "expected": [
+              232,
+              232,
+              0,
+              255
+            ],
+            "maxError": 0
+          }
+        ],
+        "packetBytes": 700,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 240,
+        "uploadBytes": 64,
+        "gpuCopyBytes": 128,
+        "worldDraws": 3,
+        "instanceDraws": 1,
+        "worldTriangles": 10,
+        "instanceTriangles": 6
+      }
+    ],
+    "maximumProbeError": 0,
+    "recovered": {
+      "particle-alpha": {
+        "pixelSha256": "35973735188a87e448a23e17bf46d8c57b62803737f3df13ac6bfc7a645f5847",
+        "packetBytes": 876,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 240,
+        "uploadBytes": 240,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 1,
+        "worldTriangles": 10,
+        "instanceTriangles": 6
+      },
+      "particle-front": {
+        "pixelSha256": "5f36212a302b66a66d0de422f5e88405705185e71a4d7c26e358c6043b0e1105",
+        "packetBytes": 876,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 240,
+        "uploadBytes": 240,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 1,
+        "worldTriangles": 10,
+        "instanceTriangles": 6
+      }
+    },
+    "retired": true,
+    "compile": "Local Rust cdylib from the recorded source, Windows GNU target, test cfg enables the native page conversion shared by Android and HarmonyOS; no product source substitution.",
+    "sourceFiles": [
+      {
+        "path": "runtime-sdk/native/src/frame.rs",
+        "bytes": 28977,
+        "sha256": "e1429f2616a20ef85ccca7576ad2e08278ba104c3dfa1d991130b3a09248f11f"
+      },
+      {
+        "path": "runtime-sdk/native/src/gl.rs",
+        "bytes": 7004,
+        "sha256": "29242c2c1a210ae62f617b309780f051c15ba1ecb5e91d5fc8b77c3d09409cf1"
+      },
+      {
+        "path": "runtime-sdk/native/src/gles.rs",
+        "bytes": 27420,
+        "sha256": "70ba88376ccfbd36e03be1488be2b335c07f75a15da8cfe3eb5429974dbef9f6"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_color.rs",
+        "bytes": 1907,
+        "sha256": "31b30d73b136b6b34a6ce33878ec2b7843b57a9f8af0c2cc7a27315642436afa"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_target_budget.rs",
+        "bytes": 5494,
+        "sha256": "a763317db1c42031a6044d6d829da85e5e8d8cdbecfd19eb8e1505c606a55372"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_gles.rs",
+        "bytes": 12145,
+        "sha256": "a3179d901ca74cef8ac1b50743271f1f41071bcc962cc412b49f03fc64956731"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_frame.rs",
+        "bytes": 81075,
+        "sha256": "98336061aae6857c5b9a5517aec83962e61f62135868b6d093b7ae275a0adffa"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_shader.rs",
+        "bytes": 17157,
+        "sha256": "8f1bfbad5cc761686525574dfa8978ec4e965dea425f0e60823f2b2fd6cb9ebc"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_gles.rs",
+        "bytes": 36426,
+        "sha256": "89a8f1773d15c7f845271d37d175d4579e9f9b6b2ae2325f316a698161c418df"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_standard.vert",
+        "bytes": 2051,
+        "sha256": "f9da83f1e780bd54091761ad03f4bd1406e36d82f0ba79a34a4c7f4292f1367e"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_standard.frag",
+        "bytes": 7316,
+        "sha256": "2480edc177ba590f7b964d58c8368ee8797908c53d8f2a0a50a4098f35e60563"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_instance_upload.rs",
+        "bytes": 2430,
+        "sha256": "17e8eabfa36028220f61e38aca255f6334312989c9e55899d31ad92dbec95dad"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_shadow.rs",
+        "bytes": 10057,
+        "sha256": "c9aba1c326414b7aa4e64f1ab774c15f045ddb3ca462576b8993ce06242903f3"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_reflection_target.rs",
+        "bytes": 3809,
+        "sha256": "a4a7a15424c19552af2dae608dcf05e37f8f120f7eb3e60d1081269bb360b5b7"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_lighting.rs",
+        "bytes": 3282,
+        "sha256": "6016ac7bfe3ea0d111224c809f70e74e5215cb3ccfbc502138b7bc2da86714c5"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_reflection.rs",
+        "bytes": 8694,
+        "sha256": "135cd6a05c6eb336b88ac0a8e7bb11ad4256276151078ced210bb4776c0b09f3"
+      },
+      {
+        "path": "runtime-sdk/native/include/egret_runtime.h",
+        "bytes": 6622,
+        "sha256": "7d9493d95450b04c90592b5007a57e159ebc22b5c0a95ba6bb3614ab5c27d89a"
+      },
+      {
+        "path": "runtime-sdk/native/include/egret_world3d.h",
+        "bytes": 8612,
+        "sha256": "fa3030b0e53e0c064702eb3d48eaf1bf1a09ae660842b053e76380a28069b36d"
+      },
+      {
+        "path": "runtime-sdk/ios/particle-metal-fixtures.mjs",
+        "bytes": 3291,
+        "sha256": "67c7da206c855b12864cc4de596d3e3384151e8015a066a5906a54e9bc784644"
+      },
+      {
+        "path": "runtime-sdk/project/portable-world3d.mjs",
+        "bytes": 8200,
+        "sha256": "69aa7346b6f31463e8099652941a476e75cb3e655461ab0deab138aaa98015e5"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-frame.mjs",
+        "bytes": 32530,
+        "sha256": "67e66583f63e4776ab0f63c9859efbdb383b0c67e5a051fb2683a291a85dc33d"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-instances.mjs",
+        "bytes": 7269,
+        "sha256": "2f65d99fcf78b990d2f76821d05ce6f353f7a69e3ff403d0a04946e945491536"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-lighting.mjs",
+        "bytes": 5454,
+        "sha256": "81e574398bd787f94f42f2a1078ce9d05fcd99a258b47e70f1b638e238fe9d32"
+      }
+    ],
+    "fixtures": [
+      {
+        "path": "particle-alpha.bin",
+        "bytes": 652,
+        "sha256": "d2257662627c74d194233443c554fc5b23cadcc49d2e7ea3ca6a8f76f6af3119"
+      },
+      {
+        "path": "particle-alpha.recover.batch0",
+        "bytes": 332,
+        "sha256": "579914e9648e0f3df1079719f0c96477a94bd3abb9dec2b63723629b8fcf524d"
+      },
+      {
+        "path": "particle-alpha.recover.bin",
+        "bytes": 876,
+        "sha256": "b9d26cd573959eeafc5af72702e8b0f1c7ebf2bea5983d15261a70efb15ea509"
+      },
+      {
+        "path": "particle-front.bin",
+        "bytes": 700,
+        "sha256": "624a9c880aad848f02f8cc135c0053d0d5e407698aebdfaff6faef9c33a56906"
+      },
+      {
+        "path": "particle-front.recover.batch0",
+        "bytes": 332,
+        "sha256": "9e8f060cb4d94474edd1ba3f61e3c7d938067a67bd5d1ba556be7fbd7a98704f"
+      },
+      {
+        "path": "particle-front.recover.bin",
+        "bytes": 876,
+        "sha256": "16614171609681aa014b690de08665129614fce13437d069c19e281181006d4b"
+      },
+      {
+        "path": "particle-initial.batch0",
+        "bytes": 332,
+        "sha256": "d7d85add2d050f5c48183bb97c1952a4271d5eb6fbc2a26f5030893503a8ea9a"
+      },
+      {
+        "path": "particle-initial.bin",
+        "bytes": 876,
+        "sha256": "7d116a8b989d40121f829bb1e19880493053726673eca7a45f55867d1d248eef"
+      },
+      {
+        "path": "world-particles-composable.json",
+        "bytes": 440,
+        "sha256": "eee9f694b94672422689201e297990bf0b6e6fac4476a601d7647753de38a2cf"
+      }
+    ],
+    "dll": {
+      "path": "composable-gles3-probe.dll",
+      "bytes": 6140759,
+      "sha256": "316127d534e68e3c5244db6be9ed9214d725e4fd9389e9855329a6db51892e43"
+    }
+  },
+  "sourceTests": {
+    "javascriptFocused": 34,
+    "rust": 83,
+    "allPassed": true
+  },
+  "remaining": [
+    "Physical Android, iPhone and HarmonyOS acceptance is not supplied by this desktop record. Metal native fixture is defined and pending hosted Apple CI. Browser comparison and sustained performance are not claimed."
+  ],
+  "appleFirstAttempt": {
+    "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46390942226/job/141752936254",
+    "status": "failed before particle drawing",
+    "reason": "Fixture appended .bin as a path extension including the leading dot; Foundation requested a missing name..bin and did not return a render error. Corrected both initial and recovery filename lookups; actual GPU retest pending."
+  }
+}

@@ -72,14 +72,17 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/rally/source.json", members)
                     for file in ("prepare.mjs", "game.mjs", "main.mjs"):
                         self.assertIn("runtime-sdk/examples/instanced-rally/" + file, members)
-                    for file in ("source.json", "prepare.mjs", "game.mjs", "main.mjs", "composable.mjs", "composable-main.mjs", "composable-lighting.mjs", "composable-lighting-main.mjs", "composable-shadow.mjs", "composable-shadow-main.mjs"):
+                    for file in ("source.json", "prepare.mjs", "game.mjs", "main.mjs", "composable.mjs", "composable-main.mjs", "composable-lighting.mjs", "composable-lighting-main.mjs", "composable-shadow.mjs", "composable-shadow-main.mjs", "composable-maps.mjs", "composable-maps-main.mjs"):
                         self.assertIn("runtime-sdk/examples/mixed-fps/" + file, members)
+                    for file in ("game.mjs", "main.mjs", "project.json", "index.html"):
+                        self.assertIn("runtime-sdk/examples/additive-particles/" + file, members)
+                        self.assertIn("runtime-sdk/examples/alpha-mask-ui/" + file, members)
                     for file in ("prepare-browser.mjs", "browser.mjs", "browser-host.mjs", "browser-assets.mjs"):
                         self.assertIn("runtime-sdk/examples/shared-game/" + file, members)
                     for file in ("DecodeTexture.java", "decode-game-texture.mjs"):
                         self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
                     for language in ("en", "Cns"):
-                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-shared-game-entry.md",
+                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-composable-particles.md", "rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
                                      "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md"):
                             self.assertIn("knowledge-base/" + language + "/docs/" + file, members)
                     self.assertIn("examples/play/roll3d.mjs", members)
@@ -93,6 +96,12 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/android/player/v8/project-bootstrap.js", members)
                     self.assertEqual("runtime-sdk/android/player/build-aar.mjs" in members, target == "android")
                     self.assertEqual("runtime-sdk/android/src/audio_jni.c" in members, target == "android")
+                    self.assertIn("runtime-sdk/project/portable-run-raster.mjs", members)
+                    self.assertIn("runtime-sdk/project/editor-mailbox.mjs", members)
+                    for item in ("NativeTextEditor.h", "NativeTextEditor.m", "NativeEditorCheck.m"):
+                        self.assertEqual("runtime-sdk/ios/app/" + item in members, target == "ios")
+                    for item in ("raster.mjs", "app/RunRaster.h", "app/RunRaster.m", "app/RunRasterBindings.m"):
+                        self.assertEqual("runtime-sdk/ios/" + item in members, target == "ios")
                     self.assertEqual("runtime-sdk/ios/package-game.py" in members, target == "ios")
                     self.assertEqual("runtime-sdk/harmonyos/prepare.mjs" in members, target == "harmonyos")
                     self.assertEqual("runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp" in members,

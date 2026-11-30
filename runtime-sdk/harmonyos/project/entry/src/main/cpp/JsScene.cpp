@@ -125,7 +125,9 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         audio_.Install(env_, std::move(resources));
         // Negotiate E3D9/E3DA/E3DB from the actual linked renderer, not the build profile.
         JSVM_Value global;
-        Require(OH_JSVM_GetGlobal(env_, &global), "get instancing capability global");
+        Require(OH_JSVM_GetGlobal(env_, &global), "get renderer capability global");
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyProjectMaskVersion",
+                    Number(egret_renderer_project_mask_version())), "publish alpha mask capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldInstancingVersion",
                     Number(egret_renderer_world_instancing_version())), "publish instancing capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldMixedMaterialsVersion",

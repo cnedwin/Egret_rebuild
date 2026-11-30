@@ -127,6 +127,24 @@ final class WorldProjectPacket {
         int length = data.getInt(16) >>> 16;
         int start = hud - length;
         if (data.getInt(0) == MIXED_STREAM_MAGIC && length != 0) return -1;
+        if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
+            if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
+            int blocks=data.getInt(start+8),last=0,cursor=start+16;
+            if(blocks<1 || blocks>2)return -1;
+            for(int i=0;i<blocks;i++){
+                if(hud-cursor<8)return -1;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==0x3154414d?2:0;
+                cursor+=8;
+                if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
+                if(order==1){
+                    if(!validLighting(data,cursor,cursor+n,count))return -1;
+                    int size=data.getInt(cursor+8);
+                    if(size!=0 && data.getFloat(cursor+36)>size*.5f)return -1;
+                }else if(!validMaterialMaps(data,cursor,n,count))return -1;
+                cursor+=n;last=order;
+            }
+            return last==2 && cursor==hud?start:-1;
+        }
         if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
                     data.getInt(start+4) != length || data.getInt(start+12) != 0) return -1;
@@ -152,6 +170,18 @@ final class WorldProjectPacket {
         int shadowSize=data.getInt(start+8);
         if (data.getInt(0) == COMPOSABLE_STREAM_MAGIC && shadowSize!=0 && data.getFloat(start+36)>shadowSize*.5f) return -1;
         return start;
+    }
+
+    private static boolean validMaterialMaps(ByteBuffer data,int start,int length,int count){
+        if(length!=8+count*12 || length<8 || data.getInt(start+4)!=count)return false;
+        boolean used=false;
+        for(int row=start+8;row<start+length;row+=12){
+            int emission=data.getInt(row),occlusion=data.getInt(row+4);
+            float strength=data.getFloat(row+8);
+            if(emission<0 || emission>255 || occlusion<0 || occlusion>255 || !Float.isFinite(strength) || strength<0 || strength>1)return false;
+            used|=emission!=0 || occlusion!=0;
+        }
+        return used;
     }
 
     // The v10 E3D8 reflection block holds draw references, not imported page IDs.
@@ -209,6 +239,18 @@ final class WorldProjectPacket {
             if (isSkinned(data.getInt(0))) {
                 visitPage(data.getInt(draw + 96), linear);
                 visitPage(data.getInt(draw + 100), linear);
+            }
+        }
+        // The checked typed envelope is bounded to two blocks. Visit MAT1 after
+        // the ordinary draw slots, preserving independent color/data preparation.
+        if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && (data.getInt(16)>>>16)!=0 && data.getInt(end)==0x31584657){
+            int cursor=end+16,blocks=data.getInt(end+8);
+            for(int i=0;i<blocks;i++){
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4);cursor+=8;
+                if(kind==0x3154414d)for(int row=cursor+8;row<cursor+n;row+=12){
+                    visitPage(data.getInt(row),color);visitPage(data.getInt(row+4),linear);
+                }
+                cursor+=n;
             }
         }
     }

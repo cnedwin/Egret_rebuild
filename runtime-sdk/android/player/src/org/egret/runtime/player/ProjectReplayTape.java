@@ -313,7 +313,7 @@ final class ProjectReplayTape {
             int tag = data.getInt(pos), kind = tag & 3;
             if (layered && tag == 128) {
                 if (++depth > 4 || ++groups > 8) throw new IOException("Too many isolated groups");
-                pos = validateEffect(data, pos + 4, width, height);
+                pos = validateEffect(data, pos + 4, width, height, pages);
                 continue;
             }
             if (layered && tag == 129) {
@@ -389,12 +389,12 @@ final class ProjectReplayTape {
     }
 
     /** Admit the complete effect before accepting a replay frame or replacing its page generations. */
-    private static int validateEffect(ByteBuffer data, int pos, int width, int height) throws IOException {
+    private static int validateEffect(ByteBuffer data, int pos, int width, int height, Map<Integer, PlayerGraphics.Page> pages) throws IOException {
         requireRemaining(data, pos, 20);
         int flags = data.getInt(pos);
         float left = data.getFloat(pos + 4), top = data.getFloat(pos + 8);
         float right = data.getFloat(pos + 12), bottom = data.getFloat(pos + 16);
-        if (flags < 1 || flags > 7 || !(0 <= left && left <= right && right <= width)
+        if (flags < 1 || flags > 15 || !(0 <= left && left <= right && right <= width)
                 || !(0 <= top && top <= bottom && bottom <= height))
             throw new IOException("Invalid isolated group clip or options");
         pos += 20;
@@ -418,6 +418,16 @@ final class ProjectReplayTape {
                     && Math.abs(data.getFloat(pos + 20)) <= 256 && options >= 0 && options <= 7))
                 throw new IOException("Invalid group glow");
             pos += 28;
+        }
+        if ((flags & 8) != 0) {
+            requireRemaining(data, pos, 44);
+            int page = data.getInt(pos);
+            if (page < 1 || page > 255 || !pages.containsKey(page)) throw new IOException("Missing alpha mask page");
+            for (int i=4;i<44;i+=4) if (!Float.isFinite(data.getFloat(pos+i))) throw new IOException("Invalid alpha mask transform or rect");
+            double a=data.getFloat(pos+4), b=data.getFloat(pos+8), c=data.getFloat(pos+12), d=data.getFloat(pos+16);
+            if (a*d-b*c == 0 || data.getFloat(pos+36)<=0 || data.getFloat(pos+40)<=0)
+                throw new IOException("Invalid alpha mask transform or rect");
+            pos += 44;
         }
         return pos;
     }

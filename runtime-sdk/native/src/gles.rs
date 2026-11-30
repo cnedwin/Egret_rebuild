@@ -267,8 +267,8 @@ impl EgretRenderer {
                 if catalog.is_none() && prior.is_some() && scene.fx.as_ref().is_some_and(|fx|fx.catalog.is_some()) { return INVALID; }
                 if !scene.resolve_fragments(catalog) { return INVALID; }
             }
-            if scene.draws.iter().any(|d| (d.page != 0 && self.world_textures[d.page] == 0)
-                || [d.metal_rough_page, d.normal_page].into_iter().any(|p| p != 0 && self.world_data_textures[p] == 0)) {
+            if scene.draws.iter().any(|d| [d.page,d.emissive_page].into_iter().any(|p|p!=0 && self.world_textures[p]==0)
+                || [d.metal_rough_page,d.normal_page,d.occlusion_page].into_iter().any(|p| p != 0 && self.world_data_textures[p] == 0)) {
                 return MISSING_PAGE;
             }
             Some(scene)

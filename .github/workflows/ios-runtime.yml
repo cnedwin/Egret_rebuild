@@ -66,7 +66,7 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs
-          node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/project/player-project.test.mjs runtime-sdk/project/player-chunks.test.mjs
+          node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/raster.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/project/player-project.test.mjs runtime-sdk/project/player-chunks.test.mjs
           bash -n runtime-sdk/ios/package-device.sh
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
           node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/scene"
@@ -116,6 +116,8 @@ jobs:
           node runtime-sdk/ios/prepare.mjs --project "$RUNNER_TEMP/effects-project" --esbuild "$bundler" --out "$RUNNER_TEMP/effects-scene"
           xcrun clang -Wall -Werror -fobjc-arc -framework Foundation -framework CoreText -framework CoreGraphics runtime-sdk/ios/test-glyph-atlas.m runtime-sdk/ios/app/GlyphAtlas.m -o "$RUNNER_TEMP/glyphs"
           "$RUNNER_TEMP/glyphs"
+          xcrun clang -Wall -Werror -fobjc-arc -framework Foundation -framework CoreText -framework CoreGraphics -framework ImageIO -framework Accelerate -framework JavaScriptCore runtime-sdk/ios/test-run-raster.m runtime-sdk/ios/app/RunRaster.m runtime-sdk/ios/app/RunRasterBindings.m runtime-sdk/ios/app/ImageDecoder.m -o "$RUNNER_TEMP/run-raster"
+          "$RUNNER_TEMP/run-raster"
           node "$game/prepare-portable-duel.mjs" "$source" "$project" --full
           node "$game/check-full-project.mjs" "$project" "$source"
           node "$game/check-full-game.mjs" "$project" "$source" "$bundler"

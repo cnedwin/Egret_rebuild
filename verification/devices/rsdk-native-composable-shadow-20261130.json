@@ -676,8 +676,35 @@
     "scope": "Unsigned commercial ARM64 HAP; independent provisioning unavailable, no install."
   },
   "limitations": [
-    "iOS actual Metal CI pending; physical iPhone/Harmony unqualified",
+    "Hosted Apple Metal and iOS simulator passed at the v3 CI head; physical iPhone/Harmony remain unqualified",
     "Single directional shadow only",
     "No sustained or matched hardware performance comparison"
-  ]
+  ],
+  "appleCI": {
+    "runId": 46386224881,
+    "jobId": 141737124476,
+    "head": "848740233aefbb5f697e1bdd5ab3faf8e4e2ddb7",
+    "mergedMain": "87be9b95d5862566a49373819415ba61e2c2a9d1",
+    "pullRequest": 649,
+    "conclusion": "success",
+    "url": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46386224881/job/141737124476",
+    "environment": "Apple Paravirtual Metal device; iOS 26.2 iPhone 16 simulator",
+    "metalBaseline": {
+      "frames": 22,
+      "analyticalPixelProbes": 4196,
+      "passed": true
+    },
+    "composableShadow": {
+      "states": 5,
+      "darkerPixels": 334,
+      "passed": true,
+      "scope": "Alpha-cutout shadow discard, visible caster, recovery and retirement"
+    },
+    "simulator": {
+      "receiptArtifactId": 15361299565,
+      "passed": true,
+      "scope": "JSC, Rust decoder, Metal pixels, composited simulator screenshot, release and reconstruction"
+    },
+    "physicalPhone": false
+  }
 }

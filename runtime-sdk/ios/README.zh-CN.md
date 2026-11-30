@@ -233,9 +233,11 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 ## 独立 2D 场景的效果与运行时图片
 
-便携游戏可绘制经过裁边和旋转的图集区域（EGR3）、带索引的三角网格（EGR4），以及具有线性采样、相加或相乘混合、逐顶点 RGBA 着色的 EGR5 材质。EGR6 支持对子树单独合成颜色矩阵、模糊、发光和描边，各层按绘制顺序与合成裁剪区域叠加。原生帧协议每帧最多允许八个效果组、四级嵌套，逻辑模糊半径最大为八。按实际像素尺寸计算，屏幕绘制目标、隔离效果组的颜色目标和滤镜中间缓冲合计限额为 64 MiB。World3D 上叠加的界面仍使用透明 EGR2。
+便携游戏可绘制经过裁边和旋转的图集区域（EGR3）、带索引的三角网格（EGR4），以及具有线性采样、相加或相乘混合、逐顶点 RGBA 着色的 EGR5 材质。EGR6 支持对子树单独合成颜色矩阵、模糊、发光和描边，各层按绘制顺序与合成裁剪区域叠加。原生帧协议每帧最多允许八个效果组、四级嵌套，逻辑模糊半径最大为八。按实际像素尺寸计算，屏幕绘制目标、隔离效果组的颜色目标和滤镜中间缓冲合计限额为 64 MiB。旧 World3D 配置保留透明 EGR2 界面；经协商的 E3DB 也支持合成 EGR3–EGR6。
 
-从浏览器版移植游戏时，应核对遮罩、裁剪和材质。位图和形状遮罩、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、滤色和擦除混合，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
+完整图页的位图 Alpha 遮罩通过 `ui.alphaMask` 和宿主 `projectMaskVersion` 探针独立准入。设置 `sprite.renderEffect = { alphaMask: bitmap, maskRect: { x, y, width, height } }` 并发布遮罩图片拥有的纹理页。遮罩矩形属于被影响节点的局部坐标，与 Bitmap 自身的舞台变换无关。Metal 从实际像素中心映射到逻辑舞台及效果局部坐标，半开区间内最近邻采样透明度，并在模糊、颜色矩阵和发光完成后乘到最终预乘色上。不新增离屏目标；遮罩驻留和原槽位替换复用现有图页生命周期。该能力适用于独立 EGR6 和 E3DB 高级 HUD。Metal CI 夹具用真实显示列表捕获验证五个场景、三十个解析像素、缺页拒绝、替换及同拍恢复；实体 iPhone 验收另行记录。
+
+从浏览器版移植游戏时，应核对遮罩、裁剪和材质。自动生成的形状遮罩图页发布、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、滤色和擦除混合，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
 
 iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG 和 JPEG 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，总像素数至多 4,194,304。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
 
@@ -245,12 +247,56 @@ iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG �
 
 2026 年 11 月 30 日，在 iPhone 15 Pro Max 上，XCTest 经系统派发七次点按，依次切换画面并回到首个场景。在局部更新画面按下主屏幕键，再激活游戏，截图与切换前相同。在 JPEG 画面终止应用并冷启动，截图也与终止前相同。[系统点按与生命周期验证](../../verification/devices/ios-advanced-2d-touch-20261130.json)
 
+## 组合 Standard 材质贴图
+
+原生播放器的 `worldComposableVersion() >= 4` 时独立开放 `world3d.composablePbrMaps`，不要求启用额外灯光或阴影选项。使用 `createPortableWorld3D(view, {composableWorld3D:true, composablePbrMaps:true, residentGeometry:true, streamGeometry:true})`。Standard 材质的 `emissiveMap` 从驻留 sRGB 颜色视图采样，乘以既有自发光系数；`occlusionMap` 使用线性数据视图红通道及 0–1 的 `occlusionStrength`，仅作用于环境光和半球光。限定 UV0 及既有 repeat/线性/mipmap 采样契约，不增加新的材质着色器接口或贴图缓存。
+
+Metal 每次绘制重置这两种贴图绑定，保留既有绘制顺序、蒙皮、实例、透明度、阴影和几何事务。Mac 原生夹具在实例与普通网格混合的场景中核对解析颜色像素、错误贴图用途拒绝、同槽替换且无几何或实例重传、完整恢复、直接光照保持及资源释放。该夹具并非实体 iPhone 性能验收，也不表明其他材质及特效已支持。
+
+[可组合颗粒指南](../../knowledge-base/Cns/docs/rsdk-native-composable-particles.md) 说明 v5 叠加组及独立记录的原生验证。
+
+## 完整文字段与共享 UI 图页
+
+原生游戏可以在共享定义及 `nativeCapabilities.required` 中要求 `ui.text`。新的 Apple 宿主只有实际提供图片解码、完整文字段测量、墨迹边界、书写素边界及绘制操作，以及清单分块读取，才暴露 `host.raster`。仅提供 `host.text.rasterizeGlyphs` 的旧宿主仍保留独立的字形图集能力，不会误报完整文字段支持。严格导出检查描述当前源码播放器配置，并不代表已安装的第三方包已通过验收。
+
+CoreText 对整个字符串塑形，按选定系统字体族、字重、斜体及原生字体回退完成测量和绘制。`measureText` 返回进宽；`measureTextInk` 返回上升量、下降量及相对基线的有符号墨迹矩形；`graphemes` 返回具有有效 UTF-16 边界的原生组合字符段；`drawText` 从逻辑上升盒顶部绘制带样式的文字段，按指定最大宽度压缩、填色并可选描边，返回自有、从上到下的直通 Alpha sRGB RGBA8 像素。游戏现有换行排版使用真实测得的进宽及书写素边界，而非估算字符宽度。
+
+```js
+const runs = [{ text: 'Egret 白鹭 Á 👩‍👧', size: 24, weight: 600, fontFamily: 'sans-serif' }];
+const [width] = host.raster.measureText(runs);
+const [ink] = host.raster.measureTextInk(runs);
+const image = host.raster.drawText(280, 48, [{
+  ...runs[0], x: 6, y: 4, maxWidth: 268,
+  color: '#f4e8d0', strokeWidth: 1, strokeColor: '#305070'
+}]);
+```
+
+在 `openSharedGame` 或 `openEngineProject` 的初始化中，可用 `services.raster.acquireText(width, height, runs)` 复用既有租约式文字图页缓存，游戏使用 Bitmap，在替换或关闭时释放租约，而不是维护第二套纹理。PNG 通过 `loadPng(path, width, height, signal)` 复用清单分块读取和 `host.images` 的 ImageIO 解码器，编码数据上限 8 MiB，解码尺寸需与请求一致。绘制最多 1,048,576 像素、各轴不超过 4,096；每次不超过 256 个文字段，单段不超过 4,096 个 UTF-16 单元（文字与字体族合计 43,690 单元）。显式取消或场景关闭时拒绝新栅格操作，终止待完成文件读取。
+
+各平台和系统版本的实际字体与 Unicode 实现可能不同。这项能力不声明可选 Paragraph 的完整几何／字体集合服务或网络能力，也不嵌入外部字体或 WebView。集中 JS 测试覆盖能力协商、非法 UTF-16、所有权、取消及真实共享游戏图页租约。macOS 的 iOS CI 编译 `test-run-raster.m` 与生产 CoreText／JavaScriptCore 绑定源码，验证实际塑形、回退、描边、书写素和 RGBA 像素；不能将其当作实体 iPhone 验收。
+## 原生单行与多行文字编辑
+
+在既有跨平台原生游戏内，使用与 Android、HarmonyOS 相同的 `services.editText(options, signal)` 契约。游戏必须依赖编辑能力时，在 `nativeCapabilities.required` 声明 `host.textEditor`。iOS 仅在实际原生编辑版本及请求唤醒桥存在时公布此能力；旧二进制拒绝该能力。
+
+```js
+const result = await services.editText({
+  text: '名字', multiline: false, maxLength: 24,
+  onFocus() { /* 原生焦点已到达 */ },
+  onChange(text) { /* 已提交的原生文字 */ }
+}, lifetime.signal);
+if (result.status === 'confirmed') saveName(result.text);
+```
+
+UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。安全区域与键盘约束随视口变化调整。单行回车确认；多行回车插入换行；两种布局均有独立的完成和取消按钮。标记态输入法候选不被过滤，也不会发布为已提交文字；候选存在时按完成只提交候选，再次明确操作才确认对话框。支持 `inputMode: 'tel'`、`digitsOnly` 及 1–8192 UTF-16 单位上限。新请求替换旧请求；切后台取消，Abort 或关闭时移除面板并拒绝迟到回调。不增加网络服务，不改变完整文字段栅格契约。
+
+Node 回归覆盖已有公共接口、取消、替换、回调顺序、UTF-16 及能力握手。iOS 模拟器参考应用两次启动均运行受控 UIKit 检查，涵盖实际首响应者、文字和选区、标记态抑制与提交、确认和取消、数字输入及过期控件。其 `nativeEditor` 回执是 `verify-simulator.py` 的必须条件，测试与生产环境使用同一 UIKit 所有者。模拟器与实体 iPhone 的结果需分别记录；真人中文输入法、实体键盘及真实 iPhone 布局仍需单独验收。
+
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
 
 设置 `residentGeometry: true` 后，Metal 可以在已确认的前序帧上绘制 E3D3/E3D4/E3D6。前序几何缺失时，宿主从同一游戏时刻的完整帧恢复。重建渲染器后重新建立网格缓冲。
 
-基础 EGR2 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的字形图集与具名音频资源播放。高级灯光与阴影、含输入法的文字编辑和超出 EGR6 的效果仍需另行接入。宿主提供触摸、应用私有存档，并在从后台返回时重建当前使用的纹理页。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+基础 EGR2 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的完整文字段栅格、字形图集与具名音频资源播放。独立协商的 E3DB 数据段支持补光、点光源和雾（v2）、单方向阴影（v3）、两种 Standard 材质图（v4）及叠加粒子实例 Alpha（v5），独立 UI Alpha 遮罩扩展 EGR6。其他阴影与特效及真人输入法仍需单独验收。宿主提供触摸、应用私有存档，并在从后台返回时重建当前使用的纹理页。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。

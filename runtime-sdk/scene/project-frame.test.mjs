@@ -412,3 +412,31 @@ test('malformed effect structure and unsupported effects fail before emission', 
     [enter(1,{...effectState,colorMatrix:Array(20).fill(Infinity)}),exit(1)]])
     assert.throws(()=>encode(commands));
 });
+
+test('actual Sprite alpha mask keeps the capture page, affine local rect and filter order', async()=>{
+  const {captureHost}=await import('./scene.mjs');
+  const {createEngine,Sprite,Bitmap,createImageData2D,createTexture,createAssetType,isTexture,createAssetRef}=await import('@egret/engine');
+  const engine=await createEngine({host:captureHost()}),scope=engine.createScope();
+  try{
+    const image=createImageData2D({width:2,height:2,pixels:new Uint8Array([255,255,255,0,255,255,255,128,255,255,255,255,255,255,255,64])});
+    const type=createAssetType('project-alpha-mask',isTexture);
+    engine.assets.register(type,{async load(){return createTexture(image);},dispose(t){t.dispose();}});
+    const mask=scope.use(new Bitmap(scope.use(await engine.assets.acquire(createAssetRef(type,'mask')))));
+    const group=engine.stage.addChild(scope.use(new Sprite()));
+    group.x=8;group.y=6;group.scaleX=2;group.scaleY=3;
+    group.graphics.beginFill(0xff0000).drawRect(0,0,4,4).endFill();
+    group.renderEffect={alphaMask:mask,maskRect:{x:0,y:0,width:3,height:4},blurRadius:1};
+    const captured=engine.captureSharedFrame({width:32,height:32});
+    const slot=new Map([[image,37]]);
+    assert.throws(()=>encodeProjectFrame(captured,0,slot),/mask/i,'older encoder deliberately refuses masks');
+    const bytes=encodeProjectFrame(captured,0,slot,{alphaMask:true}),v=new DataView(bytes.buffer);
+    assert.equal(v.getUint32(0,true),0x36524745);
+    assert.equal(v.getUint32(24,true),128);
+    assert.equal(v.getUint32(28,true),10);
+    assert.equal(v.getFloat32(48,true),1);
+    assert.equal(v.getUint32(52,true),37);
+    assert.deepEqual(floatsAt(v,56,10),[.5,-0,-0,Math.fround(1/3),-4,-2,0,0,3,4]);
+    assert.throws(()=>encodeProjectFrame(captured,0,new Map(),{alphaMask:true}),/missing project page/);
+    assert.equal(new DataView(encodeProjectFrame(captured,0,new Map([[image,38]]),{alphaMask:true}).buffer).getUint32(52,true),38);
+  } finally {scope.dispose();await engine.dispose();}
+});

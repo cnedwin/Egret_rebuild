@@ -8,10 +8,29 @@ function within(value, low, high) {
   return Number.isFinite(value) && low <= value && value <= high;
 }
 
+// Match the shared browser compositor: the whole mask page is fetched by
+// nearest texel in effect-local bounds, after color/filter processing.
+function prepareMask(effect, slots, alphaMask) {
+  if (effect.maskPageIndex === undefined && effect.maskRect === undefined) return undefined;
+  if (alphaMask!==true) throw new Error('Project alpha mask requires an independently capable native host');
+  const index=effect.maskPageIndex, rect=effect.maskRect, m=effect.matrix;
+  if (!Number.isInteger(index) || index<0 || !Number.isInteger(slots[index]) || slots[index]<1 ||
+      !rect || !m) throw new Error('Invalid project mask page or bounds');
+  const determinant=m.a*m.d-m.b*m.c;
+  if (!Number.isFinite(determinant) || Math.abs(determinant)<1e-12) throw new RangeError('Invalid project mask transform');
+  const a=m.d/determinant,b=-m.b/determinant,c=-m.c/determinant,d=m.a/determinant;
+  const inverse=[a,b,c,d,-a*m.tx-c*m.ty,-b*m.tx-d*m.ty].map(Math.fround);
+  const bounds=[rect.x,rect.y,rect.width,rect.height].map(Math.fround);
+  if (![...inverse,...bounds].every(Number.isFinite) || bounds[2]<=0 || bounds[3]<=0 ||
+      inverse[0]*inverse[3]-inverse[1]*inverse[2]===0)
+    throw new RangeError('Invalid project mask transform or bounds');
+  return {page:slots[index],inverse,bounds};
+}
+
 /** Check the complete group before allocating the frame or reading mesh payloads. */
-export function prepareProjectEffect(effect, compositionClip) {
-  if (!effect || effect.maskPageIndex !== undefined || effect.maskRect !== undefined)
-    throw new Error('Unsupported project effect or mask');
+export function prepareProjectEffect(effect, compositionClip, slots, alphaMask) {
+  if (!effect) throw new Error('Unsupported project effect');
+  const mask=prepareMask(effect,slots,alphaMask);
   const matrix = effect.colorMatrix, blur = effect.blurRadius, glow = effect.glow;
   if (!Number.isInteger(blur) || !within(blur, 0, 8)) throw new RangeError('Invalid project blur radius');
   if (matrix !== undefined && (!Array.isArray(matrix) || matrix.length !== 20 ||
@@ -23,13 +42,13 @@ export function prepareProjectEffect(effect, compositionClip) {
       typeof glow.inner !== 'boolean' || typeof glow.knockout !== 'boolean'))
     throw new RangeError('Invalid project glow');
   // A deliberately empty group still isolates its children's blending. Represent it with radius zero.
-  const flags = (matrix ? 1 : 0) | (blur || (!matrix && !glow) ? 2 : 0) | (glow ? 4 : 0);
-  return {flags, matrix, blur, glow, compositionClip,
-    length: 24 + (matrix ? 80 : 0) + (flags & 2 ? 4 : 0) + (glow ? 28 : 0)};
+  const flags = (matrix ? 1 : 0) | (blur || (!matrix && !glow && !mask) ? 2 : 0) | (glow ? 4 : 0) | (mask ? 8 : 0);
+  return {flags, matrix, blur, glow, mask, compositionClip,
+    length: 24 + (matrix ? 80 : 0) + (flags & 2 ? 4 : 0) + (glow ? 28 : 0) + (mask ? 44 : 0)};
 }
 
 export function writeEffectEnter(view, at, group) {
-  const {flags, matrix, blur, glow, compositionClip} = group;
+  const {flags, matrix, blur, glow, mask, compositionClip} = group;
   view.setUint32(at, EFFECT_ENTER, true);
   view.setUint32(at + 4, flags, true);
   let p = at + 8;
@@ -44,5 +63,10 @@ export function writeEffectEnter(view, at, group) {
     view.setFloat32(p + 16, glow.offsetX, true);
     view.setFloat32(p + 20, glow.offsetY, true);
     view.setUint32(p + 24, (glow.inner ? 1 : 0) | (glow.knockout ? 2 : 0) | (glow.kind === 'outline' ? 4 : 0), true);
+    p += 28;
+  }
+  if (mask) {
+    view.setUint32(p,mask.page,true);p+=4;
+    for (const value of [...mask.inverse,...mask.bounds]) {view.setFloat32(p,value,true);p+=4;}
   }
 }

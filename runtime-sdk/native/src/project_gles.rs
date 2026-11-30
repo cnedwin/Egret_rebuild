@@ -200,7 +200,7 @@ impl ProjectPipeline {
             if batch.policy==crate::frame::EFFECT_EXIT {
                 depth-=1;
                 let group=&header.effects[batch.first as usize];
-                self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao);
+                self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]));
                 glUseProgram(draw.name);
                 glBindVertexArray(vao);
                 last_policy=None;

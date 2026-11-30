@@ -50,8 +50,9 @@ async function launch() {
     run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href));
     life.signal.throwIfAborted();
     const alpha=worldMode?'premultiplied':'opaque';
-    run.hud=backend==='webgpu'?createSharedWebGPUHost({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableReadback:true}):
-      createSharedWebGL2Host({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableReadback:true});
+    const effects=project.nativeCapabilities.required.includes('ui.alphaMask');
+    run.hud=backend==='webgpu'?createSharedWebGPUHost({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true}):
+      createSharedWebGL2Host({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true});
     await run.hud.start();
     life.signal.throwIfAborted();
     run.game=await openGame(run.adapter.host,{capabilities:run.adapter.host.capabilities,...(worldMode&&{world3D:{kind:'browser'}}),

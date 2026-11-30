@@ -87,7 +87,12 @@ NSData *EgretDecodeImage(NSData *encoded, NSUInteger *width, NSUInteger *height)
 NSDictionary *EgretDecodeImageForJS(NSData *encoded, JSContext *context) {
     NSUInteger width=0,height=0;
     NSData *rgba=EgretDecodeImage(encoded,&width,&height);
-    if (!rgba) return nil;
+    return EgretRgbaForJS(rgba,width,height,context);
+}
+
+NSDictionary *EgretRgbaForJS(NSData *rgba,NSUInteger width,NSUInteger height,JSContext *context) {
+    if (!rgba || !context || !width || !height || width>4096 || height>4096 ||
+        rgba.length!=width*height*4) return nil;
     JSContextRef ctx=context.JSGlobalContextRef;
     JSValueRef exception=NULL;
     JSObjectRef pixels=JSObjectMakeTypedArray(ctx,kJSTypedArrayTypeUint8Array,rgba.length,&exception);

@@ -8,11 +8,11 @@ fn take<'a>(bytes: &mut &'a [u8], length: usize) -> Result<&'a [u8], Error> {
     Ok(record)
 }
 
-fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2]) -> Result<ProjectEffect, Error> {
+fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS]) -> Result<ProjectEffect, Error> {
     let fixed = take(bytes, 20)?;
     let flags = word(fixed, 0);
     let clip = [4, 8, 12, 16].map(|p| f32::from_bits(word(fixed, p)));
-    if !(1..=7).contains(&flags) || !valid_clip(clip, size) { return Err(Error::Invalid); }
+    if !(1..=15).contains(&flags) || !valid_clip(clip, size) { return Err(Error::Invalid); }
     let matrix = if flags & 1 != 0 {
         let values = take(bytes, 80)?;
         let matrix: [f32; 20] = std::array::from_fn(|i| f32::from_bits(word(values, i * 4)));
@@ -33,7 +33,20 @@ fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2]) -> Result<ProjectEffect,
         Some(ProjectGlow { spread, strength, color, alpha, offset, inner: options & 1 != 0,
             knockout: options & 2 != 0, outline: options & 4 != 0 })
     } else { None };
-    Ok(ProjectEffect { clip, matrix, blur, glow })
+    let mask = if flags & 8 != 0 {
+        let record = take(bytes, 44)?;
+        let page = word(record, 0) as usize;
+        let inverse: [f32; 6] = std::array::from_fn(|i| f32::from_bits(word(record, 4 + 4*i)));
+        let rect: [f32; 4] = std::array::from_fn(|i| f32::from_bits(word(record, 28 + 4*i)));
+        let det = f64::from(inverse[0])*f64::from(inverse[3]) - f64::from(inverse[1])*f64::from(inverse[2]);
+        if !(1..PAGE_SLOTS).contains(&page) || inverse.iter().chain(&rect).any(|value| !value.is_finite()) ||
+            det == 0. || rect[2] <= 0. || rect[3] <= 0. {
+            return Err(Error::Invalid);
+        }
+        if pages[page][0] == 0 { return Err(Error::MissingPage); }
+        Some(ProjectMask { page, inverse, rect })
+    } else { None };
+    Ok(ProjectEffect { clip, matrix, blur, glow, mask })
 }
 
 /// Keep markers in the ordered batch list so draws cannot coalesce across an isolation boundary.
@@ -55,7 +68,7 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
         if layered && tag == EFFECT_ENTER {
             if effects.len() >= MAX_EFFECT_GROUPS || stack.len() >= MAX_EFFECT_DEPTH { return Err(Error::Invalid); }
             let group = effects.len();
-            effects.push(effect_descriptor(&mut bytes, size)?);
+            effects.push(effect_descriptor(&mut bytes, size, pages)?);
             stack.push(group);
             marker(batches, tag, group);
             continue;

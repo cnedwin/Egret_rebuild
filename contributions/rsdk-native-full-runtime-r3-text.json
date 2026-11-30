@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/portable-run-raster.mjs",
+      "originRole": "First-party shared bounded styled-run and PNG adapter for the actual Apple CoreText and Harmony Drawing services; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/raster.mjs",
+      "originRole": "First-party independently negotiated iOS whole-run bridge over existing scene ownership and manifest assets; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/RunRaster.h",
+      "originRole": "First-party declaration of bounded typed native text metrics, shaping, segmentation and RGBA operations; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/RunRaster.m",
+      "originRole": "First-party implementation using public Apple CoreText and CoreGraphics APIs, matching whole-run metrics, native fallback, placement and straight alpha; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/RunRasterBindings.m",
+      "originRole": "First-party shared JavaScriptCore bindings with closed-lifetime checks and caller-owned typed pixel publication; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/raster.test.mjs",
+      "originRole": "First-party host capability, Unicode boundaries, typed RGBA, manifest PNG, cancellation and real Engine text-page lease regression using controlled native bridge doubles; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-run-raster.m",
+      "originRole": "First-party actual CoreText and production JavaScriptCore bridge fixture for native multilingual shape, wrap, fallback, outline, UTF-16 and pixel checks; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

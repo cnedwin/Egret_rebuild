@@ -4,6 +4,10 @@ precision highp int;
 
 uniform highp sampler2D content;
 uniform highp sampler2D spreadImage;
+uniform highp sampler2D maskImage;
+uniform bool hasMask;
+uniform vec4 maskInverse, maskRect;
+uniform vec2 maskTranslate, stageScale;
 uniform int operation; // 0: filter horizontally, 1: vertically, 2: alpha spread, 3: composite.
 uniform int radius;
 uniform ivec2 shift;
@@ -69,6 +73,21 @@ void main() {
             vec4 edge = vec4(glowColor.rgb,1)*k*(1.0-c.a);
             c = knockout ? edge : c+edge;
         }
+    }
+    if (hasMask) {
+        // Shared frame masks use top-left stage coordinates, independently
+        // scaled on each axis. Mask alpha is sampled once by nearest texel
+        // from the whole authored page, then multiplies the final PMA color.
+        vec2 point = vec2(gl_FragCoord.x, float(size.y)-gl_FragCoord.y)*stageScale;
+        vec2 p = vec2(maskInverse.x*point.x+maskInverse.z*point.y,
+                      maskInverse.y*point.x+maskInverse.w*point.y)+maskTranslate-maskRect.xy;
+        if (!all(greaterThanEqual(p,vec2(0))) || !all(lessThan(p,maskRect.zw))) {
+            pixel=vec4(0);
+            return;
+        }
+        ivec2 dimensions=textureSize(maskImage,0);
+        ivec2 sampleAt=min(ivec2(floor(p/maskRect.zw*vec2(dimensions))),dimensions-ivec2(1));
+        c *= texelFetch(maskImage,sampleAt,0).a;
     }
     pixel = c;
 }
