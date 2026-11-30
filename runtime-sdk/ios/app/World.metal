@@ -11,7 +11,12 @@ struct WorldParams {
     float2 normalScale;
     uint metalMap, normalMap, instanced, instanceColors;
     float blendOpacity, alphaCutoff;
-    uint materialModes;
+    uint materialModes, fogEnabled;
+};
+struct WorldLighting {
+    float4 fogColorDensity, fillDirection, fillColor;
+    float4 pointAt[8], pointColor[8];
+    uint pointCount;
 };
 struct WorldVaryings {
     float4 clip [[position]];
@@ -59,9 +64,23 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
     if (p.instanceColors) tint *= colors[instance];
     return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),tint};
 }
+// The same Standard GGX/Schlick direct-light equations as GLES3.
+static float3 directLight(float3 base,float3 diffuse,float roughness,float metallic,
+                         float3 n,float3 view,float3 towards,float3 radiance) {
+    float nl=max(dot(n,towards),0.0f);
+    if (nl<=0.0f) return float3(0.0f);
+    float3 halfVector=normalize(towards+view);
+    float nv=max(dot(n,view),0.0001f),nh=max(dot(n,halfVector),0.0f),vh=max(dot(view,halfVector),0.0f);
+    float a=roughness*roughness,a2=a*a,denom=nh*nh*(a2-1)+1;
+    float specular=a2/(denom*denom);
+    float visibility=0.5f/max(nl*sqrt(nv*nv*(1-a2)+a2)+nv*sqrt(nl*nl*(1-a2)+a2),0.0001f);
+    float3 f0=mix(float3(0.04),base,metallic);
+    float3 fresnel=f0+(1-f0)*pow(1-vh,5.0f);
+    return (diffuse*(1-fresnel)+specular*visibility*fresnel)*radiance*nl;
+}
 fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_facing]],
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
-                              texture2d<float> normalMap [[texture(2)]], constant WorldParams &p [[buffer(1)]]) {
+                              texture2d<float> normalMap [[texture(2)]], constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]]) {
     constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
     float4 texel = baseMap.sample(repeatMap, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
@@ -89,25 +108,24 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         float metallic = factors.y;
         float3 diffuse = base * (1 - metallic);
         result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5));
-        float nl = max(dot(n, p.toSun.xyz), 0.0f);
-        if (nl > 0) {
-            float3 view = normalize(p.eye.xyz - in.location);
-            float3 halfVector = normalize(p.toSun.xyz + view);
-            float nv = max(dot(n, view), 0.0001f);
-            float nh = max(dot(n, halfVector), 0.0f);
-            float vh = max(dot(view, halfVector), 0.0f);
-            float roughness = clamp(factors.x, 0.045f, 1.0f);
-            float a = roughness * roughness, a2 = a * a;
-            float denom = nh * nh * (a2 - 1) + 1;
-            // GGX distribution multiplied by pi, using the Android standard-material light units.
-            float specular = a2 / (denom * denom);
-            float visibility = 0.5 / max(nl * sqrt(nv*nv*(1-a2) + a2) + nv * sqrt(nl*nl*(1-a2) + a2), 0.0001f);
-            float3 f0 = mix(float3(0.04), base, metallic);
-            float3 fresnel = f0 + (1-f0) * pow(1-vh, 5.0f);
-            result += (diffuse * (1-fresnel) + specular * visibility * fresnel) * p.sun.xyz * nl;
+        float3 view=normalize(p.eye.xyz-in.location);
+        float roughness=clamp(factors.x,0.045f,1.0f);
+        result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz);
+        result+=directLight(base,diffuse,roughness,metallic,n,view,lights.fillDirection.xyz,lights.fillColor.xyz);
+        for (uint i=0;i<lights.pointCount;i++) {
+            float3 delta=lights.pointAt[i].xyz-in.location;
+            float distance=length(delta),range=lights.pointAt[i].w;
+            float weight=range>0.0f?clamp(1.0f-pow(distance/range,4.0f),0.0f,1.0f):1.0f;
+            result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(distance,0.0001f),
+                lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
         }
     }
     result += p.emissive.rgb;
+    if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
+        float3 delta=p.eye.xyz-in.location;
+        float density=lights.fogColorDensity.w;
+        result=mix(lights.fogColorDensity.xyz,result,exp(-density*density*dot(delta,delta)));
+    }
     float3 mapped = result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
     return float4(clamp(mapped, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
 }

@@ -1,0 +1,35 @@
+# 原生可组合光照（R2 第一批）
+
+[English](../../en/docs/rsdk-native-composable-lighting.md)
+
+高频光照与材质组合基于 [R1](rsdk-native-full-runtime.md)。E3DB 保留驻留几何、实例、调色板、材质及 HUD 段；版本 2 独立启用现有有界 LIT1 段：
+
+```js
+createPortableWorld3D(view, {
+  composableWorld3D: true,
+  composableLighting: true,
+  residentGeometry: true,
+  streamGeometry: true
+});
+```
+
+共享游戏同时声明 `world3d.composable` 和 `world3d.composableLighting`。后者要求实际协商的可组合原生版本 2；不能凭平台名称猜测能力，也不能在版本 1 宿主静默降级。本段新增第二方向补光、最多八个点光、按材质启用的指数雾。GLES3 与 Metal 使用相同 Standard GGX／Schlick 及距离衰减公式。Unlit 材质仍可选择雾。现有着色器、材质、纹理与几何限制保持。
+
+E3DB 字节布局、132 字节绘制记录、有界几何分包和不可变同游戏时刻恢复保持。仅增加现有 LIT1 数据（在绘制表与 HUD 之间）；非零阴影大小、阴影专用策略、反射及任意 FX 拒绝。已有独立协商的 Android 高级配置不受影响。本批不是完整 R2：剪裁透明阴影、单个／级联／点光阴影、更多 PBR 贴图、采样及纹理管线仍属后续工作。
+
+原生帧解码器返回有界 C 光照描述符，仅当前解码有效。Metal 构建对齐的 GPU 光照块，每帧重置，按材质选择雾标记。Android 页访问同样在复制纹理页前验证准入 LIT1 布局。几何与实例更新生命周期不变。
+
+```sh
+node --test runtime-sdk/project/world3d-composable.test.mjs runtime-sdk/project/shared-game.test.mjs
+node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> --lighting
+```
+
+原模型 FPS 样例为 R1 材质场景增加光照／雾开关。验证记录与源码准入、构建及设备可用性分别保存；短功能检查不推断原生性能优势。
+
+### 限定实测 — 2026 年 11 月 30 日
+
+[设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-lighting-20261130.json)。Windows RTX 5090 ANGLE GLES3 实际渲染：四状态八个独立分析像素探针最大通道误差为 1；实例化受光面响应点光、补光与指数雾，关闭雾的 Unlit 面不变，清除光照及恢复雾帧均逐像素一致。初始几何批 640 字节、实例上传 64 字节；之后仅光照变化均为零。几何驻留 592 字节。
+
+原模型 FPS 固定六次世界绘制与 189,652 个三角形。Fold7 Android 17 裁剪 V8 Release APK：开关改变 1,616,240 个比较像素中的 147,797 个，未重复上传几何或实例行；自动与显式分组、前台恢复、清除光照画面均逐像素一致。短时提交间隔 p95 8.872–9.671 ms（预热后 180 样本）。Windows 硬件 WebGL2 和 WebGPU 清除后均与初始画面一致；初次 WebGL2 超时来自实际页面后台化，仅复跑该后端并通过。不推断长期对比性能或实体 Apple／鸿蒙结果。
+
+商用 DevEco ARM64 Release HAP 同样构建通过（9,377,494 字节，未签名）；独立测试包签名边界保持。

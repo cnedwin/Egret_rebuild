@@ -585,6 +585,28 @@ public final class ProjectReplayTapeTest {
         composable.putInt(16,(4<<16)|2);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(composable,page->{}));
         composable.putInt(16,2);
+        // E3DB v2 has a bounded LIT1 lane. Texture-page visits must keep the
+        // draw table before it and reject unsupported shadows and effects.
+        int litBytes=128+28+4,litHud=overlay+litBytes;
+        ByteBuffer lit=ByteBuffer.allocate(composable.limit()+litBytes).order(ByteOrder.LITTLE_ENDIAN);
+        lit.put(composable.array(),0,overlay).position(litHud);
+        lit.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        lit.putInt(16,(litBytes<<16)|2).putInt(overlay,0x3154494c).putInt(overlay+4,1);
+        lit.putFloat(overlay+12,.02f).putFloat(overlay+116,1).putFloat(overlay+140,8);
+        lit.put(overlay+156,(byte)4);
+        require(WorldProjectPacket.stageOffset(lit)==litHud && WorldProjectPacket.incremental(lit));
+        int[] litViews={0,0};
+        WorldProjectPacket.visitTexturePages(lit,page->litViews[0]+=page,page->litViews[1]+=page);
+        require(litViews[0]==9 && litViews[1]==24);
+        lit.putInt(overlay+8,64);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
+        lit.putInt(overlay+8,0).put(overlay+156,(byte)1);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
+        lit.put(overlay+156,(byte)4).putInt(overlay,0x31584657);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
+        lit.putInt(overlay,0x3154494c).putInt(0,0x41443345).putInt(litHud,0x32524745);
+        require(WorldProjectPacket.stageOffset(lit)==litHud);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
         instanceReset.putInt(0,0x42443345);
         require(WorldProjectPacket.recovers(composable,instanceReset) && !WorldProjectPacket.recovers(mixed,instanceReset));
         shortHeader.putInt(0,0x42443345);

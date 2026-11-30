@@ -233,7 +233,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false } = {}) {
+  if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
+    reject('composable lighting requires the composable frame');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || allowReflection))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -308,7 +310,10 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
     let reflectionState=reflected?.state;
     let auxiliary = lighting, lightingBytes = lighting?.byteLength ?? 0;
-    if ((mixed || composable) && lightingBytes) reject('mixed/composable materials require simple lighting without an advanced envelope');
+    if ((mixed || (composable && !composableLighting)) && lightingBytes)
+      reject('mixed/composable materials require simple lighting without an admitted lighting lane');
+    if (composableLighting && lightingBytes && new DataView(lighting.buffer,lighting.byteOffset,lighting.byteLength).getUint32(8,true)!==0)
+      reject('composable direct lighting does not admit shadow maps');
     const streamedMaterials = portableSkin && items.some(({ material }) => material.vertexColors ||
       material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
     if (!composable && portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
