@@ -32,6 +32,10 @@ uint32_t egret_renderer_world_composable_version(void);
 uint32_t egret_renderer_world_program_prewarm_version(void);
 int32_t egret_renderer_prepare_world_programs(EgretRenderer *renderer,const uint8_t *catalog,size_t length);
 uint32_t egret_renderer_world_program_count(const EgretRenderer *renderer);
+/* Independent E3G2 admission and live transaction payload counters. */
+uint32_t egret_renderer_world_segmented_geometry_version(void);
+size_t egret_renderer_world_staged_geometry_bytes(const EgretRenderer *renderer);
+size_t egret_renderer_world_geometry_assembly_peak(const EgretRenderer *renderer);
 /* Separate trusted project GLSL hook compiler capability, GLES only. */
 uint32_t egret_renderer_world_composable_glsl_hooks_version(void);
 uint32_t egret_renderer_world_scene_scale_version(void);

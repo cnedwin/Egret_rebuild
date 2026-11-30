@@ -46,7 +46,7 @@ abstract class ScriptSession {
         ByteBuffer header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         byte[][] batches;
         try {
-            if (header.getInt(0) == WorldProjectPacket.BATCH_MAGIC) {
+            if (WorldProjectPacket.isBatch(header.getInt(0))) {
                 geometry.add(epoch, header, bytes);
                 geometryBatchPackets++;
                 geometryBatchBridgeBytes += bytes.length;

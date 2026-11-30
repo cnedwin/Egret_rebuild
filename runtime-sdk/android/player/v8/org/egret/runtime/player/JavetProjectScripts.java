@@ -329,6 +329,7 @@ public final class JavetProjectScripts extends ScriptSession {
             if(PlayerGpu.worldCompressedEtc2Version()<1)return false;
             try{return pages.publishEtc2(id,packet);}catch(RuntimeException refused){return false;}
         }
+        @V8Function public int worldSegmentedGeometryVersion(){return PlayerGpu.worldSegmentedGeometryVersion();}
         @V8Function public int worldComposableVersion() { return PlayerGpu.worldComposableVersion(); }
         @V8Function public int worldSceneScaleVersion(){return PlayerGpu.worldSceneScaleVersion();}
         @V8Function public int worldComposableGlslHooksVersion(){return PlayerGpu.worldComposableGlslHooksVersion();}

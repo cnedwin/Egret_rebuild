@@ -133,6 +133,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_instancing_version())), "publish instancing capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldMixedMaterialsVersion",
                     Number(egret_renderer_world_mixed_materials_version())), "publish mixed-material capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSegmentedGeometryVersion",Number(egret_renderer_world_segmented_geometry_version())),"publish segmented geometry capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldComposableVersion",
                     Number(egret_renderer_world_composable_version())), "publish composable capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldComposableGlslHooksVersion",
@@ -263,7 +264,7 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
     uint32_t count = 0, target = 0, flags = 0, previous = 0;
     uint8_t streamedFormat = 0;
     const auto headerStatus = DrawBuffer(packet, [&](const uint8_t* bytes, size_t length) {
-        if (std::memcmp(bytes, "E3G1", 4) == 0) return 1;
+        if (std::memcmp(bytes, "E3G1", 4) == 0 || std::memcmp(bytes,"E3G2",4)==0) return 1;
         if (recoveryFormat && (std::memcmp(bytes, "E3D", 3) || bytes[3] != recoveryFormat ||
                                Word(bytes + 4) != frameId)) return 1;
         if (std::memcmp(bytes, "E3D7", 4) != 0 && std::memcmp(bytes, "E3D9", 4) != 0 &&
@@ -274,7 +275,8 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
         flags = Word(bytes + 160);
         previous = Word(bytes + 164);
         count = Word(bytes + 168);
-        if (count > 64 || flags > 3 || (recoveryFormat && flags != resetFlags)) return 1;
+        const bool segmented=streamedFormat=='B'&&(flags&4u)!=0;
+        if (count > (segmented?128u:64u) || flags > (segmented?7u:3u) || (recoveryFormat && flags != resetFlags)) return 1;
         return count ? 0 : draw(bytes, length);
     });
     if (headerStatus || !count) return headerStatus;
@@ -286,7 +288,8 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
         const JSVM_Value args[] = { Number(epoch), Number(target), Number(ordinal) };
         const auto status = DrawBuffer(Call("EgretHarmonyWorldGeometryBatch", args, 3),
             [&](const uint8_t* bytes, size_t length) {
-                if (length < 24 || std::memcmp(bytes, "E3G1", 4) || Word(bytes + 4) != target ||
+                const bool segmented=streamedFormat=='B'&&(flags&4u)!=0;
+                if (length < (segmented?36u:24u) || std::memcmp(bytes, segmented?"E3G2":"E3G1", 4) || Word(bytes + 4) != target ||
                     Word(bytes + 8) != ordinal || Word(bytes + 12) != count) return 1;
                 return draw(bytes, length);
             });

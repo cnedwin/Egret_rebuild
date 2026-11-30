@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native segmented resident geometry",
+    "body": "Admit explicit E3G2 64 MiB resident catalogs and single meshes up to 16 MiB with the existing 2 MiB packet cap, atomic assembly, immutable same-tick recovery and independent capability checks."
+  },
+  "zh": {
+    "title": "原生分段驻留几何",
+    "body": "独立准入 E3G2 64 MiB 驻留定义及最多 16 MiB 单网格，保留 2 MiB 单包上限，提供原子重组、同帧不可变恢复及独立能力检查。"
+  }
+}

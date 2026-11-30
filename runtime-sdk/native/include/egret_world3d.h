@@ -72,6 +72,10 @@ uint32_t egret_world3d_mixed_materials_version(void);
  * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
  * Version 6 adds one planar reflection target and independently ordered draws. */
 uint32_t egret_world3d_composable_version(void);
+/* Independent E3G2 admission and live transaction payload counters. */
+uint32_t egret_world3d_segmented_geometry_version(void);
+size_t egret_world3d_staged_geometry_bytes(const EgretWorld3D *world);
+size_t egret_world3d_geometry_assembly_peak(const EgretWorld3D *world);
 EgretWorld3D *egret_world3d_create(void);
 void egret_world3d_destroy(EgretWorld3D *world);
 /* Full E3D1/2 with a transparent EGR2 overlay. Pass the existing 2D page registry.
@@ -99,10 +103,11 @@ void egret_world3d_discard_batches(EgretWorld3D *world);
  * sRGB; normal and metallic-roughness use linear data. NULL for an absent draw.
  * The pointer is valid until the next decode or destruction. */
 const EgretMaterial3D *egret_world3d_get_material(const EgretWorld3D *world, size_t draw_index);
-/* Stage one complete or incremental E3D1..6 packet, or finalize an E3D7/E3D9
- * frame after all declared E3G1 batches. A reset publishes only newly
+/* Stage one complete or incremental E3D1..6 packet, or finalize an E3D7/E3D9/E3DA/E3DB
+ * frame after all declared E3G1 batches or E3DB segmented E3G2 batches. A reset publishes only newly
  * staged meshes. An E3D7 delta with the retain bit (2) keeps hidden meshes
- * under the same 16 MiB and 64-definition limits; legacy deltas prune them. Geometry descriptors name
+ * under the same 16 MiB and 64-definition limits; segmented E3DB expands residency to
+ * 64 MiB while retaining 64 definitions. Legacy deltas prune hidden meshes. Geometry descriptors name
  * only definitions carried by this packet. Every draw, palette and HUD is current.
  * Status 4 requests the equivalent full frame for this tick. The confirmed
  * predecessor survives rejection. Finish with 1 only after successful submission;

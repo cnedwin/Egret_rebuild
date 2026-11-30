@@ -44,7 +44,8 @@ const STREAM_FRAME = 0x37443345, EFFECT_STREAM_FRAME = 0x38443345;
 const PORTABLE_HUD = 0x32524745;
 
 /** Opt in per game. A 2D-only bundle never needs to import the World3D renderer. */
-export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false } = {}) {
+export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false, segmentedGeometry=false } = {}) {
+  if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composableWorld3D))throw new TypeError('segmentedGeometry requires composableWorld3D');
   if (typeof instancing!=='boolean' || typeof transparentMaterials!=='boolean') throw new TypeError('Expected boolean world material options');
   if (typeof composableWorld3D!=='boolean') throw new TypeError('Expected boolean composableWorld3D option');
   if (typeof composableLighting!=='boolean') throw new TypeError('Expected boolean composableLighting option');
@@ -96,7 +97,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('customFragmentPrograms requires advancedWorld3D, residentGeometry and streamGeometry');
   const customRegistry=customFragmentPrograms===undefined ? undefined : createPortableFragmentRegistry(customFragmentPrograms);
   const compose = createWorldProjectEncoder({portableSkin:skinning && !advancedWorld3D, allowStreaming:streamGeometry,
-    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection||composableReflection,allowInstancing:instancing,composable:composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,hookRegistry,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,composableSceneScale});
+    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection||composableReflection,allowInstancing:instancing,composable:composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,hookRegistry,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,composableSceneScale,segmentedGeometry});
   let recoverable = false, streamed = false;
   return Object.freeze({
     ...(skinning && {skinning:true}),
@@ -115,6 +116,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     ...(composableTiledLights && {composableTiledLights:true}),
     ...(composableLargeInstances && {composableLargeInstances:true}),
     ...(composableHdrInstances && {composableHdrInstances:true}),
+    ...(segmentedGeometry && {segmentedGeometry:true}),
     ...(composableSsao && {composableSsao:true}),
     ...(composableCustomPost && {composableCustomPost:true}),
     ...(composableSceneScale && {composableSceneScale:true}),

@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Iterator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.IntConsumer;
@@ -14,8 +16,9 @@ final class WorldProjectPacket {
     static final int MAGIC = 0x31443345, TEXTURED_MAGIC = 0x32443345;
     static final int DELTA_MAGIC = 0x33443345, TEXTURED_DELTA_MAGIC = 0x34443345;
     static final int SKINNED_MAGIC = 0x35443345, SKINNED_DELTA_MAGIC = 0x36443345;
-    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, INSTANCE_STREAM_MAGIC = 0x39443345, MIXED_STREAM_MAGIC = 0x41443345, COMPOSABLE_STREAM_MAGIC = 0x42443345, BATCH_MAGIC = 0x31473345;
+    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, INSTANCE_STREAM_MAGIC = 0x39443345, MIXED_STREAM_MAGIC = 0x41443345, COMPOSABLE_STREAM_MAGIC = 0x42443345, BATCH_MAGIC = 0x31473345, SEGMENT_MAGIC = 0x32473345;
     static final int RESIDENT_LIMIT = 16 * 1024 * 1024, MAX_BATCHES = 64;
+    static final int MAX_SEGMENT_BATCHES = 128, SEGMENT_LIMIT = 64 * 1024 * 1024;
     private static final int HEADER = 160, DRAW = 88, TEXTURED_DRAW = 96, SKINNED_DRAW = 128;
     private static final int MAX_JOINTS = 56;
     private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
@@ -23,9 +26,10 @@ final class WorldProjectPacket {
 
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
     static int byteLimit(int magic) {
-        return (isTextured(magic) || magic == BATCH_MAGIC) ? TEXTURED_LIMIT : PlayerGraphics.MAX_FRAME_BYTES;
+        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : PlayerGraphics.MAX_FRAME_BYTES;
     }
 
+    static boolean isBatch(int format) {return format==BATCH_MAGIC||format==SEGMENT_MAGIC;}
     static boolean isDelta(int format) { return format == DELTA_MAGIC || format == TEXTURED_DELTA_MAGIC || format == SKINNED_DELTA_MAGIC; }
     static boolean isInstanceStream(int format) { return format == INSTANCE_STREAM_MAGIC || format == MIXED_STREAM_MAGIC || format == COMPOSABLE_STREAM_MAGIC; }
     static boolean isStreamed(int format) { return format == STREAM_MAGIC || format == EFFECT_STREAM_MAGIC || isInstanceStream(format); }
@@ -58,7 +62,8 @@ final class WorldProjectPacket {
         if (!isStreamed(data.getInt(0))) return 0;
         if (data.limit() < headerSize(data.getInt(0)) || data.getInt(12) != 0) throw new IllegalArgumentException("Invalid World3D streamed frame");
         int flags = data.getInt(160), count = data.getInt(168);
-        if ((flags & ~3) != 0 || ((flags & 1) != 0 && data.getInt(164) != 0) || count < 0 || count > MAX_BATCHES)
+        boolean segmented=data.getInt(0)==COMPOSABLE_STREAM_MAGIC&&(flags&4)!=0;
+        if ((flags & ~(segmented?7:3)) != 0 || ((flags & 1) != 0 && data.getInt(164) != 0) || count < 0 || count > (segmented?MAX_SEGMENT_BATCHES:MAX_BATCHES))
             throw new IllegalArgumentException("Invalid World3D streamed header");
         return count;
     }
@@ -69,34 +74,62 @@ final class WorldProjectPacket {
         static final byte[][] EMPTY = new byte[0][];
         private byte[][] packets = EMPTY;
         private int target, epoch, received, definitions, bytes;
+        private boolean segmented;
+        private int meshId, vertexCount, indexCount, nextOffset, meshBytes;
+        private final Set<Integer> ids=new HashSet<>();
 
         void clear() {
             packets = EMPTY;
             received = definitions = bytes = 0;
+            segmented=false;meshId=vertexCount=indexCount=nextOffset=meshBytes=0;ids.clear();
         }
 
         void add(int token, ByteBuffer header, byte[] data) {
             int id = header.getInt(4), index = header.getInt(8), count = header.getInt(12), n = header.getInt(16);
-            if (index == 0 && packets.length == 0 && count > 0 && count <= MAX_BATCHES) {
+            boolean segment=header.getInt(0)==SEGMENT_MAGIC;
+            if (index == 0 && packets.length == 0 && count > 0 && count <= (segment?MAX_SEGMENT_BATCHES:MAX_BATCHES)) {
+                segmented=segment;
                 packets = new byte[count][];
                 target = id;
                 epoch = token;
             }
-            if (header.getInt(0) != BATCH_MAGIC || header.getInt(20) != SKINNED_MAGIC ||
-                    data.length <= 24 || data.length > TEXTURED_LIMIT || packets.length == 0 ||
-                    token != epoch || id != target || count != packets.length || index != received || index >= count ||
-                    n < 1 || n > MAX_BATCHES - definitions || data.length - 24 > RESIDENT_LIMIT - bytes) {
-                clear();
-                throw new IllegalArgumentException("Invalid World3D geometry batch sequence");
+            if (!isBatch(header.getInt(0)) || segment!=segmented || data.length <= 24 || data.length > TEXTURED_LIMIT || packets.length == 0 ||
+                    token != epoch || id != target || count != packets.length || index != received || index >= count) invalidBatch();
+            if(segment) visitSegment(header,data.length,index==count-1);
+            else {
+                if(header.getInt(20)!=SKINNED_MAGIC||n<1||n>MAX_BATCHES-definitions||data.length-24>RESIDENT_LIMIT-bytes)invalidBatch();
+                definitions+=n;bytes+=data.length-24;
             }
             packets[received++] = data;
-            definitions += n;
-            bytes += data.length - 24;
+        }
+
+        private void invalidBatch() {
+            clear();throw new IllegalArgumentException("Invalid World3D geometry batch sequence");
+        }
+        // The script port stores individual immutable packets; the Rust GL
+        // owner reconstructs and validates the full vertex/index stream once.
+        private void visitSegment(ByteBuffer h,int length,boolean last) {
+            final int payloadLimit=TEXTURED_LIMIT-32;
+            if(length<36)invalidBatch();
+            int mesh=h.getInt(16),vertices=h.getInt(20),indices=h.getInt(24),offset=h.getInt(28);
+            long total=(long)vertices*68+(long)indices*4;
+            if(mesh==0||vertices<3||indices<3||indices%3!=0||total+12>RESIDENT_LIMIT||offset<0||
+                offset%payloadLimit!=0||offset>=total||length-32!=Math.min((long)payloadLimit,total-offset))invalidBatch();
+            if(offset==0){
+                if(meshBytes!=0||ids.size()>=MAX_BATCHES||ids.contains(mesh)||total+12>SEGMENT_LIMIT-bytes)invalidBatch();
+                ids.add(mesh);meshId=mesh;vertexCount=vertices;indexCount=indices;meshBytes=(int)total;
+                bytes+=(int)total+12;
+            }
+            if(meshBytes==0||meshId!=mesh||vertexCount!=vertices||indexCount!=indices||offset!=nextOffset)invalidBatch();
+            nextOffset+=length-32;
+            if(nextOffset==meshBytes){meshBytes=nextOffset=0;}
+            if(last&&meshBytes!=0)invalidBatch();
         }
 
         byte[][] finish(int token, ByteBuffer draw) {
             int expected = batchCount(draw);
-            if (packets.length != expected || received != expected ||
+            boolean segmentDraw=draw.limit()>=172&&draw.getInt(0)==COMPOSABLE_STREAM_MAGIC&&(draw.getInt(160)&4)!=0;
+            if (packets.length != expected || received != expected || meshBytes!=0 || (expected>0&&segmented!=segmentDraw) ||
                     (expected != 0 && (epoch != token || target != draw.getInt(4)))) {
                 clear();
                 throw new IllegalArgumentException("Incomplete World3D geometry batches");

@@ -139,6 +139,7 @@ declare module '@egret/native-world3d' {
     readonly composableLargeInstances?: true;
     /** Independent v12 finite opaque HDR instance RGB range; alpha remains one. */
     readonly composableHdrInstances?: true;
+    readonly segmentedGeometry?: true;
     readonly composableSsao?: true;
     readonly composableCustomPost?: true;
     readonly composableSceneScale?:true;
@@ -184,6 +185,8 @@ declare module '@egret/native-world3d' {
       composableTiledLights?:boolean;
       composableLargeInstances?:boolean;
       composableHdrInstances?:boolean;
+      /** Expand resident geometry to 64 MiB while retaining the 2 MiB packet cap. */
+      segmentedGeometry?:boolean;
       composableSsao?:boolean;
       composableCustomPost?:boolean;
       composableSceneScale?:boolean;

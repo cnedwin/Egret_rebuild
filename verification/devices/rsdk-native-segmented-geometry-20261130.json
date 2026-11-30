@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "base": "93fa279d",
+  "scope": "R6 standalone segmented geometry admission and initial synthetic GLES comparison; no complete original game/device qualification.",
+  "sources": {
+    "runtime-sdk/project/world3d-frame.mjs": "753d99eade653d1f8d784a3f74771ef650e2bf8d3280595bfce86adb11b65f71",
+    "runtime-sdk/project/portable-world3d.mjs": "dcee27b5cc4795478bd17a4309076a6f56b63defd8096a46d2b82cf1982bb64a",
+    "runtime-sdk/native/src/world_frame.rs": "3469940a7b18dc1213d4dd292b6f7e6ad0c775b0e1faf2ce3fc02f00ce97bd74",
+    "runtime-sdk/native/src/world_segmented.rs": "3cdf80431f4a8e3fb34aae26f62f2ee5f6ae3fe65bdba2cc77afcd51764a363b",
+    "runtime-sdk/native/src/gles.rs": "d1809004ba748f2238f3e6174165120833872701422eca7994519836ec0e19d8",
+    "runtime-sdk/native/src/world_gles.rs": "cfebb970c98dbebd51bcf32ffc42f5815e3222bbab5e39b05c1625e99a2133c8",
+    "runtime-sdk/native/src/world_ffi.rs": "d3bafc92c5d69dd8279085ccfb27af999849307adb12ac9688cb9e9463ec1a62",
+    "runtime-sdk/ios/segmented-metal-fixtures.mjs": "ef442da76972cf8f9ff005cc816d1118275d7b78440fc7dbd1386637d3578f6a"
+  },
+  "nativeWindows": {
+    "scope": "Actual Windows RTX 5090 native GLES3 on ANGLE D3D11. Procedural 54 MB mesh assembly, skinned and instanced states, exact prior-generation retention and same-tick fresh recovery; not mobile performance or physical memory.",
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "capability": 1,
+    "surface": [
+      144,
+      96
+    ],
+    "states": [
+      {
+        "name": "legacy-initial",
+        "imageSha256": "f42ef9aaffef57625cf917991d16c3b9f7481a78b4b7d5b63f9ee7dfbf987264",
+        "batchCount": 1,
+        "wireBytes": 3624,
+        "candidatePayloadBytes": 3600,
+        "assemblyPeakBytes": 0,
+        "geometryBytes": 3540,
+        "instanceBytes": 128,
+        "uploadBytes": 128,
+        "gpuCopyBytes": 0,
+        "worldDraws": 5,
+        "instanceDraws": 1,
+        "worldTriangles": 48,
+        "instanceTriangles": 16
+      },
+      {
+        "name": "legacy-motion",
+        "imageSha256": "29702231ac296e0f23cb565165b76c48b0ec049e45b61da94cd1387d533a5859",
+        "batchCount": 0,
+        "wireBytes": 0,
+        "candidatePayloadBytes": 0,
+        "assemblyPeakBytes": 0,
+        "geometryBytes": 3540,
+        "instanceBytes": 128,
+        "uploadBytes": 64,
+        "gpuCopyBytes": 64,
+        "worldDraws": 5,
+        "instanceDraws": 1,
+        "worldTriangles": 48,
+        "instanceTriangles": 16
+      },
+      {
+        "name": "segmented-initial",
+        "imageSha256": "f42ef9aaffef57625cf917991d16c3b9f7481a78b4b7d5b63f9ee7dfbf987264",
+        "batchCount": 27,
+        "wireBytes": 54230360,
+        "candidatePayloadBytes": 54229556,
+        "assemblyPeakBytes": 13974516,
+        "geometryBytes": 54229496,
+        "instanceBytes": 128,
+        "uploadBytes": 128,
+        "gpuCopyBytes": 0,
+        "worldDraws": 5,
+        "instanceDraws": 1,
+        "worldTriangles": 1476484,
+        "instanceTriangles": 605284
+      },
+      {
+        "name": "segmented-motion",
+        "imageSha256": "29702231ac296e0f23cb565165b76c48b0ec049e45b61da94cd1387d533a5859",
+        "batchCount": 0,
+        "wireBytes": 0,
+        "candidatePayloadBytes": 0,
+        "assemblyPeakBytes": 0,
+        "geometryBytes": 54229496,
+        "instanceBytes": 128,
+        "uploadBytes": 64,
+        "gpuCopyBytes": 64,
+        "worldDraws": 5,
+        "instanceDraws": 1,
+        "worldTriangles": 1476484,
+        "instanceTriangles": 605284
+      }
+    ],
+    "comparisons": {
+      "initial": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "motion": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      }
+    },
+    "freshRecoveries": [
+      {
+        "name": "legacy-motion",
+        "imageSha256": "29702231ac296e0f23cb565165b76c48b0ec049e45b61da94cd1387d533a5859",
+        "batchCount": 1,
+        "wireBytes": 3624,
+        "candidatePayloadBytes": 3600,
+        "assemblyPeakBytes": 0,
+        "geometryBytes": 3540,
+        "instanceBytes": 128,
+        "uploadBytes": 128,
+        "gpuCopyBytes": 0,
+        "worldDraws": 5,
+        "instanceDraws": 1,
+        "worldTriangles": 48,
+        "instanceTriangles": 16
+      },
+      {
+        "name": "segmented-motion",
+        "imageSha256": "29702231ac296e0f23cb565165b76c48b0ec049e45b61da94cd1387d533a5859",
+        "batchCount": 27,
+        "wireBytes": 54230360,
+        "candidatePayloadBytes": 54229556,
+        "assemblyPeakBytes": 13974516,
+        "geometryBytes": 54229496,
+        "instanceBytes": 128,
+        "uploadBytes": 128,
+        "gpuCopyBytes": 0,
+        "worldDraws": 5,
+        "instanceDraws": 1,
+        "worldTriangles": 1476484,
+        "instanceTriangles": 605284
+      }
+    ],
+    "refusals": {
+      "incompleteFinal": 1,
+      "wrongOffset": 1,
+      "oldGeometryAndPixelsRetained": true
+    },
+    "retired": true,
+    "compiledDllSha256": "2909229014ba6ddbac949ef54664cde7a1198a04e3bb9a62a89d0d1a93ca394c",
+    "probeSha256": "12c679bd8e355ab9f4b0a81147112a0b128caa461439bd93040702ec21ec6a09",
+    "fixtureManifestSha256": "376b013bd5bcc00c0ea6ff6280a1d28d2fea38b5dd97581840bf8cd742d36e5c",
+    "fixtureInputs": {
+      "legacy-initial.batch0": "5b3605f30dffe92cbb64df0fc3ff657a316d84cc65fa848676f95c5068c3b6b8",
+      "legacy-initial.bin": "5937f3a1eb3d4d2c699e6873caf5b78035866833e88af3c06936c7349b2d5cb6",
+      "legacy-motion.bin": "1dd62d0db71cc9c1e0699fcfb288f23e55023557fbd4da5d9792789b0475474f",
+      "legacy-motion.recover.bin": "38bba518cf2b2304f1971ae690140d4a474740c7e1dd4de3071fa10f6d0984b8",
+      "segmented-initial.batch0": "e8981ab19d9d00b613e49c7fd9ce164d82b1cb6f3e6c726993972c5cb7a8f785",
+      "segmented-initial.batch1": "a00d53692545778ed22663570d3cdd075ed31a79c17d836fc83347e45711faa9",
+      "segmented-initial.batch10": "21a6d4d817687ea7f3a3501e548625e9f797f7921ac7a318dfb09af27aec107b",
+      "segmented-initial.batch11": "9cc77ce9730a1c48d72d4e187ddcd6cb915b9010c5322961449a13e7b11c234e",
+      "segmented-initial.batch12": "d020def85eb2644d874f9856966d43cf2328a28c5144745815c26c506670919a",
+      "segmented-initial.batch13": "880eb1a86783f9438bfa1c526a2abac9f330db9614706e8e5d4a839e2e11e736",
+      "segmented-initial.batch14": "a6fe30920375abd3b5dce86c09ba43b407ab7e68beadbcd7979b7bc55d36d97e",
+      "segmented-initial.batch15": "40cc59037a799a67d60fdaaa8783114c3cddfcfbd3cccda42bfc5bee54fd4027",
+      "segmented-initial.batch16": "ac54226a889d88bf3377e802a8862e4de95d053bc5cc7484de616528a725e98f",
+      "segmented-initial.batch17": "6c6de223738be0f1b869b68215a4fed76713e14b37cc057eeed63e61512d59e2",
+      "segmented-initial.batch18": "8815691c6a578a9c8d76ba907c7122975670153bee4bedb808c8d4ece51aedd5",
+      "segmented-initial.batch19": "d3363c06c0dca1e1bb52fb44b7c836e7b604663e8a54b2355f0418c1590350a3",
+      "segmented-initial.batch2": "1abed4de8fe3edbfc6fc353c001bd7f81affda3c83a7fbab4e4cb041254d88bf",
+      "segmented-initial.batch20": "8fe0e5af5d9beef6a34b6b2c23c8b71b91263236e086e834291768bf3d5e29f0",
+      "segmented-initial.batch21": "7c9e5a96457e0d5f99cd8ac8c7fdf059c855067c79a15b6a538099a6c0d32442",
+      "segmented-initial.batch22": "5d9b8be13919493f1d0a8b2d6c4ae160234eb51beaba698e39b1db9b6795ee15",
+      "segmented-initial.batch23": "4d67d1a5cfe4d718f1706390a82a190edbdcdf7e24f43b0924c996a386100db3",
+      "segmented-initial.batch24": "50bf256f5337b85d8942ae7df2093a6c6edd34912513ea859bbbd36dc6805f30",
+      "segmented-initial.batch25": "ef0f82641b9150d927f9a74cf28e8513b8a8c55a17edd41714730bbf159742f9",
+      "segmented-initial.batch26": "35a6c0f986704e8a8a31f1056b1e76c7c7776e3e7c5e8bdf2e59a8cbf6e4f703",
+      "segmented-initial.batch3": "698bf90448827e50306625e0ade04877832817bb5a12f13db3d9c3beb6443d5a",
+      "segmented-initial.batch4": "d7ca231a8a633e3bfe64825f80bf0a70d1ef58527302974beabeb7a866a681b0",
+      "segmented-initial.batch5": "ef1a03b475514316bf0a8ddba2292b7a058d790b872083ad10137bc7938d566d",
+      "segmented-initial.batch6": "6372c7bd867d9b86d975c1e01cac47e6ff3b92b3593b403cbc9118ebcfcd48f8",
+      "segmented-initial.batch7": "44712af2bf8b77f91c03b516711b4b27424a13a8f86e0314a09bfd8db9c07473",
+      "segmented-initial.batch8": "75a1fb5a2535fb39fcf51ece574d919f3329677ed0e41b220ba49b62e016f02c",
+      "segmented-initial.batch9": "7d91fec29b74b4e36e84eb953a8fbf6eb2c927aeefa5ff780134219362694a37",
+      "segmented-initial.bin": "2e04b8384d9e9df4a7ae0433594b5af5fd751da60daf6cb778430ff8aa2fe657",
+      "segmented-motion.bin": "7aad22571311aa93a032169f241d8c1003d119f386a3a0aa05cfc792f282710e",
+      "segmented-motion.recover.bin": "a64d5b7d4b23d3b5940aed828aa500da57056a284aec5ca39f9389a037f0a454",
+      "world-segmented.json": "376b013bd5bcc00c0ea6ff6280a1d28d2fea38b5dd97581840bf8cd742d36e5c"
+    }
+  },
+  "otherValidation": {
+    "node": "268 related tests passed, 6 optional skips",
+    "rust": "106 passed including both segmented transaction and Metal FFI assembly regression",
+    "arm64": "Android and OHOS cargo check, Android JNI syntax and commercial Harmony JsScene/RuntimeHost ARM64 C++ syntax passed",
+    "java": "Java ProjectReplayTapeTest and WebViewFrameTransportTest passed",
+    "metal": "Hosted test defined; not run on Windows",
+    "physicalMobile": "Not measured in this record"
+  }
+}

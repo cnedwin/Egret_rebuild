@@ -54,7 +54,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
@@ -72,6 +72,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const advancedTransparencyAdmitted = composableAdmitted && composableAdvancedTransparency === true;
   const composableGlslHooksAdmitted=composableAdmitted&&composableGlslHooks===true;
   const hdrInstancesAdmitted=composableAdmitted&&composableHdrInstances===true;
+  const segmentedAdmitted=composableAdmitted&&segmentedGeometry===true;
   const largeInstancesAdmitted=composableAdmitted&&composableLargeInstances===true;
   const tiledLightsAdmitted = composableLightingAdmitted && composableTiledLights === true;
   const lifetime = new AbortController();
@@ -92,7 +93,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='ui.alphaMask'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
@@ -109,6 +110,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       ...(tiledLightsAdmitted ? ['world3d.composableTiledLights'] : []),
       ...(largeInstancesAdmitted ? ['world3d.composableLargeInstances'] : []),
       ...(hdrInstancesAdmitted ? ['world3d.composableHdrInstances'] : []),
+      ...(segmentedAdmitted ? ['world3d.segmentedGeometry'] : []),
       ...(ssaoAdmitted ? ['world3d.composableSsao'] : []),
       ...(customPostAdmitted ? ['world3d.composableCustomPost'] : []),
       ...(compressedEtc2Admitted ? ['world3d.compressedEtc2'] : []),
@@ -199,6 +201,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       throw Error(platform+' World3D composable reflection profile is not enabled');
     if (world?.composableSamplers !== undefined && (world.composableSamplers!==true || !composable || !samplersAdmitted))
       throw Error(platform+' World3D composable samplers profile is not enabled');
+    if(world?.segmentedGeometry!==undefined&&(world.segmentedGeometry!==true||!composable||!segmentedAdmitted))throw Error(platform+' World3D segmented geometry profile is not enabled');
     if(world?.composableHdrInstances!==undefined&&(world.composableHdrInstances!==true||!composable||!hdrInstancesAdmitted))throw Error(platform+' World3D composable HDR instance profile is not enabled');
     if(world?.composableLargeInstances!==undefined&&(world.composableLargeInstances!==true||!composable||!largeInstancesAdmitted))throw Error(platform+' World3D composable large instance profile is not enabled');
     if (world?.composableAdvancedTransparency !== undefined && (world.composableAdvancedTransparency !== true || !composable || !advancedTransparencyAdmitted))
@@ -266,6 +269,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       throw Error(platform+' World3D composable packet is not enabled');
     if (magic===COMPOSABLE_MAGIC) {
       const modes=packetTransparencyModes(packet);
+      const stream=new DataView(packet.buffer,packet.byteOffset,packet.byteLength),flags=stream.getUint32(160,true),count=stream.getUint32(168,true);
+      const segmented=Boolean(flags&4);
+      if(flags>7||count>(segmented?128:64)||segmented!==(world.segmentedGeometry===true)||(segmented&&!segmentedAdmitted))
+        throw Error(platform+' World3D segmented geometry packet is not enabled');
       if((modes&16)&&(!hdrInstancesAdmitted||world.composableHdrInstances!==true))throw Error(platform+' World3D composable HDR instance packet is not enabled');
       if((modes&8)&&(!largeInstancesAdmitted||world.composableLargeInstances!==true))throw Error(platform+' World3D composable large instance packet is not enabled');
       if ((modes&2) && (!particlesAdmitted || world.composableParticles!==true))
@@ -484,7 +491,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         throw new Error(`${platform} geometry batch unavailable`);
       const world=game.world3D;
       validateWorldProfile(world);
-      return bridgeBuffer(world.geometryBatch(epoch,frameId,ordinal));
+      const packet=world.geometryBatch(epoch,frameId,ordinal);
+      if(!(packet instanceof Uint8Array)||packet.length<24||packet.length>2*1024*1024)
+        throw Error(platform+' invalid World3D geometry batch');
+      const kind=new DataView(packet.buffer,packet.byteOffset,4).getUint32(0,true);
+      if(kind!==(world.segmentedGeometry===true?0x32473345:0x31473345))throw Error(platform+' unexpected segmented geometry batch');
+      return bridgeBuffer(packet);
     },
     close() {
       if (!closing && !audioRetiring) {
