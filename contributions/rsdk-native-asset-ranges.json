@@ -18,5 +18,6 @@
       "path": "verification/devices/rsdk-native-asset-ranges-20261130.json",
       "originRole": "Sanitized first-party Fold7 same-device exact asset range measurement; no original game assets or private device identifiers."
     }
-  ]
+  ],
+  "documents": []
 }
