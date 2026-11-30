@@ -24,7 +24,10 @@ export function createNativeViewConfirm(context,{screen,raster}) {
     schedule();
   }
   function relayout(record){
-    const {safe,scale}=screen(),width=safe.width/scale,height=safe.height/scale,cssScale=scale*scale;
+    const {safe,scale}=screen(),width=safe.width/scale,height=safe.height/scale;
+    // No CSS/DP projection is available to this native view owner. The planner's
+    // conversion is the view-to-logical-stage scale only, not a second host scale.
+    const cssScale=scale;
     const key=width+':'+height+':'+cssScale;if(record.layoutKey===key)return;
     const previous=record.view,focused=previous?.focused==='no'?'no':previous?.focused==='yes'?'yes':record.focused;
     let offset;try{offset=previous?.scroll('confirmCopy').offset;}catch{}

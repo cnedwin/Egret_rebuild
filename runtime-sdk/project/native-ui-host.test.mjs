@@ -201,3 +201,13 @@ test('native confirm rejects unadmitted and invalid measurement, and preserves n
     assert(ui.dispatchKey('down',key));assert.equal(await pending,false);ui.capture();assert.equal(ui.snapshot().labels.labels,0);assert.equal(ui.currentPages().length,0);
   }finally{ui.dispose();await engine.dispose();}
 });
+
+test('native confirm uses logical view-to-stage scale once, not a fabricated second CSS projection',async()=>{
+  const engine=await createEngine({host:captureHost()}),controller=new AbortController();
+  const ui=createNativeUiHost({engine,host:fakeServices(controller.signal),screen:{...screen(600,400),scale:.5},allowConfirm:true});
+  try{
+    const pending=ui.game.confirm('Question',{yes:'OK',no:'Cancel'});await Promise.resolve();ui.capture();
+    const no=ui.game.semantics.snapshot.nodes.find(n=>n.name==='Cancel');assert(no.bounds.height>=44&&no.bounds.height<48);
+    controller.abort();assert.equal(await pending,false);
+  }finally{ui.dispose();await engine.dispose();}
+});
