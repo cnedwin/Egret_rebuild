@@ -35,7 +35,7 @@ HTTPS 保留系统 TLS、显式源白名单及禁止自动跳转。Location 仅�
 }
 ```
 
-Android 建立二进制 WebSocket 时只允许 HTTP 101，并将 DNS 解析限制在原连接 URI。固定版本 Java-WebSocket 客户端仅拥有该连接端点，不转发重定向或凭据。两个配置版本均报告 `webSocket:true` 和 `webSocketRedirects:"reject"`。
+Android 建立二进制 WebSocket 时只允许 HTTP 101，并将 DNS 解析限制在原连接 URI。固定版本 Java-WebSocket 客户端仅拥有该连接端点，不转发重定向或凭据。两个配置版本均报告 `webSocket:true` 和 `webSocketRedirects:"reject"`。已建立的套接字显式关闭时，在 UI 线程外发出 1000 正常协议关闭帧，回收等待读取并拒绝新发送，当前多个关闭请求在本地正常关闭回调后完成。独立的两秒截止时间若未收到回调，则强制回收并以 NETWORK_CLOSE_TIMEOUT 拒绝。此行为不是应用层确认；建连中、取消和关闭会话仍可强制回收。
 
 官方 HarmonyOS SDK 暴露系统证书校验，但未提供 WebSocket 禁跳转或连接前的最终源控制。因此版本 2 严格配置报告 `webSocket:false` 和 `webSocketRedirects:"unavailable"`，在创建任意系统传输之前以 `NETWORK_WSS_REDIRECT_POLICY_UNAVAILABLE` 拒绝建连，不以存在竞争窗口的 HTTPS 预检或不安全回退替代。已有版本 1 保留直连可信 WSS 服务的原行为，报告 `webSocketRedirects:"platform-default"`；该平台的 WSS 最终源隔离仍未成立。需要这一保证的新应用应选择版本 2，在鸿蒙具备经验证的严格传输前使用 HTTPS。本次保留以往直连二进制回显证据，但不将其扩大为跳转隔离结论。
 
@@ -47,6 +47,6 @@ Android 建立二进制 WebSocket 时只允许 HTTP 101，并将 DNS 解析限�
 node --test runtime-sdk/project/network.test.mjs runtime-sdk/project/network-profile.test.mjs runtime-sdk/harmonyos/network/provider.test.mjs
 ```
 
-Android 提供者使用 JDK 17、API 36、固定 Java-WebSocket 1.6.0/SLF4J 依赖编译通过。严格模式鸿蒙提供者在隔离的未签名 arm64 Release HAP 中使用商业 DevEco 工具链完成编译（34/34 项任务）。这是源码、替代传输及构建证据，不是当前版本的真机网络结果。已有本地 Java TLS 回归进一步覆盖 HTTP 元数据、PUT/HEAD 和向另一已许可回环端点的 WSS 跳转拒绝；桌面 JSON 测试依赖和运行步骤参见 [Android 网络验证](https://github.com/cnedwin/Egret_rebuild/tree/main/runtime-sdk/android/network)。
+Android 提供者使用 JDK 17、API 36、固定 Java-WebSocket 1.6.0/SLF4J 依赖编译通过。严格模式鸿蒙提供者在隔离的未签名 arm64 Release HAP 中使用商业 DevEco 工具链完成编译（34/34 项任务）。本地 Java TLS 回归通过 HTTP 元数据、PUT/HEAD 和向另一已许可回环端点的 WSS 跳转拒绝。首次 Fold7 严格网络夹具显示四块绿，服务端记录六个 HTTP 方法、一次跳转源请求、直接回显前零次意外目标打开及一次直接二进制回显，但显式关闭后对端未报告关闭事件，故该次完整验收失败。本地回环回归复现了旧实现缺少正常关闭的问题，修复后通过，包括两个关闭调用者、对端记录 1000 关闭码、显式关闭时回收等待接收，以及本地对端暂不处理消息触发两秒关闭截止。修复后的真机结果仍独立记录；桌面 JSON 测试依赖和运行步骤参见 [Android 网络验证](https://github.com/cnedwin/Egret_rebuild/tree/main/runtime-sdk/android/network)。
 
-来源：[Java-WebSocket 1.6.0](https://github.com/TooTallNate/Java-WebSocket/tree/v1.6.0)、[Android HTTPS](https://developer.android.com/reference/javax/net/ssl/HttpsURLConnection)、[HarmonyOS NetworkKit WebSocket API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-websocket/) 和已安装官方 NetworkKit 声明。未新增产品依赖或协议栈实现。
+来源：[Java-WebSocket 1.6.0](https://github.com/TooTallNate/Java-WebSocket/tree/v1.6.0)、[Android HTTPS](https://developer.android.com/reference/javax/net/ssl/HttpsURLConnection)、[HarmonyOS NetworkKit WebSocket API](https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-websocket/) 和已安装官方 NetworkKit 声明。未新增产品依赖或协议栈实现。Windows 离线构建工具包已生成并核对清单中的全部 1,012 个文件，包括两个语言指南的原始字节以及本地 README 入口。

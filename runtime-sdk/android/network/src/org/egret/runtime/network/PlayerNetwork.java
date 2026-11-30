@@ -43,6 +43,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
     public static final String ACTION = "network.request";
     private static final int BYTE_LIMIT = 32 * 1024;
     private static final int TIMEOUT_MS = 12000;
+    private static final int CLOSE_TIMEOUT_MS = 2000;
     private static final Set<String> HTTP_METHODS = new HashSet<>(java.util.Arrays.asList("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"));
     private static final Set<String> REQUEST_HEADERS = new HashSet<>(java.util.Arrays.asList("accept", "accept-language", "authorization",
         "cache-control", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "x-request-id", "x-api-key"));
@@ -55,6 +56,8 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
     private final Set<HttpCall> requests = new HashSet<>();
     private final ThreadPoolExecutor http = new ThreadPoolExecutor(0, 4, 15, TimeUnit.SECONDS, new SynchronousQueue<>());
     private final ScheduledThreadPoolExecutor timers = new ScheduledThreadPoolExecutor(1);
+    // A slow platform TLS disconnect must not postpone a close deadline.
+    private final ScheduledThreadPoolExecutor closeTimers = new ScheduledThreadPoolExecutor(1);
     private Socket socket;
     private int lastId;
     private boolean closed;
@@ -69,6 +72,8 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
         }
         timers.setRemoveOnCancelPolicy(true);
         timers.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        closeTimers.setRemoveOnCancelPolicy(true);
+        closeTimers.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
 
     private static String origin(URI uri) {
@@ -185,7 +190,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
                 return () -> { synchronized (PlayerNetwork.this) { if (socket == next) next.release("NETWORK_CANCELED"); } };
             }
             if (op.equals("close")) {
-                if (socket != null && socket.id == id) socket.release("NETWORK_SOCKET_CLOSED");
+                if (socket != null && socket.id == id && !socket.ended) return socket.closeExplicitly(reply);
                 reply.resolve("null");
                 return null;
             }
@@ -193,7 +198,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             if (op.equals("receive")) return socket.receive(reply);
             if (op.equals("ack")) { socket.acknowledge(value.getLong("sequence"), reply); return null; }
             if (op.equals("send")) {
-                if (socket.ended || !socket.isOpen()) reply.reject("NETWORK_SOCKET_CLOSED");
+                if (socket.ended || socket.closing || !socket.isOpen()) reply.reject("NETWORK_SOCKET_CLOSED");
                 else if (socket.hasBufferedData()) reply.reject("NETWORK_BACKPRESSURE");
                 else {
                     socket.send(decode(value.getString("body")));
@@ -296,8 +301,9 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
         final int id;
         final ArrayDeque<byte[]> pending = new ArrayDeque<>();
         Reply opening, reader;
-        ScheduledFuture<?> deadline;
-        boolean ended;
+        final ArrayDeque<Reply> closeReplies = new ArrayDeque<>();
+        ScheduledFuture<?> deadline, closeDeadline;
+        boolean ended, closing;
         int closeCode = 1006;
         long headSequence = 1;
         String failure;
@@ -341,7 +347,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
 
         @Override public void onMessage(ByteBuffer packet) {
             synchronized (PlayerNetwork.this) {
-                if (socket != this || ended) return;
+                if (socket != this || ended || closing) return;
                 if (packet.remaining() > BYTE_LIMIT || pending.size() >= 8) { release("NETWORK_BACKPRESSURE"); return; }
                 byte[] message = new byte[packet.remaining()];
                 packet.get(message);
@@ -351,7 +357,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
         }
 
         @Override public void onMessage(String ignored) {
-            synchronized (PlayerNetwork.this) { if (socket == this && !ended) release("NETWORK_BINARY_REQUIRED"); }
+            synchronized (PlayerNetwork.this) { if (socket == this && !ended && !closing) release("NETWORK_BINARY_REQUIRED"); }
         }
 
         @Override public void onClose(int code, String reason, boolean remote) {
@@ -361,6 +367,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
                 closeCode = code;
                 if (deadline != null) deadline.cancel(false);
                 if (opening != null) { opening.reject("NETWORK_CONNECT_FAILED"); opening = null; }
+                if (closing) finishClose(code == 1000 ? null : "NETWORK_CLOSE_FAILED");
                 finishReader();
             }
         }
@@ -369,7 +376,55 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             synchronized (PlayerNetwork.this) { if (socket == this && !ended) release("NETWORK_SOCKET_FAILED"); }
         }
 
+        Runnable closeExplicitly(Reply reply) {
+            if (!closing && !isOpen()) {
+                // The socket has not completed its handshake. Cancellation
+                // remains a forced retirement, rather than a protocol close.
+                release("NETWORK_SOCKET_CLOSED");
+                reply.resolve("null");
+                return null;
+            }
+            if (closeReplies.size() >= 32) { reply.reject("NETWORK_BACKPRESSURE"); return null; }
+            closeReplies.add(reply);
+            if (!closing) {
+                closing = true;
+                failure = "NETWORK_SOCKET_CLOSED";
+                pending.clear();
+                finishReader();
+                closeDeadline = closeTimers.schedule(() -> {
+                    synchronized (PlayerNetwork.this) {
+                        if (socket == this && !ended && closing) release("NETWORK_CLOSE_TIMEOUT");
+                    }
+                }, CLOSE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                // A graceful close writes the normal close frame through the
+                // pinned protocol client. Never invoke it with the UI lock held.
+                timers.execute(() -> {
+                    synchronized (PlayerNetwork.this) {
+                        if (socket != this || ended || !closing) return;
+                    }
+                    try { close(1000); }
+                    catch (RuntimeException unavailable) {
+                        synchronized (PlayerNetwork.this) {
+                            if (socket == this && !ended) release("NETWORK_CLOSE_FAILED");
+                        }
+                    }
+                });
+            }
+            // A canceled waiter does not resurrect a socket being retired.
+            return () -> { synchronized (PlayerNetwork.this) { closeReplies.remove(reply); } };
+        }
+
+        private void finishClose(String error) {
+            if (closeDeadline != null) closeDeadline.cancel(false);
+            closeDeadline = null;
+            while (!closeReplies.isEmpty()) {
+                Reply reply = closeReplies.remove();
+                if (error == null) reply.resolve("null"); else reply.reject(error);
+            }
+        }
+
         Runnable receive(Reply reply) {
+            if (closing) { reply.reject("NETWORK_SOCKET_CLOSED"); return null; }
             if (reader != null) { reply.reject("NETWORK_READ_PENDING"); return null; }
             reader = reply;
             if (!pending.isEmpty()) { offerHead(); return null; }
@@ -406,6 +461,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             failure = reason;
             if (deadline != null) deadline.cancel(false);
             if (opening != null) { opening.reject(reason); opening = null; }
+            if (closing) finishClose(reason);
             pending.clear();
             finishReader();
             stopTransport();
@@ -432,5 +488,6 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
         for (HttpCall request : new ArrayList<>(requests)) request.cancel();
         http.shutdownNow();
         timers.shutdown(); // Drain the already scheduled disconnects before releasing this owner.
+        closeTimers.shutdown();
     }
 }

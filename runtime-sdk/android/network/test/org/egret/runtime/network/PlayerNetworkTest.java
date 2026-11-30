@@ -92,17 +92,26 @@ public final class PlayerNetworkTest {
             exchange.close();
         });
         http.start();
-        CountDownLatch wsStarted = new CountDownLatch(1), burstSent = new CountDownLatch(1);
+        CountDownLatch wsStarted = new CountDownLatch(1), burstSent = new CountDownLatch(1), normalClose = new CountDownLatch(1);
+        CountDownLatch closeHeld = new CountDownLatch(1), releaseHeldClose = new CountDownLatch(1);
         WebSocketServer ws = new WebSocketServer(new InetSocketAddress("localhost", 0), 1) {
             @Override public void onStart() { wsStarted.countDown(); }
             @Override public void onOpen(WebSocket connection, ClientHandshake handshake) { socketOpenCount.incrementAndGet(); }
             @Override public void onError(WebSocket connection, Exception error) { }
-            @Override public void onClose(WebSocket connection, int code, String reason, boolean remote) { }
+            @Override public void onClose(WebSocket connection, int code, String reason, boolean remote) {
+                if (code == 1000 && remote) normalClose.countDown();
+            }
             @Override public void onMessage(WebSocket connection, String text) { throw new AssertionError("Expected binary"); }
             @Override public void onMessage(WebSocket connection, ByteBuffer data) {
                 byte[] bytes = new byte[data.remaining()];
                 data.get(bytes);
-                if (bytes.length == 1 && bytes[0] == 99) {
+                if (bytes.length == 1 && bytes[0] == 77) {
+                    // A locally owned test peer temporarily withholds processing,
+                    // including close frames, to check the provider's deadline.
+                    closeHeld.countDown();
+                    try { releaseHeldClose.await(5, TimeUnit.SECONDS); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                } else if (bytes.length == 1 && bytes[0] == 99) {
                     for (int i = 0; i < 9; i++) connection.send(new byte[]{(byte)i});
                     burstSent.countDown();
                 } else connection.send(bytes);
@@ -165,7 +174,19 @@ public final class PlayerNetworkTest {
             check(!first.value.isDone() && echoed.getString("body").equals(packet), "canceled receive and binary echo");
             check(begin(net,"ack",2,"sequence",echoed.get("sequence").toString()).get().equals("null"), "accept received head");
             PlayerNetworkMailboxTest.verify(net, 2, payload, () -> check(begin(net,"send",2,"body",packet).get().equals("null"), "send for delayed delivery"));
-            check(begin(net,"close",2).get().equals("null"), "explicit close");
+            Answer closing = begin(net,"close",2);
+            Answer duplicateClose = begin(net,"close",2);
+            check(closing.get().equals("null") && duplicateClose.get().equals("null"), "explicit close settles both callers");
+            check(normalClose.await(2, TimeUnit.SECONDS), "peer observed normal WSS close handshake");
+            try (PlayerNetwork timeoutCase = new PlayerNetwork(List.of(gateway))) {
+                check(begin(timeoutCase, "open", 1, "url", gateway).get().equals("null"), "deadline test socket");
+                check(begin(timeoutCase, "send", 1, "body", "TQ==").get().equals("null"), "hold close at local peer");
+                check(closeHeld.await(2, TimeUnit.SECONDS), "local peer held");
+                Answer waiting = begin(timeoutCase, "receive", 1);
+                Answer timeout = begin(timeoutCase, "close", 1);
+                check(waiting.get().equals("!NETWORK_SOCKET_CLOSED"), "explicit close retires reader");
+                check(timeout.get().equals("!NETWORK_CLOSE_TIMEOUT"), "graceful close deadline");
+            } finally { releaseHeldClose.countDown(); }
             check(begin(net,"open",3,"url",gateway).get().equals("null"), "reconnect");
             check(begin(net,"send",2,"body",packet).get().equals("!NETWORK_STALE_SOCKET"), "old handle refused");
             check(begin(net,"send",3,"body","Yw==").get().equals("null"), "burst requested");
@@ -180,6 +201,7 @@ public final class PlayerNetworkTest {
             System.out.println("PASS HTTPS/WSS loopback, bytes, trust, redirects, origin policy, cancellation, reconnect, backpressure and session closure");
         } finally {
             slowRelease.countDown();
+            releaseHeldClose.countDown();
             http.stop(0);
             serverWorkers.shutdownNow();
             ws.stop(2000);
