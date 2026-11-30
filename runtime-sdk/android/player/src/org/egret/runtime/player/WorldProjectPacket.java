@@ -275,17 +275,20 @@ final class WorldProjectPacket {
         long start=176L+Integer.toUnsignedLong(data.getInt(172));
         if(count>PlayerGraphics.MAX_QUADS || start<180 || start>data.limit() || end<HEADER || end-132L*count<start+4)
             throw new IllegalArgumentException("Invalid World3D composable draw table");
-        int groups=data.getInt(176);long cursor=180;boolean advanced=false;
-        if(groups<0 || groups>64)throw new IllegalArgumentException("Invalid World3D instance groups");
+        int tag=data.getInt(176),groups=tag&0x7fffffff;long cursor=180,total=0,full=4;boolean advanced=false,large=tag<0;
+        if(large && composableVersion<12)throw new IllegalArgumentException("World3D large instances require renderer version 12");
+        if(groups>64)throw new IllegalArgumentException("Invalid World3D instance groups");
         for(int i=0;i<groups;i++) {
             if(cursor+32>start)throw new IllegalArgumentException("Invalid World3D instance range");
-            int at=(int)cursor,flags=data.getInt(at+12);
+            int at=(int)cursor,flags=data.getInt(at+12),rows=data.getInt(at+8);
+            total+=rows;full+=32L+rows*((flags&1)!=0?80L:64L);
+            if(rows<1 || rows>(large?16384:4096) || total>(large?24576:8192))throw new IllegalArgumentException("Invalid World3D instance row budget");
             if(flags<0 || flags>5)throw new IllegalArgumentException("Invalid World3D instance flags");
             advanced|=(flags&4)!=0;
             cursor+=32+64L*Integer.toUnsignedLong(data.getInt(at+20))+16L*Integer.toUnsignedLong(data.getInt(at+28));
             if(cursor>start)throw new IllegalArgumentException("Invalid World3D instance range");
         }
-        if(cursor!=start)throw new IllegalArgumentException("Invalid World3D instance length");
+        if(cursor!=start || (large && data.limit()-(start-176)+full>2L*1024*1024))throw new IllegalArgumentException("Invalid World3D instance length");
         for(int at=end-count*132;at<end;at+=132) {
             int flags=data.getInt(at+92);
             if(((flags&128)!=0 && (flags&64)==0) || ((flags&64)!=0 && (flags&4)==0))

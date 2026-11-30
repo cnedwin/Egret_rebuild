@@ -1,0 +1,9 @@
+# Native World3D large instance groups (R6)
+
+An independently negotiated E3DB v12 profile raises the active rows from 4,096 to 16,384 per group, 8,192 to 24,576 total. It serves dense vegetation and particle scenes without widening the earlier native profiles. Native group count is still at most 64. The regular 2 MiB bridge packet and full-recovery packet budget remains in force, alongside the existing geometry/texture budgets. A large group is not a guarantee that every scene fits: a group may need a smaller authored active set when the complete recovery frame overflows.
+
+A shared game explicitly requires `world3d.composable` and `world3d.composableLargeInstances` and opts in through `createPortableWorld3D(getView, {residentGeometry:true, streamGeometry:true, composableWorld3D:true, composableLargeInstances:true})`. Actual Android, iOS and HarmonyOS renderer capability version must be at least 12. The independent producer marker is bit 31 of the E3DB instance-section count; previous E3DB, E3D9 and E3DA reject it.
+
+Matrices and colors retain independent incremental ranges and the current acknowledged rows; full reset/recovery carries the captured rows, not mutable live state. Geometry remains resident independently. JS preflight, Android bridge and native decoder reject over-budget counts; the producer also includes the full auxiliary and HUD bytes in the 2 MiB recovery check. This is a bounded row-admission contract, not a performance claim.
+
+Source-level regression creates 15,100 active rows, tests a single-row change with zero geometry batches and full recovery, rejects old/forged profiles and excess count/packet budget. Native parser independently accepts the tagged full and incremental case and rejects untagged/legacy/over-cap rows. Physical high-load scene qualification is separate from the contract tests.

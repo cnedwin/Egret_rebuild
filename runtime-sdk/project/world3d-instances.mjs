@@ -6,6 +6,7 @@ export const MIXED_MAGIC=0x41443345; // E3DA, independently admitted opaque grou
 export const COMPOSABLE_MAGIC=0x42443345; // E3DB, composable resident frame with the same independent lanes
 export const INSTANCE_DRAW=132;
 const MAX_GROUPS=64, MAX_ACTIVE_GROUP=4096, MAX_ACTIVE_TOTAL=8192;
+const LARGE_ACTIVE_GROUP=16384, LARGE_ACTIVE_TOTAL=24576;
 const MATRIX=16, COLOR=4, RECORD=32;
 
 function reject(detail) {
@@ -20,9 +21,9 @@ export function isAdditiveParticleMaterial(material) {
   return material?.alphaMode==='blend' && material.blending==='additive';
 }
 
-function countOf(mesh) {
+function countOf(mesh,maximum=MAX_ACTIVE_GROUP) {
   const {count,capacity}=mesh;
-  if (!Number.isInteger(count) || count<0 || count>capacity || count>MAX_ACTIVE_GROUP)
+  if (!Number.isInteger(count) || count<0 || count>capacity || count>maximum)
     reject('instance count exceeds the bounded active range');
   return count;
 }
@@ -32,12 +33,13 @@ function countOf(mesh) {
  * drawn active prefixes survive as immutable wire snapshots, not the full
  * allocated capacity or an offscreen scene owner.
  */
-export function createInstancePlanner(allowParticles=false,allowAdvancedTransparency=false) {
+export function createInstancePlanner(allowParticles=false,allowAdvancedTransparency=false,large=false) {
+  const groupLimit=large?LARGE_ACTIVE_GROUP:MAX_ACTIVE_GROUP,totalLimit=large?LARGE_ACTIVE_TOTAL:MAX_ACTIVE_TOTAL;
   // Wire mode 0: opaque/cutout, 2: normalized additive v5, 4: HDR transparent v9.
   const modeOf=material=>allowAdvancedTransparency && material?.alphaMode==='blend' ? 4 : allowParticles && isAdditiveParticleMaterial(material) ? 2 : 0;
   const validated=new WeakMap();
   function check(mesh,mode=0) {
-    const count=countOf(mesh);
+    const count=countOf(mesh,groupLimit);
     const matrices=mesh.instanceMatrices, colors=mesh.instanceColors, colorSize=mesh.instanceColorSize;
     if (!(matrices instanceof Float32Array) || matrices.length<count*MATRIX)
       reject('invalid instance matrix storage');
@@ -89,7 +91,7 @@ export function createInstancePlanner(allowParticles=false,allowAdvancedTranspar
         // An LOD may select a previously invisible child during list.build.
         // Bound every authored active count before any bounding-sphere loop;
         // visible rows are checked again if the render list admits them.
-        countOf(object);
+        countOf(object,groupLimit);
         if (object.visible) check(object,modeOf(object.material));
       });
     },
@@ -104,10 +106,10 @@ export function createInstancePlanner(allowParticles=false,allowAdvancedTranspar
           if (existing.geometry!==geometry.id || existing.mode!==mode) reject('conflicting instance geometry or mode identity');
           continue;
         }
-        const row=capture(mesh,geometry,base?.get(mesh.id),mode);
-        active+=row.count;
-        if (groups.size>=MAX_GROUPS || active>MAX_ACTIVE_TOTAL)
+        active+=countOf(mesh,groupLimit);
+        if (groups.size>=MAX_GROUPS || active>totalLimit)
           reject('visible instance group or row budget exceeded');
+        const row=capture(mesh,geometry,base?.get(mesh.id),mode);
         groups.set(row.id,row);
       }
       return groups;
@@ -155,10 +157,11 @@ export function fullInstanceSectionBytes(groups) {
 }
 
 /** Serialize only changed active ranges, in deterministic draw order. */
-export function encodeInstanceSection(groups,base) {
+export function encodeInstanceSection(groups,base,large=false) {
   const {entries,bytes}=sectionPlan(groups,base);
   const data=new Uint8Array(bytes),view=new DataView(data.buffer);
-  view.setUint32(0,entries.length,true);
+  // The opt-in tag is deliberately invalid on earlier decoders and on E3D9/E3DA.
+  view.setUint32(0,entries.length+(large?0x80000000:0),true);
   let offset=4;
   for (const {row,matrix,color} of entries) {
     const header=[row.id,row.geometry,row.count,(Number(Boolean(row.colors))|row.mode),matrix.start,matrix.count,color.start,color.count];

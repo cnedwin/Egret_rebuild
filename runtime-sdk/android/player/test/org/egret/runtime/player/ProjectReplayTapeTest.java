@@ -622,11 +622,16 @@ public final class ProjectReplayTapeTest {
         ByteBuffer advancedRows=ByteBuffer.allocate(composable.limit()+32).order(ByteOrder.LITTLE_ENDIAN);
         advancedRows.put(composable.array(),0,180).position(212);
         advancedRows.put(composable.array(),180,composable.limit()-180).position(0);
-        advancedRows.putInt(172,36).putInt(176,1).putInt(192,4);
+        advancedRows.putInt(172,36).putInt(176,1).putInt(188,1).putInt(192,4);
         invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,8));
         WorldProjectPacket.requireAdvancedTransparency(advancedRows,9);
         advancedRows.putInt(192,6);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,9));
         advancedRows.putInt(192,2);WorldProjectPacket.requireAdvancedTransparency(advancedRows,8);
+        advancedRows.putInt(176,0x80000001).putInt(188,15100).putInt(192,0);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,11));
+        WorldProjectPacket.requireAdvancedTransparency(advancedRows,12);
+        advancedRows.putInt(188,16385);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,12));
+        advancedRows.putInt(176,1).putInt(188,4097);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,12));
         // E3DB has a bounded LIT1 lane. Texture-page visits keep the draw
         // table before it and reject malformed shadow sizes and other effects.
         int litBytes=128+28+4,litHud=overlay+litBytes;

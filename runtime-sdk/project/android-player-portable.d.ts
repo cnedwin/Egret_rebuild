@@ -113,6 +113,8 @@ declare module '@egret/native-world3d' {
     readonly composableGlslHooks?: true;
     /** Independent bounded overflow point light lists (v10, requires composableLighting). */
     readonly composableTiledLights?: true;
+    /** Opt-in bounded E3DB v12 rows: 16,384 per group, 24,576 total. */
+    readonly composableLargeInstances?: true;
     readonly composableSsao?: true;
     readonly composableCustomPost?: true;
     readonly advancedWorld3D?: true;
@@ -153,6 +155,7 @@ declare module '@egret/native-world3d' {
       composableGlslHooks?:ReadonlyArray<{shader:CustomShader3D,variants?:readonly number[]}>;
       /** Requires composableLighting and runtime version 10. */
       composableTiledLights?:boolean;
+      composableLargeInstances?:boolean;
       composableSsao?:boolean;
       composableCustomPost?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */

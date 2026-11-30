@@ -35,6 +35,9 @@ const INSTANCE_DRAW_BYTES: usize = 132;
 const MAX_INSTANCE_GROUPS: usize = 64;
 const MAX_INSTANCE_ROWS: u32 = 4096;
 const MAX_TOTAL_INSTANCE_ROWS: u32 = 8192;
+const MAX_LARGE_INSTANCE_ROWS:u32=16384;
+const MAX_TOTAL_LARGE_ROWS:u32=24576;
+const LARGE_INSTANCE_TAG:u32=0x80000000;
 pub(crate) const TEXTURED_LIMIT: usize = 2 * 1024 * 1024;
 const FRAME_HEADER: usize = 160;
 const DRAW_BYTES: usize = 88;
@@ -192,7 +195,12 @@ fn instance_color_valid(color:&[f32], mode:u32)->bool {
 
 fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<InstanceUpdate>> {
     let (head,tail) = section.split_at_checked(4)?;
-    let groups = word(head,0) as usize;
+    let tag=word(head,0);
+    let large=tag&LARGE_INSTANCE_TAG!=0;
+    if large&&!composable{return None;}
+    let groups=(tag&!LARGE_INSTANCE_TAG)as usize;
+    let group_limit=if large{MAX_LARGE_INSTANCE_ROWS}else{MAX_INSTANCE_ROWS};
+    let total_limit=if large{MAX_TOTAL_LARGE_ROWS}else{MAX_TOTAL_INSTANCE_ROWS};
     if groups > MAX_INSTANCE_GROUPS { return None; }
     section = tail;
     let mut result = Vec::with_capacity(groups);
@@ -207,7 +215,7 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
         let colored = flags & 1 != 0;
         total = total.checked_add(count)?;
         if group_id == 0 || geometry_id == 0 || !ids.insert(group_id) ||
-            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > (if composable { 5 } else { 1 }) || mode==6 ||
+            !(1..=group_limit).contains(&count) || total > total_limit || flags > (if composable { 5 } else { 1 }) || mode==6 ||
             !valid_range(matrix_start,matrix_count,count) || !valid_range(color_start,color_count,count) ||
             (!colored && color_count != 0) { return None; }
         let (matrix_bytes, tail) = tail.split_at_checked((matrix_count as usize).checked_mul(64)?)?;
@@ -626,6 +634,11 @@ impl<'a> WorldFrame<'a> {
             let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
             rest=tail;
             let updates=parse_instance_updates(instances, composable)?;
+            if word(instances,0)&LARGE_INSTANCE_TAG!=0 {
+                // A small delta must not reserve an unrecoverable full native frame.
+                let full=updates.iter().try_fold(4usize,|bytes,u|bytes.checked_add(32+u.count as usize*if u.colors.is_some(){80}else{64}))?;
+                if bytes.len().checked_sub(instances.len())?.checked_add(full)?>TEXTURED_LIMIT{return None;}
+            }
             if base.is_none() && updates.iter().any(|u| u.matrix_start!=0 || u.matrix_count!=u.count ||
                 (u.colors.is_some() && (u.color_start!=0 || u.color_count!=u.count))) { return None; }
             updates
@@ -1362,6 +1375,27 @@ pub(crate) mod tests {
         assert_eq!(resolve_instances(&WorldFrame::parse(&introduce).unwrap(),&shrunken,true),Err(InstanceError::MissingBase));
         let legacy=resident_frame(true,1);
         assert!(resolve_instances(&WorldFrame::parse(&legacy).unwrap(),&grown,false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn large_instance_profile_is_explicit_and_bounded() {
+        let mut full=instance_fixture(38,None,1,15100,0,15100,false,0,0);
+        set(&mut full,0,COMPOSABLE_MAGIC);
+        assert!(WorldFrame::parse(&full).is_none());
+        set(&mut full,176,0x80000001);
+        let frame=WorldFrame::parse(&full).expect("v12 accepts bounded full rows");
+        let rows=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(rows[&123].matrices.len(),15100*16);
+        let mut next=instance_fixture(39,Some(38),0,15100,15099,1,false,0,0);
+        set(&mut next,0,COMPOSABLE_MAGIC);set(&mut next,176,0x80000001);
+        assert!(resolve_instances(&WorldFrame::parse(&next).unwrap(),&rows,true).is_ok());
+        set(&mut next,0,MIXED_MAGIC);assert!(WorldFrame::parse(&next).is_none());
+        set(&mut next,0,COMPOSABLE_MAGIC);set(&mut next,188,16385);assert!(WorldFrame::parse(&next).is_none());
+        let mut overflow=instance_fixture(39,Some(38),0,15100,0,0,false,0,0);
+        set(&mut overflow,0,COMPOSABLE_MAGIC);set(&mut overflow,176,0x80000002);
+        let row=overflow[180..212].to_vec();overflow.splice(212..212,row);set(&mut overflow,172,68);
+        set(&mut overflow,212,124);set(&mut overflow,220,9477);
+        assert!(WorldFrame::parse(&overflow).is_none());
     }
 
     #[test]

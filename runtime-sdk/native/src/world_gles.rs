@@ -39,7 +39,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 11 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 12 }
 /// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}

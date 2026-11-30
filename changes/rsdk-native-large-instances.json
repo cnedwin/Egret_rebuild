@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Bounded large native World3D instance groups",
+    "body": "Add explicit E3DB v12 instance row admission, retaining 2 MiB full recovery and incremental row ownership; older profiles remain unchanged."
+  },
+  "zh": {
+    "title": "有界原生 World3D 大规模实例组",
+    "body": "新增 E3DB v12 独立实例行档位，保留 2 MiB 完整恢复预算与增量行所有权；不改变旧档位。"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-large-instances.test.mjs",
+      "originRole": "First-party bounded native row-admission/recovery regression; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-large-instances.md",
+      "originRole": "First-party English native large instance contract; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-large-instances.md",
+      "originRole": "First-party Chinese native large instance contract; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-large-instances.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-large-instances.md"
+    }
+  ]
+}
