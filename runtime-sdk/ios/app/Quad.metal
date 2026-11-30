@@ -29,6 +29,25 @@ fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float,access::
 
 struct ProjectVertexOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; };
 struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter; };
+struct AffineClip { float inverse[6],rect[4]; };
+struct ClipParams { uint count; float logicalScale[2]; AffineClip clips[8]; };
+
+static bool insideAffineClips(float2 pixel,constant ClipParams &params){
+    // Fragment position is the physical pixel center in Metal's top-left
+    // coordinate system. Convert to logical stage before inverting each clip.
+    float2 stage=pixel*float2(params.logicalScale[0],params.logicalScale[1]);
+    for(uint i=0;i<params.count&&i<8;i++){
+        constant AffineClip &clip=params.clips[i];
+        float2 local=float2(clip.inverse[0]*stage.x+clip.inverse[2]*stage.y+clip.inverse[4],
+                            clip.inverse[1]*stage.x+clip.inverse[3]*stage.y+clip.inverse[5])
+                     -float2(clip.rect[0],clip.rect[1]);
+        float2 extent=float2(clip.rect[2],clip.rect[3]);
+        // A conjunction also refuses non-finite results and preserves the
+        // half-open rectangle's exact right and lower boundaries.
+        if(!all(local>=0.0f)||!all(local<extent))return false;
+    }
+    return true;
+}
 
 vertex ProjectVertexOut projectVertex(uint id [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
                                       constant float2 &size [[buffer(1)]], const device float4 *lights [[buffer(2)]],
@@ -69,7 +88,9 @@ float4 projectTap(texture2d<float,access::read> page, int2 at, int2 lo, int2 end
 }
 
 fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
-                                constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]]) {
+                                constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]],
+                                constant ClipParams &clips [[buffer(2)]]) {
+    if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
     float2 size = float2(page.get_width(),page.get_height());
     int2 lo = int2(round(draw.region.xy*size)), end = int2(round(draw.region.zw*size));
     float2 q = in.uv * (draw.turn >= 0 ? float2(draw.logicalTrim.xy) : size);
@@ -112,7 +133,7 @@ float spreadAlpha(texture2d<float,access::read> page, int2 at, int2 axis, consta
 }
 fragment float4 filterFragment(float4 position [[position]], texture2d<float,access::read> content [[texture(0)]],
                                texture2d<float,access::read> spread [[texture(1)]], texture2d<float,access::read> mask [[texture(2)]],
-                               constant FilterParams &p [[buffer(0)]]) {
+                               constant FilterParams &p [[buffer(0)]],constant ClipParams &clips [[buffer(2)]]) {
     int2 at = int2(position.xy);
     if (p.operation < 2) {
         int2 axis = p.operation == 0 ? int2(1,0) : int2(0,1);
@@ -122,6 +143,9 @@ fragment float4 filterFragment(float4 position [[position]], texture2d<float,acc
     }
     if (p.operation == 2)
         return float4(0,0,0,spreadAlpha(content,at-int2(p.dx,p.dy),int2(1,0),p));
+    // The offscreen effect has already sampled its complete unmodified
+    // inputs. Clip only the final composite, including blur/glow and mask.
+    if(clips.count&&!insideAffineClips(position.xy,clips))discard_fragment();
     float4 c = content.read(uint2(at));
     if (p.hasMatrix) {
         float4 straight = float4(c.a>0 ? displayRGB(saturate(c.rgb/c.a)) : float3(0),c.a);

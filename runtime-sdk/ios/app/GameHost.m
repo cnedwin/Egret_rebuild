@@ -393,6 +393,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"worldComposableVersion"] = ^uint32_t { return egret_world3d_composable_version(); };
     bridge[@"worldCompressedEtc2Version"]=^uint32_t{GameHost *host=owner;return host&&[MetalFrame supportsCompressedEtc2:host->_device]?1:0;};
     bridge[@"projectMaskVersion"] = ^uint32_t { return egret_frame2d_project_mask_version(); };
+    // This host implements EGR7's per-draw and final-effect affine coverage.
+    bridge[@"projectClipVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_clip_version()); };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {
