@@ -361,6 +361,8 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
         @V8Function public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
         @V8Function public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
+        @V8Function public int audioLimiterVersion(){return owner.portableAudio.limiterVersion();}
+        @V8Function public boolean audioLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){return owner.portableAudio.configureLimiter(enabled,threshold,knee,ratio,attack,release);}
         @V8Function public void state(String json) { owner.ui.post(() -> owner.projectState(json)); }
         @V8Function public void started() { owner.ui.post(owner::started); }
         @V8Function public void failure(String message) { owner.reportFailure(message); }

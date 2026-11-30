@@ -13,6 +13,17 @@ const validPath = path => typeof path === 'string' && path.length > 0 && path.le
   !path.includes('\\') && !path.includes(':') && !/[\x00-\x1f\x7f]/.test(path) && path.split('/').every(part=>part && part!=='.' && part!=='..');
 const unsupported = message => Object.assign(new Error(message), {name:'NotSupportedError'});
 
+function nativeLimiter(value){
+  if(value===undefined||value===false)return undefined;
+  if(value!==true&&(!value||typeof value!=='object'||Array.isArray(value)))throw TypeError('Invalid PCM dynamics options');
+  const defaults={threshold:-6,knee:4,ratio:12,attack:.003,release:.16};
+  if(value!==true&&Object.keys(value).some(key=>!Object.hasOwn(defaults,key)))throw TypeError('Invalid PCM dynamics option');
+  const settings={...defaults,...(value===true?{}:value)};
+  for(const [key,min,max] of [['threshold',-100,0],['knee',0,40],['ratio',1,20],['attack',0,1],['release',0,1]])
+    if(!finite(settings[key])||settings[key]<min||settings[key]>max)throw RangeError('Invalid PCM dynamics '+key);
+  return Object.freeze(settings);
+}
+
 function wave(bytes) {
   if (bytes.byteLength < 44 || bytes.byteLength > MAX_BYTES) throw Error('Invalid PCM WAV length');
   const data = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
@@ -60,7 +71,7 @@ const owners = new WeakSet();
  * package assets or byte-exact PCM bank ranges are admitted; it is not a
  * general-purpose Web Audio implementation or dynamic PCM upload interface.
  */
-export function createNativeAudio(host, {buses,volume,muted,limiter,ranges=[],aliases={},
+export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimiter=false,ranges=[],aliases={},
   maxVoices=24,maxSounds=256,maxDecodedBytes,clock=()=>performance.now()/1000}={}) {
   const {audio,assets,signal}=host??{};
   if (!signal || typeof signal.throwIfAborted!=='function' ||
@@ -68,6 +79,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,ranges=[],al
       typeof assets?.readChunks!=='function' || typeof assets.readText!=='function' ||
       !['running','suspended'].includes(audio.state)) throw unsupported('Native mixer host unavailable');
   signal.throwIfAborted();
+  const dynamics=nativeLimiter(limiter);if(typeof requireLimiter!=='boolean'||(requireLimiter&&!dynamics))throw TypeError('Expected requested native limiter');
   if(typeof clock!=='function' || !finite(clock()) || !whole(maxVoices) || maxVoices<1 || maxVoices>24 ||
       !Array.isArray(ranges) || ranges.length>MAX_RANGES || !aliases || typeof aliases!=='object' || Array.isArray(aliases) ||
       Object.keys(aliases).length>MAX_RANGES)
@@ -91,7 +103,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,ranges=[],al
   const lifetime=new AbortController();
   let sources=new WeakMap();
   const banks=new Map(), prepared=new Map(), clips=new WeakMap(), rawVoices=new Set(), provenanceSnapshots=new Map();
-  let bankBytes=0, provenanceBytes=0, hostRefused=0, closed=false, mixer, unsubscribe, untick, masterBus, appliedMaster;
+  let bankBytes=0, provenanceBytes=0, hostRefused=0, closed=false, mixer, unsubscribe, untick, masterBus, appliedMaster,limiterInstalled=false;
   let lastWall=clock(), elapsed=0, active=audio.state==='running';
   function time() {
     const wall=Math.max(lastWall,clock());
@@ -288,6 +300,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,ranges=[],al
       for(const voice of [...rawVoices]) finish(voice,true);
       banks.clear();prepared.clear();sources=new WeakMap();provenanceSnapshots.clear();bankBytes=provenanceBytes=0;
       unsubscribe?.();untick?.();signal.removeEventListener('abort',retire);
+      // A failed reset must not admit another mixer into stale native processing.
+      if(limiterInstalled&&audio.state!=='closed'&&!signal.aborted&&!audio.limiter(null))throw Error('Native PCM dynamics could not retire');
       owners.delete(audio);
     }
   };
@@ -306,6 +320,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,ranges=[],al
   }
   try {
     mixer=createAudioMixer({backend,buses,volume,muted,maxVoices,maxSounds,maxDecodedBytes});
+    if(dynamics&&typeof audio.limiter==='function')limiterInstalled=audio.limiter(dynamics)===true;
+    if(requireLimiter&&!limiterInstalled)throw unsupported('Native PCM dynamics unavailable');
     if(!active) mixer.suspend('host');
     unsubscribe=audio.subscribe(transport);
     untick=audio.onTick(update);
@@ -317,9 +333,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,ranges=[],al
     throw error;
   }
   return Object.freeze({mixer,readBytes,readJson,dispose:retire,
-    // Unlike Web Audio, the current native service has no dynamics compressor.
-    // The supplied limiter is reported, never silently represented as installed.
-    limitations:Object.freeze({limiterRequested:limiter!==undefined,limiter:false,
+    // This is the native linked-stereo PCM curve, not waveform-identical Web Audio.
+    limitations:Object.freeze({limiterRequested:dynamics!==undefined,limiter:limiterInstalled,
       dynamicPcm:false,arbitraryCodec:false,dynamicPan:false,playbackRate:false,
       audioClock:'frame-observed host transport'}),
     snapshot:()=>Object.freeze({hostRefused,pendingVoices:[...rawVoices].filter(voice=>!voice.nativeId).length,

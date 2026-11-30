@@ -126,7 +126,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       gain:(id,value)=>!lifetime.signal.aborted && Boolean(bridge.audioGain(id,value)),
       alive:id=>!lifetime.signal.aborted && Boolean(bridge.audioAlive(id)),
       stop:id=>!lifetime.signal.aborted && Boolean(bridge.audioStop(id)),
-      master:value=>!lifetime.signal.aborted && Boolean(bridge.audioMaster(value))
+      master:value=>!lifetime.signal.aborted && Boolean(bridge.audioMaster(value)),
+      ...(typeof bridge.audioLimiter==='function'&&{limiter:settings=>!lifetime.signal.aborted&&Boolean(settings===null
+        ?bridge.audioLimiter(false,0,0,1,0,0):bridge.audioLimiter(true,settings.threshold,settings.knee,settings.ratio,settings.attack,settings.release))})
     })}),
     storage: createPlayerStorage(bridge,lifetime.signal,platform),
     surface: {}, close: async () => {},

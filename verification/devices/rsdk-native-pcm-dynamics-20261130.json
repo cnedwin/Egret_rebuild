@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "scope": "Isolated physical Fold7 native PCM dynamics fixture; no auditory judgment or original-game parity.",
+  "fixture": "First-party independently generated 440 Hz mono PCM16 WAV, 48 kHz, amplitude 16384; plain, limited, silence, plain again, actual trimmed V8 GLES3 Release APK, touch per transition.",
+  "limiter": {
+    "threshold": -12,
+    "knee": 18,
+    "ratio": 4.2,
+    "attack": 0.008,
+    "release": 0.22
+  },
+  "status": "passed",
+  "date": "2026-11-30T11:42:08.121Z",
+  "artifact": {
+    "bytes": 64628401,
+    "sha256": "94a4c2e31694e034d892df4a55ff4bc987a9404cd1402e314293603f63b97d3a"
+  },
+  "cases": [
+    {
+      "name": "plain",
+      "state": {
+        "mode": "plain",
+        "active": true,
+        "limiter": false
+      },
+      "pcm": [
+        {
+          "frames": 94560,
+          "audibleFrames": 94402,
+          "leftPeak": 16384,
+          "rightPeak": 16384,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 124320,
+          "audibleFrames": 124112,
+          "leftPeak": 16383,
+          "rightPeak": 16383,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 155424,
+          "audibleFrames": 155164,
+          "leftPeak": 16382,
+          "rightPeak": 16382,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 184320,
+          "audibleFrames": 184012,
+          "leftPeak": 16383,
+          "rightPeak": 16383,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 212640,
+          "audibleFrames": 212285,
+          "leftPeak": 16384,
+          "rightPeak": 16384,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        }
+      ],
+      "screenSha256": "04d4211dfe9483c6e27ca332dbdda4a3608abd7af1ab3cac4764b3116e709289"
+    },
+    {
+      "name": "limited",
+      "state": {
+        "mode": "limited",
+        "active": true,
+        "limiter": true
+      },
+      "pcm": [
+        {
+          "frames": 461280,
+          "audibleFrames": 460223,
+          "leftPeak": 9928,
+          "rightPeak": 9928,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 490560,
+          "audibleFrames": 489454,
+          "leftPeak": 9928,
+          "rightPeak": 9928,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 520608,
+          "audibleFrames": 519452,
+          "leftPeak": 9928,
+          "rightPeak": 9928,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 550272,
+          "audibleFrames": 549067,
+          "leftPeak": 9928,
+          "rightPeak": 9928,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 579648,
+          "audibleFrames": 578394,
+          "leftPeak": 9928,
+          "rightPeak": 9928,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        }
+      ],
+      "screenSha256": "6572960c5fd0dd319d513366162c3efa17c59c11a401801a73ae3e1d6f932aaa"
+    },
+    {
+      "name": "stop",
+      "state": {
+        "mode": "idle",
+        "active": false,
+        "limiter": false
+      },
+      "pcm": [
+        {
+          "frames": 828480,
+          "audibleFrames": 725221,
+          "leftPeak": 0,
+          "rightPeak": 0,
+          "voices": 0,
+          "readyVoices": 0,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 858048,
+          "audibleFrames": 725221,
+          "leftPeak": 0,
+          "rightPeak": 0,
+          "voices": 0,
+          "readyVoices": 0,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 886464,
+          "audibleFrames": 725221,
+          "leftPeak": 0,
+          "rightPeak": 0,
+          "voices": 0,
+          "readyVoices": 0,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 915552,
+          "audibleFrames": 725221,
+          "leftPeak": 0,
+          "rightPeak": 0,
+          "voices": 0,
+          "readyVoices": 0,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 944832,
+          "audibleFrames": 725221,
+          "leftPeak": 0,
+          "rightPeak": 0,
+          "voices": 0,
+          "readyVoices": 0,
+          "cachedBytes": 96000,
+          "outputLive": true
+        }
+      ],
+      "screenSha256": "39ac3d78b186fb9640370a628f39da1c34610744ed972e266aa4c4001d4ec351"
+    },
+    {
+      "name": "plain-again",
+      "state": {
+        "mode": "plain",
+        "active": true,
+        "limiter": false
+      },
+      "pcm": [
+        {
+          "frames": 1194720,
+          "audibleFrames": 825757,
+          "leftPeak": 16384,
+          "rightPeak": 16384,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 1224288,
+          "audibleFrames": 855275,
+          "leftPeak": 16382,
+          "rightPeak": 16382,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 1253856,
+          "audibleFrames": 884794,
+          "leftPeak": 16384,
+          "rightPeak": 16384,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 1284768,
+          "audibleFrames": 915655,
+          "leftPeak": 16383,
+          "rightPeak": 16383,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        },
+        {
+          "frames": 1313472,
+          "audibleFrames": 944311,
+          "leftPeak": 16384,
+          "rightPeak": 16384,
+          "voices": 1,
+          "readyVoices": 1,
+          "cachedBytes": 96000,
+          "outputLive": true
+        }
+      ],
+      "screenSha256": "04d4211dfe9483c6e27ca332dbdda4a3608abd7af1ab3cac4764b3116e709289"
+    }
+  ],
+  "health": [
+    {
+      "at": "2026-11-30T11:42:08.895Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T11:42:28.163Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    }
+  ],
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true
+  },
+  "comparison": {
+    "plain": 16384,
+    "limited": 9928,
+    "plainAgain": 16384
+  },
+  "harmonyBuild": {
+    "scope": "Commercial HarmonyOS SDK unsigned Release build, not installed; before two JS ownership/admission guard adjustments.",
+    "sha256": "1377a063c09d866f09e18b5b614a156a945448e97b3466868aa5d3fd5aec2867",
+    "bytes": 3474975
+  },
+  "followupReview": {
+    "nodeFocusedPass": 23,
+    "rustAudioPass": 6,
+    "device": "Successful happy-path callback evidence precedes the two JS guards; DSP/bridge unchanged.",
+    "sourceChecks": "Independent reviewer found two ownership/admission defects; regression-first tests failed then passed after fixes."
+  }
+}

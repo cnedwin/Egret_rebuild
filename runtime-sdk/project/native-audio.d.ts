@@ -3,6 +3,8 @@ declare module '@egret/native-audio' {
   import type { AudioMixer, AudioBusOptions } from '@egret/engine/audio';
   import type { PortableHost } from '@egret/android-player-portable';
 
+  export interface NativeAudioLimiter {readonly threshold:number;readonly knee:number;readonly ratio:number;readonly attack:number;readonly release:number;}
+
   export interface NativeAudioOptions {
     readonly buses?: readonly (string|AudioBusOptions)[];
     readonly volume?: number;
@@ -10,8 +12,9 @@ declare module '@egret/native-audio' {
     readonly maxVoices?: number;
     readonly maxSounds?: number;
     readonly maxDecodedBytes?: number;
-    /** Accepted for migration reporting only. Native output has no Web Audio compressor. */
-    readonly limiter?: unknown;
+    /** Optional native PCM dynamics, with the same parameter units as Web Audio. */
+    readonly limiter?: boolean|Partial<NativeAudioLimiter>;
+    readonly requireLimiter?:boolean;
     /** Every runtime-generated PCM cue must exactly equal one such asset range. */
     readonly ranges?: readonly {readonly path:string;readonly first:number;readonly count:number}[];
     /** Source paths that retain their original bytes but play an explicit prepared PCM16 WAV alias. */
@@ -26,7 +29,7 @@ declare module '@egret/native-audio' {
     readJson(path:string):Promise<unknown>;
     dispose():void;
     readonly limitations:Readonly<{
-      limiterRequested:boolean;limiter:false;dynamicPcm:false;arbitraryCodec:false;
+      limiterRequested:boolean;limiter:boolean;dynamicPcm:false;arbitraryCodec:false;
       dynamicPan:false;playbackRate:false;audioClock:'frame-observed host transport';
     }>;
     snapshot():ReturnType<AudioMixer['snapshot']> & Readonly<{

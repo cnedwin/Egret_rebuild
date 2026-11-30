@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Optional native PCM dynamics",
+    "body": "Adds negotiated stereo-linked soft-knee PCM output compression to Android and HarmonyOS, strict admission and retirement, while preserving default audio and explicitly refusing unsupported iOS requests. Physical Fold7 native callback evidence records attenuation, silence and restored unprocessed playback."
+  },
+  "zh": {
+    "title": "可选原生 PCM 动态处理",
+    "body": "为 Android 与鸿蒙添加独立协商的立体声联动软拐点 PCM 压缩、严格准入及退休，保持默认音频；iOS 不支持时明确拒绝。Fold7 原生回调记录衰减、静音及恢复未处理播放。"
+  }
+}
