@@ -875,6 +875,14 @@ impl<'a> WorldFrame<'a> {
         }
         if let Some(thin)=&mut thin_transmission{
             if water.as_ref().is_some_and(|p|!p.rows.is_empty()&&p.desc.opaque_count!=thin.desc.main_opaque_count){return None;}
+            // The GPU uses the raw main prefix index. The producer always
+            // appends shadow-only records after the visible ordered list;
+            // reject a forged hole that would shorten the opaque snapshot.
+            let mut shadow_tail=false;
+            for draw in draws.iter().take(main_count){
+                if draw.lighting_policy&8!=0{shadow_tail=true;}
+                else if shadow_tail{return None;}
+            }
             let ordered=|i:usize|draws[i].transparent||water.as_ref().is_some_and(|p|p.row(i).is_some());
             let main=(0..main_count).filter(|&i|draws[i].lighting_policy&8==0).map(|i|(i,ordered(i)));
             let mirror=reflection.iter().flat_map(|p|p.mirror_draws.iter().copied()).map(|i|(i,ordered(i)));
@@ -2196,6 +2204,20 @@ pub(crate) mod tests {
         aux.extend_from_slice(b"TRN1");aux.extend(40u32.to_le_bytes());for value in block{aux.extend(value.to_le_bytes());}
         let len=aux.len();set(&mut aux,4,len as u32);set(&mut packet,16,((len as u32)<<16)|draw_count);
         packet.extend(aux);packet.extend(hud);packet
+    }
+    #[test]
+    fn thin_raw_prefix_cannot_be_shortened_by_a_forged_shadow_only_head(){
+        let mut packet=composable_thin_fixture(38,false);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let aux_len=(word(&packet,16)>>16)as usize;let mut aux=packet.split_off(packet.len()-aux_len);
+        // Raw draw 0 is a valid shadow-only caster while draw 1 is a visible
+        // opaque row. Filtering the first must not shift the actual GPU split.
+        let mut light=vec![0u8;132];light[..4].copy_from_slice(b"LIT1");set(&mut light,8,64);
+        for i in [0,5,10,15]{set(&mut light,40+4*i,1f32.to_bits());}light[128]=9;
+        set(&mut aux,24+8,1);let mut lane=Vec::new();lane.extend_from_slice(b"LIT1");lane.extend(132u32.to_le_bytes());lane.extend(light);
+        aux.splice(16..16,lane);let len=aux.len();set(&mut aux,4,len as u32);set(&mut aux,8,2);set(&mut packet,16,((len as u32)<<16)|4);
+        packet.extend(aux);packet.extend(hud);
+        assert!(WorldFrame::parse(&packet).is_none());
     }
     #[test]
     fn thin_draw_profile_preserves_opaque_water_and_independent_mirror_ownership(){

@@ -69,3 +69,17 @@ test('actual E3DB thin-only lane, declared host gate and recovery are independen
   const bp=bw.encode(makeHud(1,144,96),new Map(),1,-1);
   assert.ok(lane(bp,0x31544157)&&lane(bp,0x314e5254));const recovery=bw.recover(1,1);assert.deepEqual(lane(recovery,0x31544157),lane(bp,0x31544157));assert.deepEqual(lane(recovery,0x314e5254),lane(bp,0x314e5254));both.close();
 });
+
+test('TRN1 and WAT1 each work without unrelated effect capabilities',async()=>{
+  const {createThinOnlyProbe}=await import('./world3d-thin-transmission-probe.mjs');
+  const {createWaterProbeScenario}=await import('./world3d-water-probe.mjs');
+  const {createPortableWorld3D}=await import('./portable-world3d.mjs');
+  const base={composableWorld3D:true,residentGeometry:true,streamGeometry:true};
+  const hud=new Uint8Array(24),dv=new DataView(hud.buffer);[0x32524745,1,144,96,0,0].forEach((x,i)=>dv.setUint32(i*4,x,true));
+  const thin=createThinOnlyProbe();thin.step(1);
+  const glass=createPortableWorld3D(thin.view,{...base,composableThinTransmission:true});
+  assert.equal(Buffer.from(glass.encode(hud,new Map(),1,-1)).includes(Buffer.from('TRN1')),true);thin.close();
+  const wp=createWaterProbeScenario();wp.step(0);wp.water.material.reflectionMap=undefined;wp.water.material.reflectionStrength=0;
+  const water=createPortableWorld3D(()=>({scene:wp.scene,camera:wp.camera}),{...base,composableWater:true});
+  assert.equal(Buffer.from(water.encode(hud,new Map(),1,-1)).includes(Buffer.from('WAT1')),true);wp.close();
+});

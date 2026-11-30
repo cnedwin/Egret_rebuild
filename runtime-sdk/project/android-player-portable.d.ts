@@ -224,6 +224,7 @@ declare module '@egret/native-world3d' {
       /** Visible cube background must share the exact admitted IBL cube. */
       composableSkyCube?:boolean;
       composableWater?:boolean;
+      composableThinTransmission?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

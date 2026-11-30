@@ -161,7 +161,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
       const delta = residentGeometry && (format === SOLID_DELTA || format === TEXTURED_DELTA || ((skinning || advancedWorld3D) && format === SKINNED_DELTA));
       const full = format === SOLID_FRAME || format === TEXTURED_FRAME || ((skinning || advancedWorld3D) && format === SKINNED_FRAME);
       const stream = streamGeometry && format === (composableWorld3D ? COMPOSABLE_MAGIC : instancing ? (mixedMaterials ? MIXED_MAGIC : INSTANCE_MAGIC) : (customRegistry || planarReflection) ? EFFECT_STREAM_FRAME : STREAM_FRAME);
-      if ((!full && !delta && !stream) || (!advancedWorld3D && !composableLighting && !composablePbrMaps && !composableReflection && !composablePost && !composableSamplers && !composableIbl && !composableUvTransform && !composableBillboards && !hookRegistry && header.getUint32(16, true) >>> 16))
+      if ((!full && !delta && !stream) || (!advancedWorld3D && !composableLighting && !composablePbrMaps && !composableReflection && !composablePost && !composableSamplers && !composableIbl && !composableUvTransform && !composableBillboards && !composableWater && !composableThinTransmission && !hookRegistry && header.getUint32(16, true) >>> 16))
         throw new RangeError(instancing ? 'Portable World3D instancing requires its declared streamed profile without unadmitted lighting'
           : 'Portable World3D accepts full static E3D1/E3D2, opt-in E3D5 skinning and their acknowledged deltas, without extended lighting');
       streamed = stream;
