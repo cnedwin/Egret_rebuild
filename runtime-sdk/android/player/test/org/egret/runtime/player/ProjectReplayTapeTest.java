@@ -585,8 +585,8 @@ public final class ProjectReplayTapeTest {
         composable.putInt(16,(4<<16)|2);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(composable,page->{}));
         composable.putInt(16,2);
-        // E3DB v2 has a bounded LIT1 lane. Texture-page visits must keep the
-        // draw table before it and reject unsupported shadows and effects.
+        // E3DB has a bounded LIT1 lane. Texture-page visits keep the draw
+        // table before it and reject malformed shadow sizes and other effects.
         int litBytes=128+28+4,litHud=overlay+litBytes;
         ByteBuffer lit=ByteBuffer.allocate(composable.limit()+litBytes).order(ByteOrder.LITTLE_ENDIAN);
         lit.put(composable.array(),0,overlay).position(litHud);
@@ -598,7 +598,14 @@ public final class ProjectReplayTapeTest {
         int[] litViews={0,0};
         WorldProjectPacket.visitTexturePages(lit,page->litViews[0]+=page,page->litViews[1]+=page);
         require(litViews[0]==9 && litViews[1]==24);
-        lit.putInt(overlay+8,64);
+        // v3 admits one bounded power-of-two shadow tile in the same LIT1.
+        lit.putInt(overlay+8,64).put(overlay+156,(byte)7);
+        int[] shadowViews={0,0};
+        WorldProjectPacket.visitTexturePages(lit,page->shadowViews[0]+=page,page->shadowViews[1]+=page);
+        require(shadowViews[0]==9 && shadowViews[1]==24);
+        lit.putFloat(overlay+36,33);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
+        lit.putFloat(overlay+36,1).putInt(overlay+8,65);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
         lit.putInt(overlay+8,0).put(overlay+156,(byte)1);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));

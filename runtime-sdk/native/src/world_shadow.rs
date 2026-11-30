@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A single directional depth tile; all names are owned by the current EGL generation.
 use super::{Mesh, PendingMeshes, PendingInstances};
-use crate::{gl::*, gles::link_program, world_frame::WorldFrame};
+use crate::{gl::*, gles::link_program, world_frame::{Draw,WorldFrame}};
 use std::{collections::BTreeMap, ptr};
 
 const VERTEX: &[u8] = b"#version 300 es
 layout(location=0) in vec3 position;
+layout(location=2) in vec2 texcoord;
 layout(location=3) in vec4 joints;
 layout(location=4) in vec4 weights;
+layout(location=5) in vec4 vertexColor;
 uniform mat4 lightMatrix, model, bones[56];
-uniform bool skinned;
+uniform bool skinned, useVertexColor;
+out highp vec2 uv;
+out highp float alpha;
 void main() {
     mat4 transform = model;
     if (skinned) {
@@ -17,17 +21,57 @@ void main() {
         transform = (bones[j.x]*weights.x + bones[j.y]*weights.y +
                      bones[j.z]*weights.z + bones[j.w]*weights.w) * model;
     }
+    uv=texcoord;
+    alpha=useVertexColor ? vertexColor.a : 1.0;
     gl_Position = lightMatrix * transform * vec4(position, 1.);
 }\0";
 // A separate rigid instance program leaves the existing skeletal shadow path
 // unchanged and uses exactly the same local placement as the color pass.
 const INSTANCE_VERTEX: &[u8] = b"#version 300 es
 layout(location=0) in vec3 position;
+layout(location=2) in vec2 texcoord;
+layout(location=5) in vec4 vertexColor;
 layout(location=8) in mat4 instanceMatrix;
+layout(location=12) in vec4 instanceColor;
 uniform mat4 lightMatrix, model;
-void main() { gl_Position = lightMatrix * model * instanceMatrix * vec4(position,1.0); }
+uniform bool useVertexColor;
+out highp vec2 uv;
+out highp float alpha;
+void main() {
+    uv=texcoord;
+    alpha=(useVertexColor ? vertexColor.a : 1.0)*instanceColor.a;
+    gl_Position = lightMatrix * model * instanceMatrix * vec4(position,1.0);
+}
 \0";
-const FRAGMENT: &[u8] = b"#version 300 es\nprecision highp float;\nvoid main() {}\0";
+const FRAGMENT: &[u8] = b"#version 300 es\nprecision highp float;
+in highp vec2 uv;
+in highp float alpha;
+uniform highp sampler2D baseMap;
+uniform bool hasMap;
+uniform float alphaCutoff;
+void main() {
+    // Match the color-pass cutout before depth writes, including vertex/instance tint.
+    if (alphaCutoff >= 0.0 && alpha * (hasMap ? texture(baseMap,uv).a : 1.0) < alphaCutoff) discard;
+}\0";
+
+#[derive(Default)]
+struct MaskUniforms { cutoff:i32, has_map:i32, vertex_color:i32 }
+impl MaskUniforms {
+    unsafe fn locate(program:u32) -> Option<Self> {
+        let loc=|s:&[u8]|glGetUniformLocation(program,s.as_ptr().cast());
+        let state=Self {cutoff:loc(b"alphaCutoff\0"),has_map:loc(b"hasMap\0"),vertex_color:loc(b"useVertexColor\0")};
+        let map=loc(b"baseMap\0");
+        if [state.cutoff,state.has_map,state.vertex_color,map].contains(&-1){return None;}
+        glUseProgram(program);glUniform1i(map,0);
+        Some(state)
+    }
+    unsafe fn bind(&self,draw:&Draw,white:u32,pages:&[u32;crate::frame::PAGE_SLOTS]) {
+        glUniform1f(self.cutoff,draw.alpha_cutoff.unwrap_or(-1.));
+        glUniform1i(self.vertex_color,i32::from(draw.vertex_colors));
+        glUniform1i(self.has_map,i32::from(draw.alpha_cutoff.is_some() && draw.page!=0));
+        if draw.alpha_cutoff.is_some() {glBindTexture(TEXTURE_2D,if draw.page==0 {white}else{pages[draw.page]});}
+    }
+}
 
 pub(super) struct ShadowMap {
     pub texture: u32,
@@ -41,11 +85,13 @@ pub(super) struct ShadowMap {
     instance_program: u32,
     instance_matrix: i32,
     instance_model: i32,
+    mask: MaskUniforms,
+    instance_mask: MaskUniforms,
 }
 
 impl Default for ShadowMap {
     fn default() -> Self {
-        Self { texture: 0, framebuffer: 0, size: 0, program: 0, matrix: -1, model: -1, bones: -1, skin: -1, instance_program:0, instance_matrix:-1, instance_model:-1 }
+        Self { texture: 0, framebuffer: 0, size: 0, program: 0, matrix: -1, model: -1, bones: -1, skin: -1, instance_program:0, instance_matrix:-1, instance_model:-1, mask:Default::default(),instance_mask:Default::default() }
     }
 }
 
@@ -78,6 +124,8 @@ impl ShadowMap {
                 glDeleteProgram(program);
                 return false;
             }
+            let Some(mask)=MaskUniforms::locate(program) else {glDeleteProgram(program);return false;};
+            self.mask=mask;
             self.program = program;
         }
         if self.size == size { return true; }
@@ -116,15 +164,20 @@ impl ShadowMap {
         let matrix=glGetUniformLocation(program,b"lightMatrix\0".as_ptr().cast());
         let model=glGetUniformLocation(program,b"model\0".as_ptr().cast());
         if matrix<0 || model<0 {glDeleteProgram(program);return false;}
+        let Some(mask)=MaskUniforms::locate(program) else {glDeleteProgram(program);return false;};
+        self.instance_mask=mask;
         self.instance_program=program;
         self.instance_matrix=matrix;
         self.instance_model=model;
         true
     }
-    pub unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances) -> bool {
+    pub unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances, white:u32,pages:&[u32;crate::frame::PAGE_SLOTS]) -> bool {
         let size = frame.lighting.shadow_size;
+        // The attached depth texture must not remain bound as an input sampler.
+        glActiveTexture(TEXTURE0);
         if !self.prepare(size) { return false; }
         if frame.draws.iter().any(|d|d.instance_group!=0 && d.lighting_policy&1!=0) && !self.prepare_instances(){return false;}
+        glBindTexture(TEXTURE_2D,white);
         glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
         glViewport(0, 0, size as i32, size as i32);
         glDisable(CULL_FACE);
@@ -147,6 +200,7 @@ impl ShadowMap {
                     glUniformMatrix4fv(self.instance_matrix,1,FALSE,frame.lighting.shadow_matrix.as_ptr());
                     active_program=self.instance_program;
                 }
+                self.instance_mask.bind(d,white,pages);
                 glUniformMatrix4fv(self.instance_model,1,FALSE,d.world.as_ptr());
                 group.draw(mesh);
                 instances.record_draw(mesh,Some(group));
@@ -166,6 +220,7 @@ impl ShadowMap {
                     last_pose = Some(index);
                 }
             }
+            self.mask.bind(d,white,pages);
             glUniformMatrix4fv(self.model, 1, FALSE, d.world.as_ptr());
             glBindVertexArray(mesh.vao);
             glDrawElements(TRIANGLES, (mesh.indices.len()/4) as i32, UNSIGNED_INT, ptr::null());

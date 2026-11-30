@@ -11,8 +11,8 @@ import { decodeJpeg } from '../snowtemple/decode-game-texture.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pins = JSON.parse(await readFile(new URL('./source.json', import.meta.url), 'utf8'));
 const [input,out,profile,...extra]=process.argv.slice(2);
-const lighting=profile==='--lighting',composable=profile==='--composable'||lighting;
-if(!input||!out||extra.length||(profile!==undefined&&!composable)) throw Error('Usage: node prepare.mjs <pinned FPS directory> <new project> [--composable|--lighting]');
+const shadow=profile==='--shadow',lighting=profile==='--lighting'||shadow,composable=profile==='--composable'||lighting;
+if(!input||!out||extra.length||(profile!==undefined&&!composable)) throw Error('Usage: node prepare.mjs <pinned FPS directory> <new project> [--composable|--lighting|--shadow]');
 const source = path.resolve(input), destination = path.resolve(out);
 try { await lstat(destination); throw Error('Use a new output directory'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -51,7 +51,7 @@ try {
   await writeFile(glb, await checked('assets/models/barrel.glb'));
   await preparePortableGlbFile(glb, path.join(stage, 'barrel.egret-model'), { decodeJpeg });
   await rm(glb);
-  for (const name of ['game.mjs','main.mjs',...(composable?['composable.mjs','composable-main.mjs']:[]),...(lighting?['composable-lighting.mjs','composable-lighting-main.mjs']:[])]) await copyFile(path.join(here, name), path.join(stage, name));
+  for (const name of ['game.mjs','main.mjs',...(composable?['composable.mjs','composable-main.mjs']:[]),...(lighting?['composable-lighting.mjs','composable-lighting-main.mjs']:[]),...(shadow?['composable-shadow.mjs','composable-shadow-main.mjs']:[])]) await copyFile(path.join(here, name), path.join(stage, name));
   await mkdir(path.join(stage, 'notices'));
   const notices = [
     ['assets/models/README.md', 'models.md'],
@@ -66,10 +66,10 @@ try {
   const assets = ['barrel.egret-model', ...notices.map(([, target]) => 'notices/' + target), 'notices/game-source.txt'];
   await writeFile(path.join(stage, 'index.html'), '<!doctype html><meta charset="utf-8"><title>FPS mixed materials</title><script src="./game.js"></script>\n');
   await writeFile(path.join(stage, 'project.json'), JSON.stringify({
-    name: lighting?'FPS composable lighting comparison':composable?'FPS composable materials comparison':'FPS mixed materials comparison', width: 960, height: 540,
-    script: lighting?'composable-lighting-main.mjs':composable?'composable-main.mjs':'main.mjs', entry: 'index.html', portableEntry: lighting?'composable-lighting.mjs':composable?'composable.mjs':'game.mjs', orientation: 'landscape',
+    name: shadow?'FPS composable shadow comparison':lighting?'FPS composable lighting comparison':composable?'FPS composable materials comparison':'FPS mixed materials comparison', width: 960, height: 540,
+    script: shadow?'composable-shadow-main.mjs':lighting?'composable-lighting-main.mjs':composable?'composable-main.mjs':'main.mjs', entry: 'index.html', portableEntry: shadow?'composable-shadow.mjs':lighting?'composable-lighting.mjs':composable?'composable.mjs':'game.mjs', orientation: 'landscape',
     pages: [], assets, nativeCapabilities: { required: ['assets', 'ui', 'input.touch', 'world3d',
-      'world3d.instancing', composable?'world3d.composable':'world3d.mixedMaterials',...(lighting?['world3d.composableLighting']:[]),'world3d.residentGeometry', 'world3d.streamGeometry'] }
+      'world3d.instancing', composable?'world3d.composable':'world3d.mixedMaterials',...(lighting?['world3d.composableLighting']:[]),...(shadow?['world3d.composableShadows']:[]),'world3d.residentGeometry', 'world3d.streamGeometry'] }
   }, null, 2) + '\n');
   await rename(stage, destination);
 } finally { await rm(stage, { recursive: true, force: true }); }

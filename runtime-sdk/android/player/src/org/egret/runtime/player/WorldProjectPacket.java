@@ -149,8 +149,8 @@ final class WorldProjectPacket {
         }
         if (length == 0) return hud;
         if (!validLighting(data, start, hud, count)) return -1;
-        // E3DB v2 admits the direct-light/fog LIT1 lane, but not a shadow map.
-        if (data.getInt(0) == COMPOSABLE_STREAM_MAGIC && data.getInt(start+8) != 0) return -1;
+        int shadowSize=data.getInt(start+8);
+        if (data.getInt(0) == COMPOSABLE_STREAM_MAGIC && shadowSize!=0 && data.getFloat(start+36)>shadowSize*.5f) return -1;
         return start;
     }
 

@@ -72,7 +72,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/rally/source.json", members)
                     for file in ("prepare.mjs", "game.mjs", "main.mjs"):
                         self.assertIn("runtime-sdk/examples/instanced-rally/" + file, members)
-                    for file in ("source.json", "prepare.mjs", "game.mjs", "main.mjs", "composable.mjs", "composable-main.mjs", "composable-lighting.mjs", "composable-lighting-main.mjs"):
+                    for file in ("source.json", "prepare.mjs", "game.mjs", "main.mjs", "composable.mjs", "composable-main.mjs", "composable-lighting.mjs", "composable-lighting-main.mjs", "composable-shadow.mjs", "composable-shadow-main.mjs"):
                         self.assertIn("runtime-sdk/examples/mixed-fps/" + file, members)
                     for file in ("prepare-browser.mjs", "browser.mjs", "browser-host.mjs", "browser-assets.mjs"):
                         self.assertIn("runtime-sdk/examples/shared-game/" + file, members)

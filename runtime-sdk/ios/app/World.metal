@@ -11,13 +11,14 @@ struct WorldParams {
     float2 normalScale;
     uint metalMap, normalMap, instanced, instanceColors;
     float blendOpacity, alphaCutoff;
-    uint materialModes, fogEnabled;
+    uint materialModes, fogEnabled, shadowReceiver;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
     float4 pointAt[8], pointColor[8];
     uint pointCount;
 };
+struct WorldShadowParams { float4x4 matrix; float4 factors; };
 struct WorldVaryings {
     float4 clip [[position]];
     float3 location, normal;
@@ -64,6 +65,28 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
     if (p.instanceColors) tint *= colors[instance];
     return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),tint};
 }
+// A depth-only pass uses the exact color-pass cutout test. Opaque casters
+// need no color output; masked fragments cannot write shadow depth.
+fragment void worldShadowFragment(WorldVaryings in [[stage_in]],
+    texture2d<float> baseMap [[texture(0)]], constant WorldParams &p [[buffer(1)]]) {
+    constexpr sampler uvSampler(coord::normalized,address::repeat,filter::linear,mip_filter::linear);
+    if((p.materialModes&1) && baseMap.sample(uvSampler,in.uv).a*in.tint.a<p.alphaCutoff)discard_fragment();
+}
+static float moonVisibility(float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth) {
+    float4 clip=shadow.matrix*float4(position+n*shadow.factors.y,1);
+    if(clip.w<=0.0f)return 1.0f;
+    float3 at=clip.xyz/clip.w*.5f+.5f;
+    if(any(at<0.0f)||any(at>1.0f))return 1.0f;
+    // Metal's texture origin is top-left; the shared light projection remains GLES-style.
+    float2 uv=float2(at.x,1.0f-at.y);
+    constexpr sampler compareSampler(coord::normalized,address::clamp_to_edge,filter::linear,compare_func::less_equal);
+    float radius=shadow.factors.z,lit=0;
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+        float2 tap=clamp(uv+float2(x,y)*radius,float2(radius),float2(1.0f-radius));
+        lit+=depth.sample_compare(compareSampler,tap,at.z-shadow.factors.x);
+    }
+    return lit/9.0f;
+}
 // The same Standard GGX/Schlick direct-light equations as GLES3.
 static float3 directLight(float3 base,float3 diffuse,float roughness,float metallic,
                          float3 n,float3 view,float3 towards,float3 radiance) {
@@ -80,7 +103,9 @@ static float3 directLight(float3 base,float3 diffuse,float roughness,float metal
 }
 fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_facing]],
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
-                              texture2d<float> normalMap [[texture(2)]], constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]]) {
+                              texture2d<float> normalMap [[texture(2)]], depth2d<float> shadowDepth [[texture(3)]],
+                              constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
+                              constant WorldShadowParams &shadow [[buffer(3)]]) {
     constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
     float4 texel = baseMap.sample(repeatMap, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
@@ -110,7 +135,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5));
         float3 view=normalize(p.eye.xyz-in.location);
         float roughness=clamp(factors.x,0.045f,1.0f);
-        result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz);
+        result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz)*(p.shadowReceiver?moonVisibility(in.location,n,shadow,shadowDepth):1.0f);
         result+=directLight(base,diffuse,roughness,metallic,n,view,lights.fillDirection.xyz,lights.fillColor.xyz);
         for (uint i=0;i<lights.pointCount;i++) {
             float3 delta=lights.pointAt[i].xyz-in.location;

@@ -12,6 +12,7 @@ import {writeInstancedFixtures} from './instanced-metal-fixtures.mjs';
 import {writeMixedFixtures} from './mixed-metal-fixtures.mjs';
 import {writeComposableFixtures} from './composable-metal-fixtures.mjs';
 import {writeLightingFixtures} from './lighting-metal-fixtures.mjs';
+import {writeShadowFixtures} from './shadow-metal-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -159,6 +160,7 @@ if (import.meta.main) {
     writeMixedFixtures(dir);
     writeComposableFixtures(dir);
     writeLightingFixtures(dir);
+    writeShadowFixtures(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});

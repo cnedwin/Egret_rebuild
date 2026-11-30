@@ -259,6 +259,48 @@ static BOOL checkComposableLighting(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL checkComposableShadow(NSString *dir,id<MTLDevice> device) {
+    NSData *json=load(dir,@"world-shadow-composable.json"), *alpha=load(dir,@"shadow-alpha.rgba");
+    NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if (!frame || !target || cases.count!=5 || alpha.length!=16 ||
+        ![frame upload:alpha slot:1 width:2 height:2 worldColor:YES]) return NO;
+    NSMutableArray<NSData *> *images=[NSMutableArray array];
+    for(NSDictionary *test in cases) {
+        NSString *name=test[@"name"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if(!packet || !stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error) ||
+           ![frame draw:packet target:target drawable:nil error:&error]) {
+            NSLog(@"%@ shadow failed: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if(actual.length!=144*96*4 || frame.instanceGroupCount!=1 ||
+           (images.count && (frame.wireGeometryBytes || frame.uploadedGeometryBytes ||
+                             frame.uploadedInstanceBytes || frame.copiedInstanceBytes))) return NO;
+        [images addObject:actual];
+        if([test[@"recover"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(![frame upload:alpha slot:1 width:2 height:2 worldColor:YES] ||
+               !stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error) ||
+               ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error] ||
+               frame.confirmedFrameId!=tick || ![actual isEqual:[frame readback:target]])return NO;
+        }
+    }
+    if(![images[0] isEqual:images[1]] || [images[2] isEqual:images[3]] ||
+       ![images[2] isEqual:images[4]])return NO;
+    const uint8_t *plain=images[2].bytes,*shadow=images[3].bytes;
+    NSUInteger darker=0;
+    for(NSUInteger i=0;i<144*96;i++)if((int)plain[i*4+1]>(int)shadow[i*4+1]+10)darker++;
+    if(darker<16)return NO;
+    printf("5 Metal composable shadow states: alpha-cutout shadow discard, visible caster, recovery and retirement passed (%lu darker pixels)\n",(unsigned long)darker);
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -310,7 +352,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device)) return 1;
     }
     return 0;
 }

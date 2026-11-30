@@ -35,7 +35,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 2 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 3 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -543,7 +543,7 @@ impl WorldPipeline {
         // Only changed instance streams allocate or copy. Keep the existing
         // shared submission error query after the shadow, world and HUD passes.
         if lighting.shadow_size > 0 {
-            let rendered = self.shadow.render(frame, &self.meshes, pending, instances);
+            let rendered = self.shadow.render(frame, &self.meshes, pending, instances, white, pages);
             glBindFramebuffer(FRAMEBUFFER, color_target);
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
             if !rendered { return false; }
