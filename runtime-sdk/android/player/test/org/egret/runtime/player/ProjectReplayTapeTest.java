@@ -1069,6 +1069,55 @@ public final class ProjectReplayTapeTest {
         invalidBatch(()->WorldProjectPacket.requireAffineClip(world,7,1));
     }
 
+    private static byte[] tintPacket(int id,boolean affine){
+        if(affine){
+            byte[] b=affinePacket(id,false);
+            ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).putInt(0,0x38524745).putInt(76,256|512);
+            return b;
+        }
+        byte[] old=isolatedPacket(id);
+        ByteBuffer b=ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(old,0,24).putInt(0,0x38524745).putInt(20,1);
+        b.putInt(0).putInt(8).putInt(512|2048).put(old,56,64);
+        for(float v:new float[]{1,.5f,1,1,.2f,0,0})b.putFloat(v);
+        return b.array();
+    }
+    private static void spineTintReplay(File file)throws Exception{
+        ProjectReplayTape.Recorder rejected=new ProjectReplayTape.Recorder(W,H);
+        byte[] valid=tintPacket(0,false);
+        for(int[] change:new int[][]{{24,1},{28,4},{32,0},{32,512|2048|4},{32,1024},{100,Float.floatToIntBits(Float.NaN)},{116,Float.floatToIntBits(2f)},{0,0x37524745}}){
+            byte[] bad=valid.clone();ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(change[0],change[1]);
+            reject(()->rejected.add(new PlayerGraphics.Frame(1,bad,Collections.emptyMap())));
+        }
+        for(int n=24;n<valid.length;n++){
+            final byte[] bad=Arrays.copyOf(valid,n);
+            reject(()->rejected.add(new PlayerGraphics.Frame(1,bad,Collections.emptyMap())));
+        }
+        require(rejected.size()==0);
+        ProjectReplayTape.Recorder tape=new ProjectReplayTape.Recorder(W,H);
+        for(int i=0;i<ProjectReplayTape.FRAMES;i++)
+            tape.add(new PlayerGraphics.Frame(7,tintPacket(i,i%2==1),Collections.emptyMap()));
+        tape.write(file);ProjectReplayTape replay=ProjectReplayTape.read(file,W,H);
+        require(Arrays.equals(replay.frame(0,5).bytes,valid));
+        require(Arrays.equals(replay.frame(1,5).bytes,tintPacket(1,true)));
+        ByteBuffer plain=ByteBuffer.wrap(valid).order(ByteOrder.LITTLE_ENDIAN);
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(plain,7,1,1));
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(plain,8,1,0));
+        WorldProjectPacket.requireProjectExtensions(plain,8,0,1);
+        byte[] clipped=tintPacket(0,true);
+        ByteBuffer c=ByteBuffer.wrap(clipped).order(ByteOrder.LITTLE_ENDIAN);
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(c,8,0,1));
+        WorldProjectPacket.requireProjectExtensions(c,8,1,1);
+        ByteBuffer world=ByteBuffer.allocate(184+valid.length).order(ByteOrder.LITTLE_ENDIAN);
+        world.putInt(0,WorldProjectPacket.COMPOSABLE_STREAM_MAGIC).putInt(8,valid.length).position(184);
+        world.put(valid).putInt(184+16,0);
+        require(WorldProjectPacket.stageOffset(world)==184);
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(world,8,1,0));
+        WorldProjectPacket.requireProjectExtensions(world,8,0,1);
+        world.putInt(0,WorldProjectPacket.MIXED_STREAM_MAGIC);
+        require(WorldProjectPacket.stageOffset(world)==-1);
+    }
+
     public static void main(String[] args) throws Exception {
         compressedPageAdmission();
         worldOverlay();
@@ -1124,6 +1173,7 @@ public final class ProjectReplayTapeTest {
             effectReplay(file);
             maskReplay(file);
             affineReplay(file);
+            spineTintReplay(file);
             expandedBudget();
             residentReplay(file);
             skinnedReplay(file);

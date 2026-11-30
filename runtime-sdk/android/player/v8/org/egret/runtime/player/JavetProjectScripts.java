@@ -322,6 +322,7 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
+        @V8Function public int projectTintVersion() { return PlayerGpu.projectTintVersion(); }
         @V8Function public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @V8Function public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @V8Function public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }

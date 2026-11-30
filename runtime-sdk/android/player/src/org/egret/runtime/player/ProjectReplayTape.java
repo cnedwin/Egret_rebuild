@@ -28,7 +28,7 @@ import java.util.TreeMap;
 /** A bounded, local recording of the exact project submissions and immutable RGBA page versions. */
 final class ProjectReplayTape {
     static final int FRAMES = 210;
-    private static final int MAGIC = 0x45475250, FULL_VERSION = 1, RESIDENT_VERSION = 2, EGR2 = 0x32524745, EGR3 = 0x33524745, EGR4 = 0x34524745, EGR5 = 0x35524745, EGR6 = 0x36524745, EGR7 = 0x37524745;
+    private static final int MAGIC = 0x45475250, FULL_VERSION = 1, RESIDENT_VERSION = 2, EGR2 = 0x32524745, EGR3 = 0x33524745, EGR4 = 0x34524745, EGR5 = 0x35524745, EGR6 = 0x36524745, EGR7 = 0x37524745, EGR8=0x38524745;
     private static final int MAX_BYTES = 64 << 20, MAX_GENERATIONS = 4096, CHECKSUM = 32;
     private static final int HEADER = 5 * Integer.BYTES, REUSE = -1;
     private final PlayerGraphics.Frame[] frames;
@@ -275,11 +275,11 @@ final class ProjectReplayTape {
     private static void validateHud(ByteBuffer data, int id, int width, int height,
                                     Map<Integer, PlayerGraphics.Page> pages) throws IOException {
         int format = data.getInt(0), quads = data.getInt(20);
-        if ((format != EGR2 && format != EGR3 && format != EGR4 && format != EGR5 && format != EGR6 && format != EGR7) || data.getInt(4) != id || data.getInt(8) != width
-            || data.getInt(12) != height || quads < 0 || quads > PlayerGraphics.MAX_QUADS + (format == EGR6 || format == EGR7 ? 16 : 0))
+        if ((format != EGR2 && format != EGR3 && format != EGR4 && format != EGR5 && format != EGR6 && format != EGR7 && format != EGR8) || data.getInt(4) != id || data.getInt(8) != width
+            || data.getInt(12) != height || quads < 0 || quads > PlayerGraphics.MAX_QUADS + (format == EGR6 || format == EGR7 || format==EGR8 ? 16 : 0))
             throw new IOException("Invalid or discontinuous project frame");
-        if (format == EGR4 || format == EGR5 || format == EGR6 || format == EGR7) {
-            validateIndexedPacket(data, quads, width, height, pages, format != EGR4, format == EGR6 || format == EGR7, format == EGR7);
+        if (format == EGR4 || format == EGR5 || format == EGR6 || format == EGR7 || format==EGR8) {
+            validateIndexedPacket(data, quads, width, height, pages, format != EGR4, format == EGR6 || format == EGR7 || format==EGR8, format == EGR7 || format==EGR8,format==EGR8);
             return;
         }
         int recordsEnd = 24 + quads * PlayerGraphics.QUAD_BYTES;
@@ -318,10 +318,10 @@ final class ProjectReplayTape {
             for(boolean value:used)if(!value)throw new IOException("Unused affine clip set");
         }
     }
-    private static ClipTable readClipTable(ByteBuffer data) throws IOException {
+    private static ClipTable readClipTable(ByteBuffer data,boolean allowEmpty) throws IOException {
         requireRemaining(data,24,8);
         int count=data.getInt(24),length=data.getInt(28);
-        if(count<1||count>128||length<8+44*count||length>8+324*count||(length&3)!=0)
+        if(count<(allowEmpty?0:1)||count>128||length<8+44*count||length>8+324*count||(length&3)!=0)
             throw new IOException("Invalid affine clip table size");
         requireRemaining(data,24,length);
         int pos=32,end=24+length;
@@ -354,11 +354,11 @@ final class ProjectReplayTape {
     // EGR4 records are interleaved in painter order. Bounds-check every variable
     // section before indexing it so malformed tapes cannot publish a partial session.
     private static void validateIndexedPacket(ByteBuffer data, int draws, int width, int height,
-                                             Map<Integer, PlayerGraphics.Page> pages, boolean extended, boolean layered, boolean affine) throws IOException {
-        ClipTable clips=affine ? readClipTable(data) : null;
+                                             Map<Integer, PlayerGraphics.Page> pages, boolean extended, boolean layered, boolean affine,boolean tintFrame) throws IOException {
+        ClipTable clips=affine ? readClipTable(data,tintFrame) : null;
         int pos = affine ? clips.end : 24;
         int depth = 0, groups = 0, paint = 0;
-        boolean sawMesh = false, sawPolicy = false;
+        boolean sawMesh = false, sawPolicy = false,sawTint=false;
         for (int draw = 0; draw < draws; draw++) {
             requireRemaining(data, pos, 4);
             int tag = data.getInt(pos), kind = tag & 3;
@@ -374,8 +374,10 @@ final class ProjectReplayTape {
             }
             if (++paint > PlayerGraphics.MAX_QUADS) throw new IOException("Too many project draws");
             boolean light = (tag & 32) != 0, white = (tag & 64) != 0;
-            boolean clipped=(tag&256)!=0;
-            if ((!extended && tag != kind) || (tag & ~(affine?383:127)) != 0 || (tag & 12) == 12 || (light && kind < 2) || (white && kind != 2))
+            boolean clipped=(tag&256)!=0,dark=(tag&1024)!=0,tint=(tag&2048)!=0,screen=(tag&512)!=0;
+            int blend=tag&(4|8|512);
+            sawTint |= dark||tint||screen;
+            if ((!extended && tag != kind) || (tag & ~(tintFrame?3967:affine?383:127)) != 0 || Integer.bitCount(blend)>1 || ((light||dark) && kind < 2) || (white && kind != 2))
                 throw new IOException("Unknown project draw policy");
             sawPolicy |= tag != kind;
             pos += 4;
@@ -388,6 +390,7 @@ final class ProjectReplayTape {
                 if (kind == 1) validateMapping(data, pos + PlayerGraphics.QUAD_BYTES, page, pos + 32);
                 pos += PlayerGraphics.QUAD_BYTES + (kind == 1 ? 20 : 0);
                 if(clipped)pos=clips.readId(data,pos);
+                if(tint)pos=validateMaterialTint(data,pos);
                 continue;
             }
             if (kind != 2 && kind != 3) throw new IOException("Unknown indexed project draw");
@@ -408,23 +411,35 @@ final class ProjectReplayTape {
             if (vertices < 3 || indices < 3 || indices % 3 != 0) throw new IOException("Invalid triangle counts");
             if (kind == 3) validateMapping(data, pos + 48, page, pos + 24);
             pos += 48 + (kind == 3 ? 20 : 0);
-            int stride = light ? 32 : 16;
+            int stride = 16+(light?16:0)+(dark?12:0);
+            boolean usedDark=false;
             requireRemaining(data, pos, (long)stride * vertices + 4L * indices);
             for (int i = 0; i < vertices; i++, pos += stride) {
                 if (light) for (int c = 16; c < 32; c += 4)
                     if (!unit(data.getFloat(pos + c))) throw new IOException("Invalid mesh vertex light");
+                if(dark)for(int c=16+(light?16:0);c<stride;c+=4){
+                    float value=data.getFloat(pos+c);if(!unit(value))throw new IOException("Invalid mesh vertex dark");usedDark|=value!=0;
+                }
                 if (!(Math.abs(data.getFloat(pos)) <= 16777216f && Math.abs(data.getFloat(pos + 4)) <= 16777216f)
                     || !unit(data.getFloat(pos + 8)) || !unit(data.getFloat(pos + 12)))
                     throw new IOException("Invalid mesh vertex");
             }
+            if(dark&&!usedDark)throw new IOException("Redundant mesh dark lane");
             for (int i = 0; i < indices; i++, pos += 4) {
                 int index = data.getInt(pos);
                 if (index < 0 || index >= vertices) throw new IOException("Mesh index outside its vertex table");
             }
             if(clipped)pos=clips.readId(data,pos);
+            if(tint)pos=validateMaterialTint(data,pos);
         }
         if (!(layered ? (affine||groups>0)&&depth==0 : extended?sawPolicy:sawMesh) || pos!=data.limit()) throw new IOException("Invalid indexed project packet length or contents");
+        if(tintFrame&&!sawTint)throw new IOException("Empty Spine tint frame");
         if(affine)clips.finish();
+    }
+
+    private static int validateMaterialTint(ByteBuffer data,int pos)throws IOException{
+        requireRemaining(data,pos,28);boolean used=false;for(int i=0;i<7;i++){float value=data.getFloat(pos+4*i);if(!unit(value))throw new IOException("Invalid material tint");used|=value!=(i<4?1f:0f);}
+        if(!used)throw new IOException("Redundant material tint");return pos+28;
     }
 
     /** Validate EGR6 quad data before the tape can change resident page generations. */

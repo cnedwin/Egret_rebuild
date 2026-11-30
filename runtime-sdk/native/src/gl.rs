@@ -55,6 +55,7 @@ pub const BLEND: u32 = 0x0be2;
 pub const SCISSOR_TEST: u32 = 0x0c11;
 pub const ONE: u32 = 1;
 pub const DST_COLOR: u32 = 0x0306;
+pub const ONE_MINUS_SRC_COLOR: u32 = 0x0301;
 pub const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 pub const SRC_ALPHA: u32 = 0x0302;
 pub const DITHER: u32 = 0x0bd0;

@@ -12,4 +12,4 @@ The in-house display-tree test fixture used nested rotation/skew/mirror, mapped 
 
 Commercial HarmonyOS arm64 Release HAP built unsigned ( 3,388,770 bytes); installation and physical rendering remain unqualified. Apple Metal uses the same corpus in required hardware CI, physical iPhone is separate. [Machine-readable hardware evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-affine-clip-20261130.json).
 
-This work covers the existing affine rectangle clip stack only; arbitrary path masks, GPU static-layer caching, full Spine blend/tint, screen reader speech, and long-duration performance require their own acceptance.
+This work covers the existing affine rectangle clip stack only; arbitrary path masks, GPU static-layer caching, full commercial Spine qualification (the independent [two-color and Screen profile](rsdk-native-spine-tint.md) has its own evidence), screen reader speech, and long-duration performance require their own acceptance.

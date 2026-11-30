@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
+import {PROJECT_FRAME_MAGIC, SPINE_TINT_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
 import {AFFINE_MAGIC} from '../scene/project-clips.mjs';
 import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
@@ -55,9 +55,10 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const clipAdmitted = advanced2D === true && affineClip === true;
+  const tintAdmitted=advanced2D===true&&spineTintScreen===true;
   const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -99,9 +100,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(clipAdmitted ? ['ui.affineClip'] : []),
+      ...(tintAdmitted ? ['ui.spineTintScreen'] : []),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
       ...(composableAdmitted ? ['world3d.composable'] : []),
@@ -148,7 +150,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       return () => globalThis.clearTimeout(id);
     }
   });
-  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted});
+  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted});
   const contacts = new Map();
   const resident = new Map();
   let opening, game, closing, layout, atlas, pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false;
@@ -288,8 +290,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     // older renderer. Check the bounded suffix before handing bytes to it.
     if (packet instanceof Uint8Array && packet.byteLength>=24) {
       const hudView=new DataView(packet.buffer,packet.byteOffset,packet.byteLength),n=hudView.getUint32(8,true);
-      if(n>=24&&n<=packet.byteLength-24&&hudView.getUint32(packet.byteLength-n,true)===AFFINE_MAGIC &&
-          (magic!==COMPOSABLE_MAGIC||!clipAdmitted))throw Error(platform+' affine HUD packet requires the negotiated project clip profile');
+      if(n>=24&&n<=packet.byteLength-24){
+        const at=packet.byteLength-n,format=hudView.getUint32(at,true);
+        if(format===AFFINE_MAGIC&&(magic!==COMPOSABLE_MAGIC||!clipAdmitted))throw Error(platform+' affine HUD packet requires the negotiated project clip profile');
+        if(format===SPINE_TINT_MAGIC&&(magic!==COMPOSABLE_MAGIC||!tintAdmitted||n<32||
+           (hudView.getUint32(at+24,true)!==0&&!clipAdmitted)))throw Error(platform+' Spine tint HUD packet requires the negotiated project tint/clip profile');
+      }
     }
     if (magic===COMPOSABLE_MAGIC) {
       const modes=packetTransparencyModes(packet);
@@ -513,7 +519,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);
       const worldEffects = transparent && ((advancedWorld3D && world.advancedWorld3D === true) || (composableAdmitted && world.composableWorld3D === true));
       const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic) &&
-        (magic!==AFFINE_MAGIC || clipAdmitted && (!transparent || world.composableWorld3D===true)));
+        (magic!==AFFINE_MAGIC || clipAdmitted && (!transparent || world.composableWorld3D===true)) &&
+        (magic!==SPINE_TINT_MAGIC || tintAdmitted && bytes.byteLength>=32 &&
+          (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(24,true)===0||clipAdmitted) && (!transparent||world.composableWorld3D===true)));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if (transparent) {

@@ -12,7 +12,10 @@ const MATERIAL_FRAME_MAGIC = 0x35524745;
 // The low two bits retain the EGR4 record kind. EGR5 adds only the fields an
 // actual draw uses, leaving earlier neutral packets byte-for-byte unchanged.
 const MULTIPLY = 4, ADD = 8, LINEAR = 16, VERTEX_LIGHT = 32, SOLID_PAGE = 64;
-const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC, AFFINE_MAGIC]);
+export const SPINE_TINT_MAGIC=0x38524745;
+// EGR8 extends typed draw records only; the original flags and payload remain untouched.
+const SCREEN=512, VERTEX_DARK=1024, MATERIAL_TINT=2048, TINT_FLAGS=SCREEN|VERTEX_DARK|MATERIAL_TINT;
+const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC, AFFINE_MAGIC, SPINE_TINT_MAGIC]);
 export const isAdvancedProjectFrame = magic => advancedFormats.has(magic);
 const HEADER = 24, QUAD = 64, MAX_QUADS = 4096;
 const MAX_FRAME_BYTES = HEADER + MAX_QUADS * (QUAD + 24);
@@ -53,18 +56,25 @@ function clipBounds(clips, width, height) {
   return [left, top, Math.max(left, right), Math.max(top, bottom)];
 }
 
-function materialFlags(material) {
-  if (!material || !material.light.every(x => x === 1) || !material.dark.every(x => x === 0)
-      || !['normal', 'multiply-factor', 'add-accumulate'].includes(material.blend)
-      || !['linear', 'nearest'].includes(material.filter)
+function materialFlags(material, spineTintScreen) {
+  if (!material || material.light?.length!==4 || material.dark?.length!==3 ||
+      !material.light.every(v=>Number.isFinite(v)&&v>=0&&v<=1) ||
+      !material.dark.every(v=>Number.isFinite(v)&&v>=0&&v<=1) ||
+      (!['normal','multiply-factor','add-accumulate'].includes(material.blend) && !(spineTintScreen && material.blend==='screen')) ||
+      !['linear', 'nearest'].includes(material.filter)
       || material.magFilter !== material.filter || material.minFilter !== material.filter
       || material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge'
       || (material.mipmapFilter != null && material.mipmapFilter !== 'none')
       || material.mipLevel !== 0 || material.maxAnisotropy !== 1)
     throw new Error('Unsupported project material');
+  const exact=spineTintScreen?Math.fround:v=>v;
+  const tinted=!material.light.every(v=>exact(v)===1)||!material.dark.every(v=>exact(v)===0);
+  if(tinted&&!spineTintScreen)throw new Error('Unsupported project material');
   let flags = material.filter === 'linear' ? LINEAR : 0;
   if (material.blend === 'multiply-factor') flags |= MULTIPLY;
   if (material.blend === 'add-accumulate') flags |= ADD;
+  if (material.blend === 'screen') flags |= SCREEN;
+  if(tinted)flags|=MATERIAL_TINT;
   return flags;
 }
 
@@ -127,8 +137,8 @@ function textureBinding(frame, cmd, material, slots) {
 
 // EGR4 interleaves typed draws in capture order. Work out the exact allocation
 // and enforce the same bridge ceiling as EGR3 before touching any vertex data.
-function indexedLayout(frame, slots, flags, clipPlans) {
-  let extended = false;
+function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen) {
+  let extended = false,tinted=false;
   let size = HEADER;
   const draws = [];
   for (const cmd of frame.commands) {
@@ -156,16 +166,22 @@ function indexedLayout(frame, slots, flags, clipPlans) {
       // Non-neutral particle colors are straight linear RGBA. Preserve them as
       // floats through interpolation; neutral meshes need no color payload.
       if (lightColors.some(value => value !== 1)) policy |= VERTEX_LIGHT;
-      length = INDEXED_HEADER + mappingBytes + (INDEXED_VERTEX + (policy & VERTEX_LIGHT ? 16 : 0)) * vertexCount + 4 * indexCount;
+      if(darkColors?.some(value=>(spineTintScreen?Math.fround(value):value)!==0)) {
+        if(!spineTintScreen)throw new Error('Unsupported project mesh vertex tint');
+        policy|=VERTEX_DARK;
+      }
+      length = INDEXED_HEADER + mappingBytes + (INDEXED_VERTEX + (policy & VERTEX_LIGHT ? 16 : 0) + (policy & VERTEX_DARK ? 12 : 0)) * vertexCount + 4 * indexCount;
     }
     const clipId=clipPlans?.get(cmd)?.id??0;
     if(clipId)length+=4;
+    if(policy&MATERIAL_TINT)length+=28;
+    tinted ||= (policy&TINT_FLAGS)!==0;
     size += length;
     if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
     extended ||= policy !== 0;
     draws.push({kind: kind | policy | (clipId?AFFINE_DRAW:0), length, geometry, texture, clipId});
   }
-  return {size, draws, extended};
+  return {size, draws, extended,tinted};
 }
 
 function writeMesh(view, at, cmd, draw, frame, clipPlan) {
@@ -187,8 +203,9 @@ function writeMesh(view, at, cmd, draw, frame, clipPlan) {
     cursor += INLINE_MAPPING;
   }
   const {a, b, c, d, tx, ty} = cmd.matrix;
-  const withLight = (draw.kind & VERTEX_LIGHT) !== 0;
-  for (let i = 0; i < vertexCount; i++, cursor += withLight ? 32 : INDEXED_VERTEX) {
+  const withLight = (draw.kind & VERTEX_LIGHT) !== 0, withDark=(draw.kind&VERTEX_DARK)!==0;
+  const stride=INDEXED_VERTEX+(withLight?16:0)+(withDark?12:0);
+  for (let i = 0; i < vertexCount; i++, cursor += stride) {
     const x = positions[i*2], y = positions[i*2 + 1];
     const px = a*x + c*y + tx, py = b*x + d*y + ty;
     const u = uvs[i*2], v = uvs[i*2 + 1];
@@ -197,10 +214,13 @@ function writeMesh(view, at, cmd, draw, frame, clipPlan) {
       throw new RangeError('Invalid project mesh coordinates');
     for (let channel = 0; channel < 4; channel++) {
       const light = lightColors[i*4 + channel];
-      if (!Number.isFinite(light) || light < 0 || light > 1 ||
-          (channel < 3 && darkColors && darkColors[i*3 + channel] !== 0))
-        throw new Error('Unsupported project mesh vertex tint');
+      if (!Number.isFinite(light) || light < 0 || light > 1)throw new Error('Unsupported project mesh vertex tint');
       if (withLight) view.setFloat32(cursor + INDEXED_VERTEX + 4*channel, light, true);
+      if(channel<3&&darkColors){
+        const dark=darkColors[i*3+channel];
+        if(!Number.isFinite(dark)||dark<0||dark>1||(!withDark&&Math.fround(dark)!==0))throw new Error('Unsupported project mesh vertex tint');
+        if(withDark)view.setFloat32(cursor+INDEXED_VERTEX+(withLight?16:0)+4*channel,dark,true);
+      }
     }
     view.setFloat32(cursor, px, true);
     view.setFloat32(cursor + 4, py, true);
@@ -239,11 +259,11 @@ function canReuse(saved, cmd, material, frame, slots) {
 
 // Only the project player feeds this encoder immutable Engine captures. A command
 // can keep its identity while its material, atlas entry or page binding changes.
-export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false} = {}) {
+export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false} = {}) {
   const records = [];
   return {
     encode(frame, frameId, pageIds) {
-      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip); }
+      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip, spineTintScreen===true); }
       catch (error) { records.length = 0; throw error; }
     },
     clear() { records.length = 0; }
@@ -252,11 +272,11 @@ export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask =
 
 // pageIds is the project's Map from the original ImageData2D object to the
 // resident slot uploaded by its native host. Capture-local page order can vary.
-export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, affineClip = false} = {}) {
-  return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip);
+export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, affineClip = false, spineTintScreen=false} = {}) {
+  return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip, spineTintScreen===true);
 }
 
-function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false) {
+function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false) {
   if (frame.profile !== 'egret.shared-frame2d/1' || frame.colorRecipe !== 'egret.linear-srgb-pma/1' ||
       frame.targetRepresentation !== 'egret.srgb-pma8-target/1' ||
       !(frame.outputAlpha === 'premultiplied' || (frame.outputAlpha === 'opaque' && frame.clearAlpha === 1)))
@@ -314,7 +334,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     } else if (command.kind === 'rect' || command.kind === 'image' || command.kind === 'mesh') {
       if (++count > MAX_QUADS) throw new RangeError('Project draw limit exceeded');
       const index = command.materialIndex;
-      const policy = flags[index] ??= materialFlags(frame.materials[index]);
+      const policy = flags[index] ??= materialFlags(frame.materials[index],spineTintScreen);
       const plan=affinePlan(command.clips);
       if(plan){clipPlans??=new Map();clipPlans.set(command,plan);}
       if (command.kind === 'mesh' || policy !== 0) needsTypedDraws = true;
@@ -322,18 +342,20 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
   }
   if (stack?.length) throw new Error('Unclosed project effect boundary');
   const hasAffine=Boolean(clipTable?.length);
-  const indexed = needsTypedDraws||hasAffine ? indexedLayout(frame, slots, flags, clipPlans) : undefined;
-  const size = (indexed?.size ?? (HEADER + QUAD * count)) + markerBytes + (clipTable?.byteLength??0);
+  const indexed = needsTypedDraws||hasAffine ? indexedLayout(frame, slots, flags, clipPlans,spineTintScreen) : undefined;
+  const hasTint=Boolean(indexed?.tinted);
+  const size = (indexed?.size ?? (HEADER + QUAD * count)) + markerBytes + (hasAffine?clipTable.byteLength:hasTint?8:0);
   if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
   const buffer = new ArrayBuffer(size);
   const view = new DataView(buffer);
   const clear = rgb(frame.clearColor)*256 + Math.round(unit(frame.clearAlpha)*255);
-  [hasAffine ? AFFINE_MAGIC : groups ? EFFECT_MAGIC : indexed?.extended ? MATERIAL_FRAME_MAGIC : indexed ? INDEXED_FRAME_MAGIC : PROJECT_FRAME_MAGIC, frameId, frame.width, frame.height, clear, count + markerCount]
+  [hasTint ? SPINE_TINT_MAGIC : hasAffine ? AFFINE_MAGIC : groups ? EFFECT_MAGIC : indexed?.extended ? MATERIAL_FRAME_MAGIC : indexed ? INDEXED_FRAME_MAGIC : PROJECT_FRAME_MAGIC, frameId, frame.width, frame.height, clear, count + markerCount]
     .forEach((value, i) => view.setUint32(i*4, value, true));
   const bytes = new Uint8Array(buffer);
   if (records) records.length = count;
   let base = HEADER, index = 0;
   if(hasAffine)base=clipTable.write(view,base);
+  else if(hasTint){view.setUint32(base,0,true);view.setUint32(base+4,8,true);base+=8;}
   let atlasWords;
   for (const cmd of frame.commands) {
     if (cmd.kind === 'barrier') {
@@ -354,7 +376,9 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     index++;
     if (draw) {
       view.setUint32(base, draw.kind, true);
-      if(draw.clipId)view.setUint32(base+draw.length-4,draw.clipId,true);
+      let tail=base+draw.length;
+      if(draw.kind&MATERIAL_TINT){tail-=28;[...material.light,...material.dark].forEach((v,i)=>view.setFloat32(tail+4*i,v,true));}
+      if(draw.clipId)view.setUint32(tail-4,draw.clipId,true);
       if (draw.geometry) {
         // Mesh deformation may replace the geometry table entry on each frame.
         // Quad record retention never takes ownership of these vertex buffers.

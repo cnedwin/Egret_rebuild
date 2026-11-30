@@ -534,7 +534,7 @@ test('an E3DB adapter cannot return an affine HUD to a renderer without the actu
   const original=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true});
   const hud=encodeProjectFrame(probe.capture(true),0,probe.pages,{affineClip:true});
   const world={...original,encode(_old,pages,epoch,previous,dataPages){return original.encode(hud,pages,epoch,previous,dataPages);}};
-  const captured={...probe.capture(true),commands:[]};
+  const captured={...probe.capture(true),commands:[],pages:[],regions:[],geometries:[],materials:[]};
   for(const enabled of [false,true]){
     const hostScene=createPortableScene({upload(){return true;},release(){return true;}},async()=>({width:24,height:20,pages:[],capture(){return captured;},world3D:world,close(){}}),'Test',{
       advanced2D:true,affineClip:enabled,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,sharedGameCapabilities:['ui.affineClip']});
@@ -545,4 +545,45 @@ test('an E3DB adapter cannot return an affine HUD to a renderer without the actu
     }finally{await hostScene.close();}
   }
   await probe.close();
+});
+
+test('native Spine tint requires frame8 plus independent tint version, not inherently clip version',async()=>{
+  const offered={},sessions=[];
+  const open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
+  for(const [frame,tint,clip] of [[undefined,undefined,undefined],[7,1,1],[8,0,1],[8,'1',1],[8,1,0],[8,1,1]]){
+    const label=String(frame)+'-'+String(tint)+'-'+typeof tint+'-'+String(clip);
+    const probes={projectFrameVersion:()=>frame,projectTintVersion:()=>tint,projectClipVersion:()=>clip};
+    const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+label)},{page(){},releasePage(){},...probes});
+    const i=createIosScene(probes,open('ios'+label));
+    const h=createHarmonySession(open('harmony'+label),{},undefined,{projectFrameVersion:frame,projectTintVersion:tint,projectClipVersion:clip});
+    sessions.push([a,a.start()],[i,i.start()],[h,h.ready]);
+  }
+  try{
+    await Promise.all(sessions.map(([,ready])=>ready));
+    for(const [name,available] of Object.entries(offered))assert.equal(available.includes('ui.spineTintScreen'),/8-1-number-[01]$/.test(name),name);
+  }finally{await Promise.all(sessions.map(([session])=>session.close()));}
+});
+
+test('adapter-supplied EGR8 HUD must obey both actual tint and any used clip capability',async()=>{
+  const {createSpineTintProbe,LOGICAL}=await import('../scene/project-spine-tint-probe.mjs');
+  const {encodeProjectFrame}=await import('../scene/project-frame.mjs');
+  for(const kind of ['both','affine-mapped']){
+    const probe=await createSpineTintProbe(kind);
+    try{
+      const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1.5}).setPosition(0,0,4).lookAt(0,0,0);scene.addChild(camera);
+      const original=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true});
+      const hud=encodeProjectFrame(probe.capture(true),0,probe.pages,{affineClip:true,spineTintScreen:true});
+      const world={...original,encode(_old,pages,epoch,previous,dataPages){return original.encode(hud,pages,epoch,previous,dataPages);}};
+      const captured={...probe.capture(true),commands:[],pages:[],regions:[],geometries:[],materials:[]};
+      for(const [tint,clip] of [[false,false],[false,true],[true,false],[true,true]]){
+        const hostScene=createPortableScene({upload(){return true;},release(){return true;}},async()=>({width:LOGICAL[0],height:LOGICAL[1],pages:[],capture(){return captured;},world3D:world,close(){}}),'Test',{
+          advanced2D:true,spineTintScreen:tint,affineClip:clip,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,sharedGameCapabilities:['ui.spineTintScreen','ui.affineClip']});
+        try{
+          await hostScene.start();hostScene.publish();
+          if(tint&&(kind!=='affine-mapped'||clip))assert.equal(new DataView(hostScene.frame(0,1,-1)).getUint32(0,true),0x42443345);
+          else assert.throws(()=>hostScene.frame(0,1,-1),/Spine tint HUD packet requires/);
+        }finally{await hostScene.close();}
+      }
+    }finally{await probe.close();}
+  }
 });

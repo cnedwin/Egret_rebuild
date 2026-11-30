@@ -141,3 +141,9 @@ On the same Windows native RTX GLES3 route, 13 selected late packets (wet-stone 
 The same deterministic raster, original-source/private-asset and hardware-performance caveats apply. This is selected real native GPU evidence and source-driven gameplay admission, not complete physical-device game certification.
 
 [Original source late-rendering evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/native-exact-original-late-snowtemple-windows-20261130.json).
+
+### Native surface and UI parity
+
+The independently negotiated native surface lanes now reach E3DB v16: v15 UV transform and v16 world-space billboards. The bounded shared encoder and decoder reject unsupported stream, sampler, and billboard combinations instead of dropping authored material information. [Native UV and billboard contract](rsdk-native-uv-billboard-contract.md).
+
+The independent project packet profiles now include exact affine rectangle clipping (v7, `ui.affineClip`) and two-color materials plus Screen blend (v8, `ui.spineTintScreen`). Both follow the public captured display tree; EGR8 with a nonempty clip table requires both capability probes. Native GLES3 and Metal retain older packet formats and painter order, with no additional page owner. [Affine clipping](rsdk-native-affine-clip.md) · [Two-color and Screen](rsdk-native-spine-tint.md). These are scoped renderer capabilities, not complete commercial Spine, arbitrary path, static layer, or physical iOS/HarmonyOS acceptance.

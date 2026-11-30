@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/frame_spine_tint.rs",
+      "originRole": "Original bounded EGR8 linear two-color decoder sidecar. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-spine-tint-probe.mjs",
+      "originRole": "Original host-neutral display scene and independent analytical pixel oracle. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-spine-tint-fixtures.mjs",
+      "originRole": "Original native pixel corpus reusing the repository's first-party authored numerical Spine setup and permitted runtime. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-spine-tint.test.mjs",
+      "originRole": "Original bounded producer and compatibility regressions. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-spine-tint.md",
+      "originRole": "Original English behavior and validation contract. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-spine-tint.md",
+      "originRole": "Original Chinese behavior and validation contract. Apache-2.0."
+    }
+  ]
+}

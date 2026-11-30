@@ -12,4 +12,4 @@ RSDK 在原生 GLES3 和 Metal 中支持白鹭已有的显示树矩形裁剪。�
 
 商用 HarmonyOS arm64 Release HAP 已无签名构建（3,388,770 字节）；未执行安装或实体渲染。Apple Metal 采用相同硬件语料，物理 iPhone 单独记录。[机器可审计硬件记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-affine-clip-20261130.json)。
 
-本次只覆盖已有仿射矩形裁剪栈；任意路径遮罩、GPU 静态图层缓存、完整 Spine 混合及双色、读屏语音和长时性能应分别验收。
+本次只覆盖已有仿射矩形裁剪栈；任意路径遮罩、GPU 静态图层缓存、完整商业 Spine 验收（独立的[双色及 Screen 配置](rsdk-native-spine-tint.md)另有证据）、读屏语音和长时性能应分别验收。

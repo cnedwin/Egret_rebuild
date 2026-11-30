@@ -52,16 +52,17 @@ fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_
 
 /// Keep markers in the ordered batch list so draws cannot coalesce across an isolation boundary.
 fn marker(batches: &mut Vec<Batch>, policy: u32, group: usize) {
-    batches.push(Batch { page: 0, opacity: 1., clip: [0.; 4], clip_id:0, region: [0.; 4], mapping: None,
+    batches.push(Batch { page: 0, opacity: 1., clip: [0.; 4], clip_id:0,tint:None, region: [0.; 4], mapping: None,
         indexed: false, policy, first: group as i32, count: 0 });
 }
 
 pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS],
                      vertices: &mut Vec<Vertex>, batches: &mut Vec<Batch>, indices: &mut Vec<u32>,
-                     extended: bool, layered: bool,clip_set_count:usize, lights: &mut Vec<[f32; 4]>, effects: &mut Vec<ProjectEffect>) -> Result<bool, Error> {
+                     extended: bool, layered: bool,clip_set_count:usize,tint_frame:bool, lights: &mut Vec<[f32; 4]>,darks:&mut Vec<EgretDarkColor2D>, effects: &mut Vec<ProjectEffect>) -> Result<bool, Error> {
     let mut mapped = false;
     let mut contains_mesh = false;
     let mut has_policy = false;
+    let mut has_tint=false;
     let mut stack = Vec::new();
     let mut draw_count = 0;
     let mut clip_used=vec![false;clip_set_count];
@@ -85,20 +86,24 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
         let lit = policy & VERTEX_LIGHT != 0;
         let white = policy & SOLID_PAGE != 0;
         let affine=policy&affine::AFFINE_DRAW!=0;
-        let known = MULTIPLY | ADD | LINEAR | VERTEX_LIGHT | SOLID_PAGE | if clip_set_count!=0{affine::AFFINE_DRAW}else{0};
-        if (!extended && policy != 0) || policy & !known != 0 || (policy & (MULTIPLY | ADD)) == (MULTIPLY | ADD)
-            || (lit && tag & 2 == 0) || (white && tag & 3 != 2) {
+        let dark=policy&tint::VERTEX_DARK!=0;
+        let material_tint=policy&tint::MATERIAL_TINT!=0;
+        let known = MULTIPLY | ADD | LINEAR | VERTEX_LIGHT | SOLID_PAGE | if clip_set_count!=0{affine::AFFINE_DRAW}else{0} | if tint_frame{tint::FLAGS}else{0};
+        if (!extended && policy != 0) || policy & !known != 0 || (policy & (MULTIPLY | ADD | SCREEN)).count_ones()>1
+            || ((lit||dark) && tag & 2 == 0) || (white && tag & 3 != 2) {
             return Err(Error::Invalid);
         }
         has_policy |= policy != 0;
-        let state = policy & !(VERTEX_LIGHT | SOLID_PAGE | affine::AFFINE_DRAW);
+        has_tint |= policy&tint::FLAGS!=0;
+        let state = policy & !(VERTEX_LIGHT | SOLID_PAGE | affine::AFFINE_DRAW | tint::MATERIAL_TINT | tint::VERTEX_DARK);
         match tag & 3 {
             kind @ (0 | 1) => {
                 let quad = take(&mut bytes, PROJECT_QUAD_BYTES)?;
                 let mapping = if kind == 1 { Some(take(&mut bytes, MAPPING_BYTES - 4)?) } else { None };
                 mapped |= mapping.is_some();
                 let clip_id=if affine{affine::read_id(&mut bytes,&mut clip_used)?}else{0};
-                decode_quad(quad, mapping, true, size, state, clip_id,pages, vertices, batches)?;
+                let tint=if material_tint{Some(tint::read_material(&mut bytes)?)}else{None};
+                decode_quad(quad, mapping, true, size, state, clip_id,tint,pages, vertices, batches)?;
             }
             kind @ (2 | 3) => {
                 let fixed = take(&mut bytes, 48)?;
@@ -119,20 +124,29 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
                 let mapping = if kind == 3 {
                     Some(AtlasMapping::decode(take(&mut bytes, MAPPING_BYTES - 4)?, region, pages[page])?)
                 } else { None };
-                let stride = if lit { 32 } else { 16 };
+                let stride=16+if lit{16}else{0}+if dark{12}else{0};
                 let vertex_bytes = take(&mut bytes, vertex_count.checked_mul(stride).ok_or(Error::Invalid)?)?;
                 let index_bytes = take(&mut bytes, index_count.checked_mul(4).ok_or(Error::Invalid)?)?;
                 let clip_id=if affine{affine::read_id(&mut bytes,&mut clip_used)?}else{0};
+                let tint=if material_tint{Some(tint::read_material(&mut bytes)?)}else{None};
                 // Wire indices are local to the draw. Rebase once into the shared frame VBO
                 // while keeping each position/UV pair unique all the way to glDrawElements.
                 let base_vertex = vertices.len() as u32;
                 let first = indices.len() as i32;
                 if lit { lights.resize(vertices.len(), [1.; 4]); }
+                if dark {darks.resize(vertices.len(),EgretDarkColor2D::default());}
+                let mut nonzero_dark=false;
                 for vertex in vertex_bytes.chunks_exact(stride) {
                     if lit {
                         let light = [16,20,24,28].map(|i| f32::from_bits(word(vertex,i)));
                         if !light.iter().all(|v| (0.0..=1.0).contains(v)) { return Err(Error::Invalid); }
                         lights.push(light);
+                    }
+                    if dark {
+                        let start=if lit{32}else{16};
+                        let rgb:[f32;3]=std::array::from_fn(|i|f32::from_bits(word(vertex,start+4*i)));
+                        if !rgb.iter().all(|v|(0.0..=1.0).contains(v)){return Err(Error::Invalid);}
+                        nonzero_dark |= rgb!=[0.;3];darks.push(EgretDarkColor2D{rgb});
                     }
                     let [x, y, u, v] = [0, 4, 8, 12].map(|at| f32::from_bits(word(vertex, at)));
                     if ![x, y].iter().all(|p| p.is_finite() && p.abs() <= 16_777_216.)
@@ -141,23 +155,26 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
                     }
                     vertices.push(Vertex { position: [x, y], uv: [u, v], color: [255; 4] });
                 }
+                if dark&&!nonzero_dark{return Err(Error::Invalid);}
                 for value in index_bytes.chunks_exact(4) {
                     let local = word(value, 0);
                     if local as usize >= vertex_count { return Err(Error::Invalid); }
                     indices.push(base_vertex + local);
                 }
                 append_batch(batches, Batch { page, indexed: true, policy: state, first, count: index_count as i32,
-                                               opacity, clip, clip_id,region, mapping });
+                                               opacity, clip, clip_id,tint,region, mapping });
                 mapped |= mapping.is_some();
                 contains_mesh = true;
             }
             _ => return Err(Error::Invalid),
         }
     }
-    let matches_format = if clip_set_count!=0 { stack.is_empty()&&clip_used.iter().all(|used|*used) }
+    let matches_format=if tint_frame{ has_tint&&stack.is_empty()&&clip_used.iter().all(|used|*used) }
+        else if clip_set_count!=0 { stack.is_empty()&&clip_used.iter().all(|used|*used) }
         else if layered { !effects.is_empty() && stack.is_empty() }
         else if extended { has_policy } else { contains_mesh };
     if !matches_format || !bytes.is_empty() { return Err(Error::Invalid); }
     if !lights.is_empty() { lights.resize(vertices.len(), [1.; 4]); }
+    if !darks.is_empty(){darks.resize(vertices.len(),EgretDarkColor2D::default());}
     Ok(mapped)
 }
