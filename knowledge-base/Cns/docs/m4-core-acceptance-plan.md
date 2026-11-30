@@ -2,7 +2,7 @@
 
 [English](../../en/docs/m4-core-acceptance-plan.md) | 简体中文
 
-计划与当前实现 · 2026-11-12 · 父任务 [#58](https://github.com/cnedwin/Egret_rebuild/issues/58)
+原始计划 · 2026-11-12，11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 复核状态。父任务 [#58](https://github.com/cnedwin/Egret_rebuild/issues/58) 仍开放；M4.1 [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) 已验收选定混合场景，M4.2/M4.3 保留各自退出条件。
 
 ## 1. 目标与范围
 
@@ -16,14 +16,14 @@ M4.3 必须将交付范围表述为复杂 2D UI／动画／资源核心预览，
 
 ## 2. 当前基础与依赖
 
-换装工作室提供精简和平面固定路径，以及 X-D60/2 与 X-MTouch/2 混合路径。World3D 在透明 SharedFrame2D 覆盖层下方绘制两块不透明四边形。[#91](https://github.com/cnedwin/Egret_rebuild/issues/91) 负责正确性和恢复检查，包括现有工程事务。[#92](https://github.com/cnedwin/Egret_rebuild/issues/92) 负责经评审后继档位的正式采集。早期混合 X-D60/1 与 X-MTouch/1 记录仍绑定退役宿主。[#93](https://github.com/cnedwin/Egret_rebuild/issues/93) 可并行准备干净环境交接。
+换装工作室可打开导出工程并处理取消与重试。X-D60/2 和 X-MTouch/2 组合 World3D 背景与共享 2D 前景；[#91](https://github.com/cnedwin/Egret_rebuild/issues/91) 在 [#543](https://github.com/cnedwin/Egret_rebuild/pull/543) 验收 Windows／Fold7 的六组后端／横竖屏组合。[#92](https://github.com/cnedwin/Egret_rebuild/issues/92) 负责剩余固定性能、真人输入与生命周期测量；[#93](https://github.com/cnedwin/Egret_rebuild/issues/93) 负责发行消费者和独立贡献者交接。 早期 X-D60/1、X-MTouch/1 回执仍归已退役 Host。
 
 M3.2 已采用 CanvasKit／SkParagraph，早期 ICU／HarfBuzz／FreeType 表述指其段落服务，不是再建一套实现。M4.1 与 M3.2 尽早绑定真实 provider／字体产物并测量冷传输、初始化及分别驻留，M4.2 负责最终测量。所有已公布数值上限保留；不兼容场景／provider 变化须在采集前形成有理由的版本化后继，保留原档位／失败。
 
 | 既有依据 | 对 M4 的影响 |
 | --- | --- |
 | [架构工程计划](architecture-and-engineering-plan.md)的里程碑表及第 12 节 | M4 定义为混合场景/核心验收；更完整的 3D、宿主和创作工具分别后续推进。 |
-| [M1.2 正式证据](incremental-frame-preparation-evidence.md)，E20 | 固定桌面 CPU 与准备目标均达到。稀疏和全脏加权墙钟间隔 p95 分别为 17.2 和 17.3 ms，目标为 16.7 ms。GPU 时间未测，D60 仍未完成。 |
+| [M1.2 正式证据](incremental-frame-preparation-evidence.md)，最终 D60 | [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) 在 [#560](https://github.com/cnedwin/Egret_rebuild/pull/560) 后验收固定桌面档位。GPU／生命周期及此前 E20 失败留在原记录；M4 混合与设备标准独立。 |
 | [资源恢复契约](resource-recovery-contract.md) | 共享 Host 代际、独立资源租约和分阶段替换已有明确所有权；M4 将其应用到新增内容。 |
 | [World3D 示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.zh-CN.md)和[资源示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/resource-scene/README.zh-CN.md) | 当前 3D 与可编辑资源的集成起点。退役原型场景与结果留在历史记录。 |
 | [项目事务](工程事务核心合同.md) | 稳定 ID、版本检查和可恢复编辑已有有限项目内核；这不自动等于编辑器、模型适配器或完整项目到运行时编译器。 |

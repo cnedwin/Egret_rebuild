@@ -2,6 +2,8 @@
 
 [English](../../en/docs/runtime-sdk.md) | 简体中文
 
+2026 年 11 月 30 日在 7.0.4 准备期核对主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3)。下列为源码及限定真机结果，不代表所有配置已在正式 7.0.3 归档中发行或与浏览器完全等价。见[当前能力](core-progress.md)及[发行指南](release-archives.md)。
+
 便携 EGR2 和完整 E3D1/E3D2、可选 E3D5 蒙皮及 E3D7 分批几何配置的 Android、iOS、HarmonyOS 导出共用同一份游戏入口。资产和宿主服务按平台准入，能力更丰富的播放器并不自动跨平台。导出时由打包器选择宿主服务。项目若直接使用 DOM、浏览器图形上下文或目标平台缺少的系统服务，导出器应指出依赖所在位置与所需能力。现有 TypeScript 包 `@egret/runtime` 保留原有职责，原生 SDK 单独维护二进制接口和兼容范围。
 
 三端共用的 2D 及带贴图、深度测试的 3D 游戏入口及导出方式见 [跨平台原生游戏指南](native-portable-project.md)；更丰富的 Android AAR、导出与 Activity 接入见 [Android 游戏项目播放器指南](android-project-player.md)。
@@ -12,9 +14,9 @@
 
 | 目标 | 构建产物 | 宿主与首轮验收 |
 | --- | --- | --- |
-| Android | AAR 及生成的 Gradle 工程，可外部签名构建面向 API 36 的 arm64 APK／AAB。 | Fold7 已验证分包安装与覆盖升级恢复存档，GLES3 播放器已运行选定的 2D 和含 2D HUD 的 World3D 游戏，并从驻留几何恢复回放。《风雪山神庙》草料场中，蒙皮角色会投下月影，命中点光会照亮周围表面。更多图形档位及 Vulkan 待验证。[场景、包体与宿主选型](android-project-player.md#草料场光照) · [播放器与测量](android-project-player.md) |
-| iOS | Xcode 工程可分别构建模拟器应用与未签名的 arm64 真机应用。 | 游戏可指定自己的 ES 模块打入 JavaScriptCore。iOS 26.2 模拟器用 Metal 绘制了共享的 40 卡片 EGR2 场景，截图像素及贴图恢复均已实测。独立 2D 还支持 EGR3 至 EGR6 的图集、网格、材质与隔离效果组，以及 PNG/JPEG 解码和纹理页替换。宿主支持带基础色贴图、四权重骨骼动画和 2D 界面的索引 World3D 完整帧及可选的几何驻留和增量帧、UIKit 触点路由和应用私有字符串存档。一台搭载 iOS 27.2.1 的 iPhone 15 Pro Max 运行了七个开发签名样例。在移动方块中，XCTest 经 iOS 派发点按和拖动，观察到切到主屏幕后应用进入后台，并在返回前台及冷启动后核对了保存的方块位置。[iPhone 实测](iphone-safari-device-batches.md) · [构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
-| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | 宿主支持独立 EGR2–EGR6、静态及蒙皮 3D 和几何驻留，以及可选共用 GLES 光照、阴影和透明 HUD。支持有界分块读取、原生图片文字、PCM 音频及可选 HTTPS/WSS。JSVM 将帧交给 XComponent/NativeWindow、EGL/GLES3 和共用的 Rust 渲染器。应用私有存档采用原子替换。公开的 OpenHarmony API 20 构建将已编译的 ArkTS、arm64 原生宿主和游戏资源打入未签名 Release HAP。开发签名商用 HAP 已在 Pura 70 Ultra（HarmonyOS 7）完成两场便携草料场交战。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json)。[鸿蒙指南](runtime-sdk-harmonyos.md) |
+| Android | AAR 及生成的 Gradle 工程，本地签名 arm64 APK／AAB，目标 API 36 | Fold7 已运行选定《风雪山神庙》《灯影·闹天宫》路线、带贴图 GLB 驾驶／录像，EGR2–EGR6 及有界扩展光照／阴影。Android v8／v9／v10 支持普通 Alpha 混合、有界 GLSL 自定义片元和单平面反射；受控 HTTPS／WSS 及真人中文输入／听感通过各自限定验收。原生实例化、通用着色器／Water3D 和浏览器完整等价仍开放。[对齐与游戏实测](runtime-sdk-android-parity.md) · [v9](runtime-sdk-native-custom-fragment.md) · [v10](runtime-sdk-native-planar-reflection.md) · [网络](native-network-production.md) |
+| iOS | Xcode 工程构建模拟器及 arm64 设备产物；开发签名真机安装 | JavaScriptCore／Rust／Metal，独立 EGR2–EGR6、索引／蒙皮／驻留／流式不透明 3D（含有界法线与金属度／粗糙度贴图）、EGR2 3D HUD、包内资产、私有存档及原生音频。实体 iPhone 15 Pro Max 已运行七个样例、高级 2D 与《风雪山神庙》原生适配。广义光照／阴影，高级 3D HUD、v8–v10 特效、原生网络／编辑器服务及更广设备验收仍待完成。[真机记录](iphone-safari-device-batches.md) · [游戏回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/ios-snowtemple-full-game-20261129.json) · [构建与验证](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) |
+| 原生鸿蒙 | 生成 arm64 Stage/DevEco 源码工程、OHOS Rust 静态库及厂商 HAP 构建入口。 | 宿主支持独立 EGR2–EGR6、静态及蒙皮 3D 和几何驻留，以及可选共用 GLES 光照、阴影和透明 HUD。支持有界分块读取、原生图片文字、PCM 音频及可选 HTTPS/WSS。JSVM 将帧交给 XComponent/NativeWindow、EGL/GLES3 和共用的 Rust 渲染器。应用私有存档采用原子替换。公开的 OpenHarmony API 20 构建将已编译的 ArkTS、arm64 原生宿主和游戏资源打入未签名 Release HAP。开发签名商用 HAP 已运行《风雪山神庙》《灯影·闹天宫》选定玩法，并在 Pura 70 Ultra（HarmonyOS 7）完成两场便携草料场交战。Android v8–v10 特效、严格 WSS 隔离、更广音频／输入法及设备性能仍开放。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json)。[鸿蒙指南](runtime-sdk-harmonyos.md) |
 | 微信小游戏 | 仓库工具导出 WebGL2 所需的 JS 入口、适配层、包内资产和工程配置。 | 2D 游戏已在模拟 wx 宿主进入玩法。微信开发者工具、客户端真机及平台提交待验证。[导出方法与限制](wechat-minigame.md) |
 | 抖音小游戏 | 含 JS 入口、平台配置和资源分包的抖音工程 | 使用宿主图形接口和一个上屏画布。各支持宿主分别验证画面合成和可选的 TTWebAssembly。 |
 
@@ -85,4 +87,4 @@ iOS 宿主用 Apple JavaScriptCore 执行包内的白鹭 7 二维场景，经共
 
 ## Android 共享配置里程碑
 
-[Android 原生对齐验收](runtime-sdk-android-parity.md)使白鹭 7 便携渲染、宿主服务及 PCM 音频对齐已验收的 HarmonyOS 配置，同时保留 Android 专属兼容与服务路径。Fold7 实际路线匹配风雪山神庙两重／再战／守场严格结果，灯影三幕均完成开场。不据此关闭机型矩阵、真人输入、音频听感或长时性能验收。
+[Android 原生对齐验收](runtime-sdk-android-parity.md)使白鹭 7 便携渲染、宿主服务及 PCM 音频对齐已验收的 HarmonyOS 配置。Fold7 实际路线匹配风雪山神庙严格结果，灯影三幕完成开场。Android 专属 [#635](https://github.com/cnedwin/Egret_rebuild/pull/635)、[#636](https://github.com/cnedwin/Egret_rebuild/pull/636)、[#639](https://github.com/cnedwin/Egret_rebuild/pull/639) 进一步验收透明材质、自定义片元、平面反射、受控网络及选定真人中文输入／听感。不将结果扩展到 iOS／HarmonyOS、排名机型矩阵、更多体验、完整特效或持续性能。未排期的后续 [#640](https://github.com/cnedwin/Egret_rebuild/issues/640)、[#641](https://github.com/cnedwin/Egret_rebuild/issues/641) 分别推进统一原生游戏入口／能力诊断与原生实例化，不宣称任意浏览器游戏可直接运行。

@@ -2,7 +2,7 @@
 
 [English](../en/README.md) | 简体中文
 
-从这里查阅白鹭社区重建的产品与工程文档。[当前能力](docs/core-progress.md)记录最近一次源码复盘的基线及实际验收范围。
+从这里查阅白鹭社区重建的产品与工程文档。[当前能力](docs/core-progress.md)记录最近一次源码复盘的基线及实际验收范围。 11 月 30 日核对的最新正式发行版为 7.0.3，7.0.4 正在准备。[发行安装](docs/release-archives.md)严格按版本，[原生平台范围](docs/runtime-sdk.md)说明当前源码。
 
 ## 写一个游戏
 
@@ -10,18 +10,19 @@
 
 | 目的 | 阅读入口 |
 | --- | --- |
-| 起步 | [**Play：一次调用做出一个完整的小游戏**](docs/play.md) · [单文件的引擎](docs/single-file.md) · [Play3D：一次调用的 3D 游戏](docs/play3d.md) · [上手指南](docs/getting-started.md) · [浏览器游戏入口](docs/browser-game.md) · [公共导入入口](docs/entry-points.md) · [从白鹭 5 迁移](docs/egret-api-migration.md) · [预览归档工具](docs/release-archives.md) |
+| 起步 | [**Play：一次调用做出一个完整的小游戏**](docs/play.md) · [单文件的引擎](docs/single-file.md) · [Play3D：一次调用的 3D 游戏](docs/play3d.md) · [上手指南](docs/getting-started.md) · [浏览器游戏入口](docs/browser-game.md) · [公共导入入口](docs/entry-points.md) · [从白鹭 5 迁移](docs/egret-api-migration.md) · [发行下载与安装](docs/release-archives.md) |
 | 绘制与运动 | [绘图](docs/graphics.md) · [帧循环](docs/frame-loop.md) · [图片变纹理](docs/browser-images.md) · [相机](docs/camera-2d.md) · [瓦片地图](docs/tilemap.md) · [粒子](docs/particles.md) · [位图字体](docs/bitmap-font.md) · [混合模式](docs/blend-modes.md) · [滤镜](docs/filters.md) |
 | 碰撞、声音与操控 | [动作、存档与触屏控件](docs/game-kit.md) · [碰撞与物理](docs/physics-2d.md) · [2D 游戏的声音](docs/audio.md) · [视频](docs/video.md) · [手柄](docs/gamepad.md) |
 | 制作 3D 游戏 | [World3D](docs/world3d.md) · [一次调用启动 3D 游戏](docs/world3d-app.md) |
-| 发布到平台 | [把浏览器游戏做成微信小游戏](docs/wechat-minigame.md) · [把舞台适配到屏幕](docs/screen-fit.md) |
+| 发布到平台 | [Runtime SDK：Android／iOS／HarmonyOS 原生](docs/runtime-sdk.md) · [跨平台原生游戏](docs/native-portable-project.md) · [把浏览器游戏做成微信小游戏](docs/wechat-minigame.md) · [把舞台适配到屏幕](docs/screen-fit.md) |
 | 看懂报错、查一个名字 | [错误码](docs/error-codes.md) · [API 参考](docs/api-reference.md) |
 
 ## 从当前项目开始
 
 | 问题 | 阅读入口 |
 | --- | --- |
-| 现在能运行什么？ | [核心能力与剩余工作](docs/core-progress.md) |
+| 现在能运行什么？ | [核心能力与剩余工作](docs/core-progress.md) · [可玩游戏展示](https://cnedwin.github.io/PortedGamesEgret/) |
+| 怎样使用 AI 编码智能体或迁移游戏？ | [智能体指南](docs/agent-guide.md) · [机器可读 API 索引](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) · [旧工程迁移](docs/旧工程迁移.md) |
 | 怎样参与贡献？ | [贡献指南](https://github.com/cnedwin/Egret_rebuild/blob/main/CONTRIBUTING.zh-CN.md) · [项目看板](https://github.com/users/cnedwin/projects/2) |
 | 接下来开发什么？ | [工程计划](docs/工程规划.md) · [M2–M4 路线图](docs/m2-m4-delivery-plan.md) |
 | 完整产品是什么？ | [产品需求](docs/产品需求说明书.md) · [产品组成](docs/产品组成.md) · [定位](docs/设计理念与定位.md) |

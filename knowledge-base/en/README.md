@@ -2,7 +2,7 @@
 
 English | [简体中文](../Cns/README.md)
 
-Use this entry to find product and engineering documents for the community rebuild. [Current capabilities](docs/core-progress.md) records the reviewed source baseline and verification scope.
+Use this entry to find product and engineering documents for the community rebuild. [Current capabilities](docs/core-progress.md) records the reviewed source baseline and verification scope. The latest published release at the November 30 status review is 7.0.3; 7.0.4 is being prepared. [Release installation](docs/release-archives.md) stays version-specific; [native platform scope](docs/runtime-sdk.md) describes current source.
 
 ## Write a game
 
@@ -10,18 +10,19 @@ These guides cover the APIs used to make games. The later sections link engine c
 
 | To | Read |
 | --- | --- |
-| Start | [**Play: a whole small game from one call**](docs/play.md) · [The engine in one file](docs/single-file.md) · [Play3D: a 3D game from one call](docs/play3d.md) · [Getting started](docs/getting-started.md) · [Browser game entry](docs/browser-game.md) · [Public imports](docs/entry-points.md) · [Egret 5 migration](docs/egret-api-migration.md) · [Preview archive tooling](docs/release-archives.md) |
+| Start | [**Play: a whole small game from one call**](docs/play.md) · [The engine in one file](docs/single-file.md) · [Play3D: a 3D game from one call](docs/play3d.md) · [Getting started](docs/getting-started.md) · [Browser game entry](docs/browser-game.md) · [Public imports](docs/entry-points.md) · [Egret 5 migration](docs/egret-api-migration.md) · [Release downloads and installation](docs/release-archives.md) |
 | Draw and move | [Graphics](docs/graphics.md) · [The frame loop](docs/frame-loop.md) · [Pictures as textures](docs/browser-images.md) · [Camera](docs/camera-2d.md) · [Tile maps](docs/tilemap.md) · [Particles](docs/particles.md) · [Bitmap fonts](docs/bitmap-font.md) · [Blend modes](docs/blend-modes.md) · [Filters](docs/filters.md) |
 | Collide, sound and control | [Actions, saves and touch controls](docs/game-kit.md) · [Collision and physics](docs/physics-2d.md) · [Sound for a 2D game](docs/audio.md) · [Video](docs/video.md) · [Gamepads](docs/gamepad.md) |
 | Build in 3D | [World3D](docs/world3d.md) · [A 3D game in one call](docs/world3d-app.md) |
-| Publish to a platform | [A browser game as a WeChat mini game](docs/wechat-minigame.md) · [Fitting a stage to a screen](docs/screen-fit.md) |
+| Publish to a platform | [Runtime SDK: native Android/iOS/HarmonyOS](docs/runtime-sdk.md) · [Portable native projects](docs/native-portable-project.md) · [A browser game as a WeChat mini game](docs/wechat-minigame.md) · [Fitting a stage to a screen](docs/screen-fit.md) |
 | Read an error, look up a name | [Error codes](docs/error-codes.md) · [API reference](docs/api-reference.md) |
 
 ## Start with the current project
 
 | Question | Read |
 | --- | --- |
-| What can I run now? | [Core capabilities and remaining work](docs/core-progress.md) |
+| What can I run now? | [Core capabilities and remaining work](docs/core-progress.md) · [Playable game showcase](https://cnedwin.github.io/PortedGamesEgret/) |
+| How do I use an AI coding agent or migrate a game? | [Agent guide](docs/agent-guide.md) · [Machine-readable API index](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) · [Legacy-project migration](docs/legacy-project-migration.md) |
 | How do I contribute? | [Contribution guide](https://github.com/cnedwin/Egret_rebuild/blob/main/CONTRIBUTING.md) · [Project board](https://github.com/users/cnedwin/projects/2) |
 | What should be built next? | [Engineering plan](docs/engineering-plan.md) · [M2–M4 roadmap](docs/m2-m4-delivery-plan.md) |
 | What is the complete product? | [Requirements](docs/product-requirements.md) · [Components](docs/product-components.md) · [Positioning](docs/design-philosophy-and-positioning.md) |

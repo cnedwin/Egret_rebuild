@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/产品需求说明书.md)
 
 Egret is an open-source game-engine project for creating, running and maintaining complex 2D games and lightweight 3D experiences. Its product direction joins a dependable rendering/runtime core with editable projects, resource tools, AI-assisted creation and complete legacy-project migration. A playable result must remain understandable, editable, recoverable and publishable throughout later changes.
 
-The requirements below describe the complete product. Browser games, selected Android releases, agent-driven playtests and two routes for legacy games are available today. Scope and remaining gaps are recorded per target in [core progress](core-progress.md). The integrated visual creator, assisted migration across arbitrary legacy projects, hardware coverage and publication on each host still need acceptance.
+The requirements below describe the complete product. Browser games, selected native Android/iOS/HarmonyOS builds with scoped device evidence, agent-driven playtests and two routes for legacy games are available today. [Core progress](core-progress.md) records actual target capabilities and remaining gaps. The integrated visual creator, assisted migration of arbitrary projects, full native feature parity, hardware coverage and publishing on every host still need acceptance.
 
 The current source-to-runtime pipeline, optional Spine, UI and text capabilities are summarized in [core progress](core-progress.md). The [M2–M4 plans](m2-m4-delivery-plan.md) define the next core acceptance; they do not replace the complete product requirements below.
 
@@ -30,19 +30,19 @@ R008/V006 is a complete migration obligation. Compilation or an isolated example
 
 ## Requirement-to-delivery map
 
-Reviewed for 7.0.2 on November 22, 2026, against main [ab1ded6d](https://github.com/cnedwin/Egret_rebuild/commit/ab1ded6d). The table ties each requirement to an implementation or a remaining acceptance task. Historical registry entries retain their original evidence.
+Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The latest published version at review was 7.0.3; 7.0.4 is being prepared, not yet a published release. The table ties each requirement to implementation and remaining acceptance; historical registry entries retain original evidence.
 
 | Requirements | Implemented basis | Remaining product outcome / existing owner |
 | --- | --- | --- |
 | R001, R006 | Editable starters, `play` / `play3d`, agent-readable API guides, project transactions and diagnostics | Independent new creators complete creation, editing, undo and publication in the integrated workbench (V003/V005). |
-| R002, R004, R020 | SharedFrame2D, managed UI, sequences, optional Spine and standalone World3D. Managed native editing and opt-in canvas text entry have separate contracts. | Qualify the mixed scene, its controls, real IMEs and selected-version Spine. Authoring, equivalent composition and wider device coverage remain open. |
-| R003, R005 | M1 rendering, resources and scoped recovery. E20 recorded 5.3 ms full-dirty Engine median-p95 against 8 ms and met the preparation bound. | Sparse/full-dirty wall-gap p95 was 17.2/17.3 ms against 16.7 ms. GPU time was unmeasured for E20. Mixed performance, devices, loading, memory and energy require their own measurements. [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) |
-| R007 | Reproducible content builds, browser distribution, [signed local Android builds](android-project-player.md) with save-preserving upgrade and [WeChat project export](wechat-minigame.md) | Qualify each promised host on devices. Publishing, store approval and end-user update are separate platform steps. |
+| R002, R004, R020 | SharedFrame2D, managed UI, sequences, optional Spine, standalone World3D, native editor and selected mixed-scene acceptance (#91). Android RSDK human Chinese entry is recorded separately. | Qualify remaining mixed performance/lifecycle, controls, browser/other-host IMEs and selected-version Spine; wider devices and authoring stay open. |
+| R003, R005 | M1 rendering, resources and scoped recovery. [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) accepted fixed D60: full-dirty Engine CPU p95 5.1 ms, enclosing preparation/submission 3.2 ms and weighted frame-gap 9.8 ms. | Broader device and mixed performance, loading, memory and energy retain independent measurements; see [core progress](core-progress.md). |
+| R007 | Reproducible content builds, browser distribution, [native Android/iOS/HarmonyOS packaging](runtime-sdk.md) with selected device evidence, and [WeChat project export](wechat-minigame.md). | Independent host/device qualification, signing, service integration, store approval and end-user update are distinct delivery steps. |
 | R008 | Bounded legacy RES/MovieClip analysis and preserved familiar semantics | Complete old/new equivalence, Agent repair, continued editing and actual publication under V006 |
 | R009, R018, R019, R021 | Open repository/knowledge base, English/Cns, canonical text/identity, contribution and CI flows | Ongoing maintenance and independent human newcomer rehearsal #52; no inferred community/adoption outcome |
 | R010, R011, R012, R015 | Versioned sources, independent implementation/dependency policy, review and retained evidence | Apply these obligations to every new feature, reference corpus and product comparison |
 | R013, R016, R017 | Fixed Node 26.7.0/pnpm 11.25.0/TS 7.0.2/PowerShell 7.6.5, typed optional SDKs, focused feedback and delivered core | Complete user-facing compile/debug/project tooling; record actual latency rather than importing historical speed claims |
-| R014 | Android AAR and GLES3 player with trimmed V8, standard V8 and WebView host options. Selected 2D/3D workloads ran on Fold7. | Extend native graphics and service profiles where game evidence calls for it. Other mobile and desktop hosts need their own device and integration results. |
+| R014 | Android V8/GLES3, iOS JavaScriptCore/Metal and HarmonyOS JSVM/GLES3 support explicitly versioned native scene and service profiles. Selected 2D/3D workloads ran on Fold7, iPhone and Pura. | Unified native game APIs, native high-frequency 3D/UI features, additional host services, ranked model coverage and sustained/device performance remain open. [RSDK scope](runtime-sdk.md) |
 
 The [current capability overview](core-progress.md), [engineering sequence](engineering-plan.md) and existing eleven M2–M4 Issues carry implementation gaps. No completion percentage or release date is inferred from merged increments.
 

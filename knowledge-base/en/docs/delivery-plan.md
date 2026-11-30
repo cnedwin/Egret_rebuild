@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/交付计划.md)
 
-Implementation reviewed for 7.0.2 against main [ab1ded6d](https://github.com/cnedwin/Egret_rebuild/commit/ab1ded6d) on November 22, 2026.
+Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The latest published version at review was 7.0.3; 7.0.4 is being prepared, not yet a published release.
 
 Egret has two delivery levels: a usable, honestly scoped engine core, then the complete game-creation and publication product. M0–M4 organize the current core program; V001–V008/V020 retain the larger product obligations. Completing a core milestone cannot silently close the creator platform, general 3D, native hosts or one-click migration.
 
@@ -13,12 +13,12 @@ Egret has two delivery levels: a usable, honestly scoped engine core, then the c
 | Milestone | Available delivery | Remaining exit |
 | --- | --- | --- |
 | M0 Architecture/community foundations | Pinned environment, setup/examples, public collaboration, current metadata, scoped feedback and full CI | Independent human newcomer/fork rehearsal #52; remaining source/fixture/device/profile qualification #54 |
-| M1 Rendering/resource foundation | Incremental ordered rendering, reuse, shared WebGPU/WebGL2, manifests and selected device recovery. E20 meets fixed desktop CPU and preparation targets | Sparse and full-dirty pacing, unmeasured GPU timing and complete D60 qualification. [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) remains open |
+| M1 Rendering/resource foundation | Incremental ordered rendering, reuse, shared WebGPU/WebGL2, manifests, fixed desktop D60 and scoped lifecycle/recovery | Accepted and closed in [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) / [#560](https://github.com/cnedwin/Egret_rebuild/pull/560). Mixed and broader device budgets retain their own qualification. |
 | M2 Spine/content | Reproducible Spine atlas, JSON and binary builds, multipage groups, independent players/shared display, bounded seek/replay and selected playback-preserving replacement. | Target variants, licensed export corpus, independent references and integrated recovery. #83–#86 |
-| M3 UI/text/input | Managed layout/virtualization/focus, styled paragraphs and geometry, fonts/themes, masks/blur, touch and keyboard, native editing and owned layers | IME, remaining controls and semantics, and required text, device and accessibility qualification. #87–#90 |
-| M4 Mixed core acceptance | Project Open in editable Outfit Studio, dual-canvas X profiles and focused Windows/Fold7 checks on WebGPU and WebGL2. | Complete selected scenario, X/L device and performance qualification, and clean-consumer handoff. #91–#93 |
+| M3 UI/text/input | Managed layout/virtualization/focus, styled paragraphs/geometry, fonts/themes, masks/blur, touch, keyboard and native editing. M3.1 [#87](https://github.com/cnedwin/Egret_rebuild/issues/87) accepted its variable-height editor fixture; native Android human Chinese input is recorded in [#636](https://github.com/cnedwin/Egret_rebuild/pull/636). | Browser IME, additional devices, controls, semantics, text references and accessibility under #88–#90. |
+| M4 Mixed core acceptance | Editable Outfit Studio can open a project. M4.1 [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) accepted the selected mixed scene and recovery. | Remaining X/L device, human input, performance and clean-consumer handoff under #92/#93. |
 
-Outfit Studio opens an exported project and handles cancellation and retry. Its X-D60/2 and X-MTouch/2 profiles combine a World3D background with a shared 2D foreground. [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) retains remaining scene and editing acceptance. [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) owns fixed performance and lifecycle measurement. [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) owns the release consumer and human contributor walkthrough.
+Outfit Studio opens an exported project and handles cancellation and retry. X-D60/2 and X-MTouch/2 combine a World3D background with a shared 2D foreground; [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) accepted six Windows/Fold7 backend/orientation combinations in [#543](https://github.com/cnedwin/Egret_rebuild/pull/543). [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) owns remaining fixed performance, human-input and lifecycle measurement; [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) owns release consumption and independent contributor handoff.
 
 ## Full product delivery
 

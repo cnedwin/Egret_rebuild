@@ -2,15 +2,15 @@
 
 [English](../../en/docs/m2-m4-delivery-plan.md) | 简体中文
 
-2026-11-22 按主干 [ab1ded6d](https://github.com/cnedwin/Egret_rebuild/commit/ab1ded6d) 复核 7.0.2 的工程进度。
+2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。复核时最新正式发行版为 7.0.3；7.0.4 正在准备，尚未正式发布。
 
 ## 目标与当前基线
 
-换装工作室已能打开导出工程，处理取消和重试。X-D60/2 和 X-MTouch/2 两个档位组合 World3D 背景与共享 2D 前景。剩余场景与编辑行为归 [#91](https://github.com/cnedwin/Egret_rebuild/issues/91)，固定负载的性能与生命周期测量归 [#92](https://github.com/cnedwin/Egret_rebuild/issues/92)，发行物消费者及真人贡献者交接归 [#93](https://github.com/cnedwin/Egret_rebuild/issues/93)。
+换装工作室可打开导出工程并处理取消与重试。X-D60/2 和 X-MTouch/2 组合 World3D 背景与共享 2D 前景；[#91](https://github.com/cnedwin/Egret_rebuild/issues/91) 在 [#543](https://github.com/cnedwin/Egret_rebuild/pull/543) 验收 Windows／Fold7 的六组后端／横竖屏组合。[#92](https://github.com/cnedwin/Egret_rebuild/issues/92) 负责剩余固定性能、真人输入与生命周期测量；[#93](https://github.com/cnedwin/Egret_rebuild/issues/93) 负责发行消费者和独立贡献者交接。
 
 让当前共享核心支撑动画丰富、界面复杂的游戏，再完成声明范围的完整资格。保留原十一个工作包。[当前能力](core-progress.md)给出实际实现，[工程计划](工程规划.md)说明下一批完整增量，[M2](m2-spine-content-plan.md)、[M3](m3-ui-text-input-plan.md)、[M4](m4-core-acceptance-plan.md)负责详细契约。
 
-M1 渲染、WebGL2、清单及选定恢复已集成。Windows E20 固定场景的三种状态均达到 Engine 与准备目标。静态、稀疏、全脏的 Engine p95 中位数依次为 5.0、5.9、5.3 ms，目标为 8 ms。稀疏和全脏的按时长加权墙钟间隔 p95 分别为 17.2 和 17.3 ms，目标为 16.7 ms。GPU 时间未测。[#55](https://github.com/cnedwin/Egret_rebuild/issues/55) 仍开放，D60 仍未完成。 原始批次与历史结果见 [M1.2 证据](incremental-frame-preparation-evidence.md)。
+M1 已按固定 D60 负载在 [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) ([#560](https://github.com/cnedwin/Egret_rebuild/pull/560)) 验收并关闭。15 对、30 个前台时窗中，静态／稀疏／全脏加权帧间隔 p95 为 4.3／4.3／9.8 ms（目标 16.7 ms），包含准备和提交的宿主 p95 为 0.8／1.0／3.2 ms（上限 4 ms），全脏 Engine CPU p95 为 5.1 ms。独立 GPU／生命周期观测及此前 E20 失败仍留在 [M1.2 证据](incremental-frame-preparation-evidence.md) 中。混合负载及其他设备继续独立验收。
 
 M2 已有 PNG／多页图集／序列／字体的构建与运行时路径、可选 Spine 4.3.13 JSON 与共享显示，以及兼容序列状态替换。M3 已有托管 UI、段落与几何、字体／主题切换、原生单行及多行编辑、受管弹层，以及触点和键盘基础。M4 已有可编辑换装场景、固定负载与有限 Android 真机证据。见[当前能力](core-progress.md)和[设备报告](android-device-validation.md)。
 
@@ -18,8 +18,8 @@ M2 已有 PNG／多页图集／序列／字体的构建与运行时路径、可�
 
 | 入口 | 首个结果 | 剩余依赖 |
 | --- | --- | --- |
-| M3.3 #89 与 #87／#88 | 在已交付的原生编辑、段落和焦点基础上补齐声明范围的编辑行为 | 真人 IME、设备、文字参考和无障碍仍待对应验收 |
-| M4.1 #91 | 复用已交付的打开／取消／重试与双画布合成，在固定档位补足编辑与混合交互验收。 | #92 负责正式计时与组合生命周期。 |
+| M3.2–M3.4 #88–#90 | 在既有原生编辑、段落和焦点基础上验收声明的文字、编辑及控件行为；#87 已验收固定布局／重排夹具。 | 网页 IME、其他宿主／键盘、独立文字参考和无障碍分别验收。 |
+| M4.2/M4.3 #92/#93 | 保留 #91 已验收的打开／取消／重试、混合合成与恢复，继续集成性能／生命周期及发行交接。 | 设备、内容和独立用户／消费者证据。 |
 | M2.1–M2.4 #83–#86 | 在已有 Spine 图集／JSON／二进制构建、有界跳转及选定保留播放的替换基础上，验证纹理变体及剩余动画语义。 | 各档位的授权导出物与独立参考数据。 |
 
 完整 M4 收口需要必需功能、原性能目标及真实设备和素材证据。可选 [World3D](world3d.md) 有独立的功能和验证范围。
@@ -133,7 +133,7 @@ M3.3 可基于既有显示／Scope 契约先交付基础游戏多触点能力，
 
 ## 社区任务结构
 
-保留现有父 Issue [M2 #56](https://github.com/cnedwin/Egret_rebuild/issues/56)、[M3 #57](https://github.com/cnedwin/Egret_rebuild/issues/57)、[M4 #58](https://github.com/cnedwin/Egret_rebuild/issues/58)，保留既有十一个子 Issues，分别对应子计划中的完整工作包。父 Issue 保留此前讨论、依赖和验收链接，不与实现任务重复竞争。M0 #52／#54 和 M1 #55 保留真实缺口。
+保留现有父 Issue [M2 #56](https://github.com/cnedwin/Egret_rebuild/issues/56)、[M3 #57](https://github.com/cnedwin/Egret_rebuild/issues/57)、[M4 #58](https://github.com/cnedwin/Egret_rebuild/issues/58)，保留既有十一个子 Issues，分别对应子计划中的完整工作包。父 Issue 保留此前讨论、依赖和验收链接，不与实现任务重复竞争。M0 #52／#54 保留各自开放条件。M1 #55 已按限定桌面 D60 验收关闭，独立的混合负载与设备条件仍由 #92 跟踪。
 
 每个子 Issue 英文在前、中文在后，说明结果、范围与非目标、实际代码入口、依赖、目标接口、验收、当前限制及评审角色。贡献者通过评论认领并说明范围与方案，维护者确认归属和冲突，不擅自给具体人员派单。`help wanted` 表示欢迎参与，不代表架构任务适合直接标成新人任务。新人可以先在同一工作包内贡献授权用例、复现或文档。
 

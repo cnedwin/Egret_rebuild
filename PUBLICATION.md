@@ -2,7 +2,7 @@
 
 English | [简体中文](PUBLICATION.zh-CN.md)
 
-The public repository is [cnedwin/Egret_rebuild](https://github.com/cnedwin/Egret_rebuild), with main as integration branch. The 2026-11-07 review uses main f869b37; [current capabilities](knowledge-base/en/docs/core-progress.md) and the changelog describe later delivery than the historical 0.61 checkpoint. Workspace packages remain private 0.0.0 and Host protocol 1.0. Source publication, clean-consumer distribution and a complete product release have separate acceptance.
+The public repository is [cnedwin/Egret_rebuild](https://github.com/cnedwin/Egret_rebuild), with `main` as the integration branch. At the 30 November 2026 review, the current published version is [7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3); the source review baseline is [d0b183fa](https://github.com/cnedwin/Egret_rebuild/tree/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3), which includes later development for 7.0.4. Workspace packages remain private 0.0.0 and Host protocol 1.0. The [capability overview](knowledge-base/en/docs/core-progress.md) and [changelog](knowledge-base/en/CHANGELOG.md) track source delivery, while the [release archives](knowledge-base/en/docs/release-archives.md) identify the packages actually published. Source integration, clean-consumer distribution, native-device qualification and a product release have separate acceptance.
 
 ## Prepare a contribution
 

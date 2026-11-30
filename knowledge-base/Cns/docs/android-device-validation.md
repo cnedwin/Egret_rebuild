@@ -4,6 +4,8 @@
 
 2026-11-06 · 单台 SM-F966U1、Android 17、Chrome 156.0.8078.79 · 组件证据，完整 M4 保持 OPEN
 
+**2026-11-30 状态更新：** 保留本节历史浏览器组件批次。后续验证见[当前能力](core-progress.md)、[11 月浏览器真机](november-browser-hardware.md)与 [Android RSDK 原生宿主](runtime-sdk-android-parity.md)。原生宿主结果不把本浏览器批次变成完整 M4 或设备验收。
+
 本次在一台通过 USB 连接的 Android 手机上执行既有渲染、UI、段落和动画示例。保留 21 个原有浏览器目标，测试页由采集器独立创建，并准确绑定目标编号、URL 和后端。编译后 SDK 输入与 main `081b98ef81154730a87bdf38decddc153ced786b` 一致；装备字体示例修正单独标识。硬件 DPR 为 2.625；示例指定的 Host 像素比例、段落密度与硬件 DPR 分别记录。
 
 原生单／多行编辑的后续真机观察、取消修复及响应式表单分别见 [Android 原生编辑记录](android-native-text-editing.md)，不改写本页既有组件结果。

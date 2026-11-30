@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Refresh the public project entry and 7.0.4 readiness status",
+    "body": "The English and Chinese public entry pages, current capability and delivery records, developer and Agent navigation, and native packaging status distinguish the published 7.0.3 packages from newer main-branch work. Device qualification and remaining platform limits remain linked to their original evidence; this documentation update does not publish 7.0.4."
+  },
+  "zh": {
+    "title": "更新公开项目入口与 7.0.4 发行准备状态",
+    "body": "中英文公开入口、当前能力与交付记录、开发者及 Agent 导航和原生打包状态明确区分已发行的 7.0.3 与主干后续成果。设备验收和平台边界保留原证据，本次文档更新不发布 7.0.4。"
+  }
+}

@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/android-device-validation.md)
 
 2026-11-06 · One SM-F966U1, Android 17, Chrome 156.0.8078.79 · Component evidence, full M4 remains OPEN
 
+**Later status (2026-11-30):** this dated browser-component batch is retained. See [current capability status](core-progress.md), [November browser hardware](november-browser-hardware.md) and [Android RSDK native-host results](runtime-sdk-android-parity.md) for later checks. The native-host work does not convert these browser results into general M4 or device acceptance.
+
 The current rendering, UI, paragraph and animation examples were exercised on one USB-connected Android phone. The run retained 21 existing browser targets and used separately owned targets with exact URL/backend binding. Compiled SDK inputs matched main `081b98ef81154730a87bdf38decddc153ced786b`; the equipment-font correction is identified separately below. Hardware DPR was 2.625. Authored Host ratios and paragraph density are separate controls.
 
 Follow-up native single/multiline keyboard observations, cancellation repair and the responsive form are recorded in [Android native editing](android-native-text-editing.md); they do not rewrite the component results on this page.

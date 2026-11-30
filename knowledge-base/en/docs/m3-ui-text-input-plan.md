@@ -2,11 +2,11 @@
 
 English | [中文](../../Cns/docs/m3-ui-text-input-plan.md)
 
-Architecture and delivery plan · 2026-11-14 · Reviewed main [06182ab](https://github.com/cnedwin/Egret_rebuild/commit/06182ab8e6dadbb7a670e10a2d798bea72f5ee39). Parent tracking issue [#57](https://github.com/cnedwin/Egret_rebuild/issues/57). The four work packages cover managed UI with native single/multiline editing and owned layers. The contracts track remaining IME, device and assistive-technology qualification.
+Architecture and delivery plan · original 2026-11-14 baseline; status reviewed November 30 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). Parent [#57](https://github.com/cnedwin/Egret_rebuild/issues/57) remains open. M3.1 [#87](https://github.com/cnedwin/Egret_rebuild/issues/87) accepted the 50,000-record variable-height fixture in [#544](https://github.com/cnedwin/Egret_rebuild/pull/544). Native Android human Chinese entry is recorded in [#636](https://github.com/cnedwin/Egret_rebuild/pull/636); browser/other-host IME, devices and assistive-technology qualification remain under the original contracts.
 
 M3 delivers a usable UI system on the existing Engine, display tree, Scope and resource owners. It includes automatic layout, variable-height virtual lists, styled paragraph text, pointer/keyboard input, focus, basic native text editing and browser accessibility. It does not complete legacy EUI/EXML migration, all platform integrations or M4 production acceptance.
 
-Fixed Windows E20 meets Engine and preparation targets. M1.2 pacing and D60 remain open. The [M1.2 evidence](incremental-frame-preparation-evidence.md) records their scope. Independent M3 work follows its own contracts.
+M1 is accepted for the fixed D60 workload in [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) ([#560](https://github.com/cnedwin/Egret_rebuild/pull/560)). The 15 pairs and 30 foreground windows measured weighted frame-gap p95 of 4.3 / 4.3 / 9.8 ms for static/sparse/full-dirty against 16.7 ms, enclosing preparation/submission p95 of 0.8 / 1.0 / 3.2 ms against 4 ms, and full-dirty Engine CPU p95 of 5.1 ms. Separate GPU and lifecycle observations and prior E20 failures remain in the [M1.2 evidence](incremental-frame-preparation-evidence.md). Mixed workloads and other devices have separate exit criteria. Independent M3 work follows its own contracts.
 
 ## 1. Current implementation and the intended change
 

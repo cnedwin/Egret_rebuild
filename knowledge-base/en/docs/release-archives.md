@@ -2,6 +2,8 @@
 
 English | [简体中文](../../Cns/docs/release-archives.md)
 
+Release status reviewed November 30, 2026: 7.0.3 is the latest published release; the 7.0.4 release is being prepared. Newer main-source capabilities and verification are in [core progress](core-progress.md) and [RSDK](runtime-sdk.md). Do not treat those main-source results as tagged release artifacts until publication is verified.
+
 The downloads and install commands below target [Egret Engine 7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3). The 2D and 3D browser files, five modular packages and editable starter come from one source commit.
 
 | Use case | Download |

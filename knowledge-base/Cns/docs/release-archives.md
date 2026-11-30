@@ -2,6 +2,8 @@
 
 [English](../../en/docs/release-archives.md) | 简体中文
 
+2026 年 11 月 30 日核对发行状态：最新正式发行版为 7.0.3，7.0.4 正在准备。更晚的主干能力与验证见[核心进度](core-progress.md)和 [RSDK](runtime-sdk.md)，正式发行验证前不把主干结果当成版本归档产物。
+
 以下下载与安装命令对应[白鹭引擎 7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3)。2D、3D 浏览器文件、五个模块包及可编辑示例均从同一份源代码构建。
 
 | 开发方式 | 下载 |

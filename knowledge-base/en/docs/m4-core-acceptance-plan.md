@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/m4-core-acceptance-plan.md)
 
-Plan and current implementation · 2026-11-12 · Parent [#58](https://github.com/cnedwin/Egret_rebuild/issues/58)
+Original plan · 2026-11-12. Status reviewed November 30 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). Parent [#58](https://github.com/cnedwin/Egret_rebuild/issues/58) remains open. M4.1 [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) accepted its selected mixed-scene workload; M4.2/M4.3 retain their separate exit criteria.
 
 ## 1. Outcome and scope
 
@@ -16,14 +16,14 @@ M4.3 must name its delivered scope as a complex 2D UI/animation/resource core pr
 
 ## 2. Starting point and dependencies
 
-Outfit Studio provides compact and flat fixed routes and the X-D60/2 and X-MTouch/2 mixed routes. The two opaque quads draw on World3D below the transparent SharedFrame2D overlay. [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) owns their correctness and recovery checks, including the existing project transaction. [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) owns formal collection on the reviewed successor. The earlier mixed X-D60/1 and X-MTouch/1 receipts remain bound to the retired Host. [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) can prepare clean-consumer handoff in parallel.
+Outfit Studio opens an exported project and handles cancellation and retry. X-D60/2 and X-MTouch/2 combine a World3D background with a shared 2D foreground; [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) accepted six Windows/Fold7 backend/orientation combinations in [#543](https://github.com/cnedwin/Egret_rebuild/pull/543). [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) owns remaining fixed performance, human-input and lifecycle measurement; [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) owns release consumption and independent contributor handoff. Earlier X-D60/1 and X-MTouch/1 receipts remain bound to the retired Host.
 
 M3.2's adopted provider is CanvasKit/SkParagraph. The earlier ICU/HarfBuzz/FreeType wording names its paragraph services, not another implementation to build. M4.1 and M3.2 must bind actual provider/font artifacts and measure cold transfer, initialization and separate residence early; M4.2 owns final measurement. Retain every published numeric ceiling. An incompatible scenario/provider change requires a reasoned versioned successor before collection, with the original profile/failures retained.
 
 | Existing evidence | Consequence for M4 |
 | --- | --- |
 | [Architecture plan](architecture-and-engineering-plan.md), milestone table and section 12 | M4 is mixed scenarios/core acceptance; wider 3D, hosts and creator tools follow separately. |
-| [M1.2 formal evidence](incremental-frame-preparation-evidence.md), E20 | Fixed desktop CPU and preparation targets are met. Sparse and full-dirty weighted wall-gap p95 is 17.2 and 17.3 ms against 16.7 ms. GPU timing is unmeasured and D60 remains incomplete. |
+| [M1.2 formal evidence](incremental-frame-preparation-evidence.md), final D60 | [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) accepted the fixed desktop workload after [#560](https://github.com/cnedwin/Egret_rebuild/pull/560). GPU/lifecycle and earlier E20 failures remain in their original records. M4 mixed and device criteria are separate. |
 | [Resource recovery contract](resource-recovery-contract.md) | Shared Host generations, independent resource leases and staged replacement already have defined ownership; M4 extends their use to new content. |
 | [World3D example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.md) and [resource example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/resource-scene/README.md) | Current 3D and editable resource starting points. The retired prototype scene and its results remain in the historical record. |
 | [Project transactions](project-transaction-core-contract.md) | Stable IDs, revision checks and recoverable edits exist as a bounded project kernel. An editor, model adapter or complete project-to-runtime compiler does not follow automatically. |
