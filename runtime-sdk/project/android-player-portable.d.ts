@@ -8,11 +8,17 @@ declare module '@egret/android-player-portable' {
   import type { PortableWorldView } from '@egret/native-world3d';
 
   export type NativeTouch = Readonly<{type:'down'|'move'|'up'|'cancel';id:number;x:number;y:number;dx:number;dy:number}>;
+  export type NativeViewport=Readonly<{
+    revision:number;width:number;height:number;pixelWidth:number;pixelHeight:number;pixelRatio:number;
+    insets:Readonly<{left:number;top:number;right:number;bottom:number}>;
+  }>;
   export type NativeEditorEvent = Readonly<{type:'editorFocus';id:number} |
     {type:'editorChange';id:number;text:string}>;
   export type PortableHost = EngineOptions['host'] & {
     /** Aborted when the scene closes, including while openGame is still pending. */
     readonly signal: AbortSignal;
+    /** Measured physical Android surface, admitted by an opt-in dynamicViewport project. */
+    readonly viewport?: Readonly<{readonly current: NativeViewport}>;
     /** Negotiated native game services and renderer profile, not browser API compatibility. */
     readonly sharedGameCapabilities?: readonly string[];
     readonly storage: SaveStorage;
@@ -59,11 +65,17 @@ declare module '@egret/android-player-portable' {
     input?(event:NativeTouch|NativeEditorEvent):void;
     pause?():void;
     resume?():void;
+    /** Dynamic viewport games recompute their logical stage from the actual measured native surface. */
+    resize?(viewport:NativeViewport):void;
+    /** Called only for an actual accepted renderer frame, never for an interrupted epoch. */
+    confirmFrame?(tick:number):void;
+    /** Discard an unpresented capture without releasing next-frame game work as if drawn. */
+    retireFrame?(tick:number):void;
     close():void|Promise<unknown>;
   }
   export type OpenPortableGame = (host:PortableHost)=>PortableGame|Promise<PortableGame>;
   /** Installs the runtime-owned session. Application code does not drive its lifecycle directly. */
-  export function installAndroidPortableProject(definition:Readonly<{width:number;height:number;openGame:OpenPortableGame}>):void;
+  export function installAndroidPortableProject(definition:Readonly<{width:number;height:number;openGame:OpenPortableGame;dynamicViewport?:boolean}>):void;
 }
 
 declare module '@egret/native-world3d' {

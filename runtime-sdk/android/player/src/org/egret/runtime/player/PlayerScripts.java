@@ -133,6 +133,8 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @JavascriptInterface public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }
         @JavascriptInterface public int worldComposableVersion() { return PlayerGpu.worldComposableVersion(); }
+        @JavascriptInterface public int projectViewportVersion() { return owner.projectViewportVersion(); }
+        @JavascriptInterface public String projectViewport() { return owner.projectViewport(); }
         @JavascriptInterface public void releasePage(int id) { pages.release(id); }
         @JavascriptInterface public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }
