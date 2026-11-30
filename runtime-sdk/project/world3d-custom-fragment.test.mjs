@@ -73,7 +73,7 @@ test('WFX1 packages canonical typed blocks without widening the enclosing E3D8 a
   }
   assert.equal(offset,bytes.length);
   assert.throws(()=>encodeWorldFx({catalog:fragments}),/block/);
-  assert.throws(()=>encodeWorldFx({reflection:new Uint8Array(4)}),/unsupported/);
+  assert.throws(()=>encodeWorldFx({reflection:new Uint8Array(4)}),/block/);
   const excess=new Uint8Array(65520);view(excess).setUint32(0,0x31443343,true);
   assert.throws(()=>encodeWorldFx({fragments:excess}),/auxiliary/);
   assert.equal(encodeWorldFx({}).length,16);

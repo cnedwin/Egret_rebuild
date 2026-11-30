@@ -283,12 +283,13 @@ pub(crate) fn fragment_draws(
 const MAX_FX_BYTES: usize = 65532;
 
 /// WFX1 is the optional typed auxiliary region of E3D8; legacy frames pass LIT1 directly.
-/// REF1 is reserved and therefore refused until the next negotiated host profile implements it.
+/// REF1 carries an independently validated bounded reflector; earlier profiles refuse E3D8.
 #[derive(Debug, Default)]
 pub(crate) struct WorldFxEnvelope<'a> {
     pub lighting: &'a [u8],
     pub catalog: Option<&'a [u8]>,
     pub fragments: Option<&'a [u8]>,
+    pub reflection: Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -302,7 +303,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 3 {
+        if count > 4 {
             return None;
         }
         let mut offset = HEADER;
@@ -314,6 +315,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"LIT1" => 1,
                 b"S3D1" => 2,
                 b"C3D1" => 3,
+                b"REF1" => 4,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -330,6 +332,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 1 => result.lighting = block,
                 2 => result.catalog = Some(block),
                 3 => result.fragments = Some(block),
+                4 if block.len() >= 128 => result.reflection = Some(block),
                 _ => return None,
             }
             last = order;

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {"path":"knowledge-base/en/docs/runtime-sdk-native-planar-reflection.md","originRole":"Original bilingual Android v10 planar reflection contract, limitations and independently inspected physical evidence; AI-assisted, Apache-2.0."},
+    {"path":"knowledge-base/Cns/docs/runtime-sdk-native-planar-reflection.md","originRole":"Original bilingual Android v10 planar reflection contract, limitations and independently inspected physical evidence; AI-assisted, Apache-2.0."},
+    {"path":"verification/devices/android-native-planar-reflection-20261130.json","originRole":"Original de-identified device, paired browser and exact artifact verification receipt from the procedural planar reflection experiment; no private screenshots, signing credentials or device serials. AI-assisted, Apache-2.0."}
+  ],
+  "documents": [{"en":"knowledge-base/en/docs/runtime-sdk-native-planar-reflection.md","zh":"knowledge-base/Cns/docs/runtime-sdk-native-planar-reflection.md"}]
+}

@@ -18,6 +18,7 @@ final class WorldProjectPacket {
     static final int RESIDENT_LIMIT = 16 * 1024 * 1024, MAX_BATCHES = 64;
     private static final int HEADER = 160, DRAW = 88, TEXTURED_DRAW = 96, SKINNED_DRAW = 128;
     private static final int MAX_JOINTS = 56;
+    private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
     private WorldProjectPacket() {}
 
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
@@ -128,22 +129,35 @@ final class WorldProjectPacket {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
                     data.getInt(start+4) != length || data.getInt(start+12) != 0) return -1;
             int blocks = data.getInt(start+8), last = 0, cursor = start+16;
-            if (blocks < 0 || blocks > 3) return -1;
+            if (blocks < 0 || blocks > 4) return -1;
             for (int i = 0; i < blocks; i++) {
                 if (hud-cursor < 8) return -1;
                 int kind = data.getInt(cursor), bytes = data.getInt(cursor+4);
-                int order = kind == 0x3154494c ? 1 : kind == 0x31443353 ? 2 : kind == 0x31443343 ? 3 : 0;
+                int order = kind == 0x3154494c ? 1 : kind == 0x31443353 ? 2 : kind == 0x31443343 ? 3 :
+                    kind == REFLECTION_MAGIC ? 4 : 0;
                 cursor += 8;
                 if (order <= last || bytes < 4 || (bytes & 3) != 0 || bytes > hud-cursor || data.getInt(cursor) != kind) return -1;
                 if (order == 1 && !validLighting(data, cursor, cursor+bytes, count)) return -1;
+                if (order == 4 && !validReflectionEnvelope(data, cursor, bytes, count)) return -1;
                 last = order;
                 cursor += bytes;
             }
-            // Rust validates the inner catalog and uniform records as part of the draw.
+            // Rust validates the full lighting, shader and reflection semantics as part of the draw.
             return cursor == hud ? start : -1;
         }
         if (length == 0) return hud;
         return validLighting(data, start, hud, count) ? start : -1;
+    }
+
+    // The v10 E3D8 reflection block holds draw references, not imported page IDs.
+    // Bound its framing here before scanning the shared draw table; the Rust
+    // executor alone admits target ownership, transforms, feedback and reuse.
+    private static boolean validReflectionEnvelope(ByteBuffer data, int start, int length, int count) {
+        if (length < REFLECTION_HEADER || length > 65532 || data.getInt(start + 4) != length ||
+                count < 1 || count > PlayerGraphics.MAX_QUADS) return false;
+        int mirror = data.getInt(start + 36), receivers = data.getInt(start + 40);
+        return mirror >= 0 && mirror <= count && receivers >= 1 && receivers <= count &&
+            REFLECTION_HEADER + 4L * mirror + 12L * receivers == length;
     }
 
     private static boolean validLighting(ByteBuffer data, int start, int end, int count) {
