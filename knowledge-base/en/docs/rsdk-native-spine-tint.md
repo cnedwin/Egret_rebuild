@@ -22,3 +22,9 @@ To generate the explicit pixel corpus in a built checkout with the declared depe
 node --input-type=module -e "import {writeSpineTintFixtures} from './runtime-sdk/scene/project-spine-tint-fixtures.mjs'; await writeSpineTintFixtures(process.argv[1]);" <existing-output-dir>
 node --test runtime-sdk/scene/project-spine-tint.test.mjs runtime-sdk/project/shared-game.test.mjs
 ```
+
+## Physical Android and HarmonyOS build
+
+The actual Galaxy Z Fold7 (SM-F966U1, Android 17, trimmed V8/GLES3 signed Release APK) rendered all nine states plus four exact context recoveries, with 52 independent pixel probes (maximum channel error 1/255). The final case uses the actual authored two-page weighted Spine display; its two pages were still resident at the final sample. The run observed eight same-slot replacements and five explicit page releases. All four device checks confirmed awake and unlocked. The private v3 launcher omitted installation; the first v4 run used a retire-only assertion that did not count same-slot replacement. These failures are retained. The final rerun uses the identical v4 renderer/APK with corrected test assertion. [Machine-readable physical evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-spine-tint-fold7-20261130.json).
+
+A separate commercial DevEco ARM64 Release HAP built unsigned, 3,847,967 bytes (SHA-256 `610c75ef4bf3e645926d407307be7e35067ed5622a3dafc01a0578358fcde0cd`). This does not establish signed installation or physical HarmonyOS rendering. Injected Android taps are not human controls; no physical iOS, complete Spine Editor corpus or performance qualification follows.

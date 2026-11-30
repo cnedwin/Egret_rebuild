@@ -22,3 +22,9 @@ Windows 实体 RTX 5090 Laptop GPU 在 ANGLE D3D11 GLES3 路径渲染九种场�
 node --input-type=module -e "import {writeSpineTintFixtures} from './runtime-sdk/scene/project-spine-tint-fixtures.mjs'; await writeSpineTintFixtures(process.argv[1]);" <existing-output-dir>
 node --test runtime-sdk/scene/project-spine-tint.test.mjs runtime-sdk/project/shared-game.test.mjs
 ```
+
+## Android 实体设备及 HarmonyOS 构建
+
+实体 Galaxy Z Fold7（SM-F966U1，Android 17，裁剪 V8／GLES3 已签名 Release APK）绘制九种场景加四次精确的上下文恢复，52 个独立像素探针最大通道误差 1/255。最终场景使用真实程序化双页加权 Spine 显示；最终采样时两张资源页仍驻留。本轮观测到八次同槽替换及五次显式释放，四次设备检查均确认亮屏解锁。私有 v3 启动器漏执行安装；第一次 v4 运行的生命周期断言只计释放，没有计同槽替换。保留两次失败。最终复跑使用完全相同的 v4 渲染器和 APK，仅纠正测试断言。[可审计的真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-spine-tint-fold7-20261130.json)。
+
+另行商用 DevEco ARM64 Release HAP 已完成无签名构建，3,847,967 字节（SHA-256 `610c75ef4bf3e645926d407307be7e35067ed5622a3dafc01a0578358fcde0cd`）。未建立签名安装或鸿蒙实体渲染通过的结论。Android 注入触控并非真人操作；不代表实体 iOS、完整 Spine Editor 语料或性能验收。
