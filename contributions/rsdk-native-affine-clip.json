@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/scene/project-clips.mjs",
+      "originRole": "First-party frame-local affine clip table and exact little-endian EGR7 encoder. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip.test.mjs",
+      "originRole": "First-party malformed-packet, caching and actual display-tree affine clip regressions. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_affine_clip.rs",
+      "originRole": "First-party bounded immutable affine clip packet parser and independent shared decoder descriptor. Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

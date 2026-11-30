@@ -76,6 +76,40 @@ fn enter() -> Vec<u8> {
 }
 
 #[test]
+fn affine_clip_metadata_is_borrowed_by_command_and_effect_not_old_abi(){
+    let mut decoder=Decoder::new();
+    let mut clipped=tagged(256,&quad());clipped.extend(words([1]));
+    let mut isolated=enter();
+    isolated[4..8].copy_from_slice(&23u32.to_le_bytes()); // matrix, blur, glow, affine
+    isolated.extend(words([1]));
+    let mut bytes=packet(b"EGR7",&[clipped.clone(),clipped,tagged(0,&quad()),isolated,tagged(0,&quad()),words([129])]);
+    let mut table=words([1,52,1]);
+    table.extend(words([1f32,-0.5,0.25,1.,-2.,4.,0.,0.,8.,6.].map(f32::to_bits)));
+    bytes.splice(24..24,table);
+    assert_eq!(decoder.decode(&bytes,[32,8]),0);
+    assert_eq!(decoder.out.command_count,5,"only the identical affine draws coalesce");
+    assert_eq!(decoder.out.effect_count,1);
+    assert_eq!(egret_frame2d_project_clip_version(),1);
+    unsafe{
+        let mut count=55;
+        let clip=egret_frame2d_get_command_clips(decoder.handle,0,&mut count);
+        assert_eq!(count,1);assert_eq!((*clip).inverse,[1.,-0.5,0.25,1.,-2.,4.]);
+        assert!(egret_frame2d_get_command_clips(decoder.handle,1,&mut count).is_null());assert_eq!(count,0);
+        let effect=egret_frame2d_get_effect_clips(decoder.handle,0,&mut count);
+        assert_eq!(effect,clip);assert_eq!(count,1);assert_eq!((*effect).rect,[0.,0.,8.,6.]);
+        assert!(egret_frame2d_get_effect_clips(decoder.handle,1,&mut count).is_null());assert_eq!(count,0);
+        assert_eq!(egret_frame2d_page(decoder.handle,1,8,4),0);
+        assert!(egret_frame2d_get_command_clips(decoder.handle,0,&mut count).is_null());assert_eq!(count,0);
+    }
+    assert_eq!(decoder.decode(&bytes,[32,8]),0);
+    assert_eq!(decoder.decode(&bytes[..bytes.len()-1],[32,8]),1);
+    assert_eq!(decoder.out.command_count,0);
+    let mut count=55;
+    assert!(unsafe{egret_frame2d_get_effect_clips(decoder.handle,0,&mut count)}.is_null());
+    assert_eq!(count,0);
+}
+
+#[test]
 fn legacy_and_sparse_atlas_frames_publish_the_same_geometry_and_physical_clip() {
     let mut d = Decoder::new();
     assert_eq!(d.decode(&packet(b"EGR2", &[quad()]), [32, 8]), 0);

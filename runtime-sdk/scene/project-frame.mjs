@@ -3,6 +3,7 @@
 // Each record contains page:u8, straight RGB:u8x3, opacity:f32, three affine
 // corners, two UV corners and the intersected logical clip (left,top,right,bottom).
 import {EFFECT_MAGIC, EFFECT_EXIT, MAX_EFFECT_GROUPS, MAX_EFFECT_DEPTH, prepareProjectEffect, writeEffectEnter} from './project-effects.mjs';
+import {AFFINE_MAGIC, AFFINE_DRAW, createProjectClipTable, nonAxisClip} from './project-clips.mjs';
 
 export const PROJECT_FRAME_MAGIC = 0x32524745;
 const ATLAS_FRAME_MAGIC = 0x33524745;
@@ -11,7 +12,7 @@ const MATERIAL_FRAME_MAGIC = 0x35524745;
 // The low two bits retain the EGR4 record kind. EGR5 adds only the fields an
 // actual draw uses, leaving earlier neutral packets byte-for-byte unchanged.
 const MULTIPLY = 4, ADD = 8, LINEAR = 16, VERTEX_LIGHT = 32, SOLID_PAGE = 64;
-const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC]);
+const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC, AFFINE_MAGIC]);
 export const isAdvancedProjectFrame = magic => advancedFormats.has(magic);
 const HEADER = 24, QUAD = 64, MAX_QUADS = 4096;
 const MAX_FRAME_BYTES = HEADER + MAX_QUADS * (QUAD + 24);
@@ -126,7 +127,7 @@ function textureBinding(frame, cmd, material, slots) {
 
 // EGR4 interleaves typed draws in capture order. Work out the exact allocation
 // and enforce the same bridge ceiling as EGR3 before touching any vertex data.
-function indexedLayout(frame, slots, flags) {
+function indexedLayout(frame, slots, flags, clipPlans) {
   let extended = false;
   let size = HEADER;
   const draws = [];
@@ -157,21 +158,23 @@ function indexedLayout(frame, slots, flags) {
       if (lightColors.some(value => value !== 1)) policy |= VERTEX_LIGHT;
       length = INDEXED_HEADER + mappingBytes + (INDEXED_VERTEX + (policy & VERTEX_LIGHT ? 16 : 0)) * vertexCount + 4 * indexCount;
     }
+    const clipId=clipPlans?.get(cmd)?.id??0;
+    if(clipId)length+=4;
     size += length;
     if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
     extended ||= policy !== 0;
-    draws.push({kind: kind | policy, length, geometry, texture});
+    draws.push({kind: kind | policy | (clipId?AFFINE_DRAW:0), length, geometry, texture, clipId});
   }
   return {size, draws, extended};
 }
 
-function writeMesh(view, at, cmd, draw, frame) {
+function writeMesh(view, at, cmd, draw, frame, clipPlan) {
   const {geometry, texture} = draw;
   const {vertexCount, indexCount, positions, uvs, lightColors, darkColors, indices} = geometry;
   const {mapped, region, uv, slot} = texture;
   view.setUint32(at + 4, slot, true);
   view.setFloat32(at + 8, unit(cmd.opacity), true);
-  const clip = clipBounds(cmd.clips, frame.width, frame.height);
+  const clip = clipPlan?.clip??clipBounds(cmd.clips, frame.width, frame.height);
   for (let i = 0; i < 4; i++) {
     view.setFloat32(at + 12 + i*4, clip[i], true);
     view.setFloat32(at + 28 + i*4, uv[i], true);
@@ -236,11 +239,11 @@ function canReuse(saved, cmd, material, frame, slots) {
 
 // Only the project player feeds this encoder immutable Engine captures. A command
 // can keep its identity while its material, atlas entry or page binding changes.
-export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false} = {}) {
+export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false} = {}) {
   const records = [];
   return {
     encode(frame, frameId, pageIds) {
-      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask); }
+      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip); }
       catch (error) { records.length = 0; throw error; }
     },
     clear() { records.length = 0; }
@@ -249,11 +252,11 @@ export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask =
 
 // pageIds is the project's Map from the original ImageData2D object to the
 // resident slot uploaded by its native host. Capture-local page order can vary.
-export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false} = {}) {
-  return encode(frame, frameId, pageIds, undefined, true, alphaMask);
+export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, affineClip = false} = {}) {
+  return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip);
 }
 
-function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false) {
+function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false) {
   if (frame.profile !== 'egret.shared-frame2d/1' || frame.colorRecipe !== 'egret.linear-srgb-pma/1' ||
       frame.targetRepresentation !== 'egret.srgb-pma8-target/1' ||
       !(frame.outputAlpha === 'premultiplied' || (frame.outputAlpha === 'opaque' && frame.clearAlpha === 1)))
@@ -274,6 +277,12 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     return slot;
   });
   const flags = [];
+  let clipTable,clipPlans;
+  const affinePlan=clips=>{
+    if(affineClip!==true||!clips.some(nonAxisClip))return undefined;
+    clipTable??=createProjectClipTable();
+    return clipTable.plan(clips,clipBounds(clips.filter(clip=>!nonAxisClip(clip)),frame.width,frame.height));
+  };
   let count = 0, needsTypedDraws = false;
   let groups, stack, groupCount = 0, markerBytes = 0, markerCount = 0;
   for (const command of frame.commands) {
@@ -290,7 +299,8 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
         stack ??= [];
         if (++groupCount > MAX_EFFECT_GROUPS || stack.length >= MAX_EFFECT_DEPTH)
           throw new RangeError('Project effect group limit exceeded');
-        const group = prepareProjectEffect(effect, clipBounds(effect.clips, frame.width, frame.height), slots, alphaMask);
+        const plan=affinePlan(effect.clips);
+        const group = prepareProjectEffect(effect, plan?.clip??clipBounds(effect.clips, frame.width, frame.height), slots, alphaMask, plan?.id);
         stack.push(command.boundaryId);
         groups.set(command, group);
         markerBytes += group.length;
@@ -305,21 +315,25 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       if (++count > MAX_QUADS) throw new RangeError('Project draw limit exceeded');
       const index = command.materialIndex;
       const policy = flags[index] ??= materialFlags(frame.materials[index]);
+      const plan=affinePlan(command.clips);
+      if(plan){clipPlans??=new Map();clipPlans.set(command,plan);}
       if (command.kind === 'mesh' || policy !== 0) needsTypedDraws = true;
     } else throw new Error('Unsupported project draw: ' + command.kind);
   }
   if (stack?.length) throw new Error('Unclosed project effect boundary');
-  const indexed = needsTypedDraws ? indexedLayout(frame, slots, flags) : undefined;
-  const size = (indexed?.size ?? (HEADER + QUAD * count)) + markerBytes;
+  const hasAffine=Boolean(clipTable?.length);
+  const indexed = needsTypedDraws||hasAffine ? indexedLayout(frame, slots, flags, clipPlans) : undefined;
+  const size = (indexed?.size ?? (HEADER + QUAD * count)) + markerBytes + (clipTable?.byteLength??0);
   if (size > MAX_FRAME_BYTES) throw new RangeError('Project frame byte limit exceeded');
   const buffer = new ArrayBuffer(size);
   const view = new DataView(buffer);
   const clear = rgb(frame.clearColor)*256 + Math.round(unit(frame.clearAlpha)*255);
-  [groups ? EFFECT_MAGIC : indexed?.extended ? MATERIAL_FRAME_MAGIC : indexed ? INDEXED_FRAME_MAGIC : PROJECT_FRAME_MAGIC, frameId, frame.width, frame.height, clear, count + markerCount]
+  [hasAffine ? AFFINE_MAGIC : groups ? EFFECT_MAGIC : indexed?.extended ? MATERIAL_FRAME_MAGIC : indexed ? INDEXED_FRAME_MAGIC : PROJECT_FRAME_MAGIC, frameId, frame.width, frame.height, clear, count + markerCount]
     .forEach((value, i) => view.setUint32(i*4, value, true));
   const bytes = new Uint8Array(buffer);
   if (records) records.length = count;
   let base = HEADER, index = 0;
+  if(hasAffine)base=clipTable.write(view,base);
   let atlasWords;
   for (const cmd of frame.commands) {
     if (cmd.kind === 'barrier') {
@@ -336,13 +350,15 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     const material = frame.materials[cmd.materialIndex];
     const saved = records?.[index];
     const draw = indexed?.draws[index];
+    const clipPlan=clipPlans?.get(cmd);
     index++;
     if (draw) {
       view.setUint32(base, draw.kind, true);
+      if(draw.clipId)view.setUint32(base+draw.length-4,draw.clipId,true);
       if (draw.geometry) {
         // Mesh deformation may replace the geometry table entry on each frame.
         // Quad record retention never takes ownership of these vertex buffers.
-        writeMesh(view, base, cmd, draw, frame);
+        writeMesh(view, base, cmd, draw, frame, clipPlan);
         if (records) records[index - 1] = undefined;
         base += draw.length;
         continue;
@@ -369,7 +385,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     view.setUint8(base+1, color >>> 16);
     view.setUint8(base+2, color >>> 8);
     view.setUint8(base+3, color);
-    const floats = [opacity, ...corners(cmd.matrix, cmd.rect), ...uv, ...clipBounds(cmd.clips, frame.width, frame.height)];
+    const floats = [opacity, ...corners(cmd.matrix, cmd.rect), ...uv, ...(clipPlan?.clip??clipBounds(cmd.clips, frame.width, frame.height))];
     floats.forEach((v, i) => view.setFloat32(base+4+i*4, v, true));
     if (records) {
       // A changing ordinal keeps only its command identity. Pay for a private

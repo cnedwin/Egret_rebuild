@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Borrowed project draw commands for native backends consuming the shared packet decoder.
 use super::{EgretFrame2D, Vertex};
-use crate::{frame::{self, Batch, ProjectEffect, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
+use crate::{frame::{self, Batch, EgretAffineClip2D, ProjectEffect, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
 use std::{ptr, slice};
 
 #[derive(Default)]
@@ -11,6 +11,9 @@ pub(super) struct ProjectBuffers {
     commands: Vec<EgretCommand2D>,
     effects: Vec<EgretEffect2D>,
     pub(super) masks: Vec<Option<EgretEffectMask2D>>,
+    pub(super) clip_sets:Vec<Vec<EgretAffineClip2D>>,
+    pub(super) command_clips:Vec<u32>,
+    pub(super) effect_clips:Vec<u32>,
 }
 
 #[repr(C)]
@@ -63,6 +66,32 @@ pub unsafe extern "C" fn egret_frame2d_get_effect_mask(
 ) -> *const EgretEffectMask2D {
     decoder.as_ref().and_then(|state| state.project.masks.get(effect_index))
         .and_then(Option::as_ref).map_or(ptr::null(), |mask| mask)
+}
+
+/// EGR7 decoder metadata is independent of the native backend's own
+/// advertised rendering capability. Existing command/effect ABI stays intact.
+#[no_mangle]
+pub extern "C" fn egret_frame2d_project_clip_version()->u32{1}
+
+unsafe fn borrowed_clips(project:&ProjectBuffers,id:Option<u32>,count:&mut usize)->*const EgretAffineClip2D{
+    let Some(id)=id.filter(|id|*id!=0) else{return ptr::null();};
+    let Some(rects)=project.clip_sets.get(id as usize-1) else{return ptr::null();};
+    *count=rects.len();
+    rects.as_ptr()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_command_clips(decoder:*const EgretFrame2D,command_index:usize,count:*mut usize)->*const EgretAffineClip2D{
+    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+    let Some(state)=decoder.as_ref()else{return ptr::null();};
+    borrowed_clips(&state.project,state.project.command_clips.get(command_index).copied(),count)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_effect_clips(decoder:*const EgretFrame2D,effect_index:usize,count:*mut usize)->*const EgretAffineClip2D{
+    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+    let Some(state)=decoder.as_ref()else{return ptr::null();};
+    borrowed_clips(&state.project,state.project.effect_clips.get(effect_index).copied(),count)
 }
 
 #[repr(C)]
@@ -192,6 +221,9 @@ pub(crate) fn decode_project_with_post(
     project.masks.extend(header.effects.iter().map(|effect| effect.mask.map(|mask| EgretEffectMask2D {
         page: mask.page as u32, inverse: mask.inverse, rect: mask.rect,
     })));
+    project.command_clips.extend(state.batches.iter().map(|batch|batch.clip_id));
+    project.effect_clips.extend(header.effects.iter().map(|effect|effect.clip_id));
+    project.clip_sets=header.clip_sets;
     *output = EgretProjectFrame2D {
         logical_size: header.size, clear_rgba: header.clear, auxiliary_count: required as u32,
         vertices: buffer_ptr(&state.vertices), vertex_count: state.vertices.len(),

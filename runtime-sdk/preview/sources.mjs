@@ -57,7 +57,7 @@ for (const file of [
   'prepare-yard.mjs', 'prepare.mjs', 'read-equipment.mjs', 'solo.mjs', 'source.json', 'temple.mjs',
   'yard-lighting.mjs', 'yard-save.mjs', 'yard.mjs'
 ]) common.add('runtime-sdk/examples/snowtemple/' + file);
-for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
+for (const file of ['commands', 'host', 'project-clips', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'editor-mailbox', 'player-storage', 'player-text-assets', 'portable-model',
   'portable-model-format','portable-viewport', 'portable-images','world-etc2-packet','world-etc2-resource', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post','world3d-glsl-hooks','world3d-depth-post','world3d-scene-scale','native-world3d-helpers','native-audio','native-world-pages','native-atlas-labels','native-ui-host',

@@ -8,11 +8,11 @@ fn take<'a>(bytes: &mut &'a [u8], length: usize) -> Result<&'a [u8], Error> {
     Ok(record)
 }
 
-fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS]) -> Result<ProjectEffect, Error> {
+fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS], clip_used:&mut [bool]) -> Result<ProjectEffect, Error> {
     let fixed = take(bytes, 20)?;
     let flags = word(fixed, 0);
     let clip = [4, 8, 12, 16].map(|p| f32::from_bits(word(fixed, p)));
-    if !(1..=15).contains(&flags) || !valid_clip(clip, size) { return Err(Error::Invalid); }
+    if flags&15==0 || flags&!(if clip_used.is_empty(){15}else{31})!=0 || !valid_clip(clip, size) { return Err(Error::Invalid); }
     let matrix = if flags & 1 != 0 {
         let values = take(bytes, 80)?;
         let matrix: [f32; 20] = std::array::from_fn(|i| f32::from_bits(word(values, i * 4)));
@@ -46,29 +46,31 @@ fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_
         if pages[page][0] == 0 { return Err(Error::MissingPage); }
         Some(ProjectMask { page, inverse, rect })
     } else { None };
-    Ok(ProjectEffect { clip, matrix, blur, glow, mask })
+    let clip_id=if flags&16!=0{affine::read_id(bytes,clip_used)?}else{0};
+    Ok(ProjectEffect { clip, clip_id, matrix, blur, glow, mask })
 }
 
 /// Keep markers in the ordered batch list so draws cannot coalesce across an isolation boundary.
 fn marker(batches: &mut Vec<Batch>, policy: u32, group: usize) {
-    batches.push(Batch { page: 0, opacity: 1., clip: [0.; 4], region: [0.; 4], mapping: None,
+    batches.push(Batch { page: 0, opacity: 1., clip: [0.; 4], clip_id:0, region: [0.; 4], mapping: None,
         indexed: false, policy, first: group as i32, count: 0 });
 }
 
 pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u32; 2]; PAGE_SLOTS],
                      vertices: &mut Vec<Vertex>, batches: &mut Vec<Batch>, indices: &mut Vec<u32>,
-                     extended: bool, layered: bool, lights: &mut Vec<[f32; 4]>, effects: &mut Vec<ProjectEffect>) -> Result<bool, Error> {
+                     extended: bool, layered: bool,clip_set_count:usize, lights: &mut Vec<[f32; 4]>, effects: &mut Vec<ProjectEffect>) -> Result<bool, Error> {
     let mut mapped = false;
     let mut contains_mesh = false;
     let mut has_policy = false;
     let mut stack = Vec::new();
     let mut draw_count = 0;
+    let mut clip_used=vec![false;clip_set_count];
     for _ in 0..count {
         let tag = word(take(&mut bytes, 4)?, 0);
         if layered && tag == EFFECT_ENTER {
             if effects.len() >= MAX_EFFECT_GROUPS || stack.len() >= MAX_EFFECT_DEPTH { return Err(Error::Invalid); }
             let group = effects.len();
-            effects.push(effect_descriptor(&mut bytes, size, pages)?);
+            effects.push(effect_descriptor(&mut bytes, size, pages,&mut clip_used)?);
             stack.push(group);
             marker(batches, tag, group);
             continue;
@@ -82,19 +84,21 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
         let policy = tag & !3;
         let lit = policy & VERTEX_LIGHT != 0;
         let white = policy & SOLID_PAGE != 0;
-        let known = MULTIPLY | ADD | LINEAR | VERTEX_LIGHT | SOLID_PAGE;
+        let affine=policy&affine::AFFINE_DRAW!=0;
+        let known = MULTIPLY | ADD | LINEAR | VERTEX_LIGHT | SOLID_PAGE | if clip_set_count!=0{affine::AFFINE_DRAW}else{0};
         if (!extended && policy != 0) || policy & !known != 0 || (policy & (MULTIPLY | ADD)) == (MULTIPLY | ADD)
             || (lit && tag & 2 == 0) || (white && tag & 3 != 2) {
             return Err(Error::Invalid);
         }
         has_policy |= policy != 0;
-        let state = policy & !(VERTEX_LIGHT | SOLID_PAGE);
+        let state = policy & !(VERTEX_LIGHT | SOLID_PAGE | affine::AFFINE_DRAW);
         match tag & 3 {
             kind @ (0 | 1) => {
                 let quad = take(&mut bytes, PROJECT_QUAD_BYTES)?;
                 let mapping = if kind == 1 { Some(take(&mut bytes, MAPPING_BYTES - 4)?) } else { None };
                 mapped |= mapping.is_some();
-                decode_quad(quad, mapping, true, size, state, pages, vertices, batches)?;
+                let clip_id=if affine{affine::read_id(&mut bytes,&mut clip_used)?}else{0};
+                decode_quad(quad, mapping, true, size, state, clip_id,pages, vertices, batches)?;
             }
             kind @ (2 | 3) => {
                 let fixed = take(&mut bytes, 48)?;
@@ -118,6 +122,7 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
                 let stride = if lit { 32 } else { 16 };
                 let vertex_bytes = take(&mut bytes, vertex_count.checked_mul(stride).ok_or(Error::Invalid)?)?;
                 let index_bytes = take(&mut bytes, index_count.checked_mul(4).ok_or(Error::Invalid)?)?;
+                let clip_id=if affine{affine::read_id(&mut bytes,&mut clip_used)?}else{0};
                 // Wire indices are local to the draw. Rebase once into the shared frame VBO
                 // while keeping each position/UV pair unique all the way to glDrawElements.
                 let base_vertex = vertices.len() as u32;
@@ -142,14 +147,15 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
                     indices.push(base_vertex + local);
                 }
                 append_batch(batches, Batch { page, indexed: true, policy: state, first, count: index_count as i32,
-                                               opacity, clip, region, mapping });
+                                               opacity, clip, clip_id,region, mapping });
                 mapped |= mapping.is_some();
                 contains_mesh = true;
             }
             _ => return Err(Error::Invalid),
         }
     }
-    let matches_format = if layered { !effects.is_empty() && stack.is_empty() }
+    let matches_format = if clip_set_count!=0 { stack.is_empty()&&clip_used.iter().all(|used|*used) }
+        else if layered { !effects.is_empty() && stack.is_empty() }
         else if extended { has_policy } else { contains_mesh };
     if !matches_format || !bytes.is_empty() { return Err(Error::Invalid); }
     if !lights.is_empty() { lights.resize(vertices.len(), [1.; 4]); }

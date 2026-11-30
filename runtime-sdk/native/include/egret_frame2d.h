@@ -79,6 +79,18 @@ uint32_t egret_frame2d_project_mask_version(void);
  * (including World3D HUD), page registration/replacement/release or destruction. */
 const EgretEffectMask2D *egret_frame2d_get_effect_mask(const EgretFrame2D *decoder, size_t effect_index);
 
+/* EGR7 frame-local affine clipping metadata. The inverse maps physical pixel
+ * centers expressed in logical-stage coordinates to each local half-open
+ * rectangle. The decoder does not establish an actual backend capability. */
+typedef struct {
+    float inverse[6], rect[4];
+} EgretAffineClip2D;
+uint32_t egret_frame2d_project_clip_version(void);
+/* Return NULL and count=0 for the axis-only path or invalid index. Borrowed
+ * until another decode (including World3D HUD), page mutation or destruction. */
+const EgretAffineClip2D *egret_frame2d_get_command_clips(const EgretFrame2D *decoder, size_t command_index, size_t *count);
+const EgretAffineClip2D *egret_frame2d_get_effect_clips(const EgretFrame2D *decoder, size_t effect_index, size_t *count);
+
 /* Process-lifetime 256 x 256 table. Index by alpha * 256 + straight sRGB code
  * to obtain the encoded premultiplied linear channel used by the Native project renderer. */
 const uint8_t *egret_frame2d_premultiplied_codes(void);

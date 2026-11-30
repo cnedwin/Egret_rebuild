@@ -98,7 +98,14 @@ pub unsafe extern "C" fn egret_frame2d_decode(
 }
 
 impl EgretFrame2D {
-    pub(crate) fn invalidate_project_masks(&mut self) { self.project.masks.clear(); }
+    pub(crate) fn invalidate_project_masks(&mut self) {
+        // All separately borrowed project metadata expires at the same
+        // decoder/page-generation boundary as the original EGR6 mask API.
+        self.project.masks.clear();
+        self.project.clip_sets.clear();
+        self.project.command_clips.clear();
+        self.project.effect_clips.clear();
+    }
 
     pub(crate) fn has_world_page(&self,slot:usize,linear:bool)->bool {
         slot==0 || self.pages.get(slot).is_some_and(|size|size[0]!=0) || self.world_only.get(slot).is_some_and(|roles|*roles & (if linear{2}else{1})!=0)
