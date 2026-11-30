@@ -22,7 +22,7 @@
 
 R1–R6 的 Android 目标现已具备以下有界原生源码档位：可组合驻留材质／蒙皮／HUD（v1–v13）、光照／阴影／PBR、原生 UI 文字／遮罩／编辑、HDR／反射／深度后处理、独立受信 GLSL 钩子、原始几何分段、原生 ETC2、程序预准备、宿主存档／网络／窗口服务、可选 PCM 动态处理、帧节奏与仅世界场景缩放。安装后的渲染器／宿主实际报告能力，不能只根据导出器推断；旧工程沿用原选择与资源预算。
 
-前一批大型整合 [PR #652](https://github.com/cnedwin/Egret_rebuild/pull/652) 已通过包括 Apple 原生硬件／模拟器在内的必要门禁并合入主干。R4 现新增有界直通立方体[图像环境光照](rsdk-native-composable-ibl.md)，RTX/Fold7 实测通过；级联及点光源阴影贴图、更广泛 IBL 输入与天空盒仍为独立边界。R2 UV 变换和原生 Billboard 尚待收口。Android 组合真机及选定原游戏实际 GPU 证据在下文单独记录。鸿蒙源码／构建与 iOS Metal／模拟器支持依具体能力而定：Metal 明确不支持任意 GLES GLSL 钩子、自定义深度 GLSL、GLES 仅世界场景缩放及 GLES 程序预准备；iOS 不声明独立 Android 窗口／键盘及 PCM 动态处理；Apple ETC2 依设备条件。已签名实体 iPhone／鸿蒙完整验收、持续移动端成对性能仍待完成。本次为重要整合，并非 R1–R6 全部收口。R3 尚需更完整滤镜／离屏／缓存覆盖及哪吒闹海、桃溪县令原生代表 UI 路线；R6 尚需持续运行与同机画质／性能控制成对验证。以上有界实现不代表完全浏览器 API 一致性、原游戏最终 APK 已交付或真人通关。
+前一批大型整合 [PR #652](https://github.com/cnedwin/Egret_rebuild/pull/652) 已通过包括 Apple 原生硬件／模拟器在内的必要门禁并合入主干。R4 现新增有界直通立方体[图像环境光照](rsdk-native-composable-ibl.md)，RTX/Fold7 实测通过；有界的定向级联与点光源[阴影图集](rsdk-native-shadow-atlas-contract.md)、独立协商的[UV0 变换与原生广告牌](rsdk-native-uv-billboard-contract.md)已实现原生 GLES 和 Metal。更广泛 IBL 输入与天空盒、屏幕空间／GPU 粒子广告牌以及独立次级贴图 UV 变换仍为独立边界。源码和 Windows 实体 GPU 验证限于所列契约，移动及 Apple 真机结果另行记录。Android 组合真机及选定原游戏实际 GPU 证据在下文单独记录。鸿蒙源码／构建与 iOS Metal／模拟器支持依具体能力而定：Metal 明确不支持任意 GLES GLSL 钩子、自定义深度 GLSL、GLES 仅世界场景缩放及 GLES 程序预准备；iOS 不声明独立 Android 窗口／键盘及 PCM 动态处理；Apple ETC2 依设备条件。已签名实体 iPhone／鸿蒙完整验收、持续移动端成对性能仍待完成。本次为重要整合，并非 R1–R6 全部收口。R3 尚需更完整滤镜／离屏／缓存覆盖及哪吒闹海、桃溪县令原生代表 UI 路线；R6 尚需持续运行与同机画质／性能控制成对验证。以上有界实现不代表完全浏览器 API 一致性、原游戏最终 APK 已交付或真人通关。
 
 ## R1：可组合驻留帧
 

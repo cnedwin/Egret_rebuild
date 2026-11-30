@@ -77,6 +77,47 @@ test('v8 explicit GLB sampler admission preserves the authored texture use and o
   }finally{model.dispose();}
   assert.throws(()=>preparePortableGlb(withSampler(source,{wrapS:0}),{composableSamplers:true}),/texture sampler/);
 });
+test('v15 GLB preparation and loading admit only a finite authored base-color UV0 transform',async()=>{
+  const khr='KHR_texture_transform',extension={offset:[0.25,-0.125],scale:[2,1.5],rotation:0.5,texCoord:0};
+  const input=editDocument(source,doc=>{
+    doc.extensionsUsed=[khr];doc.extensionsRequired=[khr];
+    doc.materials[0].pbrMetallicRoughness.baseColorTexture.extensions={[khr]:extension};
+  });
+  assert.throws(()=>preparePortableGlb(input),/extensions.*outside/);
+  const prepared=preparePortableGlb(input,{composableUvTransform:true});
+  const assets={async *readChunks(){yield prepared;}};
+  await assert.rejects(loadPortableGlb(assets,assetName),/texture sampler/);
+  const model=await loadPortableGlb(assets,assetName,{composableUvTransform:true});
+  try{
+    const map=model.materials.find(material=>material.map).map;
+    assert.deepEqual(Array.from(map.offset),extension.offset);
+    assert.deepEqual(Array.from(map.repeat),extension.scale);
+    assert.equal(map.rotation,extension.rotation);
+    assert.ok(model.pages.some(page=>page.source===map.source));
+    const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1.5}).setPosition(0,0,4);
+    scene.addChild(model.scene);
+    const packet=new Uint8Array(24),v=new DataView(packet.buffer);
+    [0x32524745,0,320,192,0,0].forEach((n,i)=>v.setUint32(4*i,n,true));
+    const pages=new Map(model.pages.map(page=>[page.source,page.slot]));
+    const world=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true,composableUvTransform:true});
+    const encoded=world.encode(packet,pages,1,-1),header=new DataView(encoded.buffer),aux=header.getUint32(16,true)>>>16;
+    const start=encoded.byteLength-header.getUint32(8,true)-aux;
+    assert.equal(header.getUint32(start+16,true),0x31545655);
+  }finally{model.dispose();}
+  for(const patch of [{scale:[1,2,3]},{offset:[null,0]},{texCoord:1},{texCoord:null},{rotation:Infinity},{unsupported:true}]){
+    const invalid=editDocument(input,doc=>Object.assign(doc.materials[0].pbrMetallicRoughness.baseColorTexture.extensions[khr],patch));
+    assert.throws(()=>preparePortableGlb(invalid,{composableUvTransform:true}),/UV0|base-color.*transform/);
+  }
+  assert.doesNotThrow(()=>preparePortableGlb(editDocument(source,doc=>{doc.materials[0].pbrMetallicRoughness.baseColorTexture.extensions={};})));
+  const secondary=editDocument(input,doc=>{
+    doc.materials[0].normalTexture={index:0,extensions:{[khr]:{offset:[.2,.3]}}};
+  });
+  assert.throws(()=>preparePortableGlb(secondary,{composableUvTransform:true}),/secondary.*transform/);
+  const forged=editDocument(prepared,doc=>{
+    doc.materials[0].normalTexture={index:0,extensions:{[khr]:{offset:[.2,.3]}}};
+  });
+  await assert.rejects(loadPortableGlb({async *readChunks(){yield forged;}},assetName,{streamGeometry:true,composableUvTransform:true}),/secondary.*transform/);
+});
 test('the exported model scene and original material draw directly through the portable profile', async () => {
   const model = await loadPortableGlb({async *readChunks() { yield compiled; }},assetName);
   try {

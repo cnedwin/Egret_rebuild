@@ -1,0 +1,1779 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30T13:10:07.711Z",
+  "scope": "Windows RTX native EGL GLES3 fixture; no mobile, Apple or performance qualification",
+  "physicalGraphics": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+  "frameSize": [
+    192,
+    128
+  ],
+  "nativeCompositorVersion": 16,
+  "binaryIdentity": {
+    "nativeProbeSha256": "91a2282949676a3989a098189b754aa35376615e0d25789b1f277e0265517700",
+    "angleEglSha256": "854301d99c88bbef8d50aa15a793cec6499f2fed8fd983620296e0ebec1e34c9",
+    "angleGlesSha256": "c103bac0be804401674bee5019cc7edffece07b24931e445ef3edee600c87e0b"
+  },
+  "sourceIdentity": [
+    {
+      "path": "runtime-sdk/native/src/frame.rs",
+      "sha256": "9400786e90ad778e3c5189df272736c909185048277338c56c545126b452a89e"
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_indexed.rs",
+      "sha256": "c13e959ec2ffe1b256e0a8c941a47f6ff81fbe04dc28aa6b9c32b68ea4c7528b"
+    },
+    {
+      "path": "runtime-sdk/native/src/gl.rs",
+      "sha256": "a4a34748743b84535fb9271fde43c32e75628dfd86de6f0ce02846aff5352ba7"
+    },
+    {
+      "path": "runtime-sdk/native/src/gles.rs",
+      "sha256": "3dc1d8ce133bef0dc7b08c17ff66342dd2ec8ddd932fd9205bcc1e30387c5f4c"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_color.rs",
+      "sha256": "31b30d73b136b6b34a6ce33878ec2b7843b57a9f8af0c2cc7a27315642436afa"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_draw.frag",
+      "sha256": "c984c09d4d28ec96fa967b1dd37025101ee02b18cf9e286daa6ba79ac02403ff"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_effect.frag",
+      "sha256": "356f5111506fbb93d78b6b5d7003aca44edfa03a1536b1b7a31b6d32c91e0ab3"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_effects.rs",
+      "sha256": "6e665bd4a711193e185664cebe856f5e369f30805768fa93b6c3ed9cc11c4014"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_gles.rs",
+      "sha256": "d637d0e17e3ead0cf9a4da05a0706257bcc19e1f0e006b5438ca75a674e6da41"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_target_budget.rs",
+      "sha256": "8153721debc8c3e090cd724ccc7121fd2fc397625f1af228726ab1132b21019f"
+    },
+    {
+      "path": "runtime-sdk/native/src/texture_etc2.rs",
+      "sha256": "db7fbad06a85536b862a6e48ae09e231ed3f0c38a980a5f0585b8cdc5708ce03"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_advanced_shadow.rs",
+      "sha256": "c0584d8fefd4c847ac2fbe2d298d2ce1d603c09b20fcddb08e76a522bb51d586"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_depth_post.rs",
+      "sha256": "03e1cb5bada8c7d2870c1ff9e2c800a147f94ea2f09303cc72f7a12bcb4be709"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_frame.rs",
+      "sha256": "99da703daa803d0baa16765191e91b2fd3b312096b22826aa7127c8f1eb685d6"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_gles.rs",
+      "sha256": "949cb7d8e5dd05d31ce5154333373fa2cad6719970f25b5be56eaec3e0d23f4f"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_glsl_hooks.rs",
+      "sha256": "6e5730414682f3f0fd62e83d0ff1c5ab31e6e6e8cb8949d156432af6ab62596d"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_ibl.rs",
+      "sha256": "09d920236a7d7a8bb88b98a5657cc048fe6b89c6acc420a23d96f8b755a2db5a"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_instance_upload.rs",
+      "sha256": "17e8eabfa36028220f61e38aca255f6334312989c9e55899d31ad92dbec95dad"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_lighting.rs",
+      "sha256": "6016ac7bfe3ea0d111224c809f70e74e5215cb3ccfbc502138b7bc2da86714c5"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post.rs",
+      "sha256": "b0e973a4a525c1f518746e87b7f126f9564bd0a318e8013c19b6aa426290ea66"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_compose.frag",
+      "sha256": "c95fc11802667c96a163d14fc925971d475c65835e9fb01f15345c8cdd96282c"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_down.frag",
+      "sha256": "4d28935d80fc6604133d9cfc38d3fc1ac8320207e1b39cd7092aa1111c42d8b8"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_fxaa.frag",
+      "sha256": "a0cac1a826557d793aa00c193d6aef0beeb7f52757d8312d419fdb0cb1211ec3"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_gles.rs",
+      "sha256": "0a4abce06e9728d7a3b0d1f2ad1462c79beb3a3d694936cfbcd54edd673b97bd"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_ssao.frag",
+      "sha256": "462886d00ca42562260f7a2ade57ad9436ec7c131b0ab71d741973bdbe6f9afe"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_reflection.rs",
+      "sha256": "135cd6a05c6eb336b88ac0a8e7bb11ad4256276151078ced210bb4776c0b09f3"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_reflection_target.rs",
+      "sha256": "a4a7a15424c19552af2dae608dcf05e37f8f120f7eb3e60d1081269bb360b5b7"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_sampler_gles.rs",
+      "sha256": "4bc28ba794192b5c927eb4f81db9b49988e998f5594afb4ab7e047fb7ddf843d"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_segmented.rs",
+      "sha256": "3cdf80431f4a8e3fb34aae26f62f2ee5f6ae3fe65bdba2cc77afcd51764a363b"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_shader.rs",
+      "sha256": "40edb7393a03f6726fe3c361350191cc507b168ac0b4c3fc28dbac45c237dc15"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_shadow.rs",
+      "sha256": "ff95de29c3b9f3e2df755145f85c82fcc2a7e0bbba8976c1892d77cd83f35b73"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_standard.frag",
+      "sha256": "d79303807b3e3bc339b369a999df425b620b0391e5060567c37f6653d938fefb"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_standard.vert",
+      "sha256": "ae00bdc0f5e366890e02eeb86dea1cc02e5d93185476f15593ff6f30d8de638d"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_surface_extensions.rs",
+      "sha256": "fefff3ec67cbde82b3f7e7c8e9c2f4e7df0fb816acb91ce01a725cf6e9c5d912"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_tiled_gles.rs",
+      "sha256": "4067b910b946081f261bb3449786dfaa734cbe84404460e3345bd9fe10944734"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_tiled_lights.rs",
+      "sha256": "f102ca220274c21888619278b4ec18e2048df8099e046eb45c909ae04367cc0c"
+    },
+    {
+      "path": "runtime-sdk/project/portable-world3d.mjs",
+      "sha256": "6e00668610349bef37c41aa2ffd9502cdee52919120d744b5b0fb325c06111aa"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-billboard.mjs",
+      "sha256": "7c29f3ad7471c6b10c76b6a58425e3dc34bd1495685236bbbedae6106b6b5fd2"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-custom-fragment.mjs",
+      "sha256": "3188e500a139dade2b4f965e6ee548fd5175087599cee6c413a010bb235fe28e"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-frame.mjs",
+      "sha256": "9acbaca960a864b0b22bb9e79f6172fc69669caf4111e50c80cda37605752f28"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-lighting.mjs",
+      "sha256": "13941c2ee057063ba09c00fbba9c628986bbdbc856523f862c8c891f36c135df"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-reflection.mjs",
+      "sha256": "7d28d15b181acea5258cab73949d62bf7bc12a235867e0197db878aae974f06a"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-surface-fixtures.mjs",
+      "sha256": "c201b197cd6dead525f80af5c8ea62c4a27e9d8bc846beda5f47e91af23bcf1c"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-uv-transform.mjs",
+      "sha256": "e4b64eaa11dcb1bf1ccada813d1a7da13b0a292b3dd2cbbd5c8389de87237a42"
+    }
+  ],
+  "fixtureIdentity": [
+    {
+      "file": "billboard-instance-authored-reference.bin",
+      "sha256": "cb4294e9e1b76d9fd9f25a8b3d151dfedc6923e1133cb69c1908ba8c6c97af8b",
+      "bytes": 500
+    },
+    {
+      "file": "billboard-instance-camera-roll.bin",
+      "sha256": "2a7cfd6dd530c3bc63fda28ee3365e05d95a0406d040ff7ed3bd1b389d3c8c19",
+      "bytes": 496
+    },
+    {
+      "file": "billboard-instance-camera-roll.recover.batch0",
+      "sha256": "deca124b9b0674146280615e1b0b4ce464810e8a2b697bd04e5fb762a28e1b6c",
+      "bytes": 332
+    },
+    {
+      "file": "billboard-instance-camera-roll.recover.bin",
+      "sha256": "aa0f0af796ecdf830348425e46a031afa30c387e636dbc0440abb6402c52c13c",
+      "bytes": 624
+    },
+    {
+      "file": "billboard-instance-initial.batch0",
+      "sha256": "363949c182f77dea4d950e317fdfc82e36d1a09c2a757273200f19a54b8114bd",
+      "bytes": 332
+    },
+    {
+      "file": "billboard-instance-initial.bin",
+      "sha256": "3643da37591f8894c7f09715fb92f088ccc8f55eef847700be2435ae0da15728",
+      "bytes": 624
+    },
+    {
+      "file": "billboard-mirror-actual.bin",
+      "sha256": "39e0150cbc0eaaf98cf07b9d0c9fdf16cc6d230a1d095b736b86d768b6fc8317",
+      "bytes": 880
+    },
+    {
+      "file": "billboard-mirror-actual.recover.batch0",
+      "sha256": "72fb665f7dcca761232a1f08a585e1af76f15d26765d6e16473eaadb6a3fbcfd",
+      "bytes": 948
+    },
+    {
+      "file": "billboard-mirror-actual.recover.bin",
+      "sha256": "dfd1d5de9c0f9364f702da6f8e1dae6057333c8c89a1846b4943aa691817f68c",
+      "bytes": 880
+    },
+    {
+      "file": "billboard-mirror-authored-reference.bin",
+      "sha256": "ae6412ad959f0bf465b5116433830fedbe37b96f149638f14497b85d86aedc5c",
+      "bytes": 772
+    },
+    {
+      "file": "billboard-mirror-disabled.batch0",
+      "sha256": "437f334687f8346e34bd83580af989d188eab1c0aa3223a73b0bec24d4674e45",
+      "bytes": 948
+    },
+    {
+      "file": "billboard-mirror-disabled.bin",
+      "sha256": "495c00fbb3e64666d63e18468e8f121785d7ae64064ba4d3dd9f6e3a88cfdb2a",
+      "bytes": 728
+    },
+    {
+      "file": "billboard-ortho-authored-reference.bin",
+      "sha256": "67715b57c9a4e7e2f12bc3050aa300eabc66a0237ac1031227a083eb198d5f8f",
+      "bytes": 340
+    },
+    {
+      "file": "billboard-ortho-camera-roll.bin",
+      "sha256": "3717727872beab94b03b468592fb0df31061f6512a37689b466a2971693eb415",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-ortho-camera-roll.recover.batch0",
+      "sha256": "58a7076c1ffc914f0336e5bf1e180fd95d37a98da4cb36298ef7b03a2a666efb",
+      "bytes": 332
+    },
+    {
+      "file": "billboard-ortho-camera-roll.recover.bin",
+      "sha256": "0e78b8e9394c84a203298e9b56bf5bc1c9d6f613cf61f5c7f337f50dc8edc8a7",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-ortho-horizontal.batch0",
+      "sha256": "32c4ecc4c2fb46b51161c362f33e2531a2956d1bd952743c2b6e4fcd4d1fd8a0",
+      "bytes": 332
+    },
+    {
+      "file": "billboard-ortho-horizontal.bin",
+      "sha256": "fcae675eaefae340a24f57ecb342cda6419840b5884e57b67ec483e6097b5ce4",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-ortho-vertical.bin",
+      "sha256": "d3d992eb2106a3f76ba5270a549362a892abe0b6f8c5c03c72bc12979e820308",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-ortho-vertical.recover.batch0",
+      "sha256": "96a9e59112a466a7bd676ce7c12a3bf77f7f6901ea4982b4c9818577a3536175",
+      "bytes": 332
+    },
+    {
+      "file": "billboard-ortho-vertical.recover.bin",
+      "sha256": "580d0bfefe06f0ed00c6217bc7ddbd7685e7dc8311baa7e496c24ea9a8b8b302",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-perspective-attenuated.bin",
+      "sha256": "2e4773c4d7c9e7004b61631c65f4e352dde8bb3c89cad368c29e66bf7aa930c1",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-perspective-far.bin",
+      "sha256": "f23f678d07b81a9816b86e94e4979a790714f6417f84d6771507eb03c52ae393",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-perspective-far.recover.batch0",
+      "sha256": "58a7076c1ffc914f0336e5bf1e180fd95d37a98da4cb36298ef7b03a2a666efb",
+      "bytes": 332
+    },
+    {
+      "file": "billboard-perspective-far.recover.bin",
+      "sha256": "2f29e0a41f8a657b5b14bffa672df6711b0d8ead8b6c2995620bee384f4465b8",
+      "bytes": 464
+    },
+    {
+      "file": "billboard-perspective-near.batch0",
+      "sha256": "32c4ecc4c2fb46b51161c362f33e2531a2956d1bd952743c2b6e4fcd4d1fd8a0",
+      "bytes": 332
+    },
+    {
+      "file": "billboard-perspective-near.bin",
+      "sha256": "dcdf840e04db74f977a29ecaadaf2eed566320182fba27929faa1d749fd6843f",
+      "bytes": 464
+    },
+    {
+      "file": "uv-base.rgba",
+      "sha256": "0c0a815f87139f2255192e8d20622ac0db5615d8977a873849c35a9d8f59b490",
+      "bytes": 64
+    },
+    {
+      "file": "uv-cutout-shadow-authored-reference.batch0",
+      "sha256": "7c1710d7b8a88a082bf00156806be5251350bf6294b28ade59daaa12d7e12c4c",
+      "bytes": 332
+    },
+    {
+      "file": "uv-cutout-shadow-authored-reference.bin",
+      "sha256": "e4d7c23b608db41fb14f71374d0a9ba3a70cb8c26d76cae6448a53579e2b0941",
+      "bytes": 656
+    },
+    {
+      "file": "uv-cutout-shadow-baseline.batch0",
+      "sha256": "1443d8c1597d9769e3e7d2cf0fd2de8878f2cd118221ac491a3db49afddeb640",
+      "bytes": 640
+    },
+    {
+      "file": "uv-cutout-shadow-baseline.bin",
+      "sha256": "c352204d4ca75d777132c472ffc14878a67221a828f5939398a35ffb1ca7e78f",
+      "bytes": 656
+    },
+    {
+      "file": "uv-cutout-shadow-clear.batch0",
+      "sha256": "bc7c4e283a3a96587e86250497c51b73b5d229c503390426e9b3b8beeecdb890",
+      "bytes": 332
+    },
+    {
+      "file": "uv-cutout-shadow-clear.bin",
+      "sha256": "2d721e2e1a205de7a88d29080e13905e53bd78b1d6d0adf22eac1ecc20023e55",
+      "bytes": 656
+    },
+    {
+      "file": "uv-cutout-shadow-transformed.bin",
+      "sha256": "e3d1735a7f5a4f908b45f8d4796d69e9e1211fce7a56cc25cbb8bbc46da1df73",
+      "bytes": 704
+    },
+    {
+      "file": "uv-cutout-shadow-transformed.recover.batch0",
+      "sha256": "cbaad481c71d629ba55985853433acbab5532c09b4e29645bdfa63bff3d1d1a1",
+      "bytes": 640
+    },
+    {
+      "file": "uv-cutout-shadow-transformed.recover.bin",
+      "sha256": "c54086943346f7b0efaba3987c72c675d94b8e122d8547cecaf0c1bb50bf2ed0",
+      "bytes": 704
+    },
+    {
+      "file": "uv-emission.rgba",
+      "sha256": "b07606ea69f8a185031832e1db27c424b70df3a6a688581ba7a93d91078a1194",
+      "bytes": 64
+    },
+    {
+      "file": "uv-material-authored-reference.batch0",
+      "sha256": "0222abff8f143bdd90f31e642517c30a88020a463e193f236e557c01a6880816",
+      "bytes": 332
+    },
+    {
+      "file": "uv-material-authored-reference.bin",
+      "sha256": "1802bb28c00e958cb5fe3368bf515a0e3c10ec8d09cd8e82d554f4e0316b7cd3",
+      "bytes": 460
+    },
+    {
+      "file": "uv-material-baseline.batch0",
+      "sha256": "c5f8a5e5741f97904d13a9f41f3d87e95524f0985b83b217bf3296ccc48a8ca7",
+      "bytes": 332
+    },
+    {
+      "file": "uv-material-baseline.bin",
+      "sha256": "43b75ef775acac3719bde3fdf1bccacb21f567e6f401ea12cecece834296a879",
+      "bytes": 460
+    },
+    {
+      "file": "uv-material-clear.batch0",
+      "sha256": "4f2cd1f53eed3dc14edc1f4f006ea2ca5b70651230ddb3514c4598a2f56dc30a",
+      "bytes": 332
+    },
+    {
+      "file": "uv-material-clear.bin",
+      "sha256": "4d968fe567e3d0a3d6bad3e7389ec5081a5bbc9f6f2c2d9295d978eb3d8c93f0",
+      "bytes": 460
+    },
+    {
+      "file": "uv-material-transformed.bin",
+      "sha256": "2d1b98df62ff42173bffbec72e316138fa088767b5bd4101cbcc8bc3fa9a754e",
+      "bytes": 508
+    },
+    {
+      "file": "uv-material-transformed.recover.batch0",
+      "sha256": "4efa06695952bcccf92e37b8907c19d1c85a7b50ba650cd322f06133bba7ed8d",
+      "bytes": 332
+    },
+    {
+      "file": "uv-material-transformed.recover.bin",
+      "sha256": "fa766421d75a5bee2b18e7565220828b6991eb0a029f709fac15f2e9bcdb6520",
+      "bytes": 508
+    },
+    {
+      "file": "uv-mr.rgba",
+      "sha256": "2b6c50225b7da24d4819101165e1a585343ecc4dc8e2ad4f755cdd4e7fd00b5f",
+      "bytes": 64
+    },
+    {
+      "file": "uv-normal.rgba",
+      "sha256": "d5eb3ee37a233e43193c3e712800d432e76c02c43d2c0d43c5e0b28e1216bcb2",
+      "bytes": 64
+    },
+    {
+      "file": "uv-occlusion.rgba",
+      "sha256": "6221b61d4e4c079518b1812871306067d6534b9fa08905e6b469610b2b4c7b51",
+      "bytes": 64
+    },
+    {
+      "file": "uv-shadow-alpha.rgba",
+      "sha256": "64d9d8400c124723f021c7a8031bff6fd8ee3b21fbd82bc5545e66e1acd0a01a",
+      "bytes": 64
+    },
+    {
+      "file": "world-surface-extensions.json",
+      "sha256": "456f00bf3274119ef060dc1312627075f6a762bda7c406836982274f27780303",
+      "bytes": 4536
+    }
+  ],
+  "priorFixtureFailures": [
+    {
+      "stage": "first",
+      "states": 21,
+      "recoveries": 7,
+      "failures": [
+        {
+          "name": "billboard-ortho-horizontal",
+          "relation": "probes",
+          "probes": [
+            {
+              "x": 96,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 63,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 96,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 0,
+              "passValue": true
+            }
+          ]
+        },
+        {
+          "name": "billboard-ortho-camera-roll",
+          "relation": "probes",
+          "probes": [
+            {
+              "x": 96,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 63,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 96,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 0,
+              "passValue": true
+            }
+          ]
+        },
+        {
+          "name": "billboard-ortho-vertical",
+          "relation": "probes",
+          "probes": [
+            {
+              "x": 96,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 63,
+              "y": 64,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 0,
+              "passValue": true
+            },
+            {
+              "x": 96,
+              "y": 35,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            }
+          ]
+        },
+        {
+          "name": "billboard-ortho-authored-reference",
+          "relation": "probes",
+          "probes": [
+            {
+              "x": 96,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 63,
+              "y": 64,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 0,
+              "passValue": true
+            },
+            {
+              "x": 96,
+              "y": 35,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            }
+          ]
+        },
+        {
+          "name": "billboard-perspective-near",
+          "relation": "probes",
+          "probes": [
+            {
+              "x": 96,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 73,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 96,
+              "y": 40,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 0,
+              "passValue": true
+            }
+          ]
+        },
+        {
+          "name": "billboard-perspective-far",
+          "relation": "probes",
+          "probes": [
+            {
+              "x": 96,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 73,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 96,
+              "y": 40,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 0,
+              "passValue": true
+            }
+          ]
+        },
+        {
+          "name": "billboard-perspective-attenuated",
+          "relation": "probes",
+          "probes": [
+            {
+              "x": 96,
+              "y": 64,
+              "actual": [
+                232,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 23,
+              "passValue": false
+            },
+            {
+              "x": 73,
+              "y": 64,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "tolerance": 1,
+              "max": 0,
+              "passValue": true
+            }
+          ]
+        },
+        {
+          "name": "billboard-mirror-actual",
+          "relation": "changedFrom",
+          "other": "billboard-mirror-disabled",
+          "diff": {
+            "darker": 0,
+            "brighter": 0,
+            "maxChannelDifference": 0,
+            "changedPixels": 0
+          }
+        }
+      ],
+      "diagnosis": "Analytical probe used unmapped unit red instead of the existing ACES/sRGB output, and main/mirror layer masks had an empty intersection."
+    },
+    {
+      "stage": "second",
+      "states": 21,
+      "recoveries": 7,
+      "failures": [
+        {
+          "name": "billboard-mirror-actual",
+          "relation": "changedFrom",
+          "other": "billboard-mirror-disabled",
+          "diff": {
+            "darker": 0,
+            "brighter": 0,
+            "maxChannelDifference": 0,
+            "changedPixels": 0
+          }
+        }
+      ],
+      "diagnosis": "A submitted reflected-only high billboard did not project onto a displayed receiver; this fixture was visually degenerate."
+    }
+  ],
+  "final": {
+    "states": [
+      {
+        "name": "uv-material-baseline",
+        "sha256": "0f79921bcf707cd5880ea8feddd18c1bb0d16d6eb995f0bee5af4862ee9ae159",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": []
+      },
+      {
+        "name": "uv-material-transformed",
+        "sha256": "a78839acee4e95999ba4f9dde7d5c55d3968d6eb5db52f87f3c9f53d15f2c596",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [],
+        "changedFrom": {
+          "darker": 7815,
+          "brighter": 7893,
+          "maxChannelDifference": 202,
+          "changedPixels": 15708
+        }
+      },
+      {
+        "name": "uv-material-authored-reference",
+        "sha256": "a78839acee4e95999ba4f9dde7d5c55d3968d6eb5db52f87f3c9f53d15f2c596",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "uv-material-clear",
+        "sha256": "0f79921bcf707cd5880ea8feddd18c1bb0d16d6eb995f0bee5af4862ee9ae159",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "uv-cutout-shadow-baseline",
+        "sha256": "f7dedc4e53fa7699b9393dc8c1a746702589e6c4e04f95011145c2fdc36d6cf5",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0,
+        "probes": []
+      },
+      {
+        "name": "uv-cutout-shadow-transformed",
+        "sha256": "1dfb330d2356734bca36b855b530504c16cb0caf687c504af74998038fcab79b",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0,
+        "probes": [],
+        "changedFrom": {
+          "darker": 164,
+          "brighter": 160,
+          "maxChannelDifference": 95,
+          "changedPixels": 357
+        }
+      },
+      {
+        "name": "uv-cutout-shadow-authored-reference",
+        "sha256": "1dfb330d2356734bca36b855b530504c16cb0caf687c504af74998038fcab79b",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0,
+        "probes": [],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "uv-cutout-shadow-clear",
+        "sha256": "f7dedc4e53fa7699b9393dc8c1a746702589e6c4e04f95011145c2fdc36d6cf5",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0,
+        "probes": [],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "billboard-ortho-horizontal",
+        "sha256": "95c68b64c41fcd2ad7a638d670fd093f996f55c4ed00ad62aa0abbd6394b7a18",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [
+          {
+            "x": 96,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 63,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 96,
+            "y": 35,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          }
+        ]
+      },
+      {
+        "name": "billboard-ortho-camera-roll",
+        "sha256": "95c68b64c41fcd2ad7a638d670fd093f996f55c4ed00ad62aa0abbd6394b7a18",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [
+          {
+            "x": 96,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 63,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 96,
+            "y": 35,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          }
+        ],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "billboard-ortho-vertical",
+        "sha256": "8e620fd2c1e6bdf72704b717337756dabf7419fd508a1190e52656d5f1d7714e",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [
+          {
+            "x": 96,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 63,
+            "y": 64,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 96,
+            "y": 35,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          }
+        ],
+        "changedFrom": {
+          "darker": 1444,
+          "brighter": 1444,
+          "maxChannelDifference": 232,
+          "changedPixels": 2888
+        }
+      },
+      {
+        "name": "billboard-ortho-authored-reference",
+        "sha256": "8e620fd2c1e6bdf72704b717337756dabf7419fd508a1190e52656d5f1d7714e",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [
+          {
+            "x": 96,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 63,
+            "y": 64,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 96,
+            "y": 35,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          }
+        ],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "billboard-perspective-near",
+        "sha256": "34c16dcb310a6266a3cb97fba6933fc2547355a28689ad22ea5bfb4ed0325322",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [
+          {
+            "x": 96,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 73,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 96,
+            "y": 40,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          }
+        ]
+      },
+      {
+        "name": "billboard-perspective-far",
+        "sha256": "34c16dcb310a6266a3cb97fba6933fc2547355a28689ad22ea5bfb4ed0325322",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [
+          {
+            "x": 96,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 73,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 96,
+            "y": 40,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          }
+        ],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "billboard-perspective-attenuated",
+        "sha256": "4822f1f40ff3c8aec2a69b28c19ac0bdaa92ad64e7a09192861b252d6c676803",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0,
+        "probes": [
+          {
+            "x": 96,
+            "y": 64,
+            "actual": [
+              232,
+              0,
+              0
+            ],
+            "expected": [
+              232,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          },
+          {
+            "x": 73,
+            "y": 64,
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 1,
+            "max": 0,
+            "passValue": true
+          }
+        ],
+        "changedFrom": {
+          "darker": 2028,
+          "brighter": 0,
+          "maxChannelDifference": 232,
+          "changedPixels": 2028
+        }
+      },
+      {
+        "name": "billboard-instance-initial",
+        "sha256": "a4d4b539d85f83b6d6dee641add1c4ca8a05ca9ab7da5da1b04fb3a25f2e2f31",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 296,
+        "instanceBytes": 128,
+        "uploadBytes": 128,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 1,
+        "worldTriangles": 4,
+        "instanceTriangles": 4,
+        "probes": []
+      },
+      {
+        "name": "billboard-instance-camera-roll",
+        "sha256": "8c91837283e993a413a310fa81be50cb40974300b0d71ba720019bc23c798eee",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 128,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 1,
+        "worldTriangles": 4,
+        "instanceTriangles": 4,
+        "probes": [],
+        "changedFrom": {
+          "darker": 880,
+          "brighter": 879,
+          "maxChannelDifference": 232,
+          "changedPixels": 1759
+        }
+      },
+      {
+        "name": "billboard-instance-authored-reference",
+        "sha256": "8c91837283e993a413a310fa81be50cb40974300b0d71ba720019bc23c798eee",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 128,
+        "uploadBytes": 128,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 1,
+        "worldTriangles": 4,
+        "instanceTriangles": 4,
+        "probes": [],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "billboard-mirror-disabled",
+        "sha256": "fb61a21d5291f55cddf6523ac4a14cf83932e633e3b2caf5453a6bf9c668dcfc",
+        "wireGeometryBatches": 1,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 0,
+        "worldTriangles": 6,
+        "instanceTriangles": 0,
+        "probes": []
+      },
+      {
+        "name": "billboard-mirror-actual",
+        "sha256": "850ae34ada041e8fa9aa803c8268e9be111bc3b902dbf183d1da37ef028647ef",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 8,
+        "instanceTriangles": 0,
+        "probes": [],
+        "changedFrom": {
+          "darker": 0,
+          "brighter": 432,
+          "maxChannelDifference": 255,
+          "changedPixels": 432
+        }
+      },
+      {
+        "name": "billboard-mirror-authored-reference",
+        "sha256": "850ae34ada041e8fa9aa803c8268e9be111bc3b902dbf183d1da37ef028647ef",
+        "wireGeometryBatches": 0,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 8,
+        "instanceTriangles": 0,
+        "probes": [],
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      }
+    ],
+    "recoveries": [
+      {
+        "name": "uv-material-transformed",
+        "sha256": "a78839acee4e95999ba4f9dde7d5c55d3968d6eb5db52f87f3c9f53d15f2c596",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "uv-cutout-shadow-transformed",
+        "sha256": "1dfb330d2356734bca36b855b530504c16cb0caf687c504af74998038fcab79b",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 592,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "billboard-ortho-camera-roll",
+        "sha256": "95c68b64c41fcd2ad7a638d670fd093f996f55c4ed00ad62aa0abbd6394b7a18",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "billboard-ortho-vertical",
+        "sha256": "8e620fd2c1e6bdf72704b717337756dabf7419fd508a1190e52656d5f1d7714e",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "billboard-perspective-far",
+        "sha256": "34c16dcb310a6266a3cb97fba6933fc2547355a28689ad22ea5bfb4ed0325322",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "billboard-instance-camera-roll",
+        "sha256": "8c91837283e993a413a310fa81be50cb40974300b0d71ba720019bc23c798eee",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 296,
+        "instanceBytes": 128,
+        "uploadBytes": 128,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 1,
+        "worldTriangles": 4,
+        "instanceTriangles": 4
+      },
+      {
+        "name": "billboard-mirror-actual",
+        "sha256": "850ae34ada041e8fa9aa803c8268e9be111bc3b902dbf183d1da37ef028647ef",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 8,
+        "instanceTriangles": 0
+      }
+    ],
+    "legacySnapshots": [
+      {
+        "name": "advanced-cascade-four",
+        "sha256": "bd61b88c210803c6468689466616507658880be86d3e2a2c73675378e424137c",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "advanced-cascade-legacy",
+        "sha256": "ddfca43b1b3893a818c0fcee395657bbdb171b993d8a45d4468ae0364abc6079",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "advanced-point-mirror-shadow",
+        "sha256": "5e3a0ce36b4c37f695fa677776b9f0878e35ca31fac8ed08f47a31044f14655c",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      }
+    ],
+    "failures": [],
+    "resourceRetirement": "Every profile and fresh context returned geometry, instance and texture payload to zero; all GL error checks passed."
+  },
+  "limitations": [
+    "Procedural 192 x 128 physical GPU fixture, not an original game or browser comparison.",
+    "No device power, GPU duration, sustained FPS, package acceptance or physical smartphone measured."
+  ]
+}

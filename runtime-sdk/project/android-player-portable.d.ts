@@ -155,6 +155,8 @@ declare module '@egret/native-world3d' {
     readonly composableIbl?:true;
     /** Native four-tile shadow atlas, compositor v14, requires lighting and shadows. */
     readonly composableAdvancedShadows?:true;
+    readonly composableUvTransform?:true;
+    readonly composableBillboards?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -204,6 +206,8 @@ declare module '@egret/native-world3d' {
       composableSceneScale?:boolean;
       composableIbl?:boolean;
       composableAdvancedShadows?:boolean;
+      composableUvTransform?:boolean;
+      composableBillboards?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
@@ -228,6 +232,8 @@ declare module '@egret/native-world3d' {
     streamGeometry?:boolean;
     /** Admit non-default bounded UV0 wrap/filter samplers; renderer must also opt into v8. */
     composableSamplers?:boolean;
+    /** Admit base-color UV0 KHR_texture_transform under the v15 profile. */
+    composableUvTransform?:boolean;
   }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
 }
 

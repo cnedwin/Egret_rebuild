@@ -18,6 +18,11 @@ out highp vec4 tint;
 out highp vec2 uv;
 uniform mat4 viewProjection;
 uniform mat4 model;
+uniform bool useUvTransform;
+uniform vec3 uvTransformRow0, uvTransformRow1;
+// A camera-facing draw expands local XY after model/instance placement.
+uniform vec3 billboardState; // enabled, material rotation, size attenuation
+uniform vec3 billboardRight, billboardUp, billboardBack, eye;
 out highp vec3 worldPosition;
 out highp vec3 worldNormal;
 #ifdef EGRET_CUSTOM_VERTEX
@@ -47,8 +52,10 @@ void main() {
     // instance transforms, before projecting the resulting world position.
     p.xyz=customVertex(p.xyz,position,normal,texcoord,useVertexColor?vertexColor:vec4(1.0));
 #endif
-    worldPosition = p.xyz;
-    uv = texcoord;
+    // Custom vertex hooks above still observe the authored UV. All color/data
+    // texture samples below share the same base-material transformed varying.
+    uv = useUvTransform ? vec2(dot(uvTransformRow0,vec3(texcoord,1.0)),
+                               dot(uvTransformRow1,vec3(texcoord,1.0))) : texcoord;
     // Match World3D's zero normal matrix for collapsed transforms.
 #ifdef EGRET_INSTANCE_FRAME
     // The browser applies the node normal matrix and then the instance basis.
@@ -63,5 +70,16 @@ void main() {
 #endif
         worldNormal = determinant(basis) == 0.0 ? vec3(0.0) : transpose(inverse(basis)) * normal;
 #endif
+    if (billboardState.x > 0.5) {
+        vec4 center = transform * vec4(0.0,0.0,0.0,1.0);
+        vec2 scale = vec2(length(transform[0].xyz),length(transform[1].xyz));
+        if (billboardState.z < 0.5) scale *= -dot(billboardBack,center.xyz-eye*center.w);
+        vec2 corner = position.xy * scale;
+        float c=cos(billboardState.y), s=sin(billboardState.y);
+        vec2 rotated=vec2(c*corner.x-s*corner.y,s*corner.x+c*corner.y);
+        p=vec4(center.xyz+billboardRight*rotated.x+billboardUp*rotated.y,center.w);
+        worldNormal=billboardBack;
+    }
+    worldPosition=p.xyz;
     gl_Position = viewProjection * p;
 }

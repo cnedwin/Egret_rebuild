@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Sprite, createImageData2D,createEngine} from '@egret/engine';
-import {Scene3D, CubeTexture3D, createPerspectiveCamera3D} from '@egret/engine/world3d';
+import {Scene3D, CubeTexture3D, Texture3D, Mesh3D, createPlaneGeometry3D, createUnlitMaterial3D, createSprite3D, createPerspectiveCamera3D} from '@egret/engine/world3d';
 import {defineSharedGame, openSharedGame} from './shared-game.mjs';
 import {createPortableScene} from './portable-scene.mjs';
 import {createPortableWorld3D} from './portable-world3d.mjs';
@@ -420,22 +420,60 @@ test('the actual IBL packet cannot bypass the host with a forged older adapter',
   const forged=createPortableScene({},open,'v12',cfg);await forged.start();
   try {assert.throws(()=>forged.frame(0,1,-1),/IBL packet/);}finally{await forged.close();registry.dispose();}
 });
+test('surface profiles require independent explicit declarations and real host admission',async()=>{
+  const base=['world3d','world3d.composable','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing'];
+  for(const flag of ['composableUvTransform','composableBillboards']){
+    const cap='world3d.'+flag,def=defineSharedGame({width:8,height:8,requires:[...base,cap],create({scope}){
+      const scene=scope.use(new Scene3D()),camera=createPerspectiveCamera3D({near:.1,far:10,fov:60});
+      return {world3D:()=>({scene,camera})};
+    }});
+    assert.throws(()=>defineSharedGame({...def,requires:['world3d',cap]}),/requires.*composable/);
+    const adapter=enabled=>({world3D:{kind:'native',compose:view=>createPortableWorld3D(view,{
+      composableWorld3D:true,residentGeometry:true,streamGeometry:true,[flag]:enabled})}});
+    const old=host(undefined,{sharedGameCapabilities:base}),newHost=host(undefined,{sharedGameCapabilities:[...base,cap]});
+    await assert.rejects(openSharedGame(def,old,adapter(true)),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:[cap]});
+    await assert.rejects(openSharedGame(def,newHost,adapter(false)),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:[cap]});
+    await assert.rejects(openSharedGame({...def,requires:base},newHost,adapter(true)),/explicit/);
+    const session=await openSharedGame(def,newHost,adapter(true));
+    try {assert.equal(session.world3D[flag],true);}finally{await session.close();}
+  }
+});
+test('actual UVT1/BIL1 packets cannot bypass independent host gates, including stale recovery adapters',async()=>{
+  for(const flag of ['composableUvTransform','composableBillboards']){
+    const uv=flag==='composableUvTransform',scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1}).setPosition(0,0,5);
+    if(uv){const map=new Texture3D({width:1,height:1,data:new Uint8Array([100,200,100,255])},{flipY:false});map.offset[0]=.25;
+      scene.addChild(new Mesh3D(createPlaneGeometry3D(),createUnlitMaterial3D({map})));}
+    else scene.addChild(createSprite3D());
+    const registry=createNativeWorldPageRegistry(),pages=registry.capture(scene);
+    const world=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true,[flag]:true});
+    const cfg={advanced2D:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true};
+    const message=uv?/UV transform/:/billboard/;let current=world;
+    const open=async host=>{const engine=await createEngine({host});return {width:8,height:8,pages,world3D:current,capture:()=>engine.captureSharedFrame({width:8,height:8,clearAlpha:0}),close:()=>engine.dispose()};};
+    const old=createPortableScene({},open,'old',{...cfg,[uv?'composableBillboards':'composableUvTransform']:true});
+    await assert.rejects(old.start(),message);await old.close().catch(()=>{});
+    const modern=createPortableScene({},open,'new',{...cfg,[flag]:true});await modern.start();
+    let packet;try{packet=new Uint8Array(modern.frame(0,1,-1));assert(packet.byteLength>0);}finally{await modern.close();}
+    current={...world,[flag]:undefined,encode:()=>packet,recover:()=>packet};
+    const forged=createPortableScene({},open,'forged',cfg);await forged.start();
+    try{assert.throws(()=>forged.frame(0,1,-1),message);assert.throws(()=>forged.recoverWorldFrame(1,0),message);}finally{await forged.close();registry.dispose();}
+  }
+});
 test('all three native hosts gate composable lighting by their renderer version, not legacy capability claims',async()=>{
   const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
   const common={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,page(){},releasePage(){}};
   const runners=[];
-  for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]){
+  for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
     const probe=version===0?{}:{worldComposableVersion:()=>version};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+version)},
       {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
     const i=createIosScene({...common,...probe},open('ios'+version));
     const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
-      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12,composableIbl:version>=13,composableAdvancedShadows:version>=14});
+      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12,composableIbl:version>=13,composableAdvancedShadows:version>=14,composableUvTransform:version>=15,composableBillboards:version>=16});
     runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
   }
   try{
     await Promise.all(runners.map(([,ready])=>ready));
-    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]){
+    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
       const capabilities=offered[name+version];
       assert.equal(capabilities.includes('world3d.composable'),version>=1,name+version);
       assert.equal(capabilities.includes('world3d.composableLighting'),version>=2,name+version);
@@ -451,6 +489,8 @@ test('all three native hosts gate composable lighting by their renderer version,
       assert.equal(capabilities.includes('world3d.composableHdrInstances'),version>=12,name+version);
       assert.equal(capabilities.includes('world3d.composableIbl'),version>=13,name+version);
       assert.equal(capabilities.includes('world3d.composableAdvancedShadows'),version>=14,name+version);
+      assert.equal(capabilities.includes('world3d.composableUvTransform'),version>=15,name+version);
+      assert.equal(capabilities.includes('world3d.composableBillboards'),version>=16,name+version);
       assert.equal(capabilities.includes('world3d.composableSsao'),version>=11,name+version);
       assert.equal(capabilities.includes('world3d.composableCustomPost'),version>=11&&name!=='ios',name+version);
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
