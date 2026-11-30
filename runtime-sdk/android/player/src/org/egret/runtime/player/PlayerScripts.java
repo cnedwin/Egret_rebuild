@@ -181,6 +181,8 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
         @JavascriptInterface public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
         @JavascriptInterface public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
+        @JavascriptInterface public int audioLimiterVersion(){return owner.portableAudio.limiterVersion();}
+        @JavascriptInterface public boolean audioLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){return owner.portableAudio.configureLimiter(enabled,threshold,knee,ratio,attack,release);}
         @JavascriptInterface public void started() { owner.ui.post(owner::started); }
         @JavascriptInterface public void failure(String reason) { owner.reportFailure(reason); }
         @JavascriptInterface public void finished(String json) { owner.ui.post(() -> owner.finishClose(json, null)); }

@@ -17,6 +17,13 @@ Native games should retain the gameplay and image quality of the shared Egret 7 
 
 This is a delivery plan, not a current availability table. Platform and device evidence is version-specific; source admission, compilation, simulator, host GPU and physical phone results are distinct.
 
+
+## Delivered scope of the R1–R6 integration
+
+The R1–R6 Android target now has the bounded native source profiles described below: composable resident material/skin/HUD (v1–v12), lighting/shadows/PBR, native UI text/mask/editor, HDR and reflection/depth post, independent trusted GLSL hooks, segmented original geometry, native ETC2, native program preparation, host storage/network/window contracts, optional PCM dynamics, frame pacing and world-only scale. Capabilities are announced by the installed renderer/host, not inferred from the exporter alone. Existing projects continue with the old opt-ins and resource budgets.
+
+R4 environment lighting in this delivered profile consists of the existing sky/ground/ambient radiance and bounded directional/point lights, not environment-map image-based lighting (IBL), cascaded shadows or point-light shadow maps. Those features remain outside this scope. Android combined physical and selected actual original-game GPU evidence are recorded here. HarmonyOS source/build support and iOS Metal/simulator support remain capability-specific: Metal explicitly refuses arbitrary GLES GLSL hooks, custom depth GLSL, GLES world-only scene scale and GLES program prewarm; standalone Android window/keyboard and PCM dynamics are not claimed for iOS. Apple ETC2 is conditional on the device. Full signed physical iPhone/HarmonyOS acceptance and sustained comparative mobile performance remain open. These R1–R6 scoped implementation deliverables do not establish full browser API parity, final original-game APK delivery or human completion of the game.
+
 ## R1: composable resident frame
 
 E3DB reuses the bounded E3DA streamed geometry and instance lanes, independent palette data, ordered draw list and transparent HUD. It does not introduce a new protocol for each material combination. E3D1–E3DA retain their previous admission rules and native ABI.

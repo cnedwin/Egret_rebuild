@@ -153,12 +153,37 @@ impl Voice {
     }
 }
 
+/// Stereo-linked soft-knee compressor. It operates on the summed, mastered
+/// PCM bus before the existing i16 saturation; no callback allocation or delay.
+struct Dynamics {
+    threshold:f32,knee:f32,ratio:f32,attack_coeff:f32,release_coeff:f32,reduction:f32,
+}
+impl Dynamics {
+    fn new(threshold:f32,knee:f32,ratio:f32,attack:f32,release:f32)->Option<Self>{
+        if !(-100.0..=0.0).contains(&threshold)||!(0.0..=40.0).contains(&knee)||!(1.0..=20.0).contains(&ratio)||
+            !(0.0..=1.0).contains(&attack)||!(0.0..=1.0).contains(&release){return None;}
+        let coeff=|seconds:f32|if seconds==0.0{0.0}else{(-1.0/(seconds*RATE as f32)).exp()};
+        Some(Self{threshold,knee,ratio,attack_coeff:coeff(attack),release_coeff:coeff(release),reduction:0.0})
+    }
+    fn gain(&mut self,left:f32,right:f32)->f32{
+        let level=20.0*(left.abs().max(right.abs())/32768.0).max(1.0e-9).log10();
+        let offset=level-self.threshold;
+        let target=if offset<=-self.knee*0.5{0.0}else if self.knee>0.0&&offset<self.knee*0.5{
+            (1.0/self.ratio-1.0)*(offset+self.knee*0.5).powi(2)/(2.0*self.knee)
+        }else{(1.0/self.ratio-1.0)*offset};
+        let coeff=if target<self.reduction{self.attack_coeff}else{self.release_coeff};
+        self.reduction=target+(self.reduction-target)*coeff;
+        10.0f32.powf(self.reduction*0.05)
+    }
+}
+
 struct State {
     voices: Vec<Voice>,
     cache: Vec<(String, Arc<Clip>)>,
     next: u32,
     active: bool,
     master: f32,
+    dynamics:Option<Dynamics>,
     frames: u64,
     audible: u64,
     left_peak: u32,
@@ -186,6 +211,7 @@ impl Mixer {
             next: 1,
             active: true,
             master: 1.0,
+            dynamics:None,
             frames: 0,
             audible: 0,
             left_peak: 0,
@@ -312,6 +338,13 @@ impl Mixer {
         self.0.lock().unwrap().master = value;
         true
     }
+    fn limiter(&self,threshold:f32,knee:f32,ratio:f32,attack:f32,release:f32)->bool{
+        let Some(dynamics)=Dynamics::new(threshold,knee,ratio,attack,release)else{return false;};
+        let mut state=self.0.lock().unwrap();
+        if state.voices.iter().any(|voice|voice.alive&&voice.playing){return false;}
+        state.dynamics=Some(dynamics);true
+    }
+    fn clear_limiter(&self)->bool{let mut state=self.0.lock().unwrap();if state.voices.iter().any(|voice|voice.alive&&voice.playing){return false;}state.dynamics=None;true}
     fn active(&self, value: bool) {
         self.0.lock().unwrap().active = value;
     }
@@ -319,6 +352,7 @@ impl Mixer {
         let mut state = self.0.lock().unwrap();
         state.voices.clear();
         state.cache.clear();
+        if let Some(dynamics)=state.dynamics.as_mut(){dynamics.reduction=0.0;}
     }
     // The realtime callback never waits on filesystem/control work and never allocates.
     // On rare lock contention it outputs silence without advancing voice positions.
@@ -341,8 +375,10 @@ impl Mixer {
                     r += b;
                 }
             }
-            frame[0] = (l * master).round().clamp(-32768.0, 32767.0) as i16;
-            frame[1] = (r * master).round().clamp(-32768.0, 32767.0) as i16;
+            l*=master;r*=master;
+            let gain=state.dynamics.as_mut().map_or(1.0,|dynamics|dynamics.gain(l,r));
+            frame[0] = (l*gain).round().clamp(-32768.0, 32767.0) as i16;
+            frame[1] = (r*gain).round().clamp(-32768.0, 32767.0) as i16;
             let (a, b) = (
                 frame[0].unsigned_abs() as u32,
                 frame[1].unsigned_abs() as u32,
@@ -550,6 +586,12 @@ mod ffi {
         unsafe { m.as_ref() }.is_some_and(|m| m.master(value))
     }
     #[unsafe(no_mangle)]
+    pub extern "C" fn egret_audio_limiter_version()->u32{1}
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_configure_limiter(m:*const Mixer,enabled:bool,threshold:f32,knee:f32,ratio:f32,attack:f32,release:f32)->bool{
+        unsafe{m.as_ref()}.is_some_and(|m|if enabled{m.limiter(threshold,knee,ratio,attack,release)}else{m.clear_limiter()})
+    }
+    #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_active(m: *const Mixer, value: bool) {
         if let Some(m) = unsafe { m.as_ref() } {
             m.active(value);
@@ -619,6 +661,26 @@ mod ffi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_dynamics_preserves_default_pcm_and_applies_the_requested_curve() {
+        assert!(Dynamics::new(f32::NAN,18.0,4.2,0.008,0.22).is_none());
+        let plain=Mixer::new();let limited=Mixer::new();
+        assert!(limited.limiter(-12.0,18.0,4.2,0.008,0.22));
+        for m in [&plain,&limited]{
+            for name in ["a","b"]{let id=m.reserve(0,0,true,1.0,0.0);assert!(m.load(id,name,&wav(&[20000],1,48000)));}
+        }
+        assert!(!limited.limiter(-8.0,4.0,2.0,0.0,0.0),"cannot silently change a live mix");
+        let mut raw=vec![0i16;9600];let mut compressed=vec![0i16;9600];plain.render(&mut raw);limited.render(&mut compressed);
+        assert!(raw.iter().all(|sample|*sample==32767));
+        assert!(compressed.chunks_exact(2).all(|stereo|stereo[0]==stereo[1]));
+        assert!((9000..17000).contains(compressed.last().unwrap()));
+        let mut curve=Dynamics::new(-12.0,18.0,4.2,0.0,0.22).unwrap();
+        let loud=curve.gain(40000.0,40000.0);let released=curve.gain(1000.0,1000.0);
+        assert!(loud<0.5&&released>loud&&released<0.5);
+        for _ in 0..48000{curve.gain(0.0,0.0);}
+        assert!(curve.gain(1000.0,1000.0)>0.98);
+    }
 
     #[test]
     fn terminal_output_cannot_be_resumed_or_poison_replacement() {

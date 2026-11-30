@@ -35,6 +35,27 @@ test('missing actual capabilities refuse before setup, even with a caller claim'
   assert.equal(setup, 0);
 });
 
+test('native PCM dynamics requires a complete actual audio service, not a capability claim',async()=>{
+  let setups=0;
+  const definition=defineSharedGame({width:1,height:1,requires:['audio.nativeDynamics'],create(){setups++;return {};}});
+  const partial={limiter(){return true;}};
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:['audio.nativeDynamics'],audio:partial})),
+    {code:'SHARED_GAME_CAPABILITY_MISSING',missing:['audio.nativeDynamics']});
+  const session=createHarmonySession(async h=>{
+    assert.ok(!h.sharedGameCapabilities.includes('audio.nativeDynamics'));
+    await assert.rejects(openSharedGame(definition,h),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:['audio.nativeDynamics']});
+    return openSharedGame(defineSharedGame({width:1,height:1,requires:['ui'],create(){return {};}}),h);
+  },{},undefined,false,partial);
+  try{await session.ready;}finally{await session.close();}
+  assert.equal(setups,0);
+  const complete={...partial,play(){},gain(){},stop(){},alive(){},master(){}};
+  const accepted=createHarmonySession(async h=>{
+    assert.ok(h.sharedGameCapabilities.includes('audio.nativeDynamics'));
+    return openSharedGame(definition,h);
+  },{},undefined,false,complete);
+  try{await accepted.ready;}finally{await accepted.close();}
+  assert.equal(setups,1);
+});
 test('one captured tick survives presentation retry, pauses, closes once and permits a new game', async () => {
   let now = 10, setup = 0, closed = 0, retired = 0, fail = true;
   const updates = [], events = [], frames = [];

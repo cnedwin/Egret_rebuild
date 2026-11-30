@@ -5,7 +5,7 @@ import {encodeWav} from '@egret/engine/kit';
 import {createNativeAudio} from './native-audio.mjs';
 
 const wave = samples => encodeWav([Float32Array.from(samples)], 8000);
-function fixture({files = {}, ...options} = {}) {
+function fixture({files = {},limiterSupported=false, ...options} = {}) {
   let time = 0, state = 'running', id = 0;
   const controller = new AbortController(), voices = new Map(), calls = [], listeners = new Set(), ticks = new Set();
   const audio = {
@@ -18,6 +18,7 @@ function fixture({files = {}, ...options} = {}) {
     alive(id) {return voices.has(id);},
     master(value) {calls.push(['master',value]);return true;}
   };
+  if(limiterSupported)audio.limiter=settings=>{calls.push(['limiter',settings]);return true;};
   const assets = {
     async *readChunks(path,signal) {
       if (!(path in files)) throw Error('missing '+path);
@@ -30,13 +31,28 @@ function fixture({files = {}, ...options} = {}) {
     async readText(path,signal) {signal.throwIfAborted();return new TextDecoder().decode(files[path]);}
   };
   const output = createNativeAudio({audio,assets,signal:controller.signal},{clock:()=>time,...options});
-  return {output,calls,voices,controller,
+  return {output,calls,voices,controller,host:{audio,assets,signal:controller.signal},
     tick(at) {time=at;for(const fn of [...ticks]) fn();},
     setState(value,at=time) {time=at;state=value;for(const fn of [...listeners]) fn(value);},
     get listeners() {return listeners.size+ticks.size;}
   };
 }
 
+test('native dynamics explicitly admits the original profile and retires its owner',()=>{
+  const settings={threshold:-12,knee:18,ratio:4.2,attack:.008,release:.22};
+  assert.throws(()=>fixture({limiter:settings,requireLimiter:true}),/dynamics unavailable/);
+  assert.throws(()=>fixture({limiter:{ratio:0}}),/ratio/);
+  const f=fixture({limiterSupported:true,limiter:settings,requireLimiter:true});
+  assert.equal(f.output.limitations.limiter,true);assert.deepEqual(f.calls.find(row=>row[0]==='limiter'),['limiter',settings]);
+  f.output.dispose();assert.deepEqual(f.calls.at(-1),['limiter',null]);
+});
+
+test('a failed native dynamics retirement cannot admit a second owner with stale processing',()=>{
+  const f=fixture({limiterSupported:true,limiter:true,requireLimiter:true});
+  f.host.audio.limiter=()=>false;
+  assert.throws(()=>f.output.dispose(),/cleanup|retire/i);
+  assert.throws(()=>createNativeAudio(f.host),/One native mixer/);
+});
 test('reuse core mixer buses, fades, music crossfade, voice ends, and exact packaged playback', async () => {
   const f=fixture({files:{'score.wav':wave([0,0.1,0.2,0.3]),'road.wav':wave([0.3,0.2,0.1,0])},
     volume:0.8,buses:[{name:'music',volume:0.5},{name:'menu',volume:1}]});

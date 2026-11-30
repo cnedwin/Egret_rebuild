@@ -28,6 +28,6 @@ TIL1 是 WFX1 类型段，顺序值 10，位于现有材质、后处理、采样
 
 ## 验证（2026-11-30）
 
-Windows NVIDIA GeForce RTX 5090 Laptop GPU（ANGLE GLES 3.0 / D3D11）实体显卡运行原创夹具 runtime-sdk/ios/tiled-light-metal-fixtures.mjs，主视口 145 × 97、独立反射器 81 × 65，共十种状态。单个有效直接点光源与其转至第九个分块光源后的整图逐字节相同。移动分块光源改变 2916 像素，对应直接光源及重返场景后画面完全相同。增加 16 个仅在相机附近的无关光源，使主视图及镜像产生不同的选择，各有九个额外光源，整图仍与原单有效直接光源逐字节相同。移除有效光源改变主视图及反射 5805 像素，重返后恢复原图。五次独立上下文恢复整图逐字节相同。两场景几何驻留有效载荷为 296 / 2072 字节，后续几何批次零字节，切换至独立 HUD 后全部回收。见[测量记录](../../../verification/devices/rsdk-native-composable-tiled-lights-20261130.json)。
+Windows NVIDIA GeForce RTX 5090 Laptop GPU（ANGLE GLES 3.0 / D3D11）实体显卡运行原创夹具 runtime-sdk/ios/tiled-light-metal-fixtures.mjs，主视口 145 × 97、独立反射器 81 × 65，共十种状态。单个有效直接点光源与其转至第九个分块光源后的整图逐字节相同。移动分块光源改变 2916 像素，对应直接光源及重返场景后画面完全相同。增加 16 个仅在相机附近的无关光源，使主视图及镜像产生不同的选择，各有九个额外光源，整图仍与原单有效直接光源逐字节相同。移除有效光源改变主视图及反射 5805 像素，重返后恢复原图。五次独立上下文恢复整图逐字节相同。两场景几何驻留有效载荷为 296 / 2072 字节，后续几何批次零字节，切换至独立 HUD 后全部回收。见[测量记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-tiled-lights-20261130.json)。
 
 共享夹具也接入 Metal 工程检查。Windows GLES 结果、Java 测试和 Android／Harmony ARM64 交叉检查均不替代 Apple、Android 或 Harmony 实体设备性能及完整游戏验收。

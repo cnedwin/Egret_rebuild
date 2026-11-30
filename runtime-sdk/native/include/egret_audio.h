@@ -26,6 +26,8 @@ bool egret_audio_alive(const EgretAudioMixer*, uint32_t);
 bool egret_audio_stop(const EgretAudioMixer*, uint32_t);
 bool egret_audio_gain(const EgretAudioMixer*, uint32_t, float);
 bool egret_audio_master(const EgretAudioMixer*, float);
+uint32_t egret_audio_limiter_version(void);
+bool egret_audio_configure_limiter(const EgretAudioMixer*,bool enabled,float threshold,float knee,float ratio,float attack,float release);
 void egret_audio_active(const EgretAudioMixer*, bool);
 void egret_audio_clear(const EgretAudioMixer*);
 typedef enum {

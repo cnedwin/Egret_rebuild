@@ -62,7 +62,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
   };
   const available = [...shared];
   available.push('host.textEditor');
-  if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm');
+  if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
   if (android) available.push(...androidEffects,...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');

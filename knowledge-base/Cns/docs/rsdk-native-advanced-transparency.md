@@ -23,6 +23,6 @@ C 接口 `egret_world3d_get_depth_write(world, drawIndex)` 返回 1 / 0，绘制
 
 ## 验证（2026-11-30）
 
-Windows NVIDIA GeForce RTX 5090 Laptop GPU 实体显卡、ANGLE GLES 3.0 / D3D11 环境，原创程序化夹具 `runtime-sdk/ios/transparency-metal-fixtures.mjs` 验证实例写深度、普通绘制写深度、均不写深度、加色 HDR 和恢复不透明五种状态，共十个分析像素探点（最大通道误差 1）。首帧几何批次 332 字节，几何驻留 296 字节，活跃实例行 80 字节；后续几何批次为零。逐帧实例上传 80/0/0/16/16 字节。每个状态实际绘制三次，其中一次实例化。三次独立设备上下文重建后整图逐字节相同；切换到独立 HUD 后几何及行驻留均为零。见[测量记录](../../../verification/devices/rsdk-native-advanced-transparency-20261130.json)。
+Windows NVIDIA GeForce RTX 5090 Laptop GPU 实体显卡、ANGLE GLES 3.0 / D3D11 环境，原创程序化夹具 `runtime-sdk/ios/transparency-metal-fixtures.mjs` 验证实例写深度、普通绘制写深度、均不写深度、加色 HDR 和恢复不透明五种状态，共十个分析像素探点（最大通道误差 1）。首帧几何批次 332 字节，几何驻留 296 字节，活跃实例行 80 字节；后续几何批次为零。逐帧实例上传 80/0/0/16/16 字节。每个状态实际绘制三次，其中一次实例化。三次独立设备上下文重建后整图逐字节相同；切换到独立 HUD 后几何及行驻留均为零。见[测量记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-advanced-transparency-20261130.json)。
 
 共享夹具也接入 Metal 工程测试；Apple 硬件与移动端玩法及性能是独立验收，不能由 Windows GLES3 推导。原生宿主单测与交叉构建验证对应协议行为，不等于完整游戏验收。

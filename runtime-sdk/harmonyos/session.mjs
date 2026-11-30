@@ -57,7 +57,8 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       audioGain: (id, value) => audio.gain(id, value),
       audioStop: id => audio.stop(id),
       audioAlive: id => audio.alive(id),
-      audioMaster: value => audio.master(value)
+      audioMaster: value => audio.master(value),
+      ...(typeof audio.limiter==='function'&&{audioLimiter:(...args)=>audio.limiter(...args)})
     }),
     upload(slot, width, height, data, worldColor = false, worldData = false) {
       (published ??= []).push({ slot, width, height, data, ...(worldColor && { worldColor }), ...(worldData && { worldData }) });

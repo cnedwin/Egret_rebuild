@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared vocabulary for packaging diagnostics and the negotiated game entry.
 export const SHARED_GAME_CAPABILITIES = Object.freeze([
-  'assets', 'input.touch', 'storage', 'audio', 'ui', 'ui.text', 'ui.glyphs', 'ui.alphaMask', 'images', 'network',
+  'assets', 'input.touch', 'storage', 'audio','audio.nativeDynamics', 'ui', 'ui.text', 'ui.glyphs', 'ui.alphaMask', 'images', 'network',
   'world3d', 'world3d.skinning', 'world3d.residentGeometry', 'world3d.streamGeometry',
   'world3d.advanced', 'world3d.transparent', 'world3d.customFragment', 'world3d.planarReflection', 'world3d.instancing', 'world3d.mixedMaterials', 'world3d.composable', 'world3d.composableLighting', 'world3d.composableShadows', 'world3d.composablePbrMaps', 'world3d.composableParticles', 'world3d.composableReflection', 'world3d.composablePost', 'world3d.composableSamplers', 'world3d.composableAdvancedTransparency', 'world3d.composableGlslHooks','world3d.composableTiledLights','world3d.composableSsao','world3d.composableCustomPost','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.composableSceneScale','world3d.segmentedGeometry',
   'host.textEditor','world3d.nativeProgramPrewarm','host.windowControls','input.keyboard'
@@ -29,6 +29,7 @@ export function usableSharedGameCapabilities(host, declared, raster = host.raste
       case 'assets': return methods(host.assets,assetMethods);
       case 'storage': return methods(host.storage,saveMethods);
       case 'audio': return methods(host.audio,audioMethods);
+      case 'audio.nativeDynamics': return methods(host.audio,[...audioMethods,'limiter','subscribe','onTick']);
       case 'ui.text': return hasRunRaster(raster);
       case 'ui.glyphs': return methods(host.text,['rasterizeGlyphs']);
       case 'images': return methods(host.images,['decode','page','updateRegion']);
@@ -41,10 +42,13 @@ export function usableSharedGameCapabilities(host, declared, raster = host.raste
 
 /** Translate bridge operations and the renderer's already selected profile, not a platform-name guess. */
 export function portableSharedGameCapabilities(bridge, rendererCapabilities = []) {
-  const capabilities = new Set(['ui','input.touch', ...validateSharedGameCapabilities(rendererCapabilities)]);
+  const capabilities = new Set(['ui','input.touch', ...validateSharedGameCapabilities(rendererCapabilities).filter(id=>id!=='audio.nativeDynamics')]);
   if (methods(bridge,['readText','readBytes','openChunks','nextChunk','takeTextResult','cancelReadText'])) capabilities.add('assets');
   if (methods(bridge,['saveRead','saveWrite','saveRemove'])) capabilities.add('storage');
-  if (methods(bridge,['audioPlay','audioGain','audioStop','audioAlive','audioMaster'])) capabilities.add('audio');
+  if (methods(bridge,['audioPlay','audioGain','audioStop','audioAlive','audioMaster'])) {
+    capabilities.add('audio');
+    if(typeof bridge.audioLimiter==='function')capabilities.add('audio.nativeDynamics');
+  }
   return Object.freeze([...capabilities]);
 }
 

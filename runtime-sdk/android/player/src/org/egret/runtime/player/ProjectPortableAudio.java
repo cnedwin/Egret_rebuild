@@ -35,6 +35,7 @@ final class ProjectPortableAudio {
     private int next, sourceBytes, cacheBytes, starts, releases, refused;
     private boolean foreground, closed, volumeQueued, transportQueued;
     private double master = 1;
+    private boolean dynamicsRequired;
 
     private static final class Voice {
         final int id;
@@ -89,6 +90,7 @@ final class ProjectPortableAudio {
             if (bytes == null) bytes = project.readDeclared(path, MAX_ASSET_BYTES);
             if (PlayerPcmAudio.wave(bytes)
                     && admitPcm(voice, pcm.prepare(path, bytes, first, count, voice.loop, gain, voice.pan))) return;
+            synchronized(this){if(dynamicsRequired){if(current(voice))refuse(voice);return;}}
             // AAudio or the shared PCM format may be unavailable. Keep the existing
             // MediaPlayer path for whole compressed clips and unsupported WAV formats.
             byte[] sound = ProjectAudioClip.frames(bytes, first, count);
@@ -199,6 +201,11 @@ final class ProjectPortableAudio {
         if (closed || !volume(value)) return false;
         if (master != value) { master = value; pcm.master(master); queueVolume(); }
         return true;
+    }
+    int limiterVersion(){return pcm.limiterVersion();}
+    synchronized boolean configureLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){
+        prunePcm();if(closed||!voices.isEmpty()||!pcm.configureLimiter(enabled,threshold,knee,ratio,attack,release))return false;
+        dynamicsRequired=enabled;return true;
     }
 
     private void queueVolume() {

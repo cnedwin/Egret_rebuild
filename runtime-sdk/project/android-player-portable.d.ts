@@ -52,6 +52,7 @@ declare module '@egret/android-player-portable' {
       stop(voice:number):boolean;
       alive(voice:number):boolean;
       master(value:number):boolean;
+      limiter?(options:Readonly<{threshold:number;knee:number;ratio:number;attack:number;release:number}>|null):boolean;
     }>;
   };
   export type PortableImagePage = Readonly<{slot:number;source:ImageData2D;width:number;height:number;pixels:()=>Uint8Array}>;
