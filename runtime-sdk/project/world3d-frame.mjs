@@ -18,7 +18,7 @@ const MAGIC = 0x31443345,
   SKINNED_DELTA_MAGIC = 0x36443345,
   STREAM_MAGIC = 0x37443345,
   FX_MAGIC = 0x38443345,
-  BATCH_MAGIC = 0x31473345;
+  BATCH_MAGIC = 0x31473345, SEGMENT_MAGIC=0x32473345;
 const HEADER = 160,
   DRAW = 88,
   TEXTURED_DRAW = 96,
@@ -27,7 +27,9 @@ const HEADER = 160,
   BYTE_LIMIT = 360472,
   TEXTURED_BYTE_LIMIT = 2 * 1024 * 1024,
   RESIDENT_LIMIT = 16 * 1024 * 1024,
-  BATCH_HEADER = 24;
+  BATCH_HEADER = 24, SEGMENT_HEADER = 32,
+  SEGMENT_PAYLOAD = TEXTURED_BYTE_LIMIT - SEGMENT_HEADER, SEGMENT_RESIDENT_LIMIT = 64 * 1024 * 1024,
+  MAX_SEGMENT_BATCHES = 128;
 const hudFormats = new Set([0x32524745, 0x33524745, 0x34524745, 0x35524745, 0x36524745]);
 
 function reject(reason) {
@@ -44,7 +46,7 @@ function colorByte(linear) {
   if (!Number.isFinite(linear) || linear < 0 || linear > 1) reject('background component');
   return Math.round(255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055));
 }
-function packGeometry(cache, geometry, texturedFormat, skinFormat) {
+function packGeometry(cache, geometry, texturedFormat, skinFormat, segmented) {
   const stride = skinFormat ? 68 : texturedFormat ? 32 : 24;
   const joints = skinFormat ? geometry.getAttribute('joints') : undefined;
   const weights = skinFormat ? geometry.getAttribute('weights') : undefined;
@@ -95,7 +97,7 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   const length = 12 + positions.count * stride + index.count * 4;
   if (
     length >
-    (skinFormat ? TEXTURED_BYTE_LIMIT - BATCH_HEADER :
+    (segmented ? RESIDENT_LIMIT : skinFormat ? TEXTURED_BYTE_LIMIT - BATCH_HEADER :
       (texturedFormat ? TEXTURED_BYTE_LIMIT : BYTE_LIMIT) - HEADER - (texturedFormat ? TEXTURED_DRAW : DRAW) - 24)
   )
     reject('geometry exceeds frame budget');
@@ -257,11 +259,21 @@ function encodeSamplers(items) {
 }
 
 // Batches reference immutable definitions until requested by a host; no combined checkpoint is allocated.
-function planBatches(geometries, acknowledged) {
+function planBatches(geometries, acknowledged, segmented=false) {
   const batches = [];
   let batch;
   for (const [geometry, bytes] of geometries) {
     if (acknowledged?.get(geometry.id) === bytes) continue;
+    if (segmented) {
+      // One exact original definition per sequence; bounded wire chunks do not
+      // rewrite topology, IDs, vertex layout, skin or index order.
+      for(let offset=0;offset<bytes.length-12;offset+=SEGMENT_PAYLOAD) {
+        const length=Math.min(SEGMENT_PAYLOAD,bytes.length-12-offset);
+        batches.push({definition:bytes,offset,length:SEGMENT_HEADER+length});
+      }
+      if(batches.length>MAX_SEGMENT_BATCHES)reject('segmented geometry packet count');
+      continue;
+    }
     if (!batch || batch.length + bytes.length > TEXTURED_BYTE_LIMIT) {
       batch = { length: BATCH_HEADER, definitions: [] };
       batches.push(batch);
@@ -283,7 +295,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, segmentedGeometry=false } = {}) {
+  if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composable))reject('segmented geometry requires an explicit composable frame');
+  const residentLimit=segmentedGeometry?SEGMENT_RESIDENT_LIMIT:RESIDENT_LIMIT;
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
   if(typeof composableHdrInstances!=='boolean'||(composableHdrInstances&&!composable))reject('HDR instance colors require an explicit composable frame');
   if(typeof composableLargeInstances!=='boolean'||(composableLargeInstances&&!composable))reject('large instances require an explicit composable frame');
@@ -438,6 +452,19 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const limit = extended ? TEXTURED_BYTE_LIMIT : BYTE_LIMIT;
     const geometryBytes = new Map();
     let size = HEADER + (skinFormat ? 4 : 0) + drawBytes * items.length + lightingBytes + hud.byteLength;
+    // Refuse an over-budget segmented visible set before allocating any new
+    // packed definition. The legacy profile retains its historical admission.
+    if(segmentedGeometry) {
+      const unique=new Set();let charged=0;
+      for(const {geometry} of items) {
+        if(unique.has(geometry))continue;
+        unique.add(geometry);
+        const length=12+68*(geometry.getAttribute('position')?.count??NaN)+4*(geometry.index?.count??NaN);
+        if(!Number.isSafeInteger(length)||length>RESIDENT_LIMIT)reject('geometry exceeds frame budget');
+        charged+=length;
+        if(unique.size>64||charged>residentLimit)reject('visible geometry exceeds residency budget');
+      }
+    }
     let totalGeometry = 0;
     let reusedCount = 0, reusedBytes = 0;
     const base = previous?.format === format ? acknowledged : undefined;
@@ -446,7 +473,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
       supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency,Boolean(hookRegistry));
-      const packed = packGeometry(cache, item.geometry, extended, skinFormat);
+      const packed = packGeometry(cache, item.geometry, extended, skinFormat, segmentedGeometry);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)
         reject('ordinary skinning still requires its explicit profile');
@@ -462,7 +489,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         const bytes = packed.bytes;
         size += bytes.length;
         totalGeometry += bytes.length;
-        if (totalGeometry > RESIDENT_LIMIT) reject('visible geometry exceeds residency budget');
+        if (totalGeometry > residentLimit) reject('visible geometry exceeds residency budget');
         if (geometryBytes.size >= 64) reject('more than 64 distinct visible geometries in the frame');
         geometryBytes.set(item.geometry, bytes);
         if (base?.get(item.geometry) === bytes) {
@@ -484,7 +511,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if (streamBase && retainHidden && retained !== streamBase) {
         let length = 0;
         for (const definition of retained.values()) length += definition.byteLength;
-        if (retained.size > 64 || length > RESIDENT_LIMIT) {
+        if (retained.size > 64 || length > residentLimit) {
           // Atomic rollover. Reset the receiver to this tick's visible set before acknowledging it.
           streamBase = undefined;
           retained = mergeStreamDefinitions(geometryBytes);
@@ -498,7 +525,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const instanceGroups=instances?.groups(items,previous?.format===streamFormat && acknowledged ? previous.instances : undefined);
     const instanceSection=instanceGroups && encodeInstanceSection(instanceGroups,streamBase ? previous.instances : undefined,composableLargeInstances,composableHdrInstances);
     if (instanceSection) size+=4+instanceSection.byteLength;
-    const batches = stream ? planBatches(geometryBytes, streamBase) : undefined;
+    const batches = stream ? planBatches(geometryBytes, streamBase, segmentedGeometry) : undefined;
     const delta = !stream && reusedCount > 0;
     const packetSize = stream ? size - totalGeometry + 12 : delta ? size - reusedBytes + 4 : size;
     const recoverySize=packetSize+(recoveryAux ? recoveryAux.length-lightingBytes : 0)+
@@ -537,7 +564,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     vector(v, 148, list.ambient, 3);
     let offset = HEADER;
     if (stream) {
-      v.setUint32(offset, (streamBase ? 0 : 1) | (retainHidden ? 2 : 0), true);
+      v.setUint32(offset, (streamBase ? 0 : 1) | (retainHidden ? 2 : 0) | (segmentedGeometry ? 4 : 0), true);
       v.setUint32(offset + 4, streamBase ? previousFrameId : 0, true);
       v.setUint32(offset + 8, batches.length, true);
       offset += 12;
@@ -622,6 +649,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const batch = previous.batches[ordinal];
     const bytes = new Uint8Array(batch.length);
     const view = new DataView(bytes.buffer);
+    if(segmentedGeometry) {
+      const original=new DataView(batch.definition.buffer,batch.definition.byteOffset,12);
+      [SEGMENT_MAGIC,frameId,ordinal,previous.batches.length,original.getUint32(0,true),
+        original.getUint32(4,true),original.getUint32(8,true),batch.offset]
+        .forEach((value,index)=>view.setUint32(index*4,value,true));
+      bytes.set(batch.definition.subarray(12+batch.offset,12+batch.offset+batch.length-SEGMENT_HEADER),SEGMENT_HEADER);
+      return bytes;
+    }
     [BATCH_MAGIC, frameId, ordinal, previous.batches.length, batch.definitions.length, SKINNED_MAGIC]
       .forEach((value, index) => view.setUint32(index * 4, value, true));
     let offset = BATCH_HEADER;
@@ -634,7 +669,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
 
   encode.recover = (epoch, frameId) => {
     if (previous?.streamDraw && previous.epoch === epoch && previous.id === frameId) {
-      previous.batches = planBatches(previous.geometry);
+      previous.batches = planBatches(previous.geometry,undefined,segmentedGeometry);
       let source=previous.streamDraw;
       if (previous.instances) {
         // Rebuild the sidecar from the original captured active rows, never

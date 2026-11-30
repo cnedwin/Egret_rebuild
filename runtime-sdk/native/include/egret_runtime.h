@@ -29,6 +29,10 @@ uint32_t egret_renderer_world_instancing_version(void);
 uint32_t egret_renderer_world_mixed_materials_version(void);
 /* Independent E3DB composable material, skin, instance and HUD profile. */
 uint32_t egret_renderer_world_composable_version(void);
+/* Independent E3G2 admission and live transaction payload counters. */
+uint32_t egret_renderer_world_segmented_geometry_version(void);
+size_t egret_renderer_world_staged_geometry_bytes(const EgretRenderer *renderer);
+size_t egret_renderer_world_geometry_assembly_peak(const EgretRenderer *renderer);
 /* Separate trusted project GLSL hook compiler capability, GLES only. */
 uint32_t egret_renderer_world_composable_glsl_hooks_version(void);
 /* Committed instance-store allocation and actual accepted-frame native calls.

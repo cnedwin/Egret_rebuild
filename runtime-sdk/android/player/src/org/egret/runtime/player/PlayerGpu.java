@@ -29,6 +29,8 @@ final class PlayerGpu {
         try { return worldMixedMaterialsVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
     }
+    private static native int worldSegmentedGeometryVersionNative();
+    static int worldSegmentedGeometryVersion(){try{return worldSegmentedGeometryVersionNative();}catch(UnsatisfiedLinkError ignored){return 0;}}
     private static native int worldComposableVersionNative();
     static int worldComposableVersion() {
         try { return worldComposableVersionNative(); }

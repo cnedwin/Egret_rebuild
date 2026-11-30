@@ -491,7 +491,34 @@ public final class ProjectReplayTapeTest {
         return b;
     }
 
+    private static void segmentedTransport() throws Exception {
+        final int max=2*1024*1024,chunk=max-32,vertices=32000,indices=3,total=vertices*68+indices*4;
+        ByteBuffer first=ByteBuffer.allocate(max).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer second=ByteBuffer.allocate(32+total-chunk).order(ByteOrder.LITTLE_ENDIAN);
+        first.putInt(WorldProjectPacket.SEGMENT_MAGIC).putInt(38).putInt(0).putInt(2).putInt(17).putInt(vertices).putInt(indices).putInt(0);
+        second.putInt(WorldProjectPacket.SEGMENT_MAGIC).putInt(38).putInt(1).putInt(2).putInt(17).putInt(vertices).putInt(indices).putInt(chunk);
+        ByteBuffer draw=ByteBuffer.allocate(208).order(ByteOrder.LITTLE_ENDIAN);
+        draw.putInt(0,WorldProjectPacket.COMPOSABLE_STREAM_MAGIC).putInt(4,38).putInt(8,24).putInt(160,7).putInt(168,2);
+        WorldProjectPacket.Batches batches=new WorldProjectPacket.Batches();
+        invalidBatch(()->batches.add(1,second,second.array()));
+        batches.add(1,first,first.array());invalidBatch(()->batches.finish(1,draw));
+        batches.add(1,first,first.array());second.putInt(28,0);invalidBatch(()->batches.add(1,second,second.array()));second.putInt(28,chunk);
+        batches.add(1,first,first.array());batches.add(1,second,second.array());
+        byte[][] accepted=batches.finish(1,draw);require(accepted[0]==first.array()&&accepted[1]==second.array());
+        require(WorldProjectPacket.byteLimit(WorldProjectPacket.SEGMENT_MAGIC)==max);
+        batches.add(1,first,first.array());batches.add(1,second,second.array());draw.putInt(160,3);
+        invalidBatch(()->batches.finish(1,draw));draw.putInt(160,7);
+        draw.putInt(168,129);invalidBatch(()->WorldProjectPacket.batchCount(draw));
+        draw.putInt(168,2);draw.putInt(0,WorldProjectPacket.INSTANCE_STREAM_MAGIC);invalidBatch(()->WorldProjectPacket.batchCount(draw));
+        draw.putInt(0,WorldProjectPacket.COMPOSABLE_STREAM_MAGIC);
+        draw.putInt(160,6).putInt(164,37);ByteBuffer reset=ByteBuffer.wrap(draw.array().clone()).order(ByteOrder.LITTLE_ENDIAN);
+        reset.putInt(160,7).putInt(164,0);require(WorldProjectPacket.recovers(draw,reset));reset.putInt(160,3);require(!WorldProjectPacket.recovers(draw,reset));
+        ProjectReplayTape.Recorder recorder=new ProjectReplayTape.Recorder(W,H);
+        reject(()->recorder.add(new PlayerGraphics.Frame(1,draw.array(),Collections.emptyMap(),accepted)));require(recorder.size()==0);
+    }
+
     private static void streamedTransport(File directory) throws Exception {
+        segmentedTransport();
         WorldProjectPacket.Batches batches = new WorldProjectPacket.Batches();
         ByteBuffer first = batchHeader(0, 0, 2), second = batchHeader(0, 1, 2);
         ByteBuffer draw = ByteBuffer.allocate(200).order(ByteOrder.LITTLE_ENDIAN);

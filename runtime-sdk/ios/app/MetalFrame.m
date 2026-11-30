@@ -144,6 +144,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     else [_worldPages removeObjectForKey:@(slot)];
     return YES;
 }
+- (NSUInteger)stagedGeometryPayloadBytes {return egret_world3d_staged_geometry_bytes(_worldDecoder);}
+- (NSUInteger)geometryAssemblyPeakBytes {return egret_world3d_geometry_assembly_peak(_worldDecoder);}
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
 - (NSUInteger)postTargetCount { return _world.postTargetCount; }
 - (NSUInteger)postTargetAllocations { return _world.postTargetAllocations; }

@@ -50,6 +50,9 @@ JNIEXPORT jint JNICALL METHOD(worldMixedMaterialsVersionNative)(JNIEnv *env, jcl
     return (jint)egret_renderer_world_mixed_materials_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(worldSegmentedGeometryVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_segmented_geometry_version();
+}
 JNIEXPORT jint JNICALL METHOD(worldComposableVersionNative)(JNIEnv *env, jclass cls) {
     return (jint)egret_renderer_world_composable_version();
 }

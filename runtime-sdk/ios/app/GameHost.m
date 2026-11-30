@@ -54,7 +54,7 @@ static uint32_t packetWord(NSData *data,NSUInteger offset) {
     return value;
 }
 static NSUInteger streamHeaderLength(uint8_t format) {
-    return format == '7' ? 176u : (format == '9' || format == 'A' ? 184u : 0u);
+    return format == '7' ? 176u : (format == '9' || format == 'A' || format=='B' ? 184u : 0u);
 }
 static BOOL streamDraw(NSData *packet) {
     return packet.length >= 4 && !memcmp(packet.bytes,"E3D",3) &&
@@ -389,6 +389,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"editorWake"] = ^{ [owner queueEditorDrain]; };
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
+    bridge[@"worldSegmentedGeometryVersion"] = ^uint32_t { return egret_world3d_segmented_geometry_version(); };
     bridge[@"worldComposableVersion"] = ^uint32_t { return egret_world3d_composable_version(); };
     bridge[@"projectMaskVersion"] = ^uint32_t { return egret_frame2d_project_mask_version(); };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
@@ -505,7 +506,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _streamBatches = _streamBatchBytes = _largestBatch = 0;
 #endif
     if (streamDraw(packet)) {
-        if (packet.length < streamHeaderLength(((const uint8_t *)packet.bytes)[3]) || packetWord(packet,160) > 3 || packetWord(packet,168) > 64) {
+        const uint8_t format=((const uint8_t *)packet.bytes)[3];
+        const BOOL segmented=packet.length>=172&&format=='B'&&(packetWord(packet,160)&4u);
+        if (packet.length < streamHeaderLength(format) || packetWord(packet,160) > (segmented?7u:3u) || packetWord(packet,168) > (segmented?128u:64u)) {
             [_frame discardBatches];
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:1
                 userInfo:@{NSLocalizedDescriptionKey:@"Invalid World3D stream envelope"}];
@@ -518,7 +521,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
             // Copy one JS-owned buffer, admit and upload it, then retire the temporary copy.
             // No drawable command is encoded until every batch validates against this draw.
             NSData *batch = [self batchFor:frameId ordinal:i];
-            if (batch.length < 24 || memcmp(batch.bytes,"E3G1",4) || packetWord(batch,4)!=frameId ||
+            if (batch.length < (segmented?36u:24u) || memcmp(batch.bytes,segmented?"E3G2":"E3G1",4) || packetWord(batch,4)!=frameId ||
                 packetWord(batch,8)!=i || packetWord(batch,12)!=count) {
                 stageError = [NSError errorWithDomain:@"EgretFrame" code:1
                     userInfo:@{NSLocalizedDescriptionKey:@"Unexpected World3D geometry batch"}];
@@ -552,7 +555,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         uint32_t frameId;
         memcpy(&frameId,header+4,sizeof(frameId));
         NSData *full = [self recoveryPacket:frameId];
-        const char *expected = header[3] == '7' ? "E3D7" : header[3] == '9' ? "E3D9" : header[3] == 'A' ? "E3DA" :
+        const char *expected = header[3] == '7' ? "E3D7" : header[3] == '9' ? "E3D9" : header[3] == 'A' ? "E3DA" : header[3]=='B' ? "E3DB" :
             (header[3] == '3' ? "E3D1" : header[3] == '4' ? "E3D2" : "E3D5");
         NSUInteger streamLength = streamHeaderLength(header[3]);
         if (full.length < 8 || memcmp(full.bytes,expected,4) ||

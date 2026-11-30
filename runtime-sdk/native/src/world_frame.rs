@@ -2,6 +2,9 @@
 //! E3D1/2 are self-contained. E3D3/4 add a confirmed predecessor and send
 //! only the changed definitions, with a complete visible draw list and overlay.
 use std::collections::{BTreeMap, BTreeSet};
+#[path = "world_segmented.rs"]
+mod segmented;
+use segmented::{SegmentSequence,SEGMENTED_LIMIT,MAX_SEGMENT_BATCHES};
 #[path = "world_lighting.rs"]
 pub(crate) mod lighting;
 #[path = "world_reflection.rs"]
@@ -126,6 +129,7 @@ pub(crate) struct WorldFrame<'a> {
     pub format: u32,
     pub batches: Option<u32>,
     pub retain_undrawn: bool,
+    pub segmented_geometry: bool,
     pub palettes: Vec<Vec<[f32; 16]>>,
     pose_bytes: usize,
     pub live_ids: BTreeSet<u32>,
@@ -404,11 +408,12 @@ impl UploadSequence {
 // begins only an empty transaction. Any failure retires the entire candidate.
 pub(crate) struct StagedMeshes<M> {
     sequence: UploadSequence,
+    segments: SegmentSequence,
     pub meshes: BTreeMap<u32, M>,
 }
 
 impl<M> Default for StagedMeshes<M> {
-    fn default() -> Self { Self { sequence: UploadSequence::default(), meshes: BTreeMap::new() } }
+    fn default() -> Self { Self { sequence: UploadSequence::default(), segments:SegmentSequence::default(), meshes: BTreeMap::new() } }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -419,11 +424,23 @@ impl<M> StagedMeshes<M> {
         self.meshes.values().for_each(destroy);
         self.meshes.clear();
         self.sequence = UploadSequence::default();
+        self.segments = SegmentSequence::default();
     }
 
     pub fn stage(&mut self, bytes: &[u8], mut upload: impl FnMut(&Geometry<'_>) -> Option<M>,
                  destroy: impl FnMut(&M)) -> Result<(), StageError> {
         let result = (|| {
+            if bytes.starts_with(b"E3G2") {
+                if self.sequence.total!=0{return Err(StageError::Invalid);}
+                self.segments.append(bytes).ok_or(StageError::Invalid)?;
+                if let Some(complete)=self.segments.completed(){
+                    let (_,definitions)=geometry_list(complete,1,SKIN_STRIDE).ok_or(StageError::Invalid)?;
+                    let geometry=&definitions[0];
+                    self.meshes.insert(geometry.id,upload(geometry).ok_or(StageError::Upload)?);
+                }
+                return Ok(());
+            }
+            if self.segments.active(){return Err(StageError::Invalid);}
             let batch = GeometryBatch::parse(bytes).ok_or(StageError::Invalid)?;
             if !self.sequence.append(&batch) { return Err(StageError::Invalid); }
             for definition in &batch.geometry {
@@ -435,7 +452,12 @@ impl<M> StagedMeshes<M> {
         result
     }
 
-    pub fn complete(&self, frame: &WorldFrame<'_>) -> bool { self.sequence.complete(frame) }
+    pub fn staged_payload_bytes(&self)->usize {self.sequence.bytes+self.segments.bytes()}
+    pub fn assembly_peak_bytes(&self)->usize {self.segments.peak()}
+    pub fn complete(&self, frame: &WorldFrame<'_>) -> bool {
+        if frame.segmented_geometry {self.sequence.total==0&&self.segments.complete(frame)}
+        else {!self.segments.active()&&self.sequence.complete(frame)}
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -456,7 +478,7 @@ impl<'a> WorldFrame<'a> {
             if previous != Some((base, self.format)) { return Err(DeltaError::MissingBase); }
         } else if self.batches.is_none() { return Ok(()); }
         let draw_bytes = match self.format { INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => INSTANCE_DRAW_BYTES, SKIN_MAGIC => SKIN_DRAW_BYTES, TEXTURED_MAGIC => TEXTURED_DRAW_BYTES, _ => DRAW_BYTES };
-        let limit = match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT };
+        let limit = if self.segmented_geometry {SEGMENTED_LIMIT} else {match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT }};
         let mut size = FRAME_HEADER + self.pose_bytes + self.overlay.len() + self.draws.len() * draw_bytes;
         // E3D7 has separate wire and residency limits and never rebuilds an oversized packet.
         if self.batches.is_some() { size = 0; }
@@ -616,13 +638,15 @@ impl<'a> WorldFrame<'a> {
         } else { None };
         let mut batches = None;
         let mut retain_undrawn = false;
+        let mut segmented_geometry = false;
         let base = if matches!(format, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC) {
             let (header, tail) = rest.split_at_checked(12)?;
             let flags = word(header, 0);
             let prior = word(header, 4);
             let count = word(header, 8);
             let reset = flags & 1 != 0;
-            if geometry_count != 0 || flags > 3 || count as usize > MAX_GEOMETRIES ||
+            segmented_geometry=composable&&flags&4!=0;
+            if geometry_count != 0 || flags > if segmented_geometry{7}else{3} || count as usize > if segmented_geometry{MAX_SEGMENT_BATCHES}else{MAX_GEOMETRIES} ||
                 (reset && prior != 0) || (!reset && prior == id) { return None; }
             // Every reset replaces the entire generation, including an opt-in retained reset.
             retain_undrawn = !reset && flags & 2 != 0;
@@ -752,7 +776,7 @@ impl<'a> WorldFrame<'a> {
             if !defined.is_subset(&live_ids) { return None; }
         } else { live_ids = defined; }
         Some(Self {
-            id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
+            id, base, format, batches, retain_undrawn, segmented_geometry, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
             fx, reflection, post, depth_post, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
@@ -925,6 +949,46 @@ pub(crate) mod tests {
 
     // An E3D7 reset is a compact scene description: it cannot become visible
     // until every definition has arrived via ordered, independently bounded batches.
+    #[test]
+    fn segmented_mesh_is_atomic_validated_and_preserves_exact_original_bytes() {
+        const HEADER:usize=32;
+        const PACKET:usize=2*1024*1024;
+        let mut draw=composable_material_fixture(38,None,2);
+        // The composable fixture references one shared geometry ID (17).
+        set(&mut draw,160,7);
+        let frame=WorldFrame::parse(&draw).expect("segmented flag");
+        assert!(frame.segmented_geometry);
+        let vertices=32000u32;
+        let index_count=3u32;
+        let mut original=vec![0u8; vertices as usize*68+index_count as usize*4];
+        let at=vertices as usize*68;
+        original[at+4..at+8].copy_from_slice(&1u32.to_le_bytes());
+        original[at+8..at+12].copy_from_slice(&(vertices-1).to_le_bytes());
+        assert!(original.len()>PACKET);
+        let packets:Vec<Vec<u8>>=original.chunks(PACKET-HEADER).enumerate().map(|(i,chunk)|{
+            let mut p=Vec::new();
+            for w in [u32::from_le_bytes(*b"E3G2"),38,i as u32,2,17,vertices,index_count,(i*(PACKET-HEADER))as u32]{p.extend(w.to_le_bytes());}
+            p.extend(chunk);p
+        }).collect();
+        let mut staged=StagedMeshes::<usize>::default();
+        let mut uploads=0;let mut destroys=0;
+        let mut push=|g:&Geometry<'_>|{uploads+=1;assert_eq!([g.vertices,g.indices].concat(),original);Some(g.vertices.len()+g.indices.len())};
+        assert_eq!(staged.stage(&packets[0],&mut push,|_|{}),Ok(()));
+        assert!(staged.meshes.is_empty());assert!(!staged.complete(&frame));
+        assert_eq!(staged.staged_payload_bytes(),original.len()+12);
+        assert_eq!(staged.assembly_peak_bytes(),original.len()+12);
+        let mut wrong=packets[1].clone();set(&mut wrong,28,0);
+        assert_eq!(staged.stage(&wrong,&mut push,|_|destroys+=1),Err(StageError::Invalid));
+        assert!(staged.meshes.is_empty());assert_eq!(staged.staged_payload_bytes(),0);
+        for p in &packets {assert_eq!(staged.stage(p,&mut push,|_|destroys+=1),Ok(()));}
+        assert!(staged.complete(&frame));
+        assert_eq!(staged.meshes.get(&17),Some(&original.len()));
+        assert_eq!(staged.stage(&packets[1],&mut push,|_|destroys+=1),Err(StageError::Invalid));
+        assert_eq!((uploads,destroys),(1,1));assert!(staged.meshes.is_empty());
+        let mut old=draw.clone();set(&mut old,160,3);assert!(!WorldFrame::parse(&old).unwrap().segmented_geometry);
+        set(&mut draw,168,129);assert!(WorldFrame::parse(&draw).is_none());
+    }
+
     pub(crate) fn batch_packet(target: u32, ordinal: u32, count: u32, geometry_id: u32) -> Vec<u8> {
         let full = pose_fixture(false);
         let mut bytes = Vec::new();

@@ -237,8 +237,9 @@ pub unsafe extern "C" fn egret_world3d_decode_composable_resident(
     decode(world, pages, packet, length, width, height, out, Profile::ComposableResident)
 }
 
-/// Decode one independently bounded upload. Only metadata survives this call;
-/// Metal must copy the borrowed packet spans into its unconfirmed buffer set.
+/// Decode an independently bounded upload. Segmented meshes expose zero descriptors
+/// until a whole mesh completes; its assembly survives until the next call.
+/// Metal must copy the spans into its unconfirmed buffer set before returning.
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_stage_batch(
     world: *mut EgretWorld3D, packet: *const u8, length: usize,
@@ -262,6 +263,17 @@ pub unsafe extern "C" fn egret_world3d_stage_batch(
     *geometries = state.geometries.as_ptr();
     *count = state.geometries.len();
     0
+}
+
+#[no_mangle]
+pub extern "C" fn egret_world3d_segmented_geometry_version()->u32{1}
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_staged_geometry_bytes(world:*const EgretWorld3D)->usize{
+    world.as_ref().map_or(0,|s|s.staged.staged_payload_bytes())
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_geometry_assembly_peak(world:*const EgretWorld3D)->usize{
+    world.as_ref().map_or(0,|s|s.staged.assembly_peak_bytes())
 }
 
 #[no_mangle]
@@ -634,6 +646,40 @@ mod tests {
     use super::*;
     use crate::frame_ffi::{egret_frame2d_create, egret_frame2d_destroy, egret_frame2d_page};
     use crate::world_frame::tests::textured_fixture;
+
+    #[test]
+    fn segmented_ffi_borrows_only_complete_mesh_and_discards_incomplete_generation() {
+        use crate::world_frame::tests::composable_material_fixture;
+        let world=egret_world3d_create();let pages=egret_frame2d_create();
+        let mut draw=composable_material_fixture(38,None,2);
+        draw[160..164].copy_from_slice(&7u32.to_le_bytes());
+        let vertices=32000u32;
+        let payload=vec![0u8;vertices as usize*68+12];
+        const CHUNK:usize=2*1024*1024-32;
+        let packets:Vec<Vec<u8>>=payload.chunks(CHUNK).enumerate().map(|(i,part)|{
+            let mut packet=Vec::new();for n in [u32::from_le_bytes(*b"E3G2"),38,i as u32,2,17,vertices,3,(CHUNK*i)as u32]{packet.extend(n.to_le_bytes());}
+            packet.extend(part);packet
+        }).collect();
+        unsafe {
+            for slot in [7,8,9,10]{assert_eq!(egret_frame2d_page(pages,slot,2,2),0);}
+            let stage=|bytes:&[u8],out:&mut _,count:&mut _|egret_world3d_stage_batch(world,bytes.as_ptr(),bytes.len(),out,count);
+            let mut out=EgretDecoded3D::default();let mut g=std::ptr::null();let mut n=0;
+            assert_eq!(egret_world3d_segmented_geometry_version(),1);
+            assert_eq!(stage(&packets[0],&mut g,&mut n),0);assert_eq!(n,0);
+            assert_eq!(egret_world3d_geometry_assembly_peak(world),payload.len()+12);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,draw.as_ptr(),draw.len(),320,192,&mut out),1);
+            assert_eq!(egret_world3d_staged_geometry_bytes(world),0);
+            assert_eq!(stage(&packets[0],&mut g,&mut n),0);assert_eq!(n,0);
+            assert_eq!(stage(&packets[1],&mut g,&mut n),0);assert_eq!(n,1);
+            let g=&*g;assert_eq!((g.id,g.stride,g.vertex_bytes,g.index_bytes),(17,68,vertices as usize*68,12));
+            // Both returned pointers must remain valid *after* the second stage call.
+            assert_eq!(slice::from_raw_parts(g.vertices,g.vertex_bytes),&payload[..g.vertex_bytes]);
+            assert_eq!(slice::from_raw_parts(g.indices,g.index_bytes),&payload[g.vertex_bytes..]);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,draw.as_ptr(),draw.len(),320,192,&mut out),0);
+            assert_eq!(egret_world3d_staged_geometry_bytes(world),0);egret_world3d_finish_resident(world,1);
+            egret_frame2d_destroy(pages);egret_world3d_destroy(world);
+        }
+    }
 
     #[test]
     fn world_and_hud_share_page_lifetime_and_refuse_partial_views() {

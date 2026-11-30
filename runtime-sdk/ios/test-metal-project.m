@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "app/MetalFrame.h"
+#include "egret_world3d.h"
 #include <stdlib.h>
 
 static NSData *load(NSString *dir, NSString *name) {
@@ -788,6 +789,65 @@ static BOOL checkDepthPost(NSString *dir,id<MTLDevice> device) {
 }
 
 
+// E3G2 admits each whole original mesh only after all ordered fragments.
+static BOOL checkSegmentedGeometry(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-segmented.json") options:0 error:nil];
+    NSArray *series=manifest[@"series"];if(series.count!=2||egret_world3d_segmented_geometry_version()!=1)return NO;
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];if(!target)return NO;
+    NSMutableDictionary<NSString*,NSData*> *baseline=[NSMutableDictionary dictionary];
+    for(NSDictionary *row in series){
+        BOOL segmented=[row[@"large"] boolValue];
+        NSArray *cases=row[@"cases"],*batches=row[@"initial"];
+        NSUInteger payload=[row[@"geometryPayloadBytes"] unsignedIntegerValue],largest=[row[@"largestMeshBytes"] unsignedIntegerValue];
+        if(cases.count!=2||(segmented&&(payload<=54000000||payload>64*1024*1024||largest>16*1024*1024||batches.count>128)))return NO;
+        NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc]initWithDevice:device error:&error];if(!frame)return NO;
+        for(NSDictionary *batch in batches) @autoreleasepool {
+            NSData *data=load(dir,batch[@"file"]);
+            if(!data||data.length>2*1024*1024||![frame stageBatch:data error:&error]||frame.residentMeshCount)return NO;
+        }
+        if(frame.stagedGeometryPayloadBytes!=payload||frame.geometryAssemblyPeakBytes!=largest)return NO;
+        NSString *initial=cases[0][@"name"],*motion=cases[1][@"name"];
+        NSData *packet=load(dir,[initial stringByAppendingPathExtension:@"bin"]);
+        if(![frame draw:packet target:target drawable:nil error:&error]||frame.residentMeshCount!=5||
+           frame.stagedGeometryPayloadBytes||frame.instanceGroupCount!=1||frame.instancedDrawCalls!=1)return NO;
+        NSData *first=[frame readback:target];if(first.length!=144*96*4)return NO;
+        if(segmented&&![first isEqual:baseline[@"initial"]])return NO;
+        if(!segmented)baseline[@"initial"]=first;
+        packet=load(dir,[motion stringByAppendingPathExtension:@"bin"]);
+        if(segmented){
+            NSMutableData *incomplete=[load(dir,batches[0][@"file"]) mutableCopy];
+            uint32_t tick=2;[incomplete replaceBytesInRange:NSMakeRange(4,4) withBytes:&tick];
+            NSMutableData *claimed=[packet mutableCopy];uint32_t n=(uint32_t)batches.count;
+            [claimed replaceBytesInRange:NSMakeRange(168,4) withBytes:&n];
+            if(![frame stageBatch:incomplete error:&error]||[frame draw:claimed target:target drawable:nil error:&error]||
+               frame.confirmedFrameId!=1||frame.stagedGeometryPayloadBytes||frame.residentMeshCount!=5||
+               ![first isEqual:[frame readback:target]])return NO;
+        }
+        if(![frame draw:packet target:target drawable:nil error:&error]||
+           frame.wireGeometryBytes||frame.uploadedGeometryBytes||frame.residentMeshCount!=5)return NO;
+        NSData *next=[frame readback:target];
+        if(next.length!=first.length||[next isEqual:first]||(segmented&&![next isEqual:baseline[@"motion"]]))return NO;
+        if(!segmented)baseline[@"motion"]=next;
+        // Recovery changes only the packet target ID. The fixture generator
+        // checks each recovered wire packet against its immutable initial body.
+        [frame releasePages];if(frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+        for(NSDictionary *batch in batches) @autoreleasepool {
+            NSMutableData *data=[load(dir,batch[@"file"]) mutableCopy];
+            uint32_t tick=2;[data replaceBytesInRange:NSMakeRange(4,4) withBytes:&tick];
+            if(![frame stageBatch:data error:&error])return NO;
+        }
+        if(frame.stagedGeometryPayloadBytes!=payload||
+           ![frame draw:load(dir,[motion stringByAppendingString:@".recover.bin"]) target:target drawable:nil error:&error]||
+           frame.confirmedFrameId!=2||![next isEqual:[frame readback:target]])return NO;
+        [frame releasePages];if(frame.residentMeshCount||frame.residentInstanceBytes||frame.stagedGeometryPayloadBytes)return NO;
+    }
+    printf("Metal 54MB segmented mesh fixture: five original geometries, skin/instances, exact control, partial refusal and fresh recovery passed\n");
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -839,7 +899,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkSegmentedGeometry(dir,device)) return 1;
     }
     return 0;
 }

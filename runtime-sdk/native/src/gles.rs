@@ -445,6 +445,20 @@ pub unsafe extern "C" fn egret_renderer_release(ptr: *mut EgretRenderer, page: u
     0
 }
 
+/// Independent segmented E3G2 geometry stream; ordinary E3G1 limits remain unchanged.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_segmented_geometry_version()->u32{1}
+/// Candidate definition payload; includes claimed bytes of unfinished meshes.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_staged_geometry_bytes(ptr:*const EgretRenderer)->usize{
+    ptr.as_ref().map_or(0,|r|r.world_uploads.staged_payload_bytes())
+}
+/// Peak logical bytes of the single mesh assembly during the current transaction.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_geometry_assembly_peak(ptr:*const EgretRenderer)->usize{
+    ptr.as_ref().map_or(0,|r|r.world_uploads.assembly_peak_bytes())
+}
+
 /// Committed vertex and index payload; both the host copy and the GL stores contain this many bytes.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_geometry_bytes(ptr: *const EgretRenderer) -> usize {
@@ -561,12 +575,12 @@ unsafe fn draw_packet(
             Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
             Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D9") => profile.resident(),
             Some(b"E3DA") => matches!(profile, DrawProfile::PortableMixedResident | DrawProfile::PortableComposableResident),
-            Some(b"E3DB") => profile==DrawProfile::PortableComposableResident,
+            Some(b"E3DB" | b"E3G2") => profile==DrawProfile::PortableComposableResident,
             _ => false,
         };
         if !allowed { renderer.world_uploads.clear(); return INVALID; }
     }
-    if frame.starts_with(b"E3G1") {
+    if frame.starts_with(b"E3G1") || frame.starts_with(b"E3G2") {
         use crate::world_frame::StageError;
         let result = renderer.world_uploads.stage(frame, |g| crate::world_gles::Mesh::upload(g), |m| m.destroy());
         if let Err(error) = result {

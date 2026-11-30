@@ -33,6 +33,7 @@ export function defineSharedGame({width,height,clearColor,requires = [],create})
   if (admitted.includes('world3d.composableAdvancedTransparency') && !admitted.includes('world3d.composable'))
     throw new RangeError('world3d.composableAdvancedTransparency requires world3d.composable');
   if(admitted.includes('world3d.composableGlslHooks')&&!admitted.includes('world3d.composable'))throw new RangeError('world3d.composableGlslHooks requires world3d.composable');
+  if(admitted.includes('world3d.segmentedGeometry')&&!admitted.includes('world3d.composable'))throw new RangeError('world3d.segmentedGeometry requires world3d.composable');
   if(admitted.includes('world3d.composableHdrInstances')&&!admitted.includes('world3d.composable'))throw new RangeError('world3d.composableHdrInstances requires world3d.composable');
   if(admitted.includes('world3d.composableLargeInstances')&&!admitted.includes('world3d.composable'))throw new RangeError('world3d.composableLargeInstances requires world3d.composable');
   if (admitted.includes('world3d.composableTiledLights') && !admitted.includes('world3d.composableLighting'))
@@ -199,6 +200,9 @@ export async function openSharedGame(definition, host, {
       const composableGlslHooks=nativeView.composableGlslHooks===true;
       if(nativeView.composableGlslHooks!==undefined&&(!composableGlslHooks||!composable))throw new TypeError('Invalid native GLSL hooks adapter profile');
       if(composableGlslHooks&&!gameDefinition.requires.includes('world3d.composableGlslHooks'))throw new TypeError('Shared game requires explicit world3d.composableGlslHooks declaration');
+      const segmentedGeometry=nativeView.segmentedGeometry===true;
+      if(nativeView.segmentedGeometry!==undefined&&(!segmentedGeometry||!composable))throw new TypeError('Invalid native segmented geometry adapter profile');
+      if(segmentedGeometry&&!gameDefinition.requires.includes('world3d.segmentedGeometry'))throw new TypeError('Shared game requires explicit world3d.segmentedGeometry declaration');
       const composableHdrInstances=nativeView.composableHdrInstances===true;
       if(nativeView.composableHdrInstances!==undefined&&(!composableHdrInstances||!composable))throw new TypeError('Invalid native HDR instances adapter profile');
       if(composableHdrInstances&&!gameDefinition.requires.includes('world3d.composableHdrInstances'))throw new TypeError('Shared game requires explicit world3d.composableHdrInstances declaration');
@@ -241,6 +245,7 @@ export async function openSharedGame(definition, host, {
         ['world3d.composableTiledLights',composableTiledLights],
         ['world3d.composableLargeInstances',composableLargeInstances],
         ['world3d.composableHdrInstances',composableHdrInstances],
+        ['world3d.segmentedGeometry',segmentedGeometry],
         ['world3d.composableSsao',composableSsao],['world3d.composableCustomPost',composableCustomPost],
         ['world3d.residentGeometry',typeof nativeView.recover === 'function'],
         ['world3d.streamGeometry',typeof nativeView.geometryBatch === 'function'],
@@ -263,7 +268,7 @@ export async function openSharedGame(definition, host, {
         return nativeView;
       };
       const facade = {};
-      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing','mixedMaterials','composableWorld3D','composableLighting','composableShadows','composablePbrMaps','composableParticles','composableReflection','composablePost','composableSamplers','composableAdvancedTransparency','composableGlslHooks','composableTiledLights','composableSsao','composableCustomPost','composableLargeInstances','composableHdrInstances']) {
+      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing','mixedMaterials','composableWorld3D','composableLighting','composableShadows','composablePbrMaps','composableParticles','composableReflection','composablePost','composableSamplers','composableAdvancedTransparency','composableGlslHooks','composableTiledLights','composableSsao','composableCustomPost','composableLargeInstances','composableHdrInstances','segmentedGeometry']) {
         if (nativeView[flag] !== undefined) facade[flag] = nativeView[flag];
       }
       for (const name of ['encode','recover','geometryBatch','trimResidentGeometry']) {
