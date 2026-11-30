@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {Sprite, createImageData2D} from '@egret/engine';
+import {Scene3D, createPerspectiveCamera3D} from '@egret/engine/world3d';
+import {defineSharedGame, openSharedGame} from './shared-game.mjs';
+import {createPortableScene} from './portable-scene.mjs';
+import {createPortableWorld3D} from './portable-world3d.mjs';
+import {createAndroidPortableProject} from './portable-android.mjs';
+import {createIosScene} from '../ios/scene.mjs';
+import {createHarmonySession} from '../harmonyos/session.mjs';
+
+function host(controller = new AbortController(), extras = {}) {
+  return {signal: controller.signal, ...extras};
+}
+
+test('a shared definition names only known required capabilities and cannot be mutated', () => {
+  const definition = defineSharedGame({width: 32, height: 16, requires: ['ui','input.touch'], create() { return {}; }});
+  assert.deepEqual(definition.requires, ['ui','input.touch']);
+  assert.ok(Object.isFrozen(definition));
+  assert.ok(Object.isFrozen(definition.requires));
+  assert.throws(() => defineSharedGame({...definition, requires: ['ui','ui']}), /duplicate/i);
+  assert.throws(() => defineSharedGame({...definition, requires: ['browser.document']}), /unknown/i);
+  assert.throws(() => defineSharedGame({...definition, width: 0}), /dimension/i);
+});
+
+test('missing actual capabilities refuse before setup, even with a caller claim', async () => {
+  let setup = 0;
+  const definition = defineSharedGame({width: 1, height: 1, requires: ['assets'], create() { setup++; return {}; }});
+  await assert.rejects(openSharedGame(definition, host(undefined,{sharedGameCapabilities: ['ui']}), {
+    capabilities: ['assets']
+  }), {code:'SHARED_GAME_CAPABILITY_MISSING', missing:['assets']});
+  await assert.rejects(openSharedGame(definition, host(), {capabilities:['assets']}),
+    {code:'SHARED_GAME_CAPABILITY_MISSING', missing:['assets']});
+  assert.equal(setup, 0);
+});
+
+test('one captured tick survives presentation retry, pauses, closes once and permits a new game', async () => {
+  let now = 10, setup = 0, closed = 0, retired = 0, fail = true;
+  const updates = [], events = [], frames = [];
+  const definition = defineSharedGame({width:32,height:16,clearColor:0x556677,requires:['ui'], create({engine,scope}) {
+    setup++;
+    scope.use({dispose(){ retired++; }});
+    const marker = engine.stage.addChild(scope.use(new Sprite()));
+    marker.graphics.beginFill(0xffffff).drawRect(0,0,8,8).endFill();
+    return {update(time){ updates.push(time); marker.x = 2; },
+      input(event) { events.push(event.type); },
+      pause(){events.push('pause');},resume(){events.push('resume');},
+      close(){closed++;}};
+  }});
+  const options = {clock:()=>now,capabilities:['ui'],present(frame,world,id) {
+    assert.equal(world,undefined); frames.push({frame,id});
+    if (fail) { fail=false; throw Error('presentation backpressure'); }
+    return frame;
+  }};
+  const view = await openSharedGame(definition,host(),options);
+  assert.throws(()=>view.present(0), /presentation backpressure/);
+  now += 20;
+  const retry = view.present(0);
+  assert.equal(retry,frames[0].frame);
+  assert.equal(updates.length,1);
+  view.input({type:'down',id:1,x:2,y:3,dx:0,dy:0});
+  view.pause(); view.resume();
+  now += 20;
+  assert.notEqual(view.capture(1),retry);
+  assert.throws(()=>view.capture(0), /stale/i);
+  assert.deepEqual(events,['down','pause','resume']);
+  const closing = view.close();
+  assert.equal(view.close(),closing);
+  await closing;
+  assert.throws(()=>view.capture(1), /closed/i);
+  assert.equal(closed,1); assert.equal(retired,1);
+  const reopened = await openSharedGame(definition,host(),options);
+  await reopened.close();
+  assert.equal(setup,2); assert.equal(closed,2); assert.equal(retired,2);
+});
+
+test('abort during setup cancels the scope and prevents an old game hanging back', async () => {
+  const controller=new AbortController();
+  let begin, complete, released=0, closed=0;
+  const entered=new Promise(resolve=>{begin=resolve;});
+  const gate=new Promise(resolve=>{complete=resolve;});
+  const definition=defineSharedGame({width:3,height:3,requires:['ui'],async create({scope}) {
+    scope.use({dispose(){released++;}});
+    begin();
+    await gate;
+    return {close(){closed++;}};
+  }});
+  const opening=openSharedGame(definition,host(controller),{capabilities:['ui']});
+  await entered;
+  controller.abort(new Error('leave scene'));
+  complete();
+  await assert.rejects(opening,/leave scene/);
+  assert.equal(released,1); assert.equal(closed,1);
+});
+
+test('a declared World3D game uses the same source with browser and native presentation', async () => {
+  const definition=defineSharedGame({width:32,height:24,requires:['ui','world3d'],create({engine,scope,publishPage}){
+    const scene=scope.use(new Scene3D()), camera=createPerspectiveCamera3D({fov:60,near:0.1,far:10});
+    scene.addChild(camera);
+    const marker=engine.stage.addChild(scope.use(new Sprite()));
+    marker.graphics.beginFill(0x00ffaa).drawRect(0,0,3,3).endFill();
+    publishPage(1,createImageData2D({width:1,height:1,pixels:Uint8Array.of(1,2,3,255)}));
+    const extra = Object.freeze([]);
+    return {world3D:()=>({scene,camera}),worldPages:()=>extra};
+  }});
+  const caps=['ui','world3d'];
+  await assert.rejects(openSharedGame(definition,host(),{capabilities:caps}),/World3D adapter/i);
+  const browser=await openSharedGame(definition,host(),{capabilities:caps,world3D:{kind:'browser'},
+    present(frame,view) { assert.equal(frame.clearAlpha,0); return view; }});
+  try {
+    assert.equal(browser.world3D,undefined);
+    assert.equal(browser.present(0).scene,browser.currentWorld3D().scene);
+    assert.equal(browser.currentPages(),browser.currentPages());
+  } finally {await browser.close();}
+  const uploaded=[];
+  const scene=createPortableScene({upload(slot){uploaded.push(slot);return true;},release(){return true;}},pHost=>
+    openSharedGame(definition,pHost,{world3D:{kind:'native',compose:getView=>createPortableWorld3D(getView)}}),
+  'Test',{sharedGameCapabilities:['world3d']});
+  await scene.start();
+  try {
+    assert.equal(scene.publish(),true);
+    assert.deepEqual(uploaded,[1]);
+    const packet=scene.frame(0);
+    assert.ok(['E3D1','E3D2'].includes(Buffer.from(packet).subarray(0,4).toString('ascii')));
+  } finally {await scene.close();}
+});
+
+test('native hosts publish negotiated services and reject absent full-run raster capabilities', async () => {
+  const profiles={};
+  function open(name) { return h=>{
+    profiles[name]=h.sharedGameCapabilities;
+    return openSharedGame(defineSharedGame({width:1,height:1,requires:['ui','input.touch'],create(){return {};}}),h);
+  }; }
+  const android=createAndroidPortableProject({width:1,height:1,openGame:open('android')},{
+    projectFrameVersion:()=>6,portableWorldVersion:()=>10,
+    page(){},releasePage(){},raster(){throw Error('No raster work expected');},
+    readText(){},readBytes(){},openChunks(){},nextChunk(){},takeTextResult(){},cancelReadText(){},
+    saveRead(){},saveWrite(){},saveRemove(){}
+  });
+  const ios=createIosScene({rasterizeGlyphs(){return true;}},open('ios'));
+  const harmony=createHarmonySession(open('harmony'),{},undefined,{advancedWorld3D:true});
+  await Promise.all([android.start(),ios.start(),harmony.ready]);
+  try {
+    assert.ok(profiles.android.includes('world3d.planarReflection'));
+    assert.ok(profiles.android.includes('ui.text'));
+    assert.ok(profiles.android.includes('assets'));
+    assert.ok(profiles.android.includes('storage'));
+    assert.ok(!profiles.android.includes('audio'));
+    assert.ok(profiles.ios.includes('ui.glyphs'));
+    assert.ok(!profiles.ios.includes('ui.text'));
+    assert.ok(!profiles.ios.includes('world3d.advanced'));
+    assert.ok(profiles.harmony.includes('world3d.advanced'));
+    assert.ok(!profiles.harmony.includes('world3d.planarReflection'));
+    assert.ok(!profiles.harmony.includes('network'));
+  } finally {await Promise.all([android.close(),ios.close(),harmony.close()]);}
+});
+
+test('a network provider must report its configured capabilities before game setup', async () => {
+  let setups=0, calls=0, received;
+  const definition=defineSharedGame({width:1,height:1,requires:['network'],create(services){
+    setups++; received=services.network; return {};
+  }});
+  const provider={async capabilities(){calls++;return null;},request(){},connect(){}};
+  await assert.rejects(openSharedGame(definition,host(undefined,{network:provider}),{capabilities:['network']}),
+    {code:'SHARED_GAME_CAPABILITY_MISSING',missing:['network']});
+  assert.equal(setups,0);
+  provider.capabilities=async()=>({httpMethods:['GET'],httpHeaders:true,webSocket:false,webSocketRedirects:'unavailable'});
+  const game=await openSharedGame(definition,host(undefined,{network:provider}),{capabilities:['network']});
+  try {assert.equal(received,provider); assert.equal(setups,1); assert.equal(calls,1);}
+  finally {await game.close();}
+});
+
+test('native World3D adapter must opt into the declared profile, not just target a capable renderer',async()=>{
+  let closed=0;
+  const definition=defineSharedGame({width:8,height:8,requires:['world3d','world3d.skinning'],create({scope}){
+    const scene=scope.use(new Scene3D()),camera=createPerspectiveCamera3D({near:.1,far:10,fov:60});
+    scene.addChild(camera);
+    return {world3D:()=>({scene,camera}),close(){closed++;}};
+  }});
+  const options={capabilities:['world3d','world3d.skinning'],world3D:{kind:'native',compose:view=>createPortableWorld3D(view)}};
+  await assert.rejects(openSharedGame(definition,host(),options),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:['world3d.skinning']});
+  assert.equal(closed,1);
+  options.world3D.compose=view=>createPortableWorld3D(view,{skinning:true});
+  const game=await openSharedGame(definition,host(),options);
+  await game.close();
+  assert.equal(closed,2);
+});
+
+test('Harmony does not claim full-run text when its JSVM lacks grapheme segmentation', async () => {
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'EgretHarmonyRaster');
+  const segmenter=Object.getOwnPropertyDescriptor(Intl,'Segmenter');
+  let observed, opened=0, session;
+  try {
+    Object.defineProperty(Intl,'Segmenter',{configurable:true,value:undefined});
+    globalThis.EgretHarmonyRaster={
+      decodeImage(){},measureText(){},measureTextInk(){},drawText(){}
+    };
+    session=createHarmonySession(async host=>{
+      observed=host;
+      // Existing callers can still explicitly use the narrower raster adapter.
+      assert.equal(typeof host.raster.drawText,'function');
+      assert.throws(()=>host.raster.graphemes('中文'),{name:'NotSupportedError'});
+      const definition=defineSharedGame({width:1,height:1,requires:['ui.text'],create(){opened++;return {};}});
+      await assert.rejects(openSharedGame(definition,host),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:['ui.text']});
+      return openSharedGame(defineSharedGame({width:1,height:1,requires:['ui','ui.glyphs'],create(){return {};}}),host);
+    },{});
+    await session.ready;
+    assert.equal(opened,0);
+    assert.ok(observed.sharedGameCapabilities.includes('ui.glyphs'));
+    assert.ok(!observed.sharedGameCapabilities.includes('ui.text'));
+  } finally {
+    if (session) {
+      try {await session.close();} catch { /* Failed setup is already reported by ready. */ }
+    }
+    if (descriptor) Object.defineProperty(globalThis,'EgretHarmonyRaster',descriptor);
+    else delete globalThis.EgretHarmonyRaster;
+    if (segmenter) Object.defineProperty(Intl,'Segmenter',segmenter);
+    else delete Intl.Segmenter;
+  }
+});
+
+test('a held native World3D adapter cannot recover or trim after game retirement', async () => {
+  let calls=0, closed=0;
+  const definition=defineSharedGame({width:8,height:8,requires:['world3d','world3d.residentGeometry','world3d.streamGeometry'],create({scope}){
+    const scene=scope.use(new Scene3D()),camera=createPerspectiveCamera3D({near:.1,far:10,fov:60});
+    scene.addChild(camera);
+    return {world3D:()=>({scene,camera}),close(){closed++;}};
+  }});
+  const encoder={
+    skinning:true,
+    encode(){calls++;return new Uint8Array(1);},
+    recover(){calls++;return new Uint8Array(2);},
+    geometryBatch(){calls++;return new Uint8Array(3);},
+    trimResidentGeometry(){calls++;}
+  };
+  const session=await openSharedGame(definition,host(),{capabilities:[...definition.requires,'world3d.skinning'],world3D:{kind:'native',compose:()=>encoder}});
+  const adapter=session.world3D;
+  assert.equal(adapter.skinning,true);
+  assert.equal(adapter,session.world3D);
+  assert.notEqual(adapter,encoder);
+  assert.equal(adapter.recover(1,2).length,2);
+  assert.equal(adapter.geometryBatch(1,2,0).length,3);
+  adapter.trimResidentGeometry();
+  const closing=session.close();
+  for (const call of [()=>adapter.encode(),()=>adapter.recover(1,2),()=>adapter.geometryBatch(1,2,0),()=>adapter.trimResidentGeometry()])
+    assert.throws(call,/closed/i);
+  await closing;
+  assert.throws(()=>adapter.recover(1,2),/closed/i);
+  assert.equal(calls,3);
+  assert.equal(closed,1);
+});
+
+test('native adapter opts into additional capabilities only when its host admitted them', async () => {
+  let closed=0;
+  const definition=defineSharedGame({width:8,height:8,requires:['world3d'],create({scope}){
+    const scene=scope.use(new Scene3D()),camera=createPerspectiveCamera3D({near:.1,far:10,fov:60});
+    scene.addChild(camera);
+    return {world3D:()=>({scene,camera}),close(){closed++;}};
+  }});
+  const options={world3D:{kind:'native',compose:view=>createPortableWorld3D(view,{
+    residentGeometry:true,streamGeometry:true,advancedWorld3D:true
+  })}};
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:['world3d']}),options),{
+    code:'SHARED_GAME_CAPABILITY_MISSING',missing:['world3d.residentGeometry','world3d.streamGeometry','world3d.advanced']
+  });
+  assert.equal(closed,1);
+  const game=await openSharedGame(definition,host(undefined,{sharedGameCapabilities:[
+    'world3d','world3d.residentGeometry','world3d.streamGeometry','world3d.advanced'
+  ]}),options);
+  await game.close();
+  assert.equal(closed,2);
+});

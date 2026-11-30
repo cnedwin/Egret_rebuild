@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+// Shared vocabulary for packaging diagnostics and the negotiated game entry.
+export const SHARED_GAME_CAPABILITIES = Object.freeze([
+  'assets', 'input.touch', 'storage', 'audio', 'ui', 'ui.text', 'ui.glyphs', 'images', 'network',
+  'world3d', 'world3d.skinning', 'world3d.residentGeometry', 'world3d.streamGeometry',
+  'world3d.advanced', 'world3d.transparent', 'world3d.customFragment', 'world3d.planarReflection',
+  'host.textEditor'
+]);
+const known = new Set(SHARED_GAME_CAPABILITIES);
+
+export function validateSharedGameCapabilities(values, label = 'Shared game capabilities') {
+  if (!Array.isArray(values) && !(values instanceof Set)) throw new TypeError(label + ' must be an array or Set');
+  const result = [...values];
+  if (result.some(value => !known.has(value))) throw new RangeError(label + ' contain an unknown capability');
+  if (new Set(result).size !== result.length) throw new RangeError(label + ' contain a duplicate capability');
+  return Object.freeze(result);
+}
+
+const methods = (object, names) => names.every(name => typeof object?.[name] === 'function');
+export const hasRunRaster = raster => methods(raster, ['loadPng','measureText','measureTextInk','graphemes','drawText']);
+const assetMethods = ['readText','readBytes','readChunks'];
+const saveMethods = ['getItem','setItem','removeItem'];
+const audioMethods = ['play','gain','stop','alive','master'];
+
+/** Host-level services must actually be present; explicit capability claims alone are not enough. */
+export function usableSharedGameCapabilities(host, declared, raster = host.raster) {
+  return Object.freeze(validateSharedGameCapabilities(declared).filter(id => {
+    switch (id) {
+      case 'assets': return methods(host.assets,assetMethods);
+      case 'storage': return methods(host.storage,saveMethods);
+      case 'audio': return methods(host.audio,audioMethods);
+      case 'ui.text': return hasRunRaster(raster);
+      case 'ui.glyphs': return methods(host.text,['rasterizeGlyphs']);
+      case 'images': return methods(host.images,['decode','page','updateRegion']);
+      case 'network': return methods(host.network,['capabilities','request','connect']) || methods(host.host,['call']);
+      case 'host.textEditor': return methods(host.host,['call']);
+      default: return true;
+    }
+  }));
+}
+
+/** Translate bridge operations and the renderer's already selected profile, not a platform-name guess. */
+export function portableSharedGameCapabilities(bridge, rendererCapabilities = []) {
+  const capabilities = new Set(['ui','input.touch', ...validateSharedGameCapabilities(rendererCapabilities)]);
+  if (methods(bridge,['readText','readBytes','openChunks','nextChunk','takeTextResult','cancelReadText'])) capabilities.add('assets');
+  if (methods(bridge,['saveRead','saveWrite','saveRemove'])) capabilities.add('storage');
+  if (methods(bridge,['audioPlay','audioGain','audioStop','audioAlive','audioMaster'])) capabilities.add('audio');
+  return Object.freeze([...capabilities]);
+}
+
+/** Media adapters are attached after portable scene creation on each platform. */
+export function withSharedGameMedia(host, media = {}, {runRasterAvailable = true} = {}) {
+  const capabilities = new Set(host.sharedGameCapabilities ?? []);
+  if (runRasterAvailable && hasRunRaster(media.raster)) capabilities.add('ui.text');
+  if (methods(media.text,['rasterizeGlyphs'])) capabilities.add('ui.glyphs');
+  if (methods(media.images,['decode','page','updateRegion'])) capabilities.add('images');
+  return Object.freeze({...host,...media,sharedGameCapabilities:Object.freeze([...capabilities])});
+}

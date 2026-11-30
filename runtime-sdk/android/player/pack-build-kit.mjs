@@ -118,9 +118,10 @@ try {
       if (typeof target.types === 'string') paths[manifest.name + key.slice(1)] = ['./' + base + '/' + target.types.slice(2)];
     }
   }
+  paths['@egret/native-play3d-session'] = ['./runtime-sdk/project/native-play3d-session.d.ts'];
   const config = {
     compilerOptions: {strict: true, noEmit: true, target: 'es2022', module: 'esnext', moduleResolution: 'bundler', paths},
-    files: ['./runtime-sdk/project/android-player-project.d.ts', './runtime-sdk/project/android-player-portable.d.ts', './runtime-sdk/project/android-player-network.d.ts', './runtime-sdk/project/android-original5.d.ts']
+    files: ['./runtime-sdk/project/android-player-project.d.ts', './runtime-sdk/project/android-player-portable.d.ts', './runtime-sdk/project/android-player-network.d.ts', './runtime-sdk/project/android-original5.d.ts', './runtime-sdk/project/shared-game.d.ts']
   };
   const typeConfig = JSON.stringify(config, null, 2) + '\n';
   await writeFile(path.join(stage, 'game-types.json'), typeConfig);
@@ -137,7 +138,7 @@ try {
     await copy(path.join(root, player, file), player + file);
   }
   await tree(path.join(root, player, 'consumers'), player + 'consumers', name => /\.(?:java|gradle)$/.test(name));
-  for (const file of ['tools/pack-single-file.mjs', 'tools/content/png.mjs', 'LICENSE', 'NOTICE', 'third-party/pngjs-7.0.0.LICENSE',
+  for (const file of ['tools/pack-single-file.mjs', 'tools/content/png.mjs', 'tools/lib/file-identity.mjs', 'LICENSE', 'NOTICE', 'third-party/pngjs-7.0.0.LICENSE',
     'third-party/robust-predicates-3.0.3.LICENSE']) await copy(path.join(root, file), file);
   await installed('pngjs', '7.0.0', path.dirname(require.resolve('pngjs/package.json')), ['LICENSE', 'lib']);
   await installed('robust-predicates', '3.0.3', predicates, ['LICENSE', 'index.js', 'index.d.ts', 'esm']);

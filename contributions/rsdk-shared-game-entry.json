@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "knowledge-base/en/docs/rsdk-shared-game-entry.md",
+      "originRole": "First-party English shared native game contract and scoped verification guide; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-shared-game-entry.md",
+      "originRole": "First-party Chinese shared native game contract and scoped verification guide; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/roll3d/prepare.test.mjs",
+      "originRole": "First-party exact pinned Roll3D preparation and capability regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/roll3d/shared.mjs",
+      "originRole": "First-party shared adapter for the repository's original pinned Roll3D gameplay, reusing its existing native HUD and session; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser-assets.mjs",
+      "originRole": "First-party browser reference adapter for declared file reads and engine cancellation, using public platform APIs; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser-assets.test.mjs",
+      "originRole": "First-party browser asset adapter tests covering owned chunks, refusal and structural cancellation; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser-host.mjs",
+      "originRole": "First-party explicit browser reference raster, audio, storage and asset adapters for existing game examples; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser.mjs",
+      "originRole": "First-party browser presentation and input reference using existing shared renderers and game lifetime; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/prepare-browser.mjs",
+      "originRole": "First-party browser reference bundler for the same prepared game entry and declared files; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/game-capabilities.mjs",
+      "originRole": "First-party pre-export source-profile capability and resolved import diagnostics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/game-capabilities.test.mjs",
+      "originRole": "First-party strict versus legacy native capability and real exporter regression tests; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/native-play3d-session.d.ts",
+      "originRole": "First-party narrow SDK declaration for the existing shared Play3D session export; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/native-play3d-session.mjs",
+      "originRole": "First-party narrow adapter of the repository's existing Play3D session without exporting browser launchers; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/shared-game-capabilities.mjs",
+      "originRole": "First-party capability ID vocabulary and negotiated platform service checks; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/shared-game.d.ts",
+      "originRole": "First-party public SDK shared game and explicit host adapter declaration; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/shared-game.mjs",
+      "originRole": "First-party common game factory, lifecycle, frame retry and native presenter admission; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/shared-game.test.mjs",
+      "originRole": "First-party game lifetime, refusal, resource and presenter boundary tests; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-shared-game-20261130.json",
+      "originRole": "Sanitized first-party captured Windows and Fold7 shared game acceptance record; source/export/device scope and failures retained."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-shared-game-entry.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-shared-game-entry.md"
+    }
+  ]
+}

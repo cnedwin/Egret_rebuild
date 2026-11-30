@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Export the existing browser game into an Android project directory. Its level
+// Prepare the existing browser game for explicit browser and native adapters. Its level
 // and rules stay in one source file, including collisions, scoring and restart.
 import { createHash } from 'node:crypto';
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -29,9 +29,9 @@ try {
 await mkdir(path.dirname(destination), { recursive: true });
 const temp = await mkdtemp(path.join(path.dirname(destination), 'roll3d-'));
 try {
-  // Function scope gives each opened Android view its own round variables.
+  // Function scope gives each opened shared game its own round variables.
   await writeFile(path.join(temp, 'level.mjs'), original.replace(entry, 'export async function runLevel(play3d) {') + '\n}\n');
-  for (const file of ['main.mjs', 'hud.mjs']) await copyFile(path.join(here, file), path.join(temp, file));
+  for (const file of ['main.mjs', 'shared.mjs', 'hud.mjs']) await copyFile(path.join(here, file), path.join(temp, file));
   await writeFile(path.join(temp, 'index.html'), '<!doctype html><meta charset="utf-8"><title>Roll3D</title><script src="./game.js"></script>\n');
   const assets = [];
   for (const name of ['jump', 'coin', 'win', 'lose']) {
@@ -41,7 +41,10 @@ try {
     assets.push(file);
   }
   await writeFile(path.join(temp, 'project.json'), JSON.stringify({
-    name: 'Roll3D', width: 960, height: 540, script: 'main.mjs', entry: 'index.html', pages: [], assets
+    name: 'Roll3D', width: 960, height: 540, script: 'main.mjs', portableEntry: 'shared.mjs',
+    entry: 'index.html', orientation: 'landscape', pages: [], assets,
+    nativeCapabilities: {required: ['input.touch', 'ui', 'ui.text', 'audio', 'world3d',
+      'world3d.residentGeometry', 'world3d.streamGeometry', 'world3d.advanced']}
   }, null, 2) + '\n');
   await rename(temp, destination);
 } finally {

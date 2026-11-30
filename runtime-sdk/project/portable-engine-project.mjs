@@ -7,7 +7,7 @@ import {createPlayerProject} from './player-project.mjs';
  * The player still owns the engine, Scope, frame clock and texture bindings.
  */
 export async function openEngineProject(definition, host, {
-  raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false
+  raster = host.raster, state = () => {}, clock = () => performance.now(), subtreeEffects = false, transparentStage = false
 } = {}) {
   const native = {projectFrameVersion: () => subtreeEffects ? 6 : 0, state: value => state(JSON.parse(value)), editorHost:host.host};
   if (host.audio) native.playSound = name => host.audio.play(name);
@@ -20,7 +20,7 @@ export async function openEngineProject(definition, host, {
     ...(host.text && {text:host.text}),
     ...(host.audio && {audio: host.audio}),
     ...(host.network && {network: host.network})
-  }), true, raster);
+  }), true, raster, {transparentStage});
   let opened = false;
   // Before open returns, the outer host has not yet acquired the game object.
   // Afterwards it owns contact cancellation and invokes close itself.

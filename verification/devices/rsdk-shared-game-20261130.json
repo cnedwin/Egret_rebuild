@@ -1,0 +1,479 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-30T05:18:34.099Z",
+  "sourceBaseline": "45d82ac7f8283b3fdbb4a9e71e11afc74f3a2246",
+  "issue": 640,
+  "scope": "Same prepared game entry and game rules, explicit renderer and I/O adapters; scripted device input, not human control, sound listening, a performance benchmark or general browser API compatibility.",
+  "sourceProvenance": {
+    "lantern": "cnedwin/PortedGamesEgret@7b774670237666d73247cc793c55530f7f7c1e5f (existing authorized prepared catalog and original gameplay; only entry and capability manifest replaced)",
+    "roll3d": "examples/play/roll3d.mjs; original SHA-256 cdc16b58ce7a17eca4cfad2d55cb664c786598508ff5b4d4da40cd4054d718b5",
+    "nativeArchive": "Rust and native Android inputs at baseline; rebuilt trimmed V8 AAR",
+    "nativeArchiveSha256": "ad28b05dee903994cf96320544be233334c444e5fda6c02f50f46a5f20753b05"
+  },
+  "browser": {
+    "product": "Chrome/157.0.8103.6",
+    "physicalWindows": true,
+    "graphicsDevices": [
+      {
+        "deviceString": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "driverVersion": "32.0.16.2101"
+      },
+      {
+        "deviceString": "Intel(R) Graphics",
+        "driverVersion": "32.0.101.8826"
+      },
+      {
+        "deviceString": "Microsoft Basic Render Driver",
+        "driverVersion": "10.0.26100.9818"
+      }
+    ],
+    "featureStatus": {
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "gpuCompositing": "enabled"
+    },
+    "cases": [
+      {
+        "game": "lantern",
+        "backend": "webgl2",
+        "status": "passed",
+        "visibleAtOpen": true,
+        "focusedAtOpen": true,
+        "gameplay": {
+          "actStarted": true,
+          "framesAfterAction": 311
+        },
+        "closed": true,
+        "reopened": true,
+        "screens": {
+          "title": {
+            "sha256": "f1114423ba3b9d9e979967d22c3b9a82b9914e7dd0119e42c1fc18746ffb9722",
+            "bytes": 110509
+          },
+          "acted": {
+            "sha256": "ca1127326a33ee14fdd252fbfa50d7299d42be660508a2e6940a1273a6b34063",
+            "bytes": 1350501
+          },
+          "reopened": {
+            "sha256": "f1114423ba3b9d9e979967d22c3b9a82b9914e7dd0119e42c1fc18746ffb9722",
+            "bytes": 110509
+          }
+        }
+      },
+      {
+        "game": "lantern",
+        "backend": "webgpu",
+        "status": "passed",
+        "visibleAtOpen": true,
+        "focusedAtOpen": true,
+        "gameplay": {
+          "actStarted": true,
+          "framesAfterAction": 350
+        },
+        "closed": true,
+        "reopened": true,
+        "screens": {
+          "title": {
+            "sha256": "9558564c0989895ffc5006c6700a0eb602dce16d3b7952b5f89df102a81aa4e3",
+            "bytes": 110545
+          },
+          "acted": {
+            "sha256": "da60c3258b9b5ea3c26c3398214628a5843f30de997f959780089b5593d27024",
+            "bytes": 1349925
+          },
+          "reopened": {
+            "sha256": "9558564c0989895ffc5006c6700a0eb602dce16d3b7952b5f89df102a81aa4e3",
+            "bytes": 110545
+          }
+        }
+      },
+      {
+        "game": "roll",
+        "backend": "webgl2",
+        "status": "passed",
+        "visibleAtOpen": true,
+        "focusedAtOpen": true,
+        "gameplay": {
+          "loss": "Fell off",
+          "restartRound": 2,
+          "starsRemaining": 4
+        },
+        "closed": true,
+        "reopened": true,
+        "screens": {
+          "title": {
+            "sha256": "44d68880d6ff92df903af12510fb17f62926edef7a8ba4e23fadad1eac8a6a00",
+            "bytes": 77446
+          },
+          "loss": {
+            "sha256": "98c8056329e232f58c4f059c6c42cf968a4f0f567d2a9f4e1e1ac28ee871a85d",
+            "bytes": 50326
+          },
+          "restart": {
+            "sha256": "6c1babc99a967577a9c7f2a0a5b3ad82cf3a764ae686b625af6fcd2d628f88e4",
+            "bytes": 77774
+          },
+          "reopened": {
+            "sha256": "44bd832a08e764f28a272e8ad972ed8eb966a9ab024a07a9ddf506fc4a0d1159",
+            "bytes": 77421
+          }
+        }
+      },
+      {
+        "game": "roll",
+        "backend": "webgpu",
+        "status": "passed",
+        "visibleAtOpen": true,
+        "focusedAtOpen": true,
+        "gameplay": {
+          "loss": "Fell off",
+          "restartRound": 2,
+          "starsRemaining": 4
+        },
+        "closed": true,
+        "reopened": true,
+        "screens": {
+          "title": {
+            "sha256": "12f148a47b43f2ac603193e1062e8e30bd7d05938f5d374253ce1c3dcd25ae8c",
+            "bytes": 78026
+          },
+          "loss": {
+            "sha256": "c5efb526857656bbfc1df0738b790b5345a72d66fd2a51e9d9e1829eddb5d85b",
+            "bytes": 50446
+          },
+          "restart": {
+            "sha256": "0a6f5cac31ca6b950fb8955aa515cb7fdf86086e42703e3bc71fc6042997ebf7",
+            "bytes": 77928
+          },
+          "reopened": {
+            "sha256": "f58fbf3c80510477c29d9d70e3d45f7cf21edee5058c8c601ad6d919a0a3d799",
+            "bytes": 77711
+          }
+        }
+      }
+    ],
+    "note": "Actual browser windows rendered on Windows with GPU compositing/WebGL/WebGPU enabled; device list is not a per-backend GPU timing result."
+  },
+  "android": {
+    "device": "Galaxy Z Fold7 (SM-F966U1)",
+    "os": "Android 17",
+    "host": "trimmed V8 15.8.62.52",
+    "renderer": "GLES3",
+    "physical": true,
+    "lantern": {
+      "status": "passed scoped route",
+      "artifact": {
+        "bytes": 95806965,
+        "sha256": "e891d339c1b00d58853625340b442697a35d12c68da4f2c48ca75dc75472c13a",
+        "scriptSha256": "20c8f53083011c58472001a45c05c47bffb6aa65cb6127683733951d13c2107c",
+        "aarSha256": "ad28b05dee903994cf96320544be233334c444e5fda6c02f50f46a5f20753b05",
+        "sourceManifestSha256": "3b1f436ecb3c2044dd7ac1d00ba3fcb942c426b2037942efc0d7779e275c102a",
+        "packagedManifestSha256": "d45f5432d84bd9e9971d7cfe9de2655cbbb7479ec272e6c5d6208422c4a069cf"
+      },
+      "gameplay": "first act, movement and strike screenshots, actual PCM output, background foreground and reopen",
+      "initial": {
+        "frames": 73,
+        "inputEvents": 0,
+        "residentPages": 39,
+        "uploads": 39,
+        "releases": 0,
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "largestGeometryBatchBytes": 0,
+        "streamedDraws": 0,
+        "largestStreamedDrawBytes": 0,
+        "pcmStarts": 0,
+        "pcmAudibleFrames": 0,
+        "outputLive": false
+      },
+      "afterAction": {
+        "frames": 1502,
+        "inputEvents": 173,
+        "residentPages": 39,
+        "uploads": 39,
+        "releases": 0,
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "largestGeometryBatchBytes": 0,
+        "streamedDraws": 0,
+        "largestStreamedDrawBytes": 0,
+        "pcmStarts": 6,
+        "pcmAudibleFrames": 418324,
+        "outputLive": true
+      },
+      "resumed": true,
+      "reopened": true,
+      "final": {
+        "frames": 153,
+        "inputEvents": 0,
+        "residentPages": 39,
+        "uploads": 39,
+        "releases": 0,
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "largestGeometryBatchBytes": 0,
+        "streamedDraws": 0,
+        "largestStreamedDrawBytes": 0,
+        "pcmStarts": 0,
+        "pcmAudibleFrames": 0,
+        "outputLive": false
+      },
+      "screens": {
+        "title": {
+          "sha256": "4ef15540fe67098016f7e08040353ce8d70c5d4fdd21886343d47131cc1b0bc3",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 71861
+        },
+        "act-one": {
+          "sha256": "96701ac6635ff4fffd12a57b0e7ed879993bab761099684d12b4a1909852cf10",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 939406
+        },
+        "acted": {
+          "sha256": "fb96d397f279b791bef2aabda376fcf9cdb1f1af7b44cf5daf83d679344a6875",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 977264
+        },
+        "resumed": {
+          "sha256": "818678cbc7f398fda68d5acf447b1f41eea5ce8a4996b58dd2ea9973ccfaee90",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 842616
+        },
+        "reopened": {
+          "sha256": "4bbb42f4590b7deeedeb44076d962a5e5c511b5ed915ab2782ffc218f5012634",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 71291
+        }
+      },
+      "note": "The artifact preceded the final native-World3D-only retained-view guard; it exercises 2D path unaffected by that change."
+    },
+    "roll3d": {
+      "status": "passed",
+      "artifact": {
+        "bytes": 64544606,
+        "sha256": "7420dce79d537084020b7029e6d018ba7a5ad01544b6ae04f402afd2c7689ac8",
+        "scriptSha256": "82f7891349b65ac046ed194397cfc26d6f4df907f47e02be6f6d94e13cfa0feb",
+        "aarSha256": "ad28b05dee903994cf96320544be233334c444e5fda6c02f50f46a5f20753b05",
+        "sourceManifestSha256": "b6c452cadda0d0590b63f047d6e7fd622350b8306c3d7676b7af9886b9611a08",
+        "packagedManifestSha256": "428bcc88b2613b08788cb3582e89b233e45b54d759b1df08f1361ce52967d592"
+      },
+      "gameplay": "right hold collected one star, Fell off, rounded Play again resets score and view, background/foreground, reopen (actual screenshots inspected)",
+      "initial": {
+        "frames": 39,
+        "inputEvents": 0,
+        "residentPages": 1,
+        "uploads": 1,
+        "releases": 0,
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 65904,
+        "largestGeometryBatchBytes": 65904,
+        "streamedDraws": 39,
+        "largestStreamedDrawBytes": 1160,
+        "pcmStarts": 0,
+        "pcmAudibleFrames": 0,
+        "outputLive": false
+      },
+      "afterAction": {
+        "frames": 1285,
+        "inputEvents": 530,
+        "residentPages": 4,
+        "uploads": 4,
+        "releases": 0,
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 67716,
+        "largestGeometryBatchBytes": 65904,
+        "streamedDraws": 1285,
+        "largestStreamedDrawBytes": 2568,
+        "pcmStarts": 3,
+        "pcmAudibleFrames": 63323,
+        "outputLive": true
+      },
+      "resumed": true,
+      "reopened": true,
+      "final": {
+        "frames": 124,
+        "inputEvents": 0,
+        "residentPages": 1,
+        "uploads": 1,
+        "releases": 0,
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 65904,
+        "largestGeometryBatchBytes": 65904,
+        "streamedDraws": 124,
+        "largestStreamedDrawBytes": 1160,
+        "pcmStarts": 0,
+        "pcmAudibleFrames": 0,
+        "outputLive": false
+      },
+      "screens": {
+        "title": {
+          "sha256": "87444cca697c9a48ad481c20b4db53c410fe8ae4b4b6993a07aee1016a9c6825",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 79501
+        },
+        "after-roll": {
+          "sha256": "448b60887d27caccdfaf8ac19a43e4cfac831101e029d06950929664ee0ae183",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 45081
+        },
+        "play-again": {
+          "sha256": "d20d98fbbbb2dff2d46d79a57eed1fd0267ac52c6e031901deb5989f23e2a877",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 79867
+        },
+        "resumed": {
+          "sha256": "6c1ad23f0cf9d86a5b504d6ede01f464e5c02161cac883a804dfb8805a89f946",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 79542
+        },
+        "reopened": {
+          "sha256": "a4152e5d02447f350f2bf57b030688d020db3ff4290f37b886d6ed38220422e7",
+          "width": 2520,
+          "height": 1080,
+          "bytes": 79147
+        }
+      }
+    },
+    "health": {
+      "lantern": [
+        {
+          "awake": true,
+          "keyguardShowing": false,
+          "inputRestricted": false,
+          "credentialLocked": false
+        },
+        {
+          "awake": true,
+          "keyguardShowing": false,
+          "inputRestricted": false,
+          "credentialLocked": false
+        }
+      ],
+      "roll": [
+        {
+          "awake": true,
+          "keyguardShowing": false,
+          "inputRestricted": false,
+          "credentialLocked": false
+        },
+        {
+          "awake": true,
+          "keyguardShowing": false,
+          "inputRestricted": false,
+          "credentialLocked": false
+        }
+      ],
+      "leasesReleased": true
+    }
+  },
+  "exports": {
+    "lanternIOS": {
+      "admitted": true,
+      "mode": "required",
+      "profile": {
+        "platform": "ios",
+        "scriptHost": "JavaScriptCore",
+        "renderer": "Metal",
+        "networkEnabled": false,
+        "advancedWorld3D": false,
+        "nativeWorldVersion": 0
+      },
+      "required": [
+        "assets",
+        "audio",
+        "input.touch",
+        "storage",
+        "ui"
+      ],
+      "unsupportedRequirements": [],
+      "unsupportedImports": []
+    },
+    "lanternHarmony": {
+      "admitted": true,
+      "mode": "required",
+      "profile": {
+        "platform": "harmonyos",
+        "scriptHost": "JSVM",
+        "renderer": "GLES3",
+        "networkEnabled": false,
+        "advancedWorld3D": false,
+        "nativeWorldVersion": 0
+      },
+      "required": [
+        "assets",
+        "audio",
+        "input.touch",
+        "storage",
+        "ui"
+      ],
+      "unsupportedRequirements": [],
+      "unsupportedImports": []
+    },
+    "roll3dHarmony": {
+      "admitted": true,
+      "mode": "required",
+      "profile": {
+        "platform": "harmonyos",
+        "scriptHost": "JSVM",
+        "renderer": "GLES3",
+        "networkEnabled": false,
+        "advancedWorld3D": true,
+        "nativeWorldVersion": 0
+      },
+      "required": [
+        "audio",
+        "input.touch",
+        "ui",
+        "ui.text",
+        "world3d",
+        "world3d.advanced",
+        "world3d.residentGeometry",
+        "world3d.streamGeometry"
+      ],
+      "unsupportedRequirements": [],
+      "unsupportedImports": []
+    },
+    "roll3dIOS": {
+      "status": "refused",
+      "unsupportedRequirements": [
+        "ui.text",
+        "world3d.advanced"
+      ],
+      "destinationPublished": false
+    },
+    "physicalIOS": "unavailable in this run",
+    "physicalHarmony": "unavailable in this run"
+  },
+  "failuresRetained": [
+    {
+      "route": "Fold7 Lantern initial QA package",
+      "error": "SPINE_LOAD_FAILED",
+      "cause": "Copied older prepared main.mjs selected direct PNG route instead of declared portable RGBA entry; Android strict exporter now refuses when actual module graph omits exact portableEntry; corrected example package entry before successful rerun."
+    },
+    {
+      "route": "Windows Lantern dual backend initial browser entry",
+      "error": "SPINE_LOAD_FAILED",
+      "cause": "DOM-free engine CancellationSignal lacked browser throwIfAborted. Structural signal to browser AbortController regression reproduced and repaired."
+    },
+    {
+      "route": "Fold7 Roll3D loss with old native composer",
+      "error": "Android requires transparent normal EGR2 quads",
+      "cause": "Original rounded restart control requires advanced HUD; composer/manifest now opt into advanced streamed resident rendering, not a degraded substitute."
+    }
+  ],
+  "limits": [
+    "No formal frame-time or thermal measurement",
+    "No claim of human audio listening or physical iOS/HarmonyOS gameplay for these new entries",
+    "Existing browser-specific games require explicit adapters; not blanket Play or all 24 games native parity",
+    "Native instancing tracked independently in #641"
+  ]
+}

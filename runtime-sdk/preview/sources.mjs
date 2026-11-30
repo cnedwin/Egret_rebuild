@@ -14,7 +14,8 @@ const common = new Set([
   'packages/contracts/schema/project-format.schema.json',
   'packages/engine/tsconfig.web.json', 'packages/engine/tsconfig.rendering.json',
   'knowledge-base/en/docs/rsdk-developer-preview.md', 'knowledge-base/Cns/docs/rsdk-developer-preview.md',
-  'runtime-sdk/examples/portable-skin/source.mjs', 'runtime-sdk/examples/roll3d/hud.mjs', 'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
+  'runtime-sdk/examples/portable-skin/source.mjs', 'examples/play/roll3d.mjs',
+  'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
   'runtime-sdk/android/player/v8/project-bootstrap.js', 'runtime-sdk/preview/verify.mjs'
 ]);
 for (const pkg of ['contracts', 'runtime', 'engine', 'project', 'spine']) {
@@ -23,6 +24,9 @@ for (const pkg of ['contracts', 'runtime', 'engine', 'project', 'spine']) {
 }
 for (const file of ['game.mjs', 'main.mjs', 'project.json', 'index.html', 'prepare.mjs',
   'lettering.mjs', 'preview.test.mjs']) common.add('runtime-sdk/examples/preview-game/' + file);
+// The Roll3D adapter reads the original pinned level from the engine checkout.
+for (const file of ['prepare.mjs','main.mjs','shared.mjs','hud.mjs'])
+  common.add('runtime-sdk/examples/roll3d/' + file);
 // The campaign adapter reads the original game's checkout at build time.
 for (const file of [
   'DecodeTexture.java', 'actors.mjs', 'bake-yard.mjs', 'browser.html', 'browser.mjs', 'chain.mjs',
@@ -38,10 +42,15 @@ for (const file of [
 for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'player-storage', 'player-text-assets', 'portable-model',
-  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection'])
+  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection',
+  'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
+  'portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'network'])
   common.add('runtime-sdk/project/' + file + '.mjs');
+for (const file of ['android-player-project', 'android-player-portable', 'android-player-network', 'shared-game', 'native-play3d-session'])
+  common.add('runtime-sdk/project/' + file + '.d.ts');
 
-// Keep portable game prep available in the two validated packaging paths.
+// All three exporters accept the shared portable entry. Original game assets,
+// external preparation tools and licensed font files still belong to the developer.
 const lanternPortable = ['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 'portable-raster.mjs', 'portable-lettering.java',
     'assets-jpeg.java', 'assets-lettering.mjs', 'assets-prepare.mjs', 'assets.mjs',
     'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs',
@@ -50,6 +59,7 @@ const lanternPortable = ['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 
 const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'prepare.mjs', 'entry.mjs',
   'scene.mjs', 'glyphs.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
   'observe-project.mjs'].map(file => 'runtime-sdk/ios/' + file));
+for (const file of lanternPortable) ios.add(file);
 const harmonyos = new Set([
   ...lanternPortable, 'runtime-sdk/examples/lantern-shadows/qa-audio-probe.mjs',
   'runtime-sdk/ios/packaged-assets.mjs', 'runtime-sdk/ios/images.mjs',
