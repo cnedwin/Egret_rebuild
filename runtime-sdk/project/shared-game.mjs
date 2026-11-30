@@ -8,14 +8,23 @@ export {SHARED_GAME_CAPABILITIES} from './shared-game-capabilities.mjs';
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
 /** A game definition is reusable; each open creates its own engine, scope and game state. */
-export function defineSharedGame({width,height,clearColor,requires = [],create}) {
+export function defineSharedGame({width,height,clearColor,blendSpace,requires = [],create}) {
   if (!dimension(width) || !dimension(height)) throw new RangeError('Invalid shared game stage dimensions');
   if (clearColor !== undefined && (!Number.isInteger(clearColor) || clearColor < 0 || clearColor > 0xffffff))
     throw new RangeError('Invalid shared game clear color');
   if (typeof create !== 'function') throw new TypeError('Expected a shared game factory');
   const admitted = validateSharedGameCapabilities(requires,'Required shared game capabilities');
+  if(admitted.includes('ui.dragAndDrop')&&!admitted.includes('ui.views'))throw new RangeError('ui.dragAndDrop requires ui.views');
+  if(admitted.includes('ui.confirm')&&!admitted.includes('ui.views'))throw new RangeError('ui.confirm requires ui.views');
   if(admitted.includes('ui.views')&&['ui','ui.text','assets','input.touch'].some(id=>!admitted.includes(id)))
     throw new RangeError('ui.views requires ui, ui.text, assets and input.touch');
+  if(blendSpace!==undefined&&blendSpace!=='linear'&&blendSpace!=='srgb')throw new RangeError('Invalid shared game blend space');
+  if(blendSpace==='srgb'&&(!admitted.includes('ui.srgbBlend')||admitted.includes('ui.staticLayers')||(admitted.includes('world3d')&&!admitted.includes('world3d.composable'))))
+    throw new RangeError('sRGB-coded UI requires ui.srgbBlend without retained layers');
+  if(admitted.includes('ui.staticLayersWorldHud')&&(!admitted.includes('ui.staticLayers')||!admitted.includes('world3d.composable')))
+    throw new RangeError('ui.staticLayersWorldHud requires ui.staticLayers and world3d.composable');
+  if(admitted.includes('ui.staticLayers')&&admitted.includes('world3d')&&!admitted.includes('ui.staticLayersWorldHud'))
+    throw new RangeError('ui.staticLayers is standalone 2D without the mixed HUD extension');
   if (admitted.some(id => id.startsWith('world3d.')) && !admitted.includes('world3d'))
     throw new RangeError('A World3D feature requires the world3d capability');
   if (admitted.includes('world3d.composableLighting') && !admitted.includes('world3d.composable'))
@@ -44,7 +53,7 @@ export function defineSharedGame({width,height,clearColor,requires = [],create})
   if(admitted.includes('world3d.composableLargeInstances')&&!admitted.includes('world3d.composable'))throw new RangeError('world3d.composableLargeInstances requires world3d.composable');
   if (admitted.includes('world3d.composableTiledLights') && !admitted.includes('world3d.composableLighting'))
     throw new RangeError('world3d.composableTiledLights requires world3d.composableLighting');
-  return Object.freeze({width,height,...(clearColor !== undefined && {clearColor}),requires:admitted,create});
+  return Object.freeze({width,height,...(clearColor !== undefined && {clearColor}),...(blendSpace!==undefined&&{blendSpace}),requires:admitted,create});
 }
 
 function missingCapabilities(missing) {
@@ -144,7 +153,7 @@ export async function openSharedGame(definition, host, {
         if(gameDefinition.requires.includes('ui.views')){
           const {width,height}=gameDefinition;
           nativeUi=createNativeUiHost({engine:services.engine,host:{...host,raster},
-            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}}});
+            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}},allowConfirm:gameDefinition.requires.includes('ui.confirm')&&available.includes('ui.confirm'),allowDragAndDrop:gameDefinition.requires.includes('ui.dragAndDrop')&&available.includes('ui.dragAndDrop')});
         }
         let candidate;
         try {
@@ -183,6 +192,16 @@ export async function openSharedGame(definition, host, {
       nativeView = world3D.compose(currentWorld3D);
       if (typeof nativeView?.encode !== 'function') throw new TypeError('Invalid native World3D presentation adapter');
       const composable=nativeView.composableWorld3D===true;
+      if(nativeView.composableSrgbHud!==undefined&&(nativeView.composableSrgbHud!==true||!composable||
+        gameDefinition.blendSpace!=='srgb'||!available.includes('ui.srgbBlend')))
+        throw new TypeError('Invalid native sRGB-coded HUD adapter profile');
+      if(gameDefinition.blendSpace==='srgb'&&nativeView.composableSrgbHud!==true)
+        throw new TypeError('Shared game requires explicit composableSrgbHud adapter');
+      if(nativeView.composableLayeredHud!==undefined&&(nativeView.composableLayeredHud!==true||!composable||
+        !gameDefinition.requires.includes('ui.staticLayersWorldHud')||!available.includes('ui.staticLayersWorldHud')))
+        throw new TypeError('Invalid native composable layered HUD adapter profile');
+      if(gameDefinition.requires.includes('ui.staticLayersWorldHud')&&nativeView.composableLayeredHud!==true)
+        throw new TypeError('Shared game requires an explicit composableLayeredHud adapter');
       const composableLighting=nativeView.composableLighting===true;
       if (nativeView.composableLighting!==undefined && (!composableLighting || !composable))
         throw new TypeError('Invalid native world3d.composableLighting adapter profile');
@@ -307,7 +326,7 @@ export async function openSharedGame(definition, host, {
         return nativeView;
       };
       const facade = {};
-      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing','mixedMaterials','composableWorld3D','composableLighting','composableShadows','composablePbrMaps','composableParticles','composableReflection','composablePost','composableSamplers','composableAdvancedTransparency','composableGlslHooks','composableTiledLights','composableSsao','composableCustomPost','composableLargeInstances','composableHdrInstances','composableSceneScale','composableIbl','composableAdvancedShadows','composableUvTransform','composableBillboards','segmentedGeometry']) {
+      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing','mixedMaterials','composableWorld3D','composableLayeredHud','composableSrgbHud','composableLighting','composableShadows','composablePbrMaps','composableParticles','composableReflection','composablePost','composableSamplers','composableAdvancedTransparency','composableGlslHooks','composableTiledLights','composableSsao','composableCustomPost','composableLargeInstances','composableHdrInstances','composableSceneScale','composableIbl','composableAdvancedShadows','composableUvTransform','composableBillboards','segmentedGeometry']) {
         if (nativeView[flag] !== undefined) facade[flag] = nativeView[flag];
       }
       for (const name of ['encode','recover','geometryBatch','trimResidentGeometry']) {
@@ -333,7 +352,7 @@ export async function openSharedGame(definition, host, {
       catch (error) { lastError = error; captureFailed = true; throw error; }
     }
     return Object.freeze({
-      width:gameDefinition.width,height:gameDefinition.height,get pages(){return currentPages();},currentPages,currentWorld3D,
+      width:gameDefinition.width,height:gameDefinition.height,...(gameDefinition.blendSpace==="srgb"&&{blendSpace:"srgb"}),get pages(){return currentPages();},currentPages,currentWorld3D,
       ...(nativeFacade && {world3D:nativeFacade}),
       capture,
       ...(present && {present(tick) {return present(capture(tick),currentWorld3D(),tick);}}),

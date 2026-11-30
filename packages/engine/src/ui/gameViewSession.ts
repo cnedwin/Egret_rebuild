@@ -185,6 +185,8 @@ export interface GameViewSession {
   readonly editing: boolean;
   readonly asking: boolean;
   readonly modalActive: boolean;
+  /** An existing named view control currently owns this interactive display target. */
+  isInteractivePart(node: DisplayObject): boolean;
   keyDown(event: GameViewKeySample, embedded: boolean): boolean;
   padButtons(pressed: ReadonlySet<string>, legacyAsking: boolean): ReadonlySet<string>;
   wheel(x: number, y: number, delta: number, mode: number): boolean;
@@ -237,6 +239,7 @@ export function createPlayViewSession(game: PlayGame, hooks: GameViewSessionHook
     readonly initialFocus: string | undefined;
     modal(): boolean;
     acceptsInput(): boolean;
+    interactivePart(node: DisplayObject): boolean;
     padNavigation(): boolean;
     targets(): readonly string[];
     keeps(name: string): boolean;
@@ -1020,6 +1023,10 @@ export function createPlayViewSession(game: PlayGame, hooks: GameViewSessionHook
       initialFocus,
       modal: () => description.modal === true && active && isShown(),
       acceptsInput: allowsInput,
+      interactivePart(node) {
+        const item = made.find(each => each.node === node && each.part.name !== undefined);
+        return item !== undefined && followsInput(item) && stageRect(item) !== undefined;
+      },
       padNavigation: () => options.gamepad === true && active && isShown(),
       targets: () => made.flatMap(item => (item.part.name !== undefined && followsFocus(item) ? [item.part.name] : [])),
       keeps: name => plan.names.has(name) && followsFocus(find(name)),
@@ -1129,6 +1136,9 @@ export function createPlayViewSession(game: PlayGame, hooks: GameViewSessionHook
     },
     get modalActive() {
       return topModal() !== undefined;
+    },
+    isInteractivePart(node) {
+      return [...live].some(owner => owner.interactivePart(node));
     },
     wheel: scrollInput.wheel,
     keyDown(event, embedded) {

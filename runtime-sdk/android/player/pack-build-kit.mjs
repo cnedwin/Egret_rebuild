@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {collectBuildKitDependencies} from './build-kit-dependencies.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -27,6 +28,12 @@ const {values} = parseArgs({options: {legacy: {type: 'boolean'}, spine: {type: '
 if (!values.out || !values.aar || !values.esbuild) throw new Error('Supply --out, --aar and an esbuild 0.28.2 module directory');
 const predicates = await dependencyRoot('engine', 'robust-predicates');
 const spineCore = values.spine ? await dependencyRoot('spine', '@esotericsoftware/spine-core') : undefined;
+const unicodeCompiler = await collectBuildKitDependencies({
+  owner: path.join(root,'package.json'), installRoot:path.join(root,'node_modules'),
+  roots:[['acorn','8.19.0'],['regexpu-core','6.5.3']]
+});
+const existingPackages=new Set(['pngjs','robust-predicates','@esotericsoftware/spine-core','esbuild','@esbuild/'+process.platform+'-'+process.arch]);
+if(unicodeCompiler.some(row=>existingPackages.has(row.name)))throw new Error('Build kit dependency overlaps another flat package');
 const destination = path.resolve(values.out);
 try { await lstat(destination); throw new Error('Use a new kit directory'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -42,7 +49,7 @@ async function physicalDestination(directory) {
 const physical = await physicalDestination(destination);
 for (const input of ['packages', 'runtime-sdk', 'node_modules'].map(name => path.join(root, name)).concat(
     [path.resolve(values.esbuild), path.dirname(require.resolve('pngjs/package.json')),
-      predicates, ...(values.spine ? [spineCore] : [])])) {
+      predicates, ...(values.spine ? [spineCore] : []), ...unicodeCompiler.map(row=>row.directory)])) {
   const relative = path.relative(await realpath(input), physical);
   if (relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep))) {
     throw new Error('Build kit output is inside a package input');
@@ -146,6 +153,10 @@ try {
     'third-party/robust-predicates-3.0.3.LICENSE']) await copy(path.join(root, file), file);
   await installed('pngjs', '7.0.0', path.dirname(require.resolve('pngjs/package.json')), ['LICENSE', 'lib']);
   await installed('robust-predicates', '3.0.3', predicates, ['LICENSE', 'index.js', 'index.d.ts', 'esm']);
+  // Keep each actual CommonJS dependency and Unicode data table in the
+  // detached SDK. These tools run only during export, not inside game.js.
+  for(const row of unicodeCompiler)for(const entry of row.files)
+    await copy(entry.source,'node_modules/'+row.name+'/'+entry.path);
   if (values.spine) {
     await installed('@esotericsoftware/spine-core', '4.3.13', spineCore, ['LICENSE', 'dist']);
     await copy(path.join(root, 'third-party/spine-core-4.3.13.LICENSE'), 'third-party/spine-core-4.3.13.LICENSE');
@@ -162,11 +173,15 @@ try {
     // Copy exact source bytes into the hashed delivery tree; the cross-links
     // resolve because both knowledge-base relative paths are preserved.
     const networkGuide = 'knowledge-base/' + locale + '/docs/native-network-production.md';
-    await copy(path.join(root, networkGuide), networkGuide);
-    const markdown = (await readFile(path.join(root, 'knowledge-base', locale, 'docs/android-migration-build-kit.md'), 'utf8'))
+    const migrationGuide = 'knowledge-base/' + locale + '/docs/android-migration-build-kit.md';
+    const unicodeGuide = 'knowledge-base/' + locale + '/docs/rsdk-trimmed-unicode.md';
+    const playerGuide = 'knowledge-base/' + locale + '/docs/android-project-player.md';
+    for(const guide of [networkGuide,migrationGuide,unicodeGuide,playerGuide])await copy(path.join(root,guide),guide);
+    const markdown = (await readFile(path.join(root,migrationGuide), 'utf8'))
       .replace('../../Cns/docs/android-migration-build-kit.md', 'README.zh-CN.md')
       .replace('../../en/docs/android-migration-build-kit.md', 'README.md')
       .replace('(native-network-production.md)', '(' + networkGuide + ')')
+      .replace('(rsdk-trimmed-unicode.md)', '(' + unicodeGuide + ')')
       .replace('(android-project-player.md)', '(https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/' + locale + '/docs/android-project-player.md)');
     await writeFile(path.join(stage, label), markdown);
     files.push({path: label, sha256: createHash('sha256').update(markdown).digest('hex')});

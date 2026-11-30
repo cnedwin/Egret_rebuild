@@ -171,6 +171,20 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
         });
       }}]
     });
+    if (v8Profile === 'trimmed') {
+      const script = path.join(temp, 'game.js');
+      if ((await lstat(script)).size > (16 << 20)) throw new Error('V8 script exceeds 16 MiB: game.js');
+      const original = await readFile(script, 'utf8');
+      if (original.includes('\\p{') || original.includes('\\P{')) {
+        // The no-ICU V8 build cannot parse Unicode property escapes. Lower bundled literals offline.
+        const { lowerTrimmedUnicodeRegexLiterals } = await import('../../project/trimmed-unicode-regex.mjs');
+        const lowered = lowerTrimmedUnicodeRegexLiterals(original);
+        if (lowered.rewritten) {
+          if (Buffer.byteLength(lowered.code) > (16 << 20)) throw new Error('V8 script exceeds 16 MiB: game.js');
+          await writeFile(script, lowered.code);
+        }
+      }
+    }
     if (verifyDeliveryInputs) {
       // A dependency accidentally found in a parent's node_modules cannot be rebuilt by the recipient.
       const owners = await Promise.all([realpath(project), realpath(root)]);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #import <Metal/Metal.h>
 #import "egret_frame2d.h"
+#import "egret_layers2d.h"
 
 /// Painter-ordered project packets. All calls share the owning MetalFrame queue.
 /// loadExistingColor composes a transparent HUD without clearing the world.
@@ -9,6 +10,14 @@
 - (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     loadExistingColor:(BOOL)loadExistingColor
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
+/// Retained layers are actual owner-validated GPU attachments composited before foreground draws.
+- (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
+    pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
+    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count error:(NSError **)error;
+/** Render normal source-over into a dedicated encoded-PMA BGRA8Unorm plane. */
+- (BOOL)encodeCoded:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
 - (void)releaseTargets;
 - (void)trimPlanes:(NSUInteger)count target:(id<MTLTexture>)target;
 @end

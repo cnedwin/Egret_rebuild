@@ -2,7 +2,7 @@
 
 [English](../../en/docs/android-migration-build-kit.md) | 简体中文
 
-交接时分别提供可编辑的游戏工程、匹配客户操作系统和处理器的构建工具包，以及可独立维护的 Gradle 应用工程。三者放在不同目录。工具包包含编译后的白鹭模块、2D 和 World3D 播放器适配器、指定的播放器 AAR、导出器与 esbuild 0.28.2。Activity、包名、渠道接入及签名由应用持有。
+交接时分别提供可编辑的游戏工程、匹配客户操作系统和处理器的构建工具包，以及可独立维护的 Gradle 应用工程。三者放在不同目录。工具包包含编译后的白鹭模块、2D 和 World3D 播放器适配器、指定的播放器 AAR、导出器、esbuild 0.28.2，以及固定的构建期 Unicode 正则预处理依赖闭包。见[裁剪 V8 Unicode 预处理](rsdk-trimmed-unicode.md)。Activity、包名、渠道接入及签名由应用持有。
 
 ## 准备工具包
 

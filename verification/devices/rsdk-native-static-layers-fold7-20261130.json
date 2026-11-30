@@ -1,0 +1,1424 @@
+{
+  "schemaVersion": 1,
+  "scope": "Native signed trimmed-V8 standalone Android static layer public service; no GPU timing or human input claim",
+  "status": "passed",
+  "date": "2026-11-30T14:40:12.626Z",
+  "source": "b4cb0d072bbeda5aee0f541b8bd6acf0a57fe048",
+  "artifact": {
+    "bytes": 64605515,
+    "sha256": "e67df863037ddf3d269c24a07dfc988da9f3fa8c57f296e078b54617878fd0a5"
+  },
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true,
+    "input": "Android shell injected taps, not human input"
+  },
+  "initialAttempt": {
+    "status": "failed",
+    "date": "2026-11-30T14:06:02.525Z",
+    "artifact": {
+      "bytes": 64589835,
+      "sha256": "5429686415d8af920b68ed8588fcb60ba866edf477a097d69018968a6b25f6c2"
+    },
+    "error": "Error: com.caoccao.javet.exceptions.JavetExecutionException: Error: Missing project method start",
+    "reason": "Private game installer omitted installAndroidPortableProject; custom fixture could not start with missing project method. Corrected player entry, not a passing prior APK."
+  },
+  "cases": [
+    {
+      "name": "original",
+      "state": {
+        "id": 1,
+        "name": "original",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 1,
+        "expected": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            3,
+            3,
+            255,
+            0,
+            0,
+            2
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            0,
+            2
+          ],
+          [
+            3,
+            8.5,
+            0,
+            0,
+            255,
+            2
+          ],
+          [
+            8.5,
+            8.5,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ]
+        ],
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 112
+        },
+        "acks": 1,
+        "tickUpdates": 0
+      },
+      "contexts": 1,
+      "frames": 124,
+      "residentPages": 1,
+      "uploads": 2,
+      "releases": 0,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "c1d9c90aa76fc1dbcf45c6b26c30a87e64fa3bc5b14294b30fe6fc942f7d7b73",
+        "probes": [
+          {
+            "logical": [
+              0,
+              0
+            ],
+            "physical": [
+              621,
+              120
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              872,
+              370
+            ],
+            "actual": [
+              255,
+              0,
+              0
+            ],
+            "expected": [
+              255,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              1330,
+              370
+            ],
+            "actual": [
+              0,
+              187,
+              0
+            ],
+            "expected": [
+              0,
+              188,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              3,
+              8.5
+            ],
+            "physical": [
+              872,
+              829
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              8.5
+            ],
+            "physical": [
+              1330,
+              829
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 1
+      }
+    },
+    {
+      "name": "moved-lit",
+      "state": {
+        "id": 2,
+        "name": "moved-lit",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 1,
+        "expected": [
+          [
+            4.5,
+            1.5,
+            188,
+            0,
+            137,
+            2
+          ],
+          [
+            6.5,
+            1.5,
+            255,
+            0,
+            0,
+            2
+          ],
+          [
+            8.5,
+            1.5,
+            0,
+            188,
+            0,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ]
+        ],
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 112
+        },
+        "acks": 1,
+        "tickUpdates": 1
+      },
+      "contexts": 1,
+      "frames": 698,
+      "residentPages": 1,
+      "uploads": 2,
+      "releases": 0,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "b2d4a80a895c3aa8383097e673e4c3df48ee77cd5bf26547f60f1a20fa1c0f65",
+        "probes": [
+          {
+            "logical": [
+              4.5,
+              1.5
+            ],
+            "physical": [
+              997,
+              245
+            ],
+            "actual": [
+              188,
+              0,
+              137
+            ],
+            "expected": [
+              188,
+              0,
+              137
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              1.5
+            ],
+            "physical": [
+              1164,
+              245
+            ],
+            "actual": [
+              255,
+              0,
+              0
+            ],
+            "expected": [
+              255,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              1.5
+            ],
+            "physical": [
+              1330,
+              245
+            ],
+            "actual": [
+              0,
+              187,
+              0
+            ],
+            "expected": [
+              0,
+              188,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 1
+      }
+    },
+    {
+      "name": "without-source",
+      "state": {
+        "id": 3,
+        "name": "without-source",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            3,
+            3,
+            255,
+            0,
+            0,
+            2
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            0,
+            2
+          ],
+          [
+            3,
+            8.5,
+            0,
+            0,
+            255,
+            2
+          ],
+          [
+            8.5,
+            8.5,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ]
+        ],
+        "sameAs": "original",
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 112
+        },
+        "acks": 1,
+        "tickUpdates": 2
+      },
+      "contexts": 1,
+      "frames": 1260,
+      "residentPages": 0,
+      "uploads": 2,
+      "releases": 1,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "c1d9c90aa76fc1dbcf45c6b26c30a87e64fa3bc5b14294b30fe6fc942f7d7b73",
+        "probes": [
+          {
+            "logical": [
+              0,
+              0
+            ],
+            "physical": [
+              621,
+              120
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              872,
+              370
+            ],
+            "actual": [
+              255,
+              0,
+              0
+            ],
+            "expected": [
+              255,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              1330,
+              370
+            ],
+            "actual": [
+              0,
+              187,
+              0
+            ],
+            "expected": [
+              0,
+              188,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              3,
+              8.5
+            ],
+            "physical": [
+              872,
+              829
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              8.5
+            ],
+            "physical": [
+              1330,
+              829
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 1
+      }
+    },
+    {
+      "name": "replacement",
+      "state": {
+        "id": 4,
+        "name": "replacement",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 1,
+        "expected": [
+          [
+            3,
+            3,
+            0,
+            255,
+            255,
+            2
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            0,
+            2
+          ],
+          [
+            8.5,
+            8.5,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ]
+        ],
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 112
+        },
+        "acks": 2,
+        "tickUpdates": 3
+      },
+      "contexts": 1,
+      "frames": 1823,
+      "residentPages": 1,
+      "uploads": 3,
+      "releases": 1,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "60502dd059b65b327eb012f60a15024db864429c710e29791cfe396a7d31fd0e",
+        "probes": [
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              872,
+              370
+            ],
+            "actual": [
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              255,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              1330,
+              370
+            ],
+            "actual": [
+              0,
+              187,
+              0
+            ],
+            "expected": [
+              0,
+              188,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              8.5,
+              8.5
+            ],
+            "physical": [
+              1330,
+              829
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 1
+      }
+    },
+    {
+      "name": "overlap",
+      "state": {
+        "id": 5,
+        "name": "overlap",
+        "bytes": 128,
+        "ready": 2,
+        "pages": 1,
+        "expected": [
+          [
+            4,
+            4,
+            188,
+            255,
+            188,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            0,
+            2
+          ],
+          [
+            8.5,
+            8.5,
+            0,
+            0,
+            0,
+            2
+          ]
+        ],
+        "recover": true,
+        "status": {
+          "residentBytes": 128,
+          "readyLayers": 2,
+          "pendingLayers": 0,
+          "handles": 2,
+          "recoveryBytes": 224
+        },
+        "acks": 3,
+        "tickUpdates": 4
+      },
+      "contexts": 1,
+      "frames": 2387,
+      "residentPages": 1,
+      "uploads": 3,
+      "releases": 1,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "7292594cf0db31be020b889fea1ae3fceeb83036e0e7f69c0a5a287726375102",
+        "probes": [
+          {
+            "logical": [
+              4,
+              4
+            ],
+            "physical": [
+              955,
+              454
+            ],
+            "actual": [
+              188,
+              255,
+              187
+            ],
+            "expected": [
+              188,
+              255,
+              188
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              1330,
+              370
+            ],
+            "actual": [
+              0,
+              187,
+              0
+            ],
+            "expected": [
+              0,
+              188,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              8.5,
+              8.5
+            ],
+            "physical": [
+              1330,
+              829
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 1
+      }
+    },
+    {
+      "name": "overlap-recovery",
+      "state": {
+        "id": 5,
+        "name": "overlap",
+        "bytes": 128,
+        "ready": 2,
+        "pages": 1,
+        "expected": [
+          [
+            4,
+            4,
+            188,
+            255,
+            188,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            0,
+            2
+          ],
+          [
+            8.5,
+            8.5,
+            0,
+            0,
+            0,
+            2
+          ]
+        ],
+        "recover": true,
+        "status": {
+          "residentBytes": 128,
+          "readyLayers": 2,
+          "pendingLayers": 0,
+          "handles": 2,
+          "recoveryBytes": 224
+        },
+        "acks": 3,
+        "tickUpdates": 4
+      },
+      "contexts": 2,
+      "frames": 2781,
+      "residentPages": 1,
+      "uploads": 4,
+      "releases": 2,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "7292594cf0db31be020b889fea1ae3fceeb83036e0e7f69c0a5a287726375102",
+        "probes": [
+          {
+            "logical": [
+              4,
+              4
+            ],
+            "physical": [
+              955,
+              454
+            ],
+            "actual": [
+              188,
+              255,
+              187
+            ],
+            "expected": [
+              188,
+              255,
+              188
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              1330,
+              370
+            ],
+            "actual": [
+              0,
+              187,
+              0
+            ],
+            "expected": [
+              0,
+              188,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 1
+          },
+          {
+            "logical": [
+              8.5,
+              8.5
+            ],
+            "physical": [
+              1330,
+              829
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 1
+      }
+    },
+    {
+      "name": "just-b",
+      "state": {
+        "id": 6,
+        "name": "just-b",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            4,
+            4,
+            188,
+            188,
+            0,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ],
+          [
+            8.5,
+            3,
+            0,
+            0,
+            0,
+            2
+          ]
+        ],
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 112
+        },
+        "acks": 4,
+        "tickUpdates": 5
+      },
+      "contexts": 2,
+      "frames": 3360,
+      "residentPages": 0,
+      "uploads": 4,
+      "releases": 3,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "5e1acc1344fb90532ce14c19186f19ea8d54c347edb964472f4f719b8d06b6f1",
+        "probes": [
+          {
+            "logical": [
+              4,
+              4
+            ],
+            "physical": [
+              955,
+              454
+            ],
+            "actual": [
+              188,
+              188,
+              0
+            ],
+            "expected": [
+              188,
+              188,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              1330,
+              370
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "all-retired",
+      "state": {
+        "id": 7,
+        "name": "all-retired",
+        "bytes": 0,
+        "ready": 0,
+        "pages": 0,
+        "expected": [
+          [
+            4,
+            4,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            2
+          ],
+          [
+            8.5,
+            3,
+            0,
+            0,
+            0,
+            2
+          ]
+        ],
+        "status": {
+          "residentBytes": 0,
+          "readyLayers": 0,
+          "pendingLayers": 0,
+          "handles": 0,
+          "recoveryBytes": 0
+        },
+        "acks": 5,
+        "tickUpdates": 6
+      },
+      "contexts": 2,
+      "frames": 3924,
+      "residentPages": 0,
+      "uploads": 4,
+      "releases": 3,
+      "replacedPages": 1,
+      "pixels": {
+        "logical": [
+          16,
+          12
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "917e9a041d118db092567fba02004e565455271ac1cdc00e03ed9477d4319d66",
+        "probes": [
+          {
+            "logical": [
+              4,
+              4
+            ],
+            "physical": [
+              955,
+              454
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              1164,
+              496
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 2,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              1330,
+              370
+            ],
+            "actual": [
+              0,
+              0,
+              0
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "tolerance": 2,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    }
+  ],
+  "health": [
+    {
+      "at": "2026-11-30T14:40:13.517Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T14:40:33.385Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T14:40:53.762Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    }
+  ],
+  "checks": {
+    "sourceReleaseWithoutRedraw": true,
+    "recoveryEqualities": [
+      [
+        "overlap",
+        "overlap-recovery"
+      ]
+    ],
+    "unchangedImages": [
+      [
+        "original",
+        "without-source"
+      ]
+    ],
+    "finalLayerAndRecoveryBytesZero": true,
+    "finalResidentPagesZero": true,
+    "probeCount": 34,
+    "maximumChannelError": 1
+  },
+  "limitations": [
+    "Automated shell touch, not human input.",
+    "No GPU timing or full original-game parity.",
+    "No Apple or Harmony physical device acceptance by this receipt."
+  ]
+}

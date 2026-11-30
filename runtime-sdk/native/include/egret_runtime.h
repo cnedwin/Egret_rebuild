@@ -23,6 +23,15 @@ uint32_t egret_renderer_project_frame_version(void);
 uint32_t egret_renderer_project_clip_version(void);
 /* Independent EGR8 two-color and screen blend renderer capability. */
 uint32_t egret_renderer_project_tint_version(void);
+/* Independent static GPU layer owner operations, only on the renderer's EGL thread.
+ * The explicit bake/release acknowledgements include completion; ordinary presentation does not. */
+uint32_t egret_renderer_project_layer_version(void);
+uint32_t egret_renderer_project_srgb_blend_version(void);
+int32_t egret_renderer_bake_layer(EgretRenderer *renderer,const uint8_t *packet,size_t length);
+int32_t egret_renderer_release_layer(EgretRenderer *renderer,const uint8_t *packet,size_t length);
+size_t egret_renderer_layer_bytes(const EgretRenderer *renderer);
+size_t egret_renderer_layer_count(const EgretRenderer *renderer);
+uint32_t egret_renderer_layer_draw_calls(const EgretRenderer *renderer);
 /* Independent EGR6 subtree alpha mask extension. */
 uint32_t egret_renderer_project_mask_version(void);
 /* Highest portable World3D profile supported by this GLES binary, independent of the host opt-in. */

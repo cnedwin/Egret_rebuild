@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1639 exports; 41 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1644 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -62,6 +62,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `DisplayObjectContainer` | class | Ordered display children with atomic reparenting and ownership-aware cleanup. |
 | `DisplaySubtreeTicket` | interface | Borrows all nodes/resources; disposal only revokes this candidate publication. |
 | `Disposable` | interface | Synchronous terminal cleanup. |
+| `DragAndDrop` | interface | Sources and targets of drag and drop. |
+| `DragAndDropOptions` | interface | Drag and drop to make: its engine, scope and input, and the layer the picture that follows the finger is drawn in. |
+| `DragSource` | interface | Something that can be dragged: what it carries, and the picture that follows the finger. |
+| `DropTarget` | interface | A place something can be dropped, and what it does with what is dropped on it. |
 | `EgretError` | class | Stable machine-readable code, original cause, and associated cleanup failures. |
 | `EgretErrorOptions` | interface | What an EgretError can carry besides its code: the error or value that caused it. |
 | `Engine` | class | One headless run. |
@@ -79,6 +83,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `GameClockState` | type | Whether the game clock is running, paused or closed. |
 | `GameClockSubscription` | interface | A handler's place on the game clock; disposing it stops the calls. |
 | `GameClockTick` | interface | One tick of the game clock: its number, the seconds so far and the seconds since the last tick. |
+| `gameDragRuntime` | value | Existing browser gestures resolve the same owner through the already required Engine root import. |
 | `getErrorLanguage` | function | The language error messages are written in. |
 | `Graphics` | class | Drawing state belongs to one node; every shape snapshots its fill and its line. |
 | `HitTestOptions` | interface | Receiver-inclusive whole-tree admission precedes all hit arithmetic. |
@@ -1067,7 +1072,7 @@ For which entry to import from, see [What to import](entry-points.md).
 
 | Name | Kind | What the sources say |
 | --- | --- | --- |
-| `createDragAndDrop` | function | Drag and drop as games do it: the dragged object stays where it is, a picture of it follows the finger in `layer`, and letting go over a target that accepts what is carried calls its `drop`. |
+| `createDragAndDrop` | value |  |
 | `createGestures` | function | Recognizes gestures on an object. |
 | `DragAndDrop` | interface | Sources and targets of drag and drop. |
 | `DragAndDropOptions` | interface | Drag and drop to make: its engine, scope and input, and the layer the picture that follows the finger is drawn in. |
