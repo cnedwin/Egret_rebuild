@@ -216,6 +216,49 @@ static BOOL checkComposable(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL checkComposableLighting(NSString *dir,id<MTLDevice> device) {
+    NSData *json=load(dir,@"world-lighting-composable.json");
+    NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if (!frame || !target || cases.count!=4) return NO;
+    NSMutableArray<NSData *> *images=[NSMutableArray array];
+    for (NSDictionary *test in cases) {
+        NSString *name=test[@"name"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if (!packet || !stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error) ||
+            ![frame draw:packet target:target drawable:nil error:&error]) {
+            NSLog(@"%@ lighting failed: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if (actual.length!=144*96*4 || frame.instanceGroupCount!=1 || frame.instancedDrawCalls!=1 ||
+            (images.count && (frame.wireGeometryBytes || frame.uploadedGeometryBytes || frame.uploadedInstanceBytes || frame.copiedInstanceBytes))) return NO;
+        [images addObject:actual];
+        if ([test[@"recover"] boolValue]) {
+            int64_t tick=frame.confirmedFrameId;
+            [frame releasePages];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if (!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error) ||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error] ||
+                frame.confirmedFrameId!=tick || ![actual isEqual:[frame readback:target]]) return NO;
+        }
+    }
+    const uint8_t *dark=images[0].bytes,*direct=images[1].bytes,*fog=images[2].bytes;
+    size_t left=4*(48*144+51),right=4*(48*144+93);
+    // A red directional fill and green point light illuminate the left panel.
+    // Exponential blue fog changes only its opted-in pixels. The unlit panel
+    // disables fog and stays identical through every lighting state.
+    if (direct[left+2] <= dark[left+2]+10 || direct[left+1] <= dark[left+1]+10 ||
+        fog[left] <= direct[left]+10 || memcmp(dark+right,direct+right,4) ||
+        memcmp(direct+right,fog+right,4) || ![images[0] isEqual:images[3]]) return NO;
+    printf("4 Metal composable lighting states: direct point/fill, per-draw fog, resident and zero stale-light return passed\n");
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -267,7 +310,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device)) return 1;
     }
     return 0;
 }

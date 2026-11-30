@@ -78,6 +78,8 @@ declare module '@egret/native-world3d' {
     readonly mixedMaterials?: true;
     /** E3DB resident draw, instances, material modes, palettes and advanced HUD lanes. */
     readonly composableWorld3D?: true;
+    /** E3DB v2 optional bounded direct lighting and fog lane; no shadows or FX. */
+    readonly composableLighting?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -98,6 +100,8 @@ declare module '@egret/native-world3d' {
       skinning?:boolean;
       /** E3DB is independently negotiated; requires residentGeometry and streamGeometry. */
       composableWorld3D?:boolean;
+      /** Requires composableWorld3D and runtime version 2. Admits fill, points and exponential fog. */
+      composableLighting?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

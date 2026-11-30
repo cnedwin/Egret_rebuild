@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {InstancedMesh3D,Mesh3D,Scene3D,Texture3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createUnlitMaterial3D} from '@egret/engine/world3d';
+import {InstancedMesh3D,Mesh3D,Scene3D,Texture3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createUnlitMaterial3D,createDirectionalLight3D,createPointLight3D} from '@egret/engine/world3d';
 import {createPortableWorld3D,loadPortableGlb} from './portable-world3d.mjs';
 import {makePennantGlb} from '../examples/portable-skin/source.mjs';
 import {preparePortableGlb} from './prepare-portable-glb.mjs';
@@ -120,4 +120,83 @@ test('ordinary bone palettes and retained instance geometry can coexist, without
     const legacy=createPortableWorld3D(()=>f,options);
     assert.throws(()=>legacy.encode(hud(0),f.pages,1,-1),/explicit profile/);
   }finally {asset.dispose();}
+});
+
+test('composable lighting v2 retains bounded fill, point and per-draw fog beside the material lanes',()=>{
+  const f=fixture(), scene=f.scene;
+  const sun=createDirectionalLight3D({intensity:2});
+  const fill=createDirectionalLight3D({color:[.5,.25,.75],intensity:2});
+  scene.addChild(sun);scene.addChild(fill);
+  scene.addChild(createPointLight3D({color:[1,.5,.25],intensity:4,range:8}).setPosition(2,1,3));
+  scene.fog={kind:'exponential',density:.02,color:[.1,.2,.3]};
+  f.unlit.material.fog=false;
+  const v1=createPortableWorld3D(()=>f,options);
+  assert.throws(()=>v1.encode(hud(0),f.pages,1,-1),/lighting/);
+  assert.throws(()=>createPortableWorld3D(()=>f,{...options,composableWorld3D:false,composableLighting:true}),/composable/i);
+  assert.throws(()=>createPortableWorld3D(()=>f,{...options,composableLighting:1}),/boolean/i);
+  const world=createPortableWorld3D(()=>f,{...options,composableLighting:true});
+  assert.equal(world.composableLighting,true);
+  function lightPacket(data){
+    const view=new DataView(data.buffer,data.byteOffset,data.byteLength),word=at=>view.getUint32(at,true);
+    assert.equal(word(0),E3DB);
+    const size=word(16)>>>16,count=word(16)&0xffff;
+    const start=data.length-word(8)-size,drawAt=start-count*132;
+    const policies=new Map(Array.from({length:count},(_,i)=>[
+      word(drawAt+i*132),view.getUint8(start+156+i)
+    ]));
+    return {data:data.slice(start,start+size),policies,view:new DataView(data.buffer,data.byteOffset+start,size),batches:word(168)};
+  }
+  const first=lightPacket(world.encode(hud(0),f.pages,1,-1));
+  assert.equal(first.view.getUint32(0,true),0x3154494c);
+  assert.equal(first.view.getUint32(4,true),1);
+  assert.equal(first.view.getUint32(8,true),0);
+  assert.equal(first.view.getFloat32(12,true),Math.fround(.02));
+  assert.deepEqual([116,120,124].map(at=>first.view.getFloat32(at,true)),[1,.5,1.5]);
+  assert.deepEqual([128,132,136,140,144,148,152].map(at=>first.view.getFloat32(at,true)),[2,1,3,8,4,2,1]);
+  assert.equal(first.policies.get(f.instances.geometry.id),4);
+  assert.equal(first.policies.get(f.unlit.geometry.id),0);
+  const delta=lightPacket(world.encode(hud(1),f.pages,1,0));
+  assert.equal(delta.batches,0);
+  scene.fog.density=.4;fill.intensity=1;
+  const recovered=lightPacket(world.recover(1,1));
+  assert.deepEqual(recovered.data,delta.data);
+  assert.ok(recovered.batches>0);
+  sun.castShadow=true;f.instances.castShadow=true;f.shadows={mapSize:1024};
+  assert.throws(()=>world.encode(hud(2),f.pages,1,1),/shadow/i);
+});
+
+test('composable v1 and v2 host negotiation does not silently advertise or accept lighting',async()=>{
+  const f=fixture();
+  f.scene.fog={kind:'exponential',density:.02,color:[.1,.2,.3]};
+  const world=createPortableWorld3D(()=>f,{...options,composableLighting:true});
+  let offered,currentWorld=world;
+  const open=async host=>{
+    offered=host.sharedGameCapabilities;
+    const engine=await createEngine({host});
+    return {width:160,height:120,pages:[],world3D:currentWorld,capture:()=>engine.captureSharedFrame({width:160,height:120,clearAlpha:0}),close:()=>engine.dispose()};
+  };
+  const profiles={advanced2D:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true};
+  const old=createPortableScene({},open,'V1',profiles);
+  await assert.rejects(old.start(),/composable lighting/i);
+  assert.ok(!offered.includes('world3d.composableLighting'));
+  await old.close().catch(()=>{});
+  const v2=createPortableScene({},open,'V2',{...profiles,composableLighting:true});
+  await v2.start();
+  assert.ok(offered.includes('world3d.composableLighting'));
+  await v2.close();
+  // Header-only negotiation must refuse an actual encoded LIT1 packet when
+  // the adapter did not select that lane, even if the host supports v2.
+  const packet=world.encode(hud(0),f.pages,1,-1);
+  currentWorld={...world,composableLighting:undefined,encode:()=>packet,recover:()=>packet};
+  const guard=createPortableScene({},open,'V2',{...profiles,composableLighting:true});
+  await guard.start();
+  try{
+    assert.throws(()=>guard.frame(0,1,-1),/composable lighting packet/i);
+    assert.throws(()=>guard.recoverWorldFrame(1,0),/composable lighting packet/i);
+  }finally{await guard.close();}
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['world3d.composableLighting'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);
+    assert.equal(report.profile.composableVersion,2);
+  }
 });

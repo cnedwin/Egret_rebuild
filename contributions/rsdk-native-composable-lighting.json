@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-lighting.mjs",
+      "originRole": "First-party bounded direct lights and fog extension of the authenticated FPS example; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-lighting-main.mjs",
+      "originRole": "First-party Android entry; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/lighting-metal-fixtures.mjs",
+      "originRole": "First-party cross-backend direct lights / fog and instance recovery fixture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-composable-lighting.md",
+      "originRole": "First-party English scoped direct lights/fog protocol guide; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-composable-lighting.md",
+      "originRole": "First-party Chinese scoped direct lights/fog protocol guide; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-composable-lighting-20261130.json",
+      "originRole": "Sanitized real Windows hardware and Fold7 lighting/composition evidence; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-lighting.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-lighting.md"
+    }
+  ]
+}
