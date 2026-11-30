@@ -1,0 +1,401 @@
+{
+  "schema": "egret-android-native-custom-fragment/1",
+  "date": "2026-11-30",
+  "device": {
+    "model": "Samsung Galaxy Z Fold7 (SM-F966U1)",
+    "os": "Android 17",
+    "api": 37,
+    "host": "trimmed V8 15.8.62.52",
+    "backend": "GLES3"
+  },
+  "stage": {
+    "logical": [960,540],
+    "surfaceBounds": [358,79,2138,1080],
+    "sampleNames": [
+      "opaque tint",
+      "blended tint over opaque backing",
+      "HUD",
+      "background",
+      "constant hook (second fixture only)"
+    ],
+    "sampleCoordinates": [
+      [380,247],
+      [580,247],
+      [480,481],
+      [480,10],
+      [480,118]
+    ]
+  },
+  "runs": [
+    {
+      "label": "Shared source and independent uniforms",
+      "sourceCommit": "ef0e2ec64ceb26b342f8df39dd43821d46040b06",
+      "apkSha256": "46ab4aa28bbb510b8f542febe9e609f637391da69fc5eaf2bca40d89897ffa41",
+      "apkBytes": 64404241,
+      "aarSha256": "73fc75119243db66bd6951e3494d42d24ee5c3764d5bc357d19dc431dcea4c12",
+      "gameScriptSha256": "bc7236cc19e4060f3214363a591fca1314e0a049e66e74dde76586ff35b4327a",
+      "checkResult": "passed",
+      "samples": [
+        {
+          "step": "custom-initial",
+          "colors": [
+            [232,33,20],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "1183a367024c677d4896ac7446eb10949e067a138c4d58b4fc64295a8e3d19ed"
+        },
+        {
+          "step": "custom-updated",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "6d7f81235d954d12d34a5dda7368b0bed23e07ef09a81baaee5d5fb198f1569f"
+        },
+        {
+          "step": "custom-restored",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72]
+          ],
+          "geometryBatches": 2,
+          "contexts": 2,
+          "screenshotSha256": "6d7f81235d954d12d34a5dda7368b0bed23e07ef09a81baaee5d5fb198f1569f"
+        }
+      ],
+      "packets": [
+        {
+          "event": "reset",
+          "epoch": 0,
+          "catalogEntries": 1,
+          "shaderIds": [1,1],
+          "geometryBatches": 1
+        },
+        {
+          "event": "steady-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [1,1],
+          "geometryBatches": 0
+        },
+        {
+          "event": "touch-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [1,1],
+          "geometryBatches": 0
+        },
+        {
+          "event": "reset",
+          "epoch": 2,
+          "catalogEntries": 1,
+          "shaderIds": [1,1],
+          "geometryBatches": 1
+        },
+        {
+          "event": "steady-frame",
+          "epoch": 2,
+          "catalogEntries": 0,
+          "shaderIds": [1,1],
+          "geometryBatches": 0
+        }
+      ],
+      "recovery": {
+        "stagePixels": 1781780,
+        "changedStagePixels": 0,
+        "maxStageChannelDelta": 0,
+        "changedOutsideStagePixels": 0
+      }
+    },
+    {
+      "label": "Constant hook, original device-wide comparator",
+      "sourceCommit": "754bbca17c3f4f8eb9702e0921b939c1bc9e434f",
+      "apkSha256": "a62bec4a915d1cc64d57853864abdb5a869e1e9c5f8f87de0f416192963132cc",
+      "apkBytes": 64404317,
+      "aarSha256": "693e0f52bb34f52c399e8c69a7212843367702ba4fefb8a2c6e699426a7e66ed",
+      "gameScriptSha256": "6ad2f3ced11316ca6f72119379c1301820cdb1ad4c83d2d40065e4adaccee89f",
+      "checkResult": "failed",
+      "samples": [
+        {
+          "step": "custom-initial",
+          "colors": [
+            [232,33,20],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "5aa9fa03f24bd5c7bf623e03e91543b7a46d4f950f8c6c5f5fb55fe44ecbdc16"
+        },
+        {
+          "step": "custom-updated",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "84cfb13bf18b66f95665912181c46a88ce2d665f1d1a8fb39ceec190f0dfa83e"
+        },
+        {
+          "step": "custom-restored",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 2,
+          "contexts": 2,
+          "screenshotSha256": "97038ad251af3d2c0d7de4d855ab6ce2191fa077426a5bd867ffca21816de005"
+        }
+      ],
+      "packets": [
+        {
+          "event": "reset",
+          "epoch": 0,
+          "catalogEntries": 2,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 1
+        },
+        {
+          "event": "steady-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        },
+        {
+          "event": "touch-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        }
+      ],
+      "recovery": {
+        "stagePixels": 1781780,
+        "changedStagePixels": 0,
+        "maxStageChannelDelta": 0,
+        "changedOutsideStagePixels": 1391
+      },
+      "rejection": "Whole-device screenshot hashes differed; every changed RGB pixel was outside the game surface."
+    },
+    {
+      "label": "Constant hook, stage comparator",
+      "sourceCommit": "754bbca17c3f4f8eb9702e0921b939c1bc9e434f",
+      "apkSha256": "a62bec4a915d1cc64d57853864abdb5a869e1e9c5f8f87de0f416192963132cc",
+      "apkBytes": 64404317,
+      "aarSha256": "693e0f52bb34f52c399e8c69a7212843367702ba4fefb8a2c6e699426a7e66ed",
+      "gameScriptSha256": "6ad2f3ced11316ca6f72119379c1301820cdb1ad4c83d2d40065e4adaccee89f",
+      "checkResult": "passed",
+      "samples": [
+        {
+          "step": "custom-initial",
+          "colors": [
+            [232,33,20],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "6ce5eeefded4e36a8ed93ed8750b3770c070a6c7b964196fab71989ded76b317"
+        },
+        {
+          "step": "custom-updated",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "27f5c66f6d0c1c8e914beecba916c3022f99c7a0f67210edab0c73b0de781be9"
+        },
+        {
+          "step": "custom-restored",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 2,
+          "contexts": 2,
+          "screenshotSha256": "27f5c66f6d0c1c8e914beecba916c3022f99c7a0f67210edab0c73b0de781be9"
+        }
+      ],
+      "packets": [
+        {
+          "event": "reset",
+          "epoch": 0,
+          "catalogEntries": 2,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 1
+        },
+        {
+          "event": "steady-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        },
+        {
+          "event": "touch-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        },
+        {
+          "event": "reset",
+          "epoch": 2,
+          "catalogEntries": 2,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 1
+        },
+        {
+          "event": "steady-frame",
+          "epoch": 2,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        }
+      ],
+      "recovery": {
+        "stagePixels": 1781780,
+        "changedStagePixels": 0,
+        "maxStageChannelDelta": 0,
+        "changedOutsideStagePixels": 0
+      }
+    },
+    {
+      "label": "Final Android-only ABI guard",
+      "sourceCommit": "5173503dfd51b1991d3f1554dad3d857f4238cf1",
+      "apkSha256": "a6f21e6ce4a48b1797f1484f95b75060464f28f1ef459979c562596e3c5d3e64",
+      "apkBytes": 64404317,
+      "aarSha256": "ee4f9edc412f13665248651b9b65c8e9076a2b1919850cd6da7356d5f6532b6f",
+      "gameScriptSha256": "6ad2f3ced11316ca6f72119379c1301820cdb1ad4c83d2d40065e4adaccee89f",
+      "checkResult": "passed",
+      "samples": [
+        {
+          "step": "custom-initial",
+          "colors": [
+            [232,33,20],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "de71877dba91e445944aa470be9a3e9293cf4c52c75aeed1e4e93b11fc3e4b18"
+        },
+        {
+          "step": "custom-updated",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 1,
+          "contexts": 1,
+          "screenshotSha256": "730ebae1ba55392ef7542416fd16da2144b30f9e43f1dc1d2546a2b7a59785ec"
+        },
+        {
+          "step": "custom-restored",
+          "colors": [
+            [26,229,232],
+            [19,178,141],
+            [255,221,68],
+            [44,60,72],
+            [232,232,0]
+          ],
+          "geometryBatches": 2,
+          "contexts": 2,
+          "screenshotSha256": "4de3f4604088f7e7629471061c859fad314a0979b8500824799eec82cff5e4e8"
+        }
+      ],
+      "packets": [
+        {
+          "event": "reset",
+          "epoch": 0,
+          "catalogEntries": 2,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 1
+        },
+        {
+          "event": "steady-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        },
+        {
+          "event": "touch-frame",
+          "epoch": 0,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        },
+        {
+          "event": "reset",
+          "epoch": 2,
+          "catalogEntries": 2,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 1
+        },
+        {
+          "event": "steady-frame",
+          "epoch": 2,
+          "catalogEntries": 0,
+          "shaderIds": [2,1,1],
+          "geometryBatches": 0
+        }
+      ],
+      "recovery": {
+        "stagePixels": 1781780,
+        "changedStagePixels": 0,
+        "maxStageChannelDelta": 0,
+        "changedOutsideStagePixels": 2075
+      }
+    }
+  ],
+  "sharedAbiGuard": {
+    "sourceCommit": "5173503dfd51b1991d3f1554dad3d857f4238cf1",
+    "androidApkBytes": 64404317,
+    "androidApkSha256": "a6f21e6ce4a48b1797f1484f95b75060464f28f1ef459979c562596e3c5d3e64",
+    "androidAarSha256": "ee4f9edc412f13665248651b9b65c8e9076a2b1919850cd6da7356d5f6532b6f",
+    "sharedPortableMaxFrame": "E3D7",
+    "androidProjectWorldVersion": 9,
+    "rustTestsPassed": 61,
+    "deviceRunIncluded": true
+  },
+  "limits": [
+    "Program IDs and catalog counts are decoded from E3D8 packets, not driver link counts or timing.",
+    "Tests used native GLES3 with injected Android input on one handset. Browser parity, other devices, per-driver uniform elimination and performance were not measured on the handset."
+  ]
+}
