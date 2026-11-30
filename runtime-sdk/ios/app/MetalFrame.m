@@ -298,7 +298,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     id<MTLTexture> candidate=[_device newTextureWithDescriptor:desc];
     if(!_project2D&&candidate)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
     id<MTLCommandBuffer> command=candidate&&_project2D?[_queue commandBuffer]:nil;
-    BOOL accepted=command&&[_project2D encodeRetained:&frame decoder:_decoder target:candidate
+    BOOL accepted=command&&[_project2D encode:&frame decoder:_decoder target:candidate loadExistingColor:NO
         command:command pages:_pages error:error];
     if(accepted){
         // Completion rather than mere submission authorizes publication and
@@ -596,9 +596,13 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         const EgretDraw2D *draw = &scene.draws[i];
         if (!draw->scissor[2] || !draw->scissor[3]) continue;
         [encoder setScissorRect:(MTLScissorRect){draw->scissor[0],draw->scissor[1],draw->scissor[2],draw->scissor[3]}];
-        struct { vector_float4 region; float opacity; } params = {
-            {draw->region[0], draw->region[1], draw->region[2], draw->region[3]}, draw->opacity};
-        [encoder setFragmentTexture:_pages[@(draw->page)] atIndex:0];
+        id<MTLTexture> page=_pages[@(draw->page)];
+        if(!page){[encoder endEncoding];if(error)*error=failure(@"Missing resident quad page");return nil;}
+        struct { vector_float4 region; float opacity,padding; vector_float2 pageSize; } params = {
+            {draw->region[0], draw->region[1], draw->region[2], draw->region[3]}, draw->opacity,0,
+            {(float)page.width,(float)page.height}};
+        _Static_assert(sizeof(params)==32,"Metal quad sample parameter layout");
+        [encoder setFragmentTexture:page atIndex:0];
         [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
     }
@@ -641,6 +645,36 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 - (NSData *)readbackProjectPage:(NSUInteger)slot {
     id<MTLTexture> texture=_pages[@(slot)];
     return texture?[self readback:texture]:nil;
+}
+- (NSData *)readbackQuadUV:(NSData *)packet width:(NSUInteger)width height:(NSUInteger)height {
+    if(!width||width>64||!height||height>64)return nil;
+    EgretDecoded2D scene={0};
+    if(egret_frame2d_decode(_decoder,packet.bytes,packet.length,(uint32_t)width,(uint32_t)height,&scene))return nil;
+    id<MTLBuffer> vertices=[_device newBufferWithBytes:scene.vertices length:scene.vertex_count*sizeof(EgretVertex2D) options:MTLResourceStorageModeShared];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[_device newTextureWithDescriptor:desc];
+    MTLRenderPipelineDescriptor *pipeline=[MTLRenderPipelineDescriptor new];
+    pipeline.vertexFunction=[_shaders newFunctionWithName:@"quadVertex"];
+    pipeline.fragmentFunction=[_shaders newFunctionWithName:@"quadUvProbeFragment"];
+    pipeline.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm;
+    id<MTLRenderPipelineState> state=[_device newRenderPipelineStateWithDescriptor:pipeline error:nil];
+    if(!vertices||!target||!state)return nil;
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture=target;pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+    pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+    id<MTLCommandBuffer> command=[_queue commandBuffer];
+    id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
+    if(!encoder)return nil;
+    [encoder setRenderPipelineState:state];[encoder setVertexBuffer:vertices offset:0 atIndex:0];
+    [encoder setVertexBytes:scene.logical_size length:sizeof(scene.logical_size) atIndex:1];
+    for(size_t i=0;i<scene.draw_count;i++){
+        const EgretDraw2D *draw=&scene.draws[i];if(!draw->scissor[2]||!draw->scissor[3])continue;
+        [encoder setScissorRect:(MTLScissorRect){draw->scissor[0],draw->scissor[1],draw->scissor[2],draw->scissor[3]}];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
+    }
+    [encoder endEncoding];[self commitCommand:command];[command waitUntilCompleted];
+    return command.status==MTLCommandBufferStatusCompleted?[self readback:target]:nil;
 }
 - (NSData *)readback:(id<MTLTexture>)target {
     NSUInteger row = ((target.width * 4 + 255) / 256) * 256;

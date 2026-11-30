@@ -20,9 +20,11 @@
 
 ## R1–R6 整合交付范围
 
-R1–R6 的 Android 目标现已具备以下有界原生源码档位：可组合驻留材质／蒙皮／HUD（v1–v13）、光照／阴影／PBR、原生 UI 文字／遮罩／编辑、HDR／反射／深度后处理、独立受信 GLSL 钩子、原始几何分段、原生 ETC2、程序预准备、宿主存档／网络／窗口服务、可选 PCM 动态处理、帧节奏与仅世界场景缩放。安装后的渲染器／宿主实际报告能力，不能只根据导出器推断；旧工程沿用原选择与资源预算。
+R1–R6 的 Android 目标现已具备以下有界原生源码档位：可组合驻留材质／蒙皮／HUD 至 v16、光照／阴影／PBR、原生 UI 文字／遮罩／编辑、HDR／反射／深度后处理、独立受信 GLSL 钩子、原始几何分段、原生 ETC2、程序预准备、宿主存档／网络／窗口服务、可选 PCM 动态处理、帧节奏与仅世界场景缩放。安装后的渲染器／宿主实际报告能力，不能只根据导出器推断；旧工程沿用原选择与资源预算。
 
-前一批大型整合 [PR #652](https://github.com/cnedwin/Egret_rebuild/pull/652) 已通过包括 Apple 原生硬件／模拟器在内的必要门禁并合入主干。R4 现新增有界直通立方体[图像环境光照](rsdk-native-composable-ibl.md)，RTX/Fold7 实测通过；有界的定向级联与点光源[阴影图集](rsdk-native-shadow-atlas-contract.md)、独立协商的[UV0 变换与原生广告牌](rsdk-native-uv-billboard-contract.md)已实现原生 GLES 和 Metal。更广泛 IBL 输入与天空盒、屏幕空间／GPU 粒子广告牌以及独立次级贴图 UV 变换仍为独立边界。源码和 Windows 实体 GPU 验证限于所列契约，移动及 Apple 真机结果另行记录。Android 组合真机及选定原游戏实际 GPU 证据在下文单独记录。鸿蒙源码／构建与 iOS Metal／模拟器支持依具体能力而定：Metal 明确不支持任意 GLES GLSL 钩子、自定义深度 GLSL、GLES 仅世界场景缩放及 GLES 程序预准备；iOS 不声明独立 Android 窗口／键盘及 PCM 动态处理；Apple ETC2 依设备条件。已签名实体 iPhone／鸿蒙完整验收、持续移动端成对性能仍待完成。本次为重要整合，并非 R1–R6 全部收口。R3 新增[原生声明式视图](rsdk-native-declarative-views.md)，以代表性界面需求为依据验证有界自制的共享集市／详情路线。共享确认框及真实来源的哪吒闹海原集市／出售／拖放合成、桃溪县令原空地详情已有独立 Windows 实体 GPU 浏览器记录。更完整滤镜／离屏／缓存及拖放交互、完整游戏路线及原生实体界面验收仍属独立边界；R6 尚需持续运行与同机画质／性能控制成对验证。以上有界实现不代表完全浏览器 API 一致性、原游戏最终 APK 已交付或真人通关。
+至 [PR #655](https://github.com/cnedwin/Egret_rebuild/pull/655) 的保护式整合已新增有界直通立方体[图像环境光照](rsdk-native-composable-ibl.md)、定向级联和点光源[阴影图集](rsdk-native-shadow-atlas-contract.md)，以及独立协商的[UV0 与广告牌](rsdk-native-uv-billboard-contract.md)，均有 GLES 和 Metal 实现。R3 新增[驻留静态图层及 World3D HUD](rsdk-native-static-layers.md)、独立编码 sRGB UI 和[原生声明式视图](rsdk-native-declarative-views.md)。固定原源码的哪吒闹海集市（确认、出售、缓存拖影复用和法宝合成）及桃溪县令空地详情，使用同一来源模块，在 Windows 实体 GPU 双后端和 Fold7 裁剪 V8 实测；取消、资源退休和重开独立记录。这是真实代表性界面，不等于全部玩法或真人输入法验收。此前缺失的 Unicode 属性正则字面量经[有界构建期转换](rsdk-trimmed-unicode.md)解决，不代表完整 Intl 或浏览器模拟。
+
+R6 已记录[同输出受控性能与生命周期](rsdk-native-performance-baseline.md)：Fold7 四段 45 秒 A/B/B/A 对照、九个固定色彩探针（最大通道差 3），以及先前 direct 路径各 600 秒的持续运行及恢复。浏览器回调、原生 CPU 提交、实体屏幕呈现、GPU 时间和能耗为不同指标；后三项本轮未能测得，不据此宣称普遍性能优势。完整原版《风雪山神庙》APK 另行验收。鸿蒙源码／构建和 iOS Metal／模拟器结果依具体能力而定，不能替代签名实体设备及 Top20 机型验收。任意 GLSL 到 Metal 的自动翻译、尚未支持的浏览器 API、独立次级 UV 布局及更广泛场景／特效配置仍明确拒绝，而非静默降级。
 
 ## R1：可组合驻留帧
 
