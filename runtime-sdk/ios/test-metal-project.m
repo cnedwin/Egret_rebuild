@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "app/MetalFrame.h"
 #include "egret_world3d.h"
+#include "egret_frame2d.h"
+#import <simd/simd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -1566,6 +1568,43 @@ static BOOL checkSpineTint(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// Complete per-lane matrices (RGBA bytes) and a numerical agreement check
+// between independent GPU compute and blit readbacks, including odd dimensions.
+static BOOL reportProbeMatrix(NSString *lane,NSDictionary<NSString *,NSData *> *result,NSUInteger width,NSUInteger height){
+    NSData *blit=result[@"blit"],*compute=result[@"compute"];
+    if(blit.length!=width*height*4||compute.length!=width*height*sizeof(vector_float4)){
+        NSLog(@"%@ %lux%lu diagnostic dimensions invalid",lane,(unsigned long)width,(unsigned long)height);return NO;
+    }
+    BOOL isQuad=[lane isEqualToString:@"quad"],ramp=[lane isEqualToString:@"ramp"];
+    const int pattern[4][4]={{255,0,0,255},{0,255,0,128},{0,0,255,255},{255,255,255,0}};
+    int worstBlit=0,worstCompute=0;NSUInteger differences=0;
+    for(NSUInteger y=0;y<height;y++){
+        NSMutableString *expected=[NSMutableString string],*bytes=[NSMutableString string],*values=[NSMutableString string];
+        for(NSUInteger x=0;x<width;x++){
+            NSUInteger at=y*width+x;const uint8_t *px=(const uint8_t *)blit.bytes+4*at;
+            const float *raw=(const float *)compute.bytes+4*at;
+            int u=(int)round(255.0*(x+.5)/width),v=(int)round(255.0*(y+.5)/height);
+            int linear[4]={u,v,ramp?u:0,255};
+            const int *want=(ramp||isQuad)?linear:pattern[((2*y+1>=height)?2:0)+((2*x+1>=width)?1:0)];
+            int b[4]={px[2],px[1],px[0],px[3]},c[4];
+            for(NSUInteger ch=0;ch<4;ch++){
+                c[ch]=isfinite(raw[ch])&&raw[ch]>=0&&raw[ch]<=1?(int)roundf(255*raw[ch]):-1000;
+                worstBlit=MAX(worstBlit,abs(b[ch]-want[ch]));worstCompute=MAX(worstCompute,abs(c[ch]-want[ch]));
+            }
+            if(abs(c[0]-b[0])>1||abs(c[1]-b[1])>1||abs(c[2]-b[2])>1||abs(c[3]-b[3])>1)++differences;
+            [expected appendFormat:@" %02x%02x%02x%02x",(unsigned)want[0],(unsigned)want[1],(unsigned)want[2],(unsigned)want[3]];
+            [bytes appendFormat:@" %02x%02x%02x%02x",(unsigned)b[0],(unsigned)b[1],(unsigned)b[2],(unsigned)b[3]];
+            if(c[0]<0||c[1]<0||c[2]<0||c[3]<0)[values appendString:@" INVALID!"];
+            else [values appendFormat:@" %02x%02x%02x%02x",(unsigned)c[0],(unsigned)c[1],(unsigned)c[2],(unsigned)c[3]];
+        }
+        // Retain every row, even when this lane already disproved the hypothesis.
+        NSLog(@"%@ %lux%lu row%lu expected%@; blit%@; compute%@",lane,(unsigned long)width,(unsigned long)height,
+            (unsigned long)y,expected,bytes,values);
+    }
+    NSLog(@"%@ %lux%lu maxChannel blit=%d compute=%d; %lu divergent pixels",lane,(unsigned long)width,(unsigned long)height,
+        worstBlit,worstCompute,(unsigned long)differences);
+    return worstBlit<=1&&worstCompute<=1&&differences==0;
+}
 static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"native-static-layers.json") options:0 error:nil];
     NSArray *physical=manifest[@"physical"],*operations=manifest[@"operations"];
@@ -1607,6 +1646,12 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
                     if(blit.length!=extent*extent*4||compute.length!=extent*extent*4*sizeof(float)){
                         NSLog(@"Retained source UV diagnostic dimensions invalid (%lu)",(unsigned long)extent);diagnosticsOK=NO;continue;
                     }
+                    NSData *cpuVertices=uv[@"cpuVertices"],*gpuVertices=uv[@"gpuVertices"];
+                    BOOL vboExact=cpuVertices.length==6*sizeof(EgretVertex2D)&&[cpuVertices isEqual:gpuVertices];
+                    NSLog(@"UV %lu raw VBO exact=%d (%lu/%lu bytes): CPU %@ GPU %@",(unsigned long)extent,vboExact,
+                        (unsigned long)cpuVertices.length,(unsigned long)gpuVertices.length,cpuVertices,gpuVertices);
+                    BOOL matrixExact=reportProbeMatrix(@"quad",uv,extent,extent);
+                    if(!vboExact||!matrixExact)diagnosticsOK=NO;
                     int worstBlit=0,worstCompute=0;NSUInteger differences=0;
                     for(NSUInteger y=0;y<extent;y++)for(NSUInteger x=0;x<extent;x++){
                         NSUInteger at=y*extent+x;
@@ -1622,6 +1667,12 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
                     }
                     NSLog(@"UV %lu maximum deviations blit=%d compute=%d; %lu readback differences",(unsigned long)extent,worstBlit,worstCompute,(unsigned long)differences);
                     if(worstBlit>1||worstCompute>1||differences)diagnosticsOK=NO;
+                }
+                for(NSArray<NSNumber *> *dimensions in @[@[@4,@4],@[@16,@16],@[@7,@5]]){
+                    NSUInteger w=dimensions[0].unsignedIntegerValue,h=dimensions[1].unsignedIntegerValue;
+                    NSDictionary<NSString *,NSDictionary<NSString *,NSData *> *> *lanes=[frame readbackPositionControls:1 width:w height:h];
+                    for(NSString *lane in @[@"ramp",@"read",@"nearest",@"generatedRead",@"generatedNearest"])
+                        if(!reportProbeMatrix(lane,lanes[lane],w,h))diagnosticsOK=NO;
                 }
                 const int quadrant[4][3]={{255,0,0},{0,188,0},{0,0,255},{0,0,0}};
                 for(NSUInteger extent=4;extent<=16;extent*=4){

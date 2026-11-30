@@ -24,11 +24,40 @@ kernel void quadUvReadProbe(texture2d<float,access::read> source [[texture(0)]],
                             constant uint2 &size [[buffer(1)]],uint2 at [[thread_position_in_grid]]) {
     if(all(at<size))out[at.y*size.x+at.x]=source.read(at);
 }
+// Diagnostic: raw 20-byte VBO transfer, independent of vertex fetch.
+kernel void quadRawVertexReadProbe(const device uint *source [[buffer(0)]],device uint *out [[buffer(1)]],
+                                   constant uint &wordCount [[buffer(2)]],uint at [[thread_position_in_grid]]) {
+    if(at<wordCount)out[at]=source[at];
+}
 // Address the exact clamped level-zero texel through a normalized nearest
 // sampler. The dimensions come from the bound MTLTexture, not a shader query.
 float4 exactPageTexel(texture2d<float> page,int2 at,float2 size){
     constexpr sampler nearest(coord::normalized,address::clamp_to_edge,filter::nearest);
     return page.sample(nearest,(float2(at)+0.5f)/size,level(0.0f));
+}
+// Produce the same four straight-alpha endpoint texels without CPU upload.
+// RGBA8Unorm deliberately isolates source format from the sRGB uploaded page.
+kernel void pixelPatternProbe(texture2d<float,access::write> page [[texture(0)]],uint2 at [[thread_position_in_grid]]) {
+    if(any(at>=uint2(2)))return;
+    float4 value=at.y==0?(at.x==0?float4(1,0,0,1):float4(0,1,0,128.0f/255.0f)):
+                         (at.x==0?float4(0,0,1,1):float4(1,1,1,0));
+    page.write(value,at);
+}
+// Three procedural-triangle controls deliberately share no vertex attributes
+// or interpolated varyings. Physical position alone selects the known source.
+fragment float4 pixelRampProbe(float4 position [[position]],constant float4 &sizes [[buffer(0)]]) {
+    float2 uv=position.xy/sizes.xy;
+    return float4(uv.x,uv.y,uv.x,1.0f);
+}
+fragment float4 pixelReadProbe(float4 position [[position]],constant float4 &sizes [[buffer(0)]],
+                              texture2d<float,access::read> page [[texture(0)]]) {
+    uint2 at=uint2(clamp(floor(position.xy/sizes.xy*sizes.zw),float2(0),sizes.zw-1.0f));
+    return page.read(at);
+}
+fragment float4 pixelNearestProbe(float4 position [[position]],constant float4 &sizes [[buffer(0)]],
+                                 texture2d<float> page [[texture(0)]]) {
+    int2 at=int2(clamp(floor(position.xy/sizes.xy*sizes.zw),float2(0),sizes.zw-1.0f));
+    return exactPageTexel(page,at,sizes.zw);
 }
 fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float> page [[texture(0)]],
                              constant DrawParams &draw [[buffer(0)]]) {
