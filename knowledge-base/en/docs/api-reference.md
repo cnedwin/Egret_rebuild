@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1573 exports; 25 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1633 exports; 41 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1074,7 +1074,42 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Gestures` | interface | Recognized gestures of an object; ended with `dispose` or with its scope. |
 | `GestureSwipe` | interface | A swipe: its main direction, its speed in stage units a second, and how far it went. |
 
-## `@egret/engine/web/view`
+## `@egret/engine/ui/view-session`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `clippedDisplayRect` | function | Screen is an additional clip for semantic projection only, not native diagnostics. |
+| `ClipPoint` | interface |  |
+| `createPlayViewScrolls` | function | Owns one touch stream for the viewports in a game. |
+| `createPlayViewSession` | function | Shared declaration, painting, scroll, focus and binding owner for browser and native host adapters. |
+| `directViewActivation` | function |  |
+| `GameViewDialogsLifecycle` | interface |  |
+| `GameViewEditor` | interface |  |
+| `GameViewHost` | interface |  |
+| `GameViewImageOptions` | interface |  |
+| `GameViewKeySample` | interface |  |
+| `GameViewSession` | interface |  |
+| `GameViewSessionHooks` | interface |  |
+| `GameViewText` | interface |  |
+| `GameViewTextInputRequest` | interface | Native editing adapters own platform projection and cancellation. |
+| `GameViewTextOptions` | interface |  |
+| `intersectClipPolygons` | function | Intersect two convex shapes before enclosing the actual remaining polygon. |
+| `PlayActivationSource` | type | Where an activation came from. |
+| `PlayScrollViewport` | interface |  |
+| `PlayTapActivation` | type | The information supplied to game.onTap. |
+| `PlayView` | interface | A view on the screen. |
+| `PlayViewActivation` | type | The second argument of a view's tap binding; target and currentTarget are part names, if named. |
+| `PlayViewBinding` | interface | How one named part follows the game's state. |
+| `PlayViewEditOptions` | type | Native text input over the current clipped rectangle of a named view part. |
+| `PlayViewOptions` | interface | A view to make: where its state comes from, its bindings, and who is told when its parts are made. |
+| `PlayViewScroll` | interface | The scroll position of a named viewport, in its own logical units. |
+| `pointerTapActivation` | function | A snapshot of the current visit to a pointer event, never a retained mutable dispatcher. |
+| `polygonBounds` | function |  |
+| `rectanglePolygon` | function |  |
+| `semanticTapActivation` | function |  |
+| `viewTapActivation` | function |  |
+
+## `@egret/engine/ui/view`
 
 | Name | Kind | What the sources say |
 | --- | --- | --- |
@@ -1089,6 +1124,40 @@ For which entry to import from, see [What to import](entry-points.md).
 | `planView` | function | Plans where each part of a view goes on a screen: the parts for its shape, each rectangle in the game's units. |
 | `Request` | interface | A request a button sends: whether it is out, what it came back with, and the failure if it failed. |
 | `TABLET_SHORT_SIDE` | value | The shorter side, in CSS pixels, from which a screen is a tablet's for the `tablet` parts of a view. |
+| `ViewAnchor` | type | Where in its panel a part is placed when the panel lays its parts out freely: an edge, a corner or the middle. |
+| `ViewBar` | interface | How full something is: a value from 0 to 1. |
+| `ViewButton` | interface | A button with words on it. |
+| `ViewDescription` | interface | A screen as data: its parts, the parts while the screen is taller than wide, and how it sits. |
+| `ViewFrame` | interface | Where a view goes: the screen the game shows and the part of it that is safe, in the game's units. |
+| `ViewImage` | interface | A picture contained in its layout box and centred with its original aspect ratio. |
+| `ViewPanel` | interface | A panel: a card that is drawn, or only a place that holds parts. |
+| `ViewParagraphStyle` | interface | Width-wrapped text in an explicitly sized view part. |
+| `ViewPart` | type | Any part of a view. |
+| `ViewPlan` | interface | Where every part of a view goes on one screen. |
+| `ViewPlannedPart` | interface | A part where it goes: its place in the tree, what it is, and its rectangle in the game's units. |
+| `ViewRect` | interface | A rectangle in the game's units. |
+| `ViewSize` | type | A width or height: units of the game, a share of the panel such as `'50%'`, or all that is left (`'fill'`). |
+| `ViewSkin` | interface | The colours and sizes a view is drawn with, where its parts do not give their own. |
+| `ViewSpace` | interface | Empty space: in a row or a column, `'fill'` pushes what follows to the end. |
+| `ViewText` | interface | A line of words. |
+| `ViewToggle` | interface | A switch that is on or off, with words before it. |
+| `ViewVariant` | type | Which parts of a view are used: `root` (`'landscape'`), `portrait`, `tablet` or `tabletPortrait`. |
+
+## `@egret/engine/web/view`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `Badges` | interface | Red dots that add up: a dot on `mail/system` shows on `mail` too. |
+| `checkView` | value | Validate a view description and its named parts. |
+| `CompactOptions` | interface | How a number is written short: in Chinese with 万 and 亿, or in English with K, M, B and T. |
+| `createBadges` | value | Make a tree of red dots and aggregate badge counts. |
+| `createRequest` | value | Wrap an asynchronous request with one-in-flight behavior. |
+| `DEFAULT_VIEW_SKIN` | value | A dark skin shared by all view hosts. |
+| `formatCompact` | value | Format a number compactly for the selected locale. |
+| `keyCap` | value | Give the label for a keyboard or gamepad key. |
+| `planView` | value | Plan the rectangles of a view's selected layout. |
+| `Request` | interface | A request a button sends: whether it is out, what it came back with, and the failure if it failed. |
+| `TABLET_SHORT_SIDE` | value | Shorter screen side in CSS pixels that selects a tablet view variant. |
 | `ViewAnchor` | type | Where in its panel a part is placed when the panel lays its parts out freely: an edge, a corner or the middle. |
 | `ViewBar` | interface | How full something is: a value from 0 to 1. |
 | `ViewButton` | interface | A button with words on it. |
@@ -1139,6 +1208,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createUiRoot` | function | One owned transaction domain over the genuine display and input authorities. |
 | `createUiScreenStack` | function | Makes a screen stack. |
 | `createUiTheme` | function | Checks and freezes a theme from its description. |
+| `gameViewRuntime` | value | Stable grouped runtime seam for browser adapters using the existing UI entry. |
 | `HoverControl` | interface | Whether a pointer hovers over a target; dispose of it to stop. |
 | `HoverControlOptions` | interface | Hover, toggle and single-selection state for controls an application draws itself. |
 | `LayoutNode` | type | A node of a UI layout tree: a leaf, a stack of children, or a virtual list. |

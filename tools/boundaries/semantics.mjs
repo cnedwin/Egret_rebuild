@@ -130,9 +130,13 @@ const overlayReporterImports = {
     '../screen.js',
     './screenControlReportState.js'
   ],
-  'web/screen/screenClipGeometry.ts': ['@egret/runtime', '../screen.js'],
-  'dist/web/screen/screenClipGeometry.js': [],
-  'dist/web/screen/screenClipGeometry.d.ts': ['@egret/runtime', '../screen.js']
+  'web/screen/screenClipGeometry.ts': [
+    '@egret/engine/ui',
+    '@egret/engine/ui/view-session',
+    '@egret/engine/ui/view-session'
+  ],
+  'dist/web/screen/screenClipGeometry.js': ['@egret/engine/ui'],
+  'dist/web/screen/screenClipGeometry.d.ts': ['@egret/engine/ui/view-session', '@egret/engine/ui/view-session']
 };
 for (const [file, expected] of Object.entries(overlayReporterImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -184,8 +188,8 @@ const semanticAllowed = {
     'dist/web/play/BrowserPlay.js',
     'dist/web/world3d/overlayScreenReport.js'
   ],
-  'web/screen/screenClipGeometry.js': ['web/screen/screenControlGeometry.ts', 'web/play/playView.ts'],
-  'dist/web/screen/screenClipGeometry.js': ['dist/web/screen/screenControlGeometry.js', 'dist/web/play/playView.js']
+  'web/screen/screenClipGeometry.js': ['web/screen/screenControlGeometry.ts'],
+  'dist/web/screen/screenClipGeometry.js': ['dist/web/screen/screenControlGeometry.js']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

@@ -1011,27 +1011,6 @@ Object.assign(m15DeepClauses, {
     { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
   ]
 });
-// Views of play draw with the game's own sprites: the type of one is all they take from the root entry.
-Object.assign(m15DeepClauses, {
-  'packages/engine/web/play/playView.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/dist/web/play/playView.d.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/web/play/playViewParts.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/dist/web/play/playViewParts.d.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Sprite'], 'target': '@egret/engine' }
-  ],
-  'packages/engine/web/play/playViewScroll.ts': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
-  ],
-  'packages/engine/dist/web/play/playViewScroll.js': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['createScrollControl'], 'target': '@egret/engine/ui' }
-  ]
-});
 for (const [file, clauses] of Object.entries({
   'packages/engine/src/ui/textEditor.ts': [
     {
@@ -1090,18 +1069,6 @@ Object.assign(m32ParagraphDeepClauses, {
   ]
 });
 Object.assign(m32ParagraphDeepClauses, {
-  'packages/engine/web/play/playView.ts': [
-    { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
-  'packages/engine/dist/web/play/playView.d.ts': [
-    { operation: 'import', kind: 'type', members: ['ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
-  'packages/engine/web/play/playViewParts.ts': [
-    { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
-  'packages/engine/dist/web/play/playViewParts.d.ts': [
-    { operation: 'import', kind: 'type', members: ['Paragraph', 'ParagraphCache'], target: '@egret/engine/paragraph' }
-  ],
   ...Object.fromEntries(
     ['web/play/playViewParagraph.ts', 'dist/web/play/playViewParagraph.js', 'dist/web/play/playViewParagraph.d.ts'].map(
       file => [
@@ -1144,4 +1111,19 @@ Object.assign(m32ParagraphDeepClauses, {
   ]
 });
 
+// Existing raw browser import maps know this single UI entry. The portable
+// view adapters may import only its grouped compatibility seam.
+for (const stem of [
+  'view',
+  'play/playView',
+  'play/playActivation',
+  'play/playViewScroll',
+  'play/viewParts',
+  'screen/screenClipGeometry'
+]) {
+  for (const relative of ['web/' + stem + '.ts', 'dist/web/' + stem + '.js'])
+    m15DeepClauses['packages/engine/' + relative] = [
+      { operation: 'import', kind: 'value', members: ['gameViewRuntime'], target: '@egret/engine/ui' }
+    ];
+}
 export { m15ClauseKey, m15DeepClauses, m32ParagraphDeepClauses, nativeEditingDeepClauses };

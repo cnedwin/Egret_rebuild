@@ -21,7 +21,8 @@ const uiValues = [
   'createControlKeys',
   'createUiLayerManager',
   'createUiScreenStack',
-  'registerScreenOccluder'
+  'registerScreenOccluder',
+  'gameViewRuntime'
 ];
 const uiOccluderTypes = ['ScreenOccluderRect', 'ScreenOccluderOptions', 'ScreenOccluder'];
 const uiScreenStackTypes = [
@@ -155,7 +156,8 @@ for (const [file, typed] of [
     "export{createUiLayerManager}from'./layers.js';" +
     (typed ? 'exporttype{' + uiLayerTypes.join(',') + "}from'./layerTypes.js';" : '') +
     "export{createUiScreenStack}from'./screenStack.js';" +
-    (typed ? 'exporttype{' + uiScreenStackTypes.join(',') + "}from'./screenStack.js';" : '');
+    (typed ? 'exporttype{' + uiScreenStackTypes.join(',') + "}from'./screenStack.js';" : '') +
+    "export{gameViewRuntime}from'./gameViewRuntime.js';";
   if (uiRead(file).replace(/\s+/g, '').replaceAll('"', "'") !== expected)
     throw new Error('M3.1: exact optional UI facade mismatch: ' + file);
 }

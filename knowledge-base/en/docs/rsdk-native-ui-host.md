@@ -35,3 +35,5 @@ Local Node regressions use real engine projection, asset lifetimes, input contro
 A private read-only CPU check additionally executes the original game scenery/prop-map construction with real existing assets, using the same current engine API. Low/mid/high produce three stable texture pages (one color and two data views) at 1,179,648 / 4,718,592 / 4,718,592 bytes. These are only original prop maps and stock body fallback CPU construction, not full GLB, GPU, UI or gameplay acceptance. No original game asset/source is redistributed. No phone was used or final game APK generated.
 
 Final local validation passed 24 relevant Node regressions and the new source-kit TypeScript declarations. All three portable source exporters assembled the self-authored UI fixture with the new module aliases. These are source preparation results, not signed builds or device validation.
+
+The opt-in [native declarative views](rsdk-native-declarative-views.md) adapter reuses these primitives to render Play view descriptions through the same resource owner; physical and browser results remain separate.

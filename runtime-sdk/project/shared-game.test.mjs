@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {Sprite, createImageData2D} from '@egret/engine';
+import {Bitmap,Sprite, createImageData2D} from '@egret/engine';
 import {Scene3D, createPerspectiveCamera3D} from '@egret/engine/world3d';
 import {defineSharedGame, openSharedGame} from './shared-game.mjs';
 import {createPortableScene} from './portable-scene.mjs';
@@ -418,4 +418,48 @@ test('all three native hosts gate composable lighting by their renderer version,
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
     }
   }finally{await Promise.all(runners.map(([session])=>session.close()));}
+});
+
+test('opt-in shared view services use one definition and page owner in native and browser adapters',async()=>{
+  const required=['ui','ui.text','assets','input.touch','ui.views'];
+  const words='营建 Build';
+  let activations=0,closings=0,opened=0,now=10;const raw=[];
+  const definition=defineSharedGame({width:320,height:180,requires:required,async create({views,engine,scope,raster,publishTransientPage,publishPage}){
+    opened++;
+    const ordinary=scope.use(await raster.acquireText(12,12,[{text:"A",size:12,x:0,y:0,maxWidth:12,color:"#ffffff"}]));
+    engine.stage.addChild(scope.use(new Bitmap(ordinary)));
+    const transient=publishTransientPage(createImageData2D({width:1,height:1,pixels:Uint8Array.of(255,255,255,255)}));scope.use({dispose:()=>transient.release()});
+    assert.throws(()=>publishPage(192,createImageData2D({width:1,height:1,pixels:Uint8Array.of(255,255,255,255)})),/Texture page ID/);
+    const view=views.show({root:{type:'panel',name:'sheet',width:280,height:150,children:[
+      {type:'button',name:'buy',x:10,y:10,width:140,height:40,text:words},
+      {type:'image',name:'icon',x:180,y:10,width:32,height:32,src:'icon.png'}
+    ]}},{bind:{buy:{tap(){activations++;}}}});
+    await view.textReady('buy');
+    return {input(event){raw.push(event.type);},close(){view.close();closings++;}};
+  }});
+  const raster={
+    loadPng(){throw Error('unused');},
+    measureText(runs){return runs.map(run=>run.text.length*run.size/2);},
+    graphemes(text){return Array.from(text);},
+    measureTextInk(runs){return runs.map(run=>({width:run.text.length*run.size/2,ascent:run.size*.8,descent:run.size*.2,left:0,right:run.text.length*run.size/2,top:-run.size*.8,bottom:run.size*.2}));},
+    drawText(width,height){return createImageData2D({width,height,pixels:new Uint8Array(width*height*4).fill(255)});}
+  };
+  const assets={readText(){},readBytes(){},async *readChunks(){yield Uint8Array.of(1,2,3);}};
+  const bitmap=()=>createImageData2D({width:2,height:2,pixels:new Uint8Array(16).fill(255)});
+  await assert.rejects(openSharedGame(definition,host(undefined,{assets,raster,sharedGameCapabilities:required})),error=>error.missing?.includes('ui.views'));
+  for(const mode of ['native','browser']){
+    const extras=mode==='native'?{sharedGameCapabilities:required,images:{decode:bitmap}}:{decodeViewImage:async()=>bitmap()};
+    const session=await openSharedGame(definition,host(undefined,{...extras,assets,raster}),{clock:()=>now,capabilities:required});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    let frame=session.capture(0),pages=session.currentPages();assert(frame.pages.some(page=>pages.some(native=>native.source===page.source)));
+    assert(pages.length>=4);assert(pages.some(page=>page.slot<=191));assert(pages.some(page=>page.slot>=192));assert.equal(new Set(pages.map(page=>page.slot)).size,pages.length);
+    assert.equal(session.capture(0),frame);assert.equal(session.currentPages(),pages);
+    session.input({type:'down',id:1,x:30,y:30,dx:0,dy:0});
+    session.input({type:'up',id:1,x:30,y:30,dx:0,dy:0});
+    session.input({type:'down',id:2,x:30,y:30,dx:0,dy:0});session.input({type:'move',id:2,x:310,y:170,dx:280,dy:140});session.input({type:'up',id:2,x:310,y:170,dx:0,dy:0});
+    session.input({type:'down',id:3,x:310,y:170,dx:0,dy:0});session.input({type:'up',id:3,x:310,y:170,dx:0,dy:0});
+    now+=20;frame=session.capture(1);session.pause();session.resume();
+    await session.close();
+  }
+  assert.equal(activations,2);assert.equal(closings,2);assert.equal(opened,2);assert.deepEqual(raw,["down","up","down","up"]);
 });

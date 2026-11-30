@@ -13,6 +13,7 @@ function fakeServices(signal) {
     assets:{async *readChunks(name,cancel) {reads++;if(cancel.aborted)throw cancel.reason;yield Uint8Array.of(1,2,3);}},
     images:{decode(bytes){decodes++;assert.equal(bytes.length,3);return pixel;}},
     raster:{
+      graphemes(text){return Array.from(new Intl.Segmenter("en",{granularity:"grapheme"}).segment(text),item=>item.segment);},
       measureTextInk(runs){return runs.map(run=>({width:run.text.length*run.size/2,ascent:run.size*.8,descent:run.size*.2,
         left:0,right:run.text.length*run.size/2,top:-run.size*.8,bottom:run.size*.2}));},
       drawText(width,height){return createImageData2D({width,height,pixels:new Uint8Array(width*height*4).fill(255)});}
@@ -87,4 +88,71 @@ test('provided Scope retirement is idempotent and shares repeated decoded source
   assert(ui.snapshot().closed);
   assert.throws(()=>b.value);
   ui.dispose();await engine.dispose();
+});
+
+test('native declaration shares view layout, scroll and focus with real pointer clicks and retires 48 labels',async()=>{
+  const engine=await createEngine({host:captureHost()}),controller=new AbortController();
+  const host=fakeServices(controller.signal),ui=createNativeUiHost({engine,host,screen:screen(320,180)});
+  let presses=0;
+  const state={price:2};
+  const bindings=Object.fromEntries(Array.from({length:48},(_,i)=>['row'+i,{text:s=>'营建 '+i+' '+s.price,tap:()=>{presses++;}}]));
+  const view=ui.game.show({root:{type:'panel',name:'market',layout:'column',width:280,height:160,scroll:'vertical',gap:2,
+    children:Array.from({length:48},(_,i)=>({type:'button',name:'row'+i,text:'工坊 '+i,width:240,height:28}))}},
+    {state,bind:bindings,gamepad:true});
+  try {
+    ui.updateViews(0);await view.textReady('row0');
+    assert.equal(view.visibleRect('row47'),undefined);assert(ui.snapshot().labels.pageBytes<400000);
+    const first=view.visibleRect('row0');
+    assert(first&&first.width>0);
+    assert(ui.input({type:'down',id:1,x:first.x+10,y:first.y+10}));
+    assert(ui.input({type:'up',id:1,x:first.x+10,y:first.y+10}));
+    assert.equal(presses,1);
+    assert(view.focus('row47'));
+    ui.updateViews(0);await view.textReady('row47');
+    assert(view.visibleRect('row47'));assert.equal(view.visibleRect('row0'),undefined);
+    assert(ui.dispatchViewPad(new Set(['a'])).has('a'));assert.equal(presses,2);
+    const key={code:'Enter',shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,repeat:false};
+    assert(ui.dispatchKey('down',key));assert.equal(presses,3);
+    state.price=3;view.refresh();const superseded=view.textReady("row47");state.price=4;view.refresh();ui.updateViews(0);await assert.rejects(superseded,{name:"AbortError"});await view.textReady('row47');
+    assert(ui.currentPages().length>0);assert(ui.capture());
+    view.hide();ui.updateViews(0);assert.equal(ui.currentPages().length,0);
+    view.show();ui.updateViews(0);await view.textReady('row47');assert(ui.currentPages().length>0);
+    view.close();ui.updateViews(0);
+    assert.equal(ui.snapshot().labels.labels,0);assert.equal(ui.currentPages().length,0);
+  }finally{ui.dispose();await engine.dispose();}
+});
+
+test('native rich view uses actual cache sources in the same frame page table, removes them on close',async()=>{
+  const engine=await createEngine({host:captureHost()}),controller=new AbortController();
+  const ui=createNativeUiHost({engine,host:fakeServices(controller.signal),screen:screen(320,180)});
+  try {
+    const view=ui.game.show({root:{type:'panel',name:'sheet',layout:'column',width:280,height:160,
+      children:[{type:'text',name:'body',text:'营建清单 Construction requirements',width:120,height:90,
+        paragraph:{fontFamilies:['sans-serif'],lineHeight:22,locale:'zh-CN',maxLines:3}}]}});
+    for(let i=0;i<20&&ui.snapshot().paragraphPages===0;i++){
+      await new Promise(resolve=>setTimeout(resolve,0));ui.capture();
+    }
+    assert(ui.snapshot().paragraphPages>0);
+    const frame=ui.capture(),pages=ui.currentPages();
+    assert(frame.pages.some(page=>pages.some(native=>native.source===page.source)));
+    assert(pages.every(page=>page.slot>=192&&page.slot<=223));
+    view.close();ui.capture();assert.equal(ui.snapshot().paragraphPages,0);assert.equal(ui.currentPages().length,0);
+  }finally{ui.dispose();await engine.dispose();}
+});
+
+test('native keyed list replacement retains existing row identity, layout and scroll while releasing removed labels',async()=>{
+  const engine=await createEngine({host:captureHost()}),controller=new AbortController();
+  const ui=createNativeUiHost({engine,host:fakeServices(controller.signal),screen:screen(320,180)});
+  try {
+    const rows=Array.from({length:20},(_,i)=>({type:'button',name:'row'+i,text:'Building '+i,width:240,height:28}));
+    const binds=Object.fromEntries(rows.map(row=>[row.name,{tap(){}}]));
+    const view=ui.game.show({root:{type:'panel',name:'list',layout:'column',width:280,height:150,scroll:'vertical',children:rows}},{bind:binds});
+    assert(view.focus('row10'));ui.updateViews(0);await view.textReady('row10');
+    const identity=view.get('row10'),offset=view.scroll('list').offset;
+    const replacements=rows.filter(row=>row.name!=='row19');
+    view.replaceChildren('list',replacements,Object.fromEntries(replacements.map(row=>[row.name,binds[row.name]])));
+    ui.capture();assert.equal(view.get('row10'),identity);assert.equal(view.scroll('list').offset,offset);
+    assert.equal(view.focused,'row10');assert.equal(ui.snapshot().labels.labels,19);
+    view.close();ui.capture();assert.equal(ui.currentPages().length,0);
+  }finally{ui.dispose();await engine.dispose();}
 });

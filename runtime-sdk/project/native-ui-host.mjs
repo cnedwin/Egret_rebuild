@@ -3,6 +3,7 @@ import {copyImageData2DPixels,createAssetRef,createAssetType,createTexture,isTex
 import {createPointerInput,createKeyboardInput} from '@egret/engine/input';
 import {createUiSemantics} from '@egret/engine/ui/semantics';
 import {createNativeAtlasLabels} from './native-atlas-labels.mjs';
+import {createNativeGameViews} from './native-game-views.mjs';
 
 let hostId=0;
 const same=(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index]);
@@ -28,9 +29,10 @@ function plan(value) {
  * stand-ins. The caller still coordinates World3D, frame and startup ownership.
  */
 export function createNativeUiHost({engine,host,screen,scope,
-  clock=()=>performance.now(),firstImageSlot=192,lastImageSlot=223,labelOptions={}}={}) {
+  clock=()=>performance.now(),firstImageSlot=192,lastImageSlot=223,labelOptions={},onViewError,createViewEditor,decodeImage}={}) {
+  decodeImage??=typeof host?.images?.decode==='function'?(bytes,signal)=>host.images.decode(bytes,signal):host?.decodeViewImage;
   if(!engine?.assets||typeof engine.createScope!=='function'||!host?.signal||!host.raster||
-    typeof host.assets?.readChunks!=='function'||typeof host.images?.decode!=='function'||
+    typeof host.assets?.readChunks!=='function'||typeof decodeImage!=='function'||
     !Number.isInteger(firstImageSlot)||!Number.isInteger(lastImageSlot)||
     firstImageSlot<1||lastImageSlot>255||firstImageSlot>lastImageSlot||
     typeof clock!=='function'||!Number.isFinite(clock()))
@@ -40,12 +42,13 @@ export function createNativeUiHost({engine,host,screen,scope,
   if(firstImageSlot<=lastLabelSlot&&lastImageSlot>=firstLabelSlot)throw RangeError('Native UI page ranges overlap');
   let current=plan(screen),frame=Object.freeze({width:current.width,height:current.height}),
     revision=0,closed=false,interactive=true,merged=Object.freeze([]);
-  const sessions=new Map(),listeners=new Set(),resident=new Map(),byTexture=new WeakMap(),bySource=new Map(),references=new Map();
+  const sessions=new Map(),capturedContacts=new Map(),listeners=new Set(),resident=new Map(),byTexture=new WeakMap(),bySource=new Map(),references=new Map();
+  const paragraphSources=new WeakSet();let paragraphPages=new Map();
   const scopeCreated=scope===undefined;
   scope??=engine.createScope();
   if(!scope?.signal)throw TypeError('Native UI requires an engine Scope');
   if(scope.signal.aborted)throw scope.signal.reason;
-  let atlas,pointer,keyboard,semantics;
+  let atlas,pointer,keyboard,semantics,views;
   try {
     atlas=createNativeAtlasLabels({...labelOptions,engine,scope,raster:host.raster});
     pointer=createPointerInput({engine,scope,width:frame.width,height:frame.height,size:()=>frame});
@@ -62,12 +65,16 @@ export function createNativeUiHost({engine,host,screen,scope,
     if(scope.signal.aborted)throw scope.signal.reason;
     if(closed)throw Error('Native UI host closed');
   };
-  const stopPointer=pointer.observe(({kind,contact})=>{
-    if((kind==='end'||kind==='cancel')&&sessions.get(contact.session.pointerId)===contact.session)
-      sessions.delete(contact.session.pointerId);
+  const stopPointer=pointer.observe(({kind,contact,target})=>{
+    const id=contact.session.pointerId;
+    if(kind==='begin'&&capturedContacts.has(id))capturedContacts.set(id,views?.capturesTarget(target)===true);
+    if((kind==='end'||kind==='cancel')&&sessions.get(id)===contact.session){
+      sessions.delete(id);
+    }
   });
   function slot() {
-    for(let id=firstImageSlot;id<=lastImageSlot;id++)if(!resident.has(id))return id;
+    const used=new Set([...paragraphPages.values()].map(page=>page.slot));
+    for(let id=firstImageSlot;id<=lastImageSlot;id++)if(!resident.has(id)&&!used.has(id))return id;
     throw RangeError('Native UI image slot budget reached');
   }
   async function read(name,signal) {
@@ -90,14 +97,14 @@ export function createNativeUiHost({engine,host,screen,scope,
       if(!name)throw Error('Unowned native UI texture');
       const bytes=await read(name,context.signal);check();
       if(context.signal.aborted)throw context.signal.reason;
-      const image=host.images.decode(bytes,context.signal);check();
+      const image=await decodeImage(bytes,context.signal);check();
       if(context.signal.aborted)throw context.signal.reason;
       if(!image||!Number.isInteger(image.width)||!Number.isInteger(image.height)||
         image.width<1||image.height<1||image.width>4096||image.height>4096||image.width*image.height>4194304)
         throw RangeError('Invalid native UI texture dimensions');
       let entry=bySource.get(image);
       if(!entry) {
-        const occupied=[...resident.values()].reduce((total,page)=>total+page.width*page.height*4,0);
+        const occupied=[...resident.values(),...paragraphPages.values()].reduce((total,page)=>total+page.width*page.height*4,0);
         if(occupied+image.width*image.height*4>24*1024*1024)throw RangeError('Native UI image byte budget reached');
         const id=slot(),page=Object.freeze({slot:id,source:image,width:image.width,height:image.height,
           pixels:()=>copyImageData2DPixels(image)});
@@ -131,9 +138,10 @@ export function createNativeUiHost({engine,host,screen,scope,
     const next=plan(value);
     if(JSON.stringify(next)===JSON.stringify(current))return false;
     // Old logical sessions never continue through a changed projection.
-    pointer.cancelAll('viewport');sessions.clear();keyboard.cancel('blur');
+    pointer.cancelAll('viewport');sessions.clear();capturedContacts.clear();keyboard.cancel('blur');
     pointer.setViewportRevision(++revision);
     current=next;frame=Object.freeze({width:next.width,height:next.height});
+    views?.arrange();
     for(const listener of [...listeners])listener(next);
     return true;
   }
@@ -156,15 +164,60 @@ export function createNativeUiHost({engine,host,screen,scope,
     sessions.delete(event.id);
     return event.type==='up'?pointer.end(session,sample):pointer.cancel(session,'pointercancel');
   }
+  // Ownership is bound to the initial UI hit for the entire contact, including
+  // moves outside the panel. Modal dimensions are handled by the real hit tree.
+  // This result is distinct from the low-level input admission boolean.
+  function routeInput(event){
+    if(closed||!interactive||!event||!Number.isSafeInteger(event.id)||event.id<1||
+      !['down','move','up','cancel'].includes(event.type))return true;
+    const id=event.id;
+    if(event.type==='down'){
+      if(capturedContacts.has(id)||capturedContacts.size>=64)return true;
+      capturedContacts.set(id,views?.capturesTarget(undefined)===true);
+      input(event);
+      return capturedContacts.get(id)===true;
+    }
+    // An internal pointer cancellation does not turn a later raw release into
+    // a gameplay contact that never had a corresponding beginning.
+    if(!capturedContacts.has(id))return true;
+    const owned=capturedContacts.get(id)===true;
+    input(event);
+    if(event.type==='up'||event.type==='cancel')capturedContacts.delete(id);
+    return owned;
+  }
   function setInteractive(active) {
     check();if(typeof active!=='boolean')throw TypeError('Expected native UI interactive state');
     if(interactive===active)return;
     interactive=active;pointer.setInteractive(active);keyboard.setInteractive(active);
-    if(!active)sessions.clear();
+    if(!active){sessions.clear();capturedContacts.clear();}
+  }
+  // Paragraph raster surfaces already belong to the engine's cache. Publish
+  // only those actually captured, using the same bounded native UI page table.
+  // Build a complete next table before changing the prior accepted snapshot.
+  function syncParagraphPages(captured){
+    const next=new Map(),used=new Set(resident.keys());
+    let bytes=[...resident.values()].reduce((sum,page)=>sum+page.width*page.height*4,0);
+    const pages=captured.pages.map(page=>page.source).filter(source=>paragraphSources.has(source));
+    for(const source of pages){
+      if(next.has(source))continue;
+      const previous=paragraphPages.get(source);
+      if(previous){next.set(source,previous);used.add(previous.slot);}
+    }
+    for(const source of pages){
+      if(next.has(source))continue;
+      let slot=firstImageSlot;
+      while(slot<=lastImageSlot&&used.has(slot))slot++;
+      if(slot>lastImageSlot)throw RangeError('Native UI paragraph page slot budget reached');
+      used.add(slot);next.set(source,Object.freeze({slot,source,width:source.width,height:source.height,
+        pixels:()=>copyImageData2DPixels(source)}));
+    }
+    for(const page of next.values())bytes+=page.width*page.height*4;
+    if(bytes>24*1024*1024)throw RangeError('Native UI image and paragraph byte budget reached');
+    paragraphPages=next;
   }
   function currentPages() {
     check();
-    const next=[...resident.values(),...atlas.pages].sort((a,b)=>a.slot-b.slot);
+    const next=[...resident.values(),...paragraphPages.values(),...atlas.pages].sort((a,b)=>a.slot-b.slot);
     if(!same(next,merged))merged=Object.freeze(next);
     return merged;
   }
@@ -172,36 +225,49 @@ export function createNativeUiHost({engine,host,screen,scope,
     if(closed)return;closed=true;
     host.signal.removeEventListener('abort',dispose);
     scope.signal.removeEventListener('abort',dispose);
-    stopPointer();sessions.clear();listeners.clear();
+    stopPointer();sessions.clear();capturedContacts.clear();listeners.clear();
     const failures=[];
-    for(const resource of [atlas,pointer,keyboard,semantics,scope])
-      try{resource.dispose();}catch(error){failures.push(error);}
-    references.clear();resident.clear();bySource.clear();merged=Object.freeze([]);
+    for(const resource of [views,atlas,pointer,keyboard,semantics,scope])
+      try{resource?.dispose();}catch(error){failures.push(error);}
+    references.clear();resident.clear();bySource.clear();paragraphPages.clear();merged=Object.freeze([]);
     if(failures.length)throw new AggregateError(failures,'Native UI disposal failed');
   }
   check();
   host.signal.addEventListener('abort',dispose,{once:true});
   scope.signal.addEventListener('abort',dispose,{once:true});
-  const game=Object.freeze({engine,scope,stage:engine.stage,pointer,keyboard,semantics,
+  function viewOwner(){
+    check();
+    return views??=createNativeGameViews({engine,atlas,scope,screen:()=>current,interactive:()=>interactive,
+      pointer,semantics,loadTexture,onError:onViewError,createEditor:createViewEditor,raster:host.raster,
+      onParagraphRaster:source=>paragraphSources.add(source)});
+  }
+  const snapshot=()=>Object.freeze({closed,revision,interactive,contacts:sessions.size,imagePages:resident.size,paragraphPages:paragraphPages.size,labels:atlas.snapshot()});
+  const game=Object.freeze({engine,scope,stage:engine.stage,pointer,keyboard,semantics,diagnostics:snapshot,
     get frame(){return frame;},get screen(){return current;},
     onScreenChange(listener) {
       check();if(typeof listener!=='function')throw TypeError('Expected native screen observer');
       listeners.add(listener);return ()=>listeners.delete(listener);
     },
+    show(description,options){return viewOwner().show(description,options);},
     createAtlasLabel:atlas.createAtlasLabel,loadTexture
   });
-  return Object.freeze({game,input,resize,setInteractive,currentPages,dispose,
+  return Object.freeze({game,input,routeInput,resize,setInteractive,currentPages,dispose,
+    updateViews(seconds){check();views?.tick(seconds);},
+    syncCapturedFrame(captured){check();if(captured.width!==frame.width||captured.height!==frame.height)throw RangeError("UI capture dimensions differ");syncParagraphPages(captured);},
+    dispatchViewWheel(x,y,delta,mode){return views?.wheel(x,y,delta,mode)??false;},
+    dispatchViewPad(pressed){return views?.padButtons(pressed)??new Set();},
     capture(clearColor=0,transparent=true) {
-      check();
-      return engine.captureSharedFrame({width:frame.width,height:frame.height,clearColor,
+      check();views?.tick(0);
+      const captured=engine.captureSharedFrame({width:frame.width,height:frame.height,clearColor,
         clearAlpha:transparent?0:1,outputAlpha:transparent?'premultiplied':'opaque'});
+      syncParagraphPages(captured);return captured;
     },
     dispatchKey(type,sample) {
       if(closed||!interactive)return false;
-      if(type==='down')return keyboard.keyDown(sample);
+      if(type==='down'){if(views?.keyDown(sample))return true;return keyboard.keyDown(sample);}
       if(type==='up')return keyboard.keyUp(sample);
       return false;
     },
-    snapshot:()=>Object.freeze({closed,revision,interactive,contacts:sessions.size,imagePages:resident.size,labels:atlas.snapshot()})
+    snapshot
   });
 }

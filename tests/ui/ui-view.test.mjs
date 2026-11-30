@@ -3,7 +3,41 @@
 // Each case gives a description and a frame and reads where the parts go, in the game's units, or what is refused.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { DEFAULT_VIEW_SKIN, TABLET_SHORT_SIDE, checkView, planView } from '@egret/engine/web/view';
+
+test('the legacy Play ESM import map still resolves the shared runtime and the old view API remains one identity', async () => {
+  // Existing games map @egret/engine/ui but do not know the two new portable
+  // view entries. Check actual emitted wrappers, not their TypeScript source.
+  const html = readFileSync(new URL('../../examples/play/index.html', import.meta.url), 'utf8');
+  const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  delete map['@egret/engine/ui/view'];
+  delete map['@egret/engine/ui/view-session'];
+  const modules = [
+    'web/play/playView.js',
+    'web/play/playActivation.js',
+    'web/play/playViewScroll.js',
+    'web/play/viewParts.js',
+    'web/screen/screenClipGeometry.js',
+    'web/view.js'
+  ];
+  for (const module of modules) {
+    const source = readFileSync(new URL('../../packages/engine/dist/' + module, import.meta.url), 'utf8');
+    for (const match of source.matchAll(/\bfrom\s*['"](@egret\/engine[^'"]*)['"]/g))
+      assert.ok(Object.hasOwn(map, match[1]), module + ' requires new runtime import-map key ' + match[1]);
+  }
+  const old = await import('@egret/engine/web/view'),
+    portable = await import('@egret/engine/ui/view'),
+    ui = await import('@egret/engine/ui');
+  assert.deepEqual(Object.keys(old), Object.keys(portable));
+  for (const name of Object.keys(old)) {
+    assert.equal(old[name], portable[name], name);
+    assert.equal(ui.gameViewRuntime[name], portable[name], name);
+  }
+  const session = await import('@egret/engine/ui/view-session');
+  for (const name of Object.keys(session)) assert.equal(ui.gameViewRuntime[name], session[name], name);
+  assert(Object.isFrozen(ui.gameViewRuntime));
+});
 
 const landscape = {
   screen: { x: -80, y: 0, width: 800, height: 360 },
@@ -393,4 +427,35 @@ test('VW04 what cannot be drawn or bound is refused, saying where', () => {
       ['t', 'toggle']
     ]
   );
+});
+
+test('browser and native core view entry are the exact same planner and pure helpers', async () => {
+  const core = await import('@egret/engine/ui/view');
+  const web = await import('@egret/engine/web/view');
+  for (const key of [
+    'planView',
+    'checkView',
+    'DEFAULT_VIEW_SKIN',
+    'TABLET_SHORT_SIDE',
+    'createBadges',
+    'createRequest',
+    'formatCompact',
+    'keyCap'
+  ])
+    assert.equal(core[key], web[key], key);
+  const sheet = {
+    root: {
+      type: 'panel',
+      name: 'sheet',
+      layout: 'column',
+      scroll: 'vertical',
+      width: 300,
+      height: 120,
+      children: [
+        { type: 'button', name: 'build', text: '营建 Build', width: 'fill', height: 48 },
+        { type: 'button', name: 'next', text: '下一波 Next', width: 'fill', height: 48 }
+      ]
+    }
+  };
+  assert.deepEqual(core.planView(sheet, landscape), web.planView(sheet, landscape));
 });

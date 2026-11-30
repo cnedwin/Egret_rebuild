@@ -290,6 +290,15 @@ for (const [name, allowed] of Object.entries(expected)) {
           !(nativeEditingDeepClauses[relative] ?? []).some(expected => m15ClauseKey(expected) === m15ClauseKey(row))
         )
           throw new Error('M3.3: unapproved editor assembly clause: ' + relative);
+      } else if (imported === '@egret/engine/ui/view' || imported === '@egret/engine/ui/view-session') {
+        // Only the compatibility adapters consume the portable view entries.
+        const relative = path.relative(dir, file).split(path.sep).join('/');
+        const stem = relative.replace(/^dist\//, '').replace(/(?:\.d\.ts|\.js|\.ts)$/, '');
+        const approved = imported.endsWith('/view-session')
+          ? ['web/play/playActivation', 'web/play/playView', 'web/play/playViewScroll', 'web/screen/screenClipGeometry']
+          : ['web/view', 'web/play/viewParts'];
+        if (name !== 'engine' || !approved.includes(stem))
+          throw new Error('Game view: portable entry imported outside its named adapter: ' + relative);
       } else if (imported === '@egret/engine/input/hover') {
         // The browser adapter of hover and wheel is built on the public logical entry and on nothing private.
         const relative = path.relative(dir, file).split(path.sep).join('/');

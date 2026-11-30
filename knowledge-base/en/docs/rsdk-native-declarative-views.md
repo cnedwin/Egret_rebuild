@@ -1,0 +1,51 @@
+# Native declarative views
+
+English | [简体中文](../../Cns/docs/rsdk-native-declarative-views.md)
+
+The RSDK can share a real authored UI description with Play, rather than emulating a DOM or rebuilding two game UI systems. The existing view planner, painting, bindings, semantic tree, focus, modal state and scroll controller have one host-independent owner. The browser retains its existing `game.show` and `@egret/engine/web/view` API, including the same function/object identities. The existing `@egret/engine/ui` runtime import-map entry provides a frozen grouped compatibility seam; raw ESM Play games do not need new import-map entries. The optional shared `@egret/engine/ui/view` and `/ui/view-session` entries keep the native host independent from BrowserPlay.
+
+## Shared game use
+
+Declare the capability explicitly; it requires the existing asset, input, UI and whole-run raster services plus an actual image decoder. The exporter reports its target source profile, while `openSharedGame` checks the actual host before setup.
+
+```js
+import { defineSharedGame, openSharedGame } from '@egret/native-game';
+
+const definition = defineSharedGame({
+  width: 720, height: 480,
+  requires: ['ui', 'ui.text', 'ui.views', 'assets', 'input.touch'],
+  create({ views }) {
+    const count = { value: 0 };
+    const market = views.show({ root: {
+      type: 'panel', width: 300, height: 160, layout: 'column', scroll: 'vertical',
+      children: [{ type: 'button', name: 'buy', width: 260, height: 42, text: '购买 Buy' }]
+    } }, { state: count, bind: {
+      buy: { text: s => '购买 Buy ' + s.value, tap: () => { count.value++; } }
+    } });
+    return { close() { market.close(); } };
+  }
+});
+export const openGame = (host, options) => openSharedGame(definition, host, options);
+```
+
+The view supports the established declarative panel/text/button/toggle/bar/image vocabulary, dynamic bindings, named row replacement, scroll offset/focus, clipped hit and semantic bounds, and modal focus restitution. A shared view owns a contact beginning on its interactive subtree or active modal until that contact ends; other complete contacts still go to gameplay. Pointer gesture cancellation, pause, resize and scope disposal retain their existing ownership rules. The direct host also offers logical wheel/pad/key adapter methods and an optional editor factory; physical keyboard, gamepad, native editor and OS accessibility routing depend on the actual platform. Logical semantic objects are not spoken screen-reader output.
+
+## Texture ownership, text and cancellation
+
+Short labels use existing native packed immutable atlas pages. Hidden or fully clipped labels suspend raster ownership, not the semantic definition. Rich readonly paragraphs use the actual platform whole-run raster result, publish only captured sources and share the image page table. Single-family LTR requests and the bounded native paragraph provider are admitted; bidi/caret geometry and unrestricted fallback or font-set support remain separate contracts. Image requests use existing asset leases, declared relative paths, bounded chunk reads and host decoding. Superseded/closed nodes cannot attach late content. Browser decoding accepts the engine's structural cancellation signals, closes late-created ImageBitmap objects, and uses its own alphabetic ascent metric for drawing instead of Canvas em-box top.
+
+When `ui.views` is opted into, project/HUD pages use slots 1–191, owned native-view images/paragraphs 192–223, and the existing text atlas 224–255. Images and paragraphs share the 24 MiB budget; text atlas packing keeps 16 active packed pages with staging capacity. World3D page tables must still use disjoint slots and one source identity per accepted table; conflicts refuse before publication. Old non-view projects retain their original 255-page namespace and behavior. View closure, page retirement and capture retry do not move gameplay to a later tick.
+
+## Reproduction and actual evidence
+
+The self-authored [native-market-views](../../../runtime-sdk/examples/native-market-views/project.json) example uses no commercial-game assets. It contains 48 independent visible labels, a bilingual rich paragraph, icon, two-column scrollable market, buying, tabs and a modal inspector. Run the existing shared browser exporter:
+
+```text
+node runtime-sdk/examples/shared-game/prepare-browser.mjs --project runtime-sdk/examples/native-market-views --esbuild <pinned-esbuild-module> --out <new-directory>
+```
+
+Serve the new directory from a local HTTP server, choose `?backend=webgl2` or `?backend=webgpu`, and click Open. Follow Market → Buy → scroll → Gear → Next → Close → Close/Open. The same project declaration is accepted by the native exporters; follow the [native portable packaging guide](native-portable-project.md) for platform build/signing.
+
+The retained earlier Fold7 Android 17 direct-host Release fixture (not the later public sample entry) reached all eight states with 49 dense labels, 77 market labels and 79 labels in the inspector. Initially three resident pages held text, paragraph and image; market cleared paragraph/image, inspector introduced four paragraphs, close released five pages (including the modal's own text page) and left eight. Context count advanced from one to two on background recovery, retaining purchase (price 6, buys 1), Gear, scroll and focus. The later signed public-sample APK uses the same EGR7 AAR and exact public project bytes. On Fold7 it independently completed the eight dense/market/purchase/scroll/Gear/inspector/modal-close/background-recovery states, with 49/77/79 labels, paragraph pages 4→0 on modal close and the same viewport hash after recovery. The first fresh-process reopen attempt did not complete because the ADB diagnostic call timed out; the batch's original failed status is preserved. The independently repeated reopen on the same installed APK passed: after 162 rendered frames, a new context had 49 dense labels, one text/paragraph/image page each, price 5, zero purchases and the Offers tab. This is process reopen, not in-process view recreation. The earlier HarmonyOS direct fixture built an unsigned HAP, not a physical-device acceptance.
+
+The final public sample ran on Windows Edge 158.0.4370.45 using the RTX 5090 Laptop GPU (ANGLE D3D11 WebGL2 and Nvidia Blackwell WebGPU). All eight stages on each backend passed with injected gestures and zero page/console errors. Dense and reopened view each reported 49 labels and one text, paragraph and image page; inspector added four paragraph pages, returned them to zero on modal close and restored focus to Next, with the scroll offset retained. The first two failed browser attempts and subsequent top-glyph clipping counterexample are preserved; the final source fixes structural cancellation and aligns Canvas paint with measured ascent. The old 25-entry Play import map also imported the actual built modules in Chromium without either new UI alias. This is bounded functional/visual evidence, not a performance benchmark or full commercial-game acceptance. See the [source- and artifact-bound receipt](../../../verification/devices/rsdk-native-declarative-views-20261130.json). Apple/Harmony physical input, platform accessibility, unrestricted text and long-run performance remain open.

@@ -1,0 +1,22 @@
+{
+  "name": "Egret shared native market",
+  "width": 720,
+  "height": 480,
+  "orientation": "landscape",
+  "entry": "index.html",
+  "script": "main.mjs",
+  "portableEntry": "game.mjs",
+  "pages": [],
+  "assets": [
+    "assets/icon.png"
+  ],
+  "nativeCapabilities": {
+    "required": [
+      "ui",
+      "ui.text",
+      "ui.views",
+      "assets",
+      "input.touch"
+    ]
+  }
+}

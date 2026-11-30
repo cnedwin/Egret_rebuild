@@ -36,6 +36,14 @@ const engineLazyImports = new Set([
   ),
   'web/play/playView.ts -> ./playViewParagraph.js',
   'dist/web/play/playView.js -> ./playViewParagraph.js',
+  // Both adapters use the same opt-in paragraph owner; a plain view remains cold.
+  'src/ui/gameViewSession.ts -> ../paragraph.js',
+  'dist/ui/gameViewSession.js -> ../paragraph.js',
+  'dist/ui/gameViewSession.d.ts -> ../paragraph.js',
+  'dist/ui/gameViewRuntime.d.ts -> ./gameView.js',
+  'dist/web/play/playView.d.ts -> ../view.js',
+  'dist/web/play/playView.d.ts -> @egret/engine/ui/view-session',
+  'dist/web/play/playView.d.ts -> ./playDialogs.js',
   // Static baking is optional: importing the game or Play alone must not load geometric preparation.
   'web/shared/staticGraphicsTexture.ts -> ../../rendering/prepareSharedDraws2D.js',
   'dist/web/shared/staticGraphicsTexture.js -> ../../rendering/prepareSharedDraws2D.js',

@@ -38,9 +38,11 @@ declare module '@egret/native-atlas-labels' {
   }>;
 }
 declare module '@egret/native-ui-host' {
-  import type {Engine,Scope,AssetLease,Texture} from '@egret/engine';
+  import type {Engine,Scope,AssetLease,Texture,ImageData2D} from '@egret/engine';
   import type {KeyboardSample,KeyboardInput,PointerInput} from '@egret/engine/input';
   import type {createUiSemantics} from '@egret/engine/ui/semantics';
+  import type {ViewDescription} from '@egret/engine/ui/view';
+  import type {PlayView,PlayViewOptions,GameViewEditor} from '@egret/engine/ui/view-session';
   import type {PortableHost,PortablePage} from '@egret/android-player-portable';
   import type {NativeAtlasLabel,NativeAtlasLimits,NativeLabelStyle} from '@egret/native-atlas-labels';
   export type NativeUiScreen=Readonly<{
@@ -53,20 +55,26 @@ declare module '@egret/native-ui-host' {
   export function createNativeUiHost(options:Readonly<{
     engine:Engine;host:PortableHost;screen:NativeUiScreen;scope?:Scope;clock?:()=>number;
     firstImageSlot?:number;lastImageSlot?:number;labelOptions?:NativeAtlasLimits;
+    decodeImage?:(bytes:Uint8Array,signal:AbortSignal)=>ImageData2D|Promise<ImageData2D>;
+    onViewError?:(cause:unknown)=>void;createViewEditor?:(width:number,height:number,onError:(cause:unknown)=>void)=>GameViewEditor;
   }>):Readonly<{
     game:Readonly<{
       engine:Engine;scope:Scope;stage:Engine['stage'];pointer:PointerInput;keyboard:KeyboardInput;
       semantics:ReturnType<typeof createUiSemantics>;
+      diagnostics():Readonly<{closed:boolean;revision:number;interactive:boolean;contacts:number;imagePages:number;paragraphPages:number;labels:unknown}>;
       readonly frame:Readonly<{width:number;height:number}>;readonly screen:NativeUiScreen;
       onScreenChange(listener:(screen:NativeUiScreen)=>void):()=>void;
       createAtlasLabel(options?:NativeLabelStyle&{scope?:Scope}):Promise<NativeAtlasLabel>;
       loadTexture(path:string):Promise<AssetLease<Texture>>;
+      show<S>(description:ViewDescription,options?:PlayViewOptions<S>):PlayView<S>;
     }>;
-    input(event:NativeUiContact):boolean;resize(screen:NativeUiScreen):boolean;
+    input(event:NativeUiContact):boolean;routeInput(event:NativeUiContact):boolean;resize(screen:NativeUiScreen):boolean;
     setInteractive(active:boolean):void;dispatchKey(type:'down'|'up',sample:KeyboardSample):boolean;
     currentPages():readonly PortablePage[];
+    updateViews(seconds:number):void;syncCapturedFrame(frame:ReturnType<Engine["captureSharedFrame"]>):void;dispatchViewWheel(x:number,y:number,delta:number,mode?:number):boolean;
+    dispatchViewPad(pressed:ReadonlySet<string>):ReadonlySet<string>;
     capture(clearColor?:number,transparent?:boolean):ReturnType<Engine['captureSharedFrame']>;
-    snapshot():Readonly<{closed:boolean;revision:number;interactive:boolean;contacts:number;imagePages:number;labels:unknown}>;
+    snapshot():Readonly<{closed:boolean;revision:number;interactive:boolean;contacts:number;imagePages:number;paragraphPages:number;labels:unknown}>;
     dispose():void;
   }>;
 }

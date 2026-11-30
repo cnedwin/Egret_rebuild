@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Shared native declarative game views",
+    "body": "Unifies Play and native view planning, painting and scroll/focus/semantics; adds opt-in ui.views, packed labels, captured paragraph/image ownership and a shared market example without new legacy browser import-map requirements."
+  },
+  "zh": {
+    "title": "共享原生声明式游戏视图",
+    "body": "统一 Play 与原生视图规划、绘制及滚动／焦点／语义，新增可选 ui.views、打包文字、捕获段落／图像资源所有权及共享集市样板，同时保留旧浏览器映射。"
+  }
+}

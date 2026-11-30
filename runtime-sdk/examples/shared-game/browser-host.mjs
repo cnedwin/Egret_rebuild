@@ -40,11 +40,14 @@ function createRaster(assets,signal) {
     },
     graphemes(text){return Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text),row=>row.segment);},
     drawText(width,height,runs) {
-      const ctx=canvasContext(width,height);ctx.textBaseline='top';
+      const ctx=canvasContext(width,height);ctx.textBaseline='alphabetic';
       for(const run of runs) {
         ctx.font=font(run);ctx.fillStyle=run.color;
-        if(run.strokeWidth){ctx.strokeStyle=run.strokeColor??'#000000';ctx.lineWidth=2*run.strokeWidth;ctx.strokeText(run.text,run.x,run.y,run.maxWidth);}
-        ctx.fillText(run.text,run.x,run.y,run.maxWidth);
+        // The native whole-run provider subtracts the measured font-box ascent
+        // from the alphabetic baseline. Canvas's em-box top is not that metric.
+        const y=run.y+ctx.measureText(run.text).fontBoundingBoxAscent;
+        if(run.strokeWidth){ctx.strokeStyle=run.strokeColor??'#000000';ctx.lineWidth=2*run.strokeWidth;ctx.strokeText(run.text,run.x,y,run.maxWidth);}
+        ctx.fillText(run.text,run.x,y,run.maxWidth);
       }
       return pixels(ctx);
     },
@@ -120,8 +123,26 @@ export async function createReferenceBrowserHost(project,signal,base,backend) {
     saveWrite:(key,value)=>{localStorage.setItem(prefix+key,value);return true;},
     saveRemove:key=>{localStorage.removeItem(prefix+key);return true;}
   },signal,'Browser');
-  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.alphaMask','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.segmentedGeometry','world3d.composableSsao',...(backend==='webgl2'?['world3d.composableGlslHooks','world3d.composableCustomPost']:[]),...(audio?['audio']:[])];
-  const host=Object.freeze({assets,storage,signal,raster:createRaster(assets,signal),
+  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.views','ui.alphaMask','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.segmentedGeometry','world3d.composableSsao',...(backend==='webgl2'?['world3d.composableGlslHooks','world3d.composableCustomPost']:[]),...(audio?['audio']:[])];
+  // AssetManager passes the DOM-free CancellationSignal contract, not necessarily AbortSignal.
+  const checkViewImage=request=>{
+    if(signal.aborted)throw signal.reason??new DOMException('Canceled','AbortError');
+    if(request?.aborted)throw request.reason??new DOMException('Canceled','AbortError');
+  };
+  async function decodeViewImage(bytes,request=signal){
+    checkViewImage(request);
+    if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>16*1024*1024)throw RangeError('Invalid native-view encoded image');
+    const image=await createImageBitmap(new Blob([bytes]),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+    try{
+      // The browser decoder cannot cancel its pending bitmap operation.
+      // Once it settles, the finally block still owns and closes that bitmap.
+      checkViewImage(request);
+      if(image.width>4096||image.height>4096||image.width*image.height>4194304)throw RangeError('View image exceeds the shared bounds');
+      const ctx=canvasContext(image.width,image.height);ctx.drawImage(image,0,0);
+      const result=pixels(ctx);checkViewImage(request);return result;
+    }finally{image.close();}
+  }
+  const host=Object.freeze({assets,storage,signal,raster:createRaster(assets,signal),decodeViewImage,
     capabilities:Object.freeze(capabilities),...(audio&&{audio:audio.audio}),
     host:Object.freeze({async call(){throw Object.assign(Error('This reference browser adapter has no host provider'),{name:'NotSupportedError'});}}),
     surface:{},close:async()=>{},setTimeout(callback,delay){const id=setTimeout(callback,delay);return()=>clearTimeout(id);}

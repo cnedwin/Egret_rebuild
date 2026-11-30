@@ -23,6 +23,8 @@
     "./web/resources": "web/resources",
     "./input": "input",
     "./web/gestures": "web/gestures",
+    "./ui/view": "ui/gameView",
+    "./ui/view-session": "ui/viewSession",
     "./web/view": "web/view",
     "./web/pointer": "web/pointer",
     "./ui": "ui/index",

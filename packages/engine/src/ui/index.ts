@@ -111,3 +111,4 @@ export type {
   UiScreenStackOptions,
   UiScreenStackSnapshot
 } from './screenStack.js';
+export { gameViewRuntime } from './gameViewRuntime.js';

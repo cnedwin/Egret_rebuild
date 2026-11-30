@@ -5,10 +5,12 @@ declare module '@egret/native-game' {
   import type { PlayerGame, PlayerServices } from '@egret/android-player-project';
   import type { PortableGame, PortableHost, PortablePage } from '@egret/android-player-portable';
   import type { createPlayerNetwork } from '@egret/native-player-network';
+  import type { createNativeUiHost } from '@egret/native-ui-host';
+  import type { ImageData2D } from '@egret/engine';
   import type { createPortableWorld3D, PortableWorldView } from '@egret/native-world3d';
 
   export type SharedGameCapability =
-    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.glyphs' | 'ui.alphaMask' | 'images' | 'network'
+    | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.views' | 'ui.glyphs' | 'ui.alphaMask' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
     | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry'
     | 'host.textEditor' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
@@ -21,12 +23,14 @@ declare module '@egret/native-game' {
     /** Native hosts expose an admitted bridge/renderer profile here. */
     readonly sharedGameCapabilities?: readonly string[];
     readonly network?: ReturnType<typeof createPlayerNetwork>;
+    readonly decodeViewImage?:(bytes:Uint8Array,signal:AbortSignal)=>ImageData2D|Promise<ImageData2D>;
   };
 
   /** Use services only when declared, admitted and present; browser-only APIs are never added. */
   export type SharedGameServices = Omit<PlayerServices,'assets'|'storage'> & Partial<Pick<PlayerServices,'assets'|'storage'>> &
     Pick<PortableHost,'images'|'text'|'audio'> & {
       readonly sharedGameCapabilities: readonly SharedGameCapability[];
+      readonly views?:ReturnType<typeof createNativeUiHost>["game"];
       readonly network?: ReturnType<typeof createPlayerNetwork>;
     };
 

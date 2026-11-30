@@ -2508,6 +2508,13 @@ function reviseClosureEdges(file, add, remove = []) {
     JSON.stringify(a).localeCompare(JSON.stringify(b))
   );
 }
+// Keep historical UI closure snapshots intact; only the current facade gets this exact extra edge.
+for (const file of [
+  'packages/engine/src/ui/index.ts',
+  'packages/engine/dist/ui/index.js',
+  'packages/engine/dist/ui/index.d.ts'
+])
+  reviseClosureEdges(file, ['./gameViewRuntime.js']);
 reviseClosureEdges(
   'packages/engine/web/webgl2/WebGL2Host.ts',
   ['../shared/sharedResourceDiagnostics.js', '../shared/sharedResourceDiagnostics.js'],
