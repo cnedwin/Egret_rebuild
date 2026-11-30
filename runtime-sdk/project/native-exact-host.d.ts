@@ -41,20 +41,25 @@ declare module '@egret/native-ui-host' {
   import type {Engine,Scope,AssetLease,Texture,ImageData2D} from '@egret/engine';
   import type {KeyboardSample,KeyboardInput,PointerInput} from '@egret/engine/input';
   import type {createUiSemantics} from '@egret/engine/ui/semantics';
-  import type {ViewDescription} from '@egret/engine/ui/view';
+  import type {ViewDescription,ViewSkin} from '@egret/engine/ui/view';
   import type {PlayView,PlayViewOptions,GameViewEditor} from '@egret/engine/ui/view-session';
   import type {PortableHost,PortablePage} from '@egret/android-player-portable';
   import type {NativeAtlasLabel,NativeAtlasLimits,NativeLabelStyle} from '@egret/native-atlas-labels';
   export type NativeUiScreen=Readonly<{
     width:number;height:number;scale:number;safe:Readonly<{x:number;y:number;width:number;height:number}>;
   }>;
+  export interface NativeConfirmOptions {
+    readonly yes?:string;readonly no?:string;readonly title?:string;readonly skin?:Partial<ViewSkin>;readonly noColor?:number;
+    /** Defaults to yes; destructive game actions can opt into no. */
+    readonly initialFocus?:'yes'|'no';
+  }
   export interface NativeUiContact {
     type:'down'|'move'|'up'|'cancel';id:number;x:number;y:number;
     pointerType?:'mouse'|'pen'|'touch';buttons?:number;timestamp?:number;
   }
   export function createNativeUiHost(options:Readonly<{
     engine:Engine;host:PortableHost;screen:NativeUiScreen;scope?:Scope;clock?:()=>number;
-    firstImageSlot?:number;lastImageSlot?:number;labelOptions?:NativeAtlasLimits;
+    firstImageSlot?:number;lastImageSlot?:number;labelOptions?:NativeAtlasLimits;allowConfirm?:boolean;
     decodeImage?:(bytes:Uint8Array,signal:AbortSignal)=>ImageData2D|Promise<ImageData2D>;
     onViewError?:(cause:unknown)=>void;createViewEditor?:(width:number,height:number,onError:(cause:unknown)=>void)=>GameViewEditor;
   }>):Readonly<{
@@ -67,6 +72,7 @@ declare module '@egret/native-ui-host' {
       createAtlasLabel(options?:NativeLabelStyle&{scope?:Scope}):Promise<NativeAtlasLabel>;
       loadTexture(path:string):Promise<AssetLease<Texture>>;
       show<S>(description:ViewDescription,options?:PlayViewOptions<S>):PlayView<S>;
+      confirm(message:string,options?:NativeConfirmOptions):Promise<boolean>;
     }>;
     input(event:NativeUiContact):boolean;routeInput(event:NativeUiContact):boolean;resize(screen:NativeUiScreen):boolean;
     setInteractive(active:boolean):void;dispatchKey(type:'down'|'up',sample:KeyboardSample):boolean;

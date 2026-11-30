@@ -1116,6 +1116,7 @@ Object.assign(m32ParagraphDeepClauses, {
 for (const stem of [
   'view',
   'play/playView',
+  'play/playConfirm',
   'play/playActivation',
   'play/playViewScroll',
   'play/viewParts',
@@ -1126,4 +1127,8 @@ for (const stem of [
       { operation: 'import', kind: 'value', members: ['gameViewRuntime'], target: '@egret/engine/ui' }
     ];
 }
+// The old browser confirmation submodule preserves exact inferred function types through the same existing UI alias.
+m15DeepClauses['packages/engine/dist/web/play/playConfirm.d.ts'] = [
+  { operation: 'import', kind: 'value', members: ['gameViewRuntime'], target: '@egret/engine/ui' }
+];
 export { m15ClauseKey, m15DeepClauses, m32ParagraphDeepClauses, nativeEditingDeepClauses };

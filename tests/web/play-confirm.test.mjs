@@ -121,3 +121,13 @@ test('PC05 the physically tiny safe area keeps its action boxes contained withou
     }
   }
 });
+
+test('shared confirmation planner consumes genuine host grapheme segmentation for long clusters',()=>{
+  const cluster='👨‍👩‍👧‍👦',source=cluster.repeat(12);let calls=0;
+  const segment=words=>{calls++;return Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment(words),item=>item.segment);};
+  const description=planConfirmLayout(prepareConfirmCopy(source,{}),{width:180,height:350,cssScale:1},measure,segment);
+  const p=planView(description,{safe:field(180,350),screen:field(180,350),orientation:'portrait'});
+  const lines=p.parts.filter(row=>row.part.type==='text').flatMap(row=>row.part.text.split('\n'));
+  assert(calls>0);assert.equal(lines.join(''),source);for(const line of lines)assert.equal(line.replaceAll(cluster,''),'');
+  assert.throws(()=>planConfirmLayout(prepareConfirmCopy(source,{}),{width:180,height:350,cssScale:1},measure,()=>['bad']),coded('UI_VIEW_BINDING_INVALID'));
+});

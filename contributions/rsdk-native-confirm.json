@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/gameViewConfirm.ts",
+      "originRole": "First-party DOM-free extraction of the existing Egret Play confirmation layout, adding the native grapheme provider; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/native-view-confirm.mjs",
+      "originRole": "First-party bounded native confirmation queue and modal lifetime owner using the shared Egret planner; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "verification/devices/rsdk-native-original-ui-windows-20261130.json",
+      "originRole": "Sanitized actual Windows RTX and signed-build source-derived UI receipts. Original game source and artwork excluded; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

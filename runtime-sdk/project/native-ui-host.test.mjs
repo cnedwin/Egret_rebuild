@@ -13,6 +13,7 @@ function fakeServices(signal) {
     assets:{async *readChunks(name,cancel) {reads++;if(cancel.aborted)throw cancel.reason;yield Uint8Array.of(1,2,3);}},
     images:{decode(bytes){decodes++;assert.equal(bytes.length,3);return pixel;}},
     raster:{
+      measureText(runs){return runs.map(run=>run.text.length*run.size/2);},
       graphemes(text){return Array.from(new Intl.Segmenter("en",{granularity:"grapheme"}).segment(text),item=>item.segment);},
       measureTextInk(runs){return runs.map(run=>({width:run.text.length*run.size/2,ascent:run.size*.8,descent:run.size*.2,
         left:0,right:run.text.length*run.size/2,top:-run.size*.8,bottom:run.size*.2}));},
@@ -154,5 +155,49 @@ test('native keyed list replacement retains existing row identity, layout and sc
     ui.capture();assert.equal(view.get('row10'),identity);assert.equal(view.scroll('list').offset,offset);
     assert.equal(view.focused,'row10');assert.equal(ui.snapshot().labels.labels,19);
     view.close();ui.capture();assert.equal(ui.currentPages().length,0);
+  }finally{ui.dispose();await engine.dispose();}
+});
+
+// A real shared modal owns pointer/focus and one FIFO question until disposal.
+test('native confirm uses shared measured layout, modal focus, queued answers and abort retirement',async()=>{
+  const engine=await createEngine({host:captureHost()}),controller=new AbortController();
+  const ui=createNativeUiHost({engine,host:fakeServices(controller.signal),screen:screen(390,220),allowConfirm:true});
+  try{
+    let underlying=0;const base=ui.game.show({root:{type:'panel',width:390,height:220,children:[{type:'button',name:'underlying',text:'Open',x:15,y:15,width:70,height:48}]}},{bind:{underlying:{tap(){underlying++;}}}});
+    assert(base.focus('underlying'));
+    const first=ui.game.confirm('是否卖掉这个法宝？ Sell this treasure?',{title:'集市',no:'保留 Keep',yes:'卖出 Sell',initialFocus:'no'});
+    const second=ui.game.confirm('继续下一波？',{yes:'继续',no:'返回'});
+    await Promise.resolve();ui.capture();
+    const named=name=>ui.game.semantics.snapshot.nodes.find(n=>n.name===name);
+    const no=named('保留 Keep');assert(no?.bounds?.width>0&&no.bounds.height>=44);
+    assert.equal(named('继续'),undefined);
+    const key={code:'Enter',shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,repeat:false};
+    assert(ui.input({type:'down',id:1,x:30,y:30}));assert(ui.input({type:'up',id:1,x:30,y:30}));assert.equal(underlying,0);
+    assert(ui.dispatchKey('down',key));assert.equal(await first,false);
+    await Promise.resolve();ui.capture();
+    const yes=named('继续');assert(yes?.bounds?.width>0&&yes.bounds.height>=44);
+    const {x,y,width,height}=yes.bounds;assert(ui.input({type:'down',id:2,x:x+width/2,y:y+height/2}));assert(ui.input({type:'up',id:2,x:x+width/2,y:y+height/2}));assert.equal(await second,true);
+    ui.capture();assert.equal(base.focused,'underlying');
+    const third=ui.game.confirm('先取消当前',{yes:'好',no:'取消'}),fourth=ui.game.confirm('不要挂回旧的',{yes:'好',no:'取消'});
+    await Promise.resolve();ui.capture();controller.abort();
+    assert.deepEqual(await Promise.all([third,fourth]),[false,false]);assert(ui.snapshot().closed);
+  }finally{ui.dispose();await engine.dispose();}
+});
+
+test('native confirm rejects unadmitted and invalid measurement, and preserves no focus through reflow',async()=>{
+  const engine=await createEngine({host:captureHost()}),controller=new AbortController(),host=fakeServices(controller.signal);
+  const disabledEngine=await createEngine({host:captureHost()});
+  const disabled=createNativeUiHost({engine:disabledEngine,host,screen:screen(390,220)});
+  assert.throws(()=>disabled.game.confirm('Question'),{name:'NotSupportedError'});disabled.dispose();await disabledEngine.dispose();
+  let invalid=true;const measured={...host,raster:{...host.raster,measureText(runs){return invalid?[NaN]:host.raster.measureText(runs);}}};
+  const ui=createNativeUiHost({engine,host:measured,screen:screen(390,220),allowConfirm:true});
+  try {
+    await assert.rejects(ui.game.confirm('Bad measurement'),/invalid text measurement/);invalid=false;
+    assert.throws(()=>ui.game.confirm('Invalid',{initialFocus:'maybe'}),/initialFocus/);
+    const pending=ui.game.confirm('要保留这一笔交易吗？ '+('Long multilingual question 👨‍👩‍👧‍👦. '.repeat(18)),{yes:'交易',no:'保留',initialFocus:'no'});
+    await Promise.resolve();ui.capture();ui.resize(screen(220,390));ui.capture();
+    const no=ui.game.semantics.snapshot.nodes.find(n=>n.name==='保留');assert(no.bounds.width>0&&no.bounds.height>=44);
+    ui.setInteractive(false);const key={code:'Enter',shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,repeat:false};assert.equal(ui.dispatchKey('down',key),false);ui.setInteractive(true);
+    assert(ui.dispatchKey('down',key));assert.equal(await pending,false);ui.capture();assert.equal(ui.snapshot().labels.labels,0);assert.equal(ui.currentPages().length,0);
   }finally{ui.dispose();await engine.dispose();}
 });

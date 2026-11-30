@@ -14,6 +14,7 @@ export function defineSharedGame({width,height,clearColor,requires = [],create})
     throw new RangeError('Invalid shared game clear color');
   if (typeof create !== 'function') throw new TypeError('Expected a shared game factory');
   const admitted = validateSharedGameCapabilities(requires,'Required shared game capabilities');
+  if(admitted.includes('ui.confirm')&&!admitted.includes('ui.views'))throw new RangeError('ui.confirm requires ui.views');
   if(admitted.includes('ui.views')&&['ui','ui.text','assets','input.touch'].some(id=>!admitted.includes(id)))
     throw new RangeError('ui.views requires ui, ui.text, assets and input.touch');
   if (admitted.some(id => id.startsWith('world3d.')) && !admitted.includes('world3d'))
@@ -144,7 +145,7 @@ export async function openSharedGame(definition, host, {
         if(gameDefinition.requires.includes('ui.views')){
           const {width,height}=gameDefinition;
           nativeUi=createNativeUiHost({engine:services.engine,host:{...host,raster},
-            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}}});
+            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}},allowConfirm:gameDefinition.requires.includes('ui.confirm')&&available.includes('ui.confirm')});
         }
         let candidate;
         try {

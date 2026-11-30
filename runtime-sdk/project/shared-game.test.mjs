@@ -631,3 +631,13 @@ test('adapter-supplied EGR8 HUD must obey both actual tint and any used clip cap
     }finally{await probe.close();}
   }
 });
+
+test('native confirm requires explicit views and actual host measurement admission',async()=>{
+  assert.throws(()=>defineSharedGame({width:1,height:1,requires:['ui.confirm'],create(){return {};}}),/ui.confirm requires ui.views/);
+  const required=['ui','ui.text','ui.views','ui.confirm','assets','input.touch'];let opened=0;
+  const definition=defineSharedGame({width:1,height:1,requires:required,create({views}){opened++;assert.equal(typeof views.confirm,'function');return {};}});
+  const common={assets:{readText(){},readBytes(){},async *readChunks(){}},images:{decode(){}}};
+  const raster={loadPng(){},measureText(){return[];},measureTextInk(){return[];},graphemes(){return[];},drawText(){}};
+  await assert.rejects(openSharedGame(definition,host(undefined,{...common,raster,sharedGameCapabilities:required.filter(x=>x!=='ui.confirm')})),e=>e.missing?.includes('ui.confirm'));assert.equal(opened,0);
+  const live=await openSharedGame(definition,host(undefined,{...common,raster,sharedGameCapabilities:required}));await live.close();assert.equal(opened,1);
+});

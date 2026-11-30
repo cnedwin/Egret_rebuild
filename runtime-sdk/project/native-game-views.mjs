@@ -2,12 +2,13 @@
 import {Bitmap,Sprite} from '@egret/engine';
 import {createParagraphCache} from '@egret/engine/paragraph';
 import {createNativeParagraphProvider} from './native-paragraph-provider.mjs';
+import {createNativeViewConfirm} from './native-view-confirm.mjs';
 import {createPlayViewSession,pointerTapActivation,clippedDisplayRect} from '@egret/engine/ui/view-session';
 
 const abort=()=>Object.assign(new Error('Native view was retired'),{name:'AbortError'});
 
 /** Native provider adapter, sharing the browser's view planner, painting and focus/scroll state. */
-export function createNativeGameViews({engine,atlas,scope,screen,interactive,pointer,semantics,loadTexture,onError,createEditor,raster,onParagraphRaster}) {
+export function createNativeGameViews({engine,atlas,scope,screen,interactive,pointer,semantics,loadTexture,onError,createEditor,raster,onParagraphRaster,allowConfirm=false}) {
   const ui=scope.use(new Sprite());
   engine.stage.addChild(ui);
   const texts=new Set();
@@ -109,12 +110,15 @@ export function createNativeGameViews({engine,atlas,scope,screen,interactive,poi
       node.on(pointer.events.tap,event=>{try{callback(pointerTapActivation(node,event));}catch(error){failed(error);}});
     }
   };
+  let dialogs;
   const session=createPlayViewSession(game,{failed,semantics:()=>semantics,
-    uiScale:()=>screen().scale,createEditor,paragraphModule:()=>import('@egret/engine/paragraph')});
+    uiScale:()=>screen().scale,createEditor,paragraphModule:()=>import('@egret/engine/paragraph'),
+    ...(allowConfirm&&{createDialogs:context=>(dialogs=createNativeViewConfirm(context,{screen,raster}))})});
   let closed=false;
   function check(){if(closed)throw Error('Native view owner closed');if(errors.length)throw errors.shift();}
   return Object.freeze({
-        show(description,options={}){
+    confirm(message,options){check();if(!dialogs)throw Object.assign(Error('Native confirm requires ui.confirm admission'),{name:'NotSupportedError'});return dialogs.confirm(message,options);},
+    show(description,options={}){
       check();
       if(typeof raster?.graphemes==="function")paragraphCache??=createParagraphCache(engine.assets,{provider:createNativeParagraphProvider(raster,{signal:scope.signal,onRaster:onParagraphRaster})});
       return session.view(description,{...options,paragraphCache:options.paragraphCache??paragraphCache});
