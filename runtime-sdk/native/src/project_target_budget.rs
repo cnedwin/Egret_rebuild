@@ -146,4 +146,21 @@ mod tests {
         assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([0,512]), &[], &[]), None);
         assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([2049,512]), &[], &[]), None);
         assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([640,360]), &[], &[]), Some((0,13)));
-    }}
+    }
+    #[test]
+    fn combined_shadow_mirror_hdr_fxaa_and_hud_never_exceed_one_working_set() {
+        let post=crate::world_post::WorldPost{flags:3,levels:3,exposure:1.,threshold:1.,knee:0.25,intensity:0.5,
+            vignette:0.,brightness:1.,contrast:1.,saturation:1.};
+        // Main final color 4 MiB + HDR/depth 12 MiB + FXAA 4 MiB + bloom 2.625 MiB,
+        // mirror 8 MiB + shadow 4 MiB. Only seven full size HUD planes remain.
+        let physical=[1024,1024];
+        let mut batches=Vec::new();let mut groups=Vec::new();
+        for i in 0..7 {batches.push(marker(EFFECT_ENTER,i));groups.push(effect(0.));}
+        for i in (0..7).rev(){batches.push(marker(EFFECT_EXIT,i));}
+        assert_eq!(capacity_with_post_targets(physical,true,1024,Some(physical),Some(&post),&groups,&batches),Some((7,7)));
+        assert_eq!(capacity_with_post_targets(physical,true,1024,Some([2048,2048]),Some(&post),&groups,&batches),None);
+        // Adding blur to the deepest live group would require an eighth plane.
+        groups[6]=effect(1.);
+        assert_eq!(capacity_with_post_targets(physical,true,1024,Some(physical),Some(&post),&groups,&batches),None);
+    }
+}
