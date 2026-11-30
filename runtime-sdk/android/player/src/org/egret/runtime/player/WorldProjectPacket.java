@@ -130,20 +130,21 @@ final class WorldProjectPacket {
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
             int blocks=data.getInt(start+8),last=0,cursor=start+16;
-            if(blocks<1 || blocks>2)return -1;
+            if(blocks<1 || blocks>3)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==0x3154414d?2:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==0x3154414d?5:kind==0x31504d53?7:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
                     if(!validLighting(data,cursor,cursor+n,count))return -1;
                     int size=data.getInt(cursor+8);
                     if(size!=0 && data.getFloat(cursor+36)>size*.5f)return -1;
-                }else if(!validMaterialMaps(data,cursor,n,count))return -1;
+                }else if(order==5 && !validMaterialMaps(data,cursor,n,count))return -1;
+                else if(order==7 && !validSamplers(data,cursor,n,count))return -1;
                 cursor+=n;last=order;
             }
-            return last==2 && cursor==hud?start:-1;
+            return (last==5 || last==7) && cursor==hud?start:-1;
         }
         if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
@@ -182,6 +183,24 @@ final class WorldProjectPacket {
             used|=emission!=0 || occlusion!=0;
         }
         return used;
+    }
+
+    // SMP1 has no additional page IDs: verify its sparse bounded per-use
+    // framing before page preparation and defer actual material-slot matching to Rust.
+    private static boolean validSamplers(ByteBuffer data,int start,int length,int draws){
+        if(length<8)return false;
+        int rows=data.getInt(start+4);
+        if(rows<1 || rows>1024 || length!=8+rows*12)return false;
+        int last=-1;
+        java.util.HashSet<Integer> states=new java.util.HashSet<>();
+        for(int row=start+8;row<start+length;row+=12){
+            int draw=data.getInt(row),slot=data.getInt(row+4),code=data.getInt(row+8);
+            if(draw<0 || draw>=draws || slot<0 || slot>=5 || code<=0 || code>0x7ff ||
+                (code&3)==3 || ((code>>2)&3)==3 || ((code>>7)!=0 && (code&0x70)!=0))return false;
+            int key=draw*5+slot;if(key<=last)return false;last=key;
+            states.add(code);if(states.size()>64)return false;
+        }
+        return true;
     }
 
     // The v10 E3D8 reflection block holds draw references, not imported page IDs.
@@ -241,7 +260,7 @@ final class WorldProjectPacket {
                 visitPage(data.getInt(draw + 100), linear);
             }
         }
-        // The checked typed envelope is bounded to two blocks. Visit MAT1 after
+        // The checked typed envelope is bounded. Visit MAT1 after
         // the ordinary draw slots, preserving independent color/data preparation.
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && (data.getInt(16)>>>16)!=0 && data.getInt(end)==0x31584657){
             int cursor=end+16,blocks=data.getInt(end+8);

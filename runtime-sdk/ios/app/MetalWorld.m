@@ -54,6 +54,7 @@ static vector_float4 direction(const float value[3]) {
 @implementation MetalWorld {
     id<MTLDevice> _device;
     id<MTLLibrary> _shaderLibrary;
+    NSDictionary<NSNumber *,id<MTLSamplerState>> *_samplers;
     id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline, _shadowPipeline;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
@@ -137,6 +138,37 @@ static vector_float4 direction(const float value[3]) {
     return YES;
 }
 
+// The same resident page may have different sampling at two material uses.
+// Pre-create exactly the current bounded state set before any render commands.
+- (BOOL)prepareSamplers:(const EgretWorld3D *)decoder count:(size_t)count error:(NSError **)error {
+    NSMutableSet<NSNumber *> *codes=[NSMutableSet setWithObject:@0];
+    for(size_t i=0;i<count;i++){
+        const uint32_t *row=egret_world3d_get_samplers(decoder,i);
+        if(!row){if(error)*error=worldError(@"Missing World3D sampler row");return NO;}
+        for(size_t lane=0;lane<5;lane++)[codes addObject:@(row[lane])];
+    }
+    if(codes.count>65){if(error)*error=worldError(@"World3D sampler budget exceeded");return NO;}
+    NSMutableDictionary<NSNumber *,id<MTLSamplerState>> *next=[NSMutableDictionary dictionary];
+    const MTLSamplerAddressMode wraps[]={MTLSamplerAddressModeRepeat,MTLSamplerAddressModeClampToEdge,MTLSamplerAddressModeMirrorRepeat};
+    for(NSNumber *key in codes){
+        id<MTLSamplerState> state=_samplers[key];
+        if(!state){
+            uint32_t code=key.unsignedIntValue;
+            MTLSamplerDescriptor *d=[MTLSamplerDescriptor new];
+            d.sAddressMode=wraps[code&3];d.tAddressMode=wraps[(code>>2)&3];
+            d.magFilter=(code&16)?MTLSamplerMinMagFilterNearest:MTLSamplerMinMagFilterLinear;
+            d.minFilter=(code&32)?MTLSamplerMinMagFilterNearest:MTLSamplerMinMagFilterLinear;
+            d.mipFilter=(code&64)?MTLSamplerMipFilterNotMipmapped:MTLSamplerMipFilterLinear;
+            d.maxAnisotropy=(code>>7)+1;
+            state=[_device newSamplerStateWithDescriptor:d];
+            if(!state){if(error)*error=worldError(@"Unsupported World3D sampler on this device");return NO;}
+        }
+        next[key]=state;
+    }
+    _samplers=next;
+    return YES;
+}
+
 // Shadow maps are a transient pass of the current candidate, not another
 // resource owner. Reuse the tile allocation when size stays unchanged.
 - (BOOL)prepareShadow:(uint32_t)size error:(NSError **)error {
@@ -182,6 +214,7 @@ static vector_float4 direction(const float value[3]) {
     // material receiver's authored normal/constant biases are applied in the main pass.
     [encoder setDepthBias:0.0000002384f slopeScale:1.5f clamp:0];
     WorldParams p={0};memcpy(&p.viewProjection,shadow->matrix,sizeof(p.viewProjection));
+    uint32_t bound=UINT32_MAX;
     for(size_t i=0;i<world->draw_count;i++){
         int32_t policy=egret_world3d_get_draw_shadow(decoder,i);
         if(policy<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow policy");return NO;}
@@ -207,6 +240,8 @@ static vector_float4 direction(const float value[3]) {
         [encoder setVertexBuffer:mesh.vertices offset:0 atIndex:0];
         [encoder setVertexBytes:&p length:sizeof(p) atIndex:1];[encoder setFragmentBytes:&p length:sizeof(p) atIndex:1];
         [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
+        const uint32_t code=egret_world3d_get_samplers(decoder,i)[0];
+        if(code!=bound){[encoder setFragmentSamplerState:_samplers[@(code)] atIndex:0];bound=code;}
         if(instance){
             [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length/sizeof(uint32_t)
                                  indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0 instanceCount:instance.count];
@@ -391,6 +426,7 @@ static vector_float4 direction(const float value[3]) {
         nextInstances[@(group->group_id)] = candidate;
     }
     [blit endEncoding];
+    if(![self prepareSamplers:decoder count:world->draw_count error:error])return NO;
     const EgretShadow3D *shadow=egret_world3d_get_shadow(decoder);
     if(![self encodeShadow:world decoder:decoder shadow:shadow meshes:next instances:nextInstances pages:pages
                    command:command draws:&instanceDraws error:error])return NO;
@@ -443,6 +479,8 @@ static vector_float4 direction(const float value[3]) {
     [encoder setFragmentTexture:_shadowDepth?:_emptyShadow atIndex:3];
     BOOL paletteBound = NO;
     int blendMode = 0;
+    uint32_t boundSamplers[5]={UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
+    const NSUInteger samplerUnits[5]={0,1,2,4,5};
     const float *lastPose = NULL;
     size_t lastCount = 0;
     for (size_t i = 0; i < world->draw_count; i++) {
@@ -531,6 +569,11 @@ static vector_float4 direction(const float value[3]) {
         [encoder setFragmentTexture:dataPages[@(m->normal_page)] atIndex:2];
         [encoder setFragmentTexture:pages[@(emissivePage)] atIndex:4];
         [encoder setFragmentTexture:dataPages[@(occlusionPage)] atIndex:5];
+        const uint32_t *codes=egret_world3d_get_samplers(decoder,i);
+        for(size_t lane=0;lane<5;lane++)if(codes[lane]!=boundSamplers[lane]){
+            [encoder setFragmentSamplerState:_samplers[@(codes[lane])] atIndex:samplerUnits[lane]];
+            boundSamplers[lane]=codes[lane];
+        }
         if (instance) {
             [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length / sizeof(uint32_t)
                                  indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0

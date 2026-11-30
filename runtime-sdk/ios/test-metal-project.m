@@ -488,6 +488,50 @@ static BOOL checkComposableParticles(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL checkComposableSamplers(NSString *dir,id<MTLDevice> device) {
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-samplers-composable.json") options:0 error:nil];
+    NSData *atlas=load(dir,@"sampler-atlas.rgba");NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if(!frame||!target||cases.count!=3||atlas.length!=8||![frame upload:atlas slot:1 width:2 height:1 worldColor:YES worldData:YES])return NO;
+    size_t probes=0;
+    for(NSDictionary *test in cases){
+        NSString *name=test[@"name"];
+        if(!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+            ![frame draw:load(dir,[name stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]) {
+            NSLog(@"%@ sampler failed: %@",name,error);return NO;
+        }
+        NSData *image=[frame readback:target];
+        if(image.length!=144*96*4 || (probes && (frame.wireGeometryBytes || frame.uploadedGeometryBytes)))return NO;
+        for(NSArray *probe in test[@"probes"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue];
+            if(x>=144||y>=96)return NO;
+            const uint8_t *p=(const uint8_t *)image.bytes+4*(y*144+x);
+            int tolerance=[probe[5] intValue];
+            if(abs(p[2]-[probe[2] intValue])>tolerance || abs(p[1]-[probe[3] intValue])>tolerance ||
+                abs(p[0]-[probe[4] intValue])>tolerance || p[3]!=255){
+                NSLog(@"%@ sampler expected %@ got RGBA %u %u %u %u",name,probe,p[2],p[1],p[0],p[3]);return NO;
+            }
+            probes++;
+        }
+        if([test[@"recover"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(![frame upload:atlas slot:1 width:2 height:1 worldColor:YES worldData:YES] ||
+                !stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error) ||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error] ||
+                frame.confirmedFrameId!=tick || ![image isEqual:[frame readback:target]])return NO;
+        }
+    }
+    [frame releasePages];
+    if(frame.residentMeshCount||frame.residentInstanceBytes)return NO;
+    printf("3 Metal composable sampler states, %zu probes: per-use address/filter state, anisotropy, defaults, residency and recovery passed\n",probes);
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -539,7 +583,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkComposableSamplers(dir,device)) return 1;
     }
     return 0;
 }

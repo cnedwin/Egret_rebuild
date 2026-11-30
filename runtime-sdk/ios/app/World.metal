@@ -70,8 +70,7 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
 // A depth-only pass uses the exact color-pass cutout test. Opaque casters
 // need no color output; masked fragments cannot write shadow depth.
 fragment void worldShadowFragment(WorldVaryings in [[stage_in]],
-    texture2d<float> baseMap [[texture(0)]], constant WorldParams &p [[buffer(1)]]) {
-    constexpr sampler uvSampler(coord::normalized,address::repeat,filter::linear,mip_filter::linear);
+    texture2d<float> baseMap [[texture(0)]], sampler uvSampler [[sampler(0)]], constant WorldParams &p [[buffer(1)]]) {
     if((p.materialModes&1) && baseMap.sample(uvSampler,in.uv).a*in.tint.a<p.alphaCutoff)discard_fragment();
 }
 static float moonVisibility(float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth) {
@@ -108,9 +107,11 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               texture2d<float> normalMap [[texture(2)]], depth2d<float> shadowDepth [[texture(3)]],
                               texture2d<float> emissionTexture [[texture(4)]], texture2d<float> occlusionTexture [[texture(5)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
-                              constant WorldShadowParams &shadow [[buffer(3)]]) {
-    constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
-    float4 texel = baseMap.sample(repeatMap, in.uv);
+                              constant WorldShadowParams &shadow [[buffer(3)]],
+                              sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
+                              sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
+                              sampler occlusionSampler [[sampler(5)]]) {
+    float4 texel = baseMap.sample(baseSampler, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float alpha = texel.a * in.tint.a;
     if ((p.materialModes & 1) && alpha < p.alphaCutoff) discard_fragment();
@@ -120,14 +121,14 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     if ((p.materialModes & 2) == 0) {
         float3 n = normalize(in.normal) * (front ? 1.0f : -1.0f);
         float2 factors = float2(p.albedoRoughness.w,p.metallic);
-        if (p.metalMap) factors *= metalRough.sample(repeatMap,in.uv).gb;
+        if (p.metalMap) factors *= metalRough.sample(metalSampler,in.uv).gb;
         if (p.normalMap) {
             // GLES differentiates upwards in window coordinates. Metal's raster rows grow downwards.
             float2 a = dfdx(in.uv), b = -dfdy(in.uv);
             float3 x = cross(-dfdy(in.location),n), y = cross(n,dfdx(in.location));
             float3 tangent = x*a.x+y*b.x, bitangent = x*a.y+y*b.y;
             float magnitude = max(dot(tangent,tangent),dot(bitangent,bitangent));
-            float3 texel = normalMap.sample(repeatMap,in.uv).xyz*2-1;
+            float3 texel = normalMap.sample(normalSampler,in.uv).xyz*2-1;
             if (magnitude > 0) {
                 float2 xy = texel.xy*p.normalScale*rsqrt(magnitude);
                 n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
@@ -135,7 +136,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         }
         float metallic = factors.y;
         float3 diffuse = base * (1 - metallic);
-        float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(repeatMap,in.uv).r,p.occlusionStrength) : 1.0f;
+        float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(occlusionSampler,in.uv).r,p.occlusionStrength) : 1.0f;
         // Occlusion attenuates indirect illumination only, not sun, fill or point light.
         result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5)) * occlusion;
         float3 view=normalize(p.eye.xyz-in.location);
@@ -152,7 +153,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     }
     // Metal decodes this color view as sRGB; the occlusion view above is linear.
     float3 emission=p.emissive.rgb;
-    if (p.emissiveMap) emission *= emissionTexture.sample(repeatMap,in.uv).rgb;
+    if (p.emissiveMap) emission *= emissionTexture.sample(emissionSampler,in.uv).rgb;
     result += emission;
     if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
         float3 delta=p.eye.xyz-in.location;

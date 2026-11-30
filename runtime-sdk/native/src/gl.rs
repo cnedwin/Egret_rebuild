@@ -67,6 +67,8 @@ pub const CCW: u32 = 0x0901;
 extern "C" {
     pub fn glGetError() -> u32;
     pub fn glGetIntegerv(pname: u32, data: *mut i32);
+    pub fn glGetFloatv(pname:u32,data:*mut f32);
+    pub fn glGetStringi(name:u32,index:u32)->*const u8;
     pub fn glCreateShader(kind: u32) -> u32;
     pub fn glShaderSource(shader: u32, count: i32, sources: *const *const c_char, lengths: *const i32);
     pub fn glCompileShader(shader: u32);
@@ -100,6 +102,11 @@ extern "C" {
     pub fn glVertexAttribDivisor(index: u32, divisor: u32);
     pub fn glVertexAttribPointer(index: u32, size: i32, ty: u32, normalized: u8,
                                  stride: i32, offset: *const c_void);
+    pub fn glGenSamplers(count:i32,samplers:*mut u32);
+    pub fn glDeleteSamplers(count:i32,samplers:*const u32);
+    pub fn glSamplerParameteri(sampler:u32,pname:u32,value:i32);
+    pub fn glSamplerParameterf(sampler:u32,pname:u32,value:f32);
+    pub fn glBindSampler(unit:u32,sampler:u32);
     pub fn glGenTextures(count: i32, textures: *mut u32);
     pub fn glBindTexture(target: u32, texture: u32);
     pub fn glActiveTexture(unit: u32);

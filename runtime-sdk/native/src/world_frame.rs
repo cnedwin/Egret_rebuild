@@ -64,6 +64,7 @@ pub(crate) struct Draw {
     pub emissive_page: usize,
     pub occlusion_page: usize,
     pub occlusion_strength: f32,
+    pub sampler_codes: [u32;5],
     pub palette: Option<usize>,
     pub world: [f32; 16],
     pub albedo: [f32; 3],
@@ -85,6 +86,28 @@ fn parse_surface_maps(bytes:&[u8],draws:usize)->Option<Vec<SurfaceMaps>> {
         used|=emission!=0||occlusion!=0;rows.push(SurfaceMaps {emission,occlusion,strength});
     }
     used.then_some(rows)
+}
+
+// E3DB SMP1 changes sampling, never image orientation or page ownership.
+// Codes are [wrap S/T, mag/min filter, no mip, anisotropy minus one].
+fn valid_sampler_code(code:u32)->bool {
+    code!=0 && code<=0x7ff && code&3!=3 && (code>>2)&3!=3 &&
+        ((code>>7)==0 || code&0x70==0)
+}
+fn parse_sampler_rows(bytes:&[u8],draws:usize)->Option<Vec<[u32;5]>> {
+    if bytes.len()<8 || bytes.get(..4)?!=b"SMP1" {return None;}
+    let count=word(bytes,4)as usize;
+    if !(1..=1024).contains(&count) || bytes.len()!=8+count*12{return None;}
+    let mut rows=vec![[0;5];draws];let mut last=None;
+    let mut states=BTreeSet::new();
+    for row in bytes[8..].chunks_exact(12) {
+        let (draw,slot,code)=(word(row,0)as usize,word(row,4)as usize,word(row,8));
+        let key=(draw,slot);
+        if draw>=draws || slot>=5 || last.is_some_and(|old|old>=key) || !valid_sampler_code(code){return None;}
+        states.insert(code);if states.len()>64{return None;}
+        rows[draw][slot]=code;last=Some(key);
+    }
+    Some(rows)
 }
 
 pub(crate) struct WorldFrame<'a> {
@@ -523,9 +546,10 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && env.materials.is_some()) || (composable && (env.materials.is_none() || env.catalog.is_some() || env.fragments.is_some() || env.reflection.is_some())) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some() || env.samplers.is_some())) || (composable && ((env.materials.is_none() && env.samplers.is_none()) || env.catalog.is_some() || env.fragments.is_some() || env.reflection.is_some())) {return None;}
         }
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
+        let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
         let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
         // Keep the older shader registry independent: E3DB MAT1 is not a custom-effect profile.
         let fx=if magic==EFFECT_MAGIC {envelope} else {None};
@@ -639,13 +663,15 @@ impl<'a> WorldFrame<'a> {
             }
             let maps=material_rows.as_ref().map_or_else(SurfaceMaps::default,|rows|rows[index]);
             if unlit && (maps.emission!=0 || maps.occlusion!=0) { return None; }
+            let sampler_codes=sampler_rows.as_ref().map_or([0;5],|rows|rows[index]);
+            if sampler_codes.into_iter().zip([page,metal_rough_page,normal_page,maps.emission,maps.occlusion]).any(|(code,page)| code!=0&&page==0){return None;}
             let material_scalar = (flags >> 8) as f32 / 0xff_ffff as f32;
             let opacity = if transparent { material_scalar } else { 1. };
             let alpha_cutoff = masked.then_some(material_scalar);
             draws.push(Draw { geometry: geometry_id, instance_group, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
                 transparent, opacity, alpha_cutoff, unlit, additive,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
-                emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,
+                emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,sampler_codes,
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
@@ -1092,6 +1118,31 @@ pub(crate) mod tests {
             for (offset,value) in [(offsets+4,3),(offsets+8,256),(offsets+12,256),(offsets+16,f32::NAN.to_bits()),(offsets+16,1.1f32.to_bits()),(offsets+8+3*12,1)] {
                 let mut bad=packet.clone();set(&mut bad,offset,value);assert!(WorldFrame::parse(&bad).is_none(),"bad row {offset}");
             }
+        }
+    }
+
+    #[test]
+    fn composable_sampler_rows_are_sparse_ordered_bounded_and_require_actual_material_slots() {
+        let mut packet=composable_pbr_maps_fixture(38,None,1,true);
+        let hud_len=word(&packet,8)as usize;
+        let hud=packet.split_off(packet.len()-hud_len);
+        let old_len=(word(&packet,16)>>16)as usize;
+        let start=packet.len()-old_len;
+        let smp=packet.len();
+        let mut lane=vec![0;32];lane[..4].copy_from_slice(b"SMP1");set(&mut lane,4,2);
+        for (i,row) in [[0,3,133],[1,4,114]].iter().enumerate() {
+            for (j,&value) in row.iter().enumerate() {set(&mut lane,8+12*i+4*j,value);}
+        }
+        packet.extend(b"SMP1");packet.extend((lane.len()as u32).to_le_bytes());packet.extend(&lane);
+        let len=packet.len()-start;set(&mut packet,start+4,len as u32);set(&mut packet,start+8,3);
+        set(&mut packet,16,((len as u32)<<16)|4);packet.extend(hud);
+        let frame=WorldFrame::parse(&packet).expect("v8 sampler lane with LIT1/MAT1");
+        assert!(frame.portable_layout());assert_eq!(frame.draws[0].sampler_codes,[0,0,0,133,0]);assert_eq!(frame.draws[1].sampler_codes,[0,0,0,0,114]);
+        for (at,value) in [(smp+12,0),(smp+12,3),(smp+16,4),(smp+20,5),(smp+24,0),
+                            (smp+24,0x800),(smp+24,3),(smp+24,128|16),
+                            (smp+28,3),(smp+32,3)] {
+            let mut bad=packet.clone();set(&mut bad,at,value);
+            assert!(WorldFrame::parse(&bad).is_none(),"bad sampler field {at} {value}");
         }
     }
 

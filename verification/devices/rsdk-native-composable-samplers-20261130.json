@@ -1,0 +1,439 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "base": "f6f6a3da",
+  "scope": "R2 v8 bounded per-use texture sampler implementation with sparse SMP1 rows, resident geometry and recovery. Independent source snapshot; no cumulative-device qualification.",
+  "nativeWindows": {
+    "scope": "Actual Windows hardware ANGLE D3D11 GLES3 SMP1 per-use sampler fixture. No mobile/power/performance claim.",
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "capability": 8,
+    "frames": [
+      {
+        "name": "sampler-distinct",
+        "pixelSha256": "1ddc2499a29bcb99848bcbb790f524148add374594cb95b3438a1f10e13707ef",
+        "probes": [
+          {
+            "x": 44,
+            "y": 48,
+            "actual": [
+              194,
+              149,
+              0,
+              255
+            ],
+            "expected": [
+              194,
+              149,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 100,
+            "y": 48,
+            "actual": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0
+          }
+        ],
+        "packetBytes": 736,
+        "geometryBatchBytes": 948,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 0,
+        "worldTriangles": 6,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "sampler-swap",
+        "pixelSha256": "4f7bc81ef7050912bf1ab3763e6fbf958257b824a291d7395e831590f8d21150",
+        "probes": [
+          {
+            "x": 44,
+            "y": 48,
+            "actual": [
+              99,
+              194,
+              0,
+              255
+            ],
+            "expected": [
+              99,
+              194,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 100,
+            "y": 48,
+            "actual": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "maxError": 0
+          }
+        ],
+        "packetBytes": 736,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 0,
+        "worldTriangles": 6,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "sampler-default",
+        "pixelSha256": "05afdedbfbc19466d09f9913a22b108ded4cce692ef9bdc5d3aa043b6db3700e",
+        "probes": [
+          {
+            "x": 44,
+            "y": 48,
+            "actual": [
+              0,
+              206,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              206,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 72,
+            "y": 48,
+            "actual": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              232,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0
+          },
+          {
+            "x": 100,
+            "y": 48,
+            "actual": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              232,
+              0,
+              255
+            ],
+            "maxError": 0
+          }
+        ],
+        "packetBytes": 672,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 0,
+        "worldTriangles": 6,
+        "instanceTriangles": 0
+      }
+    ],
+    "maximumProbeError": 0,
+    "recovered": {
+      "sampler-swap": {
+        "pixelSha256": "4f7bc81ef7050912bf1ab3763e6fbf958257b824a291d7395e831590f8d21150",
+        "packetBytes": 736,
+        "geometryBatchBytes": 948,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 0,
+        "worldTriangles": 6,
+        "instanceTriangles": 0
+      },
+      "sampler-default": {
+        "pixelSha256": "05afdedbfbc19466d09f9913a22b108ded4cce692ef9bdc5d3aa043b6db3700e",
+        "packetBytes": 672,
+        "geometryBatchBytes": 948,
+        "geometryBytes": 888,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 3,
+        "instanceDraws": 0,
+        "worldTriangles": 6,
+        "instanceTriangles": 0
+      }
+    },
+    "retired": true,
+    "sourceFiles": [
+      {
+        "path": "runtime-sdk/native/src/frame.rs",
+        "bytes": 29375,
+        "sha256": "9400786e90ad778e3c5189df272736c909185048277338c56c545126b452a89e"
+      },
+      {
+        "path": "runtime-sdk/native/src/gl.rs",
+        "bytes": 7402,
+        "sha256": "66f1aa68113c142dc9e3a056ff8788b688f3dbf1323c6ccad64df48d83c13217"
+      },
+      {
+        "path": "runtime-sdk/native/src/gles.rs",
+        "bytes": 27465,
+        "sha256": "9ac6341129bd83dd68f5bf71ebf570d60f522b1802cfdad13dc5016b58828138"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_color.rs",
+        "bytes": 1907,
+        "sha256": "31b30d73b136b6b34a6ce33878ec2b7843b57a9f8af0c2cc7a27315642436afa"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_target_budget.rs",
+        "bytes": 5518,
+        "sha256": "63a0a2c325c47f0c8ccc913cc2039a2b08907086a779b627e7fe2370543852f7"
+      },
+      {
+        "path": "runtime-sdk/native/src/project_gles.rs",
+        "bytes": 12184,
+        "sha256": "2564886873cc6b6c9613900b9518aa0c496bdbc036648f8d8f22b1c8a51a8b5c"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_frame.rs",
+        "bytes": 88008,
+        "sha256": "be2aa47692c344f297dbc476dcf1c8445e3c25b2cfeccc750858a9fa86b81e70"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_shader.rs",
+        "bytes": 17504,
+        "sha256": "5fbe1fe6124b3144879537300d6cf2e13cca09eca00dde446bd69b4dd445b5e0"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_gles.rs",
+        "bytes": 37804,
+        "sha256": "f1c07c6cca8abc0ec22b46aeea6dba0288049fd89cd93f5c3f11e9bff2b88488"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_standard.vert",
+        "bytes": 2051,
+        "sha256": "f9da83f1e780bd54091761ad03f4bd1406e36d82f0ba79a34a4c7f4292f1367e"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_standard.frag",
+        "bytes": 7750,
+        "sha256": "e5be1f0549eeb98685df3393c929bd574c8304bba8b7a3cc691e7874abc476cf"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_instance_upload.rs",
+        "bytes": 2430,
+        "sha256": "17e8eabfa36028220f61e38aca255f6334312989c9e55899d31ad92dbec95dad"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_shadow.rs",
+        "bytes": 10182,
+        "sha256": "e1bb61c252b1331be2b777400f281ec477962d18ccc7d72caf8072ab13f9c372"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_reflection_target.rs",
+        "bytes": 3809,
+        "sha256": "a4a7a15424c19552af2dae608dcf05e37f8f120f7eb3e60d1081269bb360b5b7"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_lighting.rs",
+        "bytes": 3282,
+        "sha256": "6016ac7bfe3ea0d111224c809f70e74e5215cb3ccfbc502138b7bc2da86714c5"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_reflection.rs",
+        "bytes": 8694,
+        "sha256": "135cd6a05c6eb336b88ac0a8e7bb11ad4256276151078ced210bb4776c0b09f3"
+      },
+      {
+        "path": "runtime-sdk/native/src/world_sampler_gles.rs",
+        "bytes": 4137,
+        "sha256": "4bc28ba794192b5c927eb4f81db9b49988e998f5594afb4ab7e047fb7ddf843d"
+      },
+      {
+        "path": "runtime-sdk/ios/sampler-metal-fixtures.mjs",
+        "bytes": 3984,
+        "sha256": "87af2866816251af3152aae7fa82601be62decdd5914d0929bbca0f675b49f90"
+      },
+      {
+        "path": "runtime-sdk/project/portable-world3d.mjs",
+        "bytes": 8863,
+        "sha256": "cb0590e72c899634573a7b482a71467bef750f27a601a92641f1bca0a0a9afcc"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-frame.mjs",
+        "bytes": 36142,
+        "sha256": "2ebafb44c37441130fde9477740bc93a50402b4b86da6fe19ac9b1b08bc77255"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-instances.mjs",
+        "bytes": 7269,
+        "sha256": "2f65d99fcf78b990d2f76821d05ce6f353f7a69e3ff403d0a04946e945491536"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-lighting.mjs",
+        "bytes": 5454,
+        "sha256": "81e574398bd787f94f42f2a1078ce9d05fcd99a258b47e70f1b638e238fe9d32"
+      },
+      {
+        "path": "runtime-sdk/project/world3d-custom-fragment.mjs",
+        "bytes": 8565,
+        "sha256": "3e50a712f099b32ae97037caff53c6d8742a953b512c0bbc60a86b6a287ab57a"
+      }
+    ],
+    "fixtures": [
+      {
+        "path": "sampler-atlas.rgba",
+        "bytes": 8,
+        "sha256": "8e56467a23ff16f4059b738417081abf48600e4d0d9958217178f2d5d4ca93f8"
+      },
+      {
+        "path": "sampler-default.bin",
+        "bytes": 672,
+        "sha256": "88e76ca45bb7162ea7041544678b7cdc0a877d0fb6d3ead7231152054e1d7678"
+      },
+      {
+        "path": "sampler-default.recover.batch0",
+        "bytes": 948,
+        "sha256": "359e30b75a999b32296479e78218d08da00e33f66689ef364d4dd437794ed523"
+      },
+      {
+        "path": "sampler-default.recover.bin",
+        "bytes": 672,
+        "sha256": "61b15da5d494b9942598de6754713667695cd3139c8074b6ebabea80795804fa"
+      },
+      {
+        "path": "sampler-distinct.batch0",
+        "bytes": 948,
+        "sha256": "c481fc8799a3b4eb9bd6a3b82d13642d76ec6cbc62f94c82463a8c36089d6043"
+      },
+      {
+        "path": "sampler-distinct.bin",
+        "bytes": 736,
+        "sha256": "1ba17887147b225ebc160507b11cd545000f279472c02b3f0495de55156fa484"
+      },
+      {
+        "path": "sampler-swap.bin",
+        "bytes": 736,
+        "sha256": "9613d4ff5d2b7cecb66e621421f36c0dd86af21b82f8f7eb2e13d914aa2384ed"
+      },
+      {
+        "path": "sampler-swap.recover.batch0",
+        "bytes": 948,
+        "sha256": "fa04573b5db1a415d05488b03192cc02d7a4766660389724bf13cb13ab7563fa"
+      },
+      {
+        "path": "sampler-swap.recover.bin",
+        "bytes": 736,
+        "sha256": "347878765f37cb65cce96d5f012a998c969bb8cf4bc5d2535f87affde62da1de"
+      },
+      {
+        "path": "world-samplers-composable.json",
+        "bytes": 403,
+        "sha256": "e6ee1a2ef10bfc27f04417a1f48b37c840c2d3e611f06c18971ac050b5e6a1b2"
+      }
+    ],
+    "dll": {
+      "path": "composable-gles3-probe.dll",
+      "bytes": 5462808,
+      "sha256": "e68b947e26b6bfdd59eef49649c33906f0e4fe76eb316c6271e34aa2931a7102"
+    }
+  },
+  "sourceTests": {
+    "node": {
+      "passed": 265,
+      "skipped": 2,
+      "failed": 0
+    },
+    "rust": {
+      "passed": 88,
+      "failed": 0
+    },
+    "java": {
+      "replayAndTransportPassed": true
+    }
+  },
+  "remaining": [
+    "Hosted Metal pixel fixture authored but not executed locally. Physical Android, iOS and HarmonyOS device tests and sustained performance are separate. No claim of cumulative R4 native qualification."
+  ]
+}

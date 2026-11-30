@@ -66,6 +66,17 @@ test('reject unsupported samplers during preparation and loading, before first d
   assert.doesNotThrow(() => preparePortableGlb(withSampler(source,{wrapS:10497,wrapT:10497,magFilter:9729,minFilter:9987})));
 });
 
+test('v8 explicit GLB sampler admission preserves the authored texture use and original strict defaults',async()=>{
+  const changed=withSampler(source,{wrapS:33071,wrapT:33648,magFilter:9728,minFilter:9728});
+  const bytes=preparePortableGlb(changed,{composableSamplers:true});
+  await assert.rejects(loadPortableGlb({async *readChunks(){yield bytes;}},assetName),/texture sampler/);
+  const model=await loadPortableGlb({async *readChunks(){yield bytes;}},assetName,{composableSamplers:true});
+  try{
+    const texture=model.textures[0];assert.equal(texture.wrapS,'clamp');assert.equal(texture.wrapT,'mirror');
+    assert.equal(texture.magFilter,'nearest');assert.equal(texture.minFilter,'nearest');assert.equal(texture.mipmaps,false);
+  }finally{model.dispose();}
+  assert.throws(()=>preparePortableGlb(withSampler(source,{wrapS:0}),{composableSamplers:true}),/texture sampler/);
+});
 test('the exported model scene and original material draw directly through the portable profile', async () => {
   const model = await loadPortableGlb({async *readChunks() { yield compiled; }},assetName);
   try {
