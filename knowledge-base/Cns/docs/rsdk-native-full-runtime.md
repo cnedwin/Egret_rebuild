@@ -72,3 +72,9 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 ## 有界光栅能力及宿主服务累计整合
 
 E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性后处理、[逐用途采样器](rsdk-native-composable-samplers.md) 和 R2 光照及贴图、v5 粒子、R3 HUD 独立协商后组合。WFX1 按 LIT1、REF1、MAT1、PST1、SMP1 排列。先向独立 LDR sRGB 颜色及深度目标绘制镜像，随后仅主 HDR 通道使用半浮点场景线性混合；HDR 与 FXAA 在 HUD 前统一解析一次。所有附件纳入已校验的共享预算，布局改变时先清除过时所有者。综合源码夹具复用几何并改变实例 Alpha、复用镜像内容，并恢复当前捕获时刻。此前各独立实体设备记录不代表累计源码验收。iOS 可选 HTTPS/WSS 遵循[原生网络契约](native-network-production.md)，托管测试不能代替实际 TLS 与已签名 iPhone 验收。
+
+### 组合原生 GPU 验收
+
+在 RTX 5090 Laptop（ANGLE D3D11 GLES3）上，v8 组合夹具在同一帧完成方向光阴影、平面反射、不同采样器的 PBR 贴图、实例加法粒子、HDR Bloom/FXAA 与 EGR6 色彩矩阵 UI。未变化的反射复用像素精确一致；粒子变更产生 1,175 个不同像素，HUD 蓝色探针精确。首次驻留几何批传输 2,428 字节，后续归零；实例更新为 288、0 和 16 字节，反射更新／复用时为 6／4 次世界绘制。新上下文完整回放精确，退出后几何与实例资源归零。
+
+独立裁剪 V8 GLES3 Release 验收 APK 在实体 Fold7（Android 17）执行组合场景。共对照 1,503,502 个画面像素：复用、切后台重建（两个上下文）和清除粒子变更均精确一致；实际输入改变 28,796 个像素。短时帧提交间隔 p95 为 9.05–9.84 ms（30 帧预热后 180 样本），不属于完整游戏或同机成对性能结论。稳态几何传输未增加；测试退出独立 Activity 并恢复原前台。[组合真机回执](../../../verification/devices/rsdk-native-composed-pipeline-20261130.json)。更广原生能力一致性、实体 iOS／鸿蒙、完整原作仍待验收。
