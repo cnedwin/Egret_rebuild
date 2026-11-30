@@ -172,6 +172,21 @@ async function writeFixtures(dir) {
   writeFileSync(join(dir,'cases.json'),JSON.stringify(cases));
 }
 
+// Fixture filenames are local to a corpus, not global identifiers. In
+// particular, the static and mixed-world tests deliberately both bake "a1".
+export async function writeIndependentLayerCorpora(dir) {
+  for (const [name,write] of [
+    ['static-layers',writeStaticLayerFixtures],
+    ['layered-world',writeLayeredWorldFixtures],
+    ['layered-tint',writeLayeredTintIntegrationFixtures],
+    ['coded-color',writeCodedColorFixtures],
+  ]) {
+    const corpus=join(dir,name);
+    mkdirSync(corpus);
+    await write(corpus);
+  }
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dirname,'../..');
   const dir = mkdtempSync(join(tmpdir(),'egret-metal-project-'));
@@ -203,10 +218,7 @@ if (import.meta.main) {
     // actual independent packets and probes in separate corpus directories.
     const spineTintDir=join(dir,'spine-tint');
     mkdirSync(spineTintDir); await writeSpineTintFixtures(spineTintDir);
-    await writeStaticLayerFixtures(dir);
-    await writeLayeredWorldFixtures(dir);
-    await writeLayeredTintIntegrationFixtures(dir);
-    await writeCodedColorFixtures(dir);
+    await writeIndependentLayerCorpora(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});

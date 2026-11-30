@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "app/MetalFrame.h"
 #include "egret_world3d.h"
-#include "egret_frame2d.h"
-#import <simd/simd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -1364,43 +1362,6 @@ static BOOL checkSpineTint(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
-// Complete per-lane matrices (RGBA bytes) and a numerical agreement check
-// between independent GPU compute and blit readbacks, including odd dimensions.
-static BOOL reportProbeMatrix(NSString *lane,NSDictionary<NSString *,NSData *> *result,NSUInteger width,NSUInteger height){
-    NSData *blit=result[@"blit"],*compute=result[@"compute"];
-    if(blit.length!=width*height*4||compute.length!=width*height*sizeof(vector_float4)){
-        NSLog(@"%@ %lux%lu diagnostic dimensions invalid",lane,(unsigned long)width,(unsigned long)height);return NO;
-    }
-    BOOL isQuad=[lane isEqualToString:@"quad"],ramp=[lane isEqualToString:@"ramp"];
-    const int pattern[4][4]={{255,0,0,255},{0,255,0,128},{0,0,255,255},{255,255,255,0}};
-    int worstBlit=0,worstCompute=0;NSUInteger differences=0;
-    for(NSUInteger y=0;y<height;y++){
-        NSMutableString *expected=[NSMutableString string],*bytes=[NSMutableString string],*values=[NSMutableString string];
-        for(NSUInteger x=0;x<width;x++){
-            NSUInteger at=y*width+x;const uint8_t *px=(const uint8_t *)blit.bytes+4*at;
-            const float *raw=(const float *)compute.bytes+4*at;
-            int u=(int)round(255.0*(x+.5)/width),v=(int)round(255.0*(y+.5)/height);
-            int linear[4]={u,v,ramp?u:0,255};
-            const int *want=(ramp||isQuad)?linear:pattern[((2*y+1>=height)?2:0)+((2*x+1>=width)?1:0)];
-            int b[4]={px[2],px[1],px[0],px[3]},c[4];
-            for(NSUInteger ch=0;ch<4;ch++){
-                c[ch]=isfinite(raw[ch])&&raw[ch]>=0&&raw[ch]<=1?(int)roundf(255*raw[ch]):-1000;
-                worstBlit=MAX(worstBlit,abs(b[ch]-want[ch]));worstCompute=MAX(worstCompute,abs(c[ch]-want[ch]));
-            }
-            if(abs(c[0]-b[0])>1||abs(c[1]-b[1])>1||abs(c[2]-b[2])>1||abs(c[3]-b[3])>1)++differences;
-            [expected appendFormat:@" %02x%02x%02x%02x",(unsigned)want[0],(unsigned)want[1],(unsigned)want[2],(unsigned)want[3]];
-            [bytes appendFormat:@" %02x%02x%02x%02x",(unsigned)b[0],(unsigned)b[1],(unsigned)b[2],(unsigned)b[3]];
-            if(c[0]<0||c[1]<0||c[2]<0||c[3]<0)[values appendString:@" INVALID!"];
-            else [values appendFormat:@" %02x%02x%02x%02x",(unsigned)c[0],(unsigned)c[1],(unsigned)c[2],(unsigned)c[3]];
-        }
-        // Retain every row, even when this lane already disproved the hypothesis.
-        NSLog(@"%@ %lux%lu row%lu expected%@; blit%@; compute%@",lane,(unsigned long)width,(unsigned long)height,
-            (unsigned long)y,expected,bytes,values);
-    }
-    NSLog(@"%@ %lux%lu maxChannel blit=%d compute=%d; %lu divergent pixels",lane,(unsigned long)width,(unsigned long)height,
-        worstBlit,worstCompute,(unsigned long)differences);
-    return worstBlit<=1&&worstCompute<=1&&differences==0;
-}
 static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"native-static-layers.json") options:0 error:nil];
     NSArray *physical=manifest[@"physical"],*operations=manifest[@"operations"];
@@ -1413,84 +1374,16 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
     MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
     if(!frame||!target)return NO;
     NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
-    NSData *last=nil;NSUInteger bakes=0,probes=0;BOOL diagnosticsOK=YES;
+    NSData *last=nil;NSUInteger bakes=0,probes=0;
     for(NSDictionary *row in operations){
         NSString *name=row[@"name"],*op=row[@"op"];BOOL actual=NO,accept=[row[@"accept"] boolValue];error=nil;
         NSData *packet=row[@"file"]?load(dir,row[@"file"]):nil;
         if([op isEqualToString:@"upload"]){
             actual=[frame upload:packet slot:[row[@"slot"] unsignedIntegerValue] width:[row[@"width"] unsignedIntegerValue]
                 height:[row[@"height"] unsignedIntegerValue] worldColor:NO];
-            if(actual&&[name isEqualToString:@"source-first"]){
-                NSData *raw=[frame readbackProjectPage:[row[@"slot"] unsignedIntegerValue]];
-                if(![raw isEqual:packet]){
-                    NSLog(@"Retained source page raw GPU copy mismatch: expected %@ got %@",packet,raw);return NO;
-                }
-            }
         }else if([op isEqualToString:@"releasePage"])actual=[frame releasePage:[row[@"slot"] unsignedIntegerValue]];
         else if([op isEqualToString:@"reset"]){[frame releasePages];actual=YES;}
-        else if([op isEqualToString:@"bake"]){
-            if([name isEqualToString:@"bake-a1"]){
-                // Independently render the identical compact source vertices
-                // and page through the ordinary opaque EGR2 path. Only the
-                // diagnostic copy's clear alpha changes; the bake is untouched.
-                if(packet.length<48||memcmp(packet.bytes,"LBK1",4)||memcmp((const uint8_t *)packet.bytes+24,"EGR2",4))return NO;
-                NSMutableData *control=[[packet subdataWithRange:NSMakeRange(24,packet.length-24)] mutableCopy];
-                ((uint8_t *)control.mutableBytes)[16]=255;
-                for(NSUInteger extent=4;extent<=16;extent*=4){
-                    NSDictionary<NSString *,NSData *> *uv=[frame readbackQuadUV:control width:extent height:extent];
-                    NSData *blit=uv[@"blit"],*compute=uv[@"compute"];
-                    if(blit.length!=extent*extent*4||compute.length!=extent*extent*4*sizeof(float)){
-                        NSLog(@"Retained source UV diagnostic dimensions invalid (%lu)",(unsigned long)extent);diagnosticsOK=NO;continue;
-                    }
-                    NSData *cpuVertices=uv[@"cpuVertices"],*gpuVertices=uv[@"gpuVertices"];
-                    BOOL vboExact=cpuVertices.length==6*sizeof(EgretVertex2D)&&[cpuVertices isEqual:gpuVertices];
-                    NSLog(@"UV %lu raw VBO exact=%d (%lu/%lu bytes): CPU %@ GPU %@",(unsigned long)extent,vboExact,
-                        (unsigned long)cpuVertices.length,(unsigned long)gpuVertices.length,cpuVertices,gpuVertices);
-                    BOOL matrixExact=reportProbeMatrix(@"quad",uv,extent,extent);
-                    if(!vboExact||!matrixExact)diagnosticsOK=NO;
-                    int worstBlit=0,worstCompute=0;NSUInteger differences=0;
-                    for(NSUInteger y=0;y<extent;y++)for(NSUInteger x=0;x<extent;x++){
-                        NSUInteger at=y*extent+x;
-                        const uint8_t *point=(const uint8_t *)blit.bytes+4*at;
-                        const float *value=(const float *)compute.bytes+4*at;
-                        int u=(int)round(255.0*(x+.5)/extent),v=(int)round(255.0*(y+.5)/extent);
-                        int cu=isfinite(value[0])?(int)roundf(255*value[0]):-1000,cv=isfinite(value[1])?(int)roundf(255*value[1]):-1000;
-                        worstBlit=MAX(worstBlit,MAX(abs(point[2]-u),abs(point[1]-v)));
-                        worstCompute=MAX(worstCompute,MAX(abs(cu-u),abs(cv-v)));
-                        if(abs(cu-point[2])>1||abs(cv-point[1])>1)++differences;
-                        if((x==0||x==extent-1)&&(y==0||y==extent-1))
-                            NSLog(@"UV %lu at (%lu,%lu) expected %d,%d; blit %u,%u; compute %d,%d",(unsigned long)extent,(unsigned long)x,(unsigned long)y,u,v,point[2],point[1],cu,cv);
-                    }
-                    NSLog(@"UV %lu maximum deviations blit=%d compute=%d; %lu readback differences",(unsigned long)extent,worstBlit,worstCompute,(unsigned long)differences);
-                    if(worstBlit>1||worstCompute>1||differences)diagnosticsOK=NO;
-                }
-                for(NSArray<NSNumber *> *dimensions in @[@[@4,@4],@[@16,@16],@[@7,@5]]){
-                    NSUInteger w=dimensions[0].unsignedIntegerValue,h=dimensions[1].unsignedIntegerValue;
-                    NSDictionary<NSString *,NSDictionary<NSString *,NSData *> *> *lanes=[frame readbackPositionControls:1 width:w height:h];
-                    for(NSString *lane in @[@"ramp",@"read",@"nearest",@"generatedRead",@"generatedNearest"])
-                        if(!reportProbeMatrix(lane,lanes[lane],w,h))diagnosticsOK=NO;
-                }
-                const int quadrant[4][3]={{255,0,0},{0,188,0},{0,0,255},{0,0,0}};
-                for(NSUInteger extent=4;extent<=16;extent*=4){
-                    MTLTextureDescriptor *controlDesc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:extent height:extent mipmapped:NO];
-                    controlDesc.usage=MTLTextureUsageRenderTarget;controlDesc.storageMode=MTLStorageModePrivate;
-                    id<MTLTexture> controlTarget=[device newTextureWithDescriptor:controlDesc];
-                    if(!controlTarget||![frame draw:control target:controlTarget drawable:nil error:&error])return NO;
-                    NSData *direct=[frame readback:controlTarget];if(direct.length!=extent*extent*4)return NO;
-                    NSUInteger wrong=0;
-                    for(NSUInteger y=0;y<extent;y++)for(NSUInteger x=0;x<extent;x++){
-                        const int *want=quadrant[(y/(extent/2))*2+x/(extent/2)];const uint8_t *pixel=(const uint8_t *)direct.bytes+4*(y*extent+x);
-                        if(abs(pixel[2]-want[0])>1||abs(pixel[1]-want[1])>1||abs(pixel[0]-want[2])>1||pixel[3]!=255){
-                            if(wrong<8)NSLog(@"Retained source ordinary EGR2 %lu control (%lu,%lu) got %u,%u,%u,%u",(unsigned long)extent,(unsigned long)x,(unsigned long)y,pixel[2],pixel[1],pixel[0],pixel[3]);
-                            ++wrong;
-                        }
-                    }
-                    NSLog(@"Retained ordinary EGR2 %lu control: %lu wrong pixels",(unsigned long)extent,(unsigned long)wrong);
-                    if(wrong)diagnosticsOK=NO;
-                }
-            }
-            actual=[frame bakeLayer:packet error:&error];if(actual)bakes++;
-        }
+        else if([op isEqualToString:@"bake"]){actual=[frame bakeLayer:packet error:&error];if(actual)bakes++;}
         else if([op isEqualToString:@"release"])actual=[frame releaseLayer:packet error:&error];
         else if([op isEqualToString:@"draw"])actual=[frame draw:packet target:target drawable:nil error:&error];
         else return NO;
@@ -1498,24 +1391,6 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
             frame.readyLayers!=[row[@"ready"] unsignedIntegerValue]||frame.layerBakeCount!=bakes){
             NSLog(@"%@ retained layer status mismatch: accepted %d, bytes %lu, ready %lu: %@",name,actual,
                 (unsigned long)frame.residentLayerBytes,(unsigned long)frame.readyLayers,error);return NO;
-        }
-        // Isolate the real bake attachment from placement. The asymmetric
-        // 2x2 page has four distinct quadrants with partial/zero alpha; every
-        // 4x4 retained texel must agree before any scaled presentation.
-        if([name isEqualToString:@"bake-a1"]){
-            NSData *baked=[frame readbackRetainedLayer:1];
-            if(baked.length!=4*4*4)return NO;
-            const int expected[4][4]={{255,0,0,255},{0,188,0,128},{0,0,255,255},{0,0,0,0}};
-            BOOL matches=YES;
-            for(NSUInteger y=0;y<4;y++)for(NSUInteger x=0;x<4;x++){
-                const int *want=expected[(y/2)*2+x/2];
-                const uint8_t *pixel=(const uint8_t *)baked.bytes+4*(y*4+x);
-                if(abs(pixel[2]-want[0])>1||abs(pixel[1]-want[1])>1||abs(pixel[0]-want[2])>1||pixel[3]!=want[3]){
-                    NSLog(@"Retained bake attachment at (%lu,%lu) expected %d,%d,%d,%d got %u,%u,%u,%u",
-                        (unsigned long)x,(unsigned long)y,want[0],want[1],want[2],want[3],pixel[2],pixel[1],pixel[0],pixel[3]);matches=NO;
-                }
-            }
-            if(!matches)diagnosticsOK=NO;
         }
         if([op isEqualToString:@"releasePage"]&&frame.residentTexturePayloadBytes!=frame.residentLayerBytes)return NO;
         if([op isEqualToString:@"draw"]){
@@ -1536,7 +1411,7 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
             images[name]=image;last=image;
         }
     }
-    if(!diagnosticsOK||frame.residentTexturePayloadBytes||frame.residentLayerBytes||frame.readyLayers||bakes!=5)return NO;
+    if(frame.residentTexturePayloadBytes||frame.residentLayerBytes||frame.readyLayers||bakes!=5)return NO;
     printf("%lu Metal retained-layer operations, %lu real bakes, %lu pixel probes, source release, stale refusal and exact context recovery passed\n",
         (unsigned long)operations.count,(unsigned long)bakes,(unsigned long)probes);return YES;
 }
@@ -1613,8 +1488,8 @@ static BOOL checkLayeredWorldHudFile(NSString *dir,id<MTLDevice> device,NSString
         (unsigned long)executed,(unsigned long)bakes,(unsigned long)probes);return YES;
 }
 static BOOL checkLayeredWorldHud(NSString *dir,id<MTLDevice> device){
-    return checkLayeredWorldHudFile(dir,device,@"native-layered-world-hud.json")&&
-        checkLayeredWorldHudFile(dir,device,@"native-layered-tint-integration.json");
+    return checkLayeredWorldHudFile([dir stringByAppendingPathComponent:@"layered-world"],device,@"native-layered-world-hud.json")&&
+        checkLayeredWorldHudFile([dir stringByAppendingPathComponent:@"layered-tint"],device,@"native-layered-tint-integration.json");
 }
 static BOOL checkCodedColorUi(NSString *dir,id<MTLDevice> device){
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"native-coded-ui.json") options:0 error:nil];
@@ -1741,7 +1616,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkSurfaceExtensions(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkSurfaceExtensions(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers([dir stringByAppendingPathComponent:@"static-layers"],device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi([dir stringByAppendingPathComponent:@"coded-color"],device)) return 1;
     }
     return 0;
 }

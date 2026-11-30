@@ -2,76 +2,33 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// The owning Metal vertex descriptor maps the unchanged 20-byte Rust record
-// to native attributes. Color is normalized during fixed-function fetch.
-struct QuadVertex { float2 position [[attribute(0)]]; float2 uv [[attribute(1)]]; float4 color [[attribute(2)]]; };
-struct VertexOut { float4 position [[position]]; float u [[center_no_perspective]]; float v [[center_no_perspective]]; float4 color; };
-struct DrawParams { float4 region; float opacity,padding; float2 pageSize; };
+// packed_float2 and uchar4 keep the shared Rust Vertex record exactly 20 bytes.
+struct QuadVertex { packed_float2 position; packed_float2 uv; uchar4 color; };
+struct VertexOut { float4 position [[position]]; float2 uv; float4 color; };
+struct DrawParams { float4 region; float opacity; };
 float3 linearRGB(float3 code) {
     return select(code / 12.92, pow((code + 0.055) / 1.055, float3(2.4)), code > 0.04045);
 }
-vertex VertexOut quadVertex(QuadVertex attributes [[stage_in]],
+vertex VertexOut quadVertex(uint index [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
                             constant float2 &size [[buffer(1)]]) {
-    float2 position = attributes.position / size;
+    QuadVertex v = vertices[index];
+    float2 position = float2(v.position) / size;
     return {float4(2.0 * position.x - 1.0, 1.0 - 2.0 * position.y, 0.0, 1.0),
-            attributes.uv.x,attributes.uv.y,attributes.color};
+            float2(v.uv), float4(v.color) / 255.0};
 }
-// Test-only path: isolate varying interpolation from texture lookup.
-fragment float4 quadUvProbeFragment(VertexOut in [[stage_in]]) {
-    return float4(in.u,in.v,0,1);
-}
-kernel void quadUvReadProbe(texture2d<float,access::read> source [[texture(0)]],device float4 *out [[buffer(0)]],
-                            constant uint2 &size [[buffer(1)]],uint2 at [[thread_position_in_grid]]) {
-    if(all(at<size))out[at.y*size.x+at.x]=source.read(at);
-}
-// Diagnostic: raw 20-byte VBO transfer, independent of vertex fetch.
-kernel void quadRawVertexReadProbe(const device uint *source [[buffer(0)]],device uint *out [[buffer(1)]],
-                                   constant uint &wordCount [[buffer(2)]],uint at [[thread_position_in_grid]]) {
-    if(at<wordCount)out[at]=source[at];
-}
-// Address the exact clamped level-zero texel through a normalized nearest
-// sampler. The dimensions come from the bound MTLTexture, not a shader query.
-float4 exactPageTexel(texture2d<float> page,int2 at,float2 size){
-    constexpr sampler nearest(coord::normalized,address::clamp_to_edge,filter::nearest);
-    return page.sample(nearest,(float2(at)+0.5f)/size,level(0.0f));
-}
-// Produce the same four straight-alpha endpoint texels without CPU upload.
-// RGBA8Unorm deliberately isolates source format from the sRGB uploaded page.
-kernel void pixelPatternProbe(texture2d<float,access::write> page [[texture(0)]],uint2 at [[thread_position_in_grid]]) {
-    if(any(at>=uint2(2)))return;
-    float4 value=at.y==0?(at.x==0?float4(1,0,0,1):float4(0,1,0,128.0f/255.0f)):
-                         (at.x==0?float4(0,0,1,1):float4(1,1,1,0));
-    page.write(value,at);
-}
-// Three procedural-triangle controls deliberately share no vertex attributes
-// or interpolated varyings. Physical position alone selects the known source.
-fragment float4 pixelRampProbe(float4 position [[position]],constant float4 &sizes [[buffer(0)]]) {
-    float2 uv=position.xy/sizes.xy;
-    return float4(uv.x,uv.y,uv.x,1.0f);
-}
-fragment float4 pixelReadProbe(float4 position [[position]],constant float4 &sizes [[buffer(0)]],
-                              texture2d<float,access::read> page [[texture(0)]]) {
-    uint2 at=uint2(clamp(floor(position.xy/sizes.xy*sizes.zw),float2(0),sizes.zw-1.0f));
-    return page.read(at);
-}
-fragment float4 pixelNearestProbe(float4 position [[position]],constant float4 &sizes [[buffer(0)]],
-                                 texture2d<float> page [[texture(0)]]) {
-    int2 at=int2(clamp(floor(position.xy/sizes.xy*sizes.zw),float2(0),sizes.zw-1.0f));
-    return exactPageTexel(page,at,sizes.zw);
-}
-fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float> page [[texture(0)]],
+fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
                              constant DrawParams &draw [[buffer(0)]]) {
-    float2 size = draw.pageSize;
+    float2 size = float2(page.get_width(), page.get_height());
     int2 first = int2(round(draw.region.xy * size));
     int2 last = int2(round(draw.region.zw * size)) - 1;
-    int2 texel = clamp(int2(floor(float2(in.u,in.v) * size)), first, last);
-    float4 sample = exactPageTexel(page,texel,size);
+    uint2 texel = uint2(clamp(int2(floor(in.uv * size)), first, last));
+    float4 sample = page.read(texel);
     float a = draw.opacity * in.color.a * sample.a;
     return float4(sample.rgb * linearRGB(in.color.rgb) * a, a);
 }
 
-struct ProjectVertexOut { float4 position [[position]]; float u [[center_no_perspective]]; float v [[center_no_perspective]]; float4 tint; float4 light; };
-struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter,codedOutput;float2 pageSize,reserved; };
+struct ProjectVertexOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; };
+struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter,codedOutput; };
 struct AffineClip { float inverse[6],rect[4]; };
 struct ClipParams { uint count; float logicalScale[2]; AffineClip clips[8]; };
 
@@ -92,28 +49,19 @@ static bool insideAffineClips(float2 pixel,constant ClipParams &params){
     return true;
 }
 
-vertex ProjectVertexOut projectVertex(QuadVertex attributes [[stage_in]],uint id [[vertex_id]],
+vertex ProjectVertexOut projectVertex(uint id [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
                                       constant float2 &size [[buffer(1)]], const device float4 *lights [[buffer(2)]],
                                       constant uint &lit [[buffer(3)]]) {
-    float2 p = attributes.position / size;
-    return {float4(2*p.x-1, 1-2*p.y, 0, 1),attributes.uv.x,attributes.uv.y,attributes.color,lights[lit ? id : 0]};
+    QuadVertex v = vertices[id];
+    float2 p = float2(v.position) / size;
+    return {float4(2*p.x-1, 1-2*p.y, 0, 1), float2(v.uv), float4(v.color)/255, lights[lit ? id : 0]};
 }
 
 float3 displayRGB(float3 linear) {
     return select(12.92*linear,1.055*pow(linear,float3(1.0/2.4))-0.055,linear>0.0031308);
 }
 
-// Shared canonical encoded-byte premultiplication before blending in linear space.
-float4 canonicalProjectTexel(float4 sample,const device uchar *codes){
-    if(sample.a==1)return sample;
-    if(sample.a==0)return 0;
-    uint3 straight=uint3(round(saturate(displayRGB(sample.rgb))*255));
-    uint row=uint(round(sample.a*255))*256;
-    float3 premultiplied=float3(codes[row+straight.r],codes[row+straight.g],codes[row+straight.b])/255;
-    return float4(linearRGB(premultiplied),sample.a);
-}
-
-float4 projectTap(texture2d<float> page, int2 at, int2 lo, int2 end, constant ProjectDraw &d,
+float4 projectTap(texture2d<float,access::read> page, int2 at, int2 lo, int2 end, constant ProjectDraw &d,
                   const device uchar *codes) {
     if (d.turn >= 0) {
         int2 local = clamp(at, int2(0), d.logicalTrim.xy-1) - d.logicalTrim.zw;
@@ -130,16 +78,22 @@ float4 projectTap(texture2d<float> page, int2 at, int2 lo, int2 end, constant Pr
     }
     // Pages also feed the baseline quad and World pipelines, which require straight sRGB.
     // Apply the shared Android canonical byte table before blending or mixing translucent taps.
-    return canonicalProjectTexel(exactPageTexel(page,at,d.pageSize),codes);
+    float4 sample = page.read(uint2(at));
+    if (sample.a == 1) return sample;
+    if (sample.a == 0) return 0;
+    uint3 straight = uint3(round(saturate(displayRGB(sample.rgb))*255));
+    uint row = uint(round(sample.a*255))*256;
+    float3 premultiplied = float3(codes[row+straight.r],codes[row+straight.g],codes[row+straight.b])/255;
+    return float4(linearRGB(premultiplied),sample.a);
 }
 
-fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<float> page [[texture(0)]],
+fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
                                 constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]],
                                 constant ClipParams &clips [[buffer(2)]]) {
     if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
-    float2 size = draw.pageSize;
+    float2 size = float2(page.get_width(),page.get_height());
     int2 lo = int2(round(draw.region.xy*size)), end = int2(round(draw.region.zw*size));
-    float2 q = float2(in.u,in.v) * (draw.turn >= 0 ? float2(draw.logicalTrim.xy) : size);
+    float2 q = in.uv * (draw.turn >= 0 ? float2(draw.logicalTrim.xy) : size);
     float4 c;
     if (draw.linearFilter) {
         float2 p = q-0.5, w = fract(p);
@@ -159,23 +113,24 @@ fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<floa
     return value;
 }
 
-struct ProjectTintOut { float4 position [[position]]; float u [[center_no_perspective]]; float v [[center_no_perspective]]; float4 tint; float4 light; float3 dark; };
+struct ProjectTintOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; float3 dark; };
 // The optional dark lane is tightly packed as the shared Rust 12-byte RGB.
-vertex ProjectTintOut projectTintVertex(QuadVertex attributes [[stage_in]],uint id [[vertex_id]],
+vertex ProjectTintOut projectTintVertex(uint id [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
                                         constant float2 &size [[buffer(1)]], const device float4 *lights [[buffer(2)]],
                                         constant uint &lit [[buffer(3)]], const device packed_float3 *darks [[buffer(4)]],
                                         constant uint &hasDark [[buffer(5)]]) {
-    float2 p=attributes.position/size;
-    return {float4(2*p.x-1,1-2*p.y,0,1),attributes.uv.x,attributes.uv.y,attributes.color,lights[lit?id:0],float3(darks[hasDark?id:0])};
+    QuadVertex v=vertices[id];
+    float2 p=float2(v.position)/size;
+    return {float4(2*p.x-1,1-2*p.y,0,1),float2(v.uv),float4(v.color)/255,lights[lit?id:0],float3(darks[hasDark?id:0])};
 }
 struct ProjectTint { float light[4],dark[3]; };
-fragment float4 projectTintFragment(ProjectTintOut in [[stage_in]], texture2d<float> page [[texture(0)]],
+fragment float4 projectTintFragment(ProjectTintOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
     constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]],
     constant ClipParams &clips [[buffer(2)]],constant ProjectTint &tint [[buffer(3)]]) {
     if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
-    float2 size=draw.pageSize;
+    float2 size=float2(page.get_width(),page.get_height());
     int2 lo=int2(round(draw.region.xy*size)),end=int2(round(draw.region.zw*size));
-    float2 q=float2(in.u,in.v)*(draw.turn>=0?float2(draw.logicalTrim.xy):size);
+    float2 q=in.uv*(draw.turn>=0?float2(draw.logicalTrim.xy):size);
     float4 c;
     if(draw.linearFilter){
         float2 p=q-0.5,w=fract(p);int2 at=int2(floor(p));
@@ -286,24 +241,19 @@ fragment float4 filterFragment(float4 position [[position]], texture2d<float,acc
 
 // The retained texture already stores linear-premultiplied color in an
 // sRGB attachment. Sampling recovers it directly; never upload/read it back.
-struct LayerParams {float4 rectangle,bounds,multiply,add;float2 viewport;uint hasEffect,reserved;float2 sourceSize,padding;};
-struct LayerVertexOut {float4 position [[position]];};
+struct LayerParams {float4 rectangle,bounds,multiply,add;float2 viewport;uint hasEffect,reserved;};
+struct LayerVertexOut {float4 position [[position]];float2 uv;};
 vertex LayerVertexOut retainedLayerVertex(uint index [[vertex_id]],constant LayerParams &params [[buffer(0)]]){
     constexpr float2 corners[6]={float2(0,0),float2(0,1),float2(1,0),float2(1,0),float2(0,1),float2(1,1)};
     float2 corner=corners[index];
     float2 at=(params.rectangle.xy+params.rectangle.zw*corner)/params.viewport;
     // Metal target rows and draw destinations both start at the top.
-    return {float4(at.x*2-1,1-at.y*2,0,1)};
+    return {float4(at.x*2-1,1-at.y*2,0,1),corner};
 }
 fragment float4 retainedLayerFragment(LayerVertexOut in [[stage_in]],texture2d<float> layer [[texture(0)]],
     constant LayerParams &params [[buffer(0)]]){
-    // Use the same exact physical pixel-center recipe as GLES. Metal target
-    // rows already start at the top: unlike GLES no source Y inversion is
-    // needed. Select an integer texel and sample its exact center at LOD0.
-    float2 size=params.sourceSize;
-    float2 uv=(in.position.xy-params.rectangle.xy)/params.rectangle.zw;
-    int2 at=int2(clamp(floor(uv*size),float2(0),size-1.0f));
-    float4 color=exactPageTexel(layer,at,size);
+    constexpr sampler sampleLayer(coord::normalized,address::clamp_to_edge,filter::nearest);
+    float4 color=layer.sample(sampleLayer,in.uv);
     if(params.hasEffect&&all(in.position.xy>=params.bounds.xy)&&all(in.position.xy<params.bounds.zw)){
         // Same bounded linear light operation and half-open pixel-center
         // bounds as Egret Web; coverage must not change.
