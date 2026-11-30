@@ -23,6 +23,8 @@ import org.json.JSONTokener;
  * to Android assets. Forward Activity resume, pause and destroy (close) events.
  */
 public final class EgretPlayerView extends FrameLayout implements AutoCloseable {
+    /** Explicitly supplied by the standalone Activity, never assumed for embedded games. */
+    public interface StandaloneWindowOwner { void requestGameReopen(); }
     public interface Listener {
         /** Called once, after the first successful native draw submission. */
         default void onReady() {}
@@ -37,6 +39,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     final Handler ui = new Handler(Looper.getMainLooper());
     private final Listener listener;
     final ProjectHostServices hostServices;
+    private final Activity activity;
     private ProjectAssets project;
     private PlayerFramePacer framePacer;
     ProjectSaveStorage saves;
@@ -93,6 +96,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                            java.util.Map<String, ProjectHostServices.Handler> actions, String mode, String expectedDigest) {
         super(activity);
         mainThread();
+        this.activity=activity;
         this.listener = listener != null ? listener : new Listener() {};
         back = new ProjectBack(activity);
         java.util.Map<String, ProjectHostServices.Handler> registered = new java.util.HashMap<>(actions);
@@ -108,6 +112,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         registered.put("egret.music.play", (json, reply) -> music.play(project, json, reply));
         registered.put("egret.music.stop", (json, reply) -> { music.stop(); reply.resolve("true"); return null; });
         registered.put("egret.prepareWorldPrograms", this::prepareWorldPrograms);
+        registered.put("egret.windowControl",this::windowControl);
         hostServices = new ProjectHostServices(registered, task -> ui.post(task), (id, ok) -> {
             if (!ending && scripts != null) scripts.invoke("EgretPlayerProject.hostResult(" + id + "," + ok + ")");
         }, error -> ui.post(() -> notifyError("Channel cleanup failed: " + error.getClass().getSimpleName())));
@@ -336,6 +341,57 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }};
         schedulePrepare.run();
         return ()->{canceled.set(true);ui.removeCallbacks(schedulePrepare);};
+    }
+
+    int windowControlsVersion(){
+        return project!=null&&project.nativeWindowControls&&activity instanceof StandaloneWindowOwner&&android.os.Build.VERSION.SDK_INT>=30?1:0;
+    }
+
+    /** Window bars and full reopen belong to an opted-in standalone Activity. */
+    @android.annotation.TargetApi(30)
+    private Runnable windowControl(String json,ProjectHostServices.Reply reply){
+        if(windowControlsVersion()!=1||ending){reply.reject("Native standalone window controls unavailable");return null;}
+        final String action;
+        try{Object value=new JSONObject(json).get("action");if(!(value instanceof String))throw new JSONException("Expected action");action=(String)value;}
+        catch(JSONException failure){reply.reject("Invalid window action");return null;}
+        if("reload".equals(action)){
+            // The Activity recreates only after the current scene/save and renderer close.
+            // First the actual VM must consume the acceptance, or teardown could retire it.
+            reply.resolveWhenTaken("{\"accepted\":true}",()->{if(!ending)((StandaloneWindowOwner)activity).requestGameReopen();});return null;
+        }
+        if("focus".equals(action)){
+            surface.setFocusableInTouchMode(true);boolean focused=surface.requestFocus();
+            reply.resolve("{\"focused\":"+(focused&&surface.hasFocus())+"}");return null;
+        }
+        if(!"status".equals(action)&&!"toggle".equals(action)){reply.reject("Unknown native window action");return null;}
+        final android.view.View decor=activity.getWindow().getDecorView();
+        final int bars=android.view.WindowInsets.Type.statusBars()|android.view.WindowInsets.Type.navigationBars();
+        final long deadline=SystemClock.elapsedRealtime()+2500;
+        java.util.concurrent.atomic.AtomicBoolean canceled=new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable observe=new Runnable(){Boolean desired=null;@Override public void run(){
+            if(canceled.get())return;
+            if(ending||activity.isFinishing()||activity.isDestroyed()){reply.reject("Native window retired");return;}
+            android.view.WindowInsets current=decor.getRootWindowInsets();
+            if(current==null){if(SystemClock.elapsedRealtime()>=deadline)reply.reject("Window insets unavailable");else ui.postDelayed(this,16);return;}
+            boolean full=!current.isVisible(android.view.WindowInsets.Type.statusBars())&&!current.isVisible(android.view.WindowInsets.Type.navigationBars());
+            if("toggle".equals(action)&&desired==null){
+                android.view.WindowInsetsController controller=decor.getWindowInsetsController();
+                if(controller==null){reply.reject("Window insets controller unavailable");return;}
+                desired=!full;
+                if(desired){controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);controller.hide(bars);}
+                else controller.show(bars);
+                ui.postDelayed(this,16);return;
+            }
+            if(desired==null||desired==full||SystemClock.elapsedRealtime()>=deadline){
+                reply.resolve("{\"fullscreen\":"+full+",\"matched\":"+(desired==null||desired==full)+"}");
+            }else ui.postDelayed(this,16);
+        }};
+        observe.run();return ()->{canceled.set(true);ui.removeCallbacks(observe);};
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused&&controls!=null)controls.cancelKeys();
     }
 
     void started() {

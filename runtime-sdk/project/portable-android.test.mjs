@@ -1,10 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAndroidPortableProject } from './portable-android.mjs';
+import { createAndroidPortableProject,createAndroidNativeWindow } from './portable-android.mjs';
 import { openGame } from '../ios/fixture-game.mjs';
 import { PAGE, createScene } from '../scene/scene.mjs';
 import { encodeProjectFrame } from '../scene/project-frame.mjs';
+
+test('standalone window service reflects actual replies and serializes toggles',async()=>{
+  const actions=[],seen=[],lifetime=new AbortController();let fullscreen=false;
+  const host={signal:lifetime.signal,sharedGameCapabilities:['host.windowControls'],host:{async call(name,{action},signal){
+    assert.equal(name,'egret.windowControl');assert.equal(signal,lifetime.signal);actions.push(action);
+    if(action==='toggle')fullscreen=!fullscreen;
+    if(action==='focus')return {focused:true};if(action==='reload')return {accepted:true};return {fullscreen,matched:true};
+  }}};
+  const window=await createAndroidNativeWindow(host);assert.equal(window.fullscreen(),false);
+  const off=window.onFullscreenChange(value=>seen.push(value));
+  assert.deepEqual(await Promise.all([window.toggleFullscreen(),window.toggleFullscreen()]),[true,false]);
+  fullscreen=true;await Promise.all([window.refresh(),window.refresh()]);assert.deepEqual(seen,[true,false,true]);
+  assert.equal(await window.focus(),true);assert.equal(await window.reload(),true);off();
+  assert.deepEqual(actions,['status','toggle','toggle','status','focus','reload']);lifetime.abort();
+  await assert.rejects(createAndroidNativeWindow({...host,sharedGameCapabilities:[]}),/unavailable/);
+});
+
+test('opted standalone Android forwards bounded keyboard samples without treating them as touch',async()=>{
+  const observed=[];let offered;
+  const player=createAndroidPortableProject({width:8,height:8,openGame(host){offered=host.sharedGameCapabilities;return {
+    width:8,height:8,pages:[],capture(){},close(){},dispatchKey(type,sample){observed.push([type,sample]);return true;}
+  };}}, {page(){},releasePage(){},windowControlsVersion:()=>1,hostStart(){return false;},hostCancel(){},hostTake(){}});
+  await player.start();try{
+    assert.ok(offered.includes('input.keyboard')&&offered.includes('host.windowControls'));
+    assert.equal(player.input({type:'keyDown',code:'KeyW',key:'w',repeat:false}),true);
+    assert.equal(player.input({type:'keyUp',code:'KeyW',key:'w'}),true);
+    assert.equal(player.input({type:'keyDown',code:'../bad',key:'x'}),false);
+    assert.deepEqual(observed.map(([type,sample])=>[type,sample.code,sample.key]),[['down','KeyW','w'],['up','KeyW','w']]);
+    player.pause();assert.equal(player.input({type:'keyDown',code:'KeyW',key:'w'}),false);
+  }finally{await player.close();}
+});
 
 test('the same portable Egret game publishes one fixed Android atlas and emits the shared EGR2 bytes', async () => {
   const reference = await createScene();

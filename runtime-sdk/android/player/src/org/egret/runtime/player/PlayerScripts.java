@@ -146,6 +146,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public int worldSceneScaleVersion(){return PlayerGpu.worldSceneScaleVersion();}
         @JavascriptInterface public void releasePage(int id) { pages.release(id); }
         @JavascriptInterface public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
+        @JavascriptInterface public int windowControlsVersion(){return owner.windowControlsVersion();}
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @JavascriptInterface public String hostTake(int id) { return owner.hostServices.take(id); }
         @JavascriptInterface public String saveRead(String key) { return readSave(key); }

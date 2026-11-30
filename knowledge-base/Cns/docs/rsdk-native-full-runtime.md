@@ -114,3 +114,9 @@ Windows RTX 5090 Laptop GPU 上的原生 GLES（ANGLE）使用自制夹具，在
 帧包采集采用受控的确定性整段文字栅格器，并非系统原生字体。原 UI 布局／美术／规则、原图像素材、GLSL 与 GLB 数据均保留，但本次不视为原生文字观感、音频、无障碍、真人实体输入、设备后台恢复或全游戏通关验收。仅公开来源身份、数值结果及像素指纹，原始素材及截图仍保留在私有验证环境。程序预热及 CPU 帧耗时为单次观测，不等于 GPU 耗时、p95 或移动端性能验收；首个标题帧仍有待测量的较大流水线成本。没有由此产生最终游戏包或真机安装的结论。
 
 [受控 Windows 源码驱动证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/native-exact-original-snowtemple-windows-20261130.json).
+
+## Android 独立宿主的窗口及键盘所有权
+
+Android 独立工程可显式填写 `nativeWindowControls: true`，声明 `host.windowControls` 和／或 `input.keyboard`。嵌入布局拒绝该选项，宿主必须在 API 30 或以上实际拥有 Activity 窗口。从 `@egret/android-player-portable` 调用 `await createAndroidNativeWindow(host)` 获取真实系统栏可见状态；`toggleFullscreen`、`refresh`、`focus` 和 `reload` 使用原生可取消宿主动作，并可订阅已确认的窗口可见性变化。重开响应只表示受理，且 VM 需先实际取回应答：独立 Activity 等待旧播放器、GPU 及待提交存档关闭后才重新创建。不更改全系统手机设置。显式启用的画布将有界常用按键样本交给游戏可选 `dispatchKey(type,sample)`；失焦或生命周期暂停释放按键，不吞系统导航／音量行为。原触控及固定视口默认行为不变。
+
+实体 Fold7（Android 17、裁剪 V8）通过原生全屏／窗态切换、实际布局版本变化、焦点和 Android 系统注入 W 按下／松开，再重开并核对持久化计数 4→5。窗态画布为 2,292×1,001 像素，全屏为 2,418×1,080，恢复后原尺寸精确一致。新 Activity 使用全新视口且无旧按键，退出恢复原前台。首次短测已通过全屏，因采集文件重名中止；相同 APK 修正采集后完整通过。独立复审进一步发现应答／关闭竞态及待布局期间按键释放的问题；修正后新 AAR 和最终验收 APK 再次通过实机路线。可见性回调由确认的状态、切换或刷新触发，并非未刷新时任意系统手势。这里是实体设备真实 UI 行为和系统注入键事件，不是实体键盘、读屏或 iOS／鸿蒙窗口验收。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-window-controls-20261130.json)。

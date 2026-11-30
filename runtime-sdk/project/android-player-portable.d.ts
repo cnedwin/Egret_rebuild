@@ -14,6 +14,7 @@ declare module '@egret/android-player-portable' {
   }>;
   export type NativeEditorEvent = Readonly<{type:'editorFocus';id:number} |
     {type:'editorChange';id:number;text:string}>;
+  export type NativeKeyboardSample=Readonly<{code:string;key:string;repeat:boolean;shiftKey:boolean;ctrlKey:boolean;altKey:boolean;metaKey:boolean}>;
   export type PortableHost = EngineOptions['host'] & {
     /** Aborted when the scene closes, including while openGame is still pending. */
     readonly signal: AbortSignal;
@@ -69,6 +70,7 @@ declare module '@egret/android-player-portable' {
     readonly world3D?:PortableWorldView;
     capture(tick:number):ReturnType<Engine['captureSharedFrame']>;
     input?(event:NativeTouch|NativeEditorEvent):void;
+    dispatchKey?(type:'down'|'up',sample:NativeKeyboardSample):boolean;
     pause?():void;
     resume?():void;
     /** Dynamic viewport games recompute their logical stage from the actual measured native surface. */
@@ -82,6 +84,11 @@ declare module '@egret/android-player-portable' {
   export type OpenPortableGame = (host:PortableHost)=>PortableGame|Promise<PortableGame>;
   /** Installs the runtime-owned session. Application code does not drive its lifecycle directly. */
   export function installAndroidPortableProject(definition:Readonly<{width:number;height:number;openGame:OpenPortableGame;dynamicViewport?:boolean}>):void;
+  export function createAndroidNativeWindow(host:PortableHost):Promise<Readonly<{
+    fullscreen():boolean;toggleFullscreen():Promise<boolean>;refresh():Promise<boolean>;
+    onFullscreenChange(listener:(fullscreen:boolean)=>void):()=>void;
+    focus():Promise<boolean>;reload():Promise<true>;
+  }>>;
 }
 
 declare module '@egret/native-world3d' {

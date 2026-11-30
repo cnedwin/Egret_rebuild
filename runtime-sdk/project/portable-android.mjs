@@ -117,7 +117,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
     ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor',
-      ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[])] : [])
+      ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[]),
+      ...(native.windowControlsVersion?.()===1?['host.windowControls','input.keyboard']:[])] : [])
   ];
   const scene = createPortableScene(bridge,async host => {
     if(dynamicViewport)viewport=await waitAndroidViewport(native,host.signal);
@@ -199,6 +200,14 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     },
     input(event) {
       if (!ready || stopped || !event) return false;
+      if(event.type==='keyDown'||event.type==='keyUp'){
+        if(native.windowControlsVersion?.()!==1||typeof event.code!=='string'||!/^[A-Za-z0-9]{1,32}$/.test(event.code)||
+          typeof event.key!=='string'||event.key.length>16)return false;
+        const sample=Object.freeze({code:event.code,key:event.key,repeat:event.repeat===true,shiftKey:event.shiftKey===true,
+          ctrlKey:event.ctrlKey===true,altKey:event.altKey===true,metaKey:event.metaKey===true});
+        return scene.keyEvent(event.type==='keyDown'?'down':'up',sample);
+      }
+      // A pending physical layout invalidates positional contacts, not key releases.
       if(dynamicViewport&&readAndroidViewport(native,{allowPending:true})?.revision!==viewport.revision)return false;
       if (event.type==='editorFocus' || event.type==='editorChange') {
         // Editor sessions already carry shared positive IDs, not MotionEvent IDs.
@@ -229,4 +238,28 @@ export function installAndroidPortableProject(definition) {
   const project = createAndroidPortableProject(definition,globalThis.EgretNativePlayer);
   globalThis.EgretPlayerProject = project;
   return project;
+}
+
+/** Actual app-owned Android window services, available only on a standalone opted-in Activity. */
+export async function createAndroidNativeWindow(host){
+  if(!host?.sharedGameCapabilities?.includes('host.windowControls')||typeof host.host?.call!=='function')
+    throw new Error('Native standalone window controls unavailable');
+  const call=action=>host.host.call('egret.windowControl',{action},host.signal);
+  const handlers=new Set();let current,serial=Promise.resolve(),refreshing;
+  async function update(action){
+    const reply=await call(action);
+    if(typeof reply?.fullscreen!=='boolean'||typeof reply.matched!=='boolean')throw new Error('Invalid native window status');
+    if(current!==reply.fullscreen){current=reply.fullscreen;for(const fn of handlers)fn(current);}
+    return current;
+  }
+  function enqueue(action){const next=serial.then(()=>update(action));serial=next.catch(()=>{});return next;}
+  await enqueue('status');
+  if(host.signal?.aborted)throw host.signal.reason;
+  host.signal?.addEventListener('abort',()=>handlers.clear(),{once:true});
+  return Object.freeze({fullscreen:()=>current,toggleFullscreen:()=>enqueue('toggle'),
+    refresh(){if(!refreshing)refreshing=enqueue('status').finally(()=>{refreshing=undefined;});return refreshing;},
+    onFullscreenChange(fn){if(typeof fn!=='function')throw new TypeError('Expected window observer');host.signal?.throwIfAborted();handlers.add(fn);return ()=>handlers.delete(fn);},
+    async focus(){const result=await call('focus');if(typeof result?.focused!=='boolean')throw new Error('Invalid native focus response');return result.focused;},
+    async reload(){const result=await call('reload');if(result?.accepted!==true)throw new Error('Native reopen refused');return true;}
+  });
 }

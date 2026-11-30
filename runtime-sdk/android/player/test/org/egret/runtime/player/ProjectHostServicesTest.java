@@ -60,5 +60,15 @@ public final class ProjectHostServicesTest {
         shared.close();
         while (!ui.isEmpty()) ui.remove().run();
         check(retired.equals(java.util.Arrays.asList("cancel", "close")));
+
+        int[] effects={0};
+        ProjectHostServices ordered=new ProjectHostServices(Collections.singletonMap("reload",(json,reply)->{
+            reply.resolveWhenTaken("true",()->effects[0]++);return null;
+        }),ui::add,(id,ok)->{},error->{throw new AssertionError(error);});
+        check(ordered.start(1,"reload","{}"));ui.remove().run();ui.remove().run();
+        check(effects[0]==0&&ui.isEmpty()); // Delivery has occurred, but the VM has not taken the reply yet.
+        check("true".equals(ordered.take(1)));check(effects[0]==0);ui.remove().run();check(effects[0]==1);
+        check(ordered.start(2,"reload","{}"));ui.remove().run();ui.remove().run();ordered.cancel(2);
+        check(ordered.take(2)==null&&effects[0]==1&&ui.isEmpty());ordered.close();
     }
 }

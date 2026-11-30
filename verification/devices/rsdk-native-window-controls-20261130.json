@@ -1,0 +1,310 @@
+{
+  "date": "2026-11-30T11:24:10.708Z",
+  "status": "passed",
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true
+  },
+  "profile": "trimmed V8/native GLES3",
+  "artifact": {
+    "bytes": 64525115,
+    "sha256": "9bab6445e1fb9e483ed61d1463d87af64a220f8bf54a36b87296b33dfaf3c783"
+  },
+  "cases": [
+    {
+      "name": "initial",
+      "state": {
+        "opens": 4,
+        "fullscreen": false,
+        "focused": false,
+        "keys": [],
+        "viewport": {
+          "revision": 1,
+          "width": 873.1428571428571,
+          "height": 381.3333333333333,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        }
+      },
+      "screenSha256": "5246b51aa073ab8707858e934bb166f36d11af4d3568bb490cc9c70a37a394a4",
+      "contexts": 1,
+      "inputEvents": 0
+    },
+    {
+      "name": "toggle",
+      "state": {
+        "opens": 4,
+        "fullscreen": true,
+        "focused": false,
+        "keys": [],
+        "viewport": {
+          "revision": 2,
+          "width": 921.1428571428571,
+          "height": 411.42857142857144,
+          "pixelWidth": 2418,
+          "pixelHeight": 1080
+        }
+      },
+      "screenSha256": "1c07dc145578918315d58c1d8d75a005e2cbc5ec02a1988375c9347389850af1",
+      "contexts": 1,
+      "inputEvents": 2
+    },
+    {
+      "name": "focus",
+      "state": {
+        "opens": 4,
+        "fullscreen": true,
+        "focused": true,
+        "keys": [],
+        "viewport": {
+          "revision": 2,
+          "width": 921.1428571428571,
+          "height": 411.42857142857144,
+          "pixelWidth": 2418,
+          "pixelHeight": 1080
+        }
+      },
+      "screenSha256": "1c07dc145578918315d58c1d8d75a005e2cbc5ec02a1988375c9347389850af1",
+      "contexts": 1,
+      "inputEvents": 4
+    },
+    {
+      "name": "key",
+      "state": {
+        "opens": 4,
+        "fullscreen": true,
+        "focused": true,
+        "keys": [
+          {
+            "type": "down",
+            "code": "KeyW",
+            "key": "w"
+          },
+          {
+            "type": "up",
+            "code": "KeyW",
+            "key": "w"
+          }
+        ],
+        "viewport": {
+          "revision": 2,
+          "width": 921.1428571428571,
+          "height": 411.42857142857144,
+          "pixelWidth": 2418,
+          "pixelHeight": 1080
+        }
+      },
+      "screenSha256": "1c07dc145578918315d58c1d8d75a005e2cbc5ec02a1988375c9347389850af1",
+      "contexts": 1,
+      "inputEvents": 6
+    },
+    {
+      "name": "toggle-back",
+      "state": {
+        "opens": 4,
+        "fullscreen": false,
+        "focused": true,
+        "keys": [
+          {
+            "type": "down",
+            "code": "KeyW",
+            "key": "w"
+          },
+          {
+            "type": "up",
+            "code": "KeyW",
+            "key": "w"
+          }
+        ],
+        "viewport": {
+          "revision": 3,
+          "width": 873.1428571428571,
+          "height": 381.3333333333333,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        }
+      },
+      "screenSha256": "5246b51aa073ab8707858e934bb166f36d11af4d3568bb490cc9c70a37a394a4",
+      "contexts": 1,
+      "inputEvents": 8
+    },
+    {
+      "name": "reopen",
+      "state": {
+        "opens": 5,
+        "fullscreen": false,
+        "focused": false,
+        "keys": [],
+        "viewport": {
+          "revision": 1,
+          "width": 873.1428571428571,
+          "height": 381.3333333333333,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        }
+      },
+      "screenSha256": "5246b51aa073ab8707858e934bb166f36d11af4d3568bb490cc9c70a37a394a4",
+      "contexts": 1,
+      "inputEvents": 0
+    }
+  ],
+  "close": {
+    "qaForeground": false
+  },
+  "retainedFailure": "First identical APK attempt changed bars/viewport; repeated QA tree file path EEXIST fixed in collector, second run passed.",
+  "limits": [
+    "Physical hardware keyboard not used; Android system injection exercised actual event routing.",
+    "No iOS/Harmony window controls or screen reader claim.",
+    "Not the complete SnowTemple game."
+  ],
+  "initialVerified": {
+    "date": "2026-11-30T11:18:16.229Z",
+    "artifact": {
+      "bytes": 64525099,
+      "sha256": "7e01c03165841aa584a3791eff474366bd308af4601791e326e1bf1987f090d1"
+    },
+    "cases": [
+      {
+        "name": "initial",
+        "state": {
+          "opens": 2,
+          "fullscreen": false,
+          "focused": false,
+          "keys": [],
+          "viewport": {
+            "revision": 1,
+            "width": 873.1428571428571,
+            "height": 381.3333333333333,
+            "pixelWidth": 2292,
+            "pixelHeight": 1001
+          }
+        },
+        "screenSha256": "9c82be6109f7ddc59cb4782836301b7b942cc9f45980abed41fc6d06abe7a9be",
+        "contexts": 1,
+        "inputEvents": 0
+      },
+      {
+        "name": "toggle",
+        "state": {
+          "opens": 2,
+          "fullscreen": true,
+          "focused": false,
+          "keys": [],
+          "viewport": {
+            "revision": 2,
+            "width": 921.1428571428571,
+            "height": 411.42857142857144,
+            "pixelWidth": 2418,
+            "pixelHeight": 1080
+          }
+        },
+        "screenSha256": "1c07dc145578918315d58c1d8d75a005e2cbc5ec02a1988375c9347389850af1",
+        "contexts": 1,
+        "inputEvents": 2
+      },
+      {
+        "name": "focus",
+        "state": {
+          "opens": 2,
+          "fullscreen": true,
+          "focused": true,
+          "keys": [],
+          "viewport": {
+            "revision": 2,
+            "width": 921.1428571428571,
+            "height": 411.42857142857144,
+            "pixelWidth": 2418,
+            "pixelHeight": 1080
+          }
+        },
+        "screenSha256": "1c07dc145578918315d58c1d8d75a005e2cbc5ec02a1988375c9347389850af1",
+        "contexts": 1,
+        "inputEvents": 4
+      },
+      {
+        "name": "key",
+        "state": {
+          "opens": 2,
+          "fullscreen": true,
+          "focused": true,
+          "keys": [
+            {
+              "type": "down",
+              "code": "KeyW",
+              "key": "w"
+            },
+            {
+              "type": "up",
+              "code": "KeyW",
+              "key": "w"
+            }
+          ],
+          "viewport": {
+            "revision": 2,
+            "width": 921.1428571428571,
+            "height": 411.42857142857144,
+            "pixelWidth": 2418,
+            "pixelHeight": 1080
+          }
+        },
+        "screenSha256": "1c07dc145578918315d58c1d8d75a005e2cbc5ec02a1988375c9347389850af1",
+        "contexts": 1,
+        "inputEvents": 6
+      },
+      {
+        "name": "toggle-back",
+        "state": {
+          "opens": 2,
+          "fullscreen": false,
+          "focused": true,
+          "keys": [
+            {
+              "type": "down",
+              "code": "KeyW",
+              "key": "w"
+            },
+            {
+              "type": "up",
+              "code": "KeyW",
+              "key": "w"
+            }
+          ],
+          "viewport": {
+            "revision": 3,
+            "width": 873.1428571428571,
+            "height": 381.3333333333333,
+            "pixelWidth": 2292,
+            "pixelHeight": 1001
+          }
+        },
+        "screenSha256": "9c82be6109f7ddc59cb4782836301b7b942cc9f45980abed41fc6d06abe7a9be",
+        "contexts": 1,
+        "inputEvents": 8
+      },
+      {
+        "name": "reopen",
+        "state": {
+          "opens": 3,
+          "fullscreen": false,
+          "focused": false,
+          "keys": [],
+          "viewport": {
+            "revision": 1,
+            "width": 873.1428571428571,
+            "height": 381.3333333333333,
+            "pixelWidth": 2292,
+            "pixelHeight": 1001
+          }
+        },
+        "screenSha256": "9c82be6109f7ddc59cb4782836301b7b942cc9f45980abed41fc6d06abe7a9be",
+        "contexts": 1,
+        "inputEvents": 0
+      }
+    ],
+    "close": {
+      "qaForeground": false
+    }
+  },
+  "independentReview": "Deferred reopen action until actual VM hostTake, preserved keyboard releases across pending viewport changes, reset keys on window focus loss; new Java delayed delivery and JS regressions plus new physical APK successful."
+}

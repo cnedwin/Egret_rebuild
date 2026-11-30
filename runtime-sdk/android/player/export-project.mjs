@@ -84,6 +84,9 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   const desc = JSON.parse(await readFile(await inputFile(project, 'project.json'), 'utf8'));
   readNativeFrameRate(desc.nativeFrameRate);
   const requirements = readNativeCapabilityRequirements(desc.nativeCapabilities);
+  if(desc.nativeWindowControls!==undefined&&typeof desc.nativeWindowControls!=='boolean')throw Error('Expected nativeWindowControls boolean');
+  if(requirements?.some(id=>id==='host.windowControls'||id==='input.keyboard')&&desc.nativeWindowControls!==true)
+    throw Error('Standalone window/keyboard capability requires nativeWindowControls: true');
   const portableEntry = requirements !== undefined && desc.portableEntry !== undefined
     ? await realpath(await inputFile(project, desc.portableEntry)) : undefined;
   for (const dim of [desc.width, desc.height]) {
@@ -181,7 +184,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
     }
     if (requirements !== undefined || capabilityReport) {
       const report = analyzeGameCapabilities({target:'android', required:requirements, metafile:result.metafile,
-        projectRoot:project, workspaceRoot:root, networkEnabled,v8Profile,enforced:requirements!==undefined});
+        projectRoot:project, workspaceRoot:root, networkEnabled,v8Profile,windowControlsEnabled:desc.nativeWindowControls===true,enforced:requirements!==undefined});
       if (portableEntry !== undefined) {
         const included = await includesPortableEntry(result.metafile, project, desc.portableEntry, portableEntry);
         report.androidEntry = {script:entryName,portableEntry:desc.portableEntry,included};

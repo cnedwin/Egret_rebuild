@@ -20,12 +20,18 @@ final class PlayerInput {
     private final EgretPlayerView owner;
     private final Activity activity;
     private final SparseArray<PointF> pointers = new SparseArray<>();
+    private final java.util.LinkedHashMap<Integer,String> pressedKeys=new java.util.LinkedHashMap<>();
     private AlertDialog editor;
     int events, edits;
 
     PlayerInput(EgretPlayerView owner, Activity activity, GLSurfaceView surface, ProjectAssets project) {
         this.owner = owner;
         this.activity = activity;
+        if(owner.windowControlsVersion()==1){
+            surface.setFocusableInTouchMode(true);
+            surface.setOnKeyListener((view,keyCode,event)->gameKey(keyCode,event));
+            surface.setOnFocusChangeListener((view,focused)->{if(!focused)cancelKeys();});
+        }
         surface.setOnTouchListener((view, event) -> {
             if (!owner.isPlaying()) return false;
             float sx = project.width / (float) Math.max(1, view.getWidth());
@@ -61,6 +67,49 @@ final class PlayerInput {
                 -event.getAxisValue(MotionEvent.AXIS_VSCROLL) * unit * sy, null);
             return true;
         });
+    }
+
+    // Do not consume OS navigation, volume, or unrecognized hardware keys.
+    private static String gameCode(int code){
+        if(code>=KeyEvent.KEYCODE_A&&code<=KeyEvent.KEYCODE_Z)return "Key"+(char)('A'+code-KeyEvent.KEYCODE_A);
+        if(code>=KeyEvent.KEYCODE_0&&code<=KeyEvent.KEYCODE_9)return "Digit"+(char)('0'+code-KeyEvent.KEYCODE_0);
+        if(code>=KeyEvent.KEYCODE_F1&&code<=KeyEvent.KEYCODE_F12)return "F"+(code-KeyEvent.KEYCODE_F1+1);
+        switch(code){
+            case KeyEvent.KEYCODE_SPACE:return "Space";
+            case KeyEvent.KEYCODE_ENTER:return "Enter";
+            case KeyEvent.KEYCODE_ESCAPE:return "Escape";
+            case KeyEvent.KEYCODE_TAB:return "Tab";
+            case KeyEvent.KEYCODE_DEL:return "Backspace";
+            case KeyEvent.KEYCODE_FORWARD_DEL:return "Delete";
+            case KeyEvent.KEYCODE_DPAD_UP:return "ArrowUp";
+            case KeyEvent.KEYCODE_DPAD_DOWN:return "ArrowDown";
+            case KeyEvent.KEYCODE_DPAD_LEFT:return "ArrowLeft";
+            case KeyEvent.KEYCODE_DPAD_RIGHT:return "ArrowRight";
+            case KeyEvent.KEYCODE_SHIFT_LEFT:return "ShiftLeft";
+            case KeyEvent.KEYCODE_SHIFT_RIGHT:return "ShiftRight";
+            case KeyEvent.KEYCODE_CTRL_LEFT:return "ControlLeft";
+            case KeyEvent.KEYCODE_CTRL_RIGHT:return "ControlRight";
+            case KeyEvent.KEYCODE_ALT_LEFT:return "AltLeft";
+            case KeyEvent.KEYCODE_ALT_RIGHT:return "AltRight";
+            default:return null;
+        }
+    }
+    private boolean gameKey(int keyCode,KeyEvent value){
+        String code=gameCode(keyCode);
+        if(code==null||!owner.isPlaying()||(value.getAction()!=KeyEvent.ACTION_DOWN&&value.getAction()!=KeyEvent.ACTION_UP))return false;
+        boolean down=value.getAction()==KeyEvent.ACTION_DOWN;
+        if(down)pressedKeys.put(keyCode,code);else if(pressedKeys.remove(keyCode)==null)return true;
+        int unicode=value.getUnicodeChar();String key=unicode>=32&&unicode!=127&&Character.isValidCodePoint(unicode)?new String(Character.toChars(unicode)):code;
+        sendKey(down?"keyDown":"keyUp",code,key,value.getRepeatCount()>0,value.isShiftPressed(),value.isCtrlPressed(),value.isAltPressed(),value.isMetaPressed());return true;
+    }
+    private void sendKey(String type,String code,String key,boolean repeat,boolean shift,boolean ctrl,boolean alt,boolean meta){
+        try{owner.input(new JSONObject().put("type",type).put("code",code).put("key",key).put("repeat",repeat)
+            .put("shiftKey",shift).put("ctrlKey",ctrl).put("altKey",alt).put("metaKey",meta));events++;}
+        catch(JSONException failure){owner.reportFailure("Invalid keyboard input");}
+    }
+    void cancelKeys(){
+        for(String code:pressedKeys.values())sendKey("keyUp",code,code,false,false,false,false,false);
+        pressedKeys.clear();
     }
 
     private void point(String type, int id, float x, float y) {
@@ -193,6 +242,7 @@ final class PlayerInput {
 
     void stop() {
         cancelPointers();
+        cancelKeys();
         if (editor != null) { editor.dismiss(); editor = null; }
     }
 }

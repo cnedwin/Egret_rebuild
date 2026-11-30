@@ -338,6 +338,7 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public int worldProgramPrewarmVersion(){return PlayerGpu.worldProgramPrewarmVersion();}
         @V8Function public void releasePage(int id) { pages.release(id); }
         @V8Function public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
+        @V8Function public int windowControlsVersion(){return owner.windowControlsVersion();}
         @V8Function public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @V8Function public String hostTake(int id) { return owner.hostServices.take(id); }
         @V8Function public String saveRead(String key) { return readSave(key); }

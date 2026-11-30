@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/rsdk-native-window-controls-20261130.json",
+      "originRole": "Sanitized first-party physical Android standalone window, viewport, injected key and reopen evidence."
+    }
+  ],
+  "documents": []
+}
