@@ -107,6 +107,7 @@ pub(crate) struct WorldFrame<'a> {
     pub lighting: Lighting,
     pub fx: Option<WorldFxEnvelope<'a>>,
     pub reflection: Option<ReflectionPlan>,
+    pub post: Option<crate::world_post::WorldPost>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
     pub geometry: Vec<Geometry<'a>>,
@@ -523,8 +524,9 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && env.materials.is_some()) || (composable && ((env.materials.is_none() && env.reflection.is_none()) || env.catalog.is_some() || env.fragments.is_some())) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()) || env.catalog.is_some() || env.fragments.is_some())) {return None;}
         }
+        let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
         let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
         // E3DB maps/reflections share the envelope, not the legacy custom-effect registry.
@@ -673,7 +675,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, shader_catalog:None, shader_draws:Vec::new(),
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
             ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, overlay,

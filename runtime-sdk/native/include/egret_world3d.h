@@ -135,6 +135,9 @@ const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
 /* Draw policy: 1 casts, 2 receives, 8 shadow-only; -1 absent/invalid. */
 int32_t egret_world3d_get_draw_shadow(const EgretWorld3D *world, size_t draw_index);
 /* Color/data texture slots for a draw; NULL absent, reset or rejection. */
+typedef struct { uint32_t flags,levels; float exposure,threshold,knee,intensity,vignette,brightness,contrast,saturation; } EgretWorldPost;
+/* Borrowed scene-linear post descriptor, null when absent. */
+const EgretWorldPost *egret_world3d_get_post(const EgretWorld3D *world);
 const EgretSurfaceMaps3D *egret_world3d_get_surface_maps(const EgretWorld3D *world,size_t draw_index);
 /* Borrow until the next decode/reset/destroy. Absent descriptors are NULL,
  * invalid mirror draw ordinals return UINT32_MAX. No imported texture ID. */

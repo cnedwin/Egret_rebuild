@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Descriptor views of the Android World3D wire format for non-GLES hosts.
 use crate::frame::MAX_DIMENSION;
-use crate::frame_ffi::{decode_project_with_reflection, decode_quads, EgretDecoded2D, EgretFrame2D, EgretProjectFrame2D};
+use crate::frame_ffi::{decode_project_with_post, decode_quads, EgretDecoded2D, EgretFrame2D, EgretProjectFrame2D};
 use crate::world_frame::{Geometry, InstanceError, InstanceRows, StagedMeshes, WorldFrame, TEXTURED_LIMIT, resolve_instances};
 use std::{collections::BTreeMap, slice};
 
@@ -33,6 +33,7 @@ pub struct EgretWorld3D {
     reflection: Option<EgretReflection3D>,
     reflection_draws: Vec<u32>,
     reflection_receivers: Vec<EgretReflectionReceiver3D>,
+    post: Option<crate::world_post::WorldPost>,
     project_hud: Option<EgretProjectFrame2D>,
     palettes: Vec<Vec<[f32; 16]>>,
     // Keep descriptor lanes alive until the next decode, even on finish(0).
@@ -154,7 +155,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 6 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 7 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -313,6 +314,10 @@ pub unsafe extern "C" fn egret_world3d_get_draw_shadow(world: *const EgretWorld3
 
 /// Optional color/data map views for one draw. Invalidated together with all decoded views.
 #[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_post(world:*const EgretWorld3D)->*const crate::world_post::WorldPost{
+    world.as_ref().and_then(|value|value.post.as_ref()).map_or(std::ptr::null(),|value|value)
+}
+#[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_surface_maps(world:*const EgretWorld3D,draw_index:usize)->*const EgretSurfaceMaps3D {
     world.as_ref().and_then(|state|state.surface_maps.get(draw_index)).and_then(Option::as_ref).map_or(std::ptr::null(),|maps|maps)
 }
@@ -377,6 +382,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.reflection=None;
         state.reflection_draws.clear();
         state.reflection_receivers.clear();
+    state.post=None;
         state.project_hud = None;
         state.staged = StagedMeshes::default();
         state.geometries.clear();
@@ -421,6 +427,7 @@ unsafe fn decode(
         state.reflection=None;
         state.reflection_draws.clear();
         state.reflection_receivers.clear();
+    state.post=None;
         state.project_hud = None;
         state.materials.clear();
         state.draw_palettes.clear();
@@ -446,7 +453,7 @@ unsafe fn decode(
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
     let reflection_size=frame.reflection.as_ref().map(|plan|plan.key.size);
-    if crate::project_target_budget::capacity_with_world_targets([width,height], true, frame.lighting.shadow_size, reflection_size, &[], &[]).is_none() { return 1; }
+    if crate::project_target_budget::capacity_with_post_targets([width,height],true,frame.lighting.shadow_size,reflection_size,frame.post.as_ref(),&[],&[]).is_none() { return 1; }
     if profile.resident() {
         let base = &state.confirmed;
         if frame.reflection.as_ref().is_some_and(|plan|!plan.update&&base.reflection!=Some(plan.key)){return 4;}
@@ -468,7 +475,7 @@ unsafe fn decode(
     let mut hud = EgretDecoded2D::default();
     if frame.format == crate::world_frame::COMPOSABLE_MAGIC && !frame.overlay.starts_with(b"EGR2") {
         let mut project = EgretProjectFrame2D::default();
-        let status = decode_project_with_reflection(pages, frame.overlay, width, height, true, frame.lighting.shadow_size, reflection_size, &mut project);
+        let status = decode_project_with_post(pages, frame.overlay, width, height, true, frame.lighting.shadow_size,reflection_size,frame.post.as_ref(), &mut project);
         if status != 0 { return status; }
         state.project_hud = Some(project);
     } else {
@@ -505,6 +512,7 @@ unsafe fn decode(
             bias:lighting.shadow_params[0],normal_bias:lighting.shadow_params[1],radius:lighting.shadow_params[2]});
     }
     state.draw_shadow.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 11));
+    state.post=frame.post;
     state.surface_maps.extend(frame.draws.iter().map(|d| (d.emissive_page!=0 || d.occlusion_page!=0).then_some(EgretSurfaceMaps3D {
         emissive_page:d.emissive_page as u32,occlusion_page:d.occlusion_page as u32,occlusion_strength:d.occlusion_strength
     })));

@@ -5,7 +5,7 @@ use std::slice;
 
 #[path = "project_frame_ffi.rs"]
 mod project;
-pub(crate) use project::{decode_project_with_reflection, EgretProjectFrame2D};
+pub(crate) use project::{decode_project_with_post, EgretProjectFrame2D};
 
 pub struct EgretFrame2D {
     pages: [[u32; 2]; PAGE_SLOTS],

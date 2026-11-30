@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {encodeWorldPost} from './world3d-post.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
 import { planWorldLighting } from './world3d-lighting.mjs';
@@ -250,7 +251,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false } = {}) {
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
@@ -261,6 +262,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     reject('composable particles require the composable frame');
   if (typeof composableReflection!=='boolean' || (composableReflection && (!composable||!allowReflection)))
     reject('composable reflection requires its own admitted lane');
+  if (typeof composablePost!=='boolean' || (composablePost && !composable)) reject('composable post requires the composable frame');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || (allowReflection&&!composableReflection)))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -286,7 +288,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   list.autoInstanceThreshold = composable ? 8 : 0;
   let previous;
   let trimRequested = false;
-  function encode({ scene, camera, shadows, reflection }, hud, pages, epoch, previousFrameId, dataPages = pages) {
+  function encode({ scene, camera, shadows, reflection, post }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
@@ -308,6 +310,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const acknowledged = tracked && previous?.epoch === epoch && previous.id === previousFrameId &&
       frameId === ((previousFrameId + 1) >>> 0) ? previous.geometry : undefined;
     if (reflection!==undefined && !reflectionPlanner) reject('planar reflection opt-in required');
+    if (post!==undefined && !composablePost) reject('scene-linear post opt-in required');
+    const postLane=post===undefined ? undefined : encodeWorldPost(post);
     camera.aspect = width / height;
     instances?.validateScene(scene);
     list.build(scene, camera);
@@ -369,11 +373,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
-    if(composable&&(materialLane||reflected?.block)){
+    if(composable&&(materialLane||reflected?.block||postLane)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }

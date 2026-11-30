@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-post.mjs",
+      "originRole": "First-party implementation or regression of bounded native scene-linear post, using Egret's own post3D mathematics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-post.test.mjs",
+      "originRole": "First-party implementation or regression of bounded native scene-linear post, using Egret's own post3D mathematics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post.rs",
+      "originRole": "First-party implementation or regression of bounded native scene-linear post, using Egret's own post3D mathematics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_gles.rs",
+      "originRole": "First-party implementation or regression of bounded native scene-linear post, using Egret's own post3D mathematics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_down.frag",
+      "originRole": "First-party implementation or regression of bounded native scene-linear post, using Egret's own post3D mathematics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_compose.frag",
+      "originRole": "First-party implementation or regression of bounded native scene-linear post, using Egret's own post3D mathematics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_fxaa.frag",
+      "originRole": "First-party implementation or regression of bounded native scene-linear post, using Egret's own post3D mathematics; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "verification/devices/rsdk-native-composable-post-20261130.json",
+      "originRole": "Sanitized physical RTX evidence, exact qualification boundaries."
+    }
+  ],
+  "documents": []
+}

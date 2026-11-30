@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/hdr-post-metal-fixtures.mjs",
+      "originRole": "First-party analytical scene-linear alpha, grading, edge smoothing, bloom, advanced HUD and resource-recovery fixture for the native Metal path; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

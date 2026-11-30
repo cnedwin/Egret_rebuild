@@ -291,6 +291,14 @@ UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。�
 
 Node 回归覆盖已有公共接口、取消、替换、回调顺序、UTF-16 及能力握手。iOS 模拟器参考应用两次启动均运行受控 UIKit 检查，涵盖实际首响应者、文字和选区、标记态抑制与提交、确认和取消、数字输入及过期控件。其 `nativeEditor` 回执是 `verify-simulator.py` 的必须条件，测试与生产环境使用同一 UIKit 所有者。模拟器与实体 iPhone 的结果需分别记录；真人中文输入法、实体键盘及真实 iPhone 布局仍需单独验收。
 
+## 场景线性后处理与 HUD 合成
+
+原生组合版本 7 的播放器独立支持 `world3d.composablePost`。通过 `createPortableWorld3D(view, {composableWorld3D:true, composablePost:true, residentGeometry:true, streamGeometry:true})`，由 view 返回 scene/camera 及有界 `post` 描述（例如 `{exposure:1.25,bloom:{threshold:1,knee:.25,intensity:.8,levels:3},fxaa:true,vignette:.3}`）。省略描述即恢复旧渲染路径。
+
+Metal 使用场景线性 RGBA16Float 世界附件与对应不透明、普通透明和叠加混合管线；保留已有深度、雾、材质、蒙皮和实例路径。沿用 World3D 的五点阈值降采样及八点叠加升采样形成泛光，仅分配适合实际尺寸的有效层数。HDR 保留至最终 ACES/曝光/亮度、饱和度、对比度及暗角；可选 FXAA 先处理显示编码的 RGBA8 中间图、再解码至最终 sRGB 目标。EGR6 透明 HUD 随后绘制，颜色不受调色或泛光影响。共享解码器核算目标尺寸预算，同布局持续复用；关闭、缩放及恢复时释放当前布局。暂不包含自定义后处理钩子、SSAO 或任意后处理着色器。
+
+Mac Metal 夹具核对旧路径与场景线性普通/叠加像素解析值、调色、边缘平滑、对象之外的泛光、高级 HUD 不变、目标分配复用、关闭重启、大小调整及同帧字节一致恢复，稳态无几何或实例上传。夹具并不证明实体 iPhone 性能或完整原游戏画面一致。
+
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。

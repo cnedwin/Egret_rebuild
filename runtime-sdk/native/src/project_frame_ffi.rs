@@ -160,13 +160,13 @@ pub(crate) fn decode_project(
     state: &mut EgretFrame2D, bytes: &[u8], width: u32, height: u32,
     world_overlay: bool, shadow_size: u32, output: &mut EgretProjectFrame2D,
 ) -> i32 {
-    decode_project_with_reflection(state,bytes,width,height,world_overlay,shadow_size,None,output)
+    decode_project_with_post(state,bytes,width,height,world_overlay,shadow_size,None,None,output)
 }
 
-pub(crate) fn decode_project_with_reflection(
-    state: &mut EgretFrame2D, bytes: &[u8], width: u32, height: u32,
-    world_overlay: bool, shadow_size: u32, reflection:Option<[u32;2]>, output: &mut EgretProjectFrame2D,
-) -> i32 {
+pub(crate) fn decode_project_with_post(
+    state:&mut EgretFrame2D,bytes:&[u8],width:u32,height:u32, world_overlay:bool,shadow_size:u32,
+    reflection:Option<[u32;2]>, post:Option<&crate::world_post::WorldPost>, output:&mut EgretProjectFrame2D,
+)->i32 {
     *output = EgretProjectFrame2D::default();
     state.invalidate_project_masks();
     if !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&bytes.len())
@@ -182,8 +182,8 @@ pub(crate) fn decode_project_with_reflection(
         Err(error) => return error as i32,
     };
     let physical = [width, height];
-    let Some((required, _)) = project_target_budget::capacity_with_world_targets(
-        physical, world_overlay, shadow_size, reflection, &header.effects, &state.batches,
+    let Some((required, _)) = project_target_budget::capacity_with_post_targets(
+        physical, world_overlay, shadow_size, reflection,post,&header.effects, &state.batches,
     ) else { return 1; };
     project.commands.clear();
     project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));

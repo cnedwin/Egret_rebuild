@@ -9,6 +9,9 @@ use std::ptr;
 #[path = "project_effects.rs"]
 mod effects;
 use effects::Effects;
+#[path = "world_post_gles.rs"]
+mod post;
+use post::PostPipeline;
 
 const DRAW: &[u8] = concat!("#version 300 es\n", include_str!("project_draw.frag"), "\0").as_bytes();
 const ATLAS_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_MAPPED_ATLAS\n", include_str!("project_draw.frag"), "\0").as_bytes();
@@ -63,6 +66,7 @@ pub(crate) struct ProjectPipeline {
     pub(super) world: Option<WorldPipeline>,
     physical: [u32; 2],
     effects: Effects,
+    post: PostPipeline,
 }
 
 impl ProjectPipeline {
@@ -74,7 +78,7 @@ impl ProjectPipeline {
         };
         let mut p = Self {
             draw, mapped_draw: None, resolve,
-            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], effects: Effects::default(),
+            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], effects: Effects::default(), post:PostPipeline::default(),
         };
         glGenVertexArrays(1, &mut p.resolve_vao);
         glUseProgram(resolve);
@@ -93,6 +97,7 @@ impl ProjectPipeline {
 
     pub(crate) unsafe fn destroy(&self) {
         self.effects.destroy();
+        self.post.destroy();
         if let Some(world) = &self.world { world.destroy(); }
         glDeleteRenderbuffers(1, &self.depth);
         glDeleteFramebuffers(1, &self.target);
@@ -149,13 +154,16 @@ impl ProjectPipeline {
         let mut pending_instances=PendingInstances::default();
         let shadow_size = world.map_or(0, |scene| scene.lighting.shadow_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
-        let Some((required, maximum)) = crate::project_target_budget::capacity_with_world_targets(
-            physical, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), &header.effects, batches
+        let post=world.and_then(|scene|scene.post.as_ref());
+        let Some((required, maximum)) = crate::project_target_budget::capacity_with_post_targets(
+            physical, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,&header.effects,batches
         ) else { return false; };
         if let Some(pipeline) = &mut self.world { pipeline.trim_targets(shadow_size,mirror); }
         if self.physical != physical { self.effects.trim(0); }
         else { self.effects.trim(maximum); }
-        if !self.resize(physical, world.is_some()) || !self.effects.prepare(physical,required) { return false; }
+        self.post.trim(physical,post);
+        if !self.resize(physical, world.is_some()&&post.is_none()) || !self.effects.prepare(physical,required) { return false; }
+        if let Some(plan)=post { if !self.post.prepare(physical,plan) {return false;} }
         if world.is_some() && self.world.is_none() { self.world = Some(WorldPipeline::create()); }
         // Compile the mapped shader only when a quad or mesh first needs atlas mapping.
         let draw = if header.mapped {
@@ -163,7 +171,8 @@ impl ProjectPipeline {
             let Some(draw) = &self.mapped_draw else { return false; };
             draw
         } else { &self.draw };
-        glBindFramebuffer(FRAMEBUFFER, self.target);
+        let color_target=if post.is_some(){self.post.framebuffer()}else{self.target};
+        glBindFramebuffer(FRAMEBUFFER,color_target);
         glDisable(SCISSOR_TEST);
         let [r, g, b, a] = world.map_or(header.clear, |scene| scene.clear);
         let alpha = f32::from(a)/255.;
@@ -172,7 +181,7 @@ impl ProjectPipeline {
             let Some(pipeline) = &mut self.world else { return false; };
             glDepthMask(TRUE);
             glClear(COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT);
-            let rendered = pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, &instance_rows, &mut pending_instances, self.target, physical);
+            let rendered = pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, &instance_rows, &mut pending_instances,color_target,physical);
             // Even a refused/missing draw must not leak its blend and depth
             // writes into the HUD or the next clear of this reusable target.
             glDepthMask(TRUE);
@@ -181,6 +190,7 @@ impl ProjectPipeline {
             glFrontFace(CCW);
             glDisable(CULL_FACE);
             if !rendered { return false; }
+            if let Some(plan)=post { if !self.post.resolve(plan,self.target,self.resolve_vao){return false;} }
         } else {
             glClear(COLOR_BUFFER_BIT);
         }

@@ -69,6 +69,9 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/preview-game/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/portable-skin/source.mjs", members)
                     self.assertIn("runtime-sdk/project/world3d-instances.mjs", members)
+                    self.assertIn("runtime-sdk/project/world3d-post.mjs", members)
+                    self.assertIn("runtime-sdk/native/src/world_post_gles.rs", members)
+                    self.assertIn("runtime-sdk/native/src/world_post_fxaa.frag", members)
                     self.assertIn("runtime-sdk/examples/rally/source.json", members)
                     for file in ("prepare.mjs", "game.mjs", "main.mjs"):
                         self.assertIn("runtime-sdk/examples/instanced-rally/" + file, members)

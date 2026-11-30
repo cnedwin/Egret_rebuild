@@ -35,7 +35,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 6 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 7 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -311,6 +311,7 @@ struct WorldProgram {
     blend_opacity: i32,
     material_mode: i32,
     mirror_pass: i32,
+    linear_scene:i32,
     reflection: i32,
     bones: i32,
     skinned: i32,
@@ -367,7 +368,7 @@ impl WorldProgram {
             Some(u)
         } else { None };
         let pipeline = Self { lighting,
-            mirror_pass:loc(b"egretMirrorPass\0"), reflection:loc(b"egretReflection\0"),
+            mirror_pass:loc(b"egretMirrorPass\0"),linear_scene:loc(b"egretLinearScene\0"), reflection:loc(b"egretReflection\0"),
             custom:std::array::from_fn(|i| if custom.is_some() {loc(format!("uCustom[{i}]\0").as_bytes())} else {-1}),
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
@@ -401,7 +402,7 @@ impl WorldProgram {
             [pipeline.view_projection, pipeline.model],
             &[pipeline.eye, pipeline.to_sun, pipeline.sun, pipeline.sky, pipeline.ground,
               pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
-              pipeline.material_mode, pipeline.mirror_pass, pipeline.reflection, reflection_map],
+              pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map],
         );
         if glGetError() != 0 || !linked_locations {
             glDeleteProgram(program);
@@ -604,6 +605,7 @@ impl WorldPipeline {
                 glActiveTexture(TEXTURE0);
             }
             glUniform1i(program.mirror_pass,i32::from(mirror.is_some()));
+            glUniform1i(program.linear_scene,i32::from(frame.post.is_some()&&mirror.is_none()));
             glUniformMatrix4fv(program.view_projection, 1, FALSE,
                 mirror.map_or(&frame.view_projection,|p|&p.view_projection).as_ptr());
             for (location, value) in [
