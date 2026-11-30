@@ -13,10 +13,12 @@ import {
   createPerspectiveCamera3D,
   createBoxGeometry3D,
   createStandardMaterial3D,
+  createCustomShader3D,
   createDirectionalLight3D,
   createPointLight3D
 } from '@egret/engine/world3d';
 import { createWorldProjectEncoder } from './world3d-frame.mjs';
+import { createPortableWorld3D } from './portable-world3d.mjs';
 import { installWorld3DPlayerProject } from './world3d-player.mjs';
 
 function fixture() {
@@ -171,6 +173,64 @@ test('a profile mismatch or invalid HUD is reported before crossing the device b
   data.scene.removeChild(instances);
   data.hud[16] = 255;
   assert.throws(() => encode(data, data.hud), /HUD/);
+});
+
+test('streamed transparent Standard draws follow opaque depth, render order and camera distance without replacing geometry', async () => {
+  const data=fixture();
+  const {createPortableWorld3D}=await import('./portable-world3d.mjs');
+  const color=createStandardMaterial3D({color:0xffffff,opacity:0.5,alphaMode:'blend'});
+  const near=new Mesh3D(createBoxGeometry3D(),color).setPosition(0,0,2);
+  const far=new Mesh3D(createBoxGeometry3D(),color).setPosition(0,0,-2);
+  near.castShadow=far.castShadow=false;
+  near.receiveShadow=far.receiveShadow=true;
+  data.scene.addChild(near);data.scene.addChild(far);
+  const sun=data.scene.children.find(node=>node.shadow);
+  sun.castShadow=true;
+  data.mesh.castShadow=true;
+  data.shadows={mapSize:512};
+  data.scene.fog={kind:'exponential',density:.01,color:[.02,.03,.04]};
+  const map=new Texture3D({width:1,height:1,data:new Uint8Array([255,255,255,128])},{flipY:false});
+  color.map=map;
+  color.vertexColors=true;
+  for (const mesh of [near,far]) {
+    const rgba=new Float32Array(mesh.geometry.getAttribute('position').count*4).fill(1);
+    for(let i=3;i<rgba.length;i+=4)rgba[i]=.5;
+    mesh.geometry.setAttribute('color',new Attribute3D(rgba,4));
+  }
+  const world=createPortableWorld3D(()=>data,{advancedWorld3D:true,residentGeometry:true,streamGeometry:true,transparentMaterials:true});
+  assert.equal(world.transparentMaterials,true);
+  function packet(tick,previous) {
+    new DataView(data.hud.buffer).setUint32(4,tick,true);
+    return world.encode(data.hud,new Map([[map.source,7]]),3,previous);
+  }
+  function draws(bytes) {
+    const header=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const count=header.getUint32(16,true)&0xffff,light=header.getUint32(16,true)>>>16;
+    const at=bytes.length-data.hud.length-light-count*128;
+    return Array.from({length:count},(_,i)=>[header.getUint32(at+i*128,true),header.getUint32(at+i*128+92,true)]);
+  }
+  const first=packet(0,-1);
+  assert.equal(new DataView(first.buffer).getUint32(0,true),0x37443345);
+  assert.deepEqual(draws(first),[[data.geometry.id,0],[far.geometry.id,0x80000006],[near.geometry.id,0x80000006]]);
+  assert.ok(new DataView(first.buffer).getUint32(168,true)>0);
+  const firstHeader=new DataView(first.buffer);
+  const lightingAt=first.length-24-(firstHeader.getUint32(16,true)>>>16);
+  assert.equal(firstHeader.getUint32(lightingAt+8,true),512);
+  assert.deepEqual([...first.subarray(lightingAt+128,lightingAt+131)].map(flags=>flags&3),[3,2,2]);
+  near.renderOrder=-1; // Transparent render order precedes its depth sort.
+  color.opacity=.25;
+  const second=packet(1,0);
+  assert.deepEqual(draws(second),[[data.geometry.id,0],[near.geometry.id,0x40000006],[far.geometry.id,0x40000006]]);
+  assert.equal(new DataView(second.buffer).getUint32(168,true),0);
+  const recovery=world.recover(3,1);
+  assert.deepEqual(draws(recovery),draws(second));
+  assert.deepEqual(recovery.subarray(-24),second.subarray(-24));
+  color.depthWrite=true;
+  assert.throws(()=>packet(2,1),/transparent Standard/);
+  color.depthWrite=false;far.castShadow=true;
+  assert.throws(()=>packet(2,1),/transparent Standard/);
+  assert.throws(()=>createWorldProjectEncoder()(data,data.hud),/World3D/);
+  assert.throws(()=>createPortableWorld3D(()=>data,{transparentMaterials:true}),/transparentMaterials/);
 });
 
 test('the Android player fits the camera to a landscape stage before World3D frustum culling', () => {
@@ -438,4 +498,31 @@ test('a multi-actor checkpoint and recovery stage bounded geometry before one po
   assert.equal(culled.getUint32(168, true), 0);
   last.visible = true;
   assert.equal(batches(capture(data, encode, 5, 2, 4), 2).length, 1);
+});
+
+test('portable E3D8 shader writes catalog only for reset and preserves original uniforms on recovery',()=>{
+  const data=fixture();
+  const hook=createCustomShader3D({key:'portable-tint',glsl:'vec4 customFragment(vec4 c, vec3 p, vec3 n, vec2 uv) { return vec4(c.rgb*uCustom[0].rgb,c.a); }'});
+  data.material.shader=hook;
+  const opt={advancedWorld3D:true,residentGeometry:true,streamGeometry:true,customFragmentPrograms:[{shader:hook,variants:[1,3]}]};
+  const world=createPortableWorld3D(()=>data,opt);
+  assert.equal(world.requiredPortableWorldVersion,9);
+  const make=(id,epoch,ack)=>{new DataView(data.hud.buffer).setUint32(4,id,true);return world.encode(data.hud,new Map(),epoch,ack);};
+  function inspect(bytes){
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),len=v.getUint32(16,true)>>>16;
+    assert.equal(v.getUint32(0,true),0x38443345);const fx=bytes.subarray(bytes.length-v.getUint32(8,true)-len,bytes.length-v.getUint32(8,true));
+    const fv=new DataView(fx.buffer,fx.byteOffset,fx.byteLength);assert.equal(fv.getUint32(0,true),0x31584657);
+    const blocks=new Map();for(let i=16;i<fx.length;){const kind=fv.getUint32(i,true),n=fv.getUint32(i+4,true);blocks.set(kind,fx.slice(i+8,i+8+n));i+=8+n;}return {v,blocks};
+  }
+  hook.uniforms[0]=0.25;
+  const first=inspect(make(0,5,-1));assert.ok(first.blocks.has(0x31443353));assert.equal(first.v.getUint32(160,true)&1,1);
+  hook.uniforms[0]=0.75;
+  const delta=inspect(make(1,5,0));assert.ok(!delta.blocks.has(0x31443353));assert.equal(delta.v.getUint32(160,true)&1,0);
+  const draw=delta.blocks.get(0x31443343);assert.equal(new DataView(draw.buffer).getFloat32(24,true),0.75);
+  hook.uniforms[0]=1;
+  const recovery=inspect(world.recover(5,1));assert.ok(recovery.blocks.has(0x31443353));assert.equal(recovery.v.getUint32(160,true)&1,1);
+  assert.deepEqual(recovery.blocks.get(0x31443343),draw,'recovery does not re-read mutable uniforms');
+  const reset=inspect(make(2,6,1));assert.ok(reset.blocks.has(0x31443353));
+  assert.throws(()=>createPortableWorld3D(()=>data,{customFragmentPrograms:[]}),/advancedWorld3D/);
+  assert.throws(()=>createWorldProjectEncoder()(data,data.hud),/unsupported Standard material/);
 });

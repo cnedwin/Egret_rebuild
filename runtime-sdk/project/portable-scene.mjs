@@ -48,7 +48,7 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
@@ -124,6 +124,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         validateGame(created,platform);
         if (created.world3D?.advancedWorld3D === true && !advancedWorld3D)
           throw Error(`${platform} advanced World3D is not enabled`);
+        if (created.world3D?.transparentMaterials === true && !transparentWorld3D)
+          throw Error(`${platform} transparent World3D is not enabled`);
+        if ((created.world3D?.requiredPortableWorldVersion ?? 0)>portableWorldVersion)
+          throw Error(platform+' portable World3D effect profile is not enabled');
         layout = {width:created.width,height:created.height};
         atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform);
         pagesDirty = Boolean(created.currentPages);
@@ -196,6 +200,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const world = game.world3D;
       if (world?.advancedWorld3D === true && !advancedWorld3D)
         throw Error(`${platform} advanced World3D is not enabled`);
+      if (world?.transparentMaterials === true && !transparentWorld3D)
+        throw Error(`${platform} transparent World3D is not enabled`);
+      if ((world?.requiredPortableWorldVersion ?? 0)>portableWorldVersion)
+        throw Error(platform+' portable World3D effect profile is not enabled');
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
       if (game.currentPages) {
         try {

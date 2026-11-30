@@ -503,6 +503,23 @@ public final class ProjectReplayTapeTest {
         require(!WorldProjectPacket.recovers(draw, reset));
         reset.putInt(4, 0).putInt(0, WorldProjectPacket.SKINNED_MAGIC);
         require(!WorldProjectPacket.recovers(draw, reset));
+        // E3D8 uses exactly the streamed geometry header and a typed auxiliary region,
+        // so texture ownership is determined from the draw table before WFX1.
+        ByteBuffer effects = ByteBuffer.allocate(176+128+16+24).order(ByteOrder.LITTLE_ENDIAN);
+        effects.putInt(0, WorldProjectPacket.EFFECT_STREAM_MAGIC).putInt(8, 24).putInt(16, (16<<16)|1);
+        effects.putInt(176+88, 3).putInt(176+96, 4).putInt(176+100, 5);
+        effects.putInt(304, 0x31584657).putInt(308, 16);
+        effects.putInt(320, 0x32524745).putInt(328,W).putInt(332,H);
+        require(WorldProjectPacket.stageOffset(effects)==320 && WorldProjectPacket.incremental(effects));
+        int[] views={0,0};
+        WorldProjectPacket.visitTexturePages(effects,page->views[0]+=page,page->views[1]+=page);
+        require(views[0]==3 && views[1]==9);
+        effects.putInt(304,0); invalidBatch(()->WorldProjectPacket.visitTexturePages(effects,page->{}));
+        effects.putInt(304,0x31584657);
+        ByteBuffer effectReset=ByteBuffer.allocate(176).order(ByteOrder.LITTLE_ENDIAN);
+        effectReset.putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC).putInt(160,1);
+        require(WorldProjectPacket.recovers(effects,effectReset));
+        effectReset.putInt(0,WorldProjectPacket.STREAM_MAGIC);require(!WorldProjectPacket.recovers(effects,effectReset));
         ProjectReplayTape.Recorder recorder = new ProjectReplayTape.Recorder(W, H);
         PlayerGraphics.Frame streamed = new PlayerGraphics.Frame(6, draw.array(), Collections.emptyMap(), packets);
         reject(() -> recorder.add(streamed));

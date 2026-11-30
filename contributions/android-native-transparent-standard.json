@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/native-portable-project.md",
+      "zh": "knowledge-base/Cns/docs/native-portable-project.md"
+    }
+  ],
+  "files": [
+    {
+      "path": "knowledge-base/Cns/docs/native-portable-project.md",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/native-portable-project.md",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerGpu.java",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerScripts.java",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/android/player/v8/org/egret/runtime/player/JavetProjectScripts.java",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/android/src/renderer_jni.c",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_runtime.h",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/gl.rs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/project_gles.rs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_frame.rs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_gles.rs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_shadow.rs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_standard.frag",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_standard.vert",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/android-player-portable.d.ts",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-android.mjs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-android.test.mjs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-scene.mjs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/portable-world3d.mjs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-frame.mjs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-lighting.mjs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-project.test.mjs",
+      "originRole": "First-party portable streamed Standard blend profile, native renderer negotiation, tests and documentation; independently authored under Apache-2.0."
+    }
+  ]
+}

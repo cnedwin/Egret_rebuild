@@ -66,7 +66,8 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   // v6 frame formats. Keep older AARs on the original EGR2 contract.
   const advanced = typeof native.projectFrameVersion === 'function' && native.projectFrameVersion() >= 6;
   // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
-  const advancedWorld = advanced && typeof native.portableWorldVersion === 'function' && native.portableWorldVersion() >= 7;
+  const worldVersion = advanced && typeof native.portableWorldVersion === 'function' ? native.portableWorldVersion() : 0;
+  const advancedWorld = worldVersion >= 7;
   const scene = createPortableScene(bridge,host => {
     const raster = createPlayerRaster(native,host.signal);
     const images = androidImages(native,host.signal);
@@ -74,7 +75,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(raster && {raster,text:createPortableRasterGlyphs(raster,host.signal)}),
       ...(images && {images})
     }));
-  },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld});
+  },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

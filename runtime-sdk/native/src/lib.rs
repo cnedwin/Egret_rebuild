@@ -24,6 +24,8 @@ mod project_target_budget;
 mod project_gles;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod world_frame;
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
+mod world_shader;
 #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
 mod world_ffi;
 #[cfg(any(target_os = "android", target_env = "ohos"))]

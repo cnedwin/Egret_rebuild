@@ -44,7 +44,7 @@ final class ProjectBenchmark {
 
     void enqueued(PlayerGraphics.Frame frame) throws IOException {
         ByteBuffer header = ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN);
-        if (captures() && header.getInt(0) == WorldProjectPacket.STREAM_MAGIC)
+        if (captures() && WorldProjectPacket.isStreamed(header.getInt(0)))
             throw new IOException("Recording streamed World3D geometry is not supported");
         int expected = Math.min(frames, ProjectReplayTape.FRAMES - 1);
         if (frame.id() != expected) throw new IOException("Benchmark expected frame " + expected + ", got " + frame.id());

@@ -81,7 +81,7 @@ final class PlayerScripts extends ScriptSession {
             + "EgretNativePlayer.commandWords(" + epoch + ",words,generation)"
             + "}else{EgretNativePlayer.commands(" + epoch + ",bytes,generation)}}"
             + "const hdr=ArrayBuffer.isView(v)?new DataView(v.buffer,v.byteOffset,v.byteLength):new DataView(v);"
-            + "if(hdr.getUint32(0,true)===" + WorldProjectPacket.STREAM_MAGIC + "){"
+            + "if(hdr.getUint32(0,true)===" + WorldProjectPacket.STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.EFFECT_STREAM_MAGIC + "){"
             + "const count=hdr.getUint32(168,true),id=hdr.getUint32(4,true);"
             + "if(count>" + WorldProjectPacket.MAX_BATCHES + ")throw Error('Invalid batch count');"
             + "for(let i=0;i<count;i++)send(EgretPlayerProject.worldGeometryBatch(" + epoch + ",id,i));}send(v)");
@@ -128,7 +128,7 @@ final class PlayerScripts extends ScriptSession {
             catch (RuntimeException e) { owner.reportFailure("Cannot publish project page: " + e); }
         }
         @JavascriptInterface public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
-        @JavascriptInterface public int portableWorldVersion() { return 7; }
+        @JavascriptInterface public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @JavascriptInterface public void releasePage(int id) { pages.release(id); }
         @JavascriptInterface public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }

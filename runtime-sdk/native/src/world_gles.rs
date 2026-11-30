@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Opaque indexed World3D meshes in the project player's context. Resource
+//! Indexed World3D meshes in the project player's context. Resource
 //! names belong to this EGL generation, and geometry is shared by its draws.
 use crate::gl::*;
 use crate::gles::link_program;
+use crate::world_shader::FragmentCatalog;
 use crate::world_frame::{Geometry, StagedMeshes, WorldFrame, SKIN_MAGIC, SKIN_STRIDE};
 use std::{collections::BTreeMap, ptr};
 #[path = "world_shadow.rs"]
 mod shadow;
 use shadow::ShadowMap;
+
+/// The Android portable adapter negotiates this GLES packet/material profile
+/// independently of the 2D packet revision. No GL context is required.
+#[no_mangle]
+pub extern "C" fn egret_renderer_portable_world_version() -> u32 { 9 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -112,6 +118,7 @@ struct WorldProgram {
     albedo: i32,
     surface: i32,
     has_map: i32,
+    blend_opacity: i32,
     bones: i32,
     skinned: i32,
     use_vertex_color: i32,
@@ -120,6 +127,7 @@ struct WorldProgram {
     normal_scale: i32,
     emissive: i32,
     lighting: Option<LightUniforms>,
+    custom: [i32;4],
 }
 
 struct LightUniforms {
@@ -129,12 +137,19 @@ struct LightUniforms {
 }
 
 impl WorldProgram {
-    unsafe fn create(skin: bool, lit: bool) -> Option<Self> {
+    unsafe fn create(skin: bool, lit: bool, custom: Option<&str>) -> Option<Self> {
         let fragment = match (skin, lit) {
             (true, true) => SKIN_LIT_FRAGMENT, (true, false) => SKIN_FRAGMENT,
             (false, true) => LIT_FRAGMENT, (false, false) => FRAGMENT,
         };
-        let program = link_program(if skin { SKIN_VERTEX } else { VERTEX }, fragment)?;
+        let owned = custom.map(|hook| {
+            let mut source=String::from("#version 300 es\n#define EGRET_CUSTOM_FRAGMENT\n");
+            if skin { source.push_str("#define EGRET_SKIN_FRAME\n"); }
+            if lit { source.push_str("#define EGRET_LIT_FRAME\n"); }
+            source.push_str(&include_str!("world_standard.frag").replace("/*EGRET_FRAGMENT_HOOK*/",hook));
+            source.push('\0'); source.into_bytes()
+        });
+        let program = link_program(if skin { SKIN_VERTEX } else { VERTEX }, owned.as_deref().unwrap_or(fragment))?;
         let loc = |s: &[u8]| glGetUniformLocation(program, s.as_ptr().cast());
         let lighting = if lit {
             let locations = |name: &str| std::array::from_fn(|i| loc(format!("{name}[{i}]\0").as_bytes()));
@@ -145,8 +160,8 @@ impl WorldProgram {
                 receive_shadow: loc(b"receiveShadow\0"),
             };
             let depth = loc(b"shadowDepth\0");
-            if [depth,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.point_count,u.shadow_matrix,
-                u.shadow_params,u.receive_shadow].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1) {
+            if custom.is_none() && ([depth,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.point_count,u.shadow_matrix,
+                u.shadow_params,u.receive_shadow].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1)) {
                 glDeleteProgram(program);
                 return None;
             }
@@ -155,16 +170,17 @@ impl WorldProgram {
             Some(u)
         } else { None };
         let pipeline = Self { lighting,
+            custom:std::array::from_fn(|i| if custom.is_some() {loc(format!("uCustom[{i}]\0").as_bytes())} else {-1}),
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
-            ambient: loc(b"ambient\0"), albedo: loc(b"albedo\0"), surface: loc(b"surface\0"), has_map: loc(b"hasMap\0"),
+            ambient: loc(b"ambient\0"), albedo: loc(b"albedo\0"), surface: loc(b"surface\0"), has_map: loc(b"hasMap\0"), blend_opacity: loc(b"blendOpacity\0"),
             bones: loc(b"bones[0]\0"), skinned: loc(b"skinned\0"), use_vertex_color: loc(b"useVertexColor\0"),
             has_metal_rough: loc(b"hasMetalRough\0"), has_normal: loc(b"hasNormal\0"), normal_scale: loc(b"normalScale\0"), emissive: loc(b"emissive\0"),
         };
         if skin {
             let mr = loc(b"metalRoughMap\0");
             let normal = loc(b"normalMap\0");
-            if [mr, normal, pipeline.bones, pipeline.skinned, pipeline.use_vertex_color,
+            if custom.is_none() && [mr, normal, pipeline.bones, pipeline.skinned, pipeline.use_vertex_color,
                 pipeline.has_metal_rough, pipeline.has_normal, pipeline.normal_scale, pipeline.emissive].contains(&-1) {
                 glDeleteProgram(program);
                 return None;
@@ -175,7 +191,7 @@ impl WorldProgram {
         }
         if [pipeline.view_projection, pipeline.model, pipeline.eye, pipeline.to_sun,
             pipeline.sun, pipeline.sky, pipeline.ground, pipeline.ambient, pipeline.albedo,
-            pipeline.surface, pipeline.has_map].contains(&-1) || glGetError() != 0 {
+            pipeline.surface, pipeline.has_map, pipeline.blend_opacity].contains(&-1) || glGetError() != 0 {
             glDeleteProgram(program);
             return None;
         }
@@ -185,6 +201,8 @@ impl WorldProgram {
 
 pub(crate) struct WorldPipeline {
     programs: [Option<WorldProgram>; 4],
+    shader_catalog: Option<FragmentCatalog>,
+    custom_programs: Vec<WorldProgram>,
     shadow: ShadowMap,
     meshes: BTreeMap<u32, Mesh>,
     pub(super) confirmed: Option<(u32, u32)>,
@@ -192,17 +210,45 @@ pub(crate) struct WorldPipeline {
 
 impl WorldPipeline {
     pub fn create() -> Self {
-        Self { programs: Default::default(), shadow: Default::default(), meshes: BTreeMap::new(), confirmed: None }
+        Self { programs: Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
     pub unsafe fn destroy(&self) {
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
-        for program in self.programs.iter().flatten() {
+        for program in self.programs.iter().flatten().chain(self.custom_programs.iter()) {
             glDeleteProgram(program.program);
         }
     }
 
+    pub(super) fn shader_catalog(&self) -> Option<&FragmentCatalog> { self.shader_catalog.as_ref() }
+
+    /// Compile every admitted variant during the first opted-in frame. Later draws
+    /// can only reference this immutable context-owned table, never link on demand.
+    unsafe fn admit_fragments(&mut self, catalog: &FragmentCatalog) -> bool {
+        if let Some(current)=self.shader_catalog.as_ref() { return current==catalog; }
+        let mut staged:Vec<WorldProgram>=Vec::new();
+        let mut bases:Vec<(usize,WorldProgram)>=Vec::new();
+        let prepared = (|| {
+            for entry in catalog.programs() {
+                let index=entry.variant as usize;
+                let skin=entry.variant&1!=0; let lit=entry.variant&2!=0;
+                if self.programs[index].is_none() && !bases.iter().any(|(id,_)|*id==index) {
+                    bases.push((index,WorldProgram::create(skin,lit,None)?));
+                }
+                staged.push(WorldProgram::create(skin,lit,Some(&entry.source))?);
+            }
+            Some(())
+        })();
+        if prepared.is_none() {
+            for program in staged.iter().chain(bases.iter().map(|(_,p)|p)) { glDeleteProgram(program.program); }
+            return false;
+        }
+        for (index,program) in bases { self.programs[index]=Some(program); }
+        self.custom_programs=staged;
+        self.shader_catalog=Some(catalog.clone());
+        true
+    }
     pub(super) unsafe fn trim_shadow(&mut self, size: u32) { self.shadow.trim(size); }
 
     pub(super) fn mesh_joints(&self, id: u32) -> Option<usize> {
@@ -236,11 +282,12 @@ impl WorldPipeline {
     pub(super) unsafe fn draw(&mut self, frame: &WorldFrame<'_>, white: u32,
                               pages: &[u32; crate::frame::PAGE_SLOTS], data_pages: &[u32; crate::frame::PAGE_SLOTS],
                               pending: &mut PendingMeshes, color_target: u32, physical: [u32;2]) -> bool {
+        if let Some(catalog)=&frame.shader_catalog { if !self.admit_fragments(catalog) { return false; } }
         let skin = frame.format == SKIN_MAGIC || frame.batches.is_some();
         let lighting = &frame.lighting;
         let slot = &mut self.programs[usize::from(skin) + 2 * usize::from(lighting.enabled)];
-        if slot.is_none() { *slot = WorldProgram::create(skin, lighting.enabled); }
-        let Some(program) = slot.as_ref() else { return false; };
+        if slot.is_none() { *slot = WorldProgram::create(skin, lighting.enabled,None); }
+        let Some(base_program) = slot.as_ref() else { return false; };
         for g in &frame.geometry {
             if self.meshes.get(&g.id).is_some_and(|m| m.stride == g.stride && m.vertices == g.vertices && m.indices == g.indices) { continue; }
             let Some(uploaded) = Mesh::upload(g) else { return false; };
@@ -252,36 +299,70 @@ impl WorldPipeline {
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
             if !rendered { return false; }
         }
-        glUseProgram(program.program);
-        if let Some(u) = &program.lighting {
-            for (location, c) in [(u.fill_direction, lighting.fill_direction), (u.fill_color, lighting.fill_color),
-                    (u.fog_color, lighting.fog_color)] {
-                glUniform3f(location, c[0], c[1], c[2]);
+        let bind_globals = |program:&WorldProgram| {
+            glUseProgram(program.program);
+            if let Some(u) = &program.lighting {
+                for (location, c) in [(u.fill_direction, lighting.fill_direction), (u.fill_color, lighting.fill_color),
+                        (u.fog_color, lighting.fog_color)] {
+                    glUniform3f(location, c[0], c[1], c[2]);
+                }
+                glUniform1i(u.point_count, lighting.points.len() as i32);
+                for (i,p) in lighting.points.iter().enumerate() {
+                    glUniform4f(u.point_at[i], p[0],p[1],p[2],p[3]);
+                    glUniform3f(u.point_color[i], p[4],p[5],p[6]);
+                }
+                let [bias, offset, radius] = lighting.shadow_params;
+                glUniform3f(u.shadow_params, bias, offset, radius / lighting.shadow_size.max(1) as f32);
+                glUniformMatrix4fv(u.shadow_matrix, 1, FALSE, lighting.shadow_matrix.as_ptr());
+                glActiveTexture(TEXTURE0 + 3);
+                glBindTexture(TEXTURE_2D, self.shadow.texture);
+                glActiveTexture(TEXTURE0);
             }
-            glUniform1i(u.point_count, lighting.points.len() as i32);
-            for (i,p) in lighting.points.iter().enumerate() {
-                glUniform4f(u.point_at[i], p[0],p[1],p[2],p[3]);
-                glUniform3f(u.point_color[i], p[4],p[5],p[6]);
-            }
-            let [bias, offset, radius] = lighting.shadow_params;
-            glUniform3f(u.shadow_params, bias, offset, radius / lighting.shadow_size.max(1) as f32);
-            glUniformMatrix4fv(u.shadow_matrix, 1, FALSE, lighting.shadow_matrix.as_ptr());
-            glActiveTexture(TEXTURE0 + 3);
-            glBindTexture(TEXTURE_2D, self.shadow.texture);
-            glActiveTexture(TEXTURE0);
-        }
-        glUniformMatrix4fv(program.view_projection, 1, FALSE, frame.view_projection.as_ptr());
-        for (location, value) in [
-            (program.eye, frame.eye), (program.to_sun, frame.to_sun), (program.sun, frame.sun),
-            (program.sky, frame.sky), (program.ground, frame.ground), (program.ambient, frame.ambient),
-        ] { glUniform3f(location, value[0], value[1], value[2]); }
+            glUniformMatrix4fv(program.view_projection, 1, FALSE, frame.view_projection.as_ptr());
+            for (location, value) in [
+                (program.eye, frame.eye), (program.to_sun, frame.to_sun), (program.sun, frame.sun),
+                (program.sky, frame.sky), (program.ground, frame.ground), (program.ambient, frame.ambient),
+            ] { glUniform3f(location, value[0], value[1], value[2]); }
+        };
         glDisable(BLEND);
         glEnable(DEPTH_TEST);
+        glDepthMask(TRUE);
         glDepthFunc(LEQUAL);
         glCullFace(BACK);
         let mut last_palette = None;
-        for draw in &frame.draws {
+        let mut last_opacity = None;
+        let mut blending = false;
+        let mut records=frame.shader_draws.iter().peekable();
+        let mut active_program=0;
+        for (draw_index,draw) in frame.draws.iter().enumerate() {
+            let custom=if records.peek().is_some_and(|record|record.draw==draw_index) {records.next()} else {None};
             if draw.lighting_policy & 8 != 0 { continue; }
+            let program=if let Some(record)=custom {
+                let Some(prepared)=self.custom_programs.get(record.program as usize-1) else {return false;};
+                prepared
+            } else {base_program};
+            if active_program!=program.program {
+                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;
+            }
+            if let Some(record)=custom {
+                for (lane,&location) in program.custom.iter().enumerate() {
+                    let v=&record.uniforms[4*lane..4*lane+4];
+                    if location>=0 { glUniform4f(location,v[0],v[1],v[2],v[3]); }
+                }
+            }
+            if draw.transparent && !blending {
+                // All opaque draws have already filled the depth buffer.
+                // Transparent draws keep that depth test, but never write to it.
+                glEnable(BLEND);
+                glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA);
+                glDepthMask(FALSE);
+                blending = true;
+            }
+            let opacity = if draw.transparent { draw.opacity } else { -1. };
+            if last_opacity != Some(opacity) {
+                glUniform1f(program.blend_opacity, opacity);
+                last_opacity = Some(opacity);
+            }
             if let Some(u) = &program.lighting {
                 glUniform1i(u.receive_shadow, i32::from(draw.lighting_policy & 2 != 0));
                 glUniform1f(u.fog_density, if draw.lighting_policy & 4 != 0 { lighting.fog_density } else { 0. });
@@ -325,6 +406,8 @@ impl WorldPipeline {
         glFrontFace(CCW);
         glDisable(CULL_FACE);
         glDisable(DEPTH_TEST);
+        glDepthMask(TRUE);
+        glDisable(BLEND);
         // ProjectPipeline owns the submission error query after the HUD and resolve.
         true
     }

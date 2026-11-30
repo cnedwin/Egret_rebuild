@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    { "path": "runtime-sdk/project/world3d-custom-fragment.mjs", "criticalComment": true, "originRole": "Original AI-assisted bounded portable CustomShader3D CPU registry and typed World3D section encoder; Apache-2.0." },
+    { "path": "runtime-sdk/project/world3d-custom-fragment.test.mjs", "originRole": "Original CPU registry and fail-closed packet-authoring regressions; Apache-2.0." },
+    { "path": "runtime-sdk/native/src/world_shader.rs", "criticalComment": true, "originRole": "Original AI-assisted Rust fragment catalog, sparse draws and auxiliary envelope validation; Apache-2.0." },
+    { "path": "knowledge-base/en/docs/runtime-sdk-native-custom-fragment.md", "originRole": "Original bilingual native fragment CPU protocol and evidence boundaries; Apache-2.0." },
+    { "path": "knowledge-base/Cns/docs/runtime-sdk-native-custom-fragment.md", "originRole": "Original bilingual native fragment CPU protocol and evidence boundaries; Apache-2.0." }
+  ],
+  "documents": [
+    {"en":"knowledge-base/en/docs/runtime-sdk-native-custom-fragment.md","zh":"knowledge-base/Cns/docs/runtime-sdk-native-custom-fragment.md"}
+  ]
+}
