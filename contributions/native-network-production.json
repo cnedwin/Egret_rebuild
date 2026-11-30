@@ -8,6 +8,10 @@
     {
       "path": "knowledge-base/Cns/docs/native-network-production.md",
       "originRole": "Original Chinese native HTTP and WSS policy contract, sources and bounded verification; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/android-native-network-production-20261130.json",
+      "originRole": "First-party source-bound observation receipt for original synthetic local TLS fixture on physical Android hardware; summarized with AI assistance, retaining the initial failed closure and corrected peer observations. No credentials, keys or raw screenshots included; Apache-2.0."
     }
   ],
   "documents": [
