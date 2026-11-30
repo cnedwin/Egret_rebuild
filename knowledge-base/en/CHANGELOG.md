@@ -4,6 +4,698 @@ English | [简体中文](../Cns/CHANGELOG.md)
 
 Earlier version labels identify engineering checkpoints. The workspace packages use the private version `0.0.0`, and the host protocol remains 1.0. Subsystem contracts and evidence describe each checkpoint.
 
+## Add an opt-in Android native Standard fragment hook — 2026-11-30
+
+The v9 portable World3D profile preserves resident geometry and the existing transparent HUD, validates an immutable bounded GLSL catalog, prepares its declared variants before the first opted-in 3D frame and transfers only per-draw IDs and finite uniforms on acknowledged frames. Unsupported stages, hosts and source changes fail closed. Actual device pixels and timing remain separate acceptance evidence.
+
+## Add and verify Android native opaque planar reflection — 2026-11-30
+
+The opt-in portable World3D v10 profile shares resident geometry and main directional shadows with one bounded mirror target; acknowledged interval reuse, explicit refresh and context recovery retain the existing HUD and packet limits. A procedural Fold7 Release probe changed the main actor while the cached mirror remained unchanged, explicitly refreshed it, then restored an exact 1,781,780-pixel game surface after EGL recreation. The initial fixture failure is retained; full Water3D, GPU timing, physical memory and shadow acceptance remain separate.
+
+## Add bounded Android native Standard alpha blending — 2026-11-30
+
+Opt in to normal blended Standard materials on the native GLES v8 world profile, preserve opaque shadows and HUD, and retain geometry and recovery semantics.
+
+## Reuse portable Lantern game preparation on Android — 2026-11-30
+
+The Android project exporter resolves the shared native engine façade, and the audio-enabled Lantern Shadows portable preparer generates its standalone native Android entry while retaining the HarmonyOS entry and historical muted comparison. The source kit includes the shared preparation tools. External bundling is verified independently from on-device rendering and audio.
+
+## Complete the Android portable rendering and editor bridge — 2026-11-30
+
+Enable shared advanced 2D and opt-in World3D on compatible Android AARs, reuse low-level raster and immutable image pages, and route owned native editor/provider requests without changing older EGR2 games.
+
+## Qualify the shared native Android profile with two real games — 2026-11-30
+
+Add standalone first-draw feedback, shared native entry and advanced portable renderer negotiation, Android AAudio/Rust PCM lifetime, and Fold7 evidence for both signed games, native UI, recovery and binary networking. Preserve the rejected first diagnostic and the identical-package strict pass.
+
+## Fold7 manual text editing and listening — 2026-11-30
+
+Record the three native Chinese editor cases, the overall Act I listening result and separate PCM counters for the tested Android builds.
+
+## Android portable audio shares the native PCM mixer — 2026-11-30
+
+Expose existing portable voice control on both Android script hosts. Compatible PCM16 cue banks now share the Rust range, stereo and cache implementation with HarmonyOS through AAudio; keep MediaPlayer for other assets and unavailable native output. Stage asynchronous voices before admission, preserve foreground and terminal-output lifetime, and expose callback-level diagnostics.
+
+## Optional native Lantern Shadows score and effects — 2026-11-30
+
+The original pinned Lantern Shadows foley and three-act score can be prepared into bounded PCM assets and played through host.audio. The actual native game overlay retains separate persistent effects and music controls; rapid act changes stay within two music decks. The muted baseline is unchanged.
+
+## Opt-in advanced World3D for HarmonyOS — 2026-11-30
+
+HarmonyOS can opt into the established GLES World3D packet family with standard material color and data texture views, skinning, extended lighting and isolated transparent HUD effects. Shared streamed geometry survives camera movement and recovers from a missing predecessor without exceeding the 2 MiB packet cap. The default portable profile remains unchanged.
+
+## Render advanced native 2D projects on HarmonyOS — 2026-11-30
+
+Enable opaque EGR3–EGR6 project captures through the shared Rust GLES renderer, including atlas transforms, indexed animation, supported materials and subtree effects. Retain EGR2 and portable World3D, atlas ownership and recovery. Verify the packaged five-panel fixture and commercial ARM64 HAP build.
+
+## HarmonyOS native image and text raster services — 2026-11-30
+
+Connect system image decode and shaped text drawing to the shared portable host. Preserve the existing image-page and glyph-atlas ownership contracts; keep package reads bounded and retain optional host capability detection.
+
+## Show the HarmonyOS scene-opening state — 2026-11-30
+
+Show a static native loading notice until the first ready scene tick, retaining the existing failure display, editor overlay and frame pacing. The notice is not a percentage, a first-presentation timestamp or a startup-performance claim.
+
+## Native single-line and multiline editing on HarmonyOS — 2026-11-30
+
+Use ArkUI TextInput and TextArea through the existing Android-compatible egret.editText host contract. The editor handles confirmation, cancellation, focus and change, closes when backgrounded or retired, and refuses callbacks from old dialogs. Offline projects gain no network capability.
+
+## Verify two real HarmonyOS Release game packages — 2026-11-30
+
+Development-signed ARM64 Release HAPs ran on Pura 70 Ultra: the full portable SnowTemple campaign with cold save restoration and the audio-enabled Lantern Shadows game with all three act openings. The independent SnowTemple diagnostic completed two tiers, rematch and survival wave 10. Hardware profile, performance and marketplace signing limits remain separate.
+
+## Retire terminal HarmonyOS audio renderers safely — 2026-11-30
+
+A native STOP or output error now clears the terminated renderer's voices, retires its unique callback token and permits a new output. Old callbacks cannot mutate a new renderer or refer to a closed game. Exact state and stale-token mixing regressions pass; vendor HAP builds are recorded independently from physical focus tests.
+
+## HarmonyOS portable PCM audio — 2026-11-30
+
+Adds the shared host.audio cue-bank contract through Rust mixing and an OHAudio renderer, with manifest-only packaged reads, bounded voices and decoded cache, sample ranges, looping, pan, gain/master and lifecycle cleanup. Includes an original four-panel output-callback probe, native and session regressions, and a commercial SDK arm64 HAP build. All four probe panels passed on Pura 70 Ultra with HarmonyOS 7; no speaker-audibility or audio-focus claim is made.
+
+## Optional HarmonyOS HTTPS and binary WebSocket networking — 2026-11-30
+
+The commercial API 23+ export reuses the Android JavaScript client and bounded host-service lifecycle, with a NetworkKit provider and explicit origin profile. Local behavior checks, a commercial HAP build and signed Pura 70 Ultra HTTPS, WSS binary echo, origin refusal and abort probes passed. WSS redirect isolation and broader transport qualification remain open.
+
+## Commercial HarmonyOS device acceptance for the portable Fodder Yard — 2026-11-30
+
+A development-signed ARM64 HAP installed and ran on a Pura 70 Ultra with HarmonyOS 7.0.0.111. Both parties, system-injected touch, defeat, restart, victory and same-process background recovery were observed. The 893,340-pixel game region was identical before and after returning from Home. Phone performance and broader compatibility remain open.
+
+## Verify SnowTemple's normal native entry on HarmonyOS — 2026-11-30
+
+A development-signed ARM64 HAP opened a real skinned World3D battle, preserved a paused frame through Home and returned to the same first party after cold process restart. The physical opening and save route is recorded separately from the complete gameplay diagnostic and performance acceptance.
+
+## Prepare SnowTemple dialogue for HarmonyOS audio — 2026-11-30
+
+The local preparation tool derives PCM16 WAV from eight pinned MP3 speech files while preserving the original audio and existing cue offsets. The shared game selects the derived assets only when declared. No additional runtime codec or game media is shipped in Egret.
+
+## Complete the physical HarmonyOS SnowTemple gameplay diagnostic — 2026-11-30
+
+A separate ARM64 diagnostic HAP completed the first and second chapter tiers, the ungraded temple rematch and Fodder Yard survival to wave ten on a physical Pura 70 Ultra. Both the original terminal checker and independent receipt reconstruction passed; the result is separate from the normal HAP, human touch and performance acceptance.
+
+## Bounded native HTTP metadata and explicit WSS redirect policy — 2026-11-30
+
+Extend the common Android and HarmonyOS native HTTP API with HEAD, PUT, DELETE, OPTIONS, bounded application request headers, selected response headers and capability reporting. Android enforces switching-protocols status and the original WSS endpoint, and waits for the graceful normal close with a bounded deadline. Version 2 strict profiles fail closed on HarmonyOS WSS until the platform can enforce no redirects; version 1 preserves existing direct endpoint behavior with an explicit capability boundary.
+
+## The paragraph example keeps one CanvasKit runtime — 2026-11-30
+
+The paragraph example's vendor directory kept three CanvasKit builds, 26.1 MB, although every example loads only runtime/layout-r1/. The two earlier builds, runtime/canvaskit.* and runtime/line-bidi-r1/, are removed, which takes 17.4 MB from a checkout; their bytes remain at commit 5cc30b24e0b8, whose vendor manifest records their hashes. The test that compared ordinary paragraphs with the earlier build now checks the current build against pixel digests recorded from it, and the test of a module without line clamp takes the two names patch 09 adds away from a fresh instance of the current build. The repository hygiene check now refuses a file over 4 MiB unless tools/repository-hygiene-baseline.json names it in largeFiles with the most bytes it may have; four files are listed.
+
+## Refresh the public project entry and 7.0.4 readiness status — 2026-11-30
+
+The English and Chinese public entry pages, current capability and delivery records, developer and Agent navigation, and native packaging status distinguish the published 7.0.3 packages from newer main-branch work. Device qualification and remaining platform limits remain linked to their original evidence; this documentation update does not publish 7.0.4.
+
+## Build Android and iOS games from the RSDK developer preview — 2026-11-30
+
+Versioned source kits include a portable Wind Pennant game, a file manifest, archive checksums and packaging instructions. The example combines UI controls, a 2D sequence, a skinned 3D pennant and a saved checkpoint.
+
+## Build the full SnowTemple chapter for Android and iOS — 2026-11-30
+
+The portable project accepts a reviewed source lock for the current game and shares the original rules, assets and sound cue palette across the two native players. The Android V8 player adds system glyphs, native playback of packaged audio and landscape launch.
+
+## Refresh the Android native release qualification — 2026-11-29
+
+Rebuilt and signed current arm64 Android apps, then verified the 2D Moon Herbarium and textured 3D Terraced Hills examples on Fold7.
+
+## The boundary check is split by area — 2026-11-29
+
+tools/check-boundaries.mjs was one 390 KB script. Its rules and checks now live in tools/boundaries/, one module for each area (packages, rendering, closures, UI, each optional entry and so on); the entry runs them in the order they always ran, and the first refusal still ends the run. Helpers the areas share are in tools/boundaries/common.mjs. The approved public entries are tools/boundaries/entry-points.json: a new entry is one line there and its mapping in package.json. The modules are now laid out by the repository formatter. The checks, their order and every refusal are unchanged.
+
+## Evidence has one place to go — 2026-11-29
+
+Machine evidence written now goes to verification/: runs on real devices, browsers and hardware in verification/devices/, publication and release records in verification/releases/, and feature verification records beside them. The device and hardware records of docs/evidence/ moved there with their bytes unchanged, and verification/relocations.json lists every moved file with its earlier path and identity. The two Texture A1 documents joined the knowledge base, two byte-identical copies of the asset-core records were removed, and the repository hygiene check now refuses a file in the retired top-level docs/ directory. knowledge-base/evidence/ stays the sealed archive of earlier evidence.
+
+## Read guide cards from CRLF consumer checkouts — 2026-11-29
+
+The vendored guide now reads LF and CRLF card lines without altering the original text. On Windows, a game checkout that converts its vendored cards to CRLF can run `node vendor/egret.mjs check . --strict --json` normally. Malformed front matter still fails with the same diagnostics.
+
+## Render indexed meshes and isolated effects in standalone iOS games — 2026-11-29
+
+The Metal player renders trimmed and rotated atlas regions, indexed triangles, vertex tints, linear sampling, additive and multiplicative blends, and nested groups with color matrices, blur, glow or outlines. Games can decode PNG and JPEG bytes into Egret images, replace a texture page or update a rectangle while retaining the previous CPU image. The seven-panel example shows the drawing modes, a page patch and a replacement with different dimensions.
+
+## Package a playable iOS game and resume the Fodder Yard battle — 2026-11-29
+
+One command prepares an Egret game project, archives it and exports a signed development IPA for registered iPhones. The package receipt identifies the verified game and IPA. Fodder Yard now saves the start of the second party, restores the selected lesson and health on a fresh launch, and waits for the player’s next command. Restart clears the checkpoint. The iOS host also waits for Metal to schedule pending work when play moves to the background.
+
+## iOS RSDK touch lifecycle and private saves — 2026-11-29
+
+The EGR2 iOS host now forwards independent UIKit touch contacts, retires held inputs before suspension or a coordinate change and provides app-private atomic string saves through the common player storage contract. The interactive square sample saves its position. Simulator diagnostics exercise the controlled native route and a second launch of the installed app. A dedicated device QA bundle and Xcode signing wrapper support the later physical installation. The native release plan defines Android, iOS and HarmonyOS qualification by the active installed-base Top 20 phones released in the preceding five years and recent stable OS profiles.
+
+## Portable packaged game assets on iOS — 2026-11-29
+
+iOS projects can package an exact asset manifest and read UTF-8, small binary files or streamed chunks through the shared PlayerAssets interface. Bounded background reads retire on cancellation and close. A generated independent EGR2 game uses level data to drive rendering; the native reference receipt checks asset bytes, admission, cancellation and retry.
+
+## Play the complete SnowTemple chapter on iPhone — 2026-11-29
+
+A new preparation mode turns the pinned chapter and yard survival game into an Egret project for signed development IPA export. Landscape touch controls, two-phase boss combat, chapter grades and unlocks, and cold-restored saves accompany a Chinese system-font HUD, music, positional sound effects and spoken dialogue. A separate diagnostic game checks two chapter clears, an ungraded temple rematch and a survival run using the same controls.
+
+## Record signed iPhone runtime and physical Safari results — 2026-11-29
+
+Adds scoped device evidence for the Metal runtime and browser fixtures, with source revisions, observed failures and coverage limits.
+
+## Justified paragraph lines end at the right edge — 2026-11-29
+
+With `textAlign: 'justify'`, the canvas paragraph provider of `@egret/engine/web/paragraph` now ends every line but the last at the right edge. A line after the first used to find where its trailing spaces start from the characters at the start of the paragraph, so it could share its room with a trailing space and stop a few units short. The first line, the last line and every other alignment are unchanged.
+
+## Retained native marker placement — 2026-11-29
+
+Opt in to deferred native screen-marker placement when resolving overlaps and HUD exclusions. Frame-local decisions commit their final position, visibility, hit area and order once; identical final placements do not dirty an on-demand stage. Existing immediate placement remains the default.
+
+## Share a portable native 2D game entry — 2026-11-29
+
+Android, iOS and HarmonyOS share a bounded EGR2 scene contract, with an independent Android packaging kit and a common touch-square example.
+
+## Qualify recent browser features and repair cached-layer and mesh readiness — 2026-11-29
+
+Twenty-one recent merged PRs are reviewed on Windows, Fold7 and iPhone; the scoped hardware observations preserve their own controls and original failures. Triangle mesh adoption refuses bounds that lose vertices or children. WebGL2 static-layer games can opt into layer program preparation at startup and restore, so the first placement uses a ready program. Direct Host construction keeps the lazy default.
+
+## An on-demand Play game starts with one frame — 2026-11-29
+
+A `play` game with `renderMode: 'on-demand'` drew its first frame twice: the browser's first notice of the canvas's size requested another frame, though the size had not changed. A game now draws again only when the canvas's size differs from the last one known, so an idle game starts with one frame. A canvas that is resized still draws.
+
+## Play raw controller sample and stick-click buttons — 2026-11-29
+
+Expose the existing first-controller read-only sample through keys.gamepad(), including analog triggers and raw axes. Add routed L3/R3 press, hold and release names. Hidden, blurred, disconnected or failed input does not expose stale values, and readings never add another browser poll. Existing menu routing and stick normalization remain unchanged.
+
+## Restore native Play focus after a stack modal closes — 2026-11-29
+
+A modal remembers the logical control name until the screen stack reactivates the preceding view. Responsive layout changes preserve an eligible opener, and a removed or disabled opener falls back to an eligible control in the reactivated view. Explicit new focus supersedes the pending return. A public browser regression covers a page, popup, queued modals and a portrait rebuild.
+
+## Switch borrowed World3D views without restarting Play — 2026-11-29
+
+Attached Play sessions can now replace or detach a configured world through setWorld while preserving the existing native UI and clock. Invalid or busy renderers leave the active view unchanged, and retiring in an update cannot present a stale frame. Separate canvases and caller resource ownership remain unchanged.
+
+## A Play3D tap is found where the pointer went down — 2026-11-29
+
+On a 3D thing, `game.onTap` now sends its ray through the place where the pointer went down. It used to send it through where the pointer was at the next update. A mouse that moved on in between, as on a slow frame, could then miss the thing it pressed, or tap a thing it had only moved onto.
+
+## First HarmonyOS native game-host source profile — 2026-11-29
+
+Adds a Stage/XComponent, JSVM and Rust GLES3 EGR2 packaging source path with a touchable customer entry and bounded lifecycle. Three actual prepared bundles passed bare Node protocol checks; the Rust arm64 OHOS archive was built. Vendor SDK compilation, signed HAP and real device qualification are open.
+
+## Preserve signed pointer IDs during touch input — 2026-11-29
+
+Canvas contact routing accepts negative browser pointer IDs and preserves them through native capture, release and cancellation. The reserved non-pointer identifier remains excluded. A second touch can no longer interrupt a World3D transform drag owned by a negative ID.
+
+## Prepare large static Graphics as an ordinary texture — 2026-11-29
+
+BrowserGame and Play expose textureFromStaticGraphics for a detached, same-Engine, normal solid Graphics tree. Captured native geometry is prepared in bounded pieces and rasterized cooperatively into an ordinary scoped bitmap lease, retaining live-frame limits and native display composition; pending, canceled and unsupported work are explicit. Dense-board WebGL2 browser evidence separates the first bake, a former Canvas reference and a direct live-frame budget refusal.
+
+## Kept layers on the WebGPU Host — 2026-11-29
+
+A shared WebGPU Host made with `enableLayers: true` keeps layers drawn once on the GPU, as the WebGL2 Host does: `createSharedLayer2D()` bakes a transparent capture into a target of its own, `renderSharedFrameWithLayers(frame, placements)` draws the layers under the frame in painter order, sampled nearest, with an optional tint when effects are on, and `getSharedLayerStatus()` reports their bytes and counts. Moving a placement uploads nothing; a lost device leaves the layers stale until they are updated again. `staticLayers: true` in `createBrowserGame` and `play` now works on WebGPU too. A Host without the option is unchanged and refuses layers with `WEBGPU_LAYER_DISABLED`.
+
+## Prepare ordinary WebGL2 World3D programs before creating a mesh — 2026-11-29
+
+Accept a geometry-and-material descriptor for ordinary mesh programs without a stand-in scene node, geometry upload or draw. Match the future mesh shadow reception while retaining actual mesh descriptors for reflection selection, skinning and instancing.
+
+## Cooperative World3D terrain loading — 2026-11-29
+
+Terrain stream loaders receive a per-request cancellation signal, notified on retirement or disposal. Cooperative jobs can settle promptly without exceeding the outstanding-load budget; stale results cannot publish. A terrain options factory receives each tile index and validated field. Two-argument loaders and static options remain compatible.
+
+## Report chunk progress for packaged World3D models on Android — 2026-11-28
+
+Games can observe packaged GLB bytes and cancel a load between chunks. A textured terrain example covers retrying the same file and releasing its geometry and texture page on the Fold7.
+
+## Replace a character and spark together in the editable animation scene — 2026-11-28
+
+Stage one Spine and sequence RESET pair on the same GPU frame, with cancellation, retry and cleanup. Record foreground Windows WebGL2 and WebGPU phases on the 20-character, 200-sequence scene.
+
+## External sources on browser audio buses — 2026-11-28
+
+The Web Audio mixer now accepts caller-owned audio graphs through named input strips with independent volume and duck attenuation, optional equal-power pan and lowpass, continuous automation and scoped disposal. System SpeechSynthesis remains outside the Web Audio graph.
+
+## Optional browser text work budget — 2026-11-28
+
+Play and BrowserGame can opt into a shared Canvas CPU budget for single-line rasterization and wrapped paragraphs. Cache hits, request identity, admission, readiness and scope ownership remain with the same caches; only actual Canvas work is spread between frames. Caller-owned Canvas paragraph providers can share the game's budget.
+
+## Render local hit lights and moon shadows in the Android World3D player — 2026-11-28
+
+Packaged games can use an exponential fog, direct point lights and one directional shadow map with skinned casters. The Snow Temple example follows an original combat hit on both Android GLES3 and browser WebGL2.
+
+## Exact transformed clipping and native keyboard focus verification — 2026-11-28
+
+The shared Play and World3D screen-control collector intersects transformed clipping polygons before deriving visible hit bounds. It excludes fully clipped controls even when rotated enclosing rectangles overlap, retains authored bounds for target size, and preserves genuine safety and occlusion findings. Browser verification also checks actual Tab navigation through the focused canvas's owned aria-activedescendant projection, without moving focus to the invisible semantic projection.
+
+## Outfit Studio mixed-scene controls and recovery — 2026-11-28
+
+Verify keyboard traversal and modal focus return on Windows, two-contact input and Android Home on Fold7, and transactional project and palette recovery on both hardware graphics backends. Add an executable mixed desktop keyboard regression.
+
+## CanvasKit paragraphs report unsupported color fonts at registration — 2026-11-28
+
+For standalone TTF and OTF files, an SVG table or COLR version above 0 now returns PARAGRAPH_FONT_COLOR_UNSUPPORTED. An application replacing its font set can keep the previous set on failure. Existing outline and COLRv0 fonts continue to render.
+
+## Observe the active Play frame loop — 2026-11-28
+
+Play and the attached World3D companion now accept onFrameTiming. Its immutable CPU sample distinguishes a submitted frame from an image-budget refusal, retained content, or host backpressure. The callback observes the actual active loop without starting another one; World3D view timing remains a separate overlapping observation, not GPU completion or presentation timing.
+
+## Retained native numeric readouts — 2026-11-28
+
+Keep an already committed HUD text raster during asynchronous word preparation, coalescing requests to avoid starvation. Non-actionable numeric pick bindings opt in by default; choose retainLastText explicitly for other short readouts. Action captions, style changes, empty words, failures and hidden/closed text retain strict lifecycle semantics.
+
+## Canvas text in Safari on iPhone — 2026-11-28
+
+The text-input example can draw its registration form on iPhone Safari when a newly created 2D canvas omits default context attributes or drawing properties. The text provider checks transparency and the requested color space. The example reports a failed first draw and retries unfinished text when it redraws.
+
+## Scoped Play input, native screen verification and attached World3D — 2026-11-28
+
+Keep logical mouse contacts and button chords during browser pointer lock without illegal native capture. Expose explicit pointer-lock completion and cancellation with an optional raw-movement request, and scoped gameplay shortcuts that leave menu and page navigation intact. Report clipped scroll controls and direct native semantic targets on the Play and World3D surfaces, including declared visual occluders and actual hit-test obstructions. Add a public attached Play3D entry that draws a borrowed configured world on the same engine clock without changing renderer ownership or defaults.
+
+## Reuse clipping work in shared 2D rendering — 2026-11-28
+
+Sibling draws can share the resolved clip stack. Strictly convex clipped triangles and quads use a bounded fast path. WebGPU sets the full viewport and scissor once per geometry pass. WebGPU and WebGL2 encode fully visible, axis-aligned fills and unit-UV images directly. For partially clipped shapes, consecutive clip edges that contain the shape can share one budget check, preserving vertex order and the original limits.
+
+## Read the supplied Spine binary byte window — 2026-11-28
+
+A binary skeleton can be supplied as a subarray of a larger file, including a Node.js Buffer view. The loader reads exactly the supplied bytes and rejects a truncated skeleton even when its missing bytes follow the view.
+
+## One sRGB byte table — 2026-11-28
+
+The written table of the linear-light value of each sRGB byte now lives once, in `@egret/contracts` as `decodeSRGBByte`. The runtime's Graphics fills and shapes, the engine's bitmap text and particles, and the shared colour and effects preparation all import it from there, instead of keeping three copies. `tools/sync-srgb-byte-tables.mjs` is gone, because there is nothing left to copy. The numbers are the same: `tests/srgb-byte-table.test.mjs` still holds them to their recorded digest, and the shared frame digests are unchanged. The engine's public entries do not export the function.
+
+## Wait for observable startup readiness before ordinary game verification — 2026-11-28
+
+The ordinary game verifier waits within a bounded startup deadline for a visible canvas, a nonblank composed picture and frame progress, instead of sampling a fixed 2.5 seconds after navigation. A game can declare window.egretGame.ready as a boolean to defer verification while its initial scene is preparing. Unmarked pages use best-effort browser observations and settled local asset requests. Reports include the startup outcome and elapsed time; a timeout does not run blind input or substitute a scripted pass. The optional --startup-timeout sets the deadline in milliseconds. Script-only build checks and multi-screen routes retain their own contracts.
+
+## Keep the native editing field focused in a variable-height catalogue — 2026-11-28
+
+Clicking an editable row now keeps the caret in the native field. A pending font replacement rechecks all editors before switching any of them. The 50,000-row text-editing example covers cancelled and failed font loads, a theme change and real font reflow on both browser backends.
+
+## Optional browser audio and controller hosts — 2026-11-28
+
+Play starts without built-in sound when the browser provides neither standard nor legacy WebKit Web Audio, while explicit required audio retains its error. Browser audio accepts the legacy constructor and the optional browser controller adapter treats absent or permission-blocked input as disconnected, without inventing input or swallowing unrelated failures.
+
+## Retain and resize WebKit 2D presentation reliably — 2026-11-28
+
+WebGL2 games and World3D's 2D overlay using on-demand rendering now retain their drawing buffer on WebKit. A changed scene or awaited texture is presented on its first accepted draw; an unchanged scene retains that picture without a second submit. Continuous rendering and non-WebKit browsers keep the original context attributes. Low-level shared WebGL2 hosts may request `preserveDrawingBuffer: true`, with the same actual-attribute qualification. The real WebKit screenshot regression covers a BrowserGame, Play, and a transparent overlay. WebKit also keeps the first visible WebGL2 backing during orientation or screen-size changes in both render modes. The existing GPU resolve maps the working texture to that backing; the stage, CSS size, effects and input still follow the logical frame. Explicit low-level `presentationResize: 'stable'` rejects exact-size readback; default direct hosts are unchanged. A second actual WebKit regression checks portrait and landscape, transparent clears, effects and both color spaces.
+
+## Stable WebGL2 World3D presentation across adaptive resize — 2026-11-28
+
+Mobile Apple WebKit page canvases now use stable presentation by default through createWorld3DApp. After the first displayed frame, the WebGL2 renderer can resize its internal scene target and present its encoded output through one GPU-only texture-sampling pass to an unchanged canvas backing. The actual scene renderSize drives camera aspect, dynamic resolution and quality adjustments. Explicit caller render targets, low-level direct defaults, WebGPU and automatic OffscreenCanvas behavior are unchanged. A real browser fixture verifies visible pixels against live GL readback across resize, recovery, post-processing, transparency, orientation and the adaptive app.
+
+## Budgeted WebGL2 World3D geometry preparation — 2026-11-28
+
+Prepare an explicit deduplicated geometry list in cooperative bounded slices, using the same GPU cache as normal draws. The operation does not draw or link programs, preserves touched GL bindings, and stops on cancellation, resource disposal or context generation changes. Completed resources retain the normal cache lifetime.
+
+## Native World3D interface controls, text and frame observations — 2026-11-28
+
+Add fixed-centre movement geometry with safe reconfiguration and opt-in release-inside or tap activation for action controls, retaining the existing defaults. Forward overlay hover and wheel input while preserving blank-scene pointer routing and clearing lost ownership. Project native display markers through the World3D overlay with measured footprints and per-edge safe margins. Add measured BrowserGame paragraph labels with explicit font candidates and line caps, plus immutable fixed-glyph bitmap font pages for changing counters without rerasterizing text. Expose opt-in 2D and 3D frame timing, including accepted submissions and backpressure, for cross-layer diagnostics; these CPU/browser observations do not certify GPU execution or compositor presentation.
+
+## Submit an independent World3D view after the 2D frame — 2026-11-28
+
+Play and the browser frame loop offer an opt-in same-frame afterFrame callback. A World3D view can keep its clock updates in their original phase and defer the latest draw to drawPending, retaining actual submission acceptance, pause, disposal and failure semantics. This can reduce cross-context WebGL2 synchronization when a transparent 2D host overlays an independent 3D canvas, without skipping resource validation or introducing another animation loop.
+
+## Native management UI paragraph capacity, forms and positioned notices — 2026-11-28
+
+Keep the default paragraph cache capacity and permit explicit bounded entry/pending budgets up to 128 for large native views. Add browser text-file exchange, native selectable dialogs and view-owned text editing with focus/lifetime ownership. Add optional safe-area anchored, skinned, passive foreground toasts with bounded wrapping, close handles and persistent notices. Existing default toast appearance and timing are retained.
+
+## Run both original Egret 5.3 native display interfaces — 2026-11-27
+
+Select the native display interface from the original engine. Package original scripts with classic JavaScript semantics and share the Android player’s texture ownership and touch dispatch across both interfaces.
+
+## Support original 5.x native login controls — 2026-11-27
+
+Original EUI input fields paint empty backgrounds and borders and keep prompts out of the Android editor. Native color matrices update shared display subtrees. A commercial 5.3.10 client reached server selection on a Fold7 and restored local input after restart.
+
+## Open original Egret 5 scripts in the Android player — 2026-11-27
+
+Package original engine modules, EUI, RES and game scripts in their original order. The native display binding shares the current player, texture lifecycle and storage. The guide lists the tested original 5.3.10 operations and the host services a project must supply.
+
+## Rust encodes packaged Android resource chunks — 2026-11-27
+
+The shared native library encodes the player's 64 KiB chunks into padded Base64. Built-in arm64 NEON preserves the vector path. Existing JavaScript and Android consumers keep the same bytes, exceptions and resource lifecycle.
+
+## Android GLES3 renders filtered 2D subtrees — 2026-11-27
+
+Android projects can use `services.capabilities.subtreeEffects` to detect native support for isolated color matrices, blur, glow and outlines. The player preserves group order in live frames and recordings. Existing games without these effects keep their previous frame format.
+
+## Choose Android V8 by game requirements — 2026-11-27
+
+The arm64 player uses Javet 6.0.4 and V8 15.8.62.52. A game can declare Intl and WebAssembly when selecting its host, and can opt into a compact, signed standalone Release APK.
+
+## Rebuild editable classic themes and update games on a development phone — 2026-11-27
+
+Regenerate EUI factories with the original compiler, review project-owned methods, open classic text and texture assets on both hosts, and transfer changed game files to an installed Android debug player.
+
+## Run classic gameplay APIs on the browser and Android player — 2026-11-27
+
+Compare direct game references with the original SDK declarations. Share resource reads and frame events within a game, preserve classic layout and formatted text, and use the same HTTP, socket and channel callbacks on desktop and Android.
+
+## Migrate a two-player EraserSanGuoSha match — 2026-11-27
+
+The eraser-table profile imports the original client rules, cards and local Socket.IO connection. Both desktop clients can play to a server-confirmed winner and receive the next deal.
+
+## Egret Engine 7.0.3 release and installation — 2026-11-27
+
+The release guide covers the browser, migration and Android Runtime changes and pins 7.0.3 installation commands. Release verification now builds the three browser registry archives from the same verified snapshot. GitHub Packages checks the published tag, commit and manifest before adding a version.
+
+## Check short folding-phone viewports and native overlay targets — 2026-11-27
+
+Add the Fold7 cover-screen landscape Chrome viewport (873 × 325 CSS pixels, DPR 2.625, no stand-in insets) to the default screen set, keeping the existing unfolded profile. Include actual native World3D overlay control hit rectangles even where a control is unnamed or a semantic range has no activate action; omit disabled controls and non-control pointer panels.
+
+## First iOS Runtime host for 2D quad scenes — 2026-11-27
+
+A JavaScriptCore and Metal sample uses the Rust project-frame decoder to render the existing 40-card scene. Mac builds produce separate simulator and unsigned device applications. The verification receipt distinguishes simulator Metal availability from physical iPhone testing.
+
+## Inspect classic 5.3 projects and rebuild editable conversions — 2026-11-27
+
+Review script order, missing assets, theme declarations and host dependencies before conversion. Rebuild an edited conversion against its recorded engine and project ID, then compare changed inputs and gameplay.
+
+## Inspect Web migration and original Android packaging from one project — 2026-11-27
+
+Compare target-specific next actions, script order and limits, source locations for host calls and an observed native startup failure.
+
+## Build, run and hand over a migrated Android game — 2026-11-27
+
+Compile ordered classic scripts, page large MovieClip atlases and reuse scene and text resources. Register scoped channel and network services, cache V8 script compilation and rebuild the Android application from an editable game using a portable kit.
+
+## Responsive confirmations, selected tab semantics and screen-state verification — 2026-11-27
+
+Native Play confirmations wrap long questions and action names within the safe area and can use a game-specific skin. Named tablists and tab buttons expose the application’s selected state to semantic trees and browser projection without changing button input. An explicit trusted local --prepare module can bring each --screens sample to a later game scene, report the scene name and fail if readiness or native-control reporting fails. Responsive view variant rebuilds keep the semantic modal root in its original order, preserving upper-dialog focus and cancellation across orientation changes.
+
+## Record physical verification of recent screen, UI and World3D changes — 2026-11-27
+
+The consolidated report inventories 32 merged Claude-named PRs through #516, records Windows RTX 5090 Laptop and Fold7 Adreno 830 hardware observations, preserves the original views-helper focus assertion failure and identifies remaining platform and formal performance limits.
+
+## Burst particles at multiple sites with one mesh rebuild — 2026-11-27
+
+The optional 2D particle emitter adds burstAtMany(sites), with a public ParticleBurstSite type. It validates the entire input first, preserves the sequential seeded emission, particle limit and refused counts, and synchronously publishes one final mesh instead of rebuilding after each site. Existing burst(count) keeps its behavior.
+
+## Keep paused world and effects aligned when the screen changes — 2026-11-27
+
+Play reprojects the world and effects layers before arrange on a screen change, including while paused. The camera and last presented shake offsets are retained, so resizing or turning the phone cannot leave the paused world clipped or displaced behind a correctly placed UI. It does not advance the simulation or sample another shake.
+
+## Find playable games, the native build kit and the 7.0.3 product review — 2026-11-27
+
+The entry pages link directly to the community game showcase, Android signing and handoff, legacy migration and the iOS simulator project. The product review records tested routes, outstanding host and device requirements, and the mixed-scene lifecycle evidence.
+
+## Check signed Android releases before an in-place update — 2026-11-27
+
+Compare the application IDs, version codes and signing certificates of two local standalone APKs. The receiver guide includes a two-release Fold7 test with saved progress and a corrected host callback.
+
+## Screen checks can follow a play route and inspect checkpoints — 2026-11-27
+
+`egret verify --screens --play <script>` runs the existing play script separately on each screen. Await `player.checkpoint(name)` at stable states to collect tinted screenshots and the same screen findings. Native control geometry waits for a fresh receipt, including when simulation is paused; if it stops reporting, the capture fails instead of passing stale geometry. An unsafe checkpoint or script failure fails only that screen and the run, and the other profiles continue. Pixel sampling now reads CSS pixels at every device pixel ratio. The default title-only screen check and single-window verification remain available.
+
+## Browser semantic projection follows a resized logical stage — 2026-11-27
+
+`projection.sync({ width, height })` updates the logical stage dimensions in place, without replacing its DOM nodes, semantic identities or active descendant. Use the current frame dimensions when a play stage expands or turns. Ordinary `sync()` still measures CSS geometry, using the last valid dimensions; invalid sizes are refused without disturbing a live projection.
+
+## Avoid redundant normalization of qualified shared mesh triangles — 2026-11-27
+
+Reuse the canonical corners after nondegenerate authored and placed winding agree. Replay the exact original tuple and predicate charges or take the general path when budget admission fails. Packed output, clipping, UV qualification and refusal ordering stay unchanged.
+
+## Resilient pinned Windows toolchain preparation — 2026-11-27
+
+M0 prepares one verified PowerShell archive for Windows and all four test shards, with exact cache reuse, run-local artifact reuse, alternate release transport, optional managed HTTPS mirror and bounded retries. Fixed toolchain verification and protected merge checks remain required.
+
+## Native World3D overlay rendering and UI controls — 2026-11-27
+
+Retain unchanged overlay frames while keeping the clock and input active; add optional single-page WebGL2 batching that omits the expensive multi-page shader while preserving the parallel startup path, plus measured startup phases. Add independent overlay scale and screen checks, a bounded image admission queue, responsive managed roots and post-attachment controls.
+
+## Compare coding agents on twelve fixed briefs — 2026-11-26
+
+tools/agent-bench.mjs starts each of twelve briefs, one per kind of game and in English or Chinese, with egret new, and scores what an agent leaves: health out of 100 from the game's tests, egret check, a browser run with its engine warnings and its engine notes; how much of the starter it replaced; and the asks of the brief and the recipe, which a person marks after playing. The untouched starter scores 100 for health and 0% for change, so health alone does not say a game was made. knowledge-base/en/docs/agent-bench.md gives the protocol for Codex and Claude Code.
+
+## Agent playtest, project repair and QR preview — 2026-11-26
+
+Check the first meaningful action and restart in verify-game, apply a scoped project transaction to a failed revision and preview the same passing build by QR on a phone.
+
+## Run a game for an agent, and hear every warning — 2026-11-26
+
+node vendor/egret.mjs verify runs a game in a headless browser through tools/verify-game.mjs, which the engine copy now carries with pngjs, and the report lists the engine's warnings as engineWarnings: a page with globalThis.__egretAgent is told every warning, whether or not the game gave onWarning. play adds the warning PLAY_MADE_EVERY_FRAME when update made a text, a shape or a sprite in each of the last 60 frames.
+
+## Sixteen guide cards learnt from the games — 2026-11-26
+
+The guide has sixteen more cards drawn from the engine notes and fixes of the games repository: page buttons beside play, a turned table, resolution, moving shapes, swarms, still backgrounds, a rhythm clock, many labels, wrapping, play's shapes, tints, changing pixels, a map under the camera, sequence markers, tile boards and toon figures. Each was checked against the current engine: five were rewritten where the engine had changed, and the frame times of the performance cards were measured again.
+
+## The mouse-only input and bitmap button are deprecated — 2026-11-26
+
+createMouseInput and createBitmapButton of @egret/engine/web/input are marked deprecated and keep working unchanged. New code takes contacts from the browser pointer input, which also gives touch, pen and every mouse button, and makes buttons with createActionControl, picking their looks with selectUiSkin.
+
+## Check a game for common mistakes before running it — 2026-11-26
+
+node vendor/egret.mjs check reads a game's own files for the mistakes agents make most with the engine. It reports names an entry does not export (with the entry that does or the nearest name), specifiers that are not entries, entries missing from the engine copy or the page's import map, engine files imported by path, text or textures made every frame, workarounds for faults the copy has fixed, unguarded localStorage writes and engine notes the copy has resolved. Each finding names its card.
+
+## The guide in every game, as one command — 2026-11-26
+
+The engine copy that tools/vendor-game.mjs writes into a game now carries the guide and node vendor/egret.mjs: guide, card, list and explain, which gives an error code's sentence in English and Chinese with its cards. The guide's index names areas, each listing its own cards, so it stays small as cards are added.
+
+## Egret Migrate 0.3 for dynamic EUI and native skeletal animation — 2026-11-26
+
+Convert supported EXML bindings, state overrides and project-defined list renderers. Preserve legacy release-target coordinates, event-based resource groups and single-line text bounds. Play supported DragonBones 5.x region rigs with selective scale inheritance, held poses and additive slots on the native display tree.
+
+## Egret Migrate 0.2 static EUI and native region animation — 2026-11-26
+
+Import static EXML skins and RES atlas subkeys, normalize supported legacy PNGs offline, and convert admitted DragonBones 5.x region rigs to native Egret 7 playback. Provide a reproducible old/new gameplay, animation and save benchmark.
+
+## Egret Migrate 0.4 for multi-screen Egret 5 games — 2026-11-26
+
+Import matched Egret 5.1.7 projects, inline button skins, row-major tile layouts and scrollable level maps. Reuse fixed-height list renderers, preserve skinned touch targets and release offscreen text rasters while retaining the display tree.
+
+## Egret Migrate 0.5 imports a two-player network lobby — 2026-11-26
+
+Import the Egret 5.0.14 EraserSanGuoSha lobby and room from a local checkout. Keep the original EUI classes, four EXML skins and the project's Socket.IO client through server-confirmed match entry.
+
+## Egret Migrate for classic 5.2 Web 2D clients — 2026-11-26
+
+Install a local migration CLI, inspect and convert supported source projects with RES planning and project transactions, compare both builds in verify-game and preview the passing build by QR.
+
+## Start a game folder for an agent with one command — 2026-11-26
+
+node tools/egret.mjs new <folder> --target web|mobile|wechat|steam makes a small whole game to start from: rules in src/rules.mjs tested in Node, the picture drawn with play, an engine copy with the guide, and AGENTS.md, CLAUDE.md and a Claude Code skill that say how to work on it for that target. A game can make another beside it from its own engine copy.
+
+## Admission-aware render preparation and opt-in recovery — 2026-11-26
+
+BrowserFrameLoop, BrowserGame and Play accept an optional beforeRender callback after the pending-frame check, plus an explicit bounded renderRetry decision. Logic and time are not replayed; default failures and validation remain strict.
+
+## Recipes for fourteen kinds of game — 2026-11-26
+
+The guide's new genre area holds a recipe for each kind of game in the games repository: tower defence, survivors, match-three with cards, physics puzzle, deduction, story sim, RPG, side-scroller, rhythm, management, tabletop, tactics and strategy, 3D action and driving. Each gives the loop, the files, the entries, the cards to read first and what done means, and egret new --genre <kind> puts it first in a new game's AGENTS.md.
+
+## Gestures tell a right click apart — 2026-11-26
+
+createGestures takes onSecondaryTap for a still press of the mouse's right button. Only the primary mouse button, touches and pens make taps, double taps, long presses, drags, swipes and pinches, so a right click no longer counts as a tap and the middle button makes no gesture.
+
+## Many labels on one screen, and labels that end with their display — 2026-11-26
+
+createAtlasLabel of the browser game draws a label's words on a page shared with the words drawn with it, and gives the text cache's place back at once, so a hundred short labels on one screen take a page or two of the 64 images a frame may hold; game.text of play draws this way. A frame that holds more images than a frame may is no longer an error that stops the loop: it is not drawn, and the game goes on. getFrameUsage tells what the last frame held, and onWarning (of the browser game and of play) tells when a frame comes near the limit, when one is not drawn, when labels near the limit of the text cache and when words could not be drawn. A label whose display is disposed, or taken off a parent that is then disposed, now ends and gives back its place in the cache.
+
+## Native view text and input — 2026-11-26
+
+Align single-line UI text to backing pixels without changing layout. Read a current text revision’s readiness and select its typeface. Pointer activations expose their actual stage and local coordinates and optional propagation control; declarative views can specify accessible names, decorative subtrees, actionable panels and clipped bounds.
+
+## One paragraph cache explained, editors that take a font set, vertical titles, and the Node of content builds — 2026-11-26
+
+A second paragraph or text cache on one asset manager is refused with a message that says why: one cache for the manager's life, shared by every paragraph, leaf, label and editor. createUiTextEditor and setStyle take the font set of createBrowserEditorFontProvider itself as style.fontSet, with its families. game.text of play takes { vertical: true } or { vertical: { column } } for titles and seals: top to bottom, columns from right to left, marks turned upright. A content build on another Node than 26.7.0 is refused with the version found and why: the producer's versions are part of every build key and recipe.
+
+## Paragraphs without WebAssembly, and labels in a WeChat mini game — 2026-11-26
+
+createCanvasParagraphProvider in @egret/engine/web/paragraph lays paragraphs out and draws them with a canvas's 2D context, with no WebAssembly and no font bytes. It takes the same requests as the CanvasKit provider: width, lineHeight, textAlign, maxLines, styled runs and text geometry. In headless Chromium with the same Noto fonts, its lines, character boxes, selections and hits matched CanvasKit's. chooseParagraphProvider gives it where WebAssembly is missing, in a mini game or on a device with little memory, and loads CanvasKit only when it is chosen. Labels no longer look for a CanvasRenderingContext2D global, which a mini game lacks: they ask the canvas for a context that measures and fills text. The mini game export now hides the 2D context classes, WebAssembly, CSS and text fields from the game, as a phone does.
+
+## Dense Play menus and controller navigation — 2026-11-26
+
+Hidden Play labels release their borrowed raster and prepare their current words on reveal. BrowserGame exposes label queue, cache and release counts. Declarative modals can use a standard controller to navigate, confirm, dismiss or resume while gameplay is paused.
+
+## Keep Play running when an optional text is blank — 2026-11-26
+
+A named noninteractive text part with an empty or whitespace-only accessible name is omitted from the semantic tree until it has words again, without changing layout or dropping an explicit label. Other semantic roles retain their existing validation.
+
+## Floating touch stick — 2026-11-26
+
+Play games can start the stick at a player's touch within a battlefield area, define a CSS-pixel dead zone, and reserve pause or HUD regions for ordinary input. The first touch keeps control outside the canvas, and lifting, cancellation, pause, or opening a modal or menu clears movement.
+
+## Retain keyed Play rows and bind picture addresses — 2026-11-26
+
+Named Play panels can replace materialized children by stable names, retaining unchanged row subtrees, focus, scroll, resources and surrounding semantic order. Image parts can bind changing addresses; only the latest intent may replace the picture, and queued obsolete requests are dropped. Covers recurring inventory, card and market updates without rebuilding a whole view.
+
+## Touch scrolling follows rotated Play viewports — 2026-11-26
+
+A vertical Play view now checks the touch drag direction and threshold in its viewport's local coordinates. A drag along the viewport scrolls its content without pressing the row, including when the UI is rotated 90 degrees.
+
+## Retained WebGL2 backgrounds in BrowserGame and Play — 2026-11-26
+
+Opt into `staticLayers: true` and place genuine retained WebGL2 layers beneath the ordinary stage. Reuse a baked chunk while moving its placement, replace a changed chunk explicitly, and wake on-demand Play by setting placements. The existing Host limits and context-loss lifecycle remain in force; WebGPU and ordinary rendering are unchanged.
+
+## Taps on sprites drawn by their children, named taps, and the stage's places in play — 2026-11-26
+
+In play, a sprite given to onTap, gestures or a drag source that has children and no hit area of its own is now hit anywhere in its bounds, its children included, as they move; before, only its own drawing counted, so a button whose face was a child could be pressed by the keyboard but never by the mouse. onTap takes { name }: the sprite is then a button of that name in the semantic tree, where it is drawn, left out while hidden, gone with it, and activating it taps it. game.toStage and game.fromStage take a place of the game's units to the stage's, as localToGlobal and hover events give it, and back: with fit 'expand' in a mini game they differ by where the design is.
+
+## CSS-only screen fit notifications and paragraph density in Play views — 2026-11-26
+
+Embedded contain/expand canvases now notify screen listeners when the CSS scale changes even if logical bounds stay fixed. Declarative paragraphs accept an explicit density from 0.25 to 4, defaulting to 1, while retaining logical metrics and the existing raster/cache budgets.
+
+## Queue image parts in Play views — 2026-11-26
+
+Play views with many cold image parts now queue their loads, with up to four declarative loads running at once. Closing or rebuilding a view discards its queued requests.
+
+## Named focus and pointer-only panels in Play views — 2026-11-26
+
+A modal can select an opening control by name, including a target in a scrollable viewport. A view can request and read its native focus directly. Panels can keep pointer taps without taking keyboard or controller focus or exposing an activation through semantics.
+
+## A play3d camera keeps the sides in view when held upright — 2026-11-26
+
+`game.camera.keepWidthBelow` of `play3d`: on a view narrower than this shape (width over height), the camera keeps the angle from side to side that `fov` gives at this shape and shows more above and below. With `keepWidthBelow = 1`, a phone held upright at 393 × 852 sees 55 degrees across, as a square view does, instead of 27; on a view at least that wide, `fov` is unchanged. It is 0 unless set, which keeps `fov` from top to bottom on every shape as before. `game.camera.fov` is the angle the game set; `game.camera.node.fov` the angle drawn.
+
+## A game asks which of its engine notes are fixed — 2026-11-26
+
+guide/resolved.json lists the engine notes of games that the engine has resolved or documented, by topic, with the commit and the card to read. node vendor/egret.mjs notes, run in a game's folder, reads its ENGINE-NOTES.md against the list as it stood at the game's pin and names the workarounds the engine copy no longer needs; --check fails while one is still marked open.
+
+## Check and fill a save from the shape of its defaults — 2026-11-26
+
+shapeOf(defaults, rules) of @egret/engine/kit gives a save store's validate from the shape of a game's defaults: it fills the fields an older save lacks and holds the data to the defaults' types and to rules by path (allowed values, a range, or a check). Twelve games of the games repository wrote this by hand. The guide's list of resolved engine notes gains the save and UI fixes of #424.
+
+## Egret 5's fixed scale modes, and whole pixels for pixel art — 2026-11-26
+
+fit of planScreen, createBrowserGame and play takes 'fixedWidth', 'fixedHeight', 'fixedNarrow' and 'fixedWide', which fill the screen as the stage scale modes of Egret 5 did: the width or the height of the design fixed and the stage's other side following the window, 'fixedNarrow' as 'expand', and 'fixedWide' covering the window with the stage as what it shows. wholeScale: true gives each unit a whole number of device pixels, draws the canvas at a pixel a unit and enlarges it without smoothing, for pixel art. Egret Migrate keeps these four scale modes of a project: stage.stageWidth and stageHeight follow the window, EUI lays its roots out again and the stage dispatches egret.Event.RESIZE.
+
+## Pin a node to the edges of the screen — 2026-11-26
+
+game.pin(node, { right: 16, top: 16 }) of play holds a node of the ui layer against the edges of game.safe, or of game.screen with { area: 'screen' }: one of left, right and centerX across and one of top, bottom and centerY down. Its box is placed at once and again when the screen changes or the box changes size, so a score or a pause button needs no arrange. pinBox and isScreenPin of @egret/engine/web/screen give the same arithmetic to a game of its own.
+
+## Fully clipped 2D images leave the texture budget available — 2026-11-26
+
+Shared frame capture skips page and region accounting for bitmaps and committed raster text it can prove fully outside the active clip. Empty occurrences preserve ordering and partially visible content still counts toward the existing limits.
+
+## Reduce temporary allocations in Spine display geometry — 2026-11-26
+
+Spine converts packed colors directly into Float32 components and passes the Core-owned used UV and index ranges directly to the existing synchronous immutable shared-geometry factory. Captured geometry, animation ordering, validation and display lifetime remain unchanged.
+
+## Reuse bounded Spine display conversion staging — 2026-11-26
+
+Each display can reuse exact-size position and tint staging arrays across draws and poses. Retained typed payload is bounded to 18 KiB per display; larger sizes remain one-use. The existing immutable geometry factory still copies every payload, and staging is released at display disposal.
+
+## Toggles and selection groups take the release policy — 2026-11-26
+
+createToggleControl and createSelectionGroup take activation and tapTolerance, as createActionControl does. With activation 'releaseInside', a press dragged off a switch or an item and released there neither flips it nor selects it. capturedRelease stays the default.
+
+## verify --screens leaves out a modal's backdrop — 2026-11-26
+
+`egret verify --screens` no longer takes the backdrop of a modal view for a control. A node a `play` game takes taps on that covers the whole canvas, such as a modal's backdrop or a "tap anywhere" layer, is not told to `__egretAgent.controls`, and neither is a control it is drawn over. Before, any open question failed every phone with a notch for a control outside the safe part and warned that its buttons covered those of the game. A view's parts now give their nodes their names, so a view's buttons are reported by part name.
+
+## egret verify checks many screens — 2026-11-26
+
+`egret verify --screens` opens a game page on eight screens in headless Chromium: phones with and without a notch, held both ways, a tablet both ways, an unfolded phone and a desktop. It writes a picture of each, with what a notch or a home bar covers in red, and a report. For a `play` game it names the controls that reach outside the safe part, those under 44 CSS pixels on a touch screen and those that cover each other. The engine takes `globalThis.__egretAgent.insets` as the window's insets, which is how the tool stands in for a notch, and `play` tells `__egretAgent.controls` where its controls are. A new phone or WeChat game's Start button is now 96 units tall, 48 CSS pixels on a phone 360 wide.
+
+## Views take tablet parts — 2026-11-26
+
+A view description takes tablet parts, for a screen whose shorter side is 600 CSS pixels or more held wide, and tabletPortrait parts for one held upright, with the same names and kinds as its root. A tablet without them takes the portrait parts upright and the root otherwise; view.variant says which, and the view is built again when it changes. TABLET_SHORT_SIDE of @egret/engine/web/view is the 600.
+
+## A view can keep the game's scale beside uiScale — 2026-11-26
+
+A view description takes `uiScale: false`, which keeps that view at the game's own scale while play's `uiScale` draws the other views at their own size. Parts that lie over the game's world need it, such as tap areas over the tiles of a hand or the squares of a board: scaled apart from the game, they drifted off what they covered. Any other value is refused with `UI_VIEW_INVALID`.
+
+## Views keep their own size on the screen — 2026-11-26
+
+uiScale: { min, max } of play keeps the views of game.show, confirm, hints and loading within those CSS pixels a unit, apart from the game: a large design on a small phone gets larger views, a phone design on a desktop smaller ones. game.uiScale is the factor; a view is planned in an area that much smaller and its root scaled by it, so it fills the same part of the screen.
+
+## WebGL2 2D host builds its programs together — 2026-11-26
+
+With KHR_parallel_shader_compile, the shared WebGL2 host compiles and links all startup and restore programs first and then asks their completion every 8 ms, so startup no longer blocks the page while the driver compiles one program after another. Without the extension, programs are still made one by one, with the page going on between two of them.
+
+## Mini game subpackages, a stricter stand-in, and pictures that load in a mini game — 2026-11-26
+
+export-wechat.mjs takes --subpackage name=folder: game.json names the folder as a subpackage, it is given an entry script, and the report counts the main package (4 MB) apart from each subpackage and from the whole (30 MB). The stand-in of check-minigame.mjs takes WebAssembly, the 2D context classes, FontFace and CSS off the page, makes wx a global as on a phone, and downloads subpackages with wx.loadSubpackage, whose files are only there after. That check found that a picture of the package could not load in a mini game, as the adapter's responses had no body for the engine to read; they now have one.
+
+## Text input through WeChat's keyboard — 2026-11-26
+
+@egret/engine/web/wechat-text-input exports createWechatTextInput. It gives a mini game the object of createBrowserTextInput (open, commit, cancel, setValue, getSnapshot, dispose, with onChange, onCommit and onCancel, multiline and maxLength) and types into the keyboard WeChat shows with wx.showKeyboard. The confirm key commits; a keyboard closed another way ends the session as blur says. A field opened from onCommit keeps its keyboard. The stand-in of check-minigame.mjs now has the keyboard, and window.__keyboard types into it. Pages are unchanged.
+
+## World3D clock restarts after a long stop — 2026-11-26
+
+The World3D display loop re-anchors an oversized first frame after restarting on the same Engine, preserving elapsed gameplay time and resuming on the next frame.
+
+## A triangle mesh shape can be built in a worker and handed back — 2026-11-26
+
+`TriangleMeshShape3D` gains `exportBuffers()`, which gives the shape's own arrays with its hierarchy, for transfer to another thread, and `TriangleMeshShape3D.fromBuffers(buffers)`, which adopts them as they are, with no copy and no rebuild. The arrays are checked first: their types, finite positions, indices in range and a well-formed hierarchy. A worker can now build the collider of a large mesh, such as a streamed terrain tile, without holding the main thread's frame. The adopted shape answers every query and ray exactly as the one that built it.
+
+## A 2D overlay over a 3D scene can fill it on any screen — 2026-11-26
+
+`createWorld3DOverlay` takes `fit: 'expand'` and the fixed modes of Egret 5 (`fixedWidth`, `fixedHeight`, `fixedNarrow`, `fixedWide`), with `portrait` and `insets`. The 2D game then plans its stage as `createBrowserGame` does: the stage follows the 3D canvas, the portrait size applies while it is taller than wide, `game.screen.safe` keeps clear of a notch, and `game.onScreenChange` tells of each change. A 3D game no longer makes its overlay again when the phone turns. `overlay.box` follows the plan, and presses on empty parts of the interface still go on to the scene. `examples/world3d/overlay.html` shows it.
+
+## Gestures and drag and drop — 2026-11-25
+
+The optional entry `@egret/engine/web/gestures` makes taps, double taps, long presses, drags, swipes and two-finger pinches from the contacts pointer input routes to a display object, and `createDragAndDrop` drags a picture of a source onto the innermost accepting target. In play they are `game.gestures(sprite, handlers)` and `game.dragAndDrop()`, in game units.
+
+## Opt-in on-demand drawing for static Play screens — 2026-11-25
+
+Set renderMode to on-demand to retain clean 2D frames while input, resize, asset or text changes and animations continue to draw.
+
+## Rich Play views and browser host options — 2026-11-25
+
+Play views can use the paragraph cache for multilingual wrapping and button descriptions, and show bordered image parts. Browser game images recognize WebP and other browser-supported formats alongside strict PNG. Play can set the 2D drawing buffer density separately from its stage, and semantic projection can follow a letterboxed canvas in a positively scaled page container.
+
+## Declarative view clipping and scroll — 2026-11-25
+
+Play view controls now share transformed and clipped bounds across pointer picking, keyboard navigation, accessibility and UI tests. Vertically scrollable panels support wheel and touch movement, reveal the newly focused item and preserve a clamped scroll position after a refresh.
+
+## Games fill a screen of any shape — 2026-11-25
+
+play and createBrowserGame take fit: 'expand', which keeps the scale at which the design fits and lets the stage reach to the window's edges instead of leaving bars, and a portrait size used while the window is taller than wide. game.screen and game.safe give what the window shows and the part no notch or home bar covers, from the page's safe-area insets or from insets given; arrange(game) runs after setup and whenever the window changes size or turns. Boxes of words, menus, notices and the touch stick are placed in the safe part. planScreen of the new entry @egret/engine/web/screen holds the arithmetic, pointer and hover input map to a stage that changes size, and the WeChat adapter reports WeChat's safe area as the page's insets.
+
+## Guide cards for where a game ships — 2026-11-25
+
+llms.txt now asks for the target before the first screen and links four new guide cards: a web page or shared link, a phone app in a store, a WeChat mini game and a Steam game for computers and the Steam Deck. Each states what that target asks of input, screens, size, saves, services and review, what the engine supplies for it and what it does not (no iOS host, no desktop host or Steamworks bridge), and what to check before shipping. egret-guide answers questions about each target in English and Chinese.
+
+## Guide cards for game screens and gestures — 2026-11-25
+
+Two guide cards route an agent to the new UI layer: `game-screens` (shops, settings, dialogs, red dots, key hints, loading and requests as screens described as data, tested by name) and `gestures` (long press, swipe, pinch and drag and drop). llms.txt points to them and to the screen-fit, screen-stack, gestures, screens-as-data and UI-testing guides.
+
+## A screen stack for pages, popups and dialogs — 2026-11-25
+
+createUiScreenStack of @egret/engine/ui keeps the rules a game with several screens needs: pages that cover the pages under them, popups over them and one modal shown at a time while the others wait, a result given back to whoever opened a screen, a back key that closes what is in front but not the first page, the same promise for a screen opened twice with equal parameters and a refusal with others. It draws nothing: each screen is told through its handle when it is shown, covered, revealed, put in front or closed, so a play game, a managed UI root or data-described screens can each use it.
+
+## Test a UI by the names on it — 2026-11-25
+
+createUiTester of the new entry @egret/engine/ui/testing finds a control by its name in the semantic tree (a name, a role, what it is in, or the n-th of several) and presses it, focuses it or reads its state through the same actions a tap, a key and assistive technology reach. It moves the game's clock with wait, reads the front of the screen stack and presses its back key. A query that names nothing or several, and a press on a disabled control or one behind a dialog, fail with a message that ends with an outline of what the screen held. Checks written this way run in Node without a browser.
+
+## Parts most game screens need — 2026-11-25
+
+Play gains `game.confirm` (questions one at a time, answered by buttons, keys or a pad), `game.hints` (a bar naming keys in the words of the player's device, `game.device`), `game.loading` (counted loading over everything), `game.badges` (red dots that add up along paths, bound to parts with `badge`), `game.compact` (12.3K, 1.2万, without Intl) and `game.request` (what a button sends, once at a time, with `busy` and `error` to show). The logic is also exported by `@egret/engine/web/view`.
+
+## Screens described as data — 2026-11-25
+
+`game.show(description, { state, bind })` of play shows a screen described as data: panels, rows and columns of texts, buttons, bars and toggles, placed in the safe part of the screen, with portrait parts for a phone held upright, drawn in a default skin and kept to the game's state by a table of bindings. Descriptions are checked strictly, and `@egret/engine/web/view` plans them in Node. With `semantics` given to play, each named part is in the semantic tree, so the UI tester presses it by name.
+
+## Continue the Snow Temple yard chapter to Lu Qian — 2026-11-23
+
+The Android example can now play through both fodder-yard parties, open the temple gate and enter Lu Qian’s encounter. Both hosts follow the original chapter rules for movement, health and learned techniques.
+
+## Play the Snow Temple yard duel through to the result — 2026-11-23
+
+The Android example and its browser reference can play the entire encounter with one swordsman, including retaliation, damage to Lin Chong, victory, defeat and restart.
+
+## Resident geometry batches for Android World3D characters — 2026-11-23
+
+The GLES3 player can prepare a skinned encounter across multiple geometry packets while retaining the 2 MiB per-packet limit. The Snow Temple yard example brings Lin Chong and a swordsman into the same fight.
+
+## Carry the Snow Temple yard fight into the next encounter — 2026-11-23
+
+The chapter sample keeps one live game as the first three enemies fall, a manual page offers a lesson and four reinforcements enter. Health and progression carry into the next fight, and defeat can be restarted in place.
+
+## Embedded games share keyboard focus with the page — 2026-11-23
+
+Games started with a parent or canvas now receive keyboard input on their focused canvas. Page buttons keep native keyboard activation, and transparent games show the page through the engine-owned holder.
+
+## Skinned characters in the Android World3D player — 2026-11-22
+
+The GLES3 player animates opaque skinned meshes using resident geometry and shared bone palettes. The Snow Temple example uses the original Lin Chong model, material textures and spear moves.
+
+## Distribute the standalone 2D and World3D browser files on npm — 2026-11-22
+
+@egret/2d and @egret/3d package the matching 7.0.2 ES module and classic browser script. Each carries a bilingual guide and licence notices.
+
+## Egret Engine 7.0.2 — 2026-11-22
+
+The stable 7.0.2 distribution includes a 2D and 3D browser build, five JavaScript packages and an editable starter. The release guide lists the source and verification scope for the Android player and the WeChat export path.
+
+## Fold7 mixed-scene lifecycle and restored images — 2026-11-22
+
+The X-MTouch/2 qualification record now covers 100 scene lifecycles per mobile backend and compares the background, foreground and composed scene after actual graphics loss.
+
+## Package 2D and World3D together for GitHub Packages — 2026-11-22
+
+The @cnedwin/egret-browser collection packages the four browser scripts from one release. The default and /2d entries load 2D, and /3d includes World3D. The installation guide covers scope-specific GitHub authentication.
+
 ## Verify Android replay during an eight-car Rally start — 2026-11-22
 
 The Android player guide records the measured bridge traffic, recording size and native replay cadence during a 210-frame driving sequence on a Galaxy Z Fold7, including steering, draw order and EGL recovery.
