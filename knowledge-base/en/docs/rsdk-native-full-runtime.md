@@ -53,8 +53,10 @@ Build with the existing native exporters and the shared browser reference. Devic
 
 ### Scoped hardware results (2026-11-30)
 
-[Device record](../../../verification/devices/rsdk-native-full-runtime-r1-20261130.json). RTX 5090 Laptop ANGLE D3D11 GLES3 presented the three actual E3DB material/HUD states: nine analytical probes differ by at most one channel value; both EGR6 and EGR2 recovery are pixel-exact. The original two-bone pennant plus instances matches the ordinary reference pixel-for-pixel at both poses; bone-only updates upload no geometry batches or instance rows. Seven E3DA compatibility states also passed.
+[Device record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-full-runtime-r1-20261130.json). RTX 5090 Laptop ANGLE D3D11 GLES3 presented the three actual E3DB material/HUD states: nine analytical probes differ by at most one channel value; both EGR6 and EGR2 recovery are pixel-exact. The original two-bone pennant plus instances matches the ordinary reference pixel-for-pixel at both poses; bone-only updates upload no geometry batches or instance rows. Seven E3DA compatibility states also passed.
 
 The prepared FPS fixture keeps 189,652 triangles and six world draws. On Fold7 (Android 17, trimmed V8 GLES3 Release APK), cutout interaction changes 33,607 of 1,616,240 compared pixels; automatic versus explicit grouping, background recovery and reopen have zero differences. Camera and cutout-only changes do not re-upload geometry or instance rows. Short submission-interval p95 is 8.590–9.792 ms across the sampled states (180 samples after 30 warmup), not a controlled browser/native performance comparison. Desktop hardware WebGL2 and WebGPU both pass the same cutout, grouping and reopen route.
 
 Neither physical iPhone nor physical HarmonyOS has been qualified for this R1 frame in this record; no complete native parity or sustained power claim is made.
+
+Commercial DevEco ARM64 Release HAP built successfully (9,374,810 bytes, unsigned). A connected Pura 70 Ultra runs HarmonyOS 7 / API 26; the available provision does not cover the separate QA bundle. No app was overwritten or installed.

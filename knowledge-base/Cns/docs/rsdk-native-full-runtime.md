@@ -53,8 +53,10 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 
 ### 限定硬件实测（2026-11-30）
 
-[设备记录](../../../verification/devices/rsdk-native-full-runtime-r1-20261130.json)。RTX 5090 Laptop ANGLE D3D11 GLES3 实际绘制三个 E3DB 材质／HUD 状态：九个分析像素探针最大通道误差为 1；EGR6 与 EGR2 恢复均逐像素一致。原始双骨骼旗帜带实例组合，在两种姿态下均与普通参照逐像素一致；仅更新骨骼时零几何批及实例行上传。七个 E3DA 兼容状态也通过。
+[设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-full-runtime-r1-20261130.json)。RTX 5090 Laptop ANGLE D3D11 GLES3 实际绘制三个 E3DB 材质／HUD 状态：九个分析像素探针最大通道误差为 1；EGR6 与 EGR2 恢复均逐像素一致。原始双骨骼旗帜带实例组合，在两种姿态下均与普通参照逐像素一致；仅更新骨骼时零几何批及实例行上传。七个 E3DA 兼容状态也通过。
 
 准备好的 FPS 样例保持 189,652 个三角形与六次世界绘制。Fold7（Android 17，裁剪 V8 GLES3 Release APK）剪裁交互改变 1,616,240 个比较像素中的 33,607 个；自动与显式实例分组、后台恢复与重开均无像素差异。仅镜头及剪裁变化不重传几何或实例行。各采样状态的短时提交间隔 p95 为 8.590–9.792 ms（30 预热后 180 样本），不代表受控浏览器／原生性能对照。桌面硬件 WebGL2 和 WebGPU 均通过相同剪裁、分组与重开路线。
 
 本记录未验收实体 iPhone 或实体 HarmonyOS 上的 R1 帧；不宣称完整原生等价或持续功耗优势。
+
+商用 DevEco 已成功构建 ARM64 Release HAP（9,374,810 字节，未签名）。已连接 Pura 70 Ultra，HarmonyOS 7／API 26；现有签名配置不覆盖独立测试包，未覆盖或安装任何应用。
