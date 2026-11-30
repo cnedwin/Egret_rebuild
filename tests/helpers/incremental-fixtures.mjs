@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isolatedGitEnvironment } from '../../tools/contribution-metadata.mjs';
+import { EVIDENCE_TOOLS } from '../../tools/lib/evidence-lane.mjs';
 export function fixture() {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'egret incremental ')));
   const git = (...args) => {
@@ -100,19 +101,19 @@ export function baselineFixture() {
       fs.mkdirSync(path.join(f.root, 'packages', name, area), { recursive: true });
   const pin = f.pin('packages/project/src/value.ts');
   f.put(
-    'tools/spritesheet-boundary.mjs',
+    'tools/evidence/spritesheet-boundary.mjs',
     'const graphPins = ' +
       JSON.stringify([pin]) +
       ';\nconst configurationPins = [];\nconst ss1AtlasGraphSuccessor = [];\nconst m11WarmSubmissionGraphSuccessor = [];\nconst m12IncrementalRenderingGraphSuccessor = [];\nconst m13SharedRenderingGraphSuccessor = [];\n'
   );
   f.put(
-    'tools/browser-png-boundary.mjs',
+    'tools/evidence/browser-png-boundary.mjs',
     'const acceptedSnapshot = ' +
       JSON.stringify({ graph: [pin], stablePins: [] }) +
       ';\nconst atlasGraphSuccessor = [];\nconst m11WarmSubmissionGraphSuccessor = [];\nconst m12IncrementalRenderingGraphSuccessor = [];\nconst m13SharedRenderingGraphSuccessor = [];\n'
   );
   f.put(
-    'tools/sequence-playback-boundary.mjs',
+    'tools/evidence/sequence-playback-boundary.mjs',
     'const seqpbPackages = [];\nconst seqpbStableEntries = ' +
       JSON.stringify([pin]) +
       ';\nconst seqpbConfigurations = [];\nconst m13SequenceInterfaceSuccessor = [];\n'
@@ -135,7 +136,7 @@ export function baselineFixture() {
     };
     f.put('tools/' + stem + '-policy.json', JSON.stringify(policy));
     f.put(
-      'tools/' + stem + '-boundary.mjs',
+      'tools/evidence/' + stem + '-boundary.mjs',
       'const policyPin = ' +
         JSON.stringify(f.pin('tools/' + stem + '-policy.json')) +
         ';\n' +
@@ -152,12 +153,12 @@ export function baselineFixture() {
     })
   );
   f.put(
-    'tools/atlas-import-boundary.mjs',
+    'tools/evidence/atlas-import-boundary.mjs',
     'const inventoryPin = ' +
       JSON.stringify(f.pin('tests/types/atlas-import-diagnostic-expectations.json')) +
       ';\nconst m11WarmSubmissionGraphSuccessor = [];\nconst m12IncrementalRenderingGraphSuccessor = [];\nconst m13SharedRenderingGraphSuccessor = [];\n'
   );
-  for (const owner of ['tools/spritesheet-boundary.mjs', 'tools/browser-png-boundary.mjs'])
+  for (const owner of ['tools/evidence/spritesheet-boundary.mjs', 'tools/evidence/browser-png-boundary.mjs'])
     f.put(
       owner,
       fs.readFileSync(path.join(f.root, owner), 'utf8') +
@@ -227,13 +228,13 @@ export function compilerFixture() {
     put('node_modules/' + name + '/index.js', 'throw Error("must never execute compiler or dependency");\n');
   }
   for (const [name, kind] of specs) {
-    put('tools/' + name + '-types.mjs', 'throw Error("must never execute strict gate");\n');
+    put('tools/evidence/' + name + '-types.mjs', 'throw Error("must never execute strict gate");\n');
     const v = {
       ...(['atlas-import', 'atlas-frame'].includes(name) ? {} : { schemaVersion: 1 }),
       kind: kind + '_ACTUAL_STRICT_DIAGNOSTICS',
       status: 'OBSERVED_FROZEN_TS7_DIAGNOSTICS',
       inputPins: [
-        'tools/' + name + '-types.mjs',
+        'tools/evidence/' + name + '-types.mjs',
         'packages/engine/dist/index.d.ts',
         'node_modules/typescript/index.js',
         'node_modules/@typescript/typescript-win32-x64/index.js'
@@ -262,7 +263,7 @@ export function compilerFixture() {
   const fixture = pin('tests/types/sample.ts'),
     config = pin('tests/types/tsconfig.sample.json');
   for (const name of ['browser-png', 'spritesheet', 'sequence-playback', 'byte-writer', 'nine-slice', 'scene3d']) {
-    put('tools/' + name + '-types.mjs', 'throw Error("never run gate");');
+    put((EVIDENCE_TOOLS.includes(name + '-types') ? 'tools/evidence/' : 'tools/') + name + '-types.mjs', 'throw Error("never run gate");');
     let v = { schemaVersion: 1 };
     if (['browser-png', 'spritesheet', 'sequence-playback'].includes(name)) {
       Object.assign(v, {

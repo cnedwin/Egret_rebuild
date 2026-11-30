@@ -59,7 +59,7 @@ function isolated(action){
   }
   for(const name of packages)copy(path.join(repository,'packages',name),'packages/'+name);
   const policy=JSON.parse(readFileSync(path.join(repository,'tests/types/atlas-import-diagnostic-expectations.json'),'utf8')).sourcePolicy;
-  const files=new Set(['tools/atlas-import-boundary.mjs','tools/lib/file-identity.mjs','tools/lib/world3d-boundary.mjs','tools/lib/shared-webgl2-frame-pins.mjs','tools/lib/sequence-preserve-pins.mjs','tests/types/atlas-import-diagnostic-expectations.json',...policy.configurationPins.map(pin=>pin.path)]);
+  const files=new Set(['tools/evidence/atlas-import-boundary.mjs','tools/lib/file-identity.mjs','tools/lib/world3d-boundary.mjs','tools/lib/shared-webgl2-frame-pins.mjs','tools/lib/sequence-preserve-pins.mjs','tests/types/atlas-import-diagnostic-expectations.json',...policy.configurationPins.map(pin=>pin.path)]);
   for(const file of files)if(!copied.some(row=>row.path===file))copy(path.join(repository,file),file);
   const resolver=createRequire(path.join(repository,'packages/project/package.json'));
   const jsonc=realpathSync(resolver.resolve('jsonc-parser'));
@@ -68,7 +68,7 @@ function isolated(action){
   for(const name of packages)symlinkSync(path.join(root,'packages',name),path.join(root,'node_modules/@egret',name),process.platform==='win32'?'junction':'dir');
   const baseline=inventory(root);
   assert.deepEqual(baseline,copied.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0),'Every physical copied file retains its complete original bytes');
-  const run=()=>spawnSync(process.execPath,[path.join(root,'tools/atlas-import-boundary.mjs')],{cwd:root,env:environment,windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
+  const run=()=>spawnSync(process.execPath,[path.join(root,'tools/evidence/atlas-import-boundary.mjs')],{cwd:root,env:environment,windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024});
   accepted(run());action({root,run,baseline});
  }catch(cause){primary={cause};}
  finally{try{
@@ -113,7 +113,7 @@ for(const [name,relative,code,mutate]of controls)test('ATLAS-M11 '+name,()=>isol
 
 // The current 62 rows cannot hide a changed historical predecessor row.
 test('ATLAS-M12 tampered M1.1 predecessor is refused before current graph derivation',()=>isolated(({root,run,baseline})=>{
- const relative='tools/atlas-import-boundary.mjs',file=path.join(root,relative),before=readFileSync(file);
+ const relative='tools/evidence/atlas-import-boundary.mjs',file=path.join(root,relative),before=readFileSync(file);
  const original='bf33f8aa63f14103ff947f79f77527a28dfd0cf15468cc84abda6c8cd15007e0';
  const text=before.toString('utf8');assert.equal(text.split(original).length,2);
  try{
@@ -137,7 +137,7 @@ for (const [relative, mode] of [["packages/contracts/src/SharedGeometry2D.ts","m
   }finally{writeFileSync(file,before);assert.deepEqual(inventory(root),baseline);accepted(run());}
  }));
 test('ATLAS-M13 tampered M1.2 predecessor cannot authorize the current graph',()=>isolated(({root,run,baseline})=>{
- const relative='tools/atlas-import-boundary.mjs',file=path.join(root,relative),before=readFileSync(file),text=before.toString('utf8');
+ const relative='tools/evidence/atlas-import-boundary.mjs',file=path.join(root,relative),before=readFileSync(file),text=before.toString('utf8');
  const match=/const m12IncrementalRenderingGraphSuccessor = (\[[^\n]+\]);/.exec(text);assert.ok(match);
  const original=match[1],rows=JSON.parse(original);rows[0].sha256=(rows[0].sha256[0]==='0'?'1':'0')+rows[0].sha256.slice(1);
  try{
@@ -164,7 +164,7 @@ for (const [relative,mode] of [["packages/engine/dist/web/webgl2.d.ts","missing"
 
 // The M1.4 stage must authenticate the retained M1.3 graph before replacing six rows.
 test('ATLAS-M14 refuses a tampered complete M1.3 predecessor',()=>isolated(({root,run,baseline})=>{
- const relative='tools/atlas-import-boundary.mjs',file=path.join(root,relative),before=readFileSync(file),text=before.toString();
+ const relative='tools/evidence/atlas-import-boundary.mjs',file=path.join(root,relative),before=readFileSync(file),text=before.toString();
  const match=/const m13SharedRenderingGraphSuccessor = (\[[^\n]+\]);/.exec(text);assert.ok(match);
  const original=match[1],rows=JSON.parse(original);rows[0].sha256=(rows[0].sha256[0]==='0'?'1':'0')+rows[0].sha256.slice(1);
  try{

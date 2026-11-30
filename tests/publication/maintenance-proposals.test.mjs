@@ -9,14 +9,14 @@ test('baseline proposals retain distinct declaration references and never edit s
   const m = await maintenance(),
     f = baselineFixture();
   try {
-    const original = fs.readFileSync(path.join(f.root, 'tools/spritesheet-boundary.mjs'));
+    const original = fs.readFileSync(path.join(f.root, 'tools/evidence/spritesheet-boundary.mjs'));
     f.put('packages/project/src/value.ts', 'export const value = 2;\n');
     const p = m.prepareBaselineReview(f.root);
     assert.equal(p.status, 'review-required');
     const rows = p.declarations.flatMap(x => x.rows).filter(x => x.expected.path === 'packages/project/src/value.ts');
     assert.equal(rows.length, 3);
     assert.ok(rows.every(x => x.identity === 'different' && x.current.sha256 !== x.expected.sha256));
-    assert.deepEqual(fs.readFileSync(path.join(f.root, 'tools/spritesheet-boundary.mjs')), original);
+    assert.deepEqual(fs.readFileSync(path.join(f.root, 'tools/evidence/spritesheet-boundary.mjs')), original);
     assert.equal(m.verifyMaintenanceProposal(f.root, p), true);
   } finally {
     f.close();
@@ -31,8 +31,8 @@ test('baseline proposal recheck rejects new ignored output and changed owner byt
     assert.throws(() => m.verifyMaintenanceProposal(f.root, p), /changed/i);
     fs.unlinkSync(path.join(f.root, 'packages/project/dist/new.js'));
     f.put(
-      'tools/spritesheet-boundary.mjs',
-      fs.readFileSync(path.join(f.root, 'tools/spritesheet-boundary.mjs'), 'utf8') + '// changed owner\n'
+      'tools/evidence/spritesheet-boundary.mjs',
+      fs.readFileSync(path.join(f.root, 'tools/evidence/spritesheet-boundary.mjs'), 'utf8') + '// changed owner\n'
     );
     assert.throws(() => m.verifyMaintenanceProposal(f.root, p), /changed/i);
   } finally {
@@ -43,7 +43,7 @@ test('baseline parser refuses duplicate or executable declarations without evalu
   const m = await maintenance(),
     f = baselineFixture();
   try {
-    const file = 'tools/spritesheet-boundary.mjs',
+    const file = 'tools/evidence/spritesheet-boundary.mjs',
       original = fs.readFileSync(path.join(f.root, file), 'utf8');
     f.put(file, original + 'const graphPins = [];\n');
     assert.throws(() => m.prepareBaselineReview(f.root), /declaration/i);
@@ -71,7 +71,7 @@ test('baseline missing paths are distinct from wrong spelling and malformed pins
     assert.throws(() => m.prepareBaselineReview(f.root), /spelling/i);
     fs.unlinkSync(path.join(f.root, 'packages/project/src/Value.ts'));
     f.put(
-      'tools/spritesheet-boundary.mjs',
+      'tools/evidence/spritesheet-boundary.mjs',
       'const graphPins = [{"path":"../foreign","bytes":0,"sha256":"' +
         '0'.repeat(64) +
         '"}];\nconst configurationPins = [];\nconst ss1AtlasGraphSuccessor = [];\n'
@@ -166,7 +166,7 @@ test('baseline reader refuses comment and template decoys and accepts indented r
   const m = await maintenance(),
     f = baselineFixture();
   try {
-    const file = 'tools/spritesheet-boundary.mjs',
+    const file = 'tools/evidence/spritesheet-boundary.mjs',
       original = fs.readFileSync(path.join(f.root, file), 'utf8');
     f.put(file, original.replace('const graphPins', '  const graphPins'));
     assert.equal(m.prepareBaselineReview(f.root).declarations[0].rows.length, 1);
@@ -204,7 +204,7 @@ test('raw pin field order does not imply baseline drift or catalog demotion', as
     f = baselineFixture();
   try {
     const reorder = pin => ({ sha256: pin.sha256, bytes: pin.bytes, path: pin.path });
-    const file = 'tools/spritesheet-boundary.mjs',
+    const file = 'tools/evidence/spritesheet-boundary.mjs',
       original = fs.readFileSync(path.join(f.root, file), 'utf8');
     f.put(
       file,
@@ -244,24 +244,29 @@ test('complete graph proposals expose unlisted code separately from named succes
     }
     const successors = p.declarations.filter(x => x.binding.includes('Successor')).map(x => [x.owner, x.binding]);
     const historical = [
-      ['tools/spritesheet-boundary.mjs', 'ss1AtlasGraphSuccessor'],
-      ['tools/browser-png-boundary.mjs', 'atlasGraphSuccessor'],
-      ...['tools/spritesheet-boundary.mjs', 'tools/browser-png-boundary.mjs', 'tools/atlas-import-boundary.mjs'].map(
-        owner => [owner, 'm11WarmSubmissionGraphSuccessor']
-      ),
-      ...['tools/spritesheet-boundary.mjs', 'tools/browser-png-boundary.mjs', 'tools/atlas-import-boundary.mjs'].map(
-        owner => [owner, 'm12IncrementalRenderingGraphSuccessor']
-      ),
-      ['tools/bitmap-binding-ticket-boundary.mjs', 'm12IncrementalOwnershipSuccessor']
+      ['tools/evidence/spritesheet-boundary.mjs', 'ss1AtlasGraphSuccessor'],
+      ['tools/evidence/browser-png-boundary.mjs', 'atlasGraphSuccessor'],
+      ...[
+        'tools/evidence/spritesheet-boundary.mjs',
+        'tools/evidence/browser-png-boundary.mjs',
+        'tools/evidence/atlas-import-boundary.mjs'
+      ].map(owner => [owner, 'm11WarmSubmissionGraphSuccessor']),
+      ...[
+        'tools/evidence/spritesheet-boundary.mjs',
+        'tools/evidence/browser-png-boundary.mjs',
+        'tools/evidence/atlas-import-boundary.mjs'
+      ].map(owner => [owner, 'm12IncrementalRenderingGraphSuccessor']),
+      ['tools/evidence/bitmap-binding-ticket-boundary.mjs', 'm12IncrementalOwnershipSuccessor']
     ];
     const shared = [
-      ...['tools/spritesheet-boundary.mjs', 'tools/browser-png-boundary.mjs', 'tools/atlas-import-boundary.mjs'].map(
-        owner => [owner, 'm13SharedRenderingGraphSuccessor']
-      ),
-      ...['tools/bitmap-resource-slot-boundary.mjs', 'tools/bitmap-binding-ticket-boundary.mjs'].map(owner => [
-        owner,
-        'm13InterfaceRawSuccessor'
-      ])
+      ...[
+        'tools/evidence/spritesheet-boundary.mjs',
+        'tools/evidence/browser-png-boundary.mjs',
+        'tools/evidence/atlas-import-boundary.mjs'
+      ].map(owner => [owner, 'm13SharedRenderingGraphSuccessor']),
+      ...['tools/evidence/bitmap-resource-slot-boundary.mjs', 'tools/evidence/bitmap-binding-ticket-boundary.mjs'].map(
+        owner => [owner, 'm13InterfaceRawSuccessor']
+      )
     ];
     assert.deepEqual(
       successors.filter(([, binding]) => !binding.startsWith('m13')),
@@ -305,11 +310,12 @@ test('policy replacement is exposed as a link difference and invalidates old pro
     f.put(file, fs.readFileSync(path.join(f.root, file), 'utf8') + '\n');
     assert.throws(() => m.verifyMaintenanceProposal(f.root, p), /changed/);
     assert.equal(
-      m.prepareBaselineReview(f.root).policyLinks.find(x => x.owner === 'tools/bitmap-resource-slot-boundary.mjs').row
-        .identity,
+      m
+        .prepareBaselineReview(f.root)
+        .policyLinks.find(x => x.owner === 'tools/evidence/bitmap-resource-slot-boundary.mjs').row.identity,
       'different'
     );
-    const owner = 'tools/bitmap-resource-slot-boundary.mjs',
+    const owner = 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       ownerSource = fs.readFileSync(path.join(f.root, owner), 'utf8');
     f.put(
       owner,
@@ -355,7 +361,7 @@ test('Host pair observations distinguish base, current, neither and missing with
       const pairs = proposal.successorPairs.filter(row => row.binding === 'imageResidencySuccessors');
       assert.deepEqual(
         pairs.map(row => row.owner),
-        ['tools/spritesheet-boundary.mjs', 'tools/browser-png-boundary.mjs']
+        ['tools/evidence/spritesheet-boundary.mjs', 'tools/evidence/browser-png-boundary.mjs']
       );
       assert.ok(pairs.every(row => row.rows.length === 1));
       return pairs;
@@ -366,7 +372,7 @@ test('Host pair observations distinguish base, current, neither and missing with
     f.put(target, '');
     p = m.prepareBaselineReview(f.root);
     assert.ok(historicalPairs(p).every(x => x.rows[0].identity === 'neither'));
-    for (const owner of ['tools/spritesheet-boundary.mjs', 'tools/browser-png-boundary.mjs'])
+    for (const owner of ['tools/evidence/spritesheet-boundary.mjs', 'tools/evidence/browser-png-boundary.mjs'])
       f.put(
         owner,
         fs
@@ -437,7 +443,7 @@ test('Host pairs refuse hidden path overrides, malformed arms and duplicate path
   const m = await maintenance(),
     f = baselineFixture();
   try {
-    const file = 'tools/spritesheet-boundary.mjs',
+    const file = 'tools/evidence/spritesheet-boundary.mjs',
       raw = fs.readFileSync(path.join(f.root, file), 'utf8'),
       pin = f.pin('packages/engine/src/value.ts'),
       arm = { bytes: pin.bytes, sha256: pin.sha256 },

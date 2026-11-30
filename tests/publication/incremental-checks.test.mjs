@@ -184,7 +184,7 @@ test('compiler observations bind uninterpreted provenance fields and gate source
     assert.throws(() => m.verifyCompilerProposal(f.root, p), /changed/);
     const fresh = m.prepareCompilerReview(f.root);
     assert.equal(fresh.status, 'review-required');
-    f.put('tools/linear-layout-types.mjs', 'throw Error("changed source is not executed");');
+    f.put('tools/evidence/linear-layout-types.mjs', 'throw Error("changed source is not executed");');
     assert.throws(() => m.verifyCompilerProposal(f.root, fresh), /changed/);
   } finally {
     f.close();
@@ -364,7 +364,7 @@ function inlineCompilerFixture({ m15 = false, m12 = false } = {}) {
     'display-container-remove-children-types',
     'sequence-playback-types'
   ]) {
-    const file = 'tools/' + name + '.mjs',
+    const file = 'tools/evidence/' + name + '.mjs',
       current = m33StrictPredecessor(file, fs.readFileSync(new URL('../../' + file, import.meta.url))),
       raw = Buffer.from(current.toString().replace(m12BootstrapAfter, m15BootstrapAfter));
     f.put(file, m12 ? current : m15 ? raw : Buffer.from(raw.toString().replace(m15BootstrapAfter, m15BootstrapBefore)));
@@ -587,7 +587,9 @@ test('condition disagreements remain observations and never silently replace his
     assert.equal(condition.historyAgreement, true);
     assert.equal(condition.successorAgreement, false);
     assert.equal(condition.admission, 'not-evaluated');
-    const declarations = r.declarations.filter(x => x.owner === 'tools/display-container-child-index-types.mjs');
+    const declarations = r.declarations.filter(
+      x => x.owner === 'tools/evidence/display-container-child-index-types.mjs'
+    );
     assert.equal(declarations.length, 2);
     assert.notEqual(declarations[0].rows[0].expected.sha256, declarations[1].rows[0].expected.sha256);
   } finally {
@@ -627,9 +629,9 @@ test('M1.1 maintenance keeps three explicit successor owners and cross-owner gra
     f.put(file, 'export {};\n');
     const pin = f.pin(file);
     const owners = [
-      'tools/spritesheet-boundary.mjs',
-      'tools/browser-png-boundary.mjs',
-      'tools/atlas-import-boundary.mjs'
+      'tools/evidence/spritesheet-boundary.mjs',
+      'tools/evidence/browser-png-boundary.mjs',
+      'tools/evidence/atlas-import-boundary.mjs'
     ];
     for (const owner of owners) {
       const raw = fs.readFileSync(path.join(f.root, owner), 'utf8');
@@ -708,13 +710,13 @@ test('M1.2 compiler maintenance keeps both complete sequence source pairs and sa
     );
     assert.equal(condition.admission, 'not-evaluated');
     const revision = baseline.inlinePolicies.sourceRevisions.find(
-      row => row.current.path === 'tools/sequence-playback-types.mjs'
+      row => row.current.path === 'tools/evidence/sequence-playback-types.mjs'
     );
     assert.equal(revision.selection, 'm14-strict-current');
     assert.notDeepEqual(revision.base, revision.current);
     assert.equal(revision.base.bytes, 17296);
     assert.equal(revision.base.sha256, '8b2d266f7aacd680f7a1581afb2ea1a1381f02fc44cd70b340ee8961c7584222');
-    const groups = baseline.declarations.filter(row => row.owner === 'tools/sequence-playback-types.mjs');
+    const groups = baseline.declarations.filter(row => row.owner === 'tools/evidence/sequence-playback-types.mjs');
     assert.equal(groups.find(row => row.selector === 'expectedCurrentSourcePins').rows[0].identity, 'different');
     assert(
       groups.find(row => row.selector === 'm12IncrementalSourcePins').rows.every(row => row.identity === 'different')
@@ -752,9 +754,9 @@ test('M1.2 maintenance retains complete successor owners and historical cross-ow
     f.put(file, 'export {};\n');
     const pin = f.pin(file);
     const owners = [
-      'tools/spritesheet-boundary.mjs',
-      'tools/browser-png-boundary.mjs',
-      'tools/atlas-import-boundary.mjs'
+      'tools/evidence/spritesheet-boundary.mjs',
+      'tools/evidence/browser-png-boundary.mjs',
+      'tools/evidence/atlas-import-boundary.mjs'
     ];
     for (const owner of owners) {
       const raw = fs.readFileSync(path.join(f.root, owner), 'utf8');
@@ -766,7 +768,7 @@ test('M1.2 maintenance retains complete successor owners and historical cross-ow
         )
       );
     }
-    const bbt = 'tools/bitmap-binding-ticket-boundary.mjs',
+    const bbt = 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       owned = f.pin('packages/engine/src/value.ts');
     f.put(
       bbt,
@@ -839,9 +841,9 @@ test('M1.3 maintenance retains complete graph groups and both interface pair arm
     const current = f.pin(file),
       base = { ...current, bytes: 0, sha256: '0'.repeat(64) };
     const owners = [
-      'tools/spritesheet-boundary.mjs',
-      'tools/browser-png-boundary.mjs',
-      'tools/atlas-import-boundary.mjs'
+      'tools/evidence/spritesheet-boundary.mjs',
+      'tools/evidence/browser-png-boundary.mjs',
+      'tools/evidence/atlas-import-boundary.mjs'
     ];
     for (const owner of owners)
       f.put(
@@ -854,9 +856,9 @@ test('M1.3 maintenance retains complete graph groups and both interface pair arm
           )
       );
     const interfaces = [
-      ['tools/sequence-playback-boundary.mjs', 'm13SequenceInterfaceSuccessor'],
-      ['tools/bitmap-resource-slot-boundary.mjs', 'm13InterfaceStableSuccessor'],
-      ['tools/bitmap-binding-ticket-boundary.mjs', 'm13InterfaceProjectedSuccessor']
+      ['tools/evidence/sequence-playback-boundary.mjs', 'm13SequenceInterfaceSuccessor'],
+      ['tools/evidence/bitmap-resource-slot-boundary.mjs', 'm13InterfaceStableSuccessor'],
+      ['tools/evidence/bitmap-binding-ticket-boundary.mjs', 'm13InterfaceProjectedSuccessor']
     ];
     for (const [owner, binding] of interfaces)
       f.put(
@@ -945,9 +947,9 @@ test('M1.4 maintenance records only the three named WebGL2 graph successors', as
     f.put(file, 'export {};\n');
     const current = f.pin(file);
     const owners = [
-        'tools/spritesheet-boundary.mjs',
-        'tools/browser-png-boundary.mjs',
-        'tools/atlas-import-boundary.mjs'
+        'tools/evidence/spritesheet-boundary.mjs',
+        'tools/evidence/browser-png-boundary.mjs',
+        'tools/evidence/atlas-import-boundary.mjs'
       ],
       binding = 'm14WebGL2GraphSuccessor';
     const historical = m.prepareBaselineReview(f.root);
@@ -1002,7 +1004,7 @@ test('M1.4 strict bootstrap preserves complete sequence history and refuses unre
   const m = await compilerTool(),
     f = inlineCompilerFixture();
   try {
-    const file = 'tools/sequence-playback-types.mjs',
+    const file = 'tools/evidence/sequence-playback-types.mjs',
       raw = fs.readFileSync(path.join(f.root, file)),
       text = raw.toString();
     const before =
@@ -1048,47 +1050,47 @@ test('M1.5 strict bootstrap admits nine exact revisions and preserves both prede
   try {
     const expected = [
       {
-        'path': 'tools/bitmap-resource-slot-types.mjs',
+        'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
         'predecessor': { 'bytes': 11184, 'sha256': '2f1c767bc1701c5bcf087b7eb48857006334ffc36c205a82cf81d9fa2b857315' },
         'current': { 'bytes': 11184, 'sha256': 'c97f8b75d9103477c7f5e5932f0fb75e588d42eec31a73e6f66327fae9275eaf' }
       },
       {
-        'path': 'tools/bitmap-binding-ticket-types.mjs',
+        'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
         'predecessor': { 'bytes': 13887, 'sha256': '1e80a8a04ae0b35dd1084762172aed96e966fe3a3e9e47a86da383cd853bfb32' },
         'current': { 'bytes': 13887, 'sha256': 'b36874eaab10b6c275424584d062b599f8e14a215336a7722e9a3783190a8782' }
       },
       {
-        'path': 'tools/linear-layout-types.mjs',
+        'path': 'tools/evidence/linear-layout-types.mjs',
         'predecessor': { 'bytes': 11073, 'sha256': '1d9a07307a4725eb8234cbb062f23474c2c4ce28ef0a43706a041cecbe246085' },
         'current': { 'bytes': 11073, 'sha256': '89cf1e6e5fd099871ff0d7388df1b0b6e6accd36c78aef9aa33e1e5426fa71c3' }
       },
       {
-        'path': 'tools/bitmap-button-types.mjs',
+        'path': 'tools/evidence/bitmap-button-types.mjs',
         'predecessor': { 'bytes': 17175, 'sha256': '74c55fbc100d49ed03278b2d8eb85d4833379a8219c932fce5325ec9cd448fe1' },
         'current': { 'bytes': 17175, 'sha256': '919546bc07a51a78d499ae070618d7000e2d87774ad4af3c8a540b395924bbb8' }
       },
       {
-        'path': 'tools/display-anchor-offsets-types.mjs',
+        'path': 'tools/evidence/display-anchor-offsets-types.mjs',
         'predecessor': { 'bytes': 16526, 'sha256': '04fcc94308c627433412348d9088fb98d032808d9029ef5e8fc154cf28868ae4' },
         'current': { 'bytes': 16526, 'sha256': '9d37f5989501d97094b25a0d9130f98c906cdc60bea4b1f9a042279b7279f90c' }
       },
       {
-        'path': 'tools/display-container-add-child-at-types.mjs',
+        'path': 'tools/evidence/display-container-add-child-at-types.mjs',
         'predecessor': { 'bytes': 18718, 'sha256': '64d67885a2c91e19beda887da12a44d09938d71afceff3c001a6cf51c4523563' },
         'current': { 'bytes': 18718, 'sha256': 'f25ded3a21e455bfc45d5181025d7fd6dcd43cd666a08bc246855fce4452ee91' }
       },
       {
-        'path': 'tools/display-container-child-index-types.mjs',
+        'path': 'tools/evidence/display-container-child-index-types.mjs',
         'predecessor': { 'bytes': 17112, 'sha256': 'eea91a2a74aaf1a7d210a923106afd305e0028bd29a24482f9669a368d2c689f' },
         'current': { 'bytes': 17112, 'sha256': 'fb2d518381df6f41795f198c5b353b03fc194361151bbdd5963fde78e7f38929' }
       },
       {
-        'path': 'tools/display-container-remove-children-types.mjs',
+        'path': 'tools/evidence/display-container-remove-children-types.mjs',
         'predecessor': { 'bytes': 15268, 'sha256': 'df1dd4a369ac4d19f892aed8d684e5097f86935f470e6f02deed48c5c3f20159' },
         'current': { 'bytes': 15268, 'sha256': 'f03e8cfc77240d8ea40021333bf13e56cc15e0e0f469442fd6a72dee7e5bd31b' }
       },
       {
-        'path': 'tools/sequence-playback-types.mjs',
+        'path': 'tools/evidence/sequence-playback-types.mjs',
         'predecessor': { 'bytes': 19255, 'sha256': '904cc980cc1ae6bc8542ea37cf5f876020c8ba5576fd6f3066536e35de33c6b6' },
         'current': { 'bytes': 19255, 'sha256': '6dffcc40c3654db9c9faa2f9983eafea7b6e91960aab20f279b0f5caba9a66be' }
       }
@@ -1147,33 +1149,53 @@ test('M1.5 maintenance keeps three graph groups and seventeen pair roles beside 
     f = baselineFixture();
   try {
     const owners = [
-      'tools/spritesheet-boundary.mjs',
-      'tools/browser-png-boundary.mjs',
-      'tools/atlas-import-boundary.mjs'
+      'tools/evidence/spritesheet-boundary.mjs',
+      'tools/evidence/browser-png-boundary.mjs',
+      'tools/evidence/atlas-import-boundary.mjs'
     ];
     const roles = [
-        ['tools/spritesheet-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
-        ['tools/spritesheet-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
-        ['tools/browser-png-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
-        ['tools/browser-png-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
-        ['tools/atlas-import-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
-        ['tools/atlas-import-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
-        ['tools/sequence-playback-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
-        ['tools/sequence-playback-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
-        ['tools/bitmap-resource-slot-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
-        ['tools/bitmap-resource-slot-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
-        ['tools/bitmap-binding-ticket-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
-        ['tools/bitmap-binding-ticket-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
-        ['tools/sequence-playback-boundary.mjs', 'm15SequenceInterfaceSuccessor', 'raw-pair-observation-only'],
-        ['tools/bitmap-resource-slot-boundary.mjs', 'm15InterfaceRawSuccessor', 'raw-pair-observation-only'],
+        ['tools/evidence/spritesheet-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
+        ['tools/evidence/spritesheet-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
+        ['tools/evidence/browser-png-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
+        ['tools/evidence/browser-png-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
+        ['tools/evidence/atlas-import-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
+        ['tools/evidence/atlas-import-boundary.mjs', 'm15ResourceAtlasPackageSuccessor', 'raw-pair-observation-only'],
+        ['tools/evidence/sequence-playback-boundary.mjs', 'm15ResourcePackageSuccessors', 'raw-pair-observation-only'],
         [
-          'tools/bitmap-resource-slot-boundary.mjs',
+          'tools/evidence/sequence-playback-boundary.mjs',
+          'm15ResourceAtlasPackageSuccessor',
+          'raw-pair-observation-only'
+        ],
+        [
+          'tools/evidence/bitmap-resource-slot-boundary.mjs',
+          'm15ResourcePackageSuccessors',
+          'raw-pair-observation-only'
+        ],
+        [
+          'tools/evidence/bitmap-resource-slot-boundary.mjs',
+          'm15ResourceAtlasPackageSuccessor',
+          'raw-pair-observation-only'
+        ],
+        [
+          'tools/evidence/bitmap-binding-ticket-boundary.mjs',
+          'm15ResourcePackageSuccessors',
+          'raw-pair-observation-only'
+        ],
+        [
+          'tools/evidence/bitmap-binding-ticket-boundary.mjs',
+          'm15ResourceAtlasPackageSuccessor',
+          'raw-pair-observation-only'
+        ],
+        ['tools/evidence/sequence-playback-boundary.mjs', 'm15SequenceInterfaceSuccessor', 'raw-pair-observation-only'],
+        ['tools/evidence/bitmap-resource-slot-boundary.mjs', 'm15InterfaceRawSuccessor', 'raw-pair-observation-only'],
+        [
+          'tools/evidence/bitmap-resource-slot-boundary.mjs',
           'm15InterfaceProjectedSuccessor',
           'transformed-pair-raw-observation-only'
         ],
-        ['tools/bitmap-binding-ticket-boundary.mjs', 'm15InterfaceRawSuccessor', 'raw-pair-observation-only'],
+        ['tools/evidence/bitmap-binding-ticket-boundary.mjs', 'm15InterfaceRawSuccessor', 'raw-pair-observation-only'],
         [
-          'tools/bitmap-binding-ticket-boundary.mjs',
+          'tools/evidence/bitmap-binding-ticket-boundary.mjs',
           'm15InterfaceProjectedSuccessor',
           'transformed-pair-raw-observation-only'
         ]
@@ -1305,32 +1327,32 @@ test('M1.5 maintenance reads six exact source owners and refuses unreviewed post
   try {
     const expected = [
       {
-        'path': 'tools/spritesheet-boundary.mjs',
+        'path': 'tools/evidence/spritesheet-boundary.mjs',
         'bytes': 185549,
         'sha256': 'bfb4fb02f29cd66442a6f5124c1e209d87b305550ec5a48978c104f09163fb3f'
       },
       {
-        'path': 'tools/browser-png-boundary.mjs',
+        'path': 'tools/evidence/browser-png-boundary.mjs',
         'bytes': 191467,
         'sha256': 'ce40f1363774bec52a053a5a0b2001aab2f3e4701b49e822e1a61097c7a4299d'
       },
       {
-        'path': 'tools/atlas-import-boundary.mjs',
+        'path': 'tools/evidence/atlas-import-boundary.mjs',
         'bytes': 90249,
         'sha256': '4dee83aecfeb345647356ee3a8f5aef36e6b984333dcd8699ff40bfd7de6d581'
       },
       {
-        'path': 'tools/sequence-playback-boundary.mjs',
+        'path': 'tools/evidence/sequence-playback-boundary.mjs',
         'bytes': 43012,
         'sha256': '2d95757ddd9c3a6d1762fd44ba02461ef92504690f2e1e4c342a5f6d71f10a62'
       },
       {
-        'path': 'tools/bitmap-resource-slot-boundary.mjs',
+        'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
         'bytes': 38244,
         'sha256': '1a4046d1bd5003714ca030ade053f412c98ca1f787d35357b823a12005e791a3'
       },
       {
-        'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+        'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
         'bytes': 44823,
         'sha256': '690d56e1eb726d55990d6a8cd37b2215b1f3bb44430ca5c54abc67cdcffe8026'
       }
@@ -1488,17 +1510,17 @@ test('M1.2 hotpath metadata keeps three exact current graph owners beside immuta
   try {
     const owners = [
       {
-        'path': 'tools/spritesheet-boundary.mjs',
+        'path': 'tools/evidence/spritesheet-boundary.mjs',
         'bytes': 192441,
         'sha256': 'ecab5b53ef95905ccc0d497d22ae21f0fdcdb722af9a131fcdc8f33a28322345'
       },
       {
-        'path': 'tools/browser-png-boundary.mjs',
+        'path': 'tools/evidence/browser-png-boundary.mjs',
         'bytes': 198282,
         'sha256': '76ff8a040936e5eace5eff3c94f3da733d512328f0fde507b958c8d32012413e'
       },
       {
-        'path': 'tools/atlas-import-boundary.mjs',
+        'path': 'tools/evidence/atlas-import-boundary.mjs',
         'bytes': 97146,
         'sha256': '67b80c84cbfd35c511e739c6afb2d64c80ebe9abf03ecf54cdc68b3f3dc3c5f5'
       }
@@ -1560,8 +1582,8 @@ test('M1.2 hotpath metadata keeps three exact current graph owners beside immuta
 // Execute only the exact tool-local metadata selector, with real retained JSON declarations.
 test('M1.2 hotpath PNG selector admits a complete group and preserves assigned missing or drift paths', () => {
   const text = m33BoundaryHistory(
-    fs.readFileSync(new URL('../../tools/browser-png-boundary.mjs', import.meta.url)),
-    'tools/browser-png-boundary.mjs'
+    fs.readFileSync(new URL('../../tools/evidence/browser-png-boundary.mjs', import.meta.url)),
+    'tools/evidence/browser-png-boundary.mjs'
   ).toString();
   const literal = name => {
     const anchor = 'const ' + name + ' = ',
@@ -1756,7 +1778,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
   try {
     const expected = [
         {
-          'path': 'tools/bitmap-resource-slot-types.mjs',
+          'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
           'predecessor': {
             'bytes': 11184,
             'sha256': 'c97f8b75d9103477c7f5e5932f0fb75e588d42eec31a73e6f66327fae9275eaf'
@@ -1764,7 +1786,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 11184, 'sha256': 'e368d684d0fcaa7ad64539464110f8313cd8e17f2769421cd534953064317629' }
         },
         {
-          'path': 'tools/bitmap-binding-ticket-types.mjs',
+          'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
           'predecessor': {
             'bytes': 13887,
             'sha256': 'b36874eaab10b6c275424584d062b599f8e14a215336a7722e9a3783190a8782'
@@ -1772,7 +1794,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 13887, 'sha256': 'c59ec5a76da98fae8389671152ef38ae07653ce6b8680443b3a05c89061753f9' }
         },
         {
-          'path': 'tools/linear-layout-types.mjs',
+          'path': 'tools/evidence/linear-layout-types.mjs',
           'predecessor': {
             'bytes': 11073,
             'sha256': '89cf1e6e5fd099871ff0d7388df1b0b6e6accd36c78aef9aa33e1e5426fa71c3'
@@ -1780,7 +1802,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 11073, 'sha256': 'aecf36d5290b8691cb08b838a008767300f1d62793dfaf3a482ff349cf87f369' }
         },
         {
-          'path': 'tools/bitmap-button-types.mjs',
+          'path': 'tools/evidence/bitmap-button-types.mjs',
           'predecessor': {
             'bytes': 17175,
             'sha256': '919546bc07a51a78d499ae070618d7000e2d87774ad4af3c8a540b395924bbb8'
@@ -1788,7 +1810,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 17175, 'sha256': '38049fb026e9602a5666709a6995a83d619e55f4ff69c777bd282fcc4f13a594' }
         },
         {
-          'path': 'tools/display-anchor-offsets-types.mjs',
+          'path': 'tools/evidence/display-anchor-offsets-types.mjs',
           'predecessor': {
             'bytes': 16526,
             'sha256': '9d37f5989501d97094b25a0d9130f98c906cdc60bea4b1f9a042279b7279f90c'
@@ -1796,7 +1818,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 16526, 'sha256': 'ec55c864f05220560e9bf1dec478bb4ec9654cdf643230d2fe029dcfc9e2633a' }
         },
         {
-          'path': 'tools/display-container-add-child-at-types.mjs',
+          'path': 'tools/evidence/display-container-add-child-at-types.mjs',
           'predecessor': {
             'bytes': 18718,
             'sha256': 'f25ded3a21e455bfc45d5181025d7fd6dcd43cd666a08bc246855fce4452ee91'
@@ -1804,7 +1826,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 18718, 'sha256': '39dbbc65ab64ddc2f9f4cf92333f689d8a8998e20277d9a327bf7ecd179e9fbe' }
         },
         {
-          'path': 'tools/display-container-child-index-types.mjs',
+          'path': 'tools/evidence/display-container-child-index-types.mjs',
           'predecessor': {
             'bytes': 17112,
             'sha256': 'fb2d518381df6f41795f198c5b353b03fc194361151bbdd5963fde78e7f38929'
@@ -1812,7 +1834,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 17112, 'sha256': '74c3722cb43b203b46e7aed2f442f34e220849be55a92dc165e48af29c156a0f' }
         },
         {
-          'path': 'tools/display-container-remove-children-types.mjs',
+          'path': 'tools/evidence/display-container-remove-children-types.mjs',
           'predecessor': {
             'bytes': 15268,
             'sha256': 'f03e8cfc77240d8ea40021333bf13e56cc15e0e0f469442fd6a72dee7e5bd31b'
@@ -1820,7 +1842,7 @@ test('M1.2 strict bootstrap keeps nine exact current sources and reverses only i
           'current': { 'bytes': 15268, 'sha256': '08abd88096100f2dc45f0b197cdde72baf55bfff93e34c6f1e508c7ef0fa7514' }
         },
         {
-          'path': 'tools/sequence-playback-types.mjs',
+          'path': 'tools/evidence/sequence-playback-types.mjs',
           'predecessor': {
             'bytes': 19255,
             'sha256': '6dffcc40c3654db9c9faa2f9983eafea7b6e91960aab20f279b0f5caba9a66be'
@@ -1902,7 +1924,7 @@ test('M3.1 current compiler metadata proves exact UI source inverses and refuses
       current = collect();
     assert.equal(current.inlinePolicies.sourceRevisions.filter(row => row.selection === 'm31-ui-current').length, 10);
     assert.equal(m.verifyCompilerProposal(f.root, current, { inlinePolicies: true }).status, 'current-inputs');
-    const file = 'tools/linear-layout-types.mjs',
+    const file = 'tools/evidence/linear-layout-types.mjs',
       raw = fs.readFileSync(path.join(f.root, file));
     try {
       f.put(file, Buffer.concat([raw, Buffer.from('// unregistered UI wrapper\n')]));
@@ -1927,9 +1949,9 @@ test('M3.3 keyboard maintenance preserves exact current pairs and three bounded 
       current = collect();
     assert.equal(current.successorPairs.filter(row => row.binding === 'm33KeyboardPackagePairs').length, 6);
     const expandedOwners = new Set([
-      'tools/spritesheet-boundary.mjs',
-      'tools/browser-png-boundary.mjs',
-      'tools/atlas-import-boundary.mjs'
+      'tools/evidence/spritesheet-boundary.mjs',
+      'tools/evidence/browser-png-boundary.mjs',
+      'tools/evidence/atlas-import-boundary.mjs'
     ]);
     const sourcePairs = current.successorPairs.filter(row => row.binding === 'm33KeyboardSourcePairs');
     assert.equal(sourcePairs.length, 6);
@@ -2237,7 +2259,7 @@ test('authored scene type input keeps the previous compiler observation and reje
   try {
     for (const selection of [
       authoredSceneCompilerFixtureHistory,
-      authoredSceneStrictCallerHistory.find(row => row.path === 'tools/bitmap-resource-slot-types.mjs')
+      authoredSceneStrictCallerHistory.find(row => row.path === 'tools/evidence/bitmap-resource-slot-types.mjs')
     ]) {
       const file = selection.path;
       const importedGlbAnimationRaw = fs.readFileSync(new URL('../../' + file, import.meta.url));
@@ -2435,9 +2457,9 @@ test('controls maintenance exposes seven exact pairs and three additions per own
     f = baselineFixture();
   try {
     for (const file of [
-      'tools/spritesheet-boundary.mjs',
-      'tools/browser-png-boundary.mjs',
-      'tools/atlas-import-boundary.mjs'
+      'tools/evidence/spritesheet-boundary.mjs',
+      'tools/evidence/browser-png-boundary.mjs',
+      'tools/evidence/atlas-import-boundary.mjs'
     ])
       f.put(file, fs.readFileSync(new URL('../../' + file, import.meta.url)));
     const current = m.prepareBaselineReview(f.root);

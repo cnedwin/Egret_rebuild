@@ -59,7 +59,7 @@ GitHub reported zero statuses and zero check runs, with combined state pending; 
 
 ## Reproduction, origin and limits
 
-Use pinned repository tools and built public entries. `node examples/nine-slice-bitmap-headless.mjs` is the recording example; `node tools/nine-slice-bitmap-types.mjs` is the strict type gate. Full publication uses the existing required prepush and affected browser gates; [native input and CLI](nine-slice-bitmap-native-verifier.md) are qualified separately.
+Use pinned repository tools and built public entries. `node examples/nine-slice-bitmap-headless.mjs` is the recording example; `node tools/evidence/nine-slice-bitmap-types.mjs` is the strict type gate. Full publication uses the existing required prepush and affected browser gates; [native input and CLI](nine-slice-bitmap-native-verifier.md) are qualified separately.
 
 First-party code/documents, original fixture pixels and literal expectations use Apache-2.0. Independently authored Egret NS1/resource/display/capture mechanisms supply the reused contracts; the increment introduces no third-party dependency. AI assistance and independent source/saved-result review are scoped engineering contributions. New first-party text uses canonical UTF-8 without BOM, LF and one final newline; full owner-relative paths and raw hashes retain exact identity. Upstream originals, sealed snapshots and historical evidence remain byte-preserved.
 

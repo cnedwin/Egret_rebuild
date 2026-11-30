@@ -21,7 +21,8 @@ test('EL01 the lane names existing tools and test files, each once, and cannot b
     assert.ok(Object.isFrozen(list) && list.length > 0);
     assert.equal(new Set(list).size, list.length);
   }
-  for (const tool of EVIDENCE_TOOLS) assert.ok(fs.existsSync(path.join(root, 'tools', tool + '.mjs')), tool);
+  for (const tool of EVIDENCE_TOOLS)
+    assert.ok(fs.existsSync(path.join(root, 'tools', 'evidence', tool + '.mjs')), tool);
   for (const file of EVIDENCE_TESTS) {
     assert.match(file, /^tests\/[a-z0-9]+\/[a-z0-9-]+\.test\.mjs$/);
     assert.ok(fs.existsSync(path.join(root, file)), file);
@@ -106,23 +107,23 @@ test('EL05 a tool or test file that refuses is reported as stale, and one that c
     fs.writeFileSync(path.join(owned, relative), text);
   };
   try {
-    put('tools/holds.mjs', "console.log('PASS');\n");
-    put('tools/refuses.mjs', "throw new Error('RECORDED_IDENTITY: differs: packages/x/src/a.ts');\n");
-    put('tools/exits.mjs', "console.log('no reason given');process.exit(3);\n");
+    put('tools/evidence/holds.mjs', "console.log('PASS');\n");
+    put('tools/evidence/refuses.mjs', "throw new Error('RECORDED_IDENTITY: differs: packages/x/src/a.ts');\n");
+    put('tools/evidence/exits.mjs', "console.log('no reason given');process.exit(3);\n");
     put('tests/holds.test.mjs', "import test from 'node:test';test('a',()=>{});test('b',()=>{});\n");
     put(
       'tests/refuses.test.mjs',
       "import test from 'node:test';test('a',()=>{});test('b',()=>{throw new Error('differs');});test('c',()=>{throw new Error('differs');});\n"
     );
     put('tests/broken.test.mjs', "import './missing.mjs';\n");
-    assert.deepEqual(runEvidenceTool(owned, 'holds'), { check: 'tools/holds.mjs', holds: true });
+    assert.deepEqual(runEvidenceTool(owned, 'holds'), { check: 'tools/evidence/holds.mjs', holds: true });
     assert.deepEqual(runEvidenceTool(owned, 'refuses'), {
-      check: 'tools/refuses.mjs',
+      check: 'tools/evidence/refuses.mjs',
       holds: false,
       reason: 'Error: RECORDED_IDENTITY: differs: packages/x/src/a.ts'
     });
     assert.deepEqual(runEvidenceTool(owned, 'exits'), {
-      check: 'tools/exits.mjs',
+      check: 'tools/evidence/exits.mjs',
       holds: false,
       reason: 'no reason given'
     });
@@ -147,7 +148,10 @@ test('EL05 a tool or test file that refuses is reported as stale, and one that c
 test('EL06 the command lists the lane and refuses options it does not know or cannot combine', () => {
   const listed = node(['tools/evidence.mjs', '--list']);
   assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(lines(listed.stdout), [...EVIDENCE_TOOLS.map(tool => 'tools/' + tool + '.mjs'), ...EVIDENCE_TESTS]);
+  assert.deepEqual(lines(listed.stdout), [
+    ...EVIDENCE_TOOLS.map(tool => 'tools/evidence/' + tool + '.mjs'),
+    ...EVIDENCE_TESTS
+  ]);
   for (const args of [['--refuse'], ['--list', '--json'], ['--tools', '--tools']])
     assert.notEqual(node(['tools/evidence.mjs', ...args]).status, 0, args.join(' '));
 });

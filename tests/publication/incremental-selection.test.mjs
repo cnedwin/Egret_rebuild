@@ -248,7 +248,7 @@ test('conservative fallback runs all behavior without recursively invoking merge
   for (const name of [
     'tools/prepush.mjs',
     'tools/verify.mjs',
-    'tools/spritesheet-boundary.mjs',
+    'tools/evidence/spritesheet-boundary.mjs',
     'tools/check-types.mjs'
   ])
     assert.ok(!commands.some(args => args.includes(name)), name);

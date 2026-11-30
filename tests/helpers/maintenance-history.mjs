@@ -5,20 +5,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { evidenceToolBeforeMove } from '../../tools/lib/evidence-folder.mjs';
 import { world3dBoundaryPrevious } from '../../tools/prepare-check-maintenance.mjs';
 import { m12FullDirtyCapturePrevious, world3dCompilerFixturePrevious } from '../../tools/prepare-compiler-maintenance.mjs';
 import { projectWorld3dPackage } from '../../tools/lib/world3d-boundary.mjs';
 // M3.1 authenticates exact current bytes, then reconstructs the complete retained fixtures.
 export const m22SequenceSourceHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 220067,
       'sha256': 'b534701cdbcd7d0ef14019005234d29e69d5686999450654929b4524d09068b1'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 239447,
       'sha256': '15ffe5e1548c2b674b11f839a47f3ca5563ac22be36c584fb24af645b8d44728'
     },
@@ -37,14 +38,14 @@ export const m22SequenceSourceHistory = [
       '// M22-SEQUENCE-SUCCESSOR-BEGIN\n// Exact optional sequence profile; preceding source/package groups remain immutable.\nconst m22SequencePackagePairs = [{"base":{"path":"packages/engine/package.json","bytes":2591,"sha256":"817ff4de665885cae85bb3563aeb80f2955eda5c9fda3d0954e1a0a7c513bcc5"},"current":{"path":"packages/engine/package.json","bytes":2933,"sha256":"afcc7ed24ddd5e73f0ebed1f60b1c1b31d1bac59d2127e0b061c499cfe8e93fe"}},{"base":{"path":"packages/runtime/package.json","bytes":568,"sha256":"cb9822d5bbc457edf1256a98d2a7437ee8e13bc58caffe9914afdaa9345ef8c3"},"current":{"path":"packages/runtime/package.json","bytes":686,"sha256":"4d420a3f9896562972c959a1aeaeb5a7cb3e6e74e0fd47595a011f08665741c0"}}];\nconst m22SequenceSourcePairs = [{"base":{"path":"packages/engine/src/Engine.ts","bytes":25315,"sha256":"ad13f34fd2229c081dd185322918a0043624eed36a8a06f69d7915991aa2110d"},"current":{"path":"packages/engine/src/Engine.ts","bytes":27132,"sha256":"9fedacae6f7b73dfbcf9e947aa361e2a8f11d6d0fd3ca4dfd36ebc26c6be8a33"}},{"base":{"path":"packages/engine/dist/Engine.js","bytes":22046,"sha256":"42ea7f41b79061115a2ed3ac9312163201ca0a942627c8279b3484bf5a9b5239"},"current":{"path":"packages/engine/dist/Engine.js","bytes":23756,"sha256":"83050b49d34c654f94e887d676419cb43fa4653dff4d2105f3ba9cfd5744a6b9"}},{"base":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13644,"sha256":"dd72d68e12037cbfe4fb47d20e3133ed07ec1af14f88cb76bab1d3241a35c4f6"},"current":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13879,"sha256":"8673bd380e3c0b4e2b535dc11f4698867d42bb6331788d37b65bf81f8754c4d6"}},{"base":{"path":"packages/engine/dist/sequencePlayback.js","bytes":12959,"sha256":"d608693c9d2a6219feba89fe5e357e2a4325331417a6e66fa41692896ad3980d"},"current":{"path":"packages/engine/dist/sequencePlayback.js","bytes":13139,"sha256":"2ff3c2561326a8d101720becf3a9444448e22c698f8c342222dd96335fbabe6e"}},{"base":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":819,"sha256":"acca205bef6b10938ea7ab0e6e3c8e193a161bfe8cc42efc5ace0e4476b007d7"},"current":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":933,"sha256":"4297f7a6267b3ff97aa61e0001321f9f20352334ab2862ca4bfb5fe1c08f853d"}},{"base":{"path":"packages/engine/src/resources.ts","bytes":325,"sha256":"db405ec5a4de624e74b1d0f05950d3527126c341b76b44bbc42ec49718e06d04"},"current":{"path":"packages/engine/src/resources.ts","bytes":511,"sha256":"90c1864d75bffd32a02c20319e32e8c156f030cd7ada4c729ca2c4fa0fe6256a"}},{"base":{"path":"packages/engine/dist/resources.js","bytes":231,"sha256":"6f0f57d9eaa19c6831d1085eee3cae26666fe67cd76774c0d9f901eeadc97562"},"current":{"path":"packages/engine/dist/resources.js","bytes":289,"sha256":"782db97f1c067225f74111696cd51bcc15db02929ae41b940b94d166be30bf31"}},{"base":{"path":"packages/engine/dist/resources.d.ts","bytes":325,"sha256":"65f26f39e5692313250696adebba1c17b5eb9f21ce07fe0c22080920775589c2"},"current":{"path":"packages/engine/dist/resources.d.ts","bytes":511,"sha256":"c44ea7667725102c0a57aac82d2e16fae9ae62b0fb36eeb4f4bcfc3ac9623844"}},{"base":{"path":"packages/engine/web/resources.ts","bytes":1909,"sha256":"beebdb71e9a1e03d7c18f6a8f649f451c50d5cccd1b2a89cb10ee99702eb6891"},"current":{"path":"packages/engine/web/resources.ts","bytes":5556,"sha256":"a562f3774e27b79a472d1940b9dca57940c63364a4695516488e94dfd1e1d0e2"}},{"base":{"path":"packages/engine/dist/web/resources.js","bytes":1386,"sha256":"2b40df1b56ee6a78f2aa7f19355e92c04d594afb80fbf0340266c77cd4d0305a"},"current":{"path":"packages/engine/dist/web/resources.js","bytes":4131,"sha256":"c4b6d4acbc38ee0653bf0cf7bbbeb6fe3c5fddae45d184ffb71d77d5591d13bf"}},{"base":{"path":"packages/engine/dist/web/resources.d.ts","bytes":810,"sha256":"f01106264b029449c8406a9481f11de449f5df512fa758ef197093ae183dc10e"},"current":{"path":"packages/engine/dist/web/resources.d.ts","bytes":1640,"sha256":"545df2b849dc8013afb105dc3b85e8fc3ec9656ece4d1eff11f185e5e30b1216"}},{"base":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1535,"sha256":"8602e59028681b31fa2156c1e725290f4eb8a782f5324b7c3c2b22e549279014"},"current":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1829,"sha256":"fbd5e1211ed000fde0397dff98de6c706ffbc8f2e18c48b3d1578361421e1624"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1108,"sha256":"fa69fb138980f01bfda9cf70214705a89f88de52435a8d59abe51a2e729c7568"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1209,"sha256":"320085d19f32fdf1957b356709b114897364d0bd48f10fbe4c57da6d0d06468e"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":699,"sha256":"83f64ae1033b24455c6548e98f291d51ea625135ac00708cac2bea6fd78ee2de"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":777,"sha256":"c26a508556e57c4669081aa370897194e66575dcee85cd56ab0fba1b85805da1"}},{"base":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":4195,"sha256":"876d4e019270abda5ac30b710ee2aeec6ebd71dc78a5c5b9d05231e04b5cef15"},"current":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":5440,"sha256":"d7bc393df5ae03a252e1803a788b42faa23f4debfa606f01f66c9c074a5cdb79"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":2888,"sha256":"9db66146430152ab5a0d07f704d9b27f5daa70834981ac33b5e9eb1194de563a"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":4102,"sha256":"864a608dccaf23b7df91758416c229dc7f19afce1529214893648a6d6827608e"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2182,"sha256":"e3aeb01ae81c8c318bd8e35e9c63691658833953d10351cfa817838fcfaae6bb"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2453,"sha256":"b5f503523de0c2601bcb7f799f703a6b8b94d0ef7628e57d1b087bc3b7719435"}},{"base":{"path":"packages/runtime/src/ownership.ts","bytes":9816,"sha256":"1510c8ae9fb345b9dbd39cf3fb820acd1937ec73729af1ccc87765948194fd18"},"current":{"path":"packages/runtime/src/ownership.ts","bytes":9855,"sha256":"cb3f8463303927329d88800578b3e7a3882eb27663bd478a4ec69a7ea8b38e71"}},{"base":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4326,"sha256":"6a7bcbcd81f736a8952217b07909f455bb811fa41595ddeaa81100df115bd44e"},"current":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4365,"sha256":"33121d6df9a0eba7db600b2607ba9deb1d244d5639f83e79a740d7259fe72c86"}},{"base":{"path":"packages/engine/src/ui/index.ts","bytes":409,"sha256":"9ca17e7bc2f991957971def9860c99918ead58399912e65a9780211890a3aa48"},"current":{"path":"packages/engine/src/ui/index.ts","bytes":446,"sha256":"6c2d2918abe6f4090a88fbed67950255ad987c48d2f3f0169cc2342a73357959"}},{"base":{"path":"packages/engine/dist/ui/index.d.ts","bytes":405,"sha256":"d688771a3fa804d3b23292aaaad656846dd70ea1c94fdc982d284733b794ce7c"},"current":{"path":"packages/engine/dist/ui/index.d.ts","bytes":442,"sha256":"a32ddd032f7bc5276665e37a318b44c177fadd21e1cf0fc01392f2110043b0ac"}},{"base":{"path":"packages/engine/src/ui/types.ts","bytes":6682,"sha256":"6e4134d6518f816f416a3a2cc7b2ce7baf11a220755a93fdec0e79ec6c1f4ec9"},"current":{"path":"packages/engine/src/ui/types.ts","bytes":7178,"sha256":"d9af4b4876a47f36547ece782a55b8aa86d3574663a83207ebdbb3658e4c58eb"}},{"base":{"path":"packages/engine/dist/ui/types.d.ts","bytes":6689,"sha256":"0f599f4f622a8339e92bfc45b1debb95ea905f12536d7cd594704d86aad78aa9"},"current":{"path":"packages/engine/dist/ui/types.d.ts","bytes":7185,"sha256":"09af413d3ea48c94478ca1e88eabb6112e330ac934624b0563efd894a160b51f"}},{"base":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":49636,"sha256":"fc7e364ca14a63cfd21cb4688a77a15393fc51622cc8246f2803232702da098b"},"current":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":56855,"sha256":"2996e1293e544771adbd62888b555a980dc1012ff947954772f6a85854a8df27"}},{"base":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":44969,"sha256":"e48bffc5adb71cabf40e1ee44444f82a60a1e3f91c99e206b2d08671f13d8ac6"},"current":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":51640,"sha256":"ce9105fd69411fd41580bd9b12ed845d6578f4bbe8c03a0592b4df1b387f682d"}}];\nconst m22SequenceAdditionPins = [{"path":"packages/engine/src/sequenceTargetClaims.ts","bytes":1247,"sha256":"77b7c2e73e1a4d8177607b3f63cac2f9414973ef46b327b0fd441a3f0a2a77e8"},{"path":"packages/engine/dist/sequenceTargetClaims.js","bytes":993,"sha256":"de59c8d9d4057d7755da0756f835d316c64149330a8c7359cb6f9ec01d18b6ab"},{"path":"packages/engine/dist/sequenceTargetClaims.d.ts","bytes":465,"sha256":"e05aab88aee6e174ae1f1d6dce46c76beaa8ae91dd18460e88b190089687550f"},{"path":"packages/engine/src/internal/sequenceControllerFactoryState.ts","bytes":4605,"sha256":"a35c4bad63e15b8cd598f36836232dab8eeec87f65da2ebf1c9cbd972d073003"},{"path":"packages/engine/dist/internal/sequenceControllerFactoryState.js","bytes":3344,"sha256":"cdd2354efcfa58e4fcfe83705c123494b0a358a518a8c47f646f7becc8f63aa9"},{"path":"packages/engine/dist/internal/sequenceControllerFactoryState.d.ts","bytes":1744,"sha256":"d39891b4bbe7a78b221e780d83235880d4ea9c294002d421dc3e56fe74e5117e"},{"path":"packages/engine/src/animation/index.ts","bytes":425,"sha256":"351f9bbdaa0f8d88accc0425fa1d6a4e330cd403b196026661e712d089ce3121"},{"path":"packages/engine/dist/animation/index.js","bytes":243,"sha256":"a719aaf4422166978d12d9502a0a785582b675bc5629aec1c0bcad00282158d0"},{"path":"packages/engine/dist/animation/index.d.ts","bytes":421,"sha256":"0ced976c4ae8f130974c7444135a8047fa98e3d908746fcf9c5a7ccf4ca33c33"},{"path":"packages/engine/src/animation/sequenceController.ts","bytes":20858,"sha256":"e32359222216a0ff7592bbc0077249eaa38ded2330c38b4aed781835fe81e7d2"},{"path":"packages/engine/dist/animation/sequenceController.js","bytes":19724,"sha256":"8735c09f8cef7de32738eedbb80f1df4774b39811e73b265a96130e4bcd42d85"},{"path":"packages/engine/dist/animation/sequenceController.d.ts","bytes":500,"sha256":"81238f93ac7ddc3b73a783a05fb3a3493d806f2087a7957c9f865fecf5fc0433"},{"path":"packages/engine/src/animation/sequenceCoordinator.ts","bytes":4855,"sha256":"d9c9c921f2280b0185a2621937a6f1862e0aea2a57d2a86301fabd409663b030"},{"path":"packages/engine/dist/animation/sequenceCoordinator.js","bytes":4402,"sha256":"1dd7ef1e24009ef3b824a8533d41c3b72a2e9f9da7e9b57e1849a840f6084242"},{"path":"packages/engine/dist/animation/sequenceCoordinator.d.ts","bytes":1430,"sha256":"e11b32113719de6259017004b7d0397dc0b4fafcef6ed057e98b2a3c8ef54180"},{"path":"packages/engine/src/animation/sequenceInput.ts","bytes":5039,"sha256":"21f95b6bf8c67f931a0d5c94203e3e1d1e20c3e10c7d4304e01dfb96a75f8759"},{"path":"packages/engine/dist/animation/sequenceInput.js","bytes":4489,"sha256":"dab5a07146c918d3d5eae6af91987f769dd242426e1218718ac7db9de5814c71"},{"path":"packages/engine/dist/animation/sequenceInput.d.ts","bytes":941,"sha256":"26a62e81531745b2f3cbcdd505e4b381730495320857587d3cdb5efba2ab0f13"},{"path":"packages/engine/src/animation/sequenceMath.ts","bytes":7794,"sha256":"1d74ee94266db45f27ce1e8e9bd24126a52a66a463e2f7c6a0817474471cbdde"},{"path":"packages/engine/dist/animation/sequenceMath.js","bytes":6947,"sha256":"25055c262dbc31ded844c872063ebb979f4847921363645a6bb1f388f90cc43d"},{"path":"packages/engine/dist/animation/sequenceMath.d.ts","bytes":1433,"sha256":"a48443c71b853dc719ca1ef93c5b21d1f3fe3beb176009dac0ec7927585cce65"},{"path":"packages/engine/src/animation/types.ts","bytes":2169,"sha256":"122b1131210ecba97ff41f1c9520afe0be9c26d4ae2b95207270c21dd4687a20"},{"path":"packages/engine/dist/animation/types.js","bytes":44,"sha256":"01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2"},{"path":"packages/engine/dist/animation/types.d.ts","bytes":2318,"sha256":"4c5c89a2959326bdf35fd897aae7dd91181a79fd2e8ca4d1e17c27285d25db6e"},{"path":"packages/engine/src/contentTypes.ts","bytes":1295,"sha256":"2551b03716f2af2cfcca6154803503831c48e2b209dc7d68af440f46258aca75"},{"path":"packages/engine/dist/contentTypes.js","bytes":51,"sha256":"b14b709ffeff12b1bc631dd0864ddbd43412e0b113fd92e701429a74bafa5abd"},{"path":"packages/engine/dist/contentTypes.d.ts","bytes":1325,"sha256":"e3d3517b04f37b83f94908457f7f3fbeab83ea1a73c80885209c8d132cf4f3b0"},{"path":"packages/engine/src/contentArtifacts.ts","bytes":6199,"sha256":"d2f5a9968b8eccfeaf17e6f7b8bcd422919ca6c93559f8b55fa3a50de7053c1e"},{"path":"packages/engine/dist/contentArtifacts.js","bytes":5798,"sha256":"2b9b6f842dc35f9db725e2f3360eeeb5139bf9e95eccdbbc6051935876572b21"},{"path":"packages/engine/dist/contentArtifacts.d.ts","bytes":658,"sha256":"41d59251cd85309e9379771a49e412ac1f1d4c334b5cc80ce6a6611e5782fb10"},{"path":"packages/engine/src/contentLoader.ts","bytes":11155,"sha256":"156c12f3cc723dd3cfbd4bc7aacad20a35777a3e36246658ffebb95f32591885"},{"path":"packages/engine/dist/contentLoader.js","bytes":11581,"sha256":"cae40b17e61947a48290ce1d648ff57bab5dca6813d9af82eb4b885284da54f5"},{"path":"packages/engine/dist/contentLoader.d.ts","bytes":471,"sha256":"521a64dc5722200d641862a8d22db54a44238338942d3b8bcddb7d46935bd65a"},{"path":"packages/engine/src/internal/contentFactoryState.ts","bytes":1279,"sha256":"99cf46638dca63be28550a114b212e04b7a461caa46951d0b12d322400c66106"},{"path":"packages/engine/dist/internal/contentFactoryState.js","bytes":574,"sha256":"4c38c5b38105459e829be1398ff29d157b9ff8e942857b9194cef0830cc25fb1"},{"path":"packages/engine/dist/internal/contentFactoryState.d.ts","bytes":991,"sha256":"b831ea43889cf4dd8507cf7ba7b7975604fbe7a8a063ae20c8ecc8f79edc7f9a"},{"path":"packages/engine/dist/paragraph.d.ts","bytes":507,"sha256":"cbd756f02fac3703e1fc0d39d47b2bc01b19dbe9b680fddff10a340503d057fc"},{"path":"packages/engine/dist/paragraph.js","bytes":406,"sha256":"61c0b01de6a3bf75339481bae6797b7559d5890ee7b77d083dea4312c22b4baf"},{"path":"packages/engine/dist/ui/leafContent.d.ts","bytes":1266,"sha256":"430053eff02da8451320df0ac875752c33b3bda389e9e2ebfebb62393e0383d1"},{"path":"packages/engine/dist/ui/leafContent.js","bytes":4802,"sha256":"0208a5a7934a0578418a0b64f56d5845eb6aeaf66b84a11f3cf88238a4a91a2a"},{"path":"packages/engine/dist/web/CanvasKitParagraphProvider.d.ts","bytes":4888,"sha256":"019d6959e7494d14fa904c62732f48baeb5ad15859b6fe82653a3a882c103098"},{"path":"packages/engine/dist/web/CanvasKitParagraphProvider.js","bytes":20202,"sha256":"6646065d34f3d515fb16b6e464e7a7982eb43c636e0c05012db8b27572219c5a"},{"path":"packages/engine/dist/web/paragraph.d.ts","bytes":372,"sha256":"29480fae279d3a7705d34a4b346a66b73fe40d45bb8df824afc26e0689da6faf"},{"path":"packages/engine/dist/web/paragraph.js","bytes":201,"sha256":"45819a2797fc38dd6702b9b156328b701cca49e5117f4479def8a160805524d8"},{"path":"packages/engine/src/paragraph.ts","bytes":672,"sha256":"91357ad099fc38e0ee3061a7463250fe3709bcd818fa0818d4512e9920353899"},{"path":"packages/engine/src/ui/leafContent.ts","bytes":5519,"sha256":"39f7faddaa04314d87c20aa4e71e725e0e4ba93dfb0980719cd0a29d023e058f"},{"path":"packages/engine/web/CanvasKitParagraphProvider.ts","bytes":23421,"sha256":"64c6a18fccc957951e4fe8f73888f877dacf20249e77a91b865d5ebb8ad4ae3d"},{"path":"packages/engine/web/paragraph.ts","bytes":341,"sha256":"03117402ce1515a85e9f3ac2f7c0738a1be26c38038128d25159e2399534b20b"},{"path":"packages/runtime/dist/paragraph/Paragraph.d.ts","bytes":675,"sha256":"84da66c798b44242e7c770c014e5e4b2f5a4428eedcec0aca4182c8f6ff0a4a7"},{"path":"packages/runtime/dist/paragraph/Paragraph.js","bytes":7376,"sha256":"95a56ba6f952b40ff5fe00c0d3a7563f5d944e8a396e486d66fdfd30c2c2d0ca"},{"path":"packages/runtime/dist/paragraph/ParagraphCache.d.ts","bytes":385,"sha256":"cbdfe35a9120129fa69950846ba9ba4d6b6963f00d45f32e6f0967db2b0e791d"},{"path":"packages/runtime/dist/paragraph/ParagraphCache.js","bytes":11588,"sha256":"efde9c9a53e84ec36ddd40ca6bd5c7a23ef748358f93f263748f2cdf3e79754f"},{"path":"packages/runtime/dist/paragraph/index.d.ts","bytes":128,"sha256":"ded32a169265f8a38a992970500e684640bfc333d7dbdd2c30769791c14adcf3"},{"path":"packages/runtime/dist/paragraph/index.js","bytes":132,"sha256":"30f80dcb797b58a3cdca0b79f2caf9becc8ee77531316456e83b0c0a95893677"},{"path":"packages/runtime/dist/paragraph/request.d.ts","bytes":534,"sha256":"82725c99bdec808f6ced4f853f86ec40cd12f487373557780d49ad98c5bc9eea"},{"path":"packages/runtime/dist/paragraph/request.js","bytes":5777,"sha256":"b590e301fb7efabee35760411a4751b78102b403d50067b9b992b479f7359dad"},{"path":"packages/runtime/dist/paragraph/types.d.ts","bytes":4356,"sha256":"34d24a305ff512501f8ca6e595b62286c6239262631758410fd7a79d43e26fb9"},{"path":"packages/runtime/dist/paragraph/types.js","bytes":44,"sha256":"01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2"},{"path":"packages/runtime/src/paragraph/Paragraph.ts","bytes":7154,"sha256":"0362a21fb6ab30ac79ea7d4c767cfec57c0a574faaf472fac1c253ca19c019f0"},{"path":"packages/runtime/src/paragraph/ParagraphCache.ts","bytes":11178,"sha256":"4dc1329b314aa75a2436f0e93abb8873d58c893d19e081fa6a4cc7876e4a4124"},{"path":"packages/runtime/src/paragraph/index.ts","bytes":132,"sha256":"1b7a10ad0dd93fdbe90ffbb2890ee0918797f8f6bbc2f987c61ade2eb5aa5382"},{"path":"packages/runtime/src/paragraph/request.ts","bytes":5608,"sha256":"58456420497b58649dfda8e56a0e880bdb1fe0f368e73c2c50ce778766f3e68d"},{"path":"packages/runtime/src/paragraph/types.ts","bytes":4144,"sha256":"f2d6c7adcdf40a018e319f51b0656da0a14386f22863e952f949a917be422fe4"}];\nfunction m22SequenceGraph(base,present){\n if(!m22SequenceAdditionPins.some(row=>present.has(row.path)))return base;\n const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),paths=new Set(base.map(row=>row.path));\n if(base.length!==729||m22SequenceSourcePairs.length!==25||m22SequenceAdditionPins.length!==63\n  ||m22SequenceSourcePairs.some(pair=>pair.base.path!==pair.current.path||!base.some(row=>same(row,pair.base)))\n  ||m22SequenceAdditionPins.some(row=>paths.has(row.path))||new Set([...paths,...m22SequenceAdditionPins.map(row=>row.path)]).size!==base.length+63)throw Error(\'Invalid finite M2.2 sequence source group\');\n return [...base.map(row=>m22SequenceSourcePairs.find(pair=>same(pair.base,row))?.current??row),...m22SequenceAdditionPins];\n}\nfunction m22SequencePackageSuccessor(expected,raw){\n const pair=m22SequencePackagePairs.find(pair=>pair.base.path===expected?.path),digest=raw=>createHash(\'sha256\').update(raw).digest(\'hex\');\n if(!pair||raw.length!==pair.current.bytes||digest(raw)!==pair.current.sha256)return false;\n const value=JSON.parse(raw.toString(\'utf8\'));\n const entries=expected.path===\'packages/runtime/package.json\'\n  ? [[\'./paragraph\',{types:\'./dist/paragraph/index.d.ts\',import:\'./dist/paragraph/index.js\'}]]\n  : [[\'./paragraph\',{types:\'./dist/paragraph.d.ts\',import:\'./dist/paragraph.js\'}],[\'./web/paragraph\',{types:\'./dist/web/paragraph.d.ts\',import:\'./dist/web/paragraph.js\'}],[\'./animation\',{types:\'./dist/animation/index.d.ts\',import:\'./dist/animation/index.js\'}]];\n for(const [name,mapping]of entries){if(JSON.stringify(value.exports[name])!==JSON.stringify(mapping))return false;delete value.exports[name];}\n const previous=Buffer.from(JSON.stringify(value,null,2)+\'\\n\');\n if(previous.length!==pair.base.bytes||digest(previous)!==pair.base.sha256)return false;\n return JSON.stringify(expected)===JSON.stringify(pair.base)||m31UiPackageSuccessor(expected,previous);\n}\n// M22-SEQUENCE-SUCCESSOR-END\n\n'
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 48793,
       'sha256': 'fa09b4b2acaca3c70f0b4583b34dae3cf7a12b5de9fe754ee8bfe9815dca85dc'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 58485,
       'sha256': 'fb7ce03ac1a70923006fc815f3f08ed0bb63a67f53b62b6119dd704c82c652cb'
     },
@@ -69,14 +70,14 @@ export const m22SequenceSourceHistory = [
       '// M22-SEQUENCE-SUCCESSOR-BEGIN\n// Exact optional sequence profile; preceding source/package groups remain immutable.\nconst m22SequencePackagePairs = [{"base":{"path":"packages/engine/package.json","bytes":2591,"sha256":"817ff4de665885cae85bb3563aeb80f2955eda5c9fda3d0954e1a0a7c513bcc5"},"current":{"path":"packages/engine/package.json","bytes":2933,"sha256":"afcc7ed24ddd5e73f0ebed1f60b1c1b31d1bac59d2127e0b061c499cfe8e93fe"}},{"base":{"path":"packages/runtime/package.json","bytes":568,"sha256":"cb9822d5bbc457edf1256a98d2a7437ee8e13bc58caffe9914afdaa9345ef8c3"},"current":{"path":"packages/runtime/package.json","bytes":686,"sha256":"4d420a3f9896562972c959a1aeaeb5a7cb3e6e74e0fd47595a011f08665741c0"}}];\nconst m22SequenceSourcePairs = [{"base":{"path":"packages/engine/src/Engine.ts","bytes":25315,"sha256":"ad13f34fd2229c081dd185322918a0043624eed36a8a06f69d7915991aa2110d"},"current":{"path":"packages/engine/src/Engine.ts","bytes":27132,"sha256":"9fedacae6f7b73dfbcf9e947aa361e2a8f11d6d0fd3ca4dfd36ebc26c6be8a33"}},{"base":{"path":"packages/engine/dist/Engine.js","bytes":22046,"sha256":"42ea7f41b79061115a2ed3ac9312163201ca0a942627c8279b3484bf5a9b5239"},"current":{"path":"packages/engine/dist/Engine.js","bytes":23756,"sha256":"83050b49d34c654f94e887d676419cb43fa4653dff4d2105f3ba9cfd5744a6b9"}},{"base":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13644,"sha256":"dd72d68e12037cbfe4fb47d20e3133ed07ec1af14f88cb76bab1d3241a35c4f6"},"current":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13879,"sha256":"8673bd380e3c0b4e2b535dc11f4698867d42bb6331788d37b65bf81f8754c4d6"}},{"base":{"path":"packages/engine/dist/sequencePlayback.js","bytes":12959,"sha256":"d608693c9d2a6219feba89fe5e357e2a4325331417a6e66fa41692896ad3980d"},"current":{"path":"packages/engine/dist/sequencePlayback.js","bytes":13139,"sha256":"2ff3c2561326a8d101720becf3a9444448e22c698f8c342222dd96335fbabe6e"}},{"base":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":819,"sha256":"acca205bef6b10938ea7ab0e6e3c8e193a161bfe8cc42efc5ace0e4476b007d7"},"current":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":933,"sha256":"4297f7a6267b3ff97aa61e0001321f9f20352334ab2862ca4bfb5fe1c08f853d"}},{"base":{"path":"packages/engine/src/resources.ts","bytes":325,"sha256":"db405ec5a4de624e74b1d0f05950d3527126c341b76b44bbc42ec49718e06d04"},"current":{"path":"packages/engine/src/resources.ts","bytes":511,"sha256":"90c1864d75bffd32a02c20319e32e8c156f030cd7ada4c729ca2c4fa0fe6256a"}},{"base":{"path":"packages/engine/dist/resources.js","bytes":231,"sha256":"6f0f57d9eaa19c6831d1085eee3cae26666fe67cd76774c0d9f901eeadc97562"},"current":{"path":"packages/engine/dist/resources.js","bytes":289,"sha256":"782db97f1c067225f74111696cd51bcc15db02929ae41b940b94d166be30bf31"}},{"base":{"path":"packages/engine/dist/resources.d.ts","bytes":325,"sha256":"65f26f39e5692313250696adebba1c17b5eb9f21ce07fe0c22080920775589c2"},"current":{"path":"packages/engine/dist/resources.d.ts","bytes":511,"sha256":"c44ea7667725102c0a57aac82d2e16fae9ae62b0fb36eeb4f4bcfc3ac9623844"}},{"base":{"path":"packages/engine/web/resources.ts","bytes":1909,"sha256":"beebdb71e9a1e03d7c18f6a8f649f451c50d5cccd1b2a89cb10ee99702eb6891"},"current":{"path":"packages/engine/web/resources.ts","bytes":5556,"sha256":"a562f3774e27b79a472d1940b9dca57940c63364a4695516488e94dfd1e1d0e2"}},{"base":{"path":"packages/engine/dist/web/resources.js","bytes":1386,"sha256":"2b40df1b56ee6a78f2aa7f19355e92c04d594afb80fbf0340266c77cd4d0305a"},"current":{"path":"packages/engine/dist/web/resources.js","bytes":4131,"sha256":"c4b6d4acbc38ee0653bf0cf7bbbeb6fe3c5fddae45d184ffb71d77d5591d13bf"}},{"base":{"path":"packages/engine/dist/web/resources.d.ts","bytes":810,"sha256":"f01106264b029449c8406a9481f11de449f5df512fa758ef197093ae183dc10e"},"current":{"path":"packages/engine/dist/web/resources.d.ts","bytes":1640,"sha256":"545df2b849dc8013afb105dc3b85e8fc3ec9656ece4d1eff11f185e5e30b1216"}},{"base":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1535,"sha256":"8602e59028681b31fa2156c1e725290f4eb8a782f5324b7c3c2b22e549279014"},"current":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1829,"sha256":"fbd5e1211ed000fde0397dff98de6c706ffbc8f2e18c48b3d1578361421e1624"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1108,"sha256":"fa69fb138980f01bfda9cf70214705a89f88de52435a8d59abe51a2e729c7568"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1209,"sha256":"320085d19f32fdf1957b356709b114897364d0bd48f10fbe4c57da6d0d06468e"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":699,"sha256":"83f64ae1033b24455c6548e98f291d51ea625135ac00708cac2bea6fd78ee2de"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":777,"sha256":"c26a508556e57c4669081aa370897194e66575dcee85cd56ab0fba1b85805da1"}},{"base":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":4195,"sha256":"876d4e019270abda5ac30b710ee2aeec6ebd71dc78a5c5b9d05231e04b5cef15"},"current":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":5440,"sha256":"d7bc393df5ae03a252e1803a788b42faa23f4debfa606f01f66c9c074a5cdb79"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":2888,"sha256":"9db66146430152ab5a0d07f704d9b27f5daa70834981ac33b5e9eb1194de563a"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":4102,"sha256":"864a608dccaf23b7df91758416c229dc7f19afce1529214893648a6d6827608e"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2182,"sha256":"e3aeb01ae81c8c318bd8e35e9c63691658833953d10351cfa817838fcfaae6bb"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2453,"sha256":"b5f503523de0c2601bcb7f799f703a6b8b94d0ef7628e57d1b087bc3b7719435"}},{"base":{"path":"packages/runtime/src/ownership.ts","bytes":9816,"sha256":"1510c8ae9fb345b9dbd39cf3fb820acd1937ec73729af1ccc87765948194fd18"},"current":{"path":"packages/runtime/src/ownership.ts","bytes":9855,"sha256":"cb3f8463303927329d88800578b3e7a3882eb27663bd478a4ec69a7ea8b38e71"}},{"base":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4326,"sha256":"6a7bcbcd81f736a8952217b07909f455bb811fa41595ddeaa81100df115bd44e"},"current":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4365,"sha256":"33121d6df9a0eba7db600b2607ba9deb1d244d5639f83e79a740d7259fe72c86"}},{"base":{"path":"packages/engine/src/ui/index.ts","bytes":409,"sha256":"9ca17e7bc2f991957971def9860c99918ead58399912e65a9780211890a3aa48"},"current":{"path":"packages/engine/src/ui/index.ts","bytes":446,"sha256":"6c2d2918abe6f4090a88fbed67950255ad987c48d2f3f0169cc2342a73357959"}},{"base":{"path":"packages/engine/dist/ui/index.d.ts","bytes":405,"sha256":"d688771a3fa804d3b23292aaaad656846dd70ea1c94fdc982d284733b794ce7c"},"current":{"path":"packages/engine/dist/ui/index.d.ts","bytes":442,"sha256":"a32ddd032f7bc5276665e37a318b44c177fadd21e1cf0fc01392f2110043b0ac"}},{"base":{"path":"packages/engine/src/ui/types.ts","bytes":6682,"sha256":"6e4134d6518f816f416a3a2cc7b2ce7baf11a220755a93fdec0e79ec6c1f4ec9"},"current":{"path":"packages/engine/src/ui/types.ts","bytes":7178,"sha256":"d9af4b4876a47f36547ece782a55b8aa86d3574663a83207ebdbb3658e4c58eb"}},{"base":{"path":"packages/engine/dist/ui/types.d.ts","bytes":6689,"sha256":"0f599f4f622a8339e92bfc45b1debb95ea905f12536d7cd594704d86aad78aa9"},"current":{"path":"packages/engine/dist/ui/types.d.ts","bytes":7185,"sha256":"09af413d3ea48c94478ca1e88eabb6112e330ac934624b0563efd894a160b51f"}},{"base":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":49636,"sha256":"fc7e364ca14a63cfd21cb4688a77a15393fc51622cc8246f2803232702da098b"},"current":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":56855,"sha256":"2996e1293e544771adbd62888b555a980dc1012ff947954772f6a85854a8df27"}},{"base":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":44969,"sha256":"e48bffc5adb71cabf40e1ee44444f82a60a1e3f91c99e206b2d08671f13d8ac6"},"current":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":51640,"sha256":"ce9105fd69411fd41580bd9b12ed845d6578f4bbe8c03a0592b4df1b387f682d"}}];\nfunction m22SequencePackageSuccessor(expected,raw){\n const pair=m22SequencePackagePairs.find(pair=>pair.base.path===expected?.path),digest=raw=>createHash(\'sha256\').update(raw).digest(\'hex\');\n if(!pair||raw.length!==pair.current.bytes||digest(raw)!==pair.current.sha256)return false;\n const value=JSON.parse(raw.toString(\'utf8\'));\n const entries=expected.path===\'packages/runtime/package.json\'\n  ? [[\'./paragraph\',{types:\'./dist/paragraph/index.d.ts\',import:\'./dist/paragraph/index.js\'}]]\n  : [[\'./paragraph\',{types:\'./dist/paragraph.d.ts\',import:\'./dist/paragraph.js\'}],[\'./web/paragraph\',{types:\'./dist/web/paragraph.d.ts\',import:\'./dist/web/paragraph.js\'}],[\'./animation\',{types:\'./dist/animation/index.d.ts\',import:\'./dist/animation/index.js\'}]];\n for(const [name,mapping]of entries){if(JSON.stringify(value.exports[name])!==JSON.stringify(mapping))return false;delete value.exports[name];}\n const previous=Buffer.from(JSON.stringify(value,null,2)+\'\\n\');\n if(previous.length!==pair.base.bytes||digest(previous)!==pair.base.sha256)return false;\n return JSON.stringify(expected)===JSON.stringify(pair.base)||m31UiPackageSuccessor(expected,previous);\n}\n// M22-SEQUENCE-SUCCESSOR-END\n\n'
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 227685,
       'sha256': 'dee49b3e1128b22bd999b367b178977825a0658744ed98f3893100ba8144093e'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 247895,
       'sha256': '09e8d982f346eeaef6d3a84fc216fb418b07b1fcafd42a4f7e31383010546d19'
     },
@@ -105,14 +106,14 @@ export const m22SequenceSourceHistory = [
       '// M22-SEQUENCE-SUCCESSOR-BEGIN\n// Exact optional sequence profile; preceding source/package groups remain immutable.\nconst m22SequencePackagePairs = [{"base":{"path":"packages/engine/package.json","bytes":2591,"sha256":"817ff4de665885cae85bb3563aeb80f2955eda5c9fda3d0954e1a0a7c513bcc5"},"current":{"path":"packages/engine/package.json","bytes":2933,"sha256":"afcc7ed24ddd5e73f0ebed1f60b1c1b31d1bac59d2127e0b061c499cfe8e93fe"}},{"base":{"path":"packages/runtime/package.json","bytes":568,"sha256":"cb9822d5bbc457edf1256a98d2a7437ee8e13bc58caffe9914afdaa9345ef8c3"},"current":{"path":"packages/runtime/package.json","bytes":686,"sha256":"4d420a3f9896562972c959a1aeaeb5a7cb3e6e74e0fd47595a011f08665741c0"}}];\nconst m22SequenceSourcePairs = [{"base":{"path":"packages/engine/src/Engine.ts","bytes":25315,"sha256":"ad13f34fd2229c081dd185322918a0043624eed36a8a06f69d7915991aa2110d"},"current":{"path":"packages/engine/src/Engine.ts","bytes":27132,"sha256":"9fedacae6f7b73dfbcf9e947aa361e2a8f11d6d0fd3ca4dfd36ebc26c6be8a33"}},{"base":{"path":"packages/engine/dist/Engine.js","bytes":22046,"sha256":"42ea7f41b79061115a2ed3ac9312163201ca0a942627c8279b3484bf5a9b5239"},"current":{"path":"packages/engine/dist/Engine.js","bytes":23756,"sha256":"83050b49d34c654f94e887d676419cb43fa4653dff4d2105f3ba9cfd5744a6b9"}},{"base":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13644,"sha256":"dd72d68e12037cbfe4fb47d20e3133ed07ec1af14f88cb76bab1d3241a35c4f6"},"current":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13879,"sha256":"8673bd380e3c0b4e2b535dc11f4698867d42bb6331788d37b65bf81f8754c4d6"}},{"base":{"path":"packages/engine/dist/sequencePlayback.js","bytes":12959,"sha256":"d608693c9d2a6219feba89fe5e357e2a4325331417a6e66fa41692896ad3980d"},"current":{"path":"packages/engine/dist/sequencePlayback.js","bytes":13139,"sha256":"2ff3c2561326a8d101720becf3a9444448e22c698f8c342222dd96335fbabe6e"}},{"base":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":819,"sha256":"acca205bef6b10938ea7ab0e6e3c8e193a161bfe8cc42efc5ace0e4476b007d7"},"current":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":933,"sha256":"4297f7a6267b3ff97aa61e0001321f9f20352334ab2862ca4bfb5fe1c08f853d"}},{"base":{"path":"packages/engine/src/resources.ts","bytes":325,"sha256":"db405ec5a4de624e74b1d0f05950d3527126c341b76b44bbc42ec49718e06d04"},"current":{"path":"packages/engine/src/resources.ts","bytes":511,"sha256":"90c1864d75bffd32a02c20319e32e8c156f030cd7ada4c729ca2c4fa0fe6256a"}},{"base":{"path":"packages/engine/dist/resources.js","bytes":231,"sha256":"6f0f57d9eaa19c6831d1085eee3cae26666fe67cd76774c0d9f901eeadc97562"},"current":{"path":"packages/engine/dist/resources.js","bytes":289,"sha256":"782db97f1c067225f74111696cd51bcc15db02929ae41b940b94d166be30bf31"}},{"base":{"path":"packages/engine/dist/resources.d.ts","bytes":325,"sha256":"65f26f39e5692313250696adebba1c17b5eb9f21ce07fe0c22080920775589c2"},"current":{"path":"packages/engine/dist/resources.d.ts","bytes":511,"sha256":"c44ea7667725102c0a57aac82d2e16fae9ae62b0fb36eeb4f4bcfc3ac9623844"}},{"base":{"path":"packages/engine/web/resources.ts","bytes":1909,"sha256":"beebdb71e9a1e03d7c18f6a8f649f451c50d5cccd1b2a89cb10ee99702eb6891"},"current":{"path":"packages/engine/web/resources.ts","bytes":5556,"sha256":"a562f3774e27b79a472d1940b9dca57940c63364a4695516488e94dfd1e1d0e2"}},{"base":{"path":"packages/engine/dist/web/resources.js","bytes":1386,"sha256":"2b40df1b56ee6a78f2aa7f19355e92c04d594afb80fbf0340266c77cd4d0305a"},"current":{"path":"packages/engine/dist/web/resources.js","bytes":4131,"sha256":"c4b6d4acbc38ee0653bf0cf7bbbeb6fe3c5fddae45d184ffb71d77d5591d13bf"}},{"base":{"path":"packages/engine/dist/web/resources.d.ts","bytes":810,"sha256":"f01106264b029449c8406a9481f11de449f5df512fa758ef197093ae183dc10e"},"current":{"path":"packages/engine/dist/web/resources.d.ts","bytes":1640,"sha256":"545df2b849dc8013afb105dc3b85e8fc3ec9656ece4d1eff11f185e5e30b1216"}},{"base":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1535,"sha256":"8602e59028681b31fa2156c1e725290f4eb8a782f5324b7c3c2b22e549279014"},"current":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1829,"sha256":"fbd5e1211ed000fde0397dff98de6c706ffbc8f2e18c48b3d1578361421e1624"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1108,"sha256":"fa69fb138980f01bfda9cf70214705a89f88de52435a8d59abe51a2e729c7568"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1209,"sha256":"320085d19f32fdf1957b356709b114897364d0bd48f10fbe4c57da6d0d06468e"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":699,"sha256":"83f64ae1033b24455c6548e98f291d51ea625135ac00708cac2bea6fd78ee2de"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":777,"sha256":"c26a508556e57c4669081aa370897194e66575dcee85cd56ab0fba1b85805da1"}},{"base":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":4195,"sha256":"876d4e019270abda5ac30b710ee2aeec6ebd71dc78a5c5b9d05231e04b5cef15"},"current":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":5440,"sha256":"d7bc393df5ae03a252e1803a788b42faa23f4debfa606f01f66c9c074a5cdb79"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":2888,"sha256":"9db66146430152ab5a0d07f704d9b27f5daa70834981ac33b5e9eb1194de563a"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":4102,"sha256":"864a608dccaf23b7df91758416c229dc7f19afce1529214893648a6d6827608e"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2182,"sha256":"e3aeb01ae81c8c318bd8e35e9c63691658833953d10351cfa817838fcfaae6bb"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2453,"sha256":"b5f503523de0c2601bcb7f799f703a6b8b94d0ef7628e57d1b087bc3b7719435"}},{"base":{"path":"packages/runtime/src/ownership.ts","bytes":9816,"sha256":"1510c8ae9fb345b9dbd39cf3fb820acd1937ec73729af1ccc87765948194fd18"},"current":{"path":"packages/runtime/src/ownership.ts","bytes":9855,"sha256":"cb3f8463303927329d88800578b3e7a3882eb27663bd478a4ec69a7ea8b38e71"}},{"base":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4326,"sha256":"6a7bcbcd81f736a8952217b07909f455bb811fa41595ddeaa81100df115bd44e"},"current":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4365,"sha256":"33121d6df9a0eba7db600b2607ba9deb1d244d5639f83e79a740d7259fe72c86"}},{"base":{"path":"packages/engine/src/ui/index.ts","bytes":409,"sha256":"9ca17e7bc2f991957971def9860c99918ead58399912e65a9780211890a3aa48"},"current":{"path":"packages/engine/src/ui/index.ts","bytes":446,"sha256":"6c2d2918abe6f4090a88fbed67950255ad987c48d2f3f0169cc2342a73357959"}},{"base":{"path":"packages/engine/dist/ui/index.d.ts","bytes":405,"sha256":"d688771a3fa804d3b23292aaaad656846dd70ea1c94fdc982d284733b794ce7c"},"current":{"path":"packages/engine/dist/ui/index.d.ts","bytes":442,"sha256":"a32ddd032f7bc5276665e37a318b44c177fadd21e1cf0fc01392f2110043b0ac"}},{"base":{"path":"packages/engine/src/ui/types.ts","bytes":6682,"sha256":"6e4134d6518f816f416a3a2cc7b2ce7baf11a220755a93fdec0e79ec6c1f4ec9"},"current":{"path":"packages/engine/src/ui/types.ts","bytes":7178,"sha256":"d9af4b4876a47f36547ece782a55b8aa86d3574663a83207ebdbb3658e4c58eb"}},{"base":{"path":"packages/engine/dist/ui/types.d.ts","bytes":6689,"sha256":"0f599f4f622a8339e92bfc45b1debb95ea905f12536d7cd594704d86aad78aa9"},"current":{"path":"packages/engine/dist/ui/types.d.ts","bytes":7185,"sha256":"09af413d3ea48c94478ca1e88eabb6112e330ac934624b0563efd894a160b51f"}},{"base":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":49636,"sha256":"fc7e364ca14a63cfd21cb4688a77a15393fc51622cc8246f2803232702da098b"},"current":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":56855,"sha256":"2996e1293e544771adbd62888b555a980dc1012ff947954772f6a85854a8df27"}},{"base":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":44969,"sha256":"e48bffc5adb71cabf40e1ee44444f82a60a1e3f91c99e206b2d08671f13d8ac6"},"current":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":51640,"sha256":"ce9105fd69411fd41580bd9b12ed845d6578f4bbe8c03a0592b4df1b387f682d"}}];\nconst m22SequenceAdditionPins = [{"path":"packages/engine/src/sequenceTargetClaims.ts","bytes":1247,"sha256":"77b7c2e73e1a4d8177607b3f63cac2f9414973ef46b327b0fd441a3f0a2a77e8"},{"path":"packages/engine/dist/sequenceTargetClaims.js","bytes":993,"sha256":"de59c8d9d4057d7755da0756f835d316c64149330a8c7359cb6f9ec01d18b6ab"},{"path":"packages/engine/dist/sequenceTargetClaims.d.ts","bytes":465,"sha256":"e05aab88aee6e174ae1f1d6dce46c76beaa8ae91dd18460e88b190089687550f"},{"path":"packages/engine/src/internal/sequenceControllerFactoryState.ts","bytes":4605,"sha256":"a35c4bad63e15b8cd598f36836232dab8eeec87f65da2ebf1c9cbd972d073003"},{"path":"packages/engine/dist/internal/sequenceControllerFactoryState.js","bytes":3344,"sha256":"cdd2354efcfa58e4fcfe83705c123494b0a358a518a8c47f646f7becc8f63aa9"},{"path":"packages/engine/dist/internal/sequenceControllerFactoryState.d.ts","bytes":1744,"sha256":"d39891b4bbe7a78b221e780d83235880d4ea9c294002d421dc3e56fe74e5117e"},{"path":"packages/engine/src/animation/index.ts","bytes":425,"sha256":"351f9bbdaa0f8d88accc0425fa1d6a4e330cd403b196026661e712d089ce3121"},{"path":"packages/engine/dist/animation/index.js","bytes":243,"sha256":"a719aaf4422166978d12d9502a0a785582b675bc5629aec1c0bcad00282158d0"},{"path":"packages/engine/dist/animation/index.d.ts","bytes":421,"sha256":"0ced976c4ae8f130974c7444135a8047fa98e3d908746fcf9c5a7ccf4ca33c33"},{"path":"packages/engine/src/animation/sequenceController.ts","bytes":20858,"sha256":"e32359222216a0ff7592bbc0077249eaa38ded2330c38b4aed781835fe81e7d2"},{"path":"packages/engine/dist/animation/sequenceController.js","bytes":19724,"sha256":"8735c09f8cef7de32738eedbb80f1df4774b39811e73b265a96130e4bcd42d85"},{"path":"packages/engine/dist/animation/sequenceController.d.ts","bytes":500,"sha256":"81238f93ac7ddc3b73a783a05fb3a3493d806f2087a7957c9f865fecf5fc0433"},{"path":"packages/engine/src/animation/sequenceCoordinator.ts","bytes":4855,"sha256":"d9c9c921f2280b0185a2621937a6f1862e0aea2a57d2a86301fabd409663b030"},{"path":"packages/engine/dist/animation/sequenceCoordinator.js","bytes":4402,"sha256":"1dd7ef1e24009ef3b824a8533d41c3b72a2e9f9da7e9b57e1849a840f6084242"},{"path":"packages/engine/dist/animation/sequenceCoordinator.d.ts","bytes":1430,"sha256":"e11b32113719de6259017004b7d0397dc0b4fafcef6ed057e98b2a3c8ef54180"},{"path":"packages/engine/src/animation/sequenceInput.ts","bytes":5039,"sha256":"21f95b6bf8c67f931a0d5c94203e3e1d1e20c3e10c7d4304e01dfb96a75f8759"},{"path":"packages/engine/dist/animation/sequenceInput.js","bytes":4489,"sha256":"dab5a07146c918d3d5eae6af91987f769dd242426e1218718ac7db9de5814c71"},{"path":"packages/engine/dist/animation/sequenceInput.d.ts","bytes":941,"sha256":"26a62e81531745b2f3cbcdd505e4b381730495320857587d3cdb5efba2ab0f13"},{"path":"packages/engine/src/animation/sequenceMath.ts","bytes":7794,"sha256":"1d74ee94266db45f27ce1e8e9bd24126a52a66a463e2f7c6a0817474471cbdde"},{"path":"packages/engine/dist/animation/sequenceMath.js","bytes":6947,"sha256":"25055c262dbc31ded844c872063ebb979f4847921363645a6bb1f388f90cc43d"},{"path":"packages/engine/dist/animation/sequenceMath.d.ts","bytes":1433,"sha256":"a48443c71b853dc719ca1ef93c5b21d1f3fe3beb176009dac0ec7927585cce65"},{"path":"packages/engine/src/animation/types.ts","bytes":2169,"sha256":"122b1131210ecba97ff41f1c9520afe0be9c26d4ae2b95207270c21dd4687a20"},{"path":"packages/engine/dist/animation/types.js","bytes":44,"sha256":"01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2"},{"path":"packages/engine/dist/animation/types.d.ts","bytes":2318,"sha256":"4c5c89a2959326bdf35fd897aae7dd91181a79fd2e8ca4d1e17c27285d25db6e"},{"path":"packages/engine/src/contentTypes.ts","bytes":1295,"sha256":"2551b03716f2af2cfcca6154803503831c48e2b209dc7d68af440f46258aca75"},{"path":"packages/engine/dist/contentTypes.js","bytes":51,"sha256":"b14b709ffeff12b1bc631dd0864ddbd43412e0b113fd92e701429a74bafa5abd"},{"path":"packages/engine/dist/contentTypes.d.ts","bytes":1325,"sha256":"e3d3517b04f37b83f94908457f7f3fbeab83ea1a73c80885209c8d132cf4f3b0"},{"path":"packages/engine/src/contentArtifacts.ts","bytes":6199,"sha256":"d2f5a9968b8eccfeaf17e6f7b8bcd422919ca6c93559f8b55fa3a50de7053c1e"},{"path":"packages/engine/dist/contentArtifacts.js","bytes":5798,"sha256":"2b9b6f842dc35f9db725e2f3360eeeb5139bf9e95eccdbbc6051935876572b21"},{"path":"packages/engine/dist/contentArtifacts.d.ts","bytes":658,"sha256":"41d59251cd85309e9379771a49e412ac1f1d4c334b5cc80ce6a6611e5782fb10"},{"path":"packages/engine/src/contentLoader.ts","bytes":11155,"sha256":"156c12f3cc723dd3cfbd4bc7aacad20a35777a3e36246658ffebb95f32591885"},{"path":"packages/engine/dist/contentLoader.js","bytes":11581,"sha256":"cae40b17e61947a48290ce1d648ff57bab5dca6813d9af82eb4b885284da54f5"},{"path":"packages/engine/dist/contentLoader.d.ts","bytes":471,"sha256":"521a64dc5722200d641862a8d22db54a44238338942d3b8bcddb7d46935bd65a"},{"path":"packages/engine/src/internal/contentFactoryState.ts","bytes":1279,"sha256":"99cf46638dca63be28550a114b212e04b7a461caa46951d0b12d322400c66106"},{"path":"packages/engine/dist/internal/contentFactoryState.js","bytes":574,"sha256":"4c38c5b38105459e829be1398ff29d157b9ff8e942857b9194cef0830cc25fb1"},{"path":"packages/engine/dist/internal/contentFactoryState.d.ts","bytes":991,"sha256":"b831ea43889cf4dd8507cf7ba7b7975604fbe7a8a063ae20c8ecc8f79edc7f9a"},{"path":"packages/engine/dist/paragraph.d.ts","bytes":507,"sha256":"cbd756f02fac3703e1fc0d39d47b2bc01b19dbe9b680fddff10a340503d057fc"},{"path":"packages/engine/dist/paragraph.js","bytes":406,"sha256":"61c0b01de6a3bf75339481bae6797b7559d5890ee7b77d083dea4312c22b4baf"},{"path":"packages/engine/dist/ui/leafContent.d.ts","bytes":1266,"sha256":"430053eff02da8451320df0ac875752c33b3bda389e9e2ebfebb62393e0383d1"},{"path":"packages/engine/dist/ui/leafContent.js","bytes":4802,"sha256":"0208a5a7934a0578418a0b64f56d5845eb6aeaf66b84a11f3cf88238a4a91a2a"},{"path":"packages/engine/dist/web/CanvasKitParagraphProvider.d.ts","bytes":4888,"sha256":"019d6959e7494d14fa904c62732f48baeb5ad15859b6fe82653a3a882c103098"},{"path":"packages/engine/dist/web/CanvasKitParagraphProvider.js","bytes":20202,"sha256":"6646065d34f3d515fb16b6e464e7a7982eb43c636e0c05012db8b27572219c5a"},{"path":"packages/engine/dist/web/paragraph.d.ts","bytes":372,"sha256":"29480fae279d3a7705d34a4b346a66b73fe40d45bb8df824afc26e0689da6faf"},{"path":"packages/engine/dist/web/paragraph.js","bytes":201,"sha256":"45819a2797fc38dd6702b9b156328b701cca49e5117f4479def8a160805524d8"},{"path":"packages/engine/src/paragraph.ts","bytes":672,"sha256":"91357ad099fc38e0ee3061a7463250fe3709bcd818fa0818d4512e9920353899"},{"path":"packages/engine/src/ui/leafContent.ts","bytes":5519,"sha256":"39f7faddaa04314d87c20aa4e71e725e0e4ba93dfb0980719cd0a29d023e058f"},{"path":"packages/engine/web/CanvasKitParagraphProvider.ts","bytes":23421,"sha256":"64c6a18fccc957951e4fe8f73888f877dacf20249e77a91b865d5ebb8ad4ae3d"},{"path":"packages/engine/web/paragraph.ts","bytes":341,"sha256":"03117402ce1515a85e9f3ac2f7c0738a1be26c38038128d25159e2399534b20b"},{"path":"packages/runtime/dist/paragraph/Paragraph.d.ts","bytes":675,"sha256":"84da66c798b44242e7c770c014e5e4b2f5a4428eedcec0aca4182c8f6ff0a4a7"},{"path":"packages/runtime/dist/paragraph/Paragraph.js","bytes":7376,"sha256":"95a56ba6f952b40ff5fe00c0d3a7563f5d944e8a396e486d66fdfd30c2c2d0ca"},{"path":"packages/runtime/dist/paragraph/ParagraphCache.d.ts","bytes":385,"sha256":"cbdfe35a9120129fa69950846ba9ba4d6b6963f00d45f32e6f0967db2b0e791d"},{"path":"packages/runtime/dist/paragraph/ParagraphCache.js","bytes":11588,"sha256":"efde9c9a53e84ec36ddd40ca6bd5c7a23ef748358f93f263748f2cdf3e79754f"},{"path":"packages/runtime/dist/paragraph/index.d.ts","bytes":128,"sha256":"ded32a169265f8a38a992970500e684640bfc333d7dbdd2c30769791c14adcf3"},{"path":"packages/runtime/dist/paragraph/index.js","bytes":132,"sha256":"30f80dcb797b58a3cdca0b79f2caf9becc8ee77531316456e83b0c0a95893677"},{"path":"packages/runtime/dist/paragraph/request.d.ts","bytes":534,"sha256":"82725c99bdec808f6ced4f853f86ec40cd12f487373557780d49ad98c5bc9eea"},{"path":"packages/runtime/dist/paragraph/request.js","bytes":5777,"sha256":"b590e301fb7efabee35760411a4751b78102b403d50067b9b992b479f7359dad"},{"path":"packages/runtime/dist/paragraph/types.d.ts","bytes":4356,"sha256":"34d24a305ff512501f8ca6e595b62286c6239262631758410fd7a79d43e26fb9"},{"path":"packages/runtime/dist/paragraph/types.js","bytes":44,"sha256":"01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2"},{"path":"packages/runtime/src/paragraph/Paragraph.ts","bytes":7154,"sha256":"0362a21fb6ab30ac79ea7d4c767cfec57c0a574faaf472fac1c253ca19c019f0"},{"path":"packages/runtime/src/paragraph/ParagraphCache.ts","bytes":11178,"sha256":"4dc1329b314aa75a2436f0e93abb8873d58c893d19e081fa6a4cc7876e4a4124"},{"path":"packages/runtime/src/paragraph/index.ts","bytes":132,"sha256":"1b7a10ad0dd93fdbe90ffbb2890ee0918797f8f6bbc2f987c61ade2eb5aa5382"},{"path":"packages/runtime/src/paragraph/request.ts","bytes":5608,"sha256":"58456420497b58649dfda8e56a0e880bdb1fe0f368e73c2c50ce778766f3e68d"},{"path":"packages/runtime/src/paragraph/types.ts","bytes":4144,"sha256":"f2d6c7adcdf40a018e319f51b0656da0a14386f22863e952f949a917be422fe4"}];\nfunction m22SequenceGraph(base,present){\n if(!m22SequenceAdditionPins.some(row=>present.has(row.path)))return base;\n const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),paths=new Set(base.map(row=>row.path));\n if(base.length!==729||m22SequenceSourcePairs.length!==25||m22SequenceAdditionPins.length!==63\n  ||m22SequenceSourcePairs.some(pair=>pair.base.path!==pair.current.path||!base.some(row=>same(row,pair.base)))\n  ||m22SequenceAdditionPins.some(row=>paths.has(row.path))||new Set([...paths,...m22SequenceAdditionPins.map(row=>row.path)]).size!==base.length+63)throw Error(\'Invalid finite M2.2 sequence source group\');\n return [...base.map(row=>m22SequenceSourcePairs.find(pair=>same(pair.base,row))?.current??row),...m22SequenceAdditionPins];\n}\nfunction m22SequencePackageSuccessor(expected,raw){\n const pair=m22SequencePackagePairs.find(pair=>pair.base.path===expected?.path),digest=raw=>createHash(\'sha256\').update(raw).digest(\'hex\');\n if(!pair||raw.length!==pair.current.bytes||digest(raw)!==pair.current.sha256)return false;\n const value=JSON.parse(raw.toString(\'utf8\'));\n const entries=expected.path===\'packages/runtime/package.json\'\n  ? [[\'./paragraph\',{types:\'./dist/paragraph/index.d.ts\',import:\'./dist/paragraph/index.js\'}]]\n  : [[\'./paragraph\',{types:\'./dist/paragraph.d.ts\',import:\'./dist/paragraph.js\'}],[\'./web/paragraph\',{types:\'./dist/web/paragraph.d.ts\',import:\'./dist/web/paragraph.js\'}],[\'./animation\',{types:\'./dist/animation/index.d.ts\',import:\'./dist/animation/index.js\'}]];\n for(const [name,mapping]of entries){if(JSON.stringify(value.exports[name])!==JSON.stringify(mapping))return false;delete value.exports[name];}\n const previous=Buffer.from(JSON.stringify(value,null,2)+\'\\n\');\n if(previous.length!==pair.base.bytes||digest(previous)!==pair.base.sha256)return false;\n return JSON.stringify(expected)===JSON.stringify(pair.base)||m31UiPackageSuccessor(expected,previous);\n}\n// M22-SEQUENCE-SUCCESSOR-END\n\n'
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 43941,
       'sha256': 'd35fe029b5a4b94f7af3bbc151936a4c65d1bbb778dd412c48317156aaf57a67'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 53436,
       'sha256': '6cb0dc65aac03afd5f78663c3d89b444b915d5c8eca082f031a51d5495e5459c'
     },
@@ -132,14 +133,14 @@ export const m22SequenceSourceHistory = [
       '// M22-SEQUENCE-SUCCESSOR-BEGIN\n// Exact optional sequence profile; preceding source/package groups remain immutable.\nconst m22SequencePackagePairs = [{"base":{"path":"packages/engine/package.json","bytes":2591,"sha256":"817ff4de665885cae85bb3563aeb80f2955eda5c9fda3d0954e1a0a7c513bcc5"},"current":{"path":"packages/engine/package.json","bytes":2933,"sha256":"afcc7ed24ddd5e73f0ebed1f60b1c1b31d1bac59d2127e0b061c499cfe8e93fe"}},{"base":{"path":"packages/runtime/package.json","bytes":568,"sha256":"cb9822d5bbc457edf1256a98d2a7437ee8e13bc58caffe9914afdaa9345ef8c3"},"current":{"path":"packages/runtime/package.json","bytes":686,"sha256":"4d420a3f9896562972c959a1aeaeb5a7cb3e6e74e0fd47595a011f08665741c0"}}];\nconst m22SequenceSourcePairs = [{"base":{"path":"packages/engine/src/Engine.ts","bytes":25315,"sha256":"ad13f34fd2229c081dd185322918a0043624eed36a8a06f69d7915991aa2110d"},"current":{"path":"packages/engine/src/Engine.ts","bytes":27132,"sha256":"9fedacae6f7b73dfbcf9e947aa361e2a8f11d6d0fd3ca4dfd36ebc26c6be8a33"}},{"base":{"path":"packages/engine/dist/Engine.js","bytes":22046,"sha256":"42ea7f41b79061115a2ed3ac9312163201ca0a942627c8279b3484bf5a9b5239"},"current":{"path":"packages/engine/dist/Engine.js","bytes":23756,"sha256":"83050b49d34c654f94e887d676419cb43fa4653dff4d2105f3ba9cfd5744a6b9"}},{"base":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13644,"sha256":"dd72d68e12037cbfe4fb47d20e3133ed07ec1af14f88cb76bab1d3241a35c4f6"},"current":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13879,"sha256":"8673bd380e3c0b4e2b535dc11f4698867d42bb6331788d37b65bf81f8754c4d6"}},{"base":{"path":"packages/engine/dist/sequencePlayback.js","bytes":12959,"sha256":"d608693c9d2a6219feba89fe5e357e2a4325331417a6e66fa41692896ad3980d"},"current":{"path":"packages/engine/dist/sequencePlayback.js","bytes":13139,"sha256":"2ff3c2561326a8d101720becf3a9444448e22c698f8c342222dd96335fbabe6e"}},{"base":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":819,"sha256":"acca205bef6b10938ea7ab0e6e3c8e193a161bfe8cc42efc5ace0e4476b007d7"},"current":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":933,"sha256":"4297f7a6267b3ff97aa61e0001321f9f20352334ab2862ca4bfb5fe1c08f853d"}},{"base":{"path":"packages/engine/src/resources.ts","bytes":325,"sha256":"db405ec5a4de624e74b1d0f05950d3527126c341b76b44bbc42ec49718e06d04"},"current":{"path":"packages/engine/src/resources.ts","bytes":511,"sha256":"90c1864d75bffd32a02c20319e32e8c156f030cd7ada4c729ca2c4fa0fe6256a"}},{"base":{"path":"packages/engine/dist/resources.js","bytes":231,"sha256":"6f0f57d9eaa19c6831d1085eee3cae26666fe67cd76774c0d9f901eeadc97562"},"current":{"path":"packages/engine/dist/resources.js","bytes":289,"sha256":"782db97f1c067225f74111696cd51bcc15db02929ae41b940b94d166be30bf31"}},{"base":{"path":"packages/engine/dist/resources.d.ts","bytes":325,"sha256":"65f26f39e5692313250696adebba1c17b5eb9f21ce07fe0c22080920775589c2"},"current":{"path":"packages/engine/dist/resources.d.ts","bytes":511,"sha256":"c44ea7667725102c0a57aac82d2e16fae9ae62b0fb36eeb4f4bcfc3ac9623844"}},{"base":{"path":"packages/engine/web/resources.ts","bytes":1909,"sha256":"beebdb71e9a1e03d7c18f6a8f649f451c50d5cccd1b2a89cb10ee99702eb6891"},"current":{"path":"packages/engine/web/resources.ts","bytes":5556,"sha256":"a562f3774e27b79a472d1940b9dca57940c63364a4695516488e94dfd1e1d0e2"}},{"base":{"path":"packages/engine/dist/web/resources.js","bytes":1386,"sha256":"2b40df1b56ee6a78f2aa7f19355e92c04d594afb80fbf0340266c77cd4d0305a"},"current":{"path":"packages/engine/dist/web/resources.js","bytes":4131,"sha256":"c4b6d4acbc38ee0653bf0cf7bbbeb6fe3c5fddae45d184ffb71d77d5591d13bf"}},{"base":{"path":"packages/engine/dist/web/resources.d.ts","bytes":810,"sha256":"f01106264b029449c8406a9481f11de449f5df512fa758ef197093ae183dc10e"},"current":{"path":"packages/engine/dist/web/resources.d.ts","bytes":1640,"sha256":"545df2b849dc8013afb105dc3b85e8fc3ec9656ece4d1eff11f185e5e30b1216"}},{"base":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1535,"sha256":"8602e59028681b31fa2156c1e725290f4eb8a782f5324b7c3c2b22e549279014"},"current":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1829,"sha256":"fbd5e1211ed000fde0397dff98de6c706ffbc8f2e18c48b3d1578361421e1624"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1108,"sha256":"fa69fb138980f01bfda9cf70214705a89f88de52435a8d59abe51a2e729c7568"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1209,"sha256":"320085d19f32fdf1957b356709b114897364d0bd48f10fbe4c57da6d0d06468e"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":699,"sha256":"83f64ae1033b24455c6548e98f291d51ea625135ac00708cac2bea6fd78ee2de"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":777,"sha256":"c26a508556e57c4669081aa370897194e66575dcee85cd56ab0fba1b85805da1"}},{"base":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":4195,"sha256":"876d4e019270abda5ac30b710ee2aeec6ebd71dc78a5c5b9d05231e04b5cef15"},"current":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":5440,"sha256":"d7bc393df5ae03a252e1803a788b42faa23f4debfa606f01f66c9c074a5cdb79"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":2888,"sha256":"9db66146430152ab5a0d07f704d9b27f5daa70834981ac33b5e9eb1194de563a"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":4102,"sha256":"864a608dccaf23b7df91758416c229dc7f19afce1529214893648a6d6827608e"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2182,"sha256":"e3aeb01ae81c8c318bd8e35e9c63691658833953d10351cfa817838fcfaae6bb"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2453,"sha256":"b5f503523de0c2601bcb7f799f703a6b8b94d0ef7628e57d1b087bc3b7719435"}},{"base":{"path":"packages/runtime/src/ownership.ts","bytes":9816,"sha256":"1510c8ae9fb345b9dbd39cf3fb820acd1937ec73729af1ccc87765948194fd18"},"current":{"path":"packages/runtime/src/ownership.ts","bytes":9855,"sha256":"cb3f8463303927329d88800578b3e7a3882eb27663bd478a4ec69a7ea8b38e71"}},{"base":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4326,"sha256":"6a7bcbcd81f736a8952217b07909f455bb811fa41595ddeaa81100df115bd44e"},"current":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4365,"sha256":"33121d6df9a0eba7db600b2607ba9deb1d244d5639f83e79a740d7259fe72c86"}},{"base":{"path":"packages/engine/src/ui/index.ts","bytes":409,"sha256":"9ca17e7bc2f991957971def9860c99918ead58399912e65a9780211890a3aa48"},"current":{"path":"packages/engine/src/ui/index.ts","bytes":446,"sha256":"6c2d2918abe6f4090a88fbed67950255ad987c48d2f3f0169cc2342a73357959"}},{"base":{"path":"packages/engine/dist/ui/index.d.ts","bytes":405,"sha256":"d688771a3fa804d3b23292aaaad656846dd70ea1c94fdc982d284733b794ce7c"},"current":{"path":"packages/engine/dist/ui/index.d.ts","bytes":442,"sha256":"a32ddd032f7bc5276665e37a318b44c177fadd21e1cf0fc01392f2110043b0ac"}},{"base":{"path":"packages/engine/src/ui/types.ts","bytes":6682,"sha256":"6e4134d6518f816f416a3a2cc7b2ce7baf11a220755a93fdec0e79ec6c1f4ec9"},"current":{"path":"packages/engine/src/ui/types.ts","bytes":7178,"sha256":"d9af4b4876a47f36547ece782a55b8aa86d3574663a83207ebdbb3658e4c58eb"}},{"base":{"path":"packages/engine/dist/ui/types.d.ts","bytes":6689,"sha256":"0f599f4f622a8339e92bfc45b1debb95ea905f12536d7cd594704d86aad78aa9"},"current":{"path":"packages/engine/dist/ui/types.d.ts","bytes":7185,"sha256":"09af413d3ea48c94478ca1e88eabb6112e330ac934624b0563efd894a160b51f"}},{"base":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":49636,"sha256":"fc7e364ca14a63cfd21cb4688a77a15393fc51622cc8246f2803232702da098b"},"current":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":56855,"sha256":"2996e1293e544771adbd62888b555a980dc1012ff947954772f6a85854a8df27"}},{"base":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":44969,"sha256":"e48bffc5adb71cabf40e1ee44444f82a60a1e3f91c99e206b2d08671f13d8ac6"},"current":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":51640,"sha256":"ce9105fd69411fd41580bd9b12ed845d6578f4bbe8c03a0592b4df1b387f682d"}}];\nfunction m22SequencePackageSuccessor(expected,raw){\n const pair=m22SequencePackagePairs.find(pair=>pair.base.path===expected?.path),digest=raw=>createHash(\'sha256\').update(raw).digest(\'hex\');\n if(!pair||raw.length!==pair.current.bytes||digest(raw)!==pair.current.sha256)return false;\n const value=JSON.parse(raw.toString(\'utf8\'));\n const entries=expected.path===\'packages/runtime/package.json\'\n  ? [[\'./paragraph\',{types:\'./dist/paragraph/index.d.ts\',import:\'./dist/paragraph/index.js\'}]]\n  : [[\'./paragraph\',{types:\'./dist/paragraph.d.ts\',import:\'./dist/paragraph.js\'}],[\'./web/paragraph\',{types:\'./dist/web/paragraph.d.ts\',import:\'./dist/web/paragraph.js\'}],[\'./animation\',{types:\'./dist/animation/index.d.ts\',import:\'./dist/animation/index.js\'}]];\n for(const [name,mapping]of entries){if(JSON.stringify(value.exports[name])!==JSON.stringify(mapping))return false;delete value.exports[name];}\n const previous=Buffer.from(JSON.stringify(value,null,2)+\'\\n\');\n if(previous.length!==pair.base.bytes||digest(previous)!==pair.base.sha256)return false;\n return JSON.stringify(expected)===JSON.stringify(pair.base)||m31UiPackageSuccessor(expected,previous);\n}\n// M22-SEQUENCE-SUCCESSOR-END\n\n'
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 50520,
       'sha256': 'f35e0311de99c1fd8030a67631dcdadecd03423d9cb966d54099b6d7e5bf28f9'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 60015,
       'sha256': '0fe58e68d8434f6941d3500b5bc39e61d9b9e6dd4a125e4e62b0005ddbae105d'
     },
@@ -159,14 +160,14 @@ export const m22SequenceSourceHistory = [
       '// M22-SEQUENCE-SUCCESSOR-BEGIN\n// Exact optional sequence profile; preceding source/package groups remain immutable.\nconst m22SequencePackagePairs = [{"base":{"path":"packages/engine/package.json","bytes":2591,"sha256":"817ff4de665885cae85bb3563aeb80f2955eda5c9fda3d0954e1a0a7c513bcc5"},"current":{"path":"packages/engine/package.json","bytes":2933,"sha256":"afcc7ed24ddd5e73f0ebed1f60b1c1b31d1bac59d2127e0b061c499cfe8e93fe"}},{"base":{"path":"packages/runtime/package.json","bytes":568,"sha256":"cb9822d5bbc457edf1256a98d2a7437ee8e13bc58caffe9914afdaa9345ef8c3"},"current":{"path":"packages/runtime/package.json","bytes":686,"sha256":"4d420a3f9896562972c959a1aeaeb5a7cb3e6e74e0fd47595a011f08665741c0"}}];\nconst m22SequenceSourcePairs = [{"base":{"path":"packages/engine/src/Engine.ts","bytes":25315,"sha256":"ad13f34fd2229c081dd185322918a0043624eed36a8a06f69d7915991aa2110d"},"current":{"path":"packages/engine/src/Engine.ts","bytes":27132,"sha256":"9fedacae6f7b73dfbcf9e947aa361e2a8f11d6d0fd3ca4dfd36ebc26c6be8a33"}},{"base":{"path":"packages/engine/dist/Engine.js","bytes":22046,"sha256":"42ea7f41b79061115a2ed3ac9312163201ca0a942627c8279b3484bf5a9b5239"},"current":{"path":"packages/engine/dist/Engine.js","bytes":23756,"sha256":"83050b49d34c654f94e887d676419cb43fa4653dff4d2105f3ba9cfd5744a6b9"}},{"base":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13644,"sha256":"dd72d68e12037cbfe4fb47d20e3133ed07ec1af14f88cb76bab1d3241a35c4f6"},"current":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13879,"sha256":"8673bd380e3c0b4e2b535dc11f4698867d42bb6331788d37b65bf81f8754c4d6"}},{"base":{"path":"packages/engine/dist/sequencePlayback.js","bytes":12959,"sha256":"d608693c9d2a6219feba89fe5e357e2a4325331417a6e66fa41692896ad3980d"},"current":{"path":"packages/engine/dist/sequencePlayback.js","bytes":13139,"sha256":"2ff3c2561326a8d101720becf3a9444448e22c698f8c342222dd96335fbabe6e"}},{"base":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":819,"sha256":"acca205bef6b10938ea7ab0e6e3c8e193a161bfe8cc42efc5ace0e4476b007d7"},"current":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":933,"sha256":"4297f7a6267b3ff97aa61e0001321f9f20352334ab2862ca4bfb5fe1c08f853d"}},{"base":{"path":"packages/engine/src/resources.ts","bytes":325,"sha256":"db405ec5a4de624e74b1d0f05950d3527126c341b76b44bbc42ec49718e06d04"},"current":{"path":"packages/engine/src/resources.ts","bytes":511,"sha256":"90c1864d75bffd32a02c20319e32e8c156f030cd7ada4c729ca2c4fa0fe6256a"}},{"base":{"path":"packages/engine/dist/resources.js","bytes":231,"sha256":"6f0f57d9eaa19c6831d1085eee3cae26666fe67cd76774c0d9f901eeadc97562"},"current":{"path":"packages/engine/dist/resources.js","bytes":289,"sha256":"782db97f1c067225f74111696cd51bcc15db02929ae41b940b94d166be30bf31"}},{"base":{"path":"packages/engine/dist/resources.d.ts","bytes":325,"sha256":"65f26f39e5692313250696adebba1c17b5eb9f21ce07fe0c22080920775589c2"},"current":{"path":"packages/engine/dist/resources.d.ts","bytes":511,"sha256":"c44ea7667725102c0a57aac82d2e16fae9ae62b0fb36eeb4f4bcfc3ac9623844"}},{"base":{"path":"packages/engine/web/resources.ts","bytes":1909,"sha256":"beebdb71e9a1e03d7c18f6a8f649f451c50d5cccd1b2a89cb10ee99702eb6891"},"current":{"path":"packages/engine/web/resources.ts","bytes":5556,"sha256":"a562f3774e27b79a472d1940b9dca57940c63364a4695516488e94dfd1e1d0e2"}},{"base":{"path":"packages/engine/dist/web/resources.js","bytes":1386,"sha256":"2b40df1b56ee6a78f2aa7f19355e92c04d594afb80fbf0340266c77cd4d0305a"},"current":{"path":"packages/engine/dist/web/resources.js","bytes":4131,"sha256":"c4b6d4acbc38ee0653bf0cf7bbbeb6fe3c5fddae45d184ffb71d77d5591d13bf"}},{"base":{"path":"packages/engine/dist/web/resources.d.ts","bytes":810,"sha256":"f01106264b029449c8406a9481f11de449f5df512fa758ef197093ae183dc10e"},"current":{"path":"packages/engine/dist/web/resources.d.ts","bytes":1640,"sha256":"545df2b849dc8013afb105dc3b85e8fc3ec9656ece4d1eff11f185e5e30b1216"}},{"base":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1535,"sha256":"8602e59028681b31fa2156c1e725290f4eb8a782f5324b7c3c2b22e549279014"},"current":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1829,"sha256":"fbd5e1211ed000fde0397dff98de6c706ffbc8f2e18c48b3d1578361421e1624"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1108,"sha256":"fa69fb138980f01bfda9cf70214705a89f88de52435a8d59abe51a2e729c7568"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1209,"sha256":"320085d19f32fdf1957b356709b114897364d0bd48f10fbe4c57da6d0d06468e"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":699,"sha256":"83f64ae1033b24455c6548e98f291d51ea625135ac00708cac2bea6fd78ee2de"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":777,"sha256":"c26a508556e57c4669081aa370897194e66575dcee85cd56ab0fba1b85805da1"}},{"base":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":4195,"sha256":"876d4e019270abda5ac30b710ee2aeec6ebd71dc78a5c5b9d05231e04b5cef15"},"current":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":5440,"sha256":"d7bc393df5ae03a252e1803a788b42faa23f4debfa606f01f66c9c074a5cdb79"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":2888,"sha256":"9db66146430152ab5a0d07f704d9b27f5daa70834981ac33b5e9eb1194de563a"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":4102,"sha256":"864a608dccaf23b7df91758416c229dc7f19afce1529214893648a6d6827608e"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2182,"sha256":"e3aeb01ae81c8c318bd8e35e9c63691658833953d10351cfa817838fcfaae6bb"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2453,"sha256":"b5f503523de0c2601bcb7f799f703a6b8b94d0ef7628e57d1b087bc3b7719435"}},{"base":{"path":"packages/runtime/src/ownership.ts","bytes":9816,"sha256":"1510c8ae9fb345b9dbd39cf3fb820acd1937ec73729af1ccc87765948194fd18"},"current":{"path":"packages/runtime/src/ownership.ts","bytes":9855,"sha256":"cb3f8463303927329d88800578b3e7a3882eb27663bd478a4ec69a7ea8b38e71"}},{"base":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4326,"sha256":"6a7bcbcd81f736a8952217b07909f455bb811fa41595ddeaa81100df115bd44e"},"current":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4365,"sha256":"33121d6df9a0eba7db600b2607ba9deb1d244d5639f83e79a740d7259fe72c86"}},{"base":{"path":"packages/engine/src/ui/index.ts","bytes":409,"sha256":"9ca17e7bc2f991957971def9860c99918ead58399912e65a9780211890a3aa48"},"current":{"path":"packages/engine/src/ui/index.ts","bytes":446,"sha256":"6c2d2918abe6f4090a88fbed67950255ad987c48d2f3f0169cc2342a73357959"}},{"base":{"path":"packages/engine/dist/ui/index.d.ts","bytes":405,"sha256":"d688771a3fa804d3b23292aaaad656846dd70ea1c94fdc982d284733b794ce7c"},"current":{"path":"packages/engine/dist/ui/index.d.ts","bytes":442,"sha256":"a32ddd032f7bc5276665e37a318b44c177fadd21e1cf0fc01392f2110043b0ac"}},{"base":{"path":"packages/engine/src/ui/types.ts","bytes":6682,"sha256":"6e4134d6518f816f416a3a2cc7b2ce7baf11a220755a93fdec0e79ec6c1f4ec9"},"current":{"path":"packages/engine/src/ui/types.ts","bytes":7178,"sha256":"d9af4b4876a47f36547ece782a55b8aa86d3574663a83207ebdbb3658e4c58eb"}},{"base":{"path":"packages/engine/dist/ui/types.d.ts","bytes":6689,"sha256":"0f599f4f622a8339e92bfc45b1debb95ea905f12536d7cd594704d86aad78aa9"},"current":{"path":"packages/engine/dist/ui/types.d.ts","bytes":7185,"sha256":"09af413d3ea48c94478ca1e88eabb6112e330ac934624b0563efd894a160b51f"}},{"base":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":49636,"sha256":"fc7e364ca14a63cfd21cb4688a77a15393fc51622cc8246f2803232702da098b"},"current":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":56855,"sha256":"2996e1293e544771adbd62888b555a980dc1012ff947954772f6a85854a8df27"}},{"base":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":44969,"sha256":"e48bffc5adb71cabf40e1ee44444f82a60a1e3f91c99e206b2d08671f13d8ac6"},"current":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":51640,"sha256":"ce9105fd69411fd41580bd9b12ed845d6578f4bbe8c03a0592b4df1b387f682d"}}];\nfunction m22SequencePackageSuccessor(expected,raw){\n const pair=m22SequencePackagePairs.find(pair=>pair.base.path===expected?.path),digest=raw=>createHash(\'sha256\').update(raw).digest(\'hex\');\n if(!pair||raw.length!==pair.current.bytes||digest(raw)!==pair.current.sha256)return false;\n const value=JSON.parse(raw.toString(\'utf8\'));\n const entries=expected.path===\'packages/runtime/package.json\'\n  ? [[\'./paragraph\',{types:\'./dist/paragraph/index.d.ts\',import:\'./dist/paragraph/index.js\'}]]\n  : [[\'./paragraph\',{types:\'./dist/paragraph.d.ts\',import:\'./dist/paragraph.js\'}],[\'./web/paragraph\',{types:\'./dist/web/paragraph.d.ts\',import:\'./dist/web/paragraph.js\'}],[\'./animation\',{types:\'./dist/animation/index.d.ts\',import:\'./dist/animation/index.js\'}]];\n for(const [name,mapping]of entries){if(JSON.stringify(value.exports[name])!==JSON.stringify(mapping))return false;delete value.exports[name];}\n const previous=Buffer.from(JSON.stringify(value,null,2)+\'\\n\');\n if(previous.length!==pair.base.bytes||digest(previous)!==pair.base.sha256)return false;\n return JSON.stringify(expected)===JSON.stringify(pair.base)||m31UiPackageSuccessor(expected,previous);\n}\n// M22-SEQUENCE-SUCCESSOR-END\n\n'
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 124821,
       'sha256': 'd850cb52e476c323f63da1eca82a6e7e5bfda87a0ee80287dffab39a421595d4'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 144201,
       'sha256': 'e5a540140fa7a9557ffb131d564f8df75300ad5fab5781a1c49c84e024b35f5a'
     },
@@ -185,14 +186,14 @@ export const m22SequenceSourceHistory = [
       '// M22-SEQUENCE-SUCCESSOR-BEGIN\n// Exact optional sequence profile; preceding source/package groups remain immutable.\nconst m22SequencePackagePairs = [{"base":{"path":"packages/engine/package.json","bytes":2591,"sha256":"817ff4de665885cae85bb3563aeb80f2955eda5c9fda3d0954e1a0a7c513bcc5"},"current":{"path":"packages/engine/package.json","bytes":2933,"sha256":"afcc7ed24ddd5e73f0ebed1f60b1c1b31d1bac59d2127e0b061c499cfe8e93fe"}},{"base":{"path":"packages/runtime/package.json","bytes":568,"sha256":"cb9822d5bbc457edf1256a98d2a7437ee8e13bc58caffe9914afdaa9345ef8c3"},"current":{"path":"packages/runtime/package.json","bytes":686,"sha256":"4d420a3f9896562972c959a1aeaeb5a7cb3e6e74e0fd47595a011f08665741c0"}}];\nconst m22SequenceSourcePairs = [{"base":{"path":"packages/engine/src/Engine.ts","bytes":25315,"sha256":"ad13f34fd2229c081dd185322918a0043624eed36a8a06f69d7915991aa2110d"},"current":{"path":"packages/engine/src/Engine.ts","bytes":27132,"sha256":"9fedacae6f7b73dfbcf9e947aa361e2a8f11d6d0fd3ca4dfd36ebc26c6be8a33"}},{"base":{"path":"packages/engine/dist/Engine.js","bytes":22046,"sha256":"42ea7f41b79061115a2ed3ac9312163201ca0a942627c8279b3484bf5a9b5239"},"current":{"path":"packages/engine/dist/Engine.js","bytes":23756,"sha256":"83050b49d34c654f94e887d676419cb43fa4653dff4d2105f3ba9cfd5744a6b9"}},{"base":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13644,"sha256":"dd72d68e12037cbfe4fb47d20e3133ed07ec1af14f88cb76bab1d3241a35c4f6"},"current":{"path":"packages/engine/src/sequencePlayback.ts","bytes":13879,"sha256":"8673bd380e3c0b4e2b535dc11f4698867d42bb6331788d37b65bf81f8754c4d6"}},{"base":{"path":"packages/engine/dist/sequencePlayback.js","bytes":12959,"sha256":"d608693c9d2a6219feba89fe5e357e2a4325331417a6e66fa41692896ad3980d"},"current":{"path":"packages/engine/dist/sequencePlayback.js","bytes":13139,"sha256":"2ff3c2561326a8d101720becf3a9444448e22c698f8c342222dd96335fbabe6e"}},{"base":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":819,"sha256":"acca205bef6b10938ea7ab0e6e3c8e193a161bfe8cc42efc5ace0e4476b007d7"},"current":{"path":"packages/engine/dist/sequencePlayback.d.ts","bytes":933,"sha256":"4297f7a6267b3ff97aa61e0001321f9f20352334ab2862ca4bfb5fe1c08f853d"}},{"base":{"path":"packages/engine/src/resources.ts","bytes":325,"sha256":"db405ec5a4de624e74b1d0f05950d3527126c341b76b44bbc42ec49718e06d04"},"current":{"path":"packages/engine/src/resources.ts","bytes":511,"sha256":"90c1864d75bffd32a02c20319e32e8c156f030cd7ada4c729ca2c4fa0fe6256a"}},{"base":{"path":"packages/engine/dist/resources.js","bytes":231,"sha256":"6f0f57d9eaa19c6831d1085eee3cae26666fe67cd76774c0d9f901eeadc97562"},"current":{"path":"packages/engine/dist/resources.js","bytes":289,"sha256":"782db97f1c067225f74111696cd51bcc15db02929ae41b940b94d166be30bf31"}},{"base":{"path":"packages/engine/dist/resources.d.ts","bytes":325,"sha256":"65f26f39e5692313250696adebba1c17b5eb9f21ce07fe0c22080920775589c2"},"current":{"path":"packages/engine/dist/resources.d.ts","bytes":511,"sha256":"c44ea7667725102c0a57aac82d2e16fae9ae62b0fb36eeb4f4bcfc3ac9623844"}},{"base":{"path":"packages/engine/web/resources.ts","bytes":1909,"sha256":"beebdb71e9a1e03d7c18f6a8f649f451c50d5cccd1b2a89cb10ee99702eb6891"},"current":{"path":"packages/engine/web/resources.ts","bytes":5556,"sha256":"a562f3774e27b79a472d1940b9dca57940c63364a4695516488e94dfd1e1d0e2"}},{"base":{"path":"packages/engine/dist/web/resources.js","bytes":1386,"sha256":"2b40df1b56ee6a78f2aa7f19355e92c04d594afb80fbf0340266c77cd4d0305a"},"current":{"path":"packages/engine/dist/web/resources.js","bytes":4131,"sha256":"c4b6d4acbc38ee0653bf0cf7bbbeb6fe3c5fddae45d184ffb71d77d5591d13bf"}},{"base":{"path":"packages/engine/dist/web/resources.d.ts","bytes":810,"sha256":"f01106264b029449c8406a9481f11de449f5df512fa758ef197093ae183dc10e"},"current":{"path":"packages/engine/dist/web/resources.d.ts","bytes":1640,"sha256":"545df2b849dc8013afb105dc3b85e8fc3ec9656ece4d1eff11f185e5e30b1216"}},{"base":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1535,"sha256":"8602e59028681b31fa2156c1e725290f4eb8a782f5324b7c3c2b22e549279014"},"current":{"path":"packages/engine/src/internal/textFieldFactoryState.ts","bytes":1829,"sha256":"fbd5e1211ed000fde0397dff98de6c706ffbc8f2e18c48b3d1578361421e1624"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1108,"sha256":"fa69fb138980f01bfda9cf70214705a89f88de52435a8d59abe51a2e729c7568"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.js","bytes":1209,"sha256":"320085d19f32fdf1957b356709b114897364d0bd48f10fbe4c57da6d0d06468e"}},{"base":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":699,"sha256":"83f64ae1033b24455c6548e98f291d51ea625135ac00708cac2bea6fd78ee2de"},"current":{"path":"packages/engine/dist/internal/textFieldFactoryState.d.ts","bytes":777,"sha256":"c26a508556e57c4669081aa370897194e66575dcee85cd56ab0fba1b85805da1"}},{"base":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":4195,"sha256":"876d4e019270abda5ac30b710ee2aeec6ebd71dc78a5c5b9d05231e04b5cef15"},"current":{"path":"packages/runtime/src/assetManagerOwnerState.ts","bytes":5440,"sha256":"d7bc393df5ae03a252e1803a788b42faa23f4debfa606f01f66c9c074a5cdb79"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":2888,"sha256":"9db66146430152ab5a0d07f704d9b27f5daa70834981ac33b5e9eb1194de563a"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.js","bytes":4102,"sha256":"864a608dccaf23b7df91758416c229dc7f19afce1529214893648a6d6827608e"}},{"base":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2182,"sha256":"e3aeb01ae81c8c318bd8e35e9c63691658833953d10351cfa817838fcfaae6bb"},"current":{"path":"packages/runtime/dist/assetManagerOwnerState.d.ts","bytes":2453,"sha256":"b5f503523de0c2601bcb7f799f703a6b8b94d0ef7628e57d1b087bc3b7719435"}},{"base":{"path":"packages/runtime/src/ownership.ts","bytes":9816,"sha256":"1510c8ae9fb345b9dbd39cf3fb820acd1937ec73729af1ccc87765948194fd18"},"current":{"path":"packages/runtime/src/ownership.ts","bytes":9855,"sha256":"cb3f8463303927329d88800578b3e7a3882eb27663bd478a4ec69a7ea8b38e71"}},{"base":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4326,"sha256":"6a7bcbcd81f736a8952217b07909f455bb811fa41595ddeaa81100df115bd44e"},"current":{"path":"packages/runtime/dist/ownership.d.ts","bytes":4365,"sha256":"33121d6df9a0eba7db600b2607ba9deb1d244d5639f83e79a740d7259fe72c86"}},{"base":{"path":"packages/engine/src/ui/index.ts","bytes":409,"sha256":"9ca17e7bc2f991957971def9860c99918ead58399912e65a9780211890a3aa48"},"current":{"path":"packages/engine/src/ui/index.ts","bytes":446,"sha256":"6c2d2918abe6f4090a88fbed67950255ad987c48d2f3f0169cc2342a73357959"}},{"base":{"path":"packages/engine/dist/ui/index.d.ts","bytes":405,"sha256":"d688771a3fa804d3b23292aaaad656846dd70ea1c94fdc982d284733b794ce7c"},"current":{"path":"packages/engine/dist/ui/index.d.ts","bytes":442,"sha256":"a32ddd032f7bc5276665e37a318b44c177fadd21e1cf0fc01392f2110043b0ac"}},{"base":{"path":"packages/engine/src/ui/types.ts","bytes":6682,"sha256":"6e4134d6518f816f416a3a2cc7b2ce7baf11a220755a93fdec0e79ec6c1f4ec9"},"current":{"path":"packages/engine/src/ui/types.ts","bytes":7178,"sha256":"d9af4b4876a47f36547ece782a55b8aa86d3574663a83207ebdbb3658e4c58eb"}},{"base":{"path":"packages/engine/dist/ui/types.d.ts","bytes":6689,"sha256":"0f599f4f622a8339e92bfc45b1debb95ea905f12536d7cd594704d86aad78aa9"},"current":{"path":"packages/engine/dist/ui/types.d.ts","bytes":7185,"sha256":"09af413d3ea48c94478ca1e88eabb6112e330ac934624b0563efd894a160b51f"}},{"base":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":49636,"sha256":"fc7e364ca14a63cfd21cb4688a77a15393fc51622cc8246f2803232702da098b"},"current":{"path":"packages/engine/src/ui/uiRoot.ts","bytes":56855,"sha256":"2996e1293e544771adbd62888b555a980dc1012ff947954772f6a85854a8df27"}},{"base":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":44969,"sha256":"e48bffc5adb71cabf40e1ee44444f82a60a1e3f91c99e206b2d08671f13d8ac6"},"current":{"path":"packages/engine/dist/ui/uiRoot.js","bytes":51640,"sha256":"ce9105fd69411fd41580bd9b12ed845d6578f4bbe8c03a0592b4df1b387f682d"}}];\nconst m22SequenceAdditionPins = [{"path":"packages/engine/src/sequenceTargetClaims.ts","bytes":1247,"sha256":"77b7c2e73e1a4d8177607b3f63cac2f9414973ef46b327b0fd441a3f0a2a77e8"},{"path":"packages/engine/dist/sequenceTargetClaims.js","bytes":993,"sha256":"de59c8d9d4057d7755da0756f835d316c64149330a8c7359cb6f9ec01d18b6ab"},{"path":"packages/engine/dist/sequenceTargetClaims.d.ts","bytes":465,"sha256":"e05aab88aee6e174ae1f1d6dce46c76beaa8ae91dd18460e88b190089687550f"},{"path":"packages/engine/src/internal/sequenceControllerFactoryState.ts","bytes":4605,"sha256":"a35c4bad63e15b8cd598f36836232dab8eeec87f65da2ebf1c9cbd972d073003"},{"path":"packages/engine/dist/internal/sequenceControllerFactoryState.js","bytes":3344,"sha256":"cdd2354efcfa58e4fcfe83705c123494b0a358a518a8c47f646f7becc8f63aa9"},{"path":"packages/engine/dist/internal/sequenceControllerFactoryState.d.ts","bytes":1744,"sha256":"d39891b4bbe7a78b221e780d83235880d4ea9c294002d421dc3e56fe74e5117e"},{"path":"packages/engine/src/animation/index.ts","bytes":425,"sha256":"351f9bbdaa0f8d88accc0425fa1d6a4e330cd403b196026661e712d089ce3121"},{"path":"packages/engine/dist/animation/index.js","bytes":243,"sha256":"a719aaf4422166978d12d9502a0a785582b675bc5629aec1c0bcad00282158d0"},{"path":"packages/engine/dist/animation/index.d.ts","bytes":421,"sha256":"0ced976c4ae8f130974c7444135a8047fa98e3d908746fcf9c5a7ccf4ca33c33"},{"path":"packages/engine/src/animation/sequenceController.ts","bytes":20858,"sha256":"e32359222216a0ff7592bbc0077249eaa38ded2330c38b4aed781835fe81e7d2"},{"path":"packages/engine/dist/animation/sequenceController.js","bytes":19724,"sha256":"8735c09f8cef7de32738eedbb80f1df4774b39811e73b265a96130e4bcd42d85"},{"path":"packages/engine/dist/animation/sequenceController.d.ts","bytes":500,"sha256":"81238f93ac7ddc3b73a783a05fb3a3493d806f2087a7957c9f865fecf5fc0433"},{"path":"packages/engine/src/animation/sequenceCoordinator.ts","bytes":4855,"sha256":"d9c9c921f2280b0185a2621937a6f1862e0aea2a57d2a86301fabd409663b030"},{"path":"packages/engine/dist/animation/sequenceCoordinator.js","bytes":4402,"sha256":"1dd7ef1e24009ef3b824a8533d41c3b72a2e9f9da7e9b57e1849a840f6084242"},{"path":"packages/engine/dist/animation/sequenceCoordinator.d.ts","bytes":1430,"sha256":"e11b32113719de6259017004b7d0397dc0b4fafcef6ed057e98b2a3c8ef54180"},{"path":"packages/engine/src/animation/sequenceInput.ts","bytes":5039,"sha256":"21f95b6bf8c67f931a0d5c94203e3e1d1e20c3e10c7d4304e01dfb96a75f8759"},{"path":"packages/engine/dist/animation/sequenceInput.js","bytes":4489,"sha256":"dab5a07146c918d3d5eae6af91987f769dd242426e1218718ac7db9de5814c71"},{"path":"packages/engine/dist/animation/sequenceInput.d.ts","bytes":941,"sha256":"26a62e81531745b2f3cbcdd505e4b381730495320857587d3cdb5efba2ab0f13"},{"path":"packages/engine/src/animation/sequenceMath.ts","bytes":7794,"sha256":"1d74ee94266db45f27ce1e8e9bd24126a52a66a463e2f7c6a0817474471cbdde"},{"path":"packages/engine/dist/animation/sequenceMath.js","bytes":6947,"sha256":"25055c262dbc31ded844c872063ebb979f4847921363645a6bb1f388f90cc43d"},{"path":"packages/engine/dist/animation/sequenceMath.d.ts","bytes":1433,"sha256":"a48443c71b853dc719ca1ef93c5b21d1f3fe3beb176009dac0ec7927585cce65"},{"path":"packages/engine/src/animation/types.ts","bytes":2169,"sha256":"122b1131210ecba97ff41f1c9520afe0be9c26d4ae2b95207270c21dd4687a20"},{"path":"packages/engine/dist/animation/types.js","bytes":44,"sha256":"01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2"},{"path":"packages/engine/dist/animation/types.d.ts","bytes":2318,"sha256":"4c5c89a2959326bdf35fd897aae7dd91181a79fd2e8ca4d1e17c27285d25db6e"},{"path":"packages/engine/src/contentTypes.ts","bytes":1295,"sha256":"2551b03716f2af2cfcca6154803503831c48e2b209dc7d68af440f46258aca75"},{"path":"packages/engine/dist/contentTypes.js","bytes":51,"sha256":"b14b709ffeff12b1bc631dd0864ddbd43412e0b113fd92e701429a74bafa5abd"},{"path":"packages/engine/dist/contentTypes.d.ts","bytes":1325,"sha256":"e3d3517b04f37b83f94908457f7f3fbeab83ea1a73c80885209c8d132cf4f3b0"},{"path":"packages/engine/src/contentArtifacts.ts","bytes":6199,"sha256":"d2f5a9968b8eccfeaf17e6f7b8bcd422919ca6c93559f8b55fa3a50de7053c1e"},{"path":"packages/engine/dist/contentArtifacts.js","bytes":5798,"sha256":"2b9b6f842dc35f9db725e2f3360eeeb5139bf9e95eccdbbc6051935876572b21"},{"path":"packages/engine/dist/contentArtifacts.d.ts","bytes":658,"sha256":"41d59251cd85309e9379771a49e412ac1f1d4c334b5cc80ce6a6611e5782fb10"},{"path":"packages/engine/src/contentLoader.ts","bytes":11155,"sha256":"156c12f3cc723dd3cfbd4bc7aacad20a35777a3e36246658ffebb95f32591885"},{"path":"packages/engine/dist/contentLoader.js","bytes":11581,"sha256":"cae40b17e61947a48290ce1d648ff57bab5dca6813d9af82eb4b885284da54f5"},{"path":"packages/engine/dist/contentLoader.d.ts","bytes":471,"sha256":"521a64dc5722200d641862a8d22db54a44238338942d3b8bcddb7d46935bd65a"},{"path":"packages/engine/src/internal/contentFactoryState.ts","bytes":1279,"sha256":"99cf46638dca63be28550a114b212e04b7a461caa46951d0b12d322400c66106"},{"path":"packages/engine/dist/internal/contentFactoryState.js","bytes":574,"sha256":"4c38c5b38105459e829be1398ff29d157b9ff8e942857b9194cef0830cc25fb1"},{"path":"packages/engine/dist/internal/contentFactoryState.d.ts","bytes":991,"sha256":"b831ea43889cf4dd8507cf7ba7b7975604fbe7a8a063ae20c8ecc8f79edc7f9a"},{"path":"packages/engine/dist/paragraph.d.ts","bytes":507,"sha256":"cbd756f02fac3703e1fc0d39d47b2bc01b19dbe9b680fddff10a340503d057fc"},{"path":"packages/engine/dist/paragraph.js","bytes":406,"sha256":"61c0b01de6a3bf75339481bae6797b7559d5890ee7b77d083dea4312c22b4baf"},{"path":"packages/engine/dist/ui/leafContent.d.ts","bytes":1266,"sha256":"430053eff02da8451320df0ac875752c33b3bda389e9e2ebfebb62393e0383d1"},{"path":"packages/engine/dist/ui/leafContent.js","bytes":4802,"sha256":"0208a5a7934a0578418a0b64f56d5845eb6aeaf66b84a11f3cf88238a4a91a2a"},{"path":"packages/engine/dist/web/CanvasKitParagraphProvider.d.ts","bytes":4888,"sha256":"019d6959e7494d14fa904c62732f48baeb5ad15859b6fe82653a3a882c103098"},{"path":"packages/engine/dist/web/CanvasKitParagraphProvider.js","bytes":20202,"sha256":"6646065d34f3d515fb16b6e464e7a7982eb43c636e0c05012db8b27572219c5a"},{"path":"packages/engine/dist/web/paragraph.d.ts","bytes":372,"sha256":"29480fae279d3a7705d34a4b346a66b73fe40d45bb8df824afc26e0689da6faf"},{"path":"packages/engine/dist/web/paragraph.js","bytes":201,"sha256":"45819a2797fc38dd6702b9b156328b701cca49e5117f4479def8a160805524d8"},{"path":"packages/engine/src/paragraph.ts","bytes":672,"sha256":"91357ad099fc38e0ee3061a7463250fe3709bcd818fa0818d4512e9920353899"},{"path":"packages/engine/src/ui/leafContent.ts","bytes":5519,"sha256":"39f7faddaa04314d87c20aa4e71e725e0e4ba93dfb0980719cd0a29d023e058f"},{"path":"packages/engine/web/CanvasKitParagraphProvider.ts","bytes":23421,"sha256":"64c6a18fccc957951e4fe8f73888f877dacf20249e77a91b865d5ebb8ad4ae3d"},{"path":"packages/engine/web/paragraph.ts","bytes":341,"sha256":"03117402ce1515a85e9f3ac2f7c0738a1be26c38038128d25159e2399534b20b"},{"path":"packages/runtime/dist/paragraph/Paragraph.d.ts","bytes":675,"sha256":"84da66c798b44242e7c770c014e5e4b2f5a4428eedcec0aca4182c8f6ff0a4a7"},{"path":"packages/runtime/dist/paragraph/Paragraph.js","bytes":7376,"sha256":"95a56ba6f952b40ff5fe00c0d3a7563f5d944e8a396e486d66fdfd30c2c2d0ca"},{"path":"packages/runtime/dist/paragraph/ParagraphCache.d.ts","bytes":385,"sha256":"cbdfe35a9120129fa69950846ba9ba4d6b6963f00d45f32e6f0967db2b0e791d"},{"path":"packages/runtime/dist/paragraph/ParagraphCache.js","bytes":11588,"sha256":"efde9c9a53e84ec36ddd40ca6bd5c7a23ef748358f93f263748f2cdf3e79754f"},{"path":"packages/runtime/dist/paragraph/index.d.ts","bytes":128,"sha256":"ded32a169265f8a38a992970500e684640bfc333d7dbdd2c30769791c14adcf3"},{"path":"packages/runtime/dist/paragraph/index.js","bytes":132,"sha256":"30f80dcb797b58a3cdca0b79f2caf9becc8ee77531316456e83b0c0a95893677"},{"path":"packages/runtime/dist/paragraph/request.d.ts","bytes":534,"sha256":"82725c99bdec808f6ced4f853f86ec40cd12f487373557780d49ad98c5bc9eea"},{"path":"packages/runtime/dist/paragraph/request.js","bytes":5777,"sha256":"b590e301fb7efabee35760411a4751b78102b403d50067b9b992b479f7359dad"},{"path":"packages/runtime/dist/paragraph/types.d.ts","bytes":4356,"sha256":"34d24a305ff512501f8ca6e595b62286c6239262631758410fd7a79d43e26fb9"},{"path":"packages/runtime/dist/paragraph/types.js","bytes":44,"sha256":"01ae2a5b120382f9a648ced7ee8507493a134f216d100fc61600c6c9738235d2"},{"path":"packages/runtime/src/paragraph/Paragraph.ts","bytes":7154,"sha256":"0362a21fb6ab30ac79ea7d4c767cfec57c0a574faaf472fac1c253ca19c019f0"},{"path":"packages/runtime/src/paragraph/ParagraphCache.ts","bytes":11178,"sha256":"4dc1329b314aa75a2436f0e93abb8873d58c893d19e081fa6a4cc7876e4a4124"},{"path":"packages/runtime/src/paragraph/index.ts","bytes":132,"sha256":"1b7a10ad0dd93fdbe90ffbb2890ee0918797f8f6bbc2f987c61ade2eb5aa5382"},{"path":"packages/runtime/src/paragraph/request.ts","bytes":5608,"sha256":"58456420497b58649dfda8e56a0e880bdb1fe0f368e73c2c50ce778766f3e68d"},{"path":"packages/runtime/src/paragraph/types.ts","bytes":4144,"sha256":"f2d6c7adcdf40a018e319f51b0656da0a14386f22863e952f949a917be422fe4"}];\nfunction m22SequenceGraph(base,present){\n if(!m22SequenceAdditionPins.some(row=>present.has(row.path)))return base;\n const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),paths=new Set(base.map(row=>row.path));\n if(base.length!==731||m22SequenceSourcePairs.length!==25||m22SequenceAdditionPins.length!==63\n  ||m22SequenceSourcePairs.some(pair=>pair.base.path!==pair.current.path||!base.some(row=>same(row,pair.base)))\n  ||m22SequenceAdditionPins.some(row=>paths.has(row.path))||new Set([...paths,...m22SequenceAdditionPins.map(row=>row.path)]).size!==base.length+63)throw Error(\'Invalid finite M2.2 sequence source group\');\n return [...base.map(row=>m22SequenceSourcePairs.find(pair=>same(pair.base,row))?.current??row),...m22SequenceAdditionPins];\n}\nfunction m22SequencePackageSuccessor(expected,raw){\n const pair=m22SequencePackagePairs.find(pair=>pair.base.path===expected?.path),digest=raw=>createHash(\'sha256\').update(raw).digest(\'hex\');\n if(!pair||raw.length!==pair.current.bytes||digest(raw)!==pair.current.sha256)return false;\n const value=JSON.parse(raw.toString(\'utf8\'));\n const entries=expected.path===\'packages/runtime/package.json\'\n  ? [[\'./paragraph\',{types:\'./dist/paragraph/index.d.ts\',import:\'./dist/paragraph/index.js\'}]]\n  : [[\'./paragraph\',{types:\'./dist/paragraph.d.ts\',import:\'./dist/paragraph.js\'}],[\'./web/paragraph\',{types:\'./dist/web/paragraph.d.ts\',import:\'./dist/web/paragraph.js\'}],[\'./animation\',{types:\'./dist/animation/index.d.ts\',import:\'./dist/animation/index.js\'}]];\n for(const [name,mapping]of entries){if(JSON.stringify(value.exports[name])!==JSON.stringify(mapping))return false;delete value.exports[name];}\n const previous=Buffer.from(JSON.stringify(value,null,2)+\'\\n\');\n if(previous.length!==pair.base.bytes||digest(previous)!==pair.base.sha256)return false;\n return JSON.stringify(expected)===JSON.stringify(pair.base)||m31UiPackageSuccessor(expected,previous);\n}\n// M22-SEQUENCE-SUCCESSOR-END\n\n'
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '922c6bfddfd41b3207075745f8f386015370d891bff8197deb70c0950e0ca70a'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '7126a7ab88fca3f575901877be50d372b99b1364621f1b3b514af3fdd44e8aae'
     },
@@ -205,14 +206,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '0a3e63c34afa6774814f2cf05c47c5e499366bdd23ef82c8fa26a296df235e23'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '1a5e66dac9bc255adec16048410775d03968cef954d0ddb19e44e5eede1c1918'
     },
@@ -225,14 +226,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': '49ee10d9589f836b488d6458d923f5fe40da64e4166efe7188db1765bf025e03'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': '297b6318c70509751eae3370ce63c66a01ac9aba9e1a752e55f9b3f07e73969a'
     },
@@ -245,14 +246,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': 'e5cd2730ea1d71a3a86c0da63055684e3a559f373755cfad6592978e32eee3ab'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': 'd466ab99909c7d6fb725136cdcf73e7423365f316caabbf000abe1fc81f0ee67'
     },
@@ -265,14 +266,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': 'eea842819e1bca56d9db9a1a266a383c4a05c86cd9b2c3f65325be9d90976afb'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': '3c0935e18d702b831a7989fd0ba08ba88034608a3275fc45a40f31bd1ef96703'
     },
@@ -285,14 +286,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': '42559f04035034289e7a6c6e41a0539f9f3dfbde8321b1f251af2265e0a200f8'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': '90b003391bb1431389e5e784782e0812ce2a2d0d66327cc0817e68c8e7b0619b'
     },
@@ -305,14 +306,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': '3403c30220a0bca502772669c8c67255dab6eb68254d1862f34bfdc53aea3510'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': 'd97129bb0b0e6152611571e4c5257d65c5e563d563216cb0feee33c091163733'
     },
@@ -325,14 +326,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': '4bc3d2d9f3c86fd4d531781c4390f0d939f24aa691e2edc563920d0ca4b63b60'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': '558cdb8392b0aa9c18025484242846cbae19d217bb659229d4290066f1aed6a0'
     },
@@ -345,14 +346,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': '5bc707351c3668800e8138f88d6fc5782e3b65d70c29d846e07ad34c3f1c1ff0'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': '2e4f612a35785487c7c661300f3c88322a69afbf24ffc2985b9b95dac6f15221'
     },
@@ -365,14 +366,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': '35779d8fb02e90cf1de53a5b18b30d2ca1239a37840142e5d9ca775c4ba69f1a'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': 'f2d0c64c3fa01c1f9a9564aab0727a60bf3ecbeadc8f6989cf6854fff7bdc441'
     },
@@ -385,14 +386,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '6675992221c9f97122a1edd5b6d1d8d8abc9fd3423fb8bcf8b90a239d99f048f'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '233a46ae16cc607d260c2b93829153c4aacf3457972a0f083b809192994a6207'
     },
@@ -405,14 +406,14 @@ export const m22SequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '6bbaed98027e0199cbbe947bea8a461141000c9e0840f1af7673bbe926c77b0b'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '51f19c10715097fc265462ceacdfc2b9214430d46344751234c39e4c26a79979'
     },
@@ -452,14 +453,14 @@ export const m22SequenceSourceHistory = [
 ];
 export const m33KeyboardSourceHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 239447,
       'sha256': '15ffe5e1548c2b674b11f839a47f3ca5563ac22be36c584fb24af645b8d44728'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 252663,
       'sha256': '8f19ac2f77414d2815fc56b33910cbbbb21cd823c3e6dd0f9e8aafb6fc73de26'
     },
@@ -541,14 +542,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 58485,
       'sha256': 'fb7ce03ac1a70923006fc815f3f08ed0bb63a67f53b62b6119dd704c82c652cb'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 61921,
       'sha256': 'da160818cab7b5d5c1a5231a416d9ba9617ffd0d7d7a735faac3adf4d3d48b99'
     },
@@ -581,14 +582,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 247895,
       'sha256': '09e8d982f346eeaef6d3a84fc216fb418b07b1fcafd42a4f7e31383010546d19'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 261636,
       'sha256': '5d4ec3fc991c2de3fd272c2a563f40f2103ee2896df510cdc73bdd2f6ba29678'
     },
@@ -680,14 +681,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 53436,
       'sha256': '6cb0dc65aac03afd5f78663c3d89b444b915d5c8eca082f031a51d5495e5459c'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 56840,
       'sha256': '98b5f0d8a24017014d7fa8729453519c1b7ae8c0c52242547cb775c01e549b1e'
     },
@@ -720,14 +721,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 60015,
       'sha256': '0fe58e68d8434f6941d3500b5bc39e61d9b9e6dd4a125e4e62b0005ddbae105d'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 63419,
       'sha256': 'bc88cf0b2efe56dc76a83dd26f834c7eca91d1467f82531d2e8f45593413ecbc'
     },
@@ -760,14 +761,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 144201,
       'sha256': 'e5a540140fa7a9557ffb131d564f8df75300ad5fab5781a1c49c84e024b35f5a'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 157376,
       'sha256': 'e8f63cd530c81b47153317a798a02f10a85960291016e5929faf374b67bb4ca7'
     },
@@ -854,14 +855,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '7126a7ab88fca3f575901877be50d372b99b1364621f1b3b514af3fdd44e8aae'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '74b5d1961bd4bfa650ec03c40cb4b281987ceb7307df25027da35fa0dfd1c3ce'
     },
@@ -889,14 +890,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '1a5e66dac9bc255adec16048410775d03968cef954d0ddb19e44e5eede1c1918'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '8f4096fe9e9046b993bd1646b1cd2d9ab48f1005ac81faadd6d718977e0dfc02'
     },
@@ -924,14 +925,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': '297b6318c70509751eae3370ce63c66a01ac9aba9e1a752e55f9b3f07e73969a'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': '6b83199127313011a8f966226accb8d210a2c90b4a5758519f49eb6b830e2adb'
     },
@@ -959,14 +960,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': 'd466ab99909c7d6fb725136cdcf73e7423365f316caabbf000abe1fc81f0ee67'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': 'feabce6e6914c1a7a8a8b7772c66737af86798ee479ab7858fa2dc662648c0d7'
     },
@@ -994,14 +995,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': '3c0935e18d702b831a7989fd0ba08ba88034608a3275fc45a40f31bd1ef96703'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': 'e05b0b72c553bdd64a7ad873f3a6bdd456ef38d9e8b3a5b1e850b7d11895533a'
     },
@@ -1029,14 +1030,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': '90b003391bb1431389e5e784782e0812ce2a2d0d66327cc0817e68c8e7b0619b'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': 'b16b8fcf26e5a2eccfae91ed7328a05a33063237e2e0bfc76cbe1ed42c13aa30'
     },
@@ -1064,14 +1065,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': 'd97129bb0b0e6152611571e4c5257d65c5e563d563216cb0feee33c091163733'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': 'ea27a356f61361b82b02a8aa02130213525f4c3b83ecad3c5a7db8c53fe0550d'
     },
@@ -1099,14 +1100,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': '558cdb8392b0aa9c18025484242846cbae19d217bb659229d4290066f1aed6a0'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': '6c682ea23ddf45c1b08bd517a861c5814cad510430b24f47662ebba5a0f5f318'
     },
@@ -1134,14 +1135,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': '2e4f612a35785487c7c661300f3c88322a69afbf24ffc2985b9b95dac6f15221'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': 'b8e5792596c4d9cb6c27a7c2447290c10dfbe929fdbd1340c2aa2b8070a16922'
     },
@@ -1169,14 +1170,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': 'f2d0c64c3fa01c1f9a9564aab0727a60bf3ecbeadc8f6989cf6854fff7bdc441'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': '3ad8a032a664d4ce8b2dd126f96cff7f95557268afe17b4f66db27cbd7d80141'
     },
@@ -1204,14 +1205,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '233a46ae16cc607d260c2b93829153c4aacf3457972a0f083b809192994a6207'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '8bd1d3cddb7ab55ce30a449451ae495c44d79df15b86102bef38e134a3402d76'
     },
@@ -1239,14 +1240,14 @@ export const m33KeyboardSourceHistory = [
     ]
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '51f19c10715097fc265462ceacdfc2b9214430d46344751234c39e4c26a79979'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '724c7b370b18feb751f602a94be580b93cba59f350b84e0c34fa4ebab6e43681'
     },
@@ -1276,14 +1277,14 @@ export const m33KeyboardSourceHistory = [
 ];
 export const m3KeyRevealSourceHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 252663,
       'sha256': '8f19ac2f77414d2815fc56b33910cbbbb21cd823c3e6dd0f9e8aafb6fc73de26'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 256239,
       'sha256': '9fe4430a07a41f9a553a5302c67404ff01e1eb59d8b91e11e07bebc324a849b5'
     },
@@ -1297,14 +1298,14 @@ export const m3KeyRevealSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 261636,
       'sha256': '5d4ec3fc991c2de3fd272c2a563f40f2103ee2896df510cdc73bdd2f6ba29678'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 265212,
       'sha256': '5418e1727c4b635847986ddea1b21761f448861cb4e46c9149993d1b5e91d929'
     },
@@ -1318,14 +1319,14 @@ export const m3KeyRevealSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 157376,
       'sha256': 'e8f63cd530c81b47153317a798a02f10a85960291016e5929faf374b67bb4ca7'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 160952,
       'sha256': '914639e2fd0d8b424b0be12f84ed3639e5bd1b8541d538ac1bca6d62d16bb1e6'
     },
@@ -1342,14 +1343,14 @@ export const m3KeyRevealSourceHistory = [
 // This finite selector repair preserves the complete prior theme source owners.
 export const m34ThemeSelectionSourceHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 292702,
       'sha256': '8c27e63d1242e57d6c37e3a63ca1f6a040c81dd708b1b7a756628bbdcb7d6ab5'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 292808,
       'sha256': '4820df162a859727c32c5d2c312114d26af4e6aea202084ff24048b75019e909'
     },
@@ -1364,14 +1365,14 @@ export const m34ThemeSelectionSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 301675,
       'sha256': '821a4a694fb5ee2a6065e4e19e663414551959d01b83e4cbae1f6d1c26697720'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 301781,
       'sha256': '47539bdf0a7db1ca9ccca6d8d1fd8ea5702f696b9a266f0408d7d56349c41244'
     },
@@ -1386,14 +1387,14 @@ export const m34ThemeSelectionSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 197415,
       'sha256': '26f44c498b995fe51e070f1bc74484819209109ba25df272ebd055b0379f4538'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 197521,
       'sha256': '014c7b880f0bf0649f71298ec7bfa089b8a747a89817d1ce28227bd0ea60a1e2'
     },
@@ -1409,6 +1410,7 @@ export const m34ThemeSelectionSourceHistory = [
   }
 ];
 export function m34ThemeSelectionPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   const selected = m34ThemeSelectionSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
   const identity = body => ({
@@ -1451,14 +1453,14 @@ export const m34ThemeSourceHistory = [
     ]
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 288443,
       'sha256': '9b6007c32c23d3207c2ec92382924ecdb1b8a69eecd48e6f324a95363c1704d4'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 292702,
       'sha256': '8c27e63d1242e57d6c37e3a63ca1f6a040c81dd708b1b7a756628bbdcb7d6ab5'
     },
@@ -1477,14 +1479,14 @@ export const m34ThemeSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 297416,
       'sha256': '79ab1afc19f226fd99962985ce2a25f6f96fe9308d3a46b9bc56046f7772dc9d'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 301675,
       'sha256': '821a4a694fb5ee2a6065e4e19e663414551959d01b83e4cbae1f6d1c26697720'
     },
@@ -1503,14 +1505,14 @@ export const m34ThemeSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 193156,
       'sha256': '89683d59e3cc415acd0d5f78808e67c365f8984f9c54c058df5a6701b4594b07'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 197415,
       'sha256': '26f44c498b995fe51e070f1bc74484819209109ba25df272ebd055b0379f4538'
     },
@@ -1552,14 +1554,14 @@ export const m24ResetSourceHistory = [
     ]
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 292808,
       'sha256': '4820df162a859727c32c5d2c312114d26af4e6aea202084ff24048b75019e909'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 299076,
       'sha256': '221d0cb33d4972ec3226a16acdc27052af270b4f4766a0e0bcea5536de3ca83e'
     },
@@ -1573,14 +1575,14 @@ export const m24ResetSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 301781,
       'sha256': '47539bdf0a7db1ca9ccca6d8d1fd8ea5702f696b9a266f0408d7d56349c41244'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 308049,
       'sha256': 'b3b8a5871ebea6eb1550baa3902c1ea5cc009300c0bd1505639804020e5e69e7'
     },
@@ -1594,14 +1596,14 @@ export const m24ResetSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 197521,
       'sha256': '014c7b880f0bf0649f71298ec7bfa089b8a747a89817d1ce28227bd0ea60a1e2'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 203789,
       'sha256': '666a85b7f59f71d43af888763a7fd8dec3f083550d71f19ab695dc7ff93b0c43'
     },
@@ -1618,14 +1620,14 @@ export const m24ResetSourceHistory = [
 // Current controls invert only to the complete trusted target-base source owners.
 export const uiControlsSourceHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 299076,
       'sha256': '221d0cb33d4972ec3226a16acdc27052af270b4f4766a0e0bcea5536de3ca83e'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 319945,
       'sha256': '4e8a13f8d1167d08280d3d910ba06a503d5d016f5076929450ff112fdcf3544e'
     },
@@ -1691,14 +1693,14 @@ export const uiControlsSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 308049,
       'sha256': 'b3b8a5871ebea6eb1550baa3902c1ea5cc009300c0bd1505639804020e5e69e7'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 329530,
       'sha256': '4c46de36cb28ca3797634d74aa102b2b67692b8e2c1cf3d04fb4849f9c3c80f6'
     },
@@ -1769,14 +1771,14 @@ export const uiControlsSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 203789,
       'sha256': '666a85b7f59f71d43af888763a7fd8dec3f083550d71f19ab695dc7ff93b0c43'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 224658,
       'sha256': '7d978cf3d623232f97bbe96d20ae4df831475cf162bbfb26126c5f2afed1d0ab'
     },
@@ -1849,14 +1851,14 @@ export const uiControlsSourceHistory = [
 // Only the complete reviewed clipping owners project to their exact predecessor.
 export const m42ContainedClipSourceHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 224658,
       'sha256': '7d978cf3d623232f97bbe96d20ae4df831475cf162bbfb26126c5f2afed1d0ab'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 225513,
       'sha256': '66571d74b96da3dc0855f85faf921cd64350f87055c8c4665689ede620b553fc'
     },
@@ -1873,14 +1875,14 @@ export const m42ContainedClipSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 84203,
       'sha256': '66b81960502532f9a16b5115ed5ebb2bdc0e616994dfd9ee08d1d5fc45c9c091'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 85039,
       'sha256': '265552943c2f0c241ebdecbf93a080e78804060da13b93a5f6cb9771d3f98f96'
     },
@@ -1898,14 +1900,14 @@ export const m42ContainedClipSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 77624,
       'sha256': 'cee8ac3ad10a1f1f39253749a96fd82b98e4cb4beac2a6301d4c79b052e76f2c'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 78460,
       'sha256': 'bdb5adcf984c30ec191f63dacac466966c4103bb392b528d8b9002bc6117db19'
     },
@@ -1923,14 +1925,14 @@ export const m42ContainedClipSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 329530,
       'sha256': '4c46de36cb28ca3797634d74aa102b2b67692b8e2c1cf3d04fb4849f9c3c80f6'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 330385,
       'sha256': 'fcfc3eb6f57c449adeab29a59b5bb1976fe05f6244d28a60b5ce4591ef00272d'
     },
@@ -1947,14 +1949,14 @@ export const m42ContainedClipSourceHistory = [
     ]
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 81997,
       'sha256': 'a4a9928fd4210037656d5facd9c3ad100e5e559e4fbc09115159cc86dca654f8'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 82982,
       'sha256': 'd8827b5be210eb7e8f8acd648dbb5362b5981e6a88e2c32ff04f00d4df692947'
     },
@@ -1978,14 +1980,14 @@ export const m42ContainedClipSourceHistory = [
     ]
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 319945,
       'sha256': '4e8a13f8d1167d08280d3d910ba06a503d5d016f5076929450ff112fdcf3544e'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 320800,
       'sha256': 'f9852114b8b6621c13ad45b53ff8928f90fe3c51deb867fd9f6e52951ef9ff79'
     },
@@ -2004,14 +2006,14 @@ export const m42ContainedClipSourceHistory = [
 ];
 export const m24CompatibleSequenceSourceHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 225513,
       'sha256': '66571d74b96da3dc0855f85faf921cd64350f87055c8c4665689ede620b553fc'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 225633,
       'sha256': '7461d309cde511e9c3f09e7b6dafc051f699bf1236ec1188be28a870cabd4bf1'
     },
@@ -2024,14 +2026,14 @@ export const m24CompatibleSequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 330385,
       'sha256': 'fcfc3eb6f57c449adeab29a59b5bb1976fe05f6244d28a60b5ce4591ef00272d'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 330545,
       'sha256': 'ff20a368a0f8799b983217a296420bbcb138c7dd3c861df0b7322c76821bf8be'
     },
@@ -2049,14 +2051,14 @@ export const m24CompatibleSequenceSourceHistory = [
     ]
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 320800,
       'sha256': 'f9852114b8b6621c13ad45b53ff8928f90fe3c51deb867fd9f6e52951ef9ff79'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 320920,
       'sha256': 'ce63a9d9ffe530b1de9ce864404ca78b0024b4f84b6b4d5db5961c02f8ef0e2b'
     },
@@ -2071,14 +2073,14 @@ export const m24CompatibleSequenceSourceHistory = [
 ];
 export const m42GeometryCanonicalSourceHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 225633,
       'sha256': '7461d309cde511e9c3f09e7b6dafc051f699bf1236ec1188be28a870cabd4bf1'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 226475,
       'sha256': 'b8f30d7e95a98029b8a02bce33a05867ef46d1d29f530287062b92ce4bf31247'
     },
@@ -2091,14 +2093,14 @@ export const m42GeometryCanonicalSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 330545,
       'sha256': 'ff20a368a0f8799b983217a296420bbcb138c7dd3c861df0b7322c76821bf8be'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 331387,
       'sha256': '6fdabeb2b29dbbf30e06bd63f39d93c443dd48f34641ff400d001e2a172808ce'
     },
@@ -2111,14 +2113,14 @@ export const m42GeometryCanonicalSourceHistory = [
     ]
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 320920,
       'sha256': 'ce63a9d9ffe530b1de9ce864404ca78b0024b4f84b6b4d5db5961c02f8ef0e2b'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 321762,
       'sha256': '9bfeb94f02b0b3c2a1a0660c659880d51c0c0e58fda2f1306ddf69b73273cf32'
     },
@@ -2134,40 +2136,40 @@ export const m42GeometryCanonicalSourceHistory = [
 // Only an exact current owner may restore the complete cached-layer predecessor.
 export const sharedLayerCacheSourceHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 226475,
       'sha256': 'b8f30d7e95a98029b8a02bce33a05867ef46d1d29f530287062b92ce4bf31247'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 230296,
       'sha256': 'a8462f0c3aca5a7734baf9937d3f1cc29688cca8e0450626ef3f310c55159c85'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 331387,
       'sha256': '6fdabeb2b29dbbf30e06bd63f39d93c443dd48f34641ff400d001e2a172808ce'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 335208,
       'sha256': '3f1073fc59c0e53d813fbe04a6a3d7b9f5cccd53ed7cc36169f306db3f329c00'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 321762,
       'sha256': '9bfeb94f02b0b3c2a1a0660c659880d51c0c0e58fda2f1306ddf69b73273cf32'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 325583,
       'sha256': '7bfd18156f007e0bba1b44b7c547005d197d1cb3872e749c028550831d45779e'
     }
@@ -2176,40 +2178,40 @@ export const sharedLayerCacheSourceHistory = [
 // Only an exact current light owner may restore the complete unlit predecessor.
 export const sharedLayerLightSourceHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 230296,
       'sha256': 'a8462f0c3aca5a7734baf9937d3f1cc29688cca8e0450626ef3f310c55159c85'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 233799,
       'sha256': '9161dc1f6433f9f6c1d62d2574d13fd8db461f6bbcdfc7a2da04c3929a723434'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 335208,
       'sha256': '3f1073fc59c0e53d813fbe04a6a3d7b9f5cccd53ed7cc36169f306db3f329c00'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 338711,
       'sha256': '2424dd6f11aa8927c063ece1ebefc40e250ca7eff87d4cb66e64ab847ba5a6b2'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 325583,
       'sha256': '7bfd18156f007e0bba1b44b7c547005d197d1cb3872e749c028550831d45779e'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 329086,
       'sha256': '83cd5b756eee3275507e5cd3e90ed75ed4181d77353acdec12232deae8b869bb'
     }
@@ -2218,79 +2220,79 @@ export const sharedLayerLightSourceHistory = [
 // Restore exact predecessor owners, including the earlier package and layer history.
 export const authoredSceneSourceHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 233799,
       'sha256': '9161dc1f6433f9f6c1d62d2574d13fd8db461f6bbcdfc7a2da04c3929a723434'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 238311,
       'sha256': '7adbc20a0eee14fe5722305f87e9f1bd01878c21ec32206975ebd89166a43102'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 338711,
       'sha256': '2424dd6f11aa8927c063ece1ebefc40e250ca7eff87d4cb66e64ab847ba5a6b2'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 343437,
       'sha256': 'c7b931679ac8756ec6987bc5218089082cbe56471e92a8a67e9484de909a8a88'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 329086,
       'sha256': '83cd5b756eee3275507e5cd3e90ed75ed4181d77353acdec12232deae8b869bb'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 333598,
       'sha256': 'b460877da8b8ca870db95de7ca8a9d236c2cc7d8781ff76c5f61902bbab975a7'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 85039,
       'sha256': '265552943c2f0c241ebdecbf93a080e78804060da13b93a5f6cb9771d3f98f96'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 86228,
       'sha256': 'cf84050013391fc3fdbe0aec44a3e4ca06440c3f0a0afe3551ec9b3d62a16027'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 78460,
       'sha256': 'bdb5adcf984c30ec191f63dacac466966c4103bb392b528d8b9002bc6117db19'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 79649,
       'sha256': '4a398c73aa10808ab7dd8837c3862b39a05a3cf1bc157afa479102b26521cc29'
     }
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 82982,
       'sha256': 'd8827b5be210eb7e8f8acd648dbb5362b5981e6a88e2c32ff04f00d4df692947'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 84171,
       'sha256': '41f79f11c0ca976b24db974efdf1d8d56ce81b3ddfc468a78633adef7a393903'
     }
@@ -2298,53 +2300,53 @@ export const authoredSceneSourceHistory = [
 ];
 export const worldCardBoundaryHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 238311,
       'sha256': '7adbc20a0eee14fe5722305f87e9f1bd01878c21ec32206975ebd89166a43102'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 249484,
       'sha256': 'f3c217613a4af300ece55513f6c78ed4aba51af4faf54473969d98d1e274de90'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 343437,
       'sha256': 'c7b931679ac8756ec6987bc5218089082cbe56471e92a8a67e9484de909a8a88'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 354610,
       'sha256': '3aa1cae612345230a0461c49a872914ee998fd8806d807d0cb4484266eb31684'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 333598,
       'sha256': 'b460877da8b8ca870db95de7ca8a9d236c2cc7d8781ff76c5f61902bbab975a7'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 344771,
       'sha256': '4ccf826a39fa50c47ae9f5fbcd08c1f835fb544d3c8993ebe3a251d1eb5136cc'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 86228,
       'sha256': 'cf84050013391fc3fdbe0aec44a3e4ca06440c3f0a0afe3551ec9b3d62a16027'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 88133,
       'sha256': '9f39b8e6eb7f53a4c8c5c52a607c3dc45a0759d1ac56941356658b80ad6be917'
     },
@@ -2352,14 +2354,14 @@ export const worldCardBoundaryHistory = [
       'const worldCard=worldCardRawPairs.find(pair=>equal(pair.base,pin));if(worldCard&&raw.length===worldCard.current.bytes&&hash(raw)===worldCard.current.sha256)pin=worldCard.current;'
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 79649,
       'sha256': '4a398c73aa10808ab7dd8837c3862b39a05a3cf1bc157afa479102b26521cc29'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 81554,
       'sha256': '0f46f8ee3d89fdc8c23e6b3c1c5064f033ee1687de9156bb2faabb853b8dd973'
     },
@@ -2367,14 +2369,14 @@ export const worldCardBoundaryHistory = [
       'const worldCard=worldCardRawPairs.find(pair=>equal(pair.base,pin));if(worldCard&&raw.length===worldCard.current.bytes&&hash(raw)===worldCard.current.sha256)pin=worldCard.current;'
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 84171,
       'sha256': '41f79f11c0ca976b24db974efdf1d8d56ce81b3ddfc468a78633adef7a393903'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 86118,
       'sha256': '00fd782d8ca1cd804fc9c16993a72a0bce9cfe502d1f887040f73b3cb0c1ed99'
     },
@@ -2384,53 +2386,53 @@ export const worldCardBoundaryHistory = [
 ];
 export const texturedGlbBoundaryHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 249484,
       'sha256': 'f3c217613a4af300ece55513f6c78ed4aba51af4faf54473969d98d1e274de90'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 260334,
       'sha256': 'd33dc32749c896f77cc5cee9ce7389c15668d5e645bc87b0d71bffb3df7efddb'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 354610,
       'sha256': '3aa1cae612345230a0461c49a872914ee998fd8806d807d0cb4484266eb31684'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 365460,
       'sha256': '16bc8f7b212301382e5519407aca52b50cad86885b3eb822db879e9c29c56b06'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 344771,
       'sha256': '4ccf826a39fa50c47ae9f5fbcd08c1f835fb544d3c8993ebe3a251d1eb5136cc'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 355621,
       'sha256': '8a038acea333a2ea1a719cc212fc0ff692a68e4960f41a927f5482a6bda5bfb3'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 88133,
       'sha256': '9f39b8e6eb7f53a4c8c5c52a607c3dc45a0759d1ac56941356658b80ad6be917'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 90081,
       'sha256': '40a94aaec6e6fd350b9ca923b59634103d000654c11a84f0236cb4d2690e46fb'
     },
@@ -2438,14 +2440,14 @@ export const texturedGlbBoundaryHistory = [
       'const texturedGlb=texturedGlbRawPairs.find(pair=>equal(pair.base,worldCard?.current??pin));if(texturedGlb&&raw.length===texturedGlb.current.bytes&&hash(raw)===texturedGlb.current.sha256)pin=texturedGlb.current;'
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 81554,
       'sha256': '0f46f8ee3d89fdc8c23e6b3c1c5064f033ee1687de9156bb2faabb853b8dd973'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 83502,
       'sha256': 'fdc638d64dbf9c5b8566fc91c7f8ec65f7a7e22f27e1b4048d36bca8ed50dca2'
     },
@@ -2453,14 +2455,14 @@ export const texturedGlbBoundaryHistory = [
       'const texturedGlb=texturedGlbRawPairs.find(pair=>equal(pair.base,worldCard?.current??pin));if(texturedGlb&&raw.length===texturedGlb.current.bytes&&hash(raw)===texturedGlb.current.sha256)pin=texturedGlb.current;'
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 86118,
       'sha256': '00fd782d8ca1cd804fc9c16993a72a0bce9cfe502d1f887040f73b3cb0c1ed99'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 88108,
       'sha256': '140b7f838ff1c7d2aac76fdba46b93f4c2813f22c7c5b369a06e40aca150edf9'
     },
@@ -2470,53 +2472,53 @@ export const texturedGlbBoundaryHistory = [
 ];
 export const lambertGlbBoundaryHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 260334,
       'sha256': 'd33dc32749c896f77cc5cee9ce7389c15668d5e645bc87b0d71bffb3df7efddb'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 272488,
       'sha256': '6d5957edb26911bb616e3ba6c5c2cc2b42f9d490fc40b3677d584034a6e5f747'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 365460,
       'sha256': '16bc8f7b212301382e5519407aca52b50cad86885b3eb822db879e9c29c56b06'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 377614,
       'sha256': '0245f9776c5bd71b9bbb32d61161b5822755071fd2e3ee784dbee349346f9351'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 355621,
       'sha256': '8a038acea333a2ea1a719cc212fc0ff692a68e4960f41a927f5482a6bda5bfb3'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 367775,
       'sha256': '702623cff673d162e0fa53c90b4d30b6ad2171b90dcb778b8ddfd77928c6be98'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 90081,
       'sha256': '40a94aaec6e6fd350b9ca923b59634103d000654c11a84f0236cb4d2690e46fb'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 92622,
       'sha256': '9357961e01c7ddb78d26aafe80ea77f3563de0fcba4b598f6120fb2afc061c6a'
     },
@@ -2524,14 +2526,14 @@ export const lambertGlbBoundaryHistory = [
       'const lambertGlb=lambertGlbRawPairs.find(pair=>equal(pair.base,texturedGlb?.current??pin));if(lambertGlb&&raw.length===lambertGlb.current.bytes&&hash(raw)===lambertGlb.current.sha256)pin=lambertGlb.current;'
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 83502,
       'sha256': 'fdc638d64dbf9c5b8566fc91c7f8ec65f7a7e22f27e1b4048d36bca8ed50dca2'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 86043,
       'sha256': '71e981e06cc4344018d6c035ad2c825a73bce4a34fc6a8d7e59d2fbece18298d'
     },
@@ -2539,14 +2541,14 @@ export const lambertGlbBoundaryHistory = [
       'const lambertGlb=lambertGlbRawPairs.find(pair=>equal(pair.base,texturedGlb?.current??pin));if(lambertGlb&&raw.length===lambertGlb.current.bytes&&hash(raw)===lambertGlb.current.sha256)pin=lambertGlb.current;'
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 88108,
       'sha256': '140b7f838ff1c7d2aac76fdba46b93f4c2813f22c7c5b369a06e40aca150edf9'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 90691,
       'sha256': '4b6bf9d671d2fe00deae1de3fbfecdee4789aeae660deb0d237f2137294d03a3'
     },
@@ -2556,40 +2558,40 @@ export const lambertGlbBoundaryHistory = [
 ];
 export const sceneAnimationBoundaryHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 272488,
       'sha256': '6d5957edb26911bb616e3ba6c5c2cc2b42f9d490fc40b3677d584034a6e5f747'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 275895,
       'sha256': '0fa164004e76b1f4e8692456f6b5aba6813a713d71929833d9cb9b4f2765642c'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 377614,
       'sha256': '0245f9776c5bd71b9bbb32d61161b5822755071fd2e3ee784dbee349346f9351'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 381021,
       'sha256': '06e73501889f0de5b42897606801ee137147a23df72b9cb759413bf338834fcf'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 367775,
       'sha256': '702623cff673d162e0fa53c90b4d30b6ad2171b90dcb778b8ddfd77928c6be98'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 371182,
       'sha256': '9ed71f5e37a9c20ad0b8bda449cb44210f4036bf819d9d5729e98f559a240269'
     }
@@ -2597,46 +2599,47 @@ export const sceneAnimationBoundaryHistory = [
 ];
 export const importedGlbAnimationBoundaryHistory = [
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 275895,
       'sha256': '0fa164004e76b1f4e8692456f6b5aba6813a713d71929833d9cb9b4f2765642c'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 279862,
       'sha256': '6f9abb824bd75d7de38fc68ab7943d52816b28f7a141a815ce0989f7575c0f59'
     }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 381021,
       'sha256': '06e73501889f0de5b42897606801ee137147a23df72b9cb759413bf338834fcf'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 384988,
       'sha256': '65bd61b12c56c6b4902124997e023d47457a74c78712cc8d8d5f68f553f6a8c7'
     }
   },
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 371182,
       'sha256': '9ed71f5e37a9c20ad0b8bda449cb44210f4036bf819d9d5729e98f559a240269'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 375149,
       'sha256': 'f4f48a3015f6d72208bc7a9b145ca95da8e0403175a7c5ed035b5bc21bd6054f'
     }
   }
 ];
 export function worldCardBoundaryPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = world3dBoundaryPrevious(raw, file);
   const identity = body => ({
     path: file,
@@ -2672,6 +2675,7 @@ export function worldCardBoundaryPrevious(raw, file) {
   return raw;
 }
 export function authoredScenePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = worldCardBoundaryPrevious(raw, file);
   const selected = authoredSceneSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -2707,6 +2711,7 @@ export function authoredScenePrevious(raw, file) {
   return previous;
 }
 export function sharedLayerLightPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = authoredScenePrevious(raw, file);
   const selected = sharedLayerLightSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -2729,6 +2734,7 @@ export function sharedLayerLightPrevious(raw, file) {
   return previous;
 }
 export function sharedLayerCachePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = sharedLayerLightPrevious(raw, file);
   const selected = sharedLayerCacheSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -2751,6 +2757,7 @@ export function sharedLayerCachePrevious(raw, file) {
   return previous;
 }
 export function m42GeometryCanonicalPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = sharedLayerCachePrevious(raw, file);
   const selected = m42GeometryCanonicalSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -2771,6 +2778,7 @@ export function m42GeometryCanonicalPrevious(raw, file) {
 }
 
 export function m24CompatibleSequencePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m42GeometryCanonicalPrevious(raw, file);
   const selected = m24CompatibleSequenceSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -2791,6 +2799,7 @@ export function m24CompatibleSequencePrevious(raw, file) {
 }
 
 export function m42ContainedClipPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m24CompatibleSequencePrevious(raw, file);
   const selected = m42ContainedClipSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -2811,6 +2820,7 @@ export function m42ContainedClipPrevious(raw, file) {
 }
 
 export function uiControlsPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m42ContainedClipPrevious(raw, file);
   const selected = uiControlsSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -2864,157 +2874,157 @@ export const authoredSceneCompilerFixtureHistory = {
 };
 export const authoredSceneStrictCallerHistory = [
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3837,
       'sha256': 'dc4480b5b958607a0fc822ac8cdbe677e081dbe19adfb7093f94b7b957d4860b'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3965,
       'sha256': 'cb282d17be6b0af0572755eb9435d2f66a56b32cb4b7dbf52f221f6c9e082edb'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6819,
       'sha256': 'd41757be27b07ce70cf70642d4c60199c09f6c43489d21bae9c28c1cc04a5b36'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6947,
       'sha256': 'c17cba898c7b06ad8ff71fdb568bc5c733654c916d176e359cc103b28e67e8df'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11314,
       'sha256': '2e2cf5910692337f98cbb5957c0fe382b2d9262e520810c6e96712975712f821'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11442,
       'sha256': '6d4b7489e798ff293163e750a18d3b92283a4a2edc764539570cd7fcf3017778'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14017,
       'sha256': 'c0b1aab299f24c32fda47fe5bc4bfc25da5157ecd5d2ad942bc5b3e5412a70ba'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14145,
       'sha256': 'aadb1145d259912e8d306bc6f959dd78c6ede3c10b15288d3e80a369e2013525'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11203,
       'sha256': 'e48fccebcd70149879b0a8ace00c49dcc7447b00e4852ecc3695ca8e2f8b773d'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11331,
       'sha256': '9324d86c366ebda0fb276fbababc2fa2fd40e03e20f70b47a4d92c603a8bdf35'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17305,
       'sha256': '33c6869ac4e2e141140bb12b2cbf224639b69c521395db8d2624242453de7df1'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17433,
       'sha256': 'd9b7f155bc73a5a7ac61ad0edc74084f166e47085328e956253b8f6a59ba54a6'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16656,
       'sha256': 'd24e8aa744aac222407476f8eb6d64b724614396964af682b65ed86d484eb4c7'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16784,
       'sha256': '5c81fcded68e8be5d5813a0a000f0c7a468ad009b0a98834aacc7c715fdbf599'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18848,
       'sha256': '56d93ad2aa9ee1cf62264116daaf0c4c96a6b1527f7313cdc5f774491f1dfe6a'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18976,
       'sha256': '280fc2cbb9fbdd1926be73d7a60a1f57086704b85da2e8a4e461305eae90aff8'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17242,
       'sha256': '29e8127f12fde9ea0fe37042fc0acf61b378047978ec61b137d165e73cdc5903'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17370,
       'sha256': '75926a64039e735306aae18207395d15ae5fb02f60503770b2be72413088571e'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15398,
       'sha256': 'dc32cc178f6f658f49b71d769222960f3671015d66d2af58ae0f669f601325c3'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15526,
       'sha256': '77c366316b4efe3b8a4028be15f4e01f8dd3bb426c6e3feae99eb6788f4f2693'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6673,
       'sha256': '68986c83c5059e19bd8d3d6c89a29a5d972bfecb562b733cb10f2b5d6057a596'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6801,
       'sha256': 'd74653b8141c8133abef0a6c841629178921cb7e2461f50bf4381765def5b1e4'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19427,
       'sha256': '74c1fb403d9a294b5da35c41bf37bc5561f0ccdfc76647e03e29ca3292b41199'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19555,
       'sha256': 'a1208aeb8d9dd78bb4a7deb0eeee3815d341313b5efbd090975d33f19db15af9'
     }
@@ -3044,157 +3054,157 @@ export const worldCardCompilerHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3965,
       'sha256': 'cb282d17be6b0af0572755eb9435d2f66a56b32cb4b7dbf52f221f6c9e082edb'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4093,
       'sha256': 'e697fec0d8a24062392dd291bd10a03fb38e450170c6c526dc490f492be85097'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6947,
       'sha256': 'c17cba898c7b06ad8ff71fdb568bc5c733654c916d176e359cc103b28e67e8df'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7075,
       'sha256': '9a6da350ff667ed947aaf3eae7ca38a33e8fcd45cba358a57ae66186d77e17eb'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11442,
       'sha256': '6d4b7489e798ff293163e750a18d3b92283a4a2edc764539570cd7fcf3017778'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11570,
       'sha256': 'c3dc0f91ec4e8af1a9656151660f19b028fe21b7cbb8a2a08d842646cbf7344e'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14145,
       'sha256': 'aadb1145d259912e8d306bc6f959dd78c6ede3c10b15288d3e80a369e2013525'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14273,
       'sha256': '0c401def6d5ad94dc698d161bc4ba1dfb18f3453b5cbdf8c238b33fbc34f9a34'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11331,
       'sha256': '9324d86c366ebda0fb276fbababc2fa2fd40e03e20f70b47a4d92c603a8bdf35'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11459,
       'sha256': 'c083f51ac6c7a69093d657dfc31eb8d5cc44db9b180f53e16ddd9047e1a5b227'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17433,
       'sha256': 'd9b7f155bc73a5a7ac61ad0edc74084f166e47085328e956253b8f6a59ba54a6'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17561,
       'sha256': '078ab5c41b2ad2efcfa66dc1e6a425f96686593acf0213943f07e99cb57d0d9c'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16784,
       'sha256': '5c81fcded68e8be5d5813a0a000f0c7a468ad009b0a98834aacc7c715fdbf599'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16912,
       'sha256': '2e2cce16d32526bb87bf852bc67dad4a56382425b9534846cdacf06aaebc6903'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18976,
       'sha256': '280fc2cbb9fbdd1926be73d7a60a1f57086704b85da2e8a4e461305eae90aff8'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19104,
       'sha256': '68dbd265e63f6f497fe232f51f43ad6cc4bf7ca9269af467c6bf5e31bc812049'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17370,
       'sha256': '75926a64039e735306aae18207395d15ae5fb02f60503770b2be72413088571e'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17498,
       'sha256': '94bc26046fa12583c5821337bd551507dfdd001b942040e8590831becd6111ba'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15526,
       'sha256': '77c366316b4efe3b8a4028be15f4e01f8dd3bb426c6e3feae99eb6788f4f2693'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15654,
       'sha256': '4d2f89c5d4d4356306eacf4e8c1fae0304cf360ac65aa39f2af144677f0cfba0'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6801,
       'sha256': 'd74653b8141c8133abef0a6c841629178921cb7e2461f50bf4381765def5b1e4'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6929,
       'sha256': 'cf0c07bd416845cc8c10b46c3270e43c301c79e578aed90691a95ae757cc23c1'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19555,
       'sha256': 'a1208aeb8d9dd78bb4a7deb0eeee3815d341313b5efbd090975d33f19db15af9'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19683,
       'sha256': '2c7d46355699e261676aaca7db94902dc48c7ce471def3340e021cda63450f47'
     }
@@ -3224,157 +3234,157 @@ export const texturedGlbCompilerHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4093,
       'sha256': 'e697fec0d8a24062392dd291bd10a03fb38e450170c6c526dc490f492be85097'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4221,
       'sha256': '92691477684e21dfd978444effc8a3dca73f957eb7dd6eeca56528df08e45ed3'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7075,
       'sha256': '9a6da350ff667ed947aaf3eae7ca38a33e8fcd45cba358a57ae66186d77e17eb'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7203,
       'sha256': 'f759a41a0146f0a02659874e7894d7ecad4a34b4ca7ffc2ee7700d350ce0582b'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11570,
       'sha256': 'c3dc0f91ec4e8af1a9656151660f19b028fe21b7cbb8a2a08d842646cbf7344e'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11698,
       'sha256': '805c12f974bf733796399f9d10b6f84972ac6ee9ee884d4cd31ef76339f69b4f'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14273,
       'sha256': '0c401def6d5ad94dc698d161bc4ba1dfb18f3453b5cbdf8c238b33fbc34f9a34'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14401,
       'sha256': '79e584ac901e606d984211d81ca98d70a2fb3d2b7f1760afa9e3619e343f2202'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11459,
       'sha256': 'c083f51ac6c7a69093d657dfc31eb8d5cc44db9b180f53e16ddd9047e1a5b227'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11587,
       'sha256': '65568374f6d7cd02abd6b83013f41a9a47f73afa0de8ebc0d20d90466e5cfb60'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17561,
       'sha256': '078ab5c41b2ad2efcfa66dc1e6a425f96686593acf0213943f07e99cb57d0d9c'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17689,
       'sha256': 'a50f6d8b0d6ad0a07da470a07cf7edf376ef8ab3108da7d7e63fb6c5d4117342'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16912,
       'sha256': '2e2cce16d32526bb87bf852bc67dad4a56382425b9534846cdacf06aaebc6903'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 17040,
       'sha256': '9e8faf677f80e82da7a7d4aad2013a4838f7051dfd320c8247c2027a9b8e5d01'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19104,
       'sha256': '68dbd265e63f6f497fe232f51f43ad6cc4bf7ca9269af467c6bf5e31bc812049'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19232,
       'sha256': 'beab32edec0621534477e9ce278d77861ba5b73e5658422b3c2335b68963e98a'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17498,
       'sha256': '94bc26046fa12583c5821337bd551507dfdd001b942040e8590831becd6111ba'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17626,
       'sha256': '7637a776005c1710c8893381ae1fe5a87dafb1d5c2cd581433d3f65bdea8d9a4'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15654,
       'sha256': '4d2f89c5d4d4356306eacf4e8c1fae0304cf360ac65aa39f2af144677f0cfba0'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15782,
       'sha256': '36e69a6ad34cc7adb76271e964d7527b0ccf78ed226c87470ace7ea845eb039c'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6929,
       'sha256': 'cf0c07bd416845cc8c10b46c3270e43c301c79e578aed90691a95ae757cc23c1'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 7057,
       'sha256': 'e1ebcf8dce65aa9cbc7880af214751587bb93ab4d7ee15aff5b12116433caf0e'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19683,
       'sha256': '2c7d46355699e261676aaca7db94902dc48c7ce471def3340e021cda63450f47'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19811,
       'sha256': '3db47b771d5545f540bc60bb6fb8c4fcd7d6ffbc24522497f76cbe2223d4b2c8'
     }
@@ -3409,157 +3419,157 @@ export const lambertGlbCompilerHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4221,
       'sha256': '92691477684e21dfd978444effc8a3dca73f957eb7dd6eeca56528df08e45ed3'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4349,
       'sha256': '7d5ede8dbda52ec01c44143d44f4942a415aa60cccc8134f6301efe86693c661'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7203,
       'sha256': 'f759a41a0146f0a02659874e7894d7ecad4a34b4ca7ffc2ee7700d350ce0582b'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7331,
       'sha256': '50064997cc85f8cc099be0260390a44239d8f5722b246dbf539407fd0d198d56'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11698,
       'sha256': '805c12f974bf733796399f9d10b6f84972ac6ee9ee884d4cd31ef76339f69b4f'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11826,
       'sha256': '26310ff8138971f65198d2c08ecff4cf837bdd9773d2bf0b9afb3e2973c6d209'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14401,
       'sha256': '79e584ac901e606d984211d81ca98d70a2fb3d2b7f1760afa9e3619e343f2202'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14529,
       'sha256': '1dd9c88eb8a8c6cfc0d067d04a6fd875358778e2a4b65a412a297d961a6e7faf'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11587,
       'sha256': '65568374f6d7cd02abd6b83013f41a9a47f73afa0de8ebc0d20d90466e5cfb60'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11715,
       'sha256': 'f6ca6837351bcb0a053162199b3fcb455cba4e60937d8d1168ddaa85a5f80898'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17689,
       'sha256': 'a50f6d8b0d6ad0a07da470a07cf7edf376ef8ab3108da7d7e63fb6c5d4117342'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17817,
       'sha256': 'db8bd6df7a1270d0e7f70a753d3c1c9ff02b2eab1835f5f208c6f8835fc87c86'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 17040,
       'sha256': '9e8faf677f80e82da7a7d4aad2013a4838f7051dfd320c8247c2027a9b8e5d01'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 17168,
       'sha256': '893eebac78ae4c3a0ce2c8bff7de1a84d98e372960b9496ee0a4240f800aaa9d'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19232,
       'sha256': 'beab32edec0621534477e9ce278d77861ba5b73e5658422b3c2335b68963e98a'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19360,
       'sha256': 'aeeb77b5adbb2d07e448b9c4eb9b021adea7bdea0f295053ec9689f7009b9049'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17626,
       'sha256': '7637a776005c1710c8893381ae1fe5a87dafb1d5c2cd581433d3f65bdea8d9a4'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17754,
       'sha256': '236d29fcee944267c6cc775231c5d5cfdc88f94575fb09616193e3d7e49fcfba'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15782,
       'sha256': '36e69a6ad34cc7adb76271e964d7527b0ccf78ed226c87470ace7ea845eb039c'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15910,
       'sha256': '8b991908a775f080ef89082d84a97f9201d498c7271626e6200075d60d9afa24'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 7057,
       'sha256': 'e1ebcf8dce65aa9cbc7880af214751587bb93ab4d7ee15aff5b12116433caf0e'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 7185,
       'sha256': '4119b641ae6a74ae001cd7a2603f3f7d48063707acf90358377419bf2cab7542'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19811,
       'sha256': '3db47b771d5545f540bc60bb6fb8c4fcd7d6ffbc24522497f76cbe2223d4b2c8'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19939,
       'sha256': 'ebdc067514065fa7dc0d8e0667978eda3d32d59b646059a10be94ccdfc393e64'
     }
@@ -3594,157 +3604,157 @@ export const sceneAnimationCompilerHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4349,
       'sha256': '7d5ede8dbda52ec01c44143d44f4942a415aa60cccc8134f6301efe86693c661'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4477,
       'sha256': '4242b9102332eaf7d9fe73d1127fa2594f57fdb81d478d737dcb4f13b34be21b'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7331,
       'sha256': '50064997cc85f8cc099be0260390a44239d8f5722b246dbf539407fd0d198d56'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7459,
       'sha256': 'ce7cc19623b396a776e7187d155e9ccaffe7b6bd730e5f5a16a110f606b92950'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11826,
       'sha256': '26310ff8138971f65198d2c08ecff4cf837bdd9773d2bf0b9afb3e2973c6d209'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11954,
       'sha256': '13515c6f65d792b80efa9bdd54056a38889dbc9114f037982e20097fa4e923bf'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14529,
       'sha256': '1dd9c88eb8a8c6cfc0d067d04a6fd875358778e2a4b65a412a297d961a6e7faf'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14657,
       'sha256': 'de969c19f4bdbae535591392d015bbacd3237297f0574569f48a07bff1f97039'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11715,
       'sha256': 'f6ca6837351bcb0a053162199b3fcb455cba4e60937d8d1168ddaa85a5f80898'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11843,
       'sha256': 'c25a0e44e9ee5e19ae72fe83e99561cf21235bf5944a4236cd778caec5f1cecd'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17817,
       'sha256': 'db8bd6df7a1270d0e7f70a753d3c1c9ff02b2eab1835f5f208c6f8835fc87c86'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17945,
       'sha256': '7227e15ebfe0d0fbb9a303f2bd04ea7f10d7bad54155ff540d9df1c9cd2c0ab8'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 17168,
       'sha256': '893eebac78ae4c3a0ce2c8bff7de1a84d98e372960b9496ee0a4240f800aaa9d'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 17296,
       'sha256': '1c787899da1084ca2c7825f7f8696bc306f67262d625d0ada854023e773e598e'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19360,
       'sha256': 'aeeb77b5adbb2d07e448b9c4eb9b021adea7bdea0f295053ec9689f7009b9049'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19488,
       'sha256': '259d5df87cf3887a517801891b4c0ff5ea159cbce844b01b8697dab40bd1e3a7'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17754,
       'sha256': '236d29fcee944267c6cc775231c5d5cfdc88f94575fb09616193e3d7e49fcfba'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17882,
       'sha256': '0bfac5ed66e518bfc63b46a552f6124692b79f6fcc63047e73f8057a9742556f'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15910,
       'sha256': '8b991908a775f080ef89082d84a97f9201d498c7271626e6200075d60d9afa24'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 16038,
       'sha256': '914a1cd0122430db4023530ed3672c8a292aff3f396fbf2312b540efae19a036'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 7185,
       'sha256': '4119b641ae6a74ae001cd7a2603f3f7d48063707acf90358377419bf2cab7542'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 7313,
       'sha256': 'ffeeda444ba4e17f6a0cd00074b8c0531ebf81d7d6c58bcd49157468defbbd85'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19939,
       'sha256': 'ebdc067514065fa7dc0d8e0667978eda3d32d59b646059a10be94ccdfc393e64'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 20067,
       'sha256': '2384222faaa0a6786965e0b069ef1b70d4e7cb7d91e6d506c44a10e8dcd6e46d'
     }
@@ -3779,157 +3789,157 @@ export const importedGlbAnimationCompilerHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4477,
       'sha256': '4242b9102332eaf7d9fe73d1127fa2594f57fdb81d478d737dcb4f13b34be21b'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 4605,
       'sha256': '16f166c0772437bf79a8d318b79257709249afa6c45c27962d86d491f06e6caa'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7459,
       'sha256': 'ce7cc19623b396a776e7187d155e9ccaffe7b6bd730e5f5a16a110f606b92950'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 7587,
       'sha256': '9b6bb295b9faa9d9733e61fc02bc53fd43dcccc0b2966403696509567cca1fac'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11954,
       'sha256': '13515c6f65d792b80efa9bdd54056a38889dbc9114f037982e20097fa4e923bf'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 12082,
       'sha256': '3da9645da75876bfa92ee3b572ce1b60644c01af710ae99719fe370dd308fdf1'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14657,
       'sha256': 'de969c19f4bdbae535591392d015bbacd3237297f0574569f48a07bff1f97039'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14785,
       'sha256': '21a276aa27402e38ec290d608821f2f7be26f1e3b1a440eabb9b3cc7632d5b39'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11843,
       'sha256': 'c25a0e44e9ee5e19ae72fe83e99561cf21235bf5944a4236cd778caec5f1cecd'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11971,
       'sha256': 'fcaf0c8999a41c151d1b9893e7c7be012e77523c14e8308b2a0ab67f6eab2ef5'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17945,
       'sha256': '7227e15ebfe0d0fbb9a303f2bd04ea7f10d7bad54155ff540d9df1c9cd2c0ab8'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 18073,
       'sha256': 'b22810bdae7d45e7b01eea93330e5d3aa0be89e894af53d714616090505e77b4'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 17296,
       'sha256': '1c787899da1084ca2c7825f7f8696bc306f67262d625d0ada854023e773e598e'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 17424,
       'sha256': '131a781d871fdfc3cdfb884b7420fcfff6e25f301cc252bac6ee60b42bc867fd'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19488,
       'sha256': '259d5df87cf3887a517801891b4c0ff5ea159cbce844b01b8697dab40bd1e3a7'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 19616,
       'sha256': '3b761e8f1e9ef1a168f9145ae1a782a0935ebeb689533e2e89b93be8ac712f97'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17882,
       'sha256': '0bfac5ed66e518bfc63b46a552f6124692b79f6fcc63047e73f8057a9742556f'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 18010,
       'sha256': 'acaacd362016f923cd5c8a7c4f1a0b2b3f4bc49c85a23769eab21f29fd670a4d'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 16038,
       'sha256': '914a1cd0122430db4023530ed3672c8a292aff3f396fbf2312b540efae19a036'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 16166,
       'sha256': 'fc4a85c26571446bc9326f3ac36e138430a9fe52522e0956fa9adfb71e4dfdf3'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 7313,
       'sha256': 'ffeeda444ba4e17f6a0cd00074b8c0531ebf81d7d6c58bcd49157468defbbd85'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 7441,
       'sha256': 'ab7ed01a63601581fce8181e07e1349a274bb995771c100c432d8c025329d814'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 20067,
       'sha256': '2384222faaa0a6786965e0b069ef1b70d4e7cb7d91e6d506c44a10e8dcd6e46d'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 20195,
       'sha256': 'e932a1b8069c64c5a91cb0fdc87672152c420b7cb976b9f53f0b9d8a21d6229e'
     }
@@ -3938,6 +3948,7 @@ export const importedGlbAnimationCompilerHistory = [
 export const importedGlbAnimationCompilerSuffix =
   " && (m13HelperPin.bytes !== 94544 || m13HelperPin.sha256 !== '194391cdb691996a30b03836a59f69d0a63cf0fa9eb9d353dc1447efe2e62414')";
 export function importedGlbAnimationCompilerFixturePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = world3dCompilerFixturePrevious(raw, file);
   const selected = importedGlbAnimationCompilerHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -3957,6 +3968,7 @@ export function importedGlbAnimationCompilerFixturePrevious(raw, file) {
   return previous;
 }
 export function sceneAnimationCompilerFixturePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = importedGlbAnimationCompilerFixturePrevious(raw, file);
   const selected = sceneAnimationCompilerHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -3976,6 +3988,7 @@ export function sceneAnimationCompilerFixturePrevious(raw, file) {
   return previous;
 }
 export function lambertGlbCompilerFixturePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = sceneAnimationCompilerFixturePrevious(raw, file);
   const selected = lambertGlbCompilerHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -3995,6 +4008,7 @@ export function lambertGlbCompilerFixturePrevious(raw, file) {
   return previous;
 }
 export function texturedGlbCompilerFixturePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = lambertGlbCompilerFixturePrevious(raw, file);
   const selected = texturedGlbCompilerHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -4014,6 +4028,7 @@ export function texturedGlbCompilerFixturePrevious(raw, file) {
   return previous;
 }
 export function worldCardCompilerFixturePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = texturedGlbCompilerFixturePrevious(raw, file);
   const selected = worldCardCompilerHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -4033,6 +4048,7 @@ export function worldCardCompilerFixturePrevious(raw, file) {
   return previous;
 }
 export function authoredSceneCompilerFixturePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = worldCardCompilerFixturePrevious(raw, file);
   const selected = [authoredSceneCompilerFixtureHistory, ...authoredSceneStrictCallerHistory].find(
     row => row.path === file
@@ -4054,6 +4070,7 @@ export function authoredSceneCompilerFixturePrevious(raw, file) {
   return previous;
 }
 export function m24ResetPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = authoredSceneCompilerFixturePrevious(raw, file);
   raw = uiControlsPrevious(raw, file);
   const selected = m24ResetSourceHistory.find(row => row.path === file);
@@ -4078,157 +4095,157 @@ export function m24ResetPrevious(raw, file) {
 // Exact inverse for the geometry helper bootstrap used by the historical compiler fixtures.
 export const geometryStrictSourceHistory = [
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '2e3605f516415f70c804c0df8359347f72396813c2a4f61b90539a4acea45670'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3837,
       'sha256': 'dc4480b5b958607a0fc822ac8cdbe677e081dbe19adfb7093f94b7b957d4860b'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '7f450bfad22fe8e56f3de7fc693542f6dca30fc13b41cef1c53b8a19df8026cb'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6819,
       'sha256': 'd41757be27b07ce70cf70642d4c60199c09f6c43489d21bae9c28c1cc04a5b36'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': '32e1c039c89a25698daa42b52f9fafcbbc85b66bd79fd87945c7d3121bfdeeec'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 14017,
       'sha256': 'c0b1aab299f24c32fda47fe5bc4bfc25da5157ecd5d2ad942bc5b3e5412a70ba'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': '6b417df57af5ca1580ab727b7bcd17df153c92cd6a295aa7dbe2518ef7cc08a0'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17305,
       'sha256': '33c6869ac4e2e141140bb12b2cbf224639b69c521395db8d2624242453de7df1'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': 'dcbfd055e8441773d291353cf29c87e0f56070a03df9fbbc619aff5c3c25dff2'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11314,
       'sha256': '2e2cf5910692337f98cbb5957c0fe382b2d9262e520810c6e96712975712f821'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': '3b81b084af978e044b0cf6154a903e04121d0cbbbfe5acf32210f6d430d9ff45'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16656,
       'sha256': 'd24e8aa744aac222407476f8eb6d64b724614396964af682b65ed86d484eb4c7'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': 'acb52620bc5c08e9c2ee0aa9dcff2fd0a6d589f86202a8bf69b58b5134aa6d0e'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18848,
       'sha256': '56d93ad2aa9ee1cf62264116daaf0c4c96a6b1527f7313cdc5f774491f1dfe6a'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': 'f446f6fe559b9cd0b02ec1673f1920231834d2d3d807279f517d0ea3a178ba91'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17242,
       'sha256': '29e8127f12fde9ea0fe37042fc0acf61b378047978ec61b137d165e73cdc5903'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': '1ccf4c3a4a2ea286f8df5424147ceb773690d29e930b4384c83376c85eb2c3b4'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15398,
       'sha256': 'dc32cc178f6f658f49b71d769222960f3671015d66d2af58ae0f669f601325c3'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': '510de04b8a0658f3d180f87fe95adf291332e2f4ac1a65335f565893e6708aef'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11203,
       'sha256': 'e48fccebcd70149879b0a8ace00c49dcc7447b00e4852ecc3695ca8e2f8b773d'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '855e478796a7d3fcebf74a6bdedb774734606e06dd6defa4b16d605f66a5b1b1'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6673,
       'sha256': '68986c83c5059e19bd8d3d6c89a29a5d972bfecb562b733cb10f2b5d6057a596'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '6e91c32e27ad771f74074a664825385cb1089fe8889447a858b336735e56920b'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19427,
       'sha256': '74c1fb403d9a294b5da35c41bf37bc5561f0ccdfc76647e03e29ca3292b41199'
     }
@@ -4241,6 +4258,7 @@ export const geometryStrictBootstrap = {
     "(m13HelperPin.bytes !== 85316 || m13HelperPin.sha256 !== '8d9d3604ca43eefd1d13b63c24023a1bb7347e8248e9b4b7756e00205054ee93') && (m13HelperPin.bytes !== 85991 || m13HelperPin.sha256 !== 'c160e1d8cd83e131cac6f73953412e83e3331c320d3842e3af2913b99a2bd290')"
 };
 export function geometryStrictPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   const selected = geometryStrictSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
   const identity = body => ({
@@ -4257,6 +4275,7 @@ export function geometryStrictPrevious(raw, file) {
 }
 
 export function m34ThemePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m24ResetPrevious(geometryStrictPrevious(authoredSceneCompilerFixturePrevious(raw, file), file), file);
   raw = m34ThemeSelectionPrevious(raw, file);
   const selected = m34ThemeSourceHistory.find(row => row.path === file);
@@ -4282,14 +4301,14 @@ export function m34ThemePrevious(raw, file) {
 // Exact finite inverses preserve the retained extraction programs and their original pins.
 export const m24SpineSourceHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 256239,
       'sha256': '9fe4430a07a41f9a553a5302c67404ff01e1eb59d8b91e11e07bebc324a849b5'
     },
     'current': {
-      'path': 'tools/spritesheet-boundary.mjs',
+      'path': 'tools/evidence/spritesheet-boundary.mjs',
       'bytes': 288443,
       'sha256': '9b6007c32c23d3207c2ec92382924ecdb1b8a69eecd48e6f324a95363c1704d4'
     },
@@ -4329,14 +4348,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 265212,
       'sha256': '5418e1727c4b635847986ddea1b21761f448861cb4e46c9149993d1b5e91d929'
     },
     'current': {
-      'path': 'tools/browser-png-boundary.mjs',
+      'path': 'tools/evidence/browser-png-boundary.mjs',
       'bytes': 297416,
       'sha256': '79ab1afc19f226fd99962985ce2a25f6f96fe9308d3a46b9bc56046f7772dc9d'
     },
@@ -4376,14 +4395,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 160952,
       'sha256': '914639e2fd0d8b424b0be12f84ed3639e5bd1b8541d538ac1bca6d62d16bb1e6'
     },
     'current': {
-      'path': 'tools/atlas-import-boundary.mjs',
+      'path': 'tools/evidence/atlas-import-boundary.mjs',
       'bytes': 193156,
       'sha256': '89683d59e3cc415acd0d5f78808e67c365f8984f9c54c058df5a6701b4594b07'
     },
@@ -4431,14 +4450,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 61921,
       'sha256': 'da160818cab7b5d5c1a5231a416d9ba9617ffd0d7d7a735faac3adf4d3d48b99'
     },
     'current': {
-      'path': 'tools/sequence-playback-boundary.mjs',
+      'path': 'tools/evidence/sequence-playback-boundary.mjs',
       'bytes': 81997,
       'sha256': 'a4a9928fd4210037656d5facd9c3ad100e5e559e4fbc09115159cc86dca654f8'
     },
@@ -4486,14 +4505,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 56840,
       'sha256': '98b5f0d8a24017014d7fa8729453519c1b7ae8c0c52242547cb775c01e549b1e'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-boundary.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
       'bytes': 77624,
       'sha256': 'cee8ac3ad10a1f1f39253749a96fd82b98e4cb4beac2a6301d4c79b052e76f2c'
     },
@@ -4542,14 +4561,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 63419,
       'sha256': 'bc88cf0b2efe56dc76a83dd26f834c7eca91d1467f82531d2e8f45593413ecbc'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
       'bytes': 84203,
       'sha256': '66b81960502532f9a16b5115ed5ebb2bdc0e616994dfd9ee08d1d5fc45c9c091'
     },
@@ -4598,14 +4617,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '74b5d1961bd4bfa650ec03c40cb4b281987ceb7307df25027da35fa0dfd1c3ce'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '2e3605f516415f70c804c0df8359347f72396813c2a4f61b90539a4acea45670'
     },
@@ -4643,14 +4662,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '8f4096fe9e9046b993bd1646b1cd2d9ab48f1005ac81faadd6d718977e0dfc02'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '7f450bfad22fe8e56f3de7fc693542f6dca30fc13b41cef1c53b8a19df8026cb'
     },
@@ -4688,14 +4707,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': 'feabce6e6914c1a7a8a8b7772c66737af86798ee479ab7858fa2dc662648c0d7'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': '32e1c039c89a25698daa42b52f9fafcbbc85b66bd79fd87945c7d3121bfdeeec'
     },
@@ -4733,14 +4752,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': 'b16b8fcf26e5a2eccfae91ed7328a05a33063237e2e0bfc76cbe1ed42c13aa30'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': '6b417df57af5ca1580ab727b7bcd17df153c92cd6a295aa7dbe2518ef7cc08a0'
     },
@@ -4778,14 +4797,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': '6b83199127313011a8f966226accb8d210a2c90b4a5758519f49eb6b830e2adb'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': 'dcbfd055e8441773d291353cf29c87e0f56070a03df9fbbc619aff5c3c25dff2'
     },
@@ -4823,14 +4842,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': 'ea27a356f61361b82b02a8aa02130213525f4c3b83ecad3c5a7db8c53fe0550d'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': '3b81b084af978e044b0cf6154a903e04121d0cbbbfe5acf32210f6d430d9ff45'
     },
@@ -4868,14 +4887,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': '6c682ea23ddf45c1b08bd517a861c5814cad510430b24f47662ebba5a0f5f318'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': 'acb52620bc5c08e9c2ee0aa9dcff2fd0a6d589f86202a8bf69b58b5134aa6d0e'
     },
@@ -4913,14 +4932,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': 'b8e5792596c4d9cb6c27a7c2447290c10dfbe929fdbd1340c2aa2b8070a16922'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': 'f446f6fe559b9cd0b02ec1673f1920231834d2d3d807279f517d0ea3a178ba91'
     },
@@ -4958,14 +4977,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': '3ad8a032a664d4ce8b2dd126f96cff7f95557268afe17b4f66db27cbd7d80141'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': '1ccf4c3a4a2ea286f8df5424147ceb773690d29e930b4384c83376c85eb2c3b4'
     },
@@ -5003,14 +5022,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': 'e05b0b72c553bdd64a7ad873f3a6bdd456ef38d9e8b3a5b1e850b7d11895533a'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': '510de04b8a0658f3d180f87fe95adf291332e2f4ac1a65335f565893e6708aef'
     },
@@ -5048,14 +5067,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '8bd1d3cddb7ab55ce30a449451ae495c44d79df15b86102bef38e134a3402d76'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '855e478796a7d3fcebf74a6bdedb774734606e06dd6defa4b16d605f66a5b1b1'
     },
@@ -5093,14 +5112,14 @@ export const m24SpineSourceHistory = [
     ]
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '724c7b370b18feb751f602a94be580b93cba59f350b84e0c34fa4ebab6e43681'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '6e91c32e27ad771f74074a664825385cb1089fe8889447a858b336735e56920b'
     },
@@ -5547,6 +5566,7 @@ export const lambertGlbHostHistory = {
   ]
 };
 export function worldCardHostPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   const identity = body => ({
     path: file,
     bytes: body.length,
@@ -5616,6 +5636,7 @@ export const removedLegacyCaptureHistory = [
   }
 ];
 export function removedLegacyCapturePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   const selected = removedLegacyCaptureHistory.find(row => row.path === file);
   if (!selected) return raw;
   const identity = body => ({
@@ -5637,6 +5658,7 @@ export function removedLegacyCapturePrevious(raw, file) {
 // REMOVED-LEGACY-CAPTURE-HISTORY-END
 
 export function m24SpinePrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m12FullDirtyCapturePrevious(removedLegacyCapturePrevious(raw, file), file);
   raw = worldCardHostPrevious(m34ThemePrevious(raw, file), file);
   const selected = m24SpineSourceHistory.find(row => row.path === file);
@@ -5660,6 +5682,7 @@ export function m24SpinePrevious(raw, file) {
 // M24-SPINE-SOURCE-HISTORY-END
 
 export function m3KeyRevealPrevious(raw, file) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m24SpinePrevious(raw, file);
   const selected = m3KeyRevealSourceHistory.find(row => row.path === file);
   if (!selected) return raw;
@@ -5683,6 +5706,7 @@ export function m3KeyRevealPrevious(raw, file) {
 }
 
 export function m33KeyboardPrevious(raw, selected) {
+  raw = evidenceToolBeforeMove(selected?.path, raw);
   raw = m3KeyRevealPrevious(raw, selected?.path);
   if (!selected) return raw;
   const identity = body => ({
@@ -5703,6 +5727,7 @@ export function m33KeyboardPrevious(raw, selected) {
 }
 
 export function m22SequencePrevious(raw, selected) {
+  raw = evidenceToolBeforeMove(selected?.path, raw);
   raw = m33KeyboardPrevious(
     raw,
     m33KeyboardSourceHistory.find(row => row.path === selected?.path)
@@ -5731,7 +5756,7 @@ export function m22SequencePrevious(raw, selected) {
 
 export const m31UiBoundaryHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': { 'bytes': 207646, 'sha256': '4d51b7456094eed65c2db387d4f1407e8366360d78739e996e2c309bca5cb965' },
     'current': { 'bytes': 220067, 'sha256': 'b534701cdbcd7d0ef14019005234d29e69d5686999450654929b4524d09068b1' },
     'inverse': [
@@ -5752,7 +5777,7 @@ export const m31UiBoundaryHistory = [
     ]
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': { 'bytes': 46593, 'sha256': 'f4bc56c5a4acb32126d9cd58138be1a61d0d977eab46fa3aba55ca964c5eca8b' },
     'current': { 'bytes': 48793, 'sha256': 'fa09b4b2acaca3c70f0b4583b34dae3cf7a12b5de9fe754ee8bfe9815dca85dc' },
     'inverse': [
@@ -5768,7 +5793,7 @@ export const m31UiBoundaryHistory = [
     ]
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': { 'bytes': 214947, 'sha256': 'cf8a143d063995ba1f015e4d90fb72715257d3c1098c776df03ab63cb9b34498' },
     'current': { 'bytes': 227685, 'sha256': 'dee49b3e1128b22bd999b367b178977825a0658744ed98f3893100ba8144093e' },
     'inverse': [
@@ -5795,7 +5820,7 @@ export const m31UiBoundaryHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': { 'bytes': 41778, 'sha256': 'a03103fe528dda7292b80292e4a559f11ff54985de768ed49fdeb3d27aa3dc14' },
     'current': { 'bytes': 43941, 'sha256': 'd35fe029b5a4b94f7af3bbc151936a4c65d1bbb778dd412c48317156aaf57a67' },
     'inverse': [
@@ -5811,7 +5836,7 @@ export const m31UiBoundaryHistory = [
     ]
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': { 'bytes': 48357, 'sha256': '04e760910bee4ce84e4285a3ce9eae9eced72ecc1381c8c59fe0679762c2b0b1' },
     'current': { 'bytes': 50520, 'sha256': 'f35e0311de99c1fd8030a67631dcdadecd03423d9cb966d54099b6d7e5bf28f9' },
     'inverse': [
@@ -5827,7 +5852,7 @@ export const m31UiBoundaryHistory = [
     ]
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': { 'bytes': 112375, 'sha256': '88283e42d8081c407ff9cc0238a5eb8557c6f964a529549fac0df10f582a8e9b' },
     'current': { 'bytes': 124821, 'sha256': 'd850cb52e476c323f63da1eca82a6e7e5bfda87a0ee80287dffab39a421595d4' },
     'inverse': [
@@ -5851,169 +5876,169 @@ export const m31UiBoundaryHistory = [
 ];
 export const m31UiStrictHistory = [
   {
-    'path': 'tools/atlas-frame-types.mjs',
+    'path': 'tools/evidence/atlas-frame-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '5758b6783ae84cce24cb21eb6676ab3358a748437d23303b4dea412be36deec5'
     },
     'current': {
-      'path': 'tools/atlas-frame-types.mjs',
+      'path': 'tools/evidence/atlas-frame-types.mjs',
       'bytes': 3707,
       'sha256': '922c6bfddfd41b3207075745f8f386015370d891bff8197deb70c0950e0ca70a'
     }
   },
   {
-    'path': 'tools/atlas-import-types.mjs',
+    'path': 'tools/evidence/atlas-import-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '94212adb90496a82aedbdac4cb7705aaec47e7ee124409bb21b9fb82d0bd7508'
     },
     'current': {
-      'path': 'tools/atlas-import-types.mjs',
+      'path': 'tools/evidence/atlas-import-types.mjs',
       'bytes': 6689,
       'sha256': '0a3e63c34afa6774814f2cf05c47c5e499366bdd23ef82c8fa26a296df235e23'
     }
   },
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': '4a86730c6708b1902dbc3cb44850cfdb3b815ba36574a4cb075f79a03c0c78b5'
     },
     'current': {
-      'path': 'tools/bitmap-resource-slot-types.mjs',
+      'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
       'bytes': 11184,
       'sha256': '49ee10d9589f836b488d6458d923f5fe40da64e4166efe7188db1765bf025e03'
     }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': 'e1f5e567527b77668668d35b70b0dc0a8fa16e0d8284913f416f056385ebcb1a'
     },
     'current': {
-      'path': 'tools/bitmap-binding-ticket-types.mjs',
+      'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
       'bytes': 13887,
       'sha256': 'e5cd2730ea1d71a3a86c0da63055684e3a559f373755cfad6592978e32eee3ab'
     }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': '190eba781a679110b93f79f90d062d79c28719769693424b0ab015502151964c'
     },
     'current': {
-      'path': 'tools/linear-layout-types.mjs',
+      'path': 'tools/evidence/linear-layout-types.mjs',
       'bytes': 11073,
       'sha256': 'eea842819e1bca56d9db9a1a266a383c4a05c86cd9b2c3f65325be9d90976afb'
     }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': '7876598c62518c5f1728826591a4a58513d5830d101d7300422f08bb8ec84e55'
     },
     'current': {
-      'path': 'tools/bitmap-button-types.mjs',
+      'path': 'tools/evidence/bitmap-button-types.mjs',
       'bytes': 17175,
       'sha256': '42559f04035034289e7a6c6e41a0539f9f3dfbde8321b1f251af2265e0a200f8'
     }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': '7c2d96d633e7d5a4e388ccc5b5542d995df2cd8a2e71637c0cbc913764384ff7'
     },
     'current': {
-      'path': 'tools/display-anchor-offsets-types.mjs',
+      'path': 'tools/evidence/display-anchor-offsets-types.mjs',
       'bytes': 16526,
       'sha256': '3403c30220a0bca502772669c8c67255dab6eb68254d1862f34bfdc53aea3510'
     }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': '4c5dc914f9086b38614472b5b7b904a13522126364e260e95fe617cc21a696ac'
     },
     'current': {
-      'path': 'tools/display-container-add-child-at-types.mjs',
+      'path': 'tools/evidence/display-container-add-child-at-types.mjs',
       'bytes': 18718,
       'sha256': '4bc3d2d9f3c86fd4d531781c4390f0d939f24aa691e2edc563920d0ca4b63b60'
     }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': 'fb5258ab0ccbff63d10ed2772ab820962fe6c9a4bd178440e52f2f9628f9dfc2'
     },
     'current': {
-      'path': 'tools/display-container-child-index-types.mjs',
+      'path': 'tools/evidence/display-container-child-index-types.mjs',
       'bytes': 17112,
       'sha256': '5bc707351c3668800e8138f88d6fc5782e3b65d70c29d846e07ad34c3f1c1ff0'
     }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': '48a3f5e3ad4efdc50edc96062f00128a7a81165cf583b9a5e8dc70f36f0a0721'
     },
     'current': {
-      'path': 'tools/display-container-remove-children-types.mjs',
+      'path': 'tools/evidence/display-container-remove-children-types.mjs',
       'bytes': 15268,
       'sha256': '35779d8fb02e90cf1de53a5b18b30d2ca1239a37840142e5d9ca775c4ba69f1a'
     }
   },
   {
-    'path': 'tools/nine-slice-bitmap-types.mjs',
+    'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': 'd924ec9f3c17224339863f57f103a4514fdf1e7b593f8ad8edf2737cadb53a41'
     },
     'current': {
-      'path': 'tools/nine-slice-bitmap-types.mjs',
+      'path': 'tools/evidence/nine-slice-bitmap-types.mjs',
       'bytes': 6543,
       'sha256': '6675992221c9f97122a1edd5b6d1d8d8abc9fd3423fb8bcf8b90a239d99f048f'
     }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'kind': 'strict',
     'predecessor': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': 'cbb8774959757fb4db286946458f1ddf9ace9dc77d41be2c068ecd8a8036d57b'
     },
     'current': {
-      'path': 'tools/sequence-playback-types.mjs',
+      'path': 'tools/evidence/sequence-playback-types.mjs',
       'bytes': 19297,
       'sha256': '6bbaed98027e0199cbbe947bea8a461141000c9e0840f1af7673bbe926c77b0b'
     }
@@ -6077,6 +6102,7 @@ export const m31NavigationFixtureSource = {
 export const m31NavigationFixtureInsertion =
   "  // Key reveal remains synchronous and does not introduce a queued focus contract.\n  const navigationCases = [{name:'numeric-key',line:517,column:23,code:2345},{name:'unknown-alignment',line:519,column:34,code:2322},{name:'no-implicit-focus',line:521,column:34,code:2353},{name:'synchronous-intent',line:523,column:7,code:2322}];\n  const navigationMarkers=raw.split(/\\r?\\n/).flatMap((line,index)=>{const match=line.match(/@ts-expect-error UI_NAVIGATION_CASE ([\\w-]+)/);return match?[{name:match[1],line:index+2}]:[];});\n  if(JSON.stringify(navigationMarkers)!==JSON.stringify(navigationCases.map(({name,line})=>({name,line}))))throw Error('UI navigation negative membership changed');\n  const navigationReceipts=navigationCases.map(expected=>{const found=observedGeometry.filter(actual=>actual.file==='tests/types/invalid.generated.ts'&&actual.line===expected.line);if(found.length!==1||found[0].column!==expected.column||found[0].code!==expected.code)throw Error('UI navigation exact diagnostic changed: '+expected.name);return {name:expected.name,actual:found[0]};});\n  console.log('UI navigation individual unsuppressed diagnostic receipts: '+JSON.stringify(navigationReceipts));\n\n";
 export function m31NavigationFixturePrevious(file, raw) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m34ThemePrevious(raw, file);
   const selected = m31NavigationFixtureSource,
     identity = body => ({ path: file, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') });
@@ -6093,6 +6119,7 @@ export function m31NavigationFixturePrevious(file, raw) {
 }
 
 export function m31UiStrictPredecessor(file, raw) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m31NavigationFixturePrevious(file, raw);
   raw = m22SequencePrevious(
     raw,
@@ -6110,6 +6137,7 @@ export function m31UiStrictPredecessor(file, raw) {
   return previous;
 }
 export function m31UiBoundaryPredecessor(raw, owner) {
+  raw = evidenceToolBeforeMove(owner, raw);
   raw = m22SequencePrevious(
     raw,
     m22SequenceSourceHistory.find(row => row.path === owner)
@@ -6146,47 +6174,47 @@ export const m33BootstrapAfter =
   "m13HelperPin.bytes !== 16190 || m13HelperPin.sha256 !== '6410f814c90eaf001850a35ff74e826ca994e39cea7434b10a94dda165a01b88'";
 export const m33StrictGateHistory = [
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': { 'bytes': 11184, 'sha256': 'e368d684d0fcaa7ad64539464110f8313cd8e17f2769421cd534953064317629' },
     'current': { 'bytes': 11184, 'sha256': '6e6bf53aa8ef8f966c3ea19a51fa753d66a78755d6d4308b75df98d2f6f279ca' }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': { 'bytes': 13887, 'sha256': 'c59ec5a76da98fae8389671152ef38ae07653ce6b8680443b3a05c89061753f9' },
     'current': { 'bytes': 13887, 'sha256': 'e29cd5ec5e3e0ac49c1ed60f5625f9619ebfd2efb47eff54a73f5c89e55d4338' }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': { 'bytes': 11073, 'sha256': 'aecf36d5290b8691cb08b838a008767300f1d62793dfaf3a482ff349cf87f369' },
     'current': { 'bytes': 11073, 'sha256': '2b1fcdaab0348fc048336809ceb54f90d32a01ba9808beaff4a813c82c90faee' }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': { 'bytes': 17175, 'sha256': '38049fb026e9602a5666709a6995a83d619e55f4ff69c777bd282fcc4f13a594' },
     'current': { 'bytes': 17175, 'sha256': '20d345fe4a69ce04e7092191c9dfb51a2c12c487985507bcb6cec77ab833b19e' }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': { 'bytes': 16526, 'sha256': 'ec55c864f05220560e9bf1dec478bb4ec9654cdf643230d2fe029dcfc9e2633a' },
     'current': { 'bytes': 16526, 'sha256': '41b9b17458129ad80e06e9585e6389456bde45a2c14f8fc1b34e7677c45ebdda' }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': { 'bytes': 18718, 'sha256': '39dbbc65ab64ddc2f9f4cf92333f689d8a8998e20277d9a327bf7ecd179e9fbe' },
     'current': { 'bytes': 18718, 'sha256': '43938661831d4cd464867fc3c32e925c021fafb45fc567f41a3fe5d1f5371227' }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': { 'bytes': 17112, 'sha256': '74c3722cb43b203b46e7aed2f442f34e220849be55a92dc165e48af29c156a0f' },
     'current': { 'bytes': 17112, 'sha256': 'fafb90b31816b298863a2742afdeb380d622d47626daaa202a9895498b045e90' }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': { 'bytes': 15268, 'sha256': '08abd88096100f2dc45f0b197cdde72baf55bfff93e34c6f1e508c7ef0fa7514' },
     'current': { 'bytes': 15268, 'sha256': '47cc4b3670285c429cfdbd63d1b5276ce69df829e8b084357644c6a305f1b18d' }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': { 'bytes': 19255, 'sha256': '4b0dccd9c27eeb4ae049a80048e978f821fde744c712530a6d342dcad8abaf35' },
     'current': { 'bytes': 19255, 'sha256': '1478a503c52bad8cca832b86437b7a7546db0eadbc7fbdc9c7ec119ba950fe01' }
   }
@@ -6194,47 +6222,47 @@ export const m33StrictGateHistory = [
 // M2.1 fixture projection keeps every earlier strict-history expectation literal.
 export const m21ContentStrictHistory = [
   {
-    'path': 'tools/bitmap-resource-slot-types.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-types.mjs',
     'predecessor': { 'bytes': 11184, 'sha256': '6e6bf53aa8ef8f966c3ea19a51fa753d66a78755d6d4308b75df98d2f6f279ca' },
     'current': { 'bytes': 11184, 'sha256': '4a86730c6708b1902dbc3cb44850cfdb3b815ba36574a4cb075f79a03c0c78b5' }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-types.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-types.mjs',
     'predecessor': { 'bytes': 13887, 'sha256': 'e29cd5ec5e3e0ac49c1ed60f5625f9619ebfd2efb47eff54a73f5c89e55d4338' },
     'current': { 'bytes': 13887, 'sha256': 'e1f5e567527b77668668d35b70b0dc0a8fa16e0d8284913f416f056385ebcb1a' }
   },
   {
-    'path': 'tools/linear-layout-types.mjs',
+    'path': 'tools/evidence/linear-layout-types.mjs',
     'predecessor': { 'bytes': 11073, 'sha256': '2b1fcdaab0348fc048336809ceb54f90d32a01ba9808beaff4a813c82c90faee' },
     'current': { 'bytes': 11073, 'sha256': '190eba781a679110b93f79f90d062d79c28719769693424b0ab015502151964c' }
   },
   {
-    'path': 'tools/bitmap-button-types.mjs',
+    'path': 'tools/evidence/bitmap-button-types.mjs',
     'predecessor': { 'bytes': 17175, 'sha256': '20d345fe4a69ce04e7092191c9dfb51a2c12c487985507bcb6cec77ab833b19e' },
     'current': { 'bytes': 17175, 'sha256': '7876598c62518c5f1728826591a4a58513d5830d101d7300422f08bb8ec84e55' }
   },
   {
-    'path': 'tools/display-anchor-offsets-types.mjs',
+    'path': 'tools/evidence/display-anchor-offsets-types.mjs',
     'predecessor': { 'bytes': 16526, 'sha256': '41b9b17458129ad80e06e9585e6389456bde45a2c14f8fc1b34e7677c45ebdda' },
     'current': { 'bytes': 16526, 'sha256': '7c2d96d633e7d5a4e388ccc5b5542d995df2cd8a2e71637c0cbc913764384ff7' }
   },
   {
-    'path': 'tools/display-container-add-child-at-types.mjs',
+    'path': 'tools/evidence/display-container-add-child-at-types.mjs',
     'predecessor': { 'bytes': 18718, 'sha256': '43938661831d4cd464867fc3c32e925c021fafb45fc567f41a3fe5d1f5371227' },
     'current': { 'bytes': 18718, 'sha256': '4c5dc914f9086b38614472b5b7b904a13522126364e260e95fe617cc21a696ac' }
   },
   {
-    'path': 'tools/display-container-child-index-types.mjs',
+    'path': 'tools/evidence/display-container-child-index-types.mjs',
     'predecessor': { 'bytes': 17112, 'sha256': 'fafb90b31816b298863a2742afdeb380d622d47626daaa202a9895498b045e90' },
     'current': { 'bytes': 17112, 'sha256': 'fb5258ab0ccbff63d10ed2772ab820962fe6c9a4bd178440e52f2f9628f9dfc2' }
   },
   {
-    'path': 'tools/display-container-remove-children-types.mjs',
+    'path': 'tools/evidence/display-container-remove-children-types.mjs',
     'predecessor': { 'bytes': 15268, 'sha256': '47cc4b3670285c429cfdbd63d1b5276ce69df829e8b084357644c6a305f1b18d' },
     'current': { 'bytes': 15268, 'sha256': '48a3f5e3ad4efdc50edc96062f00128a7a81165cf583b9a5e8dc70f36f0a0721' }
   },
   {
-    'path': 'tools/sequence-playback-types.mjs',
+    'path': 'tools/evidence/sequence-playback-types.mjs',
     'predecessor': { 'bytes': 19255, 'sha256': '1478a503c52bad8cca832b86437b7a7546db0eadbc7fbdc9c7ec119ba950fe01' },
     'current': { 'bytes': 19297, 'sha256': 'cbb8774959757fb4db286946458f1ddf9ace9dc77d41be2c068ecd8a8036d57b' }
   }
@@ -6242,6 +6270,7 @@ export const m21ContentStrictHistory = [
 export const m21ContentBootstrapAfter =
   "m13HelperPin.bytes !== 19535 || m13HelperPin.sha256 !== '7e458ff6c264079df2db6178014b4cea65b2067906484d2bf794c41e0e28c074'";
 export function m21ContentStrictPredecessor(file, raw) {
+  raw = evidenceToolBeforeMove(file, raw);
   const selected = m21ContentStrictHistory.find(row => row.path === file);
   if (!selected) return raw;
   const identity = body => ({ bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') });
@@ -6250,7 +6279,7 @@ export function m21ContentStrictPredecessor(file, raw) {
   let text = raw.toString();
   assert.equal(text.split(m21ContentBootstrapAfter).length, 2);
   text = text.replace(m21ContentBootstrapAfter, m33BootstrapAfter);
-  if (file === 'tools/sequence-playback-types.mjs') {
+  if (file === 'tools/evidence/sequence-playback-types.mjs') {
     const after = 'for (const pin of m13?.compilerPins ?? seqpInventory.compiler.pins) seqpReadPin(pin);',
       before = 'for (const pin of seqpInventory.compiler.pins) seqpReadPin(pin);';
     assert.equal(text.split(after).length, 3);
@@ -6261,6 +6290,7 @@ export function m21ContentStrictPredecessor(file, raw) {
   return previous;
 }
 export function m33StrictPredecessor(file, raw) {
+  raw = evidenceToolBeforeMove(file, raw);
   raw = m31UiStrictPredecessor(file, raw);
   raw = m21ContentStrictPredecessor(file, raw);
   const selected = m33StrictGateHistory.find(row => row.path === file);
@@ -6325,32 +6355,32 @@ export function m15InlineGateHistory(raw) {
 // Authenticate the whole current source before undoing only its bounded M3 insertions.
 export const m33BoundarySources = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'current': { 'bytes': 202670, 'sha256': '0da3517e80ae80562655bfcd98e6468c9a9f9ed16fde4b590f357cc4195365c4' },
     'predecessor': { 'bytes': 192441, 'sha256': 'ecab5b53ef95905ccc0d497d22ae21f0fdcdb722af9a131fcdc8f33a28322345' }
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'current': { 'bytes': 45750, 'sha256': '220c68bd0afcf72fc41ba75bf67844c75293b51c885023e5ad41a1c312a0bea9' },
     'predecessor': { 'bytes': 43012, 'sha256': '2d95757ddd9c3a6d1762fd44ba02461ef92504690f2e1e4c342a5f6d71f10a62' }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'current': { 'bytes': 209858, 'sha256': '2fcd26757382cabb4c28ea8bb0652b6867c550add31f1c514661ce860a4f0ba0' },
     'predecessor': { 'bytes': 198282, 'sha256': '76ff8a040936e5eace5eff3c94f3da733d512328f0fde507b958c8d32012413e' }
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'current': { 'bytes': 40977, 'sha256': 'f6b5f7f4cae9c7eff328f5e7e6f53de7db23c977a587bfd0b76c9ee2e1112146' },
     'predecessor': { 'bytes': 38244, 'sha256': '1a4046d1bd5003714ca030ade053f412c98ca1f787d35357b823a12005e791a3' }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'current': { 'bytes': 47556, 'sha256': '2b85a5206b2cfad092ecb42d1200b3e87d9a916a38529087862a94933bdbc4a6' },
     'predecessor': { 'bytes': 44823, 'sha256': '690d56e1eb726d55990d6a8cd37b2215b1f3bb44430ca5c54abc67cdcffe8026' }
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'current': { 'bytes': 107421, 'sha256': '6c670e346640165395fd0019b4fa7edd259fa844da70f8a04a9dabbdb597ae8f' },
     'predecessor': { 'bytes': 97146, 'sha256': '67b80c84cbfd35c511e739c6afb2d64c80ebe9abf03ecf54cdc68b3f3dc3c5f5' }
   }
@@ -6358,37 +6388,38 @@ export const m33BoundarySources = [
 // M2.1 fixture projection authenticates current bytes before undoing only content additions.
 export const m21ContentBoundaryHistory = [
   {
-    'path': 'tools/spritesheet-boundary.mjs',
+    'path': 'tools/evidence/spritesheet-boundary.mjs',
     'predecessor': { 'bytes': 202670, 'sha256': '0da3517e80ae80562655bfcd98e6468c9a9f9ed16fde4b590f357cc4195365c4' },
     'current': { 'bytes': 207646, 'sha256': '4d51b7456094eed65c2db387d4f1407e8366360d78739e996e2c309bca5cb965' }
   },
   {
-    'path': 'tools/sequence-playback-boundary.mjs',
+    'path': 'tools/evidence/sequence-playback-boundary.mjs',
     'predecessor': { 'bytes': 45750, 'sha256': '220c68bd0afcf72fc41ba75bf67844c75293b51c885023e5ad41a1c312a0bea9' },
     'current': { 'bytes': 46593, 'sha256': 'f4bc56c5a4acb32126d9cd58138be1a61d0d977eab46fa3aba55ca964c5eca8b' }
   },
   {
-    'path': 'tools/browser-png-boundary.mjs',
+    'path': 'tools/evidence/browser-png-boundary.mjs',
     'predecessor': { 'bytes': 209858, 'sha256': '2fcd26757382cabb4c28ea8bb0652b6867c550add31f1c514661ce860a4f0ba0' },
     'current': { 'bytes': 214947, 'sha256': 'cf8a143d063995ba1f015e4d90fb72715257d3c1098c776df03ab63cb9b34498' }
   },
   {
-    'path': 'tools/bitmap-resource-slot-boundary.mjs',
+    'path': 'tools/evidence/bitmap-resource-slot-boundary.mjs',
     'predecessor': { 'bytes': 40977, 'sha256': 'f6b5f7f4cae9c7eff328f5e7e6f53de7db23c977a587bfd0b76c9ee2e1112146' },
     'current': { 'bytes': 41778, 'sha256': 'a03103fe528dda7292b80292e4a559f11ff54985de768ed49fdeb3d27aa3dc14' }
   },
   {
-    'path': 'tools/bitmap-binding-ticket-boundary.mjs',
+    'path': 'tools/evidence/bitmap-binding-ticket-boundary.mjs',
     'predecessor': { 'bytes': 47556, 'sha256': '2b85a5206b2cfad092ecb42d1200b3e87d9a916a38529087862a94933bdbc4a6' },
     'current': { 'bytes': 48357, 'sha256': '04e760910bee4ce84e4285a3ce9eae9eced72ecc1381c8c59fe0679762c2b0b1' }
   },
   {
-    'path': 'tools/atlas-import-boundary.mjs',
+    'path': 'tools/evidence/atlas-import-boundary.mjs',
     'predecessor': { 'bytes': 107421, 'sha256': '6c670e346640165395fd0019b4fa7edd259fa844da70f8a04a9dabbdb597ae8f' },
     'current': { 'bytes': 112375, 'sha256': '88283e42d8081c407ff9cc0238a5eb8557c6f964a529549fac0df10f582a8e9b' }
   }
 ];
 export function m21ContentBoundaryPredecessor(raw, owner) {
+  raw = evidenceToolBeforeMove(owner, raw);
   raw = m31UiBoundaryPredecessor(raw, owner);
   const selected = m21ContentBoundaryHistory.find(row => row.path === owner);
   if (!selected) return raw;
@@ -6405,7 +6436,7 @@ export function m21ContentBoundaryPredecessor(raw, owner) {
     assert.equal(text.split(from).length, 2);
     text = text.replace(from, to);
   };
-  if (['tools/bitmap-resource-slot-boundary.mjs', 'tools/bitmap-binding-ticket-boundary.mjs'].includes(owner)) {
+  if (['tools/evidence/bitmap-resource-slot-boundary.mjs', 'tools/evidence/bitmap-binding-ticket-boundary.mjs'].includes(owner)) {
     const start = '// M2.1 dev-only dependency identities; historical package and lock pins remain intact.\n',
       end = 'function pinCheck(pin,code){';
     assert.equal(text.split(start).length, 2);
@@ -6416,7 +6447,7 @@ export function m21ContentBoundaryPredecessor(raw, owner) {
     replace(
       'const content=m21ContentConfigurationPairs.find(pair=>equal(pair.base,pin));if(content&&raw.length===content.current.bytes&&hash(raw)===content.current.sha256)pin=content.current;'
     );
-  } else if (owner === 'tools/sequence-playback-boundary.mjs') {
+  } else if (owner === 'tools/evidence/sequence-playback-boundary.mjs') {
     const start = '// M2.1 dev-only dependency identities; historical package and lock pins remain intact.\n',
       end = 'function seqpbPin(root, pin, code) {';
     assert.equal(text.split(start).length, 2);
@@ -6439,11 +6470,11 @@ export function m21ContentBoundaryPredecessor(raw, owner) {
       '  const historical=[...base.map(row=>chosen.get(row.path)??row),...additions.map(file=>chosen.get(file))];\n  const content=m21ContentAdditionPins.some(row=>present.has(row.path));\n  const graph=content?[...historical.map(row=>m21ContentSourcePairs.find(pair=>same(pair.base,row))?.current??row),...m21ContentAdditionPins]:historical;',
       '  const graph=[...base.map(row=>chosen.get(row.path)??row),...additions.map(file=>chosen.get(file))];'
     );
-    if (owner === 'tools/spritesheet-boundary.mjs')
+    if (owner === 'tools/evidence/spritesheet-boundary.mjs')
       replace(
         '  const content=m21ContentConfigurationPairs.find(pair=>equal(pair.base,expected));\n  if(content&&bytes.length===content.current.bytes&&hash(bytes)===content.current.sha256)expected=content.current;\n'
       );
-    else if (owner === 'tools/atlas-import-boundary.mjs')
+    else if (owner === 'tools/evidence/atlas-import-boundary.mjs')
       replace(
         'const current=fingerprintFile(root,pin.path),content=m21ContentConfigurationPairs.find(pair=>same(pair.base,pin));if(content&&same(current,content.current))pin=content.current; '
       );
@@ -6463,6 +6494,7 @@ export function m21ContentBoundaryPredecessor(raw, owner) {
   return previous;
 }
 export function m33BoundaryHistory(raw, owner) {
+  raw = evidenceToolBeforeMove(owner, raw);
   raw = m21ContentBoundaryPredecessor(raw, owner);
   const selected = m33BoundarySources.find(row => row.path === owner);
   assert(selected);
@@ -6486,7 +6518,7 @@ export function m33BoundaryHistory(raw, owner) {
   };
   strip('M3-POINTER-PACKAGE');
   if (
-    ['tools/spritesheet-boundary.mjs', 'tools/browser-png-boundary.mjs', 'tools/atlas-import-boundary.mjs'].includes(
+    ['tools/evidence/spritesheet-boundary.mjs', 'tools/evidence/browser-png-boundary.mjs', 'tools/evidence/atlas-import-boundary.mjs'].includes(
       owner
     )
   ) {
@@ -6494,7 +6526,7 @@ export function m33BoundaryHistory(raw, owner) {
     const actual = owner.includes('browser-png') ? 'actual' : 'actualNames';
     replace('  const pointer=m3PointerGraph(root,graph,' + actual + ');\n  if(pointer!==undefined)return pointer;\n');
   }
-  if (owner === 'tools/browser-png-boundary.mjs') {
+  if (owner === 'tools/evidence/browser-png-boundary.mjs') {
     replace(
       'function m12PreparationHotPathGraph(root,base,actual) {',
       'function m12PreparationHotPathGraph(base,actual) {'
@@ -6512,10 +6544,10 @@ export function m33BoundaryHistory(raw, owner) {
       b = text.indexOf(end, a);
     assert(b > a);
     text = text.slice(0, a) + text.slice(b);
-  } else if (owner === 'tools/atlas-import-boundary.mjs')
+  } else if (owner === 'tools/evidence/atlas-import-boundary.mjs')
     replace('if (m3PointerPackageSuccessor(pin,readFileSync(path.join(root,pin.path)))) return; ');
-  else if (owner === 'tools/spritesheet-boundary.mjs') replace('m3PointerPackageSuccessor(expected, bytes) || ');
-  else if (owner === 'tools/sequence-playback-boundary.mjs') replace('m3PointerPackageSuccessor(pin, bytes) || ');
+  else if (owner === 'tools/evidence/spritesheet-boundary.mjs') replace('m3PointerPackageSuccessor(expected, bytes) || ');
+  else if (owner === 'tools/evidence/sequence-playback-boundary.mjs') replace('m3PointerPackageSuccessor(pin, bytes) || ');
   else replace('m3PointerPackageSuccessor(pin,raw)||');
   const previous = Buffer.from(text);
   assert.deepEqual(identity(previous), selected.predecessor);
@@ -6759,7 +6791,7 @@ const AFTER_FOLDERS = new Map([...BEFORE_FOLDERS].map(([before, after]) => [afte
 function readBeforeFolders(file) {
   const stem = file.replace(/(?:\.d\.ts|\.ts|\.js)$/, ''),
     moved = BEFORE_FOLDERS.get(stem);
-  if (moved === undefined) return fs.readFileSync(new URL('../../' + file, import.meta.url));
+  if (moved === undefined) return evidenceToolBeforeMove(file, fs.readFileSync(new URL('../../' + file, import.meta.url)));
   const text = fs.readFileSync(new URL('../../' + moved + file.slice(stem.length), import.meta.url), 'utf8');
   return Buffer.from(
     text.replace(/((?:from|import)\s*\(?\s*)(['"])(\.\.?\/[^'"]+?)\.js\2/g, (all, lead, quote, specifier) => {
@@ -6920,6 +6952,7 @@ export function m33BoundaryFixtureInput(file) {
 
 // Undo only the bounded insertion; the retained complete source pin authenticates history.
 export function m12BoundaryHistory(raw, owner) {
+  raw = evidenceToolBeforeMove(owner, raw);
   raw = m33BoundaryHistory(raw, owner);
   const text = raw.toString(),
     start = '// M12-PREPARATION-HOTPATH-BEGIN\n',
