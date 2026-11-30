@@ -68,3 +68,7 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 启用 `composablePost: true` 并声明 `world3d.composablePost`。现有 view 回调返回 `post` 参数，例如 `{post:{bloom:{threshold:1.42,knee:.36,intensity:.18,levels:6},fxaa:true,vignette:.35,contrast:1.13,saturation:.94}}`。PST1 是有界后处理数据，而非任意浏览器接口。采用不透明 World3D 背景，先在 RGBA16F 目标完成绘制与混合，再执行 ACES；复用白鹭 3D 的双滤波降采样／升采样泛光及显示空间 FXAA，最后合成 EGR2–EGR6 UI。泛光层数受请求值和实际尺寸约束，强度为零无需泛光目标。HDR、深度、金字塔、可选 RGBA8 FXAA 与最终颜色／HUD 纳入共用 64 MiB 目标预算；设备不能创建附件时明确拒绝，不静默降低品质。同刻恢复保留编码参数，关闭或尺寸改变释放旧目标。
 
 [RTX 范围验收](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-post-20261130.json)：九个共同原生夹具状态、五个解析 RGB 探针精确一致；九个 EGR6 HUD 标记精确一致。泛光改变 3,992 像素，稳态重复、关闭和重新开启逐像素一致。真实 EGL pbuffer 从 144×96 变至 96×64，几何保持驻留，完整恢复逐像素一致。不作浏览器／原生帧时优势声明；Apple Metal 和移动端单独验收。SSAO、深度感知自定义后处理、任意浏览器 GL Hook、更宽 HDR 实例颜色和完整游戏品质仍待完成。
+
+## 有界光栅能力及宿主服务累计整合
+
+E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性后处理、[逐用途采样器](rsdk-native-composable-samplers.md) 和 R2 光照及贴图、v5 粒子、R3 HUD 独立协商后组合。WFX1 按 LIT1、REF1、MAT1、PST1、SMP1 排列。先向独立 LDR sRGB 颜色及深度目标绘制镜像，随后仅主 HDR 通道使用半浮点场景线性混合；HDR 与 FXAA 在 HUD 前统一解析一次。所有附件纳入已校验的共享预算，布局改变时先清除过时所有者。综合源码夹具复用几何并改变实例 Alpha、复用镜像内容，并恢复当前捕获时刻。此前各独立实体设备记录不代表累计源码验收。iOS 可选 HTTPS/WSS 遵循[原生网络契约](native-network-production.md)，托管测试不能代替实际 TLS 与已签名 iPhone 验收。

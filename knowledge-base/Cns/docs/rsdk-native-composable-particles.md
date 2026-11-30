@@ -37,3 +37,5 @@ cargo test --offline --locked --manifest-path runtime-sdk/native/Cargo.toml
 [Windows 范围记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-particles-20261130.json)：RTX 5090 Laptop ANGLE D3D11 GLES3，九个探针像素完全一致。首帧几何包 332 字节，后续为零，驻留几何 296 字节。实例上传分别为 240／16／64 字节，始终三次绘制（一次实例化）、十个三角形。两次恢复画面完全一致，最后的 2D 帧释放 3D 几何与实例。Rust 83 项、JavaScript 集中验证 34 项通过。托管 Metal 夹具与实际手机验收仍须分别记录。
 
 累计 PR 首次 Apple 检查在粒子绘制前失败：Foundation 拼接文件扩展名时多传了一个点，实际请求了不存在的双点文件。已修正初始和恢复两处读取，GPU 复验待完成，不据此宣称 Metal 已通过。
+
+最终 [#650 Apple 门禁](https://github.com/cnedwin/Egret_rebuild/actions/runs/46392485109/job/141758127143) 在 2bad20ce 的 Apple Paravirtual Metal 上通过 22 个基线帧／4,196 个探针，以及修正夹具扩展名后的三个粒子状态／九个探针，涵盖叠加 Alpha、普通透明顺序、深度、实例行增量及恢复。iOS 模拟器门禁通过，不等于实体 iPhone 或新增手机验收。

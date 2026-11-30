@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: Apache-2.0
+#import "app/NativeNetwork.h"
+
+static BOOL waitFor(BOOL (^check)(void)) {
+    NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:3];
+    while(!check() && deadline.timeIntervalSinceNow>0)
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
+    return check();
+}
+static void spin(void){[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.12]];}
+static NSDictionary *job(uint32_t request,NSDictionary *call){
+    NSData *body=[NSJSONSerialization dataWithJSONObject:call options:0 error:NULL];
+    return @{@"id":@(request),@"json":[[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding]};
+}
+static id decoded(NSArray *reply){
+    return reply ? [NSJSONSerialization JSONObjectWithData:[reply[1] dataUsingEncoding:NSUTF8StringEncoding]
+                  options:NSJSONReadingFragmentsAllowed error:NULL] : nil;
+}
+static BOOL outcome(NSArray *reply,BOOL ok,NSString *expected){
+    return reply && [reply[0] boolValue]==ok && (!expected || [reply[1] isEqual:expected]);
+}
+static NSData *profile(NSArray *origins){
+    return [NSJSONSerialization dataWithJSONObject:@{@"schemaVersion":@2,@"origins":origins,
+        @"webSocketRedirects":@"reject"} options:0 error:NULL];
+}
+static NSUInteger started; static BOOL holdStopped;
+static BOOL allowedHeader;
+
+@interface ControlledHTTP : NSURLProtocol
+@end
+@implementation ControlledHTTP
++ (BOOL)canInitWithRequest:(NSURLRequest *)request {return [request.URL.scheme isEqual:@"https"];}
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request {return request;}
+- (void)startLoading {
+    @synchronized(ControlledHTTP.class){started++;}
+    NSString *path=self.request.URL.path;
+    if([path isEqual:@"/hold"])return;
+    if([path isEqual:@"/data"]){
+        @synchronized(ControlledHTTP.class){
+            allowedHeader=[[self.request valueForHTTPHeaderField:@"X-Request-ID"] isEqual:@"proof"] &&
+                [self.request.HTTPMethod isEqual:@"POST"];
+        }
+    }
+    NSData *body=[path isEqual:@"/large"]?[NSMutableData dataWithLength:32769]:[NSData dataWithBytes:(uint8_t[]){0,1,255} length:3];
+    NSHTTPURLResponse *response=[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200
+        HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type":@"application/octet-stream",@"ETag":@"proof"}];
+    [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    [self.client URLProtocol:self didLoadData:body];
+    [self.client URLProtocolDidFinishLoading:self];
+}
+- (void)stopLoading {@synchronized(ControlledHTTP.class){if([self.request.URL.path isEqual:@"/hold"])holdStopped=YES;}}
+@end
+
+// Foundation's WSS handshakes cannot be intercepted by NSURLProtocol across
+// all supported Apple OS versions. Exercise the production owner/delegate and
+// ACK/cancel logic with a controlled task, without weakening TLS or connecting.
+@interface ControlledSocket : NSObject
+@property(nonatomic) NSUInteger taskIdentifier;
+@property(nonatomic) NSInteger maximumMessageSize,closeCode;
+@property(nonatomic) BOOL canceled,resumed;
+@property(nonatomic) NSInteger requestedCloseCode;
+@property(nonatomic,strong) NSURLRequest *originalRequest,*currentRequest;
+@property(nonatomic,strong) NSURLSessionWebSocketMessage *sent;
+@property(nonatomic,copy) void (^receive)(NSURLSessionWebSocketMessage *,NSError *);
+- (void)resume;
+- (void)cancel;
+- (void)cancelWithCloseCode:(NSURLSessionWebSocketCloseCode)code reason:(NSData *)reason;
+- (void)sendMessage:(NSURLSessionWebSocketMessage *)message completionHandler:(void (^)(NSError *))done;
+- (void)receiveMessageWithCompletionHandler:(void (^)(NSURLSessionWebSocketMessage *,NSError *))done;
+- (void)deliver:(NSURLSessionWebSocketMessage *)message;
+@end
+@implementation ControlledSocket
+- (void)resume{self.resumed=YES;}
+- (void)cancel{self.canceled=YES;self.receive=nil;}
+- (void)cancelWithCloseCode:(NSURLSessionWebSocketCloseCode)code reason:(NSData *)reason {self.requestedCloseCode=code;}
+- (void)sendMessage:(NSURLSessionWebSocketMessage *)message completionHandler:(void (^)(NSError *))done{
+    self.sent=message;done(nil);
+}
+- (void)receiveMessageWithCompletionHandler:(void (^)(NSURLSessionWebSocketMessage *,NSError *))done{self.receive=done;}
+- (void)deliver:(NSURLSessionWebSocketMessage *)message {
+    void (^reply)(NSURLSessionWebSocketMessage *,NSError *)=self.receive;self.receive=nil;if(reply)reply(message,nil);
+}
+@end
+@interface EgretNativeNetwork (ControlledFactory)
+- (NSURLSessionWebSocketTask *)makeWebSocketTask:(NSURL *)url;
+@end
+@interface ControlledProvider : EgretNativeNetwork
+@property(nonatomic,strong) ControlledSocket *latest;
+@property(nonatomic) NSUInteger nextTask;
+@end
+@implementation ControlledProvider
+- (NSURLSessionWebSocketTask *)makeWebSocketTask:(NSURL *)url{
+    ControlledSocket *task=[ControlledSocket new];
+    task.taskIdentifier=10000+(++self.nextTask);
+    task.originalRequest=[NSURLRequest requestWithURL:url];task.currentRequest=task.originalRequest;
+    self.latest=task;return (NSURLSessionWebSocketTask *)(id)task;
+}
+@end
+
+#define CHECK(condition, explanation) do { if(!(condition)){NSLog(@"Native network: %@",explanation);return 1;} } while(0)
+
+int main(void){
+    @autoreleasepool{
+        NSMutableDictionary<NSNumber *,NSArray *> *replies=[NSMutableDictionary new];
+        EgretNetworkReply reply=^(uint32_t identifier,BOOL ok,NSString *text){replies[@(identifier)]=@[@(ok),text];};
+        for(NSString *origin in @[@"http://unit.example",@"https://unit.example/path",@"https://user@unit.example",
+                                  @"https://unit.example:0",@"https://unit.example:443",@"wss://unit.example#x"]){
+            CHECK(![[EgretNativeNetwork alloc] initWithProfile:profile(@[origin]) reply:reply],@"invalid packaged origin");
+        }
+        NSURLSessionConfiguration *config=NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        config.protocolClasses=@[ControlledHTTP.class];
+        ControlledProvider *provider=[[ControlledProvider alloc] initWithProfile:profile(@[@"https://unit.example",@"wss://unit.example",
+             @"wss://redirect.example"]) configuration:config reply:reply];
+        CHECK(provider,@"valid strict profile");
+        [provider dispatchJobs:@[job(1,@{@"op":@"capabilities"}),
+            job(2,@{@"op":@"http",@"url":@"https://other.example/secret"}),
+            job(3,@{@"op":@"http",@"url":@"https://unit.example/data",@"method":@"POST",@"body":@"AAH/",
+                     @"headers":@{@"x-request-id":@"proof"}}),
+            job(4,@{@"op":@"http",@"url":@"https://unit.example/large"})]];
+        CHECK([decoded(replies[@1])[@"webSocketRedirects"] isEqual:@"reject"] &&
+              outcome(replies[@2],NO,@"NETWORK_INVALID_REQUEST"),@"capabilities/denied origin");
+        CHECK(waitFor(^BOOL{return replies[@3] && replies[@4];}),@"HTTP replies");
+        NSDictionary *response=decoded(replies[@3]);
+        CHECK(outcome(replies[@3],YES,nil) && [response[@"status"] isEqual:@200] &&
+              [response[@"body"] isEqual:@"AAH/"] && [response[@"headers"][@"etag"] isEqual:@"proof"],@"HTTPS binary and safe headers");
+        @synchronized(ControlledHTTP.class){CHECK(started==2 && allowedHeader,@"only approved requests reach transport");}
+        CHECK(outcome(replies[@4],NO,@"NETWORK_BACKPRESSURE"),@"streaming upper bound");
+        [provider dispatchJobs:@[job(5,@{@"op":@"http",@"url":@"https://unit.example/hold"})]];
+        CHECK(waitFor(^BOOL{@synchronized(ControlledHTTP.class){return started==3;}}),@"in-flight request");
+        [provider dispatchJobs:@[@{@"id":@5,@"cancel":@YES}]];
+        CHECK(waitFor(^BOOL{@synchronized(ControlledHTTP.class){return holdStopped;}}),@"cancel transport");
+        spin();CHECK(!replies[@5],@"no stale canceled reply");
+
+        NSURLSession *dummy=NSURLSession.sharedSession;
+        NSURLSessionDataTask *httpRedirect=[dummy dataTaskWithURL:[NSURL URLWithString:@"https://unit.example/redirect"]];
+        NSURLRequest *other=[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://other.example/target"]];
+        NSHTTPURLResponse *redirectHTTPResponse=[[NSHTTPURLResponse alloc] initWithURL:httpRedirect.originalRequest.URL
+            statusCode:302 HTTPVersion:@"HTTP/1.1" headerFields:@{@"Location":other.URL.absoluteString}];
+        __block BOOL refusedHTTP=NO;
+        [provider URLSession:dummy task:httpRedirect willPerformHTTPRedirection:redirectHTTPResponse newRequest:other
+            completionHandler:^(NSURLRequest *allowed){refusedHTTP=allowed==nil;}];
+        CHECK(refusedHTTP,@"HTTPS redirect never follows");[httpRedirect cancel];
+        [provider dispatchJobs:@[job(6,@{@"op":@"open",@"id":@1,@"url":@"wss://unit.example/echo"})]];
+        ControlledSocket *first=provider.latest;
+        NSURLSessionWebSocketTask *task=(NSURLSessionWebSocketTask *)(id)first;
+        CHECK(first.resumed && first.maximumMessageSize==32769,@"bounded socket task");
+        [provider URLSession:dummy webSocketTask:task didOpenWithProtocol:nil];
+        CHECK(outcome(replies[@6],YES,@"null") && first.receive,@"open managed task");
+        [provider dispatchJobs:@[job(7,@{@"op":@"send",@"id":@1,@"body":@"AAH/"}),
+                               job(8,@{@"op":@"receive",@"id":@1})]];
+        [provider dispatchJobs:@[@{@"id":@8,@"cancel":@YES}]];
+        NSData *expectedBytes=[NSData dataWithBytes:(uint8_t[]){0,1,255} length:3];
+        [first deliver:[[NSURLSessionWebSocketMessage alloc] initWithData:expectedBytes]];
+        CHECK(waitFor(^BOOL{return replies[@7] && first.receive!=nil;}),@"send and next receive");
+        CHECK(outcome(replies[@7],YES,@"null") && [first.sent.data isEqual:expectedBytes] &&
+              !replies[@8],@"send bytes and canceled read");
+        [provider dispatchJobs:@[job(9,@{@"op":@"receive",@"id":@1})]];
+        CHECK([decoded(replies[@9])[@"body"] isEqual:@"AAH/"] && [decoded(replies[@9])[@"sequence"] isEqual:@1],@"retry sees retained packet");
+        [provider dispatchJobs:@[job(10,@{@"op":@"ack",@"id":@1,@"sequence":@1}),
+                               job(11,@{@"op":@"ack",@"id":@1,@"sequence":@1}),
+                               job(12,@{@"op":@"receive",@"id":@1})]];
+        CHECK(outcome(replies[@10],YES,@"null") && outcome(replies[@11],YES,@"null") && !replies[@12],@"ack consumes exactly once");
+        [provider URLSession:dummy webSocketTask:task didCloseWithCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];
+        CHECK([decoded(replies[@12])[@"done"] boolValue] && [decoded(replies[@12])[@"code"] isEqual:@1000],@"normal close");
+        [provider URLSession:dummy task:task didCompleteWithError:nil];
+
+        [provider dispatchJobs:@[job(13,@{@"op":@"open",@"id":@2,@"url":@"wss://unit.example/redirect"})]];
+        ControlledSocket *redirect=provider.latest;
+        NSURLSessionWebSocketTask *redirectTask=(NSURLSessionWebSocketTask *)(id)redirect;
+        NSURLRequest *next=[NSURLRequest requestWithURL:[NSURL URLWithString:@"wss://redirect.example/target"]];
+        NSHTTPURLResponse *redirectResponse=[[NSHTTPURLResponse alloc] initWithURL:redirect.originalRequest.URL
+            statusCode:302 HTTPVersion:@"HTTP/1.1" headerFields:@{@"Location":next.URL.absoluteString}];
+        __block BOOL rejected=NO;
+        [provider URLSession:dummy task:redirectTask willPerformHTTPRedirection:redirectResponse newRequest:next completionHandler:^(NSURLRequest *allowed){
+            rejected=allowed==nil;
+        }];
+        CHECK(rejected && redirect.canceled && outcome(replies[@13],NO,@"NETWORK_WSS_REDIRECT_DENIED"),
+              @"even a listed WSS redirect cannot start");
+        [provider URLSession:dummy task:redirectTask didCompleteWithError:nil];
+        [provider dispatchJobs:@[job(14,@{@"op":@"open",@"id":@3,@"url":@"wss://unit.example/close"})]];
+        ControlledSocket *graceful=provider.latest;
+        NSURLSessionWebSocketTask *gracefulTask=(NSURLSessionWebSocketTask *)(id)graceful;
+        [provider URLSession:dummy webSocketTask:gracefulTask didOpenWithProtocol:nil];
+        [provider dispatchJobs:@[job(15,@{@"op":@"receive",@"id":@3}),job(16,@{@"op":@"close",@"id":@3}),
+             job(17,@{@"op":@"close",@"id":@3})]];
+        CHECK(graceful.requestedCloseCode==1000 && !replies[@16] && !replies[@17] &&
+              outcome(replies[@15],NO,@"NETWORK_SOCKET_CLOSED"),@"graceful normal close waits and retires pending reader");
+        [provider URLSession:dummy webSocketTask:gracefulTask didCloseWithCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];
+        CHECK(outcome(replies[@16],YES,@"null") && outcome(replies[@17],YES,@"null"),@"both close callers settle after protocol callback");
+        [provider URLSession:dummy task:gracefulTask didCompleteWithError:nil];
+
+        [provider dispatchJobs:@[job(18,@{@"op":@"open",@"id":@4,@"url":@"wss://unit.example/timeout"})]];
+        ControlledSocket *timeout=provider.latest;
+        NSURLSessionWebSocketTask *timeoutTask=(NSURLSessionWebSocketTask *)(id)timeout;
+        [provider URLSession:dummy webSocketTask:timeoutTask didOpenWithProtocol:nil];
+        [provider dispatchJobs:@[job(19,@{@"op":@"close",@"id":@4})]];
+        CHECK(waitFor(^BOOL{return replies[@19]!=nil;}) && outcome(replies[@19],NO,@"NETWORK_CLOSE_TIMEOUT") &&
+              timeout.canceled,@"bounded close timeout");
+        [provider URLSession:dummy task:timeoutTask didCompleteWithError:nil];
+        [provider dispatchJobs:@[job(20,@{@"op":@"open",@"id":@5,@"url":@"wss://unit.example/open"})]];
+        ControlledSocket *late=provider.latest;
+        [provider close];
+        [provider URLSession:dummy webSocketTask:(NSURLSessionWebSocketTask *)(id)late didOpenWithProtocol:nil];
+        spin();
+        CHECK(late.canceled && !replies[@20],@"close retires handshake and late callback");
+        printf("Controlled Foundation HTTPS, binary socket owner, redirect refusal, cancellation and close passed\n");
+    }
+    return 0;
+}

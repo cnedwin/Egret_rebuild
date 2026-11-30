@@ -32,6 +32,10 @@
     {
       "path": "runtime-sdk/ios/test-run-raster.m",
       "originRole": "First-party actual CoreText and production JavaScriptCore bridge fixture for native multilingual shape, wrap, fallback, outline, UTF-16 and pixel checks; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-ios-ui-20261130.json",
+      "originRole": "Final hosted Apple CoreText and controlled UIKit simulator scope, with physical limitations; Apache-2.0."
     }
   ],
   "documents": []

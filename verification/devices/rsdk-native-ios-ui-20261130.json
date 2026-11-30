@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "PR #650 final hosted Apple Metal / iOS simulator, separate from the prior physical desktop and phone snapshots",
+  "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46392485109/job/141758127143",
+  "run": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46392485109",
+  "head": "2bad20ce",
+  "merged": "6688b4c9003a245b8e3fecefd4c66709ff1dd1ea",
+  "device": "Apple Paravirtual Metal",
+  "baseline": {
+    "frames": 22,
+    "probes": 4196
+  },
+  "physicalIPhone": false,
+  "coreText": {
+    "passed": true,
+    "checks": [
+      "whole-run metrics",
+      "kerning",
+      "Unicode",
+      "style",
+      "fallback",
+      "outline",
+      "owned RGBA"
+    ]
+  },
+  "iOSSimulator": {
+    "passed": true,
+    "scope": "Controlled UIKit native editor and simulator launch; not human IME or physical input"
+  },
+  "remaining": [
+    "Physical signed iPhone installation and actual hardware behavior",
+    "Human IME and external keyboard qualification"
+  ]
+}

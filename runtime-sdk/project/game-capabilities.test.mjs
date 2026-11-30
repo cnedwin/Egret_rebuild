@@ -34,6 +34,8 @@ test('target profiles distinguish explicit rendering and network admission', () 
   const ios=analyzeGameCapabilities({target:'ios',required,metafile:metadata});
   assert.deepEqual(ios.unsupportedRequirements,['network','world3d.advanced',
     'world3d.customFragment','world3d.future','world3d.planarReflection','world3d.transparent']);
+  const iosNetwork=analyzeGameCapabilities({target:'ios',required,metafile:metadata,networkEnabled:true});
+  assert.ok(!iosNetwork.unsupportedRequirements.includes('network'));
   const harmony=analyzeGameCapabilities({target:'harmonyos',required,metafile:metadata,networkEnabled:true,advancedWorld3D:true});
   assert.deepEqual(harmony.unsupportedRequirements,['world3d.customFragment','world3d.future',
     'world3d.planarReflection','world3d.transparent']);
@@ -256,4 +258,33 @@ test('iOS shared export carries the exact Spine notice only when its runtime is 
   const spine=path.join(directory,'spine');
   await exportGame(spine);
   assert.deepEqual(await readFile(path.join(spine,notice)),await readFile(new URL('../../third-party/'+notice,import.meta.url)));
+});
+
+test('iOS exporter stages a canonical network profile only after explicit opt-in',{
+  skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply pinned esbuild 0.28.2 for the iOS bundle.'
+},async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'egret-ios-network-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const project=path.join(directory,'game'),profile=path.join(directory,'network.json');
+  await mkdir(project);
+  await writeFile(path.join(project,'project.json'),JSON.stringify({script:'main.mjs',assets:[],
+    nativeCapabilities:{required:['network']}}));
+  await writeFile(path.join(project,'main.mjs'),"import {createPlayerNetwork} from '@egret/native-player-network';\nexport function openGame(host){return createPlayerNetwork(host.host);}");
+  const exportGame=(out,...args)=>run(process.execPath,[fileURLToPath(new URL('../ios/prepare.mjs',import.meta.url)),
+    '--project',project,'--out',out,'--esbuild',process.env.EGRET_PLAYER_ESBUILD,...args]);
+  const offline=path.join(directory,'denied');
+  await assert.rejects(exportGame(offline),/Native capability admission refused.*network/s);
+  await assert.rejects(access(offline),{code:'ENOENT'});
+  const origins=['https://unit.example','wss://unit.example:444'];
+  await writeFile(profile,JSON.stringify({schemaVersion:1,origins}));
+  const enabled=path.join(directory,'enabled');
+  await exportGame(enabled,'--network',profile);
+  assert.deepEqual(JSON.parse(await readFile(path.join(enabled,'network-profile.json'),'utf8')),
+    {schemaVersion:2,origins,webSocketRedirects:'reject'});
+  const report=JSON.parse(await readFile(path.join(enabled,'native-capabilities.json'),'utf8'));
+  assert.ok(report.admitted && report.available.includes('network') && report.profile.networkEnabled);
+  await writeFile(profile,JSON.stringify({schemaVersion:2,origins:['http://unit.example'],webSocketRedirects:'reject'}));
+  const invalid=path.join(directory,'invalid');
+  await assert.rejects(exportGame(invalid,'--network',profile),/canonical HTTPS\/WSS origin/);
+  await assert.rejects(access(invalid),{code:'ENOENT'});
 });

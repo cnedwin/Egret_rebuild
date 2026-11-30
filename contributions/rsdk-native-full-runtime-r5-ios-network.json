@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/network-mailbox.mjs",
+      "originRole": "Existing first-party Harmony network mailbox factored into the shared native request contract; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/NativeNetwork.h",
+      "originRole": "First-party declaration for explicit iOS Foundation network provider and controlled fixture injection; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/NativeNetwork.m",
+      "originRole": "First-party bounded HTTPS and binary WebSocket ownership using public Apple Foundation NSURLSession APIs; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/test-native-network.m",
+      "originRole": "First-party controlled Foundation HTTP and socket ownership/redirect/close fixture; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/network.test.mjs",
+      "originRole": "First-party JavaScriptCore host capability, existing network client and mailbox regression; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

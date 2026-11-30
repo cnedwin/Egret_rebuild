@@ -4,6 +4,7 @@ import {createGlyphRasterizer} from './glyphs.mjs';
 import {createIosImages} from './images.mjs';
 import {createIosRunRaster} from './raster.mjs';
 import {createNativeEditorMailbox} from '../project/editor-mailbox.mjs';
+import {createNativeNetworkMailbox} from '../project/network-mailbox.mjs';
 import {withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
 
 // Preserve the original iOS entry name and diagnostics while sharing one native scene contract.
@@ -18,17 +19,31 @@ export function createIosScene(bridge,openGame) {
   const alphaMask=Number.isInteger(maskVersion) && maskVersion>=1;
   const editorVersion=typeof bridge.textEditorVersion==='function' ? bridge.textEditorVersion() : 0;
   const editorAdmitted=Number.isInteger(editorVersion) && editorVersion>=1 && typeof bridge.editorWake==='function';
+  const networkVersion=typeof bridge.networkVersion==='function' ? bridge.networkVersion() : 0;
+  const networkAdmitted=Number.isInteger(networkVersion) && networkVersion>=1 && typeof bridge.networkWake==='function' && typeof bridge.networkClose==='function';
   let scene;
   const mailbox=editorAdmitted ? createNativeEditorMailbox(
     (id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event)) : undefined;
-  const native=editorAdmitted ? Object.assign(Object.create(bridge),{
+  const network=networkAdmitted ? createNativeNetworkMailbox((id,ok)=>scene.hostResult(id,ok)) : undefined;
+  const native=mailbox || network ? Object.assign(Object.create(bridge),{
     hostStart(id,action,json){
-      const accepted=mailbox.bridge.hostStart(id,action,json);
-      if(accepted)bridge.editorWake();
-      return accepted;
+      if(action==='egret.editText' && mailbox){
+        const accepted=mailbox.bridge.hostStart(id,action,json);
+        if(accepted)bridge.editorWake();
+        return accepted;
+      }
+      if(network){
+        const accepted=network.bridge.hostStart(id,action,json);
+        if(accepted)bridge.networkWake();
+        return accepted;
+      }
+      return false;
     },
-    hostCancel(id){mailbox.bridge.hostCancel(id);bridge.editorWake();},
-    hostTake:mailbox.bridge.hostTake
+    hostCancel(id){
+      if(mailbox){mailbox.bridge.hostCancel(id);bridge.editorWake();}
+      if(network){network.bridge.hostCancel(id);bridge.networkWake();}
+    },
+    hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id);}
   }) : bridge;
   scene=createPortableScene(native,host => {
     const text = createGlyphRasterizer(bridge,host.signal);
@@ -37,16 +52,26 @@ export function createIosScene(bridge,openGame) {
     return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images}),...(raster && {raster})}));
   },'iOS',{advanced2D:true,alphaMask,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,composableReflection:composableWorld3D && composableVersion>=6,composablePost:composableWorld3D && composableVersion>=7,composableSamplers:composableWorld3D && composableVersion>=8,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
-    ...(editorAdmitted ? ['host.textEditor'] : [])
+    ...(editorAdmitted ? ['host.textEditor'] : []),
+    ...(networkAdmitted ? ['network'] : [])
   ]});
-  if(!editorAdmitted)return scene;
+  if(!mailbox && !network)return scene;
   let closing;
   return Object.freeze({...scene,
-    editorRequests:mailbox.pull, editorResult:mailbox.deliver, editorNativeEvent:mailbox.event,
-    pause(){try{mailbox.pause();}finally{bridge.editorWake();scene.pause();}},
-    resume(){mailbox.resume();scene.resume();bridge.editorWake();},
+    ...(mailbox && {editorRequests:mailbox.pull,editorResult:mailbox.deliver,editorNativeEvent:mailbox.event}),
+    ...(network && {networkRequests:network.pull,networkResult:network.deliver}),
+    pause(){
+      try{mailbox?.pause();}
+      finally{if(mailbox)bridge.editorWake();scene.pause();}
+    },
+    resume(){mailbox?.resume();scene.resume();if(mailbox)bridge.editorWake();},
     close(){
-      closing ??= scene.close().finally(()=>mailbox.close());
+      if(!closing) {
+        closing=scene.close().finally(()=>mailbox?.close());
+        // Native sockets belong to the scene, not the UIViewController. Detach
+        // as soon as lifetime aborts, without waiting for slow game cleanup.
+        if(network){network.close();bridge.networkClose();}
+      }
       return closing;
     }
   });

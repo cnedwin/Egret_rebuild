@@ -642,6 +642,36 @@ static BOOL checkComposableSamplers(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL checkComposedPipeline(NSString *dir,id<MTLDevice> device) {
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-composed-pipeline.json") options:0 error:nil];
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSData *atlas=load(dir,@"composed-pipeline-atlas.rgba");
+    if(cases.count!=3||!frame||!target||atlas.length!=8||![frame upload:atlas slot:1 width:2 height:1 worldColor:YES])return NO;
+    NSMutableArray<NSData *> *images=[NSMutableArray new];
+    for(NSDictionary *record in cases){
+        NSString *name=record[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if(!packet||!stageMixedBatches(frame,dir,name,[record[@"batches"] unsignedIntegerValue],&error)||
+           ![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ combined pipeline: %@",name,error);return NO;}
+        NSData *actual=[frame readback:target];if(actual.length!=144*96*4||frame.instanceGroupCount!=2||frame.postTargetCount!=5)return NO;
+        const uint8_t *p=actual.bytes;size_t at=(8*144+8)*4;
+        if(p[at]!=255||p[at+1]!=0||p[at+2]!=0||p[at+3]!=255)return NO;
+        if(images.count&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
+        [images addObject:actual];
+        if([record[@"recover"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];NSString *full=[name stringByAppendingString:@".recover"];
+            if(![frame upload:atlas slot:1 width:2 height:1 worldColor:YES]||
+               !stageMixedBatches(frame,dir,full,[record[@"recoveryBatches"] unsignedIntegerValue],&error)||
+               ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+               frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;
+        }
+    }
+    if(![images[0] isEqual:images[1]]||[images[1] isEqual:images[2]])return NO;
+    [frame releasePages];if(frame.postTargetCount||frame.residentMeshCount||frame.residentInstanceBytes)return NO;
+    printf("3 combined Metal states: LIT1 REF1 MAT1 PST1 SMP1, two instance groups, unchanged EGR6 HUD, reuse and recovery passed\n");return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -693,7 +723,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device)) return 1;
     }
     return 0;
 }
