@@ -16,6 +16,9 @@ use shadow::{ShadowMap,ShadowHookProgram};
 #[path = "world_reflection_target.rs"]
 mod reflection_target;
 use reflection_target::ReflectionTarget;
+#[path="world_water_target.rs"]
+mod water_target;
+use water_target::WaterTarget;
 use crate::world_frame::reflection::ReflectionPlan;
 use crate::project_color::decode_srgb;
 #[path = "world_tiled_gles.rs"]
@@ -39,7 +42,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 18 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 19 }
 /// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}
@@ -359,6 +362,8 @@ struct WorldProgram {
     blend_opacity: i32,
     material_mode: i32,
     mirror_pass: i32,
+    mirror_tone:i32,
+    water:Option<WaterUniforms>,
     linear_scene:i32,
     reflection: i32,
     environment: i32,
@@ -378,6 +383,24 @@ struct WorldProgram {
     billboard:BillboardUniforms,
 }
 
+struct WaterUniforms{view:i32,inverse:i32,refraction:i32,attenuation:i32}
+impl WaterUniforms{
+    unsafe fn locate(program:u32)->Option<Self>{
+        let loc=|s:&[u8]|glGetUniformLocation(program,s.as_ptr().cast());
+        let value=Self{view:loc(b"waterView\0"),inverse:loc(b"waterInverseProjection\0"),refraction:loc(b"waterRefraction\0"),attenuation:loc(b"waterAttenuation\0")};
+        let color=loc(b"waterSceneColor\0");let depth=loc(b"waterSceneDepth\0");
+        if [value.view,value.inverse,value.refraction,value.attenuation,color,depth].contains(&-1){return None;}
+        glUseProgram(program);glUniform1i(color,9);glUniform1i(depth,10);Some(value)
+    }
+    unsafe fn scene(&self,plan:&crate::world_frame::water::WaterPlan){
+        glUniformMatrix4fv(self.view,1,FALSE,plan.desc.view.as_ptr());glUniformMatrix4fv(self.inverse,1,FALSE,plan.desc.inverse_projection.as_ptr());
+    }
+    unsafe fn row(&self,row:&crate::world_frame::water::WaterDraw3D){
+        glUniform4f(self.refraction,row.transmission,row.ior,row.thickness,row.attenuation_distance);
+        glUniform3f(self.attenuation,row.attenuation[0],row.attenuation[1],row.attenuation[2]);
+    }
+}
+
 struct LightUniforms {
     fill_direction: i32, fill_color: i32, fog_color: i32, fog_density: i32, fog_range:i32,
     point_count: i32, point_at: [i32; 8], point_color: [i32; 8],
@@ -387,7 +410,7 @@ struct LightUniforms {
     cascade_splits: i32, cascade_view_depth: i32, cascade_blend: i32,
 }
 
-enum CustomSource<'a>{Legacy(&'a str),Hooks(&'a HookProgram)}
+enum CustomSource<'a>{Legacy(&'a str),Hooks(&'a HookProgram),Water}
 impl WorldProgram {
     unsafe fn create(skin: bool, lit: bool, custom: Option<CustomSource<'_>>, instanced: bool) -> Option<Self> {
         let fragment = match (skin, lit) {
@@ -397,11 +420,13 @@ impl WorldProgram {
         let (fragment_hook,normal_hook,vertex_hook,hook_id)=match custom.as_ref(){
             Some(CustomSource::Legacy(f))=>(*f,"","",None),
             Some(CustomSource::Hooks(h))=>(h.fragment.as_str(),h.normal.as_str(),h.vertex.as_str(),Some(h.id)),
+            Some(CustomSource::Water)=>(include_str!("world_water_fragment.glsl"),include_str!("world_water_normal.glsl"),include_str!("world_water_vertex.glsl"),None),
             None=>("","","",None),
         };
         let owned=if !fragment_hook.is_empty()||!normal_hook.is_empty(){
             let mut source=String::from("#version 300 es\n");
             if skin{source.push_str("#define EGRET_SKIN_FRAME\n");}if lit{source.push_str("#define EGRET_LIT_FRAME\n");}
+            if matches!(custom,Some(CustomSource::Water)){source.push_str("#define EGRET_WATER\n");}
             if !fragment_hook.is_empty(){source.push_str("#define EGRET_CUSTOM_FRAGMENT\n");}
             if !normal_hook.is_empty(){source.push_str("#define EGRET_CUSTOM_NORMAL\n");}
             source.push_str(&include_str!("world_standard.frag").replace("/*EGRET_FRAGMENT_HOOK*/",fragment_hook).replace("/*EGRET_NORMAL_HOOK*/",normal_hook));
@@ -414,7 +439,7 @@ impl WorldProgram {
             source.push_str(&include_str!("world_standard.vert").replace("/*EGRET_VERTEX_HOOK*/",vertex_hook));source.push('\0');source.into_bytes()
         });
         let program=match link_program_diagnostic(vertex_owned.as_deref().unwrap_or(vertex),owned.as_deref().unwrap_or(fragment)){
-            Ok(value)=>value,Err(stage)=>{if let Some(id)=hook_id{eprintln!("Egret trusted GLSL program {id} variant {} failed at {stage}",usize::from(lit)+2*usize::from(instanced));}return None;}
+            Ok(value)=>value,Err(stage)=>{if let Some(id)=hook_id{eprintln!("Egret trusted GLSL program {id} variant {} failed at {stage}",usize::from(lit)+2*usize::from(instanced));}else if matches!(custom,Some(CustomSource::Water)){eprintln!("Egret built-in water program failed at {stage}");}return None;}
         };
         let loc = |s: &[u8]| glGetUniformLocation(program, s.as_ptr().cast());
         let lighting = if lit {
@@ -439,7 +464,10 @@ impl WorldProgram {
             glUniform1i(depth, 3);glUniform1i(tiled,7);
             Some(u)
         } else { None };
-        let pipeline = Self { lighting,
+        let water=if matches!(custom,Some(CustomSource::Water)){
+            match WaterUniforms::locate(program){Some(value)=>Some(value),None=>{glDeleteProgram(program);return None;}}
+        }else{None};
+        let pipeline = Self { lighting,water,mirror_tone:loc(b"egretMirrorTone\0"),
             uv_transform:UvTransformUniforms::locate(program),billboard:BillboardUniforms::locate(program),
             mirror_pass:loc(b"egretMirrorPass\0"),linear_scene:loc(b"egretLinearScene\0"), reflection:loc(b"egretReflection\0"),
             environment:loc(b"environmentParams\0"),
@@ -478,7 +506,7 @@ impl WorldProgram {
             [pipeline.view_projection, pipeline.model],
             &[pipeline.eye, pipeline.to_sun, pipeline.sun, pipeline.sky, pipeline.ground,
               pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
-              pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map,pipeline.environment,environment_map],
+              pipeline.material_mode, pipeline.mirror_pass,pipeline.mirror_tone,pipeline.linear_scene, pipeline.reflection, reflection_map,pipeline.environment,environment_map],
         );
         if glGetError() != 0 || !linked_locations || (custom.is_none()&&(!pipeline.uv_transform.valid()||!pipeline.billboard.valid())) {
             glDeleteProgram(program);
@@ -496,22 +524,22 @@ struct HookGpuProgram {color:[Option<WorldProgram>;4],shadow:[Option<ShadowHookP
 impl HookGpuProgram{
     unsafe fn destroy(&self){for p in self.color.iter().flatten(){glDeleteProgram(p.program);}for p in self.shadow.iter().flatten(){p.destroy();}}
 }
-struct SkyProgram {program:u32,vao:u32,matrix:i32,intensity:i32,linear_output:i32}
+struct SkyProgram {program:u32,vao:u32,matrix:i32,intensity:i32,tone:i32}
 impl SkyProgram {
     unsafe fn create()->Option<Self>{
         const V:&[u8]=concat!("#version 300 es\n",include_str!("world_sky.vert"),"\0").as_bytes();
         const F:&[u8]=concat!("#version 300 es\n",include_str!("world_sky.frag"),"\0").as_bytes();
         let program=link_program_diagnostic(V,F).ok()?;let loc=|name:&[u8]|glGetUniformLocation(program,name.as_ptr().cast());
-        let matrix=loc(b"inverseViewProjection\0");let intensity=loc(b"intensity\0");let linear_output=loc(b"linearOutput\0");let environment=loc(b"environment\0");
+        let matrix=loc(b"inverseViewProjection\0");let intensity=loc(b"intensity\0");let tone=loc(b"tone\0");let environment=loc(b"environment\0");
         let mut vao=0;glGenVertexArrays(1,&mut vao);
-        if vao==0||[matrix,intensity,linear_output,environment].contains(&-1){if vao!=0{glDeleteVertexArrays(1,&vao);}glDeleteProgram(program);return None;}
-        glUseProgram(program);glUniform1i(environment,8);Some(Self{program,vao,matrix,intensity,linear_output})
+        if vao==0||[matrix,intensity,tone,environment].contains(&-1){if vao!=0{glDeleteVertexArrays(1,&vao);}glDeleteProgram(program);return None;}
+        glUseProgram(program);glUniform1i(environment,8);Some(Self{program,vao,matrix,intensity,tone})
     }
-    unsafe fn draw(&self,descriptor:&crate::world_frame::fog_sky::SkyCubeDescriptor,mirror:bool,linear:bool,environment:u32)->bool{
+    unsafe fn draw(&self,descriptor:&crate::world_frame::fog_sky::SkyCubeDescriptor,mirror:bool,tone:(f32,f32),environment:u32)->bool{
         let Some(matrix)=descriptor.matrix(mirror) else{return false;};if environment==0{return false;}
         glDisable(BLEND);glDisable(CULL_FACE);glEnable(DEPTH_TEST);glDepthFunc(LEQUAL);glDepthMask(FALSE);
         glActiveTexture(TEXTURE0+8);glBindSampler(8,0);glBindTexture(TEXTURE_CUBE_MAP,environment);glActiveTexture(TEXTURE0);
-        glUseProgram(self.program);glUniformMatrix4fv(self.matrix,1,FALSE,matrix.as_ptr());glUniform1f(self.intensity,descriptor.intensity);glUniform1i(self.linear_output,i32::from(linear));
+        glUseProgram(self.program);glUniformMatrix4fv(self.matrix,1,FALSE,matrix.as_ptr());glUniform1f(self.intensity,descriptor.intensity);glUniform2f(self.tone,tone.0,tone.1);
         glBindVertexArray(self.vao);glDrawArrays(TRIANGLES,0,3);true
     }
     unsafe fn destroy(&self){glDeleteVertexArrays(1,&self.vao);glDeleteProgram(self.program);}
@@ -522,6 +550,7 @@ pub(crate) struct WorldPipeline {
     sky_program:Option<SkyProgram>,
     programs: [Option<WorldProgram>; 4],
     instance_programs: [Option<WorldProgram>; 2],
+    water_programs:[Option<WorldProgram>;2],water:WaterTarget,
     instance_rows: BTreeMap<u32,InstanceRows>,
     instance_groups: BTreeMap<u32,GpuInstanceGroup>,
     instance_stats: InstanceStatistics,
@@ -538,7 +567,7 @@ pub(crate) struct WorldPipeline {
 
 impl WorldPipeline {
     pub fn create() -> Self {
-        Self { samplers:Default::default(), sky_program:None, programs: Default::default(), instance_programs:Default::default(), instance_rows:BTreeMap::new(),
+        Self { samplers:Default::default(), sky_program:None, programs: Default::default(), instance_programs:Default::default(), water_programs:Default::default(),water:Default::default(),instance_rows:BTreeMap::new(),
             instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, hook_catalog:None,hook_programs:Vec::new(), custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), tiled:Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
@@ -548,10 +577,10 @@ impl WorldPipeline {
         retire_instance_groups(&self.instance_groups,&BTreeMap::new());
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
-        self.reflection.destroy();
+        self.reflection.destroy();self.water.destroy();
         for p in &self.hook_programs{p.destroy();}
         for table in &self.tiled{table.destroy();}
-        for program in self.programs.iter().flatten().chain(self.instance_programs.iter().flatten()).chain(self.custom_programs.iter()) {
+        for program in self.programs.iter().flatten().chain(self.instance_programs.iter().flatten()).chain(self.water_programs.iter().flatten()).chain(self.custom_programs.iter()) {
             glDeleteProgram(program.program);
         }
     }
@@ -595,7 +624,7 @@ impl WorldPipeline {
         Some(self.program_count())
     }
     pub(crate) fn program_count(&self)->usize{
-        usize::from(self.sky_program.is_some())+self.programs.iter().flatten().count()+self.instance_programs.iter().flatten().count()+self.shadow.program_count()+
+        usize::from(self.sky_program.is_some())+self.programs.iter().flatten().count()+self.instance_programs.iter().flatten().count()+self.water_programs.iter().flatten().count()+self.shadow.program_count()+
             self.hook_programs.iter().map(|row|row.color.iter().flatten().count()+row.shadow.iter().flatten().count()).sum::<usize>()
     }
 
@@ -631,6 +660,8 @@ impl WorldPipeline {
         self.shadow.trim(size);
         self.reflection.trim(reflection);
     }
+
+    pub(super) unsafe fn trim_water(&mut self,key:Option<([u32;2],bool)>){self.water.trim(key);}
 
     pub(super) fn mesh_joints(&self, id: u32) -> Option<usize> {
         self.meshes.get(&id).map(|m| m.required_joints)
@@ -697,6 +728,11 @@ impl WorldPipeline {
             if program.is_none() { *program=WorldProgram::create(true,lighting.enabled,None,true); }
             if program.is_none() { return false; }
         }
+        if frame.water.as_ref().is_some_and(|p|!p.rows.is_empty()){
+            let slot=&mut self.water_programs[usize::from(lighting.enabled)];
+            if slot.is_none(){*slot=WorldProgram::create(true,lighting.enabled,Some(CustomSource::Water),false);}
+            if slot.is_none(){return false;}
+        }
         for g in &frame.geometry {
             if self.meshes.get(&g.id).is_some_and(|m| m.stride == g.stride && m.vertices == g.vertices && m.indices == g.indices) { continue; }
             let Some(uploaded) = Mesh::upload(g) else { return false; };
@@ -729,26 +765,36 @@ impl WorldPipeline {
                 if !self.reflection.begin_update(plan,clear) {return false;}
                 // Never bind the target being written as a sampler, including if a previous
                 // main pass left it on unit four. Mirror geometry has its own explicit order.
-                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan),environment) {return false;}
+                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan),environment,None,true) {return false;}
                 self.reflection.drawn(plan);
             }
             glBindFramebuffer(FRAMEBUFFER,color_target);
             glViewport(0,0,physical[0] as i32,physical[1] as i32);
             if !self.reflection.ready(plan){return false;}
         }
-        self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment)
+        if let Some(water)=frame.water.as_ref().filter(|p|!p.rows.is_empty()){
+            if !self.water.prepare(physical,frame.post.is_some()){return false;}
+            glBindFramebuffer(FRAMEBUFFER,color_target);glViewport(0,0,physical[0]as i32,physical[1]as i32);
+            let split=water.desc.opaque_count as usize;
+            if !self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,Some(0..split),true){return false;}
+            // The prefix pass owns the far-depth sky; it is present in the immutable opaque copy.
+            if !self.water.snapshot(color_target,physical){return false;}
+            let result=self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,Some(split..frame.draws.len()),false);
+            WaterTarget::unbind();result
+        }else{self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment,None,true)}
     }
 
     unsafe fn draw_pass(&self,frame:&WorldFrame<'_>,white:u32,
                         pages:&[u32;crate::frame::PAGE_SLOTS],data_pages:&[u32;crate::frame::PAGE_SLOTS],
-                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>,environment:u32)->bool {
+                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>,environment:u32,phase:Option<std::ops::Range<usize>>,draw_sky:bool)->bool {
         // Match the browser's opaque -> sky -> transparent ordering. The
         // far-depth sky fills only uncovered pixels (no depth write), so even
         // explicit non-depth-writing opaque rows keep their declared policy.
         let sky = |instances:&mut PendingInstances| {
             let Some(descriptor)=&frame.sky_cube else{return true;};
             let Some(program)=&self.sky_program else{return false;};
-            if !program.draw(descriptor,mirror.is_some(),mirror.is_some()||frame.post.is_some(),environment){return false;}
+            let tone=mirror.map_or((if frame.post.is_some(){0.}else{1.},1.),|p|(p.key.tone_mode as f32,f32::from_bits(p.key.tone_exposure_bits)));
+            if !program.draw(descriptor,mirror.is_some(),tone,environment){return false;}
             instances.record_sky();true
         };
         let mut sampling=self.samplers.bindings();
@@ -810,6 +856,9 @@ impl WorldPipeline {
             program.billboard.basis(frame.billboards.as_ref().and_then(|plan|plan.basis(mirror.is_some())));
             glUniform1i(program.mirror_pass,i32::from(mirror.is_some()));
             glUniform1i(program.linear_scene,i32::from(frame.post.is_some()&&mirror.is_none()));
+            let tone=mirror.map_or((0.,1.),|p|(p.key.tone_mode as f32,f32::from_bits(p.key.tone_exposure_bits)));
+            glUniform2f(program.mirror_tone,tone.0,tone.1);
+            if let (Some(uniforms),Some(plan))=(&program.water,&frame.water){uniforms.scene(plan);}
             glUniformMatrix4fv(program.view_projection, 1, FALSE,
                 mirror.map_or(&frame.view_projection,|p|&p.view_projection).as_ptr());
             for (location, value) in [
@@ -834,10 +883,11 @@ impl WorldPipeline {
         let main_count=plan.map_or(frame.draws.len(),|p|p.main_count);
         // Avoid allocations for the main ordered range and the stored mirror index list.
         let draw_count=mirror.map_or(main_count,|p|p.mirror_draws.len());
-        let mut records=frame.shader_draws.iter().peekable();
+        let range=phase.unwrap_or(0..draw_count);let range=range.start.min(draw_count)..range.end.min(draw_count);
+        let first=range.start;let mut records=frame.shader_draws.iter().filter(|record|mirror.is_some()||record.draw>=first).peekable();
         let mut active_program=0;
-        let mut sky_pending=frame.sky_cube.is_some();
-        for at in 0..draw_count {
+        let mut sky_pending=frame.sky_cube.is_some()&&draw_sky;
+        for at in range {
             let draw_index=mirror.map_or(at,|p|p.mirror_draws[at]);
             let draw=&frame.draws[draw_index];
             sampling.bind_all(draw.sampler_codes);
@@ -851,7 +901,10 @@ impl WorldPipeline {
                 sky_pending=false;active_program=0;depth_write=false;blending=None;
             }
             let hook=frame.hook_draws.binary_search_by_key(&draw_index,|h|h.draw).ok().map(|i|&frame.hook_draws[i]);
-            let program=if let Some(h)=hook{
+            let water=frame.water.as_ref().and_then(|p|p.row(draw_index));
+            let program=if water.is_some(){
+                let Some(program)=self.water_programs[usize::from(lighting.enabled)].as_ref() else{return false;};program
+            }else if let Some(h)=hook{
                 let Some(p)=self.hook_programs.get((h.id-1)as usize).and_then(|p|p.color[h.variant].as_ref())else{return false;};p
             }else if draw.instance_group!=0 {
                 if custom.is_some() || draw.palette.is_some() || (draw.transparent && !draw.additive && !draw.advanced_transparency) {return false;}
@@ -870,19 +923,23 @@ impl WorldPipeline {
             if last_uv!=Some(uv){program.uv_transform.bind(uv.as_ref());last_uv=Some(uv);}
             let billboard=frame.billboards.as_ref().and_then(|plan|plan.row(draw_index)).copied();
             if last_billboard!=Some(billboard){program.billboard.bind(billboard);last_billboard=Some(billboard);}
-            if let Some(uniforms)=hook.map(|h|&h.uniforms).or_else(||custom.map(|r|&r.uniforms)){
+            if let (Some(row),Some(uniforms))=(water,&program.water){uniforms.row(row);}
+            if let Some(uniforms)=water.map(|w|&w.uniforms).or_else(||hook.map(|h|&h.uniforms)).or_else(||custom.map(|r|&r.uniforms)){
                 for (lane,&location) in program.custom.iter().enumerate() {
                     let v=&uniforms[4*lane..4*lane+4];
                     if location>=0 { glUniform4f(location,v[0],v[1],v[2],v[3]); }
                 }
             }
-            if draw.transparent && blending != Some(draw.additive) {
+            let next_blend=draw.transparent.then_some(draw.additive);
+            if blending!=next_blend {
                 // Preserve transparent painter order and additive destination alpha.
                 // Depth write is independently selected per admitted draw.
-                glEnable(BLEND);
-                if draw.additive { glBlendFuncSeparate(SRC_ALPHA, ONE, 0, ONE); }
-                else { glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA); }
-                blending = Some(draw.additive);
+                if let Some(additive)=next_blend{
+                    glEnable(BLEND);
+                    if additive { glBlendFuncSeparate(SRC_ALPHA, ONE, 0, ONE); }
+                    else { glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA); }
+                }else{glDisable(BLEND);}
+                blending=next_blend;
             }
             if draw.depth_write!=depth_write {
                 depth_write=draw.depth_write;

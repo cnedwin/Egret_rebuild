@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "zh": {
+    "title": "RSDK 手写 Metal 材质与深度后处理",
+    "body": "新增独立协商的 MSL 材质顶点、法线及片元阶段和场景色彩／深度后处理阶段，复用 E3DB 驻留、固定预算和完整恢复。不自动转换 GLSL；实际 Apple GPU、iPhone 真机及完整游戏仍单独验收。"
+  },
+  "en": {
+    "title": "RSDK authored Metal material and depth post hooks",
+    "body": "Independently negotiated authored MSL vertex, normal, fragment and scene-color/depth post stages reuse E3DB residency, existing budgets and full recovery. GLSL is not translated; Apple GPU, physical iPhone and complete-game qualification remain separate."
+  }
+}

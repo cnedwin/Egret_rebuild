@@ -209,6 +209,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
 - (NSUInteger)postTargetCount { return _world.postTargetCount; }
 - (NSUInteger)postTargetAllocations { return _world.postTargetAllocations; }
+- (NSUInteger)waterTargetBytes{return _world.waterTargetBytes;}
 - (NSUInteger)shadowAtlasSize { return _world.shadowAtlasSize; }
 - (NSUInteger)shadowAtlasAllocations { return _world.shadowAtlasAllocations; }
 - (NSUInteger)shadowTileCount { return _world.shadowTileCount; }

@@ -848,6 +848,25 @@ public final class ProjectReplayTapeTest {
         fogSky.putFloat(lightAt+12,0).putFloat(fogAt+12,220);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
         fogSky.putFloat(fogAt+12,1320).putInt(fogAt+16,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
         fogSky.putInt(fogAt+16,0).putFloat(skyAt+8,17);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        // WAT1 is a typed camera/scene-copy contract, never a page reference.
+        int waterBytes=264,waterFx=16+8+waterBytes,waterAt=overlay+24;
+        ByteBuffer water=ByteBuffer.allocate(composable.limit()+waterFx).order(ByteOrder.LITTLE_ENDIAN);
+        water.put(composable.array(),0,overlay).position(overlay+waterFx);
+        water.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        water.putInt(16,(waterFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,waterFx).putInt(overlay+8,1);
+        water.putInt(overlay+16,0x31544157).putInt(overlay+20,waterBytes);
+        water.putInt(waterAt,0x31544157).putInt(waterAt+4,waterBytes).putInt(waterAt+8,1)
+            .putInt(waterAt+12,1).putFloat(waterAt+24,1).putInt(waterAt+160,1);
+        for(int diag=0;diag<4;diag++){water.putFloat(waterAt+32+20*diag,1);water.putFloat(waterAt+96+20*diag,1);}
+        float[] waterRow={.7f,1.33f,.5f,6f,1f,.1f,.2f,.3f,2.25f,.06f,7f,1f,1f,0f,.5f,.12f,.9f,.03f,0f,0f,.5f,1f,.35f,3f};
+        for(int i=0;i<waterRow.length;i++)water.putFloat(waterAt+164+i*4,waterRow[i]);
+        Arrays.fill(surfacePages,0);WorldProjectPacket.visitTexturePages(water,p->surfacePages[0]+=p,p->surfacePages[1]+=p);
+        require(surfacePages[0]==9&&surfacePages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(water,18));
+        WorldProjectPacket.requireAdvancedTransparency(water,19);
+        water.putInt(waterAt+160,0);invalidBatch(()->WorldProjectPacket.visitTexturePages(water,p->{}));
+        water.putInt(waterAt+160,1).putFloat(waterAt+164,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(water,p->{}));
+        water.putFloat(waterAt+164,.7f).putInt(waterAt+260,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(water,p->{}));
         // PST1 has no resource page fields. Its exact finite descriptor must
         // be validated before any page transfer, and E3D8 still refuses it.
         int postBytes=48,postFx=16+8+postBytes;

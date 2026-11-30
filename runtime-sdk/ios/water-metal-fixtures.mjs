@@ -6,6 +6,8 @@ import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {createWaterProbeScenario} from '../project/world3d-water-probe.mjs';
 import {createPortableWorld3D} from '../project/portable-world3d.mjs';
+import {createNativeWorldPageRegistry} from '../project/native-world-pages.mjs';
+import {Scene3D,Water3D,CubeTexture3D,createPerspectiveCamera3D} from '@egret/engine/world3d';
 
 export function writeMetalWaterFixtures(dir){
   const options={composableWorld3D:true,residentGeometry:true,streamGeometry:true,
@@ -53,4 +55,39 @@ export function writeMetalWaterFixtures(dir){
     }
   }finally{probe.close();}
   writeFileSync(join(dir,'metal-native-water.json'),JSON.stringify({width,height,cases}));
+  writeWaterSky(dir,width,height);
+}
+
+// A cube-only backdrop behind the same plane isolates the actual sky in the
+// opaque copy, not mere SKY draw accounting. Disable IBL and mirror so the
+// measured center can change only through the scene-color transmission.
+function writeWaterSky(dir,width,height){
+  const cases=[];
+  for(const [id,color] of [[1,[255,0,0]],[2,[0,0,255]]]){
+    const scene=new Scene3D(),camera=createPerspectiveCamera3D({near:.2,far:40,aspect:width/height,fov:48})
+      .setPosition(0,3,6).lookAt(0,0,0);
+    const raw=()=>Uint8Array.from(Array.from({length:16},()=>[...color,255]).flat());
+    const faces=Array.from({length:6},()=>({width:4,height:4,data:raw()}));
+    const cube=new CubeTexture3D(faces,{colorSpace:'srgb',mipmaps:false,magFilter:'nearest',minFilter:'nearest'});
+    scene.background=scene.environment=cube;scene.environmentIntensity=0;
+    const water=new Water3D({width:8,depth:8,segments:4,color:0xffffff,amplitude:0,wavelength:7,clarity:1});
+    water.material.reflectionStrength=0;water.material.attenuationDistance=100000;water.material.attenuationColor.fill(1);
+    water.material.environmentIntensity=0;water.material.roughness=0;water.material.shader.uniforms[13]=0;water.material.shader.uniforms[14]=0;
+    scene.addChild(water);
+    const registry=createNativeWorldPageRegistry(),live=registry.capture(scene);
+    const pages=new Map(live.filter(p=>p.worldColor).map(p=>[p.source,p.slot]));
+    const dataPages=new Map(live.filter(p=>p.worldData).map(p=>[p.source,p.slot]));
+    const name='metal-water-sky-'+id,uploads=live.map(p=>{
+      const file=name+'-page-'+p.slot+'.rgba';writeFileSync(join(dir,file),p.pixels());
+      return {slot:p.slot,width:p.width,height:p.height,file,worldColor:p.worldColor,worldData:p.worldData};
+    });
+    const world=createPortableWorld3D(()=>({scene,camera,post:{}}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true,
+      composableWater:true,composableIbl:true,composableSkyCube:true,composableReflection:true,composablePost:true});
+    const hud=new Uint8Array(24),v=new DataView(hud.buffer);[0x32524745,id,width,height,0,0].forEach((n,i)=>v.setUint32(4*i,n,true));
+    const packet=Buffer.from(world.encode(hud,pages,1,-1,dataPages));assert.equal(packet.toString('ascii',0,4),'E3DB');
+    const batches=packet.readUInt32LE(168);for(let i=0;i<batches;i++)writeFileSync(join(dir,name+'.batch'+i),world.geometryBatch(1,id,i));
+    writeFileSync(join(dir,name+'.bin'),packet);cases.push({name,id,batches,pages:uploads,red:id===1});
+    registry.dispose();cube.dispose();water.reflection.dispose();
+  }
+  writeFileSync(join(dir,'metal-water-sky.json'),JSON.stringify({width,height,cases}));
 }

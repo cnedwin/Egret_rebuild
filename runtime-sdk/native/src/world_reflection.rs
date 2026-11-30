@@ -12,6 +12,8 @@ pub(crate) struct ReflectionKey {
     pub version: u32,
     pub size: [u32;2],
     pub content_frame: u32,
+    pub tone_mode:u32,
+    pub tone_exposure_bits:u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -47,7 +49,7 @@ impl ReflectionPlan {
             bytes.get(..4)!=Some(b"REF1") || word(bytes,4) as usize!=bytes.len() ||
             word(bytes,44)!=0 || word(bytes,124)!=0 { return None; }
         let key=ReflectionKey{id:word(bytes,8),version:word(bytes,12),
-            size:[word(bytes,16),word(bytes,20)],content_frame:word(bytes,24)};
+            size:[word(bytes,16),word(bytes,20)],content_frame:word(bytes,24),tone_mode:0,tone_exposure_bits:1f32.to_bits()};
         let flags=word(bytes,28);
         let update=flags&1!=0;
         let shadows=flags&2!=0;
@@ -153,7 +155,7 @@ mod tests {
     fn decodes_owned_target_and_ordered_draw_references() {
         let b=fixture();
         let value=ReflectionPlan::parse(&b,9,4).unwrap();
-        assert_eq!(value.key,ReflectionKey{id:7,version:3,size:[640,360],content_frame:9});
+        assert_eq!(value.key,ReflectionKey{id:7,version:3,size:[640,360],content_frame:9,tone_mode:0,tone_exposure_bits:1f32.to_bits()});
         assert!(value.update && !value.shadows);
         assert_eq!(value.main_count,3);
         assert_eq!(value.mirror_draws,vec![0,3]);
@@ -180,7 +182,7 @@ mod tests {
     #[test]
     fn cache_only_reuses_confirmed_mirror_and_invalidates_failed_update() {
         let mut cache=ReflectionCache::default();
-        let first=ReflectionKey{id:7,version:3,size:[640,360],content_frame:9};
+        let first=ReflectionKey{id:7,version:3,size:[640,360],content_frame:9,tone_mode:0,tone_exposure_bits:1f32.to_bits()};
         let next=ReflectionKey{content_frame:10,..first};
         assert!(cache.needs_target(first));
         assert!(!cache.can_reuse(first));

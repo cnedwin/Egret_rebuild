@@ -1435,7 +1435,25 @@ static BOOL checkMetalWater(NSString *dir,id<MTLDevice> device){
     }
     [frame releasePages];
     if(frame.waterTargetBytes||frame.residentTexturePayloadBytes||frame.residentMeshCount||refused!=1||recovered!=5)return NO;
-    printf("13 Metal HDR water states, five exact recoveries, opaque-only snapshot, mirror tone and direct-LDR refusal passed\n");return YES;
+    NSDictionary *combined=[NSJSONSerialization JSONObjectWithData:load(dir,@"metal-water-sky.json") options:0 error:nil];
+    NSArray *skyCases=combined[@"cases"];if(skyCases.count!=2)return NO;
+    for(NSDictionary *test in skyCases){
+        NSString *name=test[@"name"];BOOL red=[test[@"red"] boolValue];MetalFrame *owner=[[MetalFrame alloc] initWithDevice:device error:&error];
+        for(NSDictionary *page in test[@"pages"])if(!uploadIblPage(owner,dir,page,NO))return NO;
+        if(!owner||!stageMixedBatches(owner,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+            ![owner draw:load(dir,[name stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+            owner.skyDrawCalls!=1||owner.waterTargetBytes!=width*height*12)return NO;
+        NSData *image=[owner readback:target];if(image.length!=width*height*4)return NO;
+        // The center ray intersects the water plane; no opaque geometry, IBL
+        // lighting or mirror exists. Its dominant channel must come from the
+        // color-matched sky in the immutable opaque snapshot.
+        const uint8_t *pixel=(const uint8_t *)image.bytes+4*((height/2)*width+width/2);
+        if(pixel[3]!=255||(red?(int)pixel[2]-pixel[0]:(int)pixel[0]-pixel[2])<16){
+            NSLog(@"%@ lacked transmitted sky color %u,%u,%u",name,pixel[2],pixel[1],pixel[0]);return NO;
+        }
+        [owner releasePages];if(owner.waterTargetBytes||owner.residentTexturePayloadBytes)return NO;
+    }
+    printf("13 Metal HDR water states, five exact recoveries, two sky-copy color cases, opaque-only snapshot, mirror tone and direct-LDR refusal passed\n");return YES;
 }
 static BOOL checkSpineTint(NSString *dir,id<MTLDevice> device) {
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"project-spine-tint.json") options:0 error:nil];

@@ -36,6 +36,7 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     composableBillboards:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=16,
     composableLinearFog:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=17,
     composableSkyCube:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=18,
+    composableWater:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=19,
     composableIbl:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=13,
     composableSceneScale:Number.isInteger(globalThis.EgretHarmonyWorldSceneScaleVersion)&&globalThis.EgretHarmonyWorldSceneScaleVersion===1},
   globalThis.EgretHarmonyAudio);

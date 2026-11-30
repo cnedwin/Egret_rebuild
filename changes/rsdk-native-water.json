@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "zh": {
+    "title": "原生内置 Water3D 合成",
+    "body": "可选 WAT1 保留原透明队列顺序，为内置水面一次复制不透明 GPU 颜色/深度，并在共享目标预算内记录反射色调继承和恢复身份。Metal 原生水面仅在真实 HDR/PST1 目标准入，直接 LDR 非空行继续拒绝。Windows GLES3 实测与 Apple GPU、移动真机及完整游戏验收分开。"
+  },
+  "en": {
+    "title": "Native built-in Water3D composition",
+    "body": "The additive WAT1 contract retains authored late order, copies opaque GPU color/depth once for built-in water, and carries mirror tone and recovery identity under the shared target budget. Metal admits real HDR/PST1 water rows and rejects direct LDR rows. Windows GLES3, Apple GPU, physical mobile and complete-game evidence remain separate."
+  }
+}

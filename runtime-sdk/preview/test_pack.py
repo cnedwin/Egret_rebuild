@@ -113,7 +113,7 @@ class PreviewKitTest(unittest.TestCase):
                         self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
                     for language in ("en", "Cns"):
                         for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-composable-particles.md","rsdk-native-composable-reflection.md","rsdk-native-composable-samplers.md","rsdk-native-advanced-transparency.md","rsdk-native-glsl-hooks.md", "rsdk-native-composable-tiled-lights.md","rsdk-native-depth-post.md","rsdk-native-large-instances.md","rsdk-native-compressed-etc2.md","rsdk-native-segmented-geometry.md","rsdk-native-ui-host.md","runtime-sdk-android-portable-audio.md","rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
-                                     "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md", "native-network-production.md","rsdk-native-static-layers.md","rsdk-native-coded-ui.md"):
+                                     "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md", "native-network-production.md","rsdk-native-static-layers.md","rsdk-native-coded-ui.md","rsdk-native-composable-water.md"):
                             self.assertIn("knowledge-base/" + language + "/docs/" + file, members)
                     self.assertIn("examples/play/roll3d.mjs", members)
                     for file in ("prepare.mjs", "main.mjs", "shared.mjs", "hud.mjs"):
@@ -128,7 +128,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertEqual("runtime-sdk/android/src/audio_jni.c" in members, target == "android")
                     self.assertIn("runtime-sdk/project/portable-run-raster.mjs", members)
                     self.assertIn("runtime-sdk/project/editor-mailbox.mjs", members)
-                    for file in ("native-audio.mjs", "native-audio.d.ts", "native-exact-host.d.ts", "native-world-pages.mjs", "native-atlas-labels.mjs", "native-ui-host.mjs", "world3d-depth-post.mjs","world3d-scene-scale.mjs","native-world3d-helpers.mjs", "world3d-glsl-hooks.mjs"):
+                    for file in ("native-audio.mjs", "native-audio.d.ts", "native-exact-host.d.ts", "native-world-pages.mjs", "native-atlas-labels.mjs", "native-ui-host.mjs", "world3d-depth-post.mjs","world3d-water.mjs","world3d-water-probe.mjs","world3d-water-fixtures.mjs","world3d-scene-scale.mjs","native-world3d-helpers.mjs", "world3d-glsl-hooks.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)
                     for item in ("NativeTextEditor.h", "NativeTextEditor.m", "NativeEditorCheck.m", "NativeNetwork.h", "NativeNetwork.m"):
                         self.assertEqual("runtime-sdk/ios/app/" + item in members, target == "ios")
