@@ -167,7 +167,8 @@
         "sha256": "e891d339c1b00d58853625340b442697a35d12c68da4f2c48ca75dc75472c13a",
         "scriptSha256": "20c8f53083011c58472001a45c05c47bffb6aa65cb6127683733951d13c2107c",
         "aarSha256": "ad28b05dee903994cf96320544be233334c444e5fda6c02f50f46a5f20753b05",
-        "manifestSha256": "3b1f436ecb3c2044dd7ac1d00ba3fcb942c426b2037942efc0d7779e275c102a"
+        "sourceManifestSha256": "3b1f436ecb3c2044dd7ac1d00ba3fcb942c426b2037942efc0d7779e275c102a",
+        "packagedManifestSha256": "d45f5432d84bd9e9971d7cfe9de2655cbbb7479ec272e6c5d6208422c4a069cf"
       },
       "gameplay": "first act, movement and strike screenshots, actual PCM output, background foreground and reopen",
       "initial": {
@@ -258,7 +259,8 @@
         "sha256": "7420dce79d537084020b7029e6d018ba7a5ad01544b6ae04f402afd2c7689ac8",
         "scriptSha256": "82f7891349b65ac046ed194397cfc26d6f4df907f47e02be6f6d94e13cfa0feb",
         "aarSha256": "ad28b05dee903994cf96320544be233334c444e5fda6c02f50f46a5f20753b05",
-        "manifestSha256": "b6c452cadda0d0590b63f047d6e7fd622350b8306c3d7676b7af9886b9611a08"
+        "sourceManifestSha256": "b6c452cadda0d0590b63f047d6e7fd622350b8306c3d7676b7af9886b9611a08",
+        "packagedManifestSha256": "428bcc88b2613b08788cb3582e89b233e45b54d759b1df08f1361ce52967d592"
       },
       "gameplay": "right hold collected one star, Fell off, rounded Play again resets score and view, background/foreground, reopen (actual screenshots inspected)",
       "initial": {

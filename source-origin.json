@@ -29709,8 +29709,8 @@
     {
       "path": "verification/devices/rsdk-shared-game-20261130.json",
       "originRole": "Sanitized first-party captured Windows and Fold7 shared game acceptance record; source/export/device scope and failures retained.",
-      "bytes": 15253,
-      "sha256": "405d1c899f001ab220b5edb711a71580a4d7515ea277c9b2af25b605aeabd853"
+      "bytes": 15469,
+      "sha256": "c56e863604f53119a461779a8f0aa47e6cd2fab9d237fbedd4fe2ea5cbbc8264"
     },
     {
       "path": "contributions/rsdk-shared-game-entry.json",
