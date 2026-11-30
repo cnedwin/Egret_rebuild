@@ -4,6 +4,11 @@
 use crate::frame::{self, Batch, Vertex, MAX_DIMENSION, MAX_FRAME_BYTES, PAGE_SLOTS};
 use crate::gl::*;
 use crate::{project_color::canonical_page, project_gles::ProjectPipeline};
+#[path = "project_layer_gles.rs"]
+mod retained_layers;
+pub(crate) use retained_layers::LayerGpu;
+use retained_layers::BakeTarget;
+use crate::project_layers::{self,LayerDrawFrame,LayerError};
 use std::{collections::BTreeMap, ffi::c_void, mem::{offset_of, size_of}, ptr, slice};
 
 const INVALID: i32 = 1;
@@ -37,6 +42,7 @@ pub struct EgretRenderer {
     world_data_textures: [u32; PAGE_SLOTS],
     world_view_bytes:[[usize;2];PAGE_SLOTS],
     project: Option<ProjectPipeline>,
+    layers:LayerGpu,
     prewarm_pending: bool,
     world_uploads: crate::world_gles::WorldUploads,
     page_sizes: [[u32; 2]; PAGE_SLOTS],
@@ -114,7 +120,7 @@ impl EgretRenderer {
             program, buffer: 0, vao: 0, logical_size: -1, texture_limit: 0, buffer_bytes: 0,
             index_buffer: 0, index_bytes: 0,
             lights: Vec::new(), light_buffer: 0, light_bytes: 0, light_enabled: false,
-            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], project: None,prewarm_pending:false,
+            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], project: None,layers:LayerGpu::default(),prewarm_pending:false,
             world_uploads: Default::default(),
             textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0,
             vertices: Vec::new(), indices: Vec::new(), batches: Vec::new(),
@@ -155,6 +161,7 @@ impl EgretRenderer {
     unsafe fn delete_gl(&mut self) {
         self.world_uploads.clear();
         if let Some(project) = &self.project { project.destroy(); }
+        self.layers.destroy();
         glDeleteTextures(PAGE_SLOTS as i32, self.textures.as_ptr());
         glDeleteTextures(PAGE_SLOTS as i32, self.world_textures.as_ptr());
         glDeleteTextures(PAGE_SLOTS as i32, self.world_data_textures.as_ptr());
@@ -231,7 +238,63 @@ impl EgretRenderer {
         }
     }
 
+    unsafe fn upload_layer_geometry(&mut self,frame:LayerDrawFrame)->Option<frame::Header>{
+        self.vertices=frame.vertices;self.indices=frame.indices;self.lights=frame.lights;self.batches=frame.batches;
+        if !self.upload_lights()||!self.upload_indices(){return None;}
+        glBindBuffer(ARRAY_BUFFER,self.buffer);
+        let size=self.vertices.len()*size_of::<Vertex>();
+        if size>self.buffer_bytes{
+            let capacity=size.next_power_of_two();
+            glBufferData(ARRAY_BUFFER,capacity as isize,ptr::null(),DYNAMIC_DRAW);
+            if glGetError()!=0{return None;}self.buffer_bytes=capacity;
+        }
+        if size!=0{glBufferSubData(ARRAY_BUFFER,0,size as isize,self.vertices.as_ptr().cast());}
+        Some(frame.header)
+    }
+
+    unsafe fn bake_layer(&mut self,packet:&[u8])->i32{
+        let bake=match project_layers::decode_bake(packet,&self.page_sizes){Ok(v)=>v,Err(e)=>return layer_status(e)};
+        if bake.meta.size.iter().any(|n|*n>self.texture_limit){return INVALID;}
+        let meta=match self.layers.ledger.begin(&bake,self.resident_bytes){Ok(v)=>v,Err(e)=>return layer_status(e)};
+        if !self.layers.begin_gpu(){let _=self.layers.ledger.finish(meta.key,false);return GPU_FAILURE;}
+        let candidate=BakeTarget::create(meta.size);
+        let rendered=if let Some(target)=&candidate{
+            let header=self.upload_layer_geometry(bake.frame);
+            if self.project.is_none(){self.project=ProjectPipeline::create();}
+            match (header,self.project.as_mut()){
+                (Some(header),Some(pipeline))=>pipeline.render(&header,meta.size,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
+                    &self.batches,None,Default::default(),BTreeMap::new(),Some(target.framebuffer),None),
+                _=>false
+            }
+        }else{false};
+        // Explicit static bake acknowledgement means completion, not queued GL
+        // work. The ordered owner context also completes earlier layer reads.
+        glFinish();
+        let error=glGetError();
+        if let Some(target)=candidate{
+            if rendered&&error==0{return if self.layers.publish(meta.key,target.into_texture()){0}else{GPU_FAILURE};}
+            target.destroy();
+        }
+        let _=self.layers.ledger.finish(meta.key,false);
+        GPU_FAILURE
+    }
+
+    unsafe fn present_layers(&mut self,packet:&[u8],physical:[u32;2])->i32{
+        let present=match project_layers::decode_present(packet,&self.page_sizes,&self.layers.ledger,physical){
+            Ok(v)=>v,Err(e)=>return layer_status(e)
+        };
+        let Some(header)=self.upload_layer_geometry(present.frame)else{return GPU_FAILURE;};
+        if self.project.is_none(){self.project=ProjectPipeline::create();}
+        let Some(pipeline)=self.project.as_mut()else{return GPU_FAILURE;};
+        let previous=self.layers.draw_calls;
+        if pipeline.render(&header,physical,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
+            &self.batches,None,Default::default(),BTreeMap::new(),None,Some((&mut self.layers,&present.placements))){
+            0
+        }else{self.layers.draw_calls=previous;GPU_FAILURE}
+    }
+
     unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32, portable: bool) -> i32 {
+        if bytes.starts_with(b"LFR1"){return self.present_layers(bytes,[width,height]);}
         let mut instance_rows = BTreeMap::new();
         let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) {
             let Some(mut scene) = crate::world_frame::WorldFrame::parse(bytes) else { return INVALID; };
@@ -310,7 +373,7 @@ impl EgretRenderer {
                 if !pipeline.prepare_hooks(catalog){return HOOK_COMPILE_FAILED;}
             }
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows) {
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,None,None) {
                 0
             } else { GPU_FAILURE };
         }
@@ -331,6 +394,36 @@ impl EgretRenderer {
     }
 }
 
+fn layer_status(error:LayerError)->i32{
+    match error{LayerError::Invalid=>1,LayerError::MissingLayer|LayerError::MissingPage=>2,LayerError::Stale|LayerError::Pending=>3,LayerError::Budget=>4}
+}
+#[no_mangle]
+pub extern "C" fn egret_renderer_project_layer_version()->u32{1}
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_bake_layer(ptr:*mut EgretRenderer,bytes:*const u8,length:usize)->i32{
+    let Some(renderer)=ptr.as_mut()else{return INVALID;};
+    if bytes.is_null()||!(48..=MAX_FRAME_BYTES+24).contains(&length){return INVALID;}
+    renderer.bake_layer(slice::from_raw_parts(bytes,length))
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_release_layer(ptr:*mut EgretRenderer,bytes:*const u8,length:usize)->i32{
+    let Some(renderer)=ptr.as_mut()else{return INVALID;};
+    if bytes.is_null()||length!=16{return INVALID;}
+    let key=match project_layers::decode_release(slice::from_raw_parts(bytes,length)){Ok(v)=>v,Err(e)=>return layer_status(e)};
+    match renderer.layers.release(key){Ok(())=>0,Err(e)=>layer_status(e)}
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_layer_bytes(ptr:*const EgretRenderer)->usize{
+    ptr.as_ref().map_or(0,|r|r.layers.ledger.resident_bytes())
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_layer_count(ptr:*const EgretRenderer)->usize{
+    ptr.as_ref().map_or(0,|r|r.layers.ledger.ready_count())
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_layer_draw_calls(ptr:*const EgretRenderer)->u32{
+    ptr.as_ref().map_or(0,|r|r.layers.draw_calls)
+}
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_create() -> *mut EgretRenderer {
     EgretRenderer::create().map_or(ptr::null_mut(), |r| Box::into_raw(Box::new(r)))
@@ -395,7 +488,7 @@ pub unsafe extern "C" fn egret_renderer_upload(
     }
     let rgba = slice::from_raw_parts(rgba, length);
     // Peak resident bytes include both the old and replacement textures during allocation.
-    if renderer.resident_bytes + length > MAX_RESIDENT_BYTES { return INVALID; }
+    if renderer.resident_bytes + renderer.layers.ledger.resident_bytes() + length > MAX_RESIDENT_BYTES { return INVALID; }
     let canonical = canonical_page(rgba);
     // Replace atomically. On a failed allocation the prior page remains drawable.
     let Some(name) = texture(width, height, canonical.as_deref().unwrap_or(rgba)) else { return GPU_FAILURE; };
@@ -434,7 +527,7 @@ pub unsafe extern "C" fn egret_renderer_upload_etc2(ptr:*mut EgretRenderer,page:
     if id==0||id>=PAGE_SLOTS||packet.is_null()||length>crate::texture_etc2::MAX_PACKET_BYTES{return INVALID;}
     let packet=slice::from_raw_parts(packet,length);let Some(info)=crate::texture_etc2::parse(packet)else{return INVALID};
     let charge=info.payload_bytes*(info.roles.count_ones()as usize);
-    if info.width>renderer.texture_limit||info.height>renderer.texture_limit||renderer.resident_bytes+charge>MAX_RESIDENT_BYTES{return INVALID;}
+    if info.width>renderer.texture_limit||info.height>renderer.texture_limit||renderer.resident_bytes+renderer.layers.ledger.resident_bytes()+charge>MAX_RESIDENT_BYTES{return INVALID;}
     let mut candidate=[0u32;2];
     for role in 0..2 {if info.roles&(1<<role)!=0 {
         match etc2_texture(&info,packet,role==1){Some(name)=>candidate[role]=name,None=>{glDeleteTextures(2,candidate.as_ptr());return GPU_FAILURE;}}
@@ -480,7 +573,7 @@ unsafe fn prepare_world_view(
     let views = if linear_data { &mut renderer.world_data_textures } else { &mut renderer.world_textures };
     if views[id] != 0 { return 0; }
     let mip_bytes = crate::world_frame::mip_bytes([w, h]);
-    if renderer.resident_bytes + mip_bytes > MAX_RESIDENT_BYTES { return INVALID; }
+    if renderer.resident_bytes + renderer.layers.ledger.resident_bytes() + mip_bytes > MAX_RESIDENT_BYTES { return INVALID; }
     let mut name = 0;
     glGenTextures(1, &mut name);
     if name == 0 { return GPU_FAILURE; }
@@ -646,7 +739,7 @@ unsafe fn draw_packet(
     }
     if portable {
         let allowed = match frame.get(..4) {
-            Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
+            Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5" | b"LFR1") => true,
             Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D9") => profile.resident(),
             Some(b"E3DA") => matches!(profile, DrawProfile::PortableMixedResident | DrawProfile::PortableComposableResident),
             Some(b"E3DB" | b"E3G2") => profile==DrawProfile::PortableComposableResident,
@@ -665,8 +758,9 @@ unsafe fn draw_packet(
     }
     let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9") || frame.starts_with(b"E3DA") || frame.starts_with(b"E3DB");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
+    if result==0&&!frame.starts_with(b"LFR1"){renderer.layers.draw_calls=0;}
     if resident && result != 0 {
         renderer.world_uploads.clear();
         return result; // Previously presented declared geometry is still the valid predecessor.

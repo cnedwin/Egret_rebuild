@@ -5,6 +5,8 @@ use crate::{frame::{Batch, Header, PAGE_SLOTS, MULTIPLY, ADD, LINEAR}, gl::*, gl
 use crate::{world_frame::{WorldFrame,InstanceRows}, world_gles::{WorldPipeline,PendingMeshes,PendingInstances}};
 use std::collections::BTreeMap;
 use std::ptr;
+use crate::gles::LayerGpu;
+use crate::project_layers::PhysicalPlacement;
 
 #[path = "project_effects.rs"]
 mod effects;
@@ -178,7 +180,8 @@ impl ProjectPipeline {
 
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
-                                mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>) -> bool {
+                                mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>, bake_target:Option<u32>,
+                                retained:Option<(&mut LayerGpu,&[PhysicalPlacement])>) -> bool {
         let mut pending_instances=PendingInstances::default();
         let shadow_size = world.map_or(0, |scene| scene.lighting.shadow_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
@@ -189,6 +192,10 @@ impl ProjectPipeline {
             None=>physical,
         };
         let scaled=world_size!=physical;
+        // A bake uses its own transparent GPU target and never mutates the
+        // active window/effect/world targets or resolves to the window.
+        if bake_target.is_some()&&(world.is_some()||retained.is_some()||!header.effects.is_empty()){return false;}
+        if bake_target.is_none(){
         let Some((required, maximum)) = crate::project_target_budget::capacity_with_scene_scale(
             physical,world_size, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,depth_post.is_some_and(|p|p.ssao_active()),&header.effects,batches
         ) else { return false; };
@@ -199,6 +206,7 @@ impl ProjectPipeline {
         if !self.resize(physical, world.is_some()&&post.is_none()) || !self.effects.prepare(physical,required,header.effects.iter().any(|group|group.clip_id!=0)) { return false; }
         if let Some(plan)=post { if !self.post.prepare(world_size,scaled,plan,depth_post) {return false;} }
         if world.is_some() && self.world.is_none() { self.world = Some(WorldPipeline::create()); }
+        }
         // Old axis-only packets use unchanged shader programs. Only a frame
         // with an affinely clipped draw needs the corresponding lazy variant.
         let affine = !header.clip_sets.is_empty() && batches.iter().any(|batch|batch.clip_id!=0);
@@ -211,8 +219,9 @@ impl ProjectPipeline {
             let Some(draw)=cached.as_ref() else {return false;};
             draw
         } else { &self.draw };
-        let color_target=if post.is_some(){self.post.framebuffer()}else{self.target};
+        let color_target=bake_target.unwrap_or_else(||if post.is_some(){self.post.framebuffer()}else{self.target});
         glBindFramebuffer(FRAMEBUFFER,color_target);
+        if bake_target.is_some()||retained.is_some(){glDisable(DEPTH_TEST);glDisable(CULL_FACE);glActiveTexture(TEXTURE0);glBindSampler(0,0);}
         glDisable(SCISSOR_TEST);
         let [r, g, b, a] = world.map_or(header.clear, |scene| scene.clear);
         let alpha = f32::from(a)/255.;
@@ -236,6 +245,7 @@ impl ProjectPipeline {
             glClear(COLOR_BUFFER_BIT);
         }
         glViewport(0,0,physical[0] as i32,physical[1] as i32);
+        if let Some((layers,placements))=retained{if !layers.composite(placements,physical){return false;}}
         glUseProgram(draw.name);
         glBindVertexArray(vao);
         glUniform2f(draw.size, header.size[0], header.size[1]);
@@ -300,6 +310,7 @@ impl ProjectPipeline {
         glDisable(SCISSOR_TEST);
         glDisable(BLEND);
         glBindFramebuffer(FRAMEBUFFER, 0);
+        if bake_target.is_some(){return glGetError()==0;}
         glUseProgram(self.resolve);
         glBindVertexArray(self.resolve_vao);
         glBindTexture(TEXTURE_2D, self.target_texture);
