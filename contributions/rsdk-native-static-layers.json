@@ -9,6 +9,8 @@
     {"path":"runtime-sdk/native/src/project_layer_ffi.rs","originRole":"First-party shared decoder adoption and owner-thread Apple retained-layer ABI; Apache-2.0.","criticalComment":true},
     {"path":"runtime-sdk/native/include/egret_layers2d.h","originRole":"First-party retained target ownership ABI; Apache-2.0.","criticalComment":true},
     {"path":"runtime-sdk/native/src/project_layers.rs","originRole":"First-party native nested project-frame validation, precise placement and bounded retained target ownership ledger; Apache-2.0.","criticalComment":true},
+    {"path":"verification/devices/rsdk-native-static-layers-fold7-20261130.json","originRole":"First-party sanitized physical Android signed fixture receipt including failed initial attempt."},
+    {"path":"verification/devices/rsdk-native-layered-world-fold7-20261130.json","originRole":"First-party sanitized physical Android mixed World3D signed fixture receipt including corrected assertion and original failure."},
     {"path":"knowledge-base/en/docs/rsdk-native-static-layers.md","originRole":"First-party English scoped protocol and evidence record; Apache-2.0."},
     {"path":"knowledge-base/Cns/docs/rsdk-native-static-layers.md","originRole":"First-party Chinese scoped protocol and evidence record; Apache-2.0."}
   ],
