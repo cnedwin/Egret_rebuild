@@ -148,6 +148,12 @@ impl ProjectPipeline {
         true
     }
 
+    /// The first source-bearing frame admits every declared program before the visible draw.
+    pub(crate) unsafe fn prepare_hooks(&mut self,catalog:&crate::world_shader::hooks::HookCatalog)->bool{
+        if self.world.is_none(){self.world=Some(WorldPipeline::create());}
+        self.world.as_mut().is_some_and(|world|world.admit_hooks(catalog))
+    }
+
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>) -> bool {

@@ -9,6 +9,7 @@ pub(crate) mod reflection;
 use reflection::ReflectionPlan;
 use lighting::Lighting;
 use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
+use crate::world_shader::hooks::{HookCatalog,HookDraw,parse_draws as parse_hook_draws};
 
 pub(crate) const MAGIC: u32 = u32::from_le_bytes(*b"E3D1");
 pub(crate) const TEXTURED_MAGIC: u32 = u32::from_le_bytes(*b"E3D2");
@@ -135,6 +136,9 @@ pub(crate) struct WorldFrame<'a> {
     pub post: Option<crate::world_post::WorldPost>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
+    pub hook_profile:bool,
+    pub hook_catalog:Option<HookCatalog>,
+    pub hook_draws:Vec<HookDraw>,
     pub geometry: Vec<Geometry<'a>>,
     pub draws: Vec<Draw>,
     pub instance_updates: Vec<InstanceUpdate>,
@@ -517,6 +521,13 @@ impl<'a> WorldFrame<'a> {
         true
     }
 
+    pub(crate) fn resolve_hooks(&self,existing:Option<&HookCatalog>)->bool {
+        if !self.hook_profile{return true;}
+        if existing.zip(self.hook_catalog.as_ref()).is_some_and(|(old,new)|old!=new){return false;}
+        let Some(catalog)=self.hook_catalog.as_ref().or(existing)else{return false;};
+        self.hook_draws.iter().all(|d|catalog.program(d.id).is_some_and(|p|p.variants&(1<<d.variant)!=0))
+    }
+
     pub fn parse(bytes: &'a [u8]) -> Option<Self> {
         if bytes.len() < FRAME_HEADER || bytes.len() > TEXTURED_LIMIT {
             return None;
@@ -555,9 +566,11 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()) || env.catalog.is_some() || env.fragments.is_some())) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
+        let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
+        let hook_block=envelope.as_ref().and_then(|v|v.hook_draws);
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
         let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
         let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
@@ -599,6 +612,7 @@ impl<'a> WorldFrame<'a> {
             if reset { None } else { Some(prior) }
         } else { base };
         if reflection.as_ref().is_some_and(|plan|base.is_none()&&!plan.update){return None;}
+        if hook_block.is_some()&&base.is_none()&&hook_catalog.is_none(){return None;}
         let instance_updates = if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {
             let (length, tail)=rest.split_at_checked(4)?;
             let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
@@ -655,7 +669,7 @@ impl<'a> WorldFrame<'a> {
             let additive = composable && flags & 32 != 0;
             let advanced_transparency=composable && flags&64!=0;
             let depth_write=!transparent || (advanced_transparency && flags&128!=0);
-            if !albedo.iter().all(|v|(0. ..=if advanced_transparency {16.} else {1.}).contains(v)) {return None;}
+            if !albedo.iter().all(|v|(0. ..=if advanced_transparency||hook_block.is_some() {16.} else {1.}).contains(v)) {return None;}
             if composable && ((flags & 128 != 0 && !advanced_transparency) || (advanced_transparency && !transparent) || (masked && transparent) || (additive && !transparent) ||
                 (!masked && !transparent && flags >> 8 != 0)) { return None; }
             // A reflected-only draw cannot join the main shadow or blend pass.
@@ -692,6 +706,8 @@ impl<'a> WorldFrame<'a> {
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
         if referenced_groups.len()!=instance_updates.len(){return None;}
+        let hook_draws=match hook_block{Some(bytes)=>parse_hook_draws(bytes,draws.len(),|i|draws[i].instance_group!=0,lighting.enabled,hook_catalog.as_ref())?,None=>Vec::new()};
+        if draws.iter().enumerate().any(|(i,d)|!d.advanced_transparency&&d.albedo.iter().any(|&v|v>1.)&&hook_draws.binary_search_by_key(&i,|h|h.draw).is_err()){return None;}
         // REF1 has independent camera ordering, with a transparent suffix in v6.
         // No mirror-only draw can cast into the main map or sample its own target.
         if let Some(plan)=&reflection {
@@ -714,6 +730,7 @@ impl<'a> WorldFrame<'a> {
         Some(Self {
             id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
             fx, reflection, post, shader_catalog:None, shader_draws:Vec::new(),
+            hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
             ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, overlay,
@@ -1655,6 +1672,28 @@ pub(crate) mod tests {
         assert!(!WorldFrame::parse(&changed).unwrap().resolve_fragments(Some(&catalog)));
         let missing=effect_packet(true,None,1);assert!(!WorldFrame::parse(&missing).unwrap().resolve_fragments(Some(&catalog)));
     }
+    pub(crate) fn composable_hooks_fixture(id:u32,base:Option<u32>,batches:u32)->Vec<u8>{
+        let mut frame=composable_material_fixture(id,base,batches);let hud_len=word(&frame,8)as usize;let hud=frame.split_off(frame.len()-hud_len);
+        let draw=frame.len()-INSTANCE_DRAW_BYTES;set(&mut frame,draw+68,1.3f32.to_bits());
+        let source="vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}";
+        let mut cat=b"HKS1".to_vec();for value in [1u32,0,0,1,1,source.len()as u32,0,0]{cat.extend(value.to_le_bytes());}
+        cat.extend(source.bytes());cat.resize((cat.len()+3)&!3,0);let size=cat.len()as u32;set(&mut cat,8,size);
+        let mut rows=vec![0;88];rows[..4].copy_from_slice(b"HKD1");set(&mut rows,4,4);set(&mut rows,8,1);set(&mut rows,16,3);set(&mut rows,20,1);
+        let mut aux=vec![0;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,if base.is_none(){2}else{1});
+        if base.is_none(){aux.extend(b"HKS1");aux.extend(size.to_le_bytes());aux.extend(cat);}
+        aux.extend(b"HKD1");aux.extend((rows.len()as u32).to_le_bytes());aux.extend(rows);let total=aux.len()as u32;set(&mut aux,4,total);set(&mut frame,16,(total<<16)|4);frame.extend(aux);frame.extend(hud);frame
+    }
+
+    #[test]
+    fn trusted_hook_wire_requires_exact_renderer_catalog_and_only_admits_hdr_on_hooked_draw(){
+        let reset=composable_hooks_fixture(38,None,1);let frame=WorldFrame::parse(&reset).unwrap();assert!(frame.hook_profile);assert!(frame.resolve_hooks(None));
+        assert_eq!(frame.hook_draws[0].draw,3);assert_eq!(frame.hook_draws[0].variant,0);assert_eq!(frame.draws[3].albedo[0],1.3);
+        let delta=composable_hooks_fixture(39,Some(38),0);let current=WorldFrame::parse(&delta).unwrap();assert!(!current.resolve_hooks(None));assert!(current.resolve_hooks(frame.hook_catalog.as_ref()));
+        let at=reset.windows(4).rposition(|p|p==b"HKD1").unwrap();let mut bad=reset.clone();set(&mut bad,at+16,2);assert!(WorldFrame::parse(&bad).is_none(),"unhooked HDR draw");
+        let mut bad=reset.clone();set(&mut bad,at+20,2);assert!(WorldFrame::parse(&bad).is_none(),"undeclared program");
+        let mut bad=reset.clone();set(&mut bad,at+24,f32::NAN.to_bits());assert!(WorldFrame::parse(&bad).is_none());
+    }
+
     pub(crate) fn composable_reflection_fixture(id:u32,base:Option<u32>,batches:u32,refresh:bool) -> Vec<u8> {
         let mut packet=composable_lighting_fixture(id,base,batches);
         let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);

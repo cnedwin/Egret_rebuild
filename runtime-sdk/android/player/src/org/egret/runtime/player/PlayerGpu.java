@@ -6,7 +6,7 @@ import java.nio.ByteBuffer;
 final class PlayerGpu {
     static { System.loadLibrary("egret_player"); }
 
-    static final int MISSING_WORLD_BASE = 4;
+    static final int MISSING_WORLD_BASE = 4, HOOK_COMPILE_FAILED=5;
     static native int projectFrameVersion();
     private static native int projectMaskVersionNative();
     static int projectMaskVersion() {
@@ -33,6 +33,11 @@ final class PlayerGpu {
     static int worldComposableVersion() {
         try { return worldComposableVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
+    }
+    private static native int worldComposableGlslHooksVersionNative();
+    static int worldComposableGlslHooksVersion(){
+        try{return worldComposableGlslHooksVersionNative();}
+        catch(UnsatisfiedLinkError ignored){return 0;}
     }
     static native long create();
     static native long worldGeometryBytes(long handle);

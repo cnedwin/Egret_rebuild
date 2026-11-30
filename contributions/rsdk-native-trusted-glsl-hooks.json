@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-glsl-hooks.mjs",
+      "originRole": "First-party original trusted GLSL hook registry and immutable bounded wire encoder; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-glsl-hooks.test.mjs",
+      "originRole": "First-party self-authored hook source, recovery and backend refusal regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-glsl-hooks-fixtures.mjs",
+      "originRole": "First-party procedural hardware color, normal, vertex and directional shadow fixture; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_glsl_hooks.rs",
+      "originRole": "First-party bounded trusted native GLSL registry and draw snapshot decoder; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-glsl-hooks.md",
+      "originRole": "First-party English capability contract and bounded actual RTX evidence; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-glsl-hooks.md",
+      "originRole": "First-party Chinese capability contract and bounded actual RTX evidence; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-glsl-hooks.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-glsl-hooks.md"
+    }
+  ]
+}

@@ -47,10 +47,12 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     instancingVersion:1,
     mixedMaterialsVersion:1,
     composableVersion:9,
+    composableGlslHooksVersion:android||harmony?1:0,
     projectMaskVersion:1
   };
   const available = [...shared];
   available.push('host.textEditor');
+  if(android||harmony)available.push('world3d.composableGlslHooks');
   if (android) available.push(...androidEffects);
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');

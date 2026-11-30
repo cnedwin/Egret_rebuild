@@ -144,10 +144,10 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles, composableAdvancedTransparency) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles, composableAdvancedTransparency,hooked) {
   if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
-  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m)) && !(composableAdvancedTransparency && m.alphaMode==='blend')) || m.shader || m.reflectionMap || mesh.skeleton))
+  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m)) && !(composableAdvancedTransparency && m.alphaMode==='blend')) || (m.shader&&!hooked) || m.reflectionMap || mesh.skeleton))
     reject('unsupported instanced material or skinning combination');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
     reject('skinned mesh missing joint or weight attributes');
@@ -175,7 +175,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     (!composablePbrMaps && (m.occlusionMap || m.emissiveMap)) ||
     m.lightMap ||
     m.splat ||
-    (m.shader && !allowCustom) ||
+    (m.shader && !allowCustom && !hooked) ||
     (m.reflectionMap && !allowReflectionMap) ||
     m.sheen ||
     m.transmission ||
@@ -186,7 +186,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
   )
     reject('unsupported Standard material');
   if ([m.roughness, m.metallic].some((x) => !Number.isFinite(x) || x < 0 || x > 1) ||
-      m.color.some(x=>!Number.isFinite(x) || x<0 || x>(composableAdvancedTransparency && blended ? 16 : 1)))
+      m.color.some(x=>!Number.isFinite(x) || x<0 || x>((composableAdvancedTransparency && blended)||(hooked&&m.shader)?16:1)))
     reject('invalid material parameters');
 }
 
@@ -282,7 +282,8 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry } = {}) {
+  if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
@@ -313,7 +314,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   if (allowReflection && !composableReflection && (!advancedStream || !allowStreaming || portableSkin)) reject('planar reflection requires the advanced streamed profile');
   const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection}) : undefined;
   const effectProfile=!composable&&Boolean(customRegistry || allowReflection);
-  const catalog=customRegistry?.catalog();
+  const catalog=customRegistry?.catalog(),hookCatalog=hookRegistry?.catalog();
   const instances=allowInstancing ? createInstancePlanner(composableParticles,composableAdvancedTransparency) : undefined;
   const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
@@ -399,6 +400,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     // Source bytes are carried only when the host has not confirmed this catalog.
     // Recovery keeps the original tick's uniform bytes but restores the full catalog.
     const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages,composableSamplers) : undefined;
+    const hookDraws=hookRegistry?.draws(items.length,Boolean(lighting),items.flatMap((item,index)=>item.material.shader?[{index,material:item.material,instance:item.mesh instanceof InstancedMesh3D}]:[]));
     let recoveryAux;
     if (effectProfile) {
       const fragments=customRegistry?.draws(items.length,(skinFormat?1:0)|(lighting?2:0),
@@ -409,11 +411,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
     const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane)){
+    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
@@ -430,7 +432,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency);
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency,Boolean(hookRegistry));
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)

@@ -10,6 +10,7 @@ const INVALID: i32 = 1;
 const MISSING_PAGE: i32 = 2;
 const GPU_FAILURE: i32 = 3;
 const MISSING_WORLD_BASE: i32 = 4;
+const HOOK_COMPILE_FAILED:i32=5;
 const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_RESIDENT_BYTES: usize = 256 * 1024 * 1024;
 pub(crate) const VERTEX: &[u8] = b"#version 300 es\n\
@@ -61,12 +62,10 @@ unsafe fn shader(kind: u32, text: &[u8]) -> Option<u32> {
     Some(name)
 }
 
-pub(crate) unsafe fn link_program(vertex_source: &[u8], fragment_source: &[u8]) -> Option<u32> {
-    let vertex = shader(VERTEX_SHADER, vertex_source)?;
-    let Some(fragment) = shader(FRAGMENT_SHADER, fragment_source) else {
-        glDeleteShader(vertex);
-        return None;
-    };
+/// Report the failed compiler stage without emitting trusted project source text.
+pub(crate) unsafe fn link_program_diagnostic(vertex_source:&[u8],fragment_source:&[u8])->Result<u32,&'static str>{
+    let vertex=shader(VERTEX_SHADER,vertex_source).ok_or("vertex compile")?;
+    let Some(fragment)=shader(FRAGMENT_SHADER,fragment_source)else{glDeleteShader(vertex);return Err("fragment compile");};
     let program = glCreateProgram();
     if program != 0 {
         glAttachShader(program, vertex);
@@ -75,14 +74,17 @@ pub(crate) unsafe fn link_program(vertex_source: &[u8], fragment_source: &[u8]) 
     }
     glDeleteShader(vertex);
     glDeleteShader(fragment);
-    if program == 0 { return None; }
+    if program == 0 { return Err("program allocation"); }
     let mut linked = 0;
     glGetProgramiv(program, LINK_STATUS, &mut linked);
     if linked == 0 {
         glDeleteProgram(program);
-        return None;
+        return Err("program link");
     }
-    Some(program)
+    Ok(program)
+}
+pub(crate) unsafe fn link_program(vertex_source:&[u8],fragment_source:&[u8])->Option<u32>{
+    link_program_diagnostic(vertex_source,fragment_source).ok()
 }
 
 unsafe fn texture(width: u32, height: u32, rgba: &[u8]) -> Option<u32> {
@@ -264,6 +266,11 @@ impl EgretRenderer {
                     Err(crate::world_frame::InstanceError::Invalid)=>return INVALID,
                 };
             }
+            if scene.hook_profile {
+                let existing=world.and_then(|pipeline|pipeline.hook_catalog());
+                if existing.is_none()&&prior.is_some()&&scene.hook_catalog.is_some(){return INVALID;}
+                if !scene.resolve_hooks(existing){return INVALID;}
+            }
             if scene.fx.is_some() {
                 let catalog=world.and_then(|pipeline|pipeline.shader_catalog());
                 // Register the project catalog at its first opted-in World3D frame, not during later interaction.
@@ -296,6 +303,9 @@ impl EgretRenderer {
             if !self.upload_indices() { return GPU_FAILURE; }
             if self.project.is_none() { self.project = ProjectPipeline::create(); }
             let Some(pipeline) = &mut self.project else { return GPU_FAILURE; };
+            if let Some(catalog)=world.as_ref().and_then(|f|f.hook_catalog.as_ref()){
+                if !pipeline.prepare_hooks(catalog){return HOOK_COMPILE_FAILED;}
+            }
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
             return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows) {
                 0

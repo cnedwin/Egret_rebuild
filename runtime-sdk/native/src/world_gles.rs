@@ -2,7 +2,8 @@
 //! Indexed World3D meshes in the project player's context. Resource
 //! names belong to this EGL generation, and geometry is shared by its draws.
 use crate::gl::*;
-use crate::gles::link_program;
+use crate::gles::link_program_diagnostic;
+use crate::world_shader::hooks::{HookCatalog,HookProgram};
 use crate::world_shader::{FragmentCatalog, has_required_locations};
 use crate::world_frame::{Geometry, InstanceRows, StagedMeshes, WorldFrame, SKIN_MAGIC, SKIN_STRIDE};
 use std::{collections::BTreeMap, ptr};
@@ -11,7 +12,7 @@ mod instance_upload;
 use instance_upload::plan_stream;
 #[path = "world_shadow.rs"]
 mod shadow;
-use shadow::ShadowMap;
+use shadow::{ShadowMap,ShadowHookProgram};
 #[path = "world_reflection_target.rs"]
 mod reflection_target;
 use reflection_target::ReflectionTarget;
@@ -36,6 +37,9 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 9 }
+/// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -333,21 +337,35 @@ struct LightUniforms {
     shadow_matrix: i32, shadow_params: i32, receive_shadow: i32,
 }
 
+enum CustomSource<'a>{Legacy(&'a str),Hooks(&'a HookProgram)}
 impl WorldProgram {
-    unsafe fn create(skin: bool, lit: bool, custom: Option<&str>, instanced: bool) -> Option<Self> {
+    unsafe fn create(skin: bool, lit: bool, custom: Option<CustomSource<'_>>, instanced: bool) -> Option<Self> {
         let fragment = match (skin, lit) {
             (true, true) => SKIN_LIT_FRAGMENT, (true, false) => SKIN_FRAGMENT,
             (false, true) => LIT_FRAGMENT, (false, false) => FRAGMENT,
         };
-        let owned = custom.map(|hook| {
-            let mut source=String::from("#version 300 es\n#define EGRET_CUSTOM_FRAGMENT\n");
-            if skin { source.push_str("#define EGRET_SKIN_FRAME\n"); }
-            if lit { source.push_str("#define EGRET_LIT_FRAME\n"); }
-            source.push_str(&include_str!("world_standard.frag").replace("/*EGRET_FRAGMENT_HOOK*/",hook));
-            source.push('\0'); source.into_bytes()
+        let (fragment_hook,normal_hook,vertex_hook,hook_id)=match custom.as_ref(){
+            Some(CustomSource::Legacy(f))=>(*f,"","",None),
+            Some(CustomSource::Hooks(h))=>(h.fragment.as_str(),h.normal.as_str(),h.vertex.as_str(),Some(h.id)),
+            None=>("","","",None),
+        };
+        let owned=if !fragment_hook.is_empty()||!normal_hook.is_empty(){
+            let mut source=String::from("#version 300 es\n");
+            if skin{source.push_str("#define EGRET_SKIN_FRAME\n");}if lit{source.push_str("#define EGRET_LIT_FRAME\n");}
+            if !fragment_hook.is_empty(){source.push_str("#define EGRET_CUSTOM_FRAGMENT\n");}
+            if !normal_hook.is_empty(){source.push_str("#define EGRET_CUSTOM_NORMAL\n");}
+            source.push_str(&include_str!("world_standard.frag").replace("/*EGRET_FRAGMENT_HOOK*/",fragment_hook).replace("/*EGRET_NORMAL_HOOK*/",normal_hook));
+            source.push('\0');Some(source.into_bytes())
+        }else{None};
+        let vertex=if instanced{INSTANCE_VERTEX}else if skin{SKIN_VERTEX}else{VERTEX};
+        let vertex_owned=(!vertex_hook.is_empty()).then(||{
+            let mut source=String::from("#version 300 es\n#define EGRET_SKIN_FRAME\n#define EGRET_CUSTOM_VERTEX\n");
+            if instanced{source.push_str("#define EGRET_INSTANCE_FRAME\n");}
+            source.push_str(&include_str!("world_standard.vert").replace("/*EGRET_VERTEX_HOOK*/",vertex_hook));source.push('\0');source.into_bytes()
         });
-        let vertex = if instanced { INSTANCE_VERTEX } else if skin { SKIN_VERTEX } else { VERTEX };
-        let program = link_program(vertex, owned.as_deref().unwrap_or(fragment))?;
+        let program=match link_program_diagnostic(vertex_owned.as_deref().unwrap_or(vertex),owned.as_deref().unwrap_or(fragment)){
+            Ok(value)=>value,Err(stage)=>{if let Some(id)=hook_id{eprintln!("Egret trusted GLSL program {id} variant {} failed at {stage}",usize::from(lit)+2*usize::from(instanced));}return None;}
+        };
         let loc = |s: &[u8]| glGetUniformLocation(program, s.as_ptr().cast());
         let lighting = if lit {
             let locations = |name: &str| std::array::from_fn(|i| loc(format!("{name}[{i}]\0").as_bytes()));
@@ -416,6 +434,10 @@ impl WorldProgram {
 mod samplers;
 use samplers::SamplerCache;
 
+struct HookGpuProgram {color:[Option<WorldProgram>;4],shadow:[Option<ShadowHookProgram>;2]}
+impl HookGpuProgram{
+    unsafe fn destroy(&self){for p in self.color.iter().flatten(){glDeleteProgram(p.program);}for p in self.shadow.iter().flatten(){p.destroy();}}
+}
 pub(crate) struct WorldPipeline {
     samplers:SamplerCache,
     programs: [Option<WorldProgram>; 4],
@@ -424,6 +446,8 @@ pub(crate) struct WorldPipeline {
     instance_groups: BTreeMap<u32,GpuInstanceGroup>,
     instance_stats: InstanceStatistics,
     shader_catalog: Option<FragmentCatalog>,
+    hook_catalog:Option<HookCatalog>,
+    hook_programs:Vec<HookGpuProgram>,
     custom_programs: Vec<WorldProgram>,
     shadow: ShadowMap,
     reflection: ReflectionTarget,
@@ -434,7 +458,7 @@ pub(crate) struct WorldPipeline {
 impl WorldPipeline {
     pub fn create() -> Self {
         Self { samplers:Default::default(), programs: Default::default(), instance_programs:Default::default(), instance_rows:BTreeMap::new(),
-            instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), meshes: BTreeMap::new(), confirmed: None }
+            instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, hook_catalog:None,hook_programs:Vec::new(), custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
     pub unsafe fn destroy(&self) {
@@ -443,12 +467,34 @@ impl WorldPipeline {
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
         self.reflection.destroy();
+        for p in &self.hook_programs{p.destroy();}
         for program in self.programs.iter().flatten().chain(self.instance_programs.iter().flatten()).chain(self.custom_programs.iter()) {
             glDeleteProgram(program.program);
         }
     }
 
     pub(super) fn shader_catalog(&self) -> Option<&FragmentCatalog> { self.shader_catalog.as_ref() }
+    pub(super) fn hook_catalog(&self)->Option<&HookCatalog>{self.hook_catalog.as_ref()}
+    pub(crate) unsafe fn admit_hooks(&mut self,catalog:&HookCatalog)->bool{
+        if let Some(current)=&self.hook_catalog{return current==catalog;}
+        let mut staged:Vec<HookGpuProgram>=Vec::new();
+        for h in &catalog.programs{
+            let mut row=HookGpuProgram{color:Default::default(),shadow:Default::default()};
+            let mut ok=true;
+            for variant in 0..4{if h.variants&(1<<variant)==0{continue;}
+                row.color[variant]=WorldProgram::create(true,variant&1!=0,Some(CustomSource::Hooks(h)),variant&2!=0);
+                if row.color[variant].is_none(){ok=false;break;}
+                let instance=variant>>1;
+                if !h.vertex.is_empty()&&row.shadow[instance].is_none(){
+                    row.shadow[instance]=ShadowHookProgram::create(h,instance!=0);
+                    if row.shadow[instance].is_none(){ok=false;break;}
+                }
+            }
+            staged.push(row);
+            if !ok{for p in &staged{p.destroy();}return false;}
+        }
+        self.hook_programs=staged;self.hook_catalog=Some(catalog.clone());true
+    }
 
     /// Compile every admitted variant during the first opted-in frame. Later draws
     /// can only reference this immutable context-owned table, never link on demand.
@@ -463,7 +509,7 @@ impl WorldPipeline {
                 if self.programs[index].is_none() && !bases.iter().any(|(id,_)|*id==index) {
                     bases.push((index,WorldProgram::create(skin,lit,None,false)?));
                 }
-                staged.push(WorldProgram::create(skin,lit,Some(&entry.source),false)?);
+                staged.push(WorldProgram::create(skin,lit,Some(CustomSource::Legacy(&entry.source)),false)?);
             }
             Some(())
         })();
@@ -560,7 +606,7 @@ impl WorldPipeline {
         // Only changed instance streams allocate or copy. Keep the existing
         // shared submission error query after the shadow, world and HUD passes.
         if lighting.shadow_size > 0 {
-            let rendered = self.shadow.render(frame, &self.meshes, pending, instances, white, pages,&self.samplers);
+            let rendered = self.shadow.render(frame, &self.meshes, pending, instances, white, pages,&self.samplers,&self.hook_programs);
             glBindFramebuffer(FRAMEBUFFER, color_target);
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
             if !rendered { return false; }
@@ -646,7 +692,10 @@ impl WorldPipeline {
             }else if records.peek().is_some_and(|record|record.draw==draw_index){records.next()}
             else {None};
             if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
-            let program=if draw.instance_group!=0 {
+            let hook=frame.hook_draws.binary_search_by_key(&draw_index,|h|h.draw).ok().map(|i|&frame.hook_draws[i]);
+            let program=if let Some(h)=hook{
+                let Some(p)=self.hook_programs.get((h.id-1)as usize).and_then(|p|p.color[h.variant].as_ref())else{return false;};p
+            }else if draw.instance_group!=0 {
                 if custom.is_some() || draw.palette.is_some() || (draw.transparent && !draw.additive && !draw.advanced_transparency) {return false;}
                 let Some(prepared)=self.instance_programs[usize::from(lighting.enabled)].as_ref() else {return false;};
                 prepared
@@ -657,9 +706,9 @@ impl WorldPipeline {
             if active_program!=program.program {
                 bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;
             }
-            if let Some(record)=custom {
+            if let Some(uniforms)=hook.map(|h|&h.uniforms).or_else(||custom.map(|r|&r.uniforms)){
                 for (lane,&location) in program.custom.iter().enumerate() {
-                    let v=&record.uniforms[4*lane..4*lane+4];
+                    let v=&uniforms[4*lane..4*lane+4];
                     if location>=0 { glUniform4f(location,v[0],v[1],v[2],v[3]); }
                 }
             }

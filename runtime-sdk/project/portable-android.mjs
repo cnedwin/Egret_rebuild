@@ -85,6 +85,8 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   const composablePost=composableWorld3D && composableVersion>=7;
   const composableSamplers=composableWorld3D && composableVersion>=8;
   const composableAdvancedTransparency=composableWorld3D && composableVersion>=9;
+  const hookVersion=typeof native.worldComposableGlslHooksVersion==='function'?native.worldComposableGlslHooksVersion():0;
+  const composableGlslHooks=composableWorld3D&&Number.isInteger(hookVersion)&&hookVersion>=1;
   const sharedGameCapabilities = [
     ...(worldVersion >= 5 || instancedWorld3D ? ['world3d','world3d.residentGeometry'] : []),
     ...(worldVersion >= 5 ? ['world3d.skinning'] : []),
@@ -103,7 +105,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(images && {images})
     }));
   },'Android',{advanced2D:advanced,alphaMask,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,sharedGameCapabilities});
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

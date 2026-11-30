@@ -130,10 +130,10 @@ final class WorldProjectPacket {
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
             int blocks=data.getInt(start+8),last=0,cursor=start+16;
-            if(blocks<1 || blocks>5)return -1;
+            if(blocks<1 || blocks>7)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
@@ -146,9 +146,11 @@ final class WorldProjectPacket {
                 }else if(order==5 && !validMaterialMaps(data,cursor,n,count))return -1;
                 else if(order==6 && !validPost(data,cursor,n))return -1;
                 else if(order==7 && !validSamplers(data,cursor,n,count))return -1;
+                else if(order==8){if(n<16||data.getInt(cursor+4)<1||data.getInt(cursor+4)>16||data.getInt(cursor+8)!=n||data.getInt(cursor+12)!=0)return -1;}
+                else if(order==9&&(n<16||data.getInt(cursor+4)!=count||data.getInt(cursor+8)<0||data.getInt(cursor+8)>count||data.getInt(cursor+12)!=0||16L+72L*data.getInt(cursor+8)!=n))return -1;
                 cursor+=n;last=order;
             }
-            return last>=4 && cursor==hud?start:-1;
+            return last>=4 && last!=8 && cursor==hud?start:-1;
         }
         if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||

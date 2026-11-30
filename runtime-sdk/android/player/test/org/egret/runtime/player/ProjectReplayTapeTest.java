@@ -798,6 +798,14 @@ public final class ProjectReplayTapeTest {
         composed.putInt(ref+36,2).putInt(ref+148,REF1);invalidBatch(()->WorldProjectPacket.visitTexturePages(composed,page->{}));
         composed.putInt(ref+148,0x3154414d).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(composed,page->{}));
+        // A typed HKD1 (no import pages) may follow existing material/reflection sections.
+        ByteBuffer original=composableReflectionPacket();int start=184+4*132,hud=original.limit()-24,extra=8+16;
+        ByteBuffer hooked=ByteBuffer.allocate(original.limit()+extra).order(ByteOrder.LITTLE_ENDIAN);
+        hooked.put(original.array(),0,hud).position(hud+extra);hooked.put(original.array(),hud,24).position(0);
+        int length=(hooked.getInt(16)>>>16)+extra;hooked.putInt(16,(length<<16)|4).putInt(start+4,length).putInt(start+8,3);
+        hooked.putInt(hud,0x31444b48).putInt(hud+4,16).putInt(hud+8,0x31444b48).putInt(hud+12,4);
+        int[] hookViews={0,0};WorldProjectPacket.visitTexturePages(hooked,page->hookViews[0]+=page,page->hookViews[1]+=page);require(hookViews[0]==43&&hookViews[1]==174);
+        hooked.putInt(hud+12,5);invalidBatch(()->WorldProjectPacket.visitTexturePages(hooked,page->{}));
     }
     private static int[] ordered(int id, int[] first, int[] reversed) { return id % 2 == 0 ? first : reversed; }
 
