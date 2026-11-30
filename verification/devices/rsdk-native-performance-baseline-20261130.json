@@ -409,6 +409,58 @@
           "linearVsAndroidNativeMax": 2
         }
       }
+    },
+    "publicReferenceSmoke": {
+      "scope": "Actual final public preparation and refused-draw counter source after review. Direct and linear WebGL2, open, fixed pose and close; no additional performance sample.",
+      "status": "passed",
+      "bundleSha256": "268471e4ff9e76293871bf9492f689782eacf0d2ac8134a1c28e82a04737c6c7",
+      "browser": "158.0.4370.45",
+      "rows": [
+        {
+          "output": "direct",
+          "status": "passed",
+          "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "renderer": {
+            "drawCalls": 8,
+            "triangles": 189656,
+            "geometries": 6,
+            "textures": 7
+          },
+          "buffers": [
+            [
+              960,
+              540
+            ],
+            [
+              960,
+              540
+            ]
+          ]
+        },
+        {
+          "output": "linear-srgb",
+          "status": "passed",
+          "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "renderer": {
+            "drawCalls": 8,
+            "triangles": 189656,
+            "geometries": 7,
+            "textures": 7,
+            "resolveDrawCalls": 1,
+            "resolveTriangles": 2
+          },
+          "buffers": [
+            [
+              960,
+              540
+            ],
+            [
+              960,
+              540
+            ]
+          ]
+        }
+      ]
     }
   },
   "fold7": {
