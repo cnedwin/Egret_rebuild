@@ -33,6 +33,9 @@ try {
         ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));
       if (values['observe-project']) builder.onResolve({filter:/^egret-ios:observed-game$/}, () => ({path:gameEntry}));
       builder.onResolve({filter:/^@egret\/native-world3d$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-world3d.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-world-pages$/}, () => ({path:path.join(root,'runtime-sdk/project/native-world-pages.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-atlas-labels$/}, () => ({path:path.join(root,'runtime-sdk/project/native-atlas-labels.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-ui-host$/}, () => ({path:path.join(root,'runtime-sdk/project/native-ui-host.mjs')}));
       builder.onResolve({filter:/^@egret\/native-engine-project$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-engine-project.mjs')}));
       builder.onResolve({filter:/^@egret\/native-game$/}, () => ({path:path.join(root,'runtime-sdk/project/shared-game.mjs')}));
       builder.onResolve({filter:/^@egret\/native-play3d-session$/}, () => ({path:path.join(root,'runtime-sdk/project/native-play3d-session.mjs')}));
