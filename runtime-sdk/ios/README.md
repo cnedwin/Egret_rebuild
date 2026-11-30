@@ -233,9 +233,11 @@ PR #584 head 695435c repeated those Metal and screen probes on iOS Simulator 26.
 
 ## Standalone 2D effects and runtime images
 
-A portable game can render trimmed and rotated atlas regions (EGR3), indexed triangles (EGR4), and EGR5 materials with linear filtering, additive or multiplicative blending and per-vertex RGBA tints. EGR6 composes isolated groups with a color matrix, blur, glow or outline. Nested groups follow painter order and the composition clip. The shared protocol permits eight groups per frame, four nesting levels and a maximum logical blur radius of eight. The physical drawable, isolated color targets and filter scratch must fit together within 64 MiB. The World3D HUD continues to use the transparent EGR2 profile.
+A portable game can render trimmed and rotated atlas regions (EGR3), indexed triangles (EGR4), and EGR5 materials with linear filtering, additive or multiplicative blending and per-vertex RGBA tints. EGR6 composes isolated groups with a color matrix, blur, glow or outline. Nested groups follow painter order and the composition clip. The shared protocol permits eight groups per frame, four nesting levels and a maximum logical blur radius of eight. The physical drawable, isolated color targets and filter scratch must fit together within 64 MiB. Legacy World3D profiles keep their transparent EGR2 HUD; the negotiated E3DB profile also composes EGR3–EGR6.
 
-When porting a browser game, check its masks, clips and materials. Bitmap and shape masks, a rectangular clip rotated away from the screen axes or sheared, screen and erase blending, and persistent GPU layers require further portable host support. Ordinary filled Graphics paths use the indexed mesh route. See the [browser shared-frame contract](../../knowledge-base/en/docs/shared-render-profile-contract.md).
+Whole-page bitmap alpha masks are independently admitted through `ui.alphaMask` and the host's `projectMaskVersion` probe. Set `sprite.renderEffect = { alphaMask: bitmap, maskRect: { x, y, width, height } }` and publish the mask image's owned texture page. The rectangle is local to the affected node, not the mask Bitmap's stage transform. Metal maps physical fragment centers to logical stage and effect-local coordinates, samples the nearest alpha texel within half-open bounds, and multiplies the final premultiplied color after blur, color matrix and glow. No additional effect target is allocated; mask residency and same-slot replacement use the existing page lifetime. This works for standalone EGR6 and an advanced E3DB HUD. The Metal CI fixture generates actual display-list captures and checks five cases, thirty analytical pixels, a missing page, replacement and same-tick recovery. Physical iPhone coverage for this new profile remains separate.
+
+When porting a browser game, check its masks, clips and materials. Generated shape-mask page publication, a rectangular clip rotated away from the screen axes or sheared, screen and erase blending, and persistent GPU layers require further portable host support. Ordinary filled Graphics paths use the indexed mesh route. See the [browser shared-frame contract](../../knowledge-base/en/docs/shared-render-profile-contract.md).
 
 iOS supplies `host.images.decode(bytes, signal?)` for complete single-frame PNG and JPEG data, including orientation. It returns a genuine Egret image with top-left, straight-alpha sRGB pixels. The limit is 16 MiB of encoded data, 4,096 pixels on either axis and 4,194,304 decoded pixels. `host.assets.readBytes(path, signal)` reads a declared asset up to 256 KiB. For larger packaged files, assemble `host.assets.readChunks(path, signal)` into a bounded byte array before decoding. Decoding runs synchronously and rejects an already-aborted signal. Closing the scene ends the host image service.
 
@@ -251,12 +253,50 @@ A native player with `worldComposableVersion() >= 4` admits `world3d.composableP
 
 The Metal compositor resets both bindings on every draw and retains the existing order, skinning, instances, alpha, shadow and geometry transactions. The native Mac fixture exercises a mixed instanced/ordinary scene with analytical color probes, refused texture usage, same-slot page replacement without geometry or instance replay, full recovery, retained direct lighting and resource retirement. The fixture does not establish physical iPhone performance or support for other material/effect features.
 
+The [composable particle guide](../../knowledge-base/en/docs/rsdk-native-composable-particles.md) describes v5 additive groups and its separately recorded native verification.
+
+## Whole-run text and shared UI pages
+
+A native game can require `ui.text` in both its shared definition and `nativeCapabilities.required`. A new Apple host exposes `host.raster` only when it provides the image decoder, whole-run measurements, ink metrics, grapheme boundaries and drawing operations, together with manifest chunk reading. Old hosts with only `host.text.rasterizeGlyphs` retain that distinct glyph-atlas capability. Strict exporter admission describes the current source player, not an installed third-party archive.
+
+CoreText shapes each complete string using the selected system family, requested weight/italic style and native font fallback. `measureText` returns advance widths; `measureTextInk` reports ascender, descender and a signed ink rectangle in baseline coordinates; `graphemes` returns native composed-character segments with valid UTF-16 boundaries. `drawText` paints styled runs from the logical top of their ascent boxes, using the requested maximum width, fill and optional outline radius. It publishes owned, top-to-bottom straight sRGB RGBA8 pixels. Games should use real measured advances and grapheme boundaries in their existing line-breaking layout.
+
+```js
+const runs = [{ text: 'Egret 白鹭 Á 👩‍👧', size: 24, weight: 600, fontFamily: 'sans-serif' }];
+const [width] = host.raster.measureText(runs);
+const [ink] = host.raster.measureTextInk(runs);
+const image = host.raster.drawText(280, 48, [{
+  ...runs[0], x: 6, y: 4, maxWidth: 268,
+  color: '#f4e8d0', strokeWidth: 1, strokeColor: '#305070'
+}]);
+```
+
+Within `openSharedGame` or `openEngineProject` setup, `services.raster.acquireText(width, height, runs)` reuses the existing leased text-page cache. The game uses a Bitmap and releases its lease at replacement/close, not a second texture store. PNG assets use `loadPng(path, width, height, signal)` through the manifest chunk reader and the same ImageIO decoder as `host.images`, with an 8 MiB encoded limit and exact requested dimensions. The raster limit is 1,048,576 pixels, 4,096 per axis, at most 256 runs and 4,096 UTF-16 units per run (43,690 combined text/family units). Explicit cancellation or scene close refuses new raster operations and aborts pending file reads.
+
+Native font choice and Unicode implementation can differ by platform and OS version. This service does not yet advertise the full optional Paragraph geometry/font-set provider or network support. It does not embed external fonts or a WebView. The focused JS tests exercise capability negotiation, invalid UTF-16, ownership, cancellation and actual shared-game page leases. On macOS, the iOS workflow compiles `test-run-raster.m` and the same production CoreText/JavaScriptCore binding files to check real shaping, fallback, outline, graphemes and RGBA pixels. These are not physical iPhone qualification.
+## Native single-line and multiline editing
+
+Within an existing shared native game, use the same `services.editText(options, signal)` contract as Android and HarmonyOS. Declare `host.textEditor` in `nativeCapabilities.required` when the game cannot run without it. The iOS host only advertises the capability when its native editor version and request wake bridge are present; older binaries refuse it.
+
+```js
+const result = await services.editText({
+  text: '名字', multiline: false, maxLength: 24,
+  onFocus() { /* native focus reached */ },
+  onChange(text) { /* committed native text */ }
+}, lifetime.signal);
+if (result.status === 'confirmed') saveName(result.text);
+```
+
+The UIKit overlay uses UITextField or UITextView, the system keyboard and native selection. Its safe-area and keyboard constraints adapt to viewport changes. Return confirms single-line input; multiline Return inserts a newline, with explicit Done and Cancel buttons in both layouts. Marked IME text is not filtered or sent as a committed change. Done while marked commits the candidate first, leaving confirmation for another explicit action. Options include `inputMode: 'tel'`, `digitsOnly`, and a UTF-16 limit of 1–8192. A second request retires the first; backgrounding cancels, and abort/close remove the overlay and refuse late callbacks. This does not add a network provider or change whole-run text rendering.
+
+The focused JS regressions exercise the shared API, cancellation, replacements, callback ordering, UTF-16 limits and capability handshake. The iOS simulator reference app runs a controlled UIKit check on both launches for actual first responder, text/selection changes, marked-text suppression/commit, confirm/cancel, digits-only input and stale controls. Its `nativeEditor` receipt is required by `verify-simulator.py`. The source and test runner are shared with the production UIKit owner; simulator or physical iPhone results must be recorded separately. Human Chinese IME, direct hardware keyboard operation and physical iPhone layout testing remain separate acceptance.
+
 ## Native boundary
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.
 
 With `residentGeometry: true`, Metal accepts E3D3/E3D4/E3D6 for the acknowledged predecessor. A missing base recovers the same tick as a full frame. Replacing the renderer starts a fresh mesh bank.
 
-The baseline EGR2 profile draws nearest-sampled quads over an opaque clear, including texture alpha, crop and axis-aligned clips. Native 3D uses the Rust interface in `egret_world3d.h` for rigid meshes and E3D5 skinned meshes with four weights per vertex. The iOS host supports system-font glyph atlases and playback of named audio assets. Advanced lights and shadows, editable text with an input method and effects beyond EGR6 remain open. The host provides touch, app-private storage and reconstruction of live texture pages after backgrounding. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+The baseline EGR2 profile draws nearest-sampled quads over an opaque clear, including texture alpha, crop and axis-aligned clips. Native 3D uses the Rust interface in `egret_world3d.h` for rigid meshes and E3D5 skinned meshes with four weights per vertex. The iOS host supports system-font whole-run text raster, glyph atlases and playback of named audio assets. The independently negotiated E3DB additions support fill and point lights/fog (v2), one directional shadow (v3), the two Standard material maps (v4), and additive particle instance alpha (v5). Independent UI alpha masks extend EGR6. Other shadow/effect modes and human IME qualification remain open. The host provides touch, app-private storage and reconstruction of live texture pages after backgrounding. [JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 The combined RSDK candidate `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` also passed the actual [Xcode and iOS Simulator job](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730). Its two independent launches exercised the native named resource bridge: 262,147 bytes delivered in five chunks, the label 白鹭😀 and missing/oversize/cancel/interrupted/retried cases. Both launches retained the expected four rendered pixels, exact reconstructed pixels, one released atlas, controlled UIKit contact sequence and private save persistence. [Receipt and screenshot](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [unsigned device archive](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617). These are simulator and unsigned-build results, not signed physical iPhone acceptance.

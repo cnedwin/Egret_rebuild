@@ -302,6 +302,37 @@ test('composable shared games refuse legacy capability before factory and retire
   assert.equal(opened,1);assert.equal(closed,1);
 });
 
+test('native alpha masks require an independent actual renderer probe across all three hosts',async()=>{
+  const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
+  const runners=[];
+  for(const version of [undefined,0,1]) {
+    const name=String(version),probe=version===undefined?{}:{projectMaskVersion:()=>version};
+    const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+name)},
+      {projectFrameVersion:()=>6,page(){},releasePage(){},...probe});
+    const i=createIosScene(probe,open('ios'+name));
+    const h=createHarmonySession(open('harmony'+name),{},undefined,{alphaMask:version===1});
+    runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
+  }
+  const old=createAndroidPortableProject({width:1,height:1,openGame:open('androidV5')},
+    {projectFrameVersion:()=>5,projectMaskVersion:()=>1});
+  runners.push([old,old.start()]);
+  try{
+    await Promise.all(runners.map(([,ready])=>ready));
+    for(const name of ['android','ios','harmony'])for(const version of [undefined,0,1])
+      assert.equal(offered[name+version].includes('ui.alphaMask'),version===1,name+version);
+    assert.ok(!offered.androidV5.includes('ui.alphaMask'));
+  }finally{await Promise.all(runners.map(([session])=>session.close()));}
+  let opened=0;
+  const definition=defineSharedGame({width:8,height:8,requires:['ui.alphaMask'],create({capabilities}){
+    opened++;assert.equal(capabilities.alphaMask,true);return {};
+  }});
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:['ui']})),
+    {code:'SHARED_GAME_CAPABILITY_MISSING',missing:['ui.alphaMask']});
+  assert.equal(opened,0);
+  const game=await openSharedGame(definition,host(undefined,{sharedGameCapabilities:['ui','ui.alphaMask']}));
+  await game.close();assert.equal(opened,1);
+});
+
 test('composable lighting must be declared and negotiated independently of material-only E3DB',async()=>{
   let opened=0,closed=0;
   const base=['world3d','world3d.composable'], older=[...base,'world3d.instancing','world3d.residentGeometry','world3d.streamGeometry'],

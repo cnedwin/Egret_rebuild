@@ -68,7 +68,7 @@ declare module '@egret/android-player-project' {
 
   export interface PlayerServices {
     /** Native renderer support reported by the installed player archive. */
-    readonly capabilities: { readonly subtreeEffects: boolean };
+    readonly capabilities: { readonly subtreeEffects: boolean; readonly alphaMask: boolean };
     readonly assets: PlayerAssets;
     /** Calls a named Activity provider with JSON. Closing the project cancels pending requests. */
     readonly host: { call(action: string, value: unknown, signal?: AbortSignal): Promise<unknown> };

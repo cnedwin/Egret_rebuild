@@ -216,6 +216,75 @@ static BOOL checkComposable(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// Final alpha coverage belongs to the existing effect composite, after the
+// color/blur/glow work. Rotated logical masks and world HUDs use the same path.
+static BOOL checkMasks(NSString *dir,id<MTLDevice> device) {
+    NSData *json=load(dir,@"effect-masks.json");
+    NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
+    if(cases.count!=5)return NO;
+    for(NSDictionary *test in cases){
+        NSError *error=nil;
+        NSString *name=test[@"name"];
+        NSUInteger w=[test[@"width"] unsignedIntegerValue],h=[test[@"height"] unsignedIntegerValue];
+        NSUInteger pw=[test[@"pageWidth"] unsignedIntegerValue],ph=[test[@"pageHeight"] unsignedIntegerValue];
+        NSData *mask=load(dir,test[@"file"]),*packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+            width:w height:h mipmapped:NO];
+        desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+        id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+        if(!frame||!target||!packet||mask.length!=pw*ph*4||![frame upload:mask slot:1 width:pw height:ph worldColor:NO]||
+           !stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+           ![frame draw:packet target:target drawable:nil error:&error]){
+            NSLog(@"%@ mask draw refused: %@",name,error);return NO;
+        }
+        NSData *first=[frame readback:target];
+        if(first.length!=w*h*4)return NO;
+        for(NSArray *probe in test[@"probes"]){
+            NSUInteger x=[probe[0] unsignedIntValue],y=[probe[1] unsignedIntValue];
+            if(x>=w||y>=h)return NO;
+            const uint8_t *pixel=(const uint8_t *)first.bytes+4*(y*w+x);
+            int tolerance=[probe[5] intValue];
+            if(abs(pixel[2]-[probe[2] intValue])>tolerance||abs(pixel[1]-[probe[3] intValue])>tolerance||
+               abs(pixel[0]-[probe[4] intValue])>tolerance||pixel[3]!=255){
+                NSLog(@"%@ mask expected %@ read RGBA %u,%u,%u,%u",name,probe,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+            }
+        }
+        if([test[@"replacement"] boolValue]){
+            // Only a resident mask is replaced. The unchanged command must
+            // sample the new alpha image, not a cached old effect result.
+            NSData *empty=load(dir,@"effect-mask-empty.rgba");
+            if(![frame upload:empty slot:1 width:pw height:ph worldColor:NO]||
+               ![frame draw:packet target:target drawable:nil error:&error])return NO;
+            NSData *blank=[frame readback:target];
+            if(blank.length!=first.length||[blank isEqual:first])return NO;
+            const uint8_t *p=blank.bytes;
+            for(NSUInteger i=0;i<blank.length;i+=4)if(p[i]||p[i+1]||p[i+2]||p[i+3]!=255)return NO;
+            error=nil;
+            if(![frame releasePage:1]||[frame draw:packet target:target drawable:nil error:&error]||error.code!=2||
+               ![blank isEqual:[frame readback:target]])return NO;
+            [frame releasePages];
+            if(![frame upload:mask slot:1 width:pw height:ph worldColor:NO]||
+               ![frame draw:packet target:target drawable:nil error:&error]||![first isEqual:[frame readback:target]])return NO;
+        }
+        if([test[@"world"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;
+            if(tick<0||frame.residentMeshCount!=1)return NO;
+            [frame releasePages];
+            if(frame.confirmedFrameId!=-1||frame.residentMeshCount||
+               ![frame upload:mask slot:1 width:pw height:ph worldColor:NO])return NO;
+            NSString *recovery=[name stringByAppendingString:@".recover"];
+            if(!stageMixedBatches(frame,dir,recovery,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+               ![frame draw:load(dir,[recovery stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+               ![first isEqual:[frame readback:target]]||frame.confirmedFrameId!=tick||frame.residentMeshCount!=1)return NO;
+        }
+        [frame releasePages];
+        if(frame.confirmedFrameId!=-1||frame.residentMeshCount||frame.residentInstanceBytes)return NO;
+    }
+    printf("5 Metal alpha-mask frames: nearest alpha, affine transform, post-filter composite, resident replacement and E3DB recovery passed\n");
+    return YES;
+}
+
 static BOOL checkComposableLighting(NSString *dir,id<MTLDevice> device) {
     NSData *json=load(dir,@"world-lighting-composable.json");
     NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
@@ -470,7 +539,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device)) return 1;
     }
     return 0;
 }

@@ -69,6 +69,14 @@ def wait_boot_ready(udid, evidence):
     raise RuntimeError("SpringBoard did not become ready during bounded simulator preflight")
 
 
+def require_native_editor(receipt):
+    expected = {name: True for name in ("focused", "selection", "normalized", "single", "multiline", "marked",
+                                        "committed", "stale", "canceled", "keypad", "digits", "retired")}
+    expected["source"] = "controlled-uikit"
+    if receipt.get("nativeEditor") != expected:
+        raise RuntimeError(f"UIKit native editor receipt: {receipt.get('nativeEditor')}")
+
+
 def wait_receipt(report, timeout=90):
     deadline = time.monotonic() + timeout
     while not report.is_file() and time.monotonic() < deadline:
@@ -142,13 +150,14 @@ def main():
         if not installed.is_absolute() or not installed.is_dir():
             raise RuntimeError("Installed simulator application container is missing")
         stage = "first-launch"
-        sim("launch", udid, args.id, "--egret-verify")
+        sim("launch", udid, args.id, "--egret-verify", "--egret-editor-check")
         stage = "first-receipt"
         data = Path(sim("get_app_container", udid, args.id, "data"))
         report = data / "Documents" / "egret-ios-receipt.json"
         result = wait_receipt(report)
         shutil.copyfile(report, args.out / "receipt.json")
         print(result)
+        require_native_editor(json.loads(result))
         if json.loads(result).get("status") == "passed":
             # The submitted drawable travels through Core Animation. Observe the composed display
             # after that transfer and retain the first screenshot that matches the game probes.
@@ -171,9 +180,11 @@ def main():
             sim("terminate", udid, args.id)
             report.unlink()
             stage = "restart-launch"
-            sim("launch", udid, args.id, "--egret-verify")
+            sim("launch", udid, args.id, "--egret-verify", "--egret-editor-check")
             stage = "restart-receipt"
-            print(wait_receipt(report))
+            restarted = wait_receipt(report)
+            print(restarted)
+            require_native_editor(json.loads(restarted))
             shutil.copyfile(report, args.out / "restart-receipt.json")
         for app, profile, world_id in (
             (args.world_app, "world3d", "org.egret.runtime.ios.world"),

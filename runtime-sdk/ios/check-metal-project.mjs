@@ -11,6 +11,7 @@ import {encodeProjectFrame} from '../scene/project-frame.mjs';
 import {writeInstancedFixtures} from './instanced-metal-fixtures.mjs';
 import {writeMixedFixtures} from './mixed-metal-fixtures.mjs';
 import {writeComposableFixtures} from './composable-metal-fixtures.mjs';
+import {writeMaskFixtures} from './mask-metal-fixtures.mjs';
 import {writeLightingFixtures} from './lighting-metal-fixtures.mjs';
 import {writeShadowFixtures} from './shadow-metal-fixtures.mjs';
 import {writePbrMapFixtures} from './pbr-map-metal-fixtures.mjs';
@@ -161,6 +162,7 @@ if (import.meta.main) {
     writeInstancedFixtures(dir);
     writeMixedFixtures(dir);
     writeComposableFixtures(dir);
+    await writeMaskFixtures(dir);
     writeLightingFixtures(dir);
     writeShadowFixtures(dir);
     writePbrMapFixtures(dir);

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK iOS native text editor",
+    "body": "Connect shared editText mailbox to UIKit single and multiline input with bounded selection, marked composition and lifecycle retirement. Controlled simulator qualification remains distinct from physical human IME."
+  },
+  "zh": {
+    "title": "RSDK iOS 原生文字编辑器",
+    "body": "将共享 editText 邮箱接入 UIKit 单行及多行输入，保留有界选区、标记组字与生命周期退休。受控模拟器验证不等于实体真人输入法。"
+  }
+}

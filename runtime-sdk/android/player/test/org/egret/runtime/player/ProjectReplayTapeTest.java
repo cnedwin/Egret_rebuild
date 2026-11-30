@@ -173,6 +173,31 @@ public final class ProjectReplayTapeTest {
         require(Arrays.equals(tape.frame(2, 1).bytes, isolatedPacket(2)));
     }
 
+    private static byte[] maskedPacket(int id) {
+        byte[] old = isolatedPacket(id);
+        ByteBuffer b=ByteBuffer.allocate(old.length+44).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(old,0,52).putInt(28,10).putInt(9);
+        for (float value : new float[]{1,0,0,1,0,0,0,0,8,8}) b.putFloat(value);
+        b.put(old,52,old.length-52);
+        return b.array();
+    }
+    private static void maskReplay(File file) throws Exception {
+        ProjectReplayTape.Recorder recorder=new ProjectReplayTape.Recorder(W,H);
+        byte[] original=maskedPacket(0);
+        Map<Integer,PlayerGraphics.Page> pages=Collections.singletonMap(9,page(80));
+        reject(() -> recorder.add(new PlayerGraphics.Frame(1,original,Collections.emptyMap())));
+        for (int[] edit : new int[][]{{52,0},{56,0},{56,0x7fc00000},{88,0xbf800000},{28,16}}) {
+            byte[] invalid=original.clone();
+            ByteBuffer.wrap(invalid).order(ByteOrder.LITTLE_ENDIAN).putInt(edit[0],edit[1]);
+            reject(() -> recorder.add(new PlayerGraphics.Frame(1,invalid,pages)));
+        }
+        for (int i=0;i<ProjectReplayTape.FRAMES;i++)
+            recorder.add(new PlayerGraphics.Frame(1,maskedPacket(i),pages));
+        recorder.write(file);
+        ProjectReplayTape tape=ProjectReplayTape.read(file,W,H);
+        require(Arrays.equals(tape.frame(2,1).bytes,maskedPacket(2)));
+    }
+
     private static void materialReplay() throws Exception {
         byte[] mesh = indexedPacket(0, false);
         ByteBuffer colored = ByteBuffer.allocate(mesh.length + 3 * 16).order(ByteOrder.LITTLE_ENDIAN);
@@ -790,6 +815,7 @@ public final class ProjectReplayTapeTest {
             indexedReplay(file);
             materialReplay();
             effectReplay(file);
+            maskReplay(file);
             expandedBudget();
             residentReplay(file);
             skinnedReplay(file);

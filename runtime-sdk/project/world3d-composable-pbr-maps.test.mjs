@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {Scene3D,InstancedMesh3D,Texture3D,createPlaneGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createDirectionalLight3D} from '@egret/engine/world3d';
+import {Scene3D,InstancedMesh3D,Texture3D,createPlaneGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createDirectionalLight3D,createUnlitMaterial3D} from '@egret/engine/world3d';
 import {createPortableWorld3D} from './portable-world3d.mjs';
 import {createPortableScene} from './portable-scene.mjs';
 import {analyzeGameCapabilities} from './game-capabilities.mjs';
@@ -39,6 +39,28 @@ test('v4 uses exact MAT1 table, optional direct lighting, and frozen recovery; l
  f.scene.fog={kind:'exponential',density:.05,color:[.1,.2,.3]};const lit=createPortableWorld3D(()=>f,{...options,composableLighting:true});
  assert.deepEqual([...auxiliary(lit.encode(hud(3),f.pages,1,-1,f.dataPages)).lanes.keys()],[LIT1,MAT1]);
  f.material.shading='unlit';assert.throws(()=>lit.encode(hud(4),f.pages,1,3,f.dataPages),/unlit/i);
+});
+test('v5 additive particles coexist with v4 maps and v2 fog in the same retained E3DB',()=>{
+ const f=fixture(),spark=new InstancedMesh3D(createPlaneGeometry3D({width:1,height:1}),createUnlitMaterial3D({
+   alphaMode:'blend',blending:'additive',depthWrite:false
+ }),1,4);
+ spark.castShadow=false;spark.setTransformAt(0,[1,0,1]);spark.setColorAt(0,1,1,1,.5);f.scene.addChild(spark);
+ f.scene.fog={kind:'exponential',density:.05,color:[.1,.2,.3]};
+ const world=createPortableWorld3D(()=>f,{...base,composablePbrMaps:true,composableLighting:true,composableParticles:true});
+ const first=world.encode(hud(0),f.pages,1,-1,f.dataPages);
+ assert.deepEqual([...auxiliary(first).lanes.keys()],[LIT1,MAT1]);
+ const groups=new DataView(first.buffer,first.byteOffset,first.byteLength);
+ assert.equal(groups.getUint32(176,true),2);
+ assert.equal(groups.getUint32(192,true),0);
+ // A second group follows the first row and its complete 64-byte matrix.
+ assert.equal(groups.getUint32(192+32+64,true),3);
+ const row=new DataView(auxiliary(first).lanes.get(MAT1).buffer);
+ assert.deepEqual([4,8,12,20,24].map(at=>row.getUint32(at,true)),[2,7,8,0,0]);
+ spark.setColorAt(0,1,1,1,.25);
+ const delta=auxiliary(world.encode(hud(1),f.pages,1,0,f.dataPages));
+ assert.equal(delta.batches,0);
+ const full=auxiliary(world.recover(1,1));assert.ok(full.batches>0);
+ assert.deepEqual(full.lanes,delta.lanes);
 });
 test('old native profile and an adapter without v4 refuse map packets before renderer',async()=>{
  const f=fixture(),world=createPortableWorld3D(()=>f,{...base,composablePbrMaps:true});let current=world,offered;

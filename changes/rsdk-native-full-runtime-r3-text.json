@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK iOS whole-run text raster",
+    "body": "Adds CoreText measurement, shaped multilingual drawing, styled run metrics, grapheme boundaries and bounded shared PNG loading via the owning native session. Retains legacy glyph support and qualifies the explicit ui.text service; IME and full paragraph geometry remain separate."
+  },
+  "zh": {
+    "title": "RSDK iOS 完整文字运行段栅格",
+    "body": "新增 CoreText 测量、多语言整段绘制、样式度量、字素边界及由原生会话管理的有界 PNG 加载。保留旧字形能力并明确 ui.text 服务；输入法和完整段落几何另行推进。"
+  }
+}

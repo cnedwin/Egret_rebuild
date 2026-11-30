@@ -64,6 +64,18 @@ typedef struct {
     size_t vertex_count, index_count, command_count, effect_count;
 } EgretProjectFrame2D;
 
+/* Independent EGR6 alpha mask extension. The inverse affine maps logical
+ * stage coordinates to the effect-local half-open rect. A nearest alpha
+ * sample from the live whole page multiplies the final premultiplied result. */
+typedef struct {
+    uint32_t page;
+    float inverse[6], rect[4];
+} EgretEffectMask2D;
+uint32_t egret_frame2d_project_mask_version(void);
+/* Returns NULL for an unmasked/invalid effect. Borrowed until the next decode
+ * (including World3D HUD), page registration/replacement/release or destruction. */
+const EgretEffectMask2D *egret_frame2d_get_effect_mask(const EgretFrame2D *decoder, size_t effect_index);
+
 /* Process-lifetime 256 x 256 table. Index by alpha * 256 + straight sRGB code
  * to obtain the encoded premultiplied linear channel used by the Native project renderer. */
 const uint8_t *egret_frame2d_premultiplied_codes(void);

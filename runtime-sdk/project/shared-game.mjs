@@ -133,7 +133,7 @@ export async function openSharedGame(definition, host, {
         instance = candidate;
         return candidate;
       }
-    },host,{raster,clock,state,subtreeEffects,transparentStage:hasWorld});
+    },host,{raster,clock,state,subtreeEffects,alphaMask:available.includes('ui.alphaMask'),transparentStage:hasWorld});
     host.signal.throwIfAborted();
     if (hasWorld) currentWorld3D();
     if (world3D?.kind === 'native') {

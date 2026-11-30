@@ -6,7 +6,7 @@
 /// loadExistingColor composes a transparent HUD without clearing the world.
 @interface MetalProject2D : NSObject
 - (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library error:(NSError **)error;
-- (BOOL)encode:(const EgretProjectFrame2D *)scene target:(id<MTLTexture>)target
+- (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     loadExistingColor:(BOOL)loadExistingColor
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
 - (void)releaseTargets;

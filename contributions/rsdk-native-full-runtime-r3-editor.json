@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/editor-mailbox.mjs",
+      "originRole": "Existing first-party Harmony editor request mailbox factored into the shared Runtime host contract, used by iOS and HarmonyOS; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/NativeTextEditor.h",
+      "originRole": "First-party UIKit native editor lifecycle and callback declarations; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/NativeTextEditor.m",
+      "originRole": "First-party UIKit single-line and multiline editing, marked-text ownership, native selection, keyboard layout, and request retirement; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/NativeEditorCheck.m",
+      "originRole": "First-party controlled UIKit simulator fixture using actual production editor, text fields and views; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/editor.test.mjs",
+      "originRole": "First-party native editor admission, shared-game API, cancellation, callback and stale-identity regression; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
