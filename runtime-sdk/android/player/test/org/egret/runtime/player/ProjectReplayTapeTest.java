@@ -722,6 +722,17 @@ public final class ProjectReplayTapeTest {
         post.putFloat(pst+16,1).putFloat(pst+20,1.42f).putFloat(pst+24,.36f).putFloat(pst+28,.18f)
             .putFloat(pst+32,.35f).putFloat(pst+36,1).putFloat(pst+40,1.13f).putFloat(pst+44,.94f);
         WorldProjectPacket.visitTexturePages(post,page->{});
+        // RSL1 is a new typed post descriptor, never a texture-page reference.
+        int scaleExtra=32,scaleStart=overlay+postFx;
+        ByteBuffer scaled=ByteBuffer.allocate(post.limit()+scaleExtra).order(ByteOrder.LITTLE_ENDIAN);
+        scaled.put(post.array(),0,scaleStart).position(scaleStart+scaleExtra);
+        scaled.put(post.array(),scaleStart,post.limit()-scaleStart).position(0);
+        scaled.putInt(16,((postFx+scaleExtra)<<16)|2).putInt(overlay+4,postFx+scaleExtra).putInt(overlay+8,2);
+        scaled.putInt(scaleStart,0x314c5352).putInt(scaleStart+4,24);
+        int scale=scaleStart+8;scaled.putInt(scale,0x314c5352).putInt(scale+4,144).putInt(scale+8,96).putInt(scale+12,288).putInt(scale+16,192);
+        WorldProjectPacket.visitTexturePages(scaled,page->{});
+        scaled.putInt(scale+20,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(scaled,page->{}));
+        scaled.putInt(scale+20,0).putInt(scale+4,289);invalidBatch(()->WorldProjectPacket.visitTexturePages(scaled,page->{}));
         // DPT1 requires the corresponding PST1 and introduces no imported page.
         int depthBytes=160,depthExtra=8+depthBytes,postEnd=overlay+postFx;
         ByteBuffer depth=ByteBuffer.allocate(post.limit()+depthExtra).order(ByteOrder.LITTLE_ENDIAN);

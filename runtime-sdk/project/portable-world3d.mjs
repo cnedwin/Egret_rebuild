@@ -3,6 +3,7 @@ import { createWorldProjectEncoder } from './world3d-frame.mjs';
 import { createPortableFragmentRegistry } from './world3d-custom-fragment.mjs';
 import {createComposableGlslRegistry} from './world3d-glsl-hooks.mjs';
 import { INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC } from './world3d-instances.mjs';
+export {nativeWorldSceneScale} from './world3d-scene-scale.mjs';
 export { loadPortableGlb } from './portable-model.mjs';
 export {createPortableCompressedPage,loadPortableKtx2Page} from './world-etc2-resource.mjs';
 
@@ -41,7 +42,7 @@ const STREAM_FRAME = 0x37443345, EFFECT_STREAM_FRAME = 0x38443345;
 const PORTABLE_HUD = 0x32524745;
 
 /** Opt in per game. A 2D-only bundle never needs to import the World3D renderer. */
-export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false } = {}) {
+export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false } = {}) {
   if (typeof instancing!=='boolean' || typeof transparentMaterials!=='boolean') throw new TypeError('Expected boolean world material options');
   if (typeof composableWorld3D!=='boolean') throw new TypeError('Expected boolean composableWorld3D option');
   if (typeof composableLighting!=='boolean') throw new TypeError('Expected boolean composableLighting option');
@@ -65,6 +66,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('composableTiledLights requires composableLighting and a boolean opt-in');
   if(typeof composableHdrInstances!=='boolean'||(composableHdrInstances&&!composableWorld3D))throw new TypeError('composableHdrInstances requires composableWorld3D');
   if(typeof composableLargeInstances!=='boolean'||(composableLargeInstances&&!composableWorld3D))throw new TypeError('composableLargeInstances requires composableWorld3D');
+  if(typeof composableSceneScale!=='boolean'||(composableSceneScale&&!composablePost))throw new TypeError('scene scale requires composablePost');
   if (composableWorld3D) {
     if (!residentGeometry || !streamGeometry || advancedWorld3D || customFragmentPrograms!==undefined || planarReflection)
       throw new TypeError('composable World3D requires resident streamed geometry without advanced effects');
@@ -92,7 +94,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('customFragmentPrograms requires advancedWorld3D, residentGeometry and streamGeometry');
   const customRegistry=customFragmentPrograms===undefined ? undefined : createPortableFragmentRegistry(customFragmentPrograms);
   const compose = createWorldProjectEncoder({portableSkin:skinning && !advancedWorld3D, allowStreaming:streamGeometry,
-    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection||composableReflection,allowInstancing:instancing,composable:composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,hookRegistry,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances});
+    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection||composableReflection,allowInstancing:instancing,composable:composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,hookRegistry,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,composableSceneScale});
   let recoverable = false, streamed = false;
   return Object.freeze({
     ...(skinning && {skinning:true}),
@@ -113,6 +115,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     ...(composableHdrInstances && {composableHdrInstances:true}),
     ...(composableSsao && {composableSsao:true}),
     ...(composableCustomPost && {composableCustomPost:true}),
+    ...(composableSceneScale && {composableSceneScale:true}),
     ...(advancedWorld3D && {advancedWorld3D:true}),
     ...(customRegistry && {customFragmentPrograms:true}),
     ...(planarReflection && {planarReflection:true}),

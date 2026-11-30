@@ -104,7 +104,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertEqual("runtime-sdk/android/src/audio_jni.c" in members, target == "android")
                     self.assertIn("runtime-sdk/project/portable-run-raster.mjs", members)
                     self.assertIn("runtime-sdk/project/editor-mailbox.mjs", members)
-                    for file in ("native-audio.mjs", "native-audio.d.ts", "native-exact-host.d.ts", "native-world-pages.mjs", "native-atlas-labels.mjs", "native-ui-host.mjs", "world3d-depth-post.mjs", "world3d-glsl-hooks.mjs"):
+                    for file in ("native-audio.mjs", "native-audio.d.ts", "native-exact-host.d.ts", "native-world-pages.mjs", "native-atlas-labels.mjs", "native-ui-host.mjs", "world3d-depth-post.mjs","world3d-scene-scale.mjs", "world3d-glsl-hooks.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)
                     for item in ("NativeTextEditor.h", "NativeTextEditor.m", "NativeEditorCheck.m", "NativeNetwork.h", "NativeNetwork.m"):
                         self.assertEqual("runtime-sdk/ios/app/" + item in members, target == "ios")

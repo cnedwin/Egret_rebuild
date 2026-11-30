@@ -1,0 +1,9 @@
+{
+  "schemaVersion":1,
+  "files":[
+    {"path":"runtime-sdk/project/world3d-scene-scale.mjs","originRole":"First-party measured native viewport and explicit scene-scale wire descriptor; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/project/world3d-scene-scale-fixtures.mjs","originRole":"First-party original post pixel-grid and physical HUD fixture; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/project/world3d-scene-scale.test.mjs","originRole":"First-party native profile admission, recovery and bounds checks; Apache-2.0."}
+  ],
+  "documents":[]
+}

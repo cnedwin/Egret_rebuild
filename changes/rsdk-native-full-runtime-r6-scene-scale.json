@@ -1,0 +1,5 @@
+{
+  "date":"2026-11-30",
+  "en":{"title":"Native World3D scene-only resolution","body":"Negotiate a measured lower-resolution GLES scene inside the linear post pipeline, with full-resolution HUD, same-tick recovery and bounded attachment accounting."},
+  "zh":{"title":"原生 World3D 仅场景分辨率","body":"在 GLES 场景线性后处理中协商测量得到的低分辨率场景，保留全分辨率 HUD、同帧恢复和附件预算。"}
+}

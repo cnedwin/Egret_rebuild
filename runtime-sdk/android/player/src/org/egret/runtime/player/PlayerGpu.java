@@ -34,6 +34,10 @@ final class PlayerGpu {
         try { return worldComposableVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
     }
+    private static native int worldSceneScaleVersionNative();
+    static int worldSceneScaleVersion(){
+        try{return worldSceneScaleVersionNative();}catch(UnsatisfiedLinkError unavailable){return 0;}
+    }
     private static native int worldComposableGlslHooksVersionNative();
     static int worldComposableGlslHooksVersion(){
         try{return worldComposableGlslHooksVersionNative();}

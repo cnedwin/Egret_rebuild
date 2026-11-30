@@ -140,6 +140,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldCompressedEtc2Version",Number(egret_renderer_world_compressed_etc2_version())),"publish ETC2 capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldProgramPrewarmVersion",
                     Number(egret_renderer_world_program_prewarm_version())),"publish native program preparation capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSceneScaleVersion",
+                    Number(egret_renderer_world_scene_scale_version())),"publish scene scale capability");
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;

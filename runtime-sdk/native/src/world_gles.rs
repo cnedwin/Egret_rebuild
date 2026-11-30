@@ -43,6 +43,9 @@ pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 12 }
 /// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}
+/// Independent GLES target scaling; shared parser support alone is not renderer admission.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_scene_scale_version()->u32{1}
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();

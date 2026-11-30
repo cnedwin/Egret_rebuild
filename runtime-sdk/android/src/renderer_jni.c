@@ -79,6 +79,10 @@ JNIEXPORT jint JNICALL METHOD(prepareWorldPrograms)(JNIEnv *env,jclass cls,jlong
     return egret_renderer_prepare_world_programs((EgretRenderer *)(intptr_t)handle,bytes,(size_t)len);
 }
 
+JNIEXPORT jint JNICALL METHOD(worldSceneScaleVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_scene_scale_version();
+}
+
 JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlong handle) {
     return (jlong)egret_renderer_world_geometry_bytes((EgretRenderer *)(intptr_t)handle);
 }

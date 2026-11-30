@@ -136,10 +136,10 @@ final class WorldProjectPacket {
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
             int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1;
             boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false;
-            if(blocks<1 || blocks>9)return -1;
+            if(blocks<1 || blocks>10)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
@@ -158,6 +158,7 @@ final class WorldProjectPacket {
                 else if(order==9&&(n<16||data.getInt(cursor+4)!=count||data.getInt(cursor+8)<0||data.getInt(cursor+8)>count||data.getInt(cursor+12)!=0||16L+72L*data.getInt(cursor+8)!=n))return -1;
                 else if(order==10 && !validTiledLights(data,cursor,n,directCount,reflected))return -1;
                 else if(order==11 && (!postSeen||!validDepthPost(data,cursor,n)))return -1;
+                else if(order==12 && (!postSeen||!validSceneScale(data,cursor,n)))return -1;
                 hookCatalogSeen |= order==8;hookDrawsSeen |= order==9;
                 cursor+=n;last=order;
             }
@@ -335,6 +336,12 @@ final class WorldProjectPacket {
                 cursor+=n;
             }
         }
+    }
+
+    private static boolean validSceneScale(ByteBuffer data,int at,int n){
+        if(n!=24||data.getInt(at+20)!=0)return false;
+        int w=data.getInt(at+4),h=data.getInt(at+8),pw=data.getInt(at+12),ph=data.getInt(at+16);
+        return w>=1&&h>=1&&pw>=1&&ph>=1&&pw<=4096&&ph<=4096&&w<=pw&&h<=ph&&Math.abs((long)w*ph-(long)h*pw)<=pw+ph;
     }
 
     private static boolean validPost(ByteBuffer data,int start,int length){

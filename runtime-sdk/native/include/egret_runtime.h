@@ -34,6 +34,7 @@ int32_t egret_renderer_prepare_world_programs(EgretRenderer *renderer,const uint
 uint32_t egret_renderer_world_program_count(const EgretRenderer *renderer);
 /* Separate trusted project GLSL hook compiler capability, GLES only. */
 uint32_t egret_renderer_world_composable_glsl_hooks_version(void);
+uint32_t egret_renderer_world_scene_scale_version(void);
 /* Committed instance-store allocation and actual accepted-frame native calls.
  * Upload bytes exclude GPU copies and geometry; copy bytes count GPU buffer
  * copies. Draw/triangle counters include World3D main, shadow and reflection

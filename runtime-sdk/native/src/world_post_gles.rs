@@ -5,6 +5,7 @@ use std::ptr;
 const RGBA16F: i32 = 0x881a;
 const HALF_FLOAT: u32 = 0x140b;
 const VERTEX:&[u8]=b"#version 300 es\nout vec2 at;void main(){vec2 p=gl_VertexID==0?vec2(-1,-1):gl_VertexID==1?vec2(3,-1):vec2(-1,3);at=p*.5+.5;gl_Position=vec4(p,0,1);}\n\0";
+const SCALE:&[u8]=b"#version 300 es\nprecision highp float;in vec2 at;uniform sampler2D source;out vec4 color;void main(){color=texture(source,at);}\n\0";
 const DOWN: &[u8] = concat!(
     "#version 300 es\n",
     include_str!("world_post_down.frag"),
@@ -45,6 +46,14 @@ impl Target {
         hdr: bool,
         sampled_depth: bool,
     ) -> Option<Self> {
+        Self::allocate_color(size,depth,if hdr{RGBA16F}else{RGBA8},sampled_depth)
+    }
+
+    unsafe fn allocate_srgb(size:[u32;2])->Option<Self>{
+        Self::allocate_color(size,false,SRGB8_ALPHA8 as i32,false)
+    }
+
+    unsafe fn allocate_color(size:[u32;2],depth:bool,format:i32,sampled_depth:bool)->Option<Self>{
         let mut t = Self {
             size,
             sampled_depth,
@@ -60,12 +69,12 @@ impl Target {
         glTexImage2D(
             TEXTURE_2D,
             0,
-            if hdr { RGBA16F } else { RGBA8 },
+            format,
             w as i32,
             h as i32,
             0,
             RGBA,
-            if hdr { HALF_FLOAT } else { UNSIGNED_BYTE },
+            if format==RGBA16F { HALF_FLOAT } else { UNSIGNED_BYTE },
             ptr::null(),
         );
         glGenFramebuffers(1, &mut t.fb);
@@ -134,6 +143,9 @@ pub(super) struct PostPipeline {
     pyramid: Vec<Target>,
     ldr: Target,
     ao: Target,
+    resolved: Target,
+    scale:u32,
+    scale_loc:i32,
     down: u32,
     compose: u32,
     fxaa: u32,
@@ -148,6 +160,7 @@ impl PostPipeline {
     pub unsafe fn trim(
         &mut self,
         physical: [u32; 2],
+        scaled:bool,
         plan: Option<&WorldPost>,
         depth: Option<&WorldDepthPost>,
     ) {
@@ -156,6 +169,7 @@ impl PostPipeline {
                 || self.pyramid.len() != p.effective_levels(physical) as usize
                 || (self.ldr.fb != 0) != (p.flags & 2 != 0)
                 || self.scene.sampled_depth != depth.is_some()
+                || (self.resolved.fb != 0)!=scaled
                 || (self.ao.fb != 0) != depth.is_some_and(|d| d.ssao_active())
         }) {
             self.scene.destroy();
@@ -165,6 +179,7 @@ impl PostPipeline {
             self.pyramid.clear();
             self.ldr.destroy();
             self.ao.destroy();
+            self.resolved.destroy();
         }
     }
     pub unsafe fn destroy(&self) {
@@ -174,10 +189,11 @@ impl PostPipeline {
         }
         self.ldr.release();
         self.ao.release();
+        self.resolved.release();
         if let Some((_, name, _, _)) = &self.custom {
             glDeleteProgram(*name);
         }
-        for name in [self.down, self.compose, self.fxaa, self.ssao_program] {
+        for name in [self.down, self.compose, self.fxaa, self.ssao_program,self.scale] {
             if name != 0 {
                 glDeleteProgram(name);
             }
@@ -186,6 +202,7 @@ impl PostPipeline {
     pub unsafe fn prepare(
         &mut self,
         physical: [u32; 2],
+        scaled:bool,
         plan: &WorldPost,
         depth: Option<&WorldDepthPost>,
     ) -> bool {
@@ -272,7 +289,13 @@ impl PostPipeline {
             }
             self.fxaa = n;
         }
-        self.trim(physical, Some(plan), depth);
+        if scaled && self.scale==0{
+            let Some(name)=link_program(VERTEX,SCALE) else{return false;};
+            self.scale_loc=glGetUniformLocation(name,b"source\0".as_ptr().cast());
+            if self.scale_loc<0{glDeleteProgram(name);return false;}
+            self.scale=name;
+        }
+        self.trim(physical,scaled,Some(plan),depth);
         if self.scene.fb != 0 {
             return true;
         }
@@ -285,24 +308,28 @@ impl PostPipeline {
             w /= 2;
             h /= 2;
             let Some(t) = Target::allocate([w, h], false, true, false) else {
-                self.trim(physical, None, None);
+                self.trim(physical,false,None,None);
                 return false;
             };
             self.pyramid.push(t);
         }
         if plan.flags & 2 != 0 {
             let Some(t) = Target::allocate(physical, false, false, false) else {
-                self.trim(physical, None, None);
+                self.trim(physical,false,None,None);
                 return false;
             };
             self.ldr = t;
         }
         if depth.is_some_and(|d| d.ssao_active()) {
             let Some(ao) = Target::allocate(physical, false, false, false) else {
-                self.trim(physical, None, None);
+                self.trim(physical,false,None,None);
                 return false;
             };
             self.ao = ao;
+        }
+        if scaled {
+            let Some(t)=Target::allocate_srgb(physical) else{self.trim(physical,false,None,None);return false;};
+            self.resolved=t;
         }
         true
     }
@@ -314,6 +341,7 @@ impl PostPipeline {
         plan: &WorldPost,
         depth: Option<&WorldDepthPost>,
         target: u32,
+        output:[u32;2],
         vao: u32,
     ) -> bool {
         glDisable(BLEND);
@@ -369,7 +397,8 @@ impl PostPipeline {
         }
         glDisable(BLEND);
         let use_fxaa = self.ldr.fb != 0;
-        glBindFramebuffer(FRAMEBUFFER, if use_fxaa { self.ldr.fb } else { target });
+        let final_scene=if self.resolved.fb!=0{self.resolved.fb}else{target};
+        glBindFramebuffer(FRAMEBUFFER, if use_fxaa { self.ldr.fb } else { final_scene });
         glViewport(0, 0, self.scene.size[0] as i32, self.scene.size[1] as i32);
         let (program, locs, uniforms) = if depth.is_some_and(|d| d.source.is_some()) {
             let Some((_, name, locs, uniforms)) = self.custom.as_ref() else {
@@ -441,12 +470,23 @@ impl PostPipeline {
         );
         glDrawArrays(TRIANGLES, 0, 3);
         if use_fxaa {
-            glBindFramebuffer(FRAMEBUFFER, target);
+            glBindFramebuffer(FRAMEBUFFER, final_scene);
             glUseProgram(self.fxaa);
             glActiveTexture(TEXTURE0);
             glBindTexture(TEXTURE_2D, self.ldr.color);
             glUniform1i(self.fxaa_loc, 0);
             glDrawArrays(TRIANGLES, 0, 3);
+        }
+        if self.resolved.fb!=0 {
+            // Finish native-size post and FXAA before reading the sRGB scene
+            // as linear color into the physical-resolution HUD attachment.
+            glBindFramebuffer(FRAMEBUFFER,target);
+            glViewport(0,0,output[0] as i32,output[1] as i32);
+            glUseProgram(self.scale);
+            glActiveTexture(TEXTURE0);
+            glBindTexture(TEXTURE_2D,self.resolved.color);
+            glUniform1i(self.scale_loc,0);
+            glDrawArrays(TRIANGLES,0,3);
         }
         for i in 0..=3 {
             glActiveTexture(TEXTURE0 + i);

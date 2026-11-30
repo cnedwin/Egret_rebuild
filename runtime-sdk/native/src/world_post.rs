@@ -98,9 +98,42 @@ impl WorldPost {
         Some(bytes)
     }
 }
+/// RSL1 binds an explicit reduced-resolution 3D scene to one measured physical HUD surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WorldSceneScale {
+    pub size: [u32; 2],
+    pub physical: [u32; 2],
+}
+impl WorldSceneScale {
+    pub fn parse(bytes: &[u8]) -> Option<Self> {
+        if bytes.len()!=24 || bytes.get(..4)?!=b"RSL1" {return None;}
+        let word=|at|u32::from_le_bytes(bytes[at..at+4].try_into().unwrap());
+        let [w,h,pw,ph]=[word(4),word(8),word(12),word(16)];
+        let aspect=(i64::from(w)*i64::from(ph)-i64::from(h)*i64::from(pw)).abs();
+        if word(20)!=0 || [w,h,pw,ph].iter().any(|d| !(1..=4096).contains(d)) ||
+            w>pw || h>ph || aspect>i64::from(pw)+i64::from(ph) {return None;}
+        Some(Self{size:[w,h],physical:[pw,ph]})
+    }
+    pub fn target(&self, physical:[u32;2])->Option<[u32;2]> {
+        (self.physical==physical).then_some(self.size)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scene_scale_is_bounded_and_bound_to_actual_surface() {
+        let mut bytes=Vec::from(*b"RSL1");
+        for value in [720u32,480,1440,960,0]{bytes.extend(value.to_le_bytes());}
+        let scale=WorldSceneScale::parse(&bytes).unwrap();
+        assert_eq!(scale.target([1440,960]),Some([720,480]));
+        assert_eq!(scale.target([1441,960]),None);
+        for (offset,value) in [(4,0u32),(4,1441),(8,10),(12,4097),(16,0),(20,1)] {
+            let mut bad=bytes.clone();bad[offset..offset+4].copy_from_slice(&value.to_le_bytes());
+            assert!(WorldSceneScale::parse(&bad).is_none());
+        }
+        for end in 0..24{assert!(WorldSceneScale::parse(&bytes[..end]).is_none());}
+    }
     #[test]
     fn finite_post_bounds_and_exact_target_bytes() {
         let mut bytes = [0u8; 48];

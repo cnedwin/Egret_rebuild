@@ -330,6 +330,7 @@ public final class JavetProjectScripts extends ScriptSession {
             try{return pages.publishEtc2(id,packet);}catch(RuntimeException refused){return false;}
         }
         @V8Function public int worldComposableVersion() { return PlayerGpu.worldComposableVersion(); }
+        @V8Function public int worldSceneScaleVersion(){return PlayerGpu.worldSceneScaleVersion();}
         @V8Function public int worldComposableGlslHooksVersion(){return PlayerGpu.worldComposableGlslHooksVersion();}
         @V8Function public int projectViewportVersion() { return owner.projectViewportVersion(); }
         @V8Function public String projectViewport() { return owner.projectViewport(); }
