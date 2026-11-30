@@ -70,6 +70,7 @@ declare module '@egret/native-world3d' {
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
     readonly advancedWorld3D?: true;
+    readonly transparentMaterials?: true;
     encode(hud:Uint8Array,pages:ReadonlyMap<object,number>,epoch?:number,previousFrameId?:number,dataPages?:ReadonlyMap<object,number>):Uint8Array;
     /** Reconstruct the current delta at the original tick after the host loses its geometry. */
     recover?(epoch:number,frameId:number):Uint8Array;
@@ -88,6 +89,8 @@ declare module '@egret/native-world3d' {
       streamGeometry?:boolean;
       /** Opt into advanced lighting and transparent EGR3–6 HUDs on compatible native renderers. */
       advancedWorld3D?:boolean;
+      /** Android v8 only: normal alpha-blended Standard materials with depth writes disabled and no cast shadows. */
+      transparentMaterials?:boolean;
     }>):PortableWorldView;
   /** Keep this owner alive while its fixed pages are in use; dispose it when the view closes. */
   export function loadPortableGlb(assets:PlayerAssets,path:string,options?:Readonly<{

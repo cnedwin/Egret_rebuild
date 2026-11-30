@@ -43,6 +43,7 @@ pub const SCISSOR_TEST: u32 = 0x0c11;
 pub const ONE: u32 = 1;
 pub const DST_COLOR: u32 = 0x0306;
 pub const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
+pub const SRC_ALPHA: u32 = 0x0302;
 pub const DITHER: u32 = 0x0bd0;
 pub const STATIC_DRAW: u32 = 0x88e4;
 pub const DEPTH_BUFFER_BIT: u32 = 0x0100;
@@ -123,6 +124,7 @@ extern "C" {
     pub fn glReadBuffer(buffer: u32);
     pub fn glPolygonOffset(factor: f32, units: f32);
     pub fn glDepthFunc(func: u32);
+    pub fn glDepthMask(flag: u8);
     pub fn glFrontFace(winding: u32);
     pub fn glCullFace(face: u32);
     pub fn glEnable(capability: u32);

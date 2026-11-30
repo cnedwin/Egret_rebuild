@@ -29,7 +29,7 @@ function shadowMatrix(light) {
 }
 
 /** Keep the ordinary envelope unchanged. LIT1 follows its draw table and describes the same game tick. */
-export function planWorldLighting(scene, list, shadows) {
+export function planWorldLighting(scene, list, shadows, allowTransparent = false) {
   const fog = scene.fog, points = list.pointLights;
   const sun = list.directionalLights[0], fill = list.directionalLights[1];
   if (fog && fog.kind !== 'exponential') refuse('expected exponential fog');
@@ -39,9 +39,10 @@ export function planWorldLighting(scene, list, shadows) {
       (shadows.mapSize & (shadows.mapSize - 1)) !== 0)) refuse('invalid shadow map size');
   if (shadows && (fill?.castShadow || points.some(light => light.castShadow))) refuse('only one directional shadow map');
   const size = shadows && sun?.castShadow && list.shadowCasters.length ? shadows.mapSize : 0;
-  if (!fog && !points.length && !size && !fill) return { items: list.opaque };
+  const activeItems = allowTransparent && list.transparent.length ? [...list.opaque,...list.transparent] : list.opaque;
+  if (!fog && !points.length && !size && !fill) return { items: activeItems };
 
-  let items = list.opaque, active = items.length, casters;
+  let items = activeItems, active = items.length, casters;
   const matrix = size ? shadowMatrix(sun) : undefined;
   if (matrix) {
     const planes = frustumFromMatrix(new Float32Array(24), matrix);

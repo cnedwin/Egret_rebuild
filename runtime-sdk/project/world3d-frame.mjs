@@ -139,7 +139,7 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent) {
   if (mesh instanceof InstancedMesh3D || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
@@ -147,13 +147,15 @@ function supportedDraw({ mesh, material: m, geometry, start, count }) {
   // Normal-mapped meshes without authored tangents use the browser's UV derivative basis.
   if (m.normalMap && geometry.getAttribute('tangent')) reject('authored tangents with a normal map');
   if (m.vertexColors && !geometry.getAttribute('color')) reject('missing vertex color attribute');
+  const blended=m.alphaMode === 'blend';
+  if (blended && (!allowTransparent || m.depthWrite || mesh.castShadow ||
+      !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || m.softness))
+    reject('unsupported transparent Standard material (requires opt-in, depth-write off and castShadow=false)');
   if (
     m.shading !== 'standard' ||
     (m.side !== 'front' && m.side !== 'double') ||
-    m.alphaMode !== 'opaque' ||
-    m.opacity !== 1 ||
+    (!blended && (m.alphaMode !== 'opaque' || m.opacity !== 1 || !m.depthWrite)) ||
     !m.depthTest ||
-    !m.depthWrite ||
     m.blending !== 'normal' ||
     !m.toneMapped ||
     m.flatShading ||
@@ -220,7 +222,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false } = {}) {
+  if (allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
+    reject('transparent materials require the advanced streamed profile');
   const cache = new WeakMap(),
     list = new RenderList3D();
   // This profile draws individual objects and only shares the underlying GPU geometry.
@@ -245,11 +249,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     camera.aspect = width / height;
     list.build(scene, camera);
     if (
-      list.transparent.length ||
-      list.opaque.length > 4096
+      (!allowTransparent && list.transparent.length) ||
+      list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const {items, bytes: lighting} = planWorldLighting(scene, list, shadows);
+    const {items, bytes: lighting} = planWorldLighting(scene, list, shadows, allowTransparent);
     const lightingBytes = lighting?.byteLength ?? 0;
     const streamedMaterials = portableSkin && items.some(({ material }) => material.vertexColors ||
       material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
@@ -279,7 +283,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     let reusedCount = 0, reusedBytes = 0;
     const base = previous?.format === format ? acknowledged : undefined;
     for (const item of items) {
-      supportedDraw(item);
+      supportedDraw(item,allowTransparent);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
       if (skeleton) {
@@ -393,7 +397,10 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       v.setFloat32(offset + 84, item.material.metallic, true);
       if (extended) {
         v.setUint32(offset + 88, texturePage(item.material.map, item.geometry, pages, 'srgb'), true);
-        v.setUint32(offset + 92, (item.material.side === 'double' ? 1 : 0) | (item.material.vertexColors ? 2 : 0), true);
+        // v8 reserves flag bit 2 for normal blending and high 24 bits for
+        // UNORM opacity in E3D7 only. Existing opaque draws keep their bytes.
+        const alpha = item.material.alphaMode==='blend' ? 4 | (Math.round(item.material.opacity * 0xffffff) << 8) : 0;
+        v.setUint32(offset + 92, (item.material.side === 'double' ? 1 : 0) | (item.material.vertexColors ? 2 : 0) | alpha, true);
       }
       if (skinFormat) {
         v.setUint32(offset + 96, texturePage(item.material.metallicRoughnessMap, item.geometry, dataPages, 'linear'), true);

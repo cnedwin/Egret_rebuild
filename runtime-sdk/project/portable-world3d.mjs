@@ -12,18 +12,21 @@ const STREAM_FRAME = 0x37443345;
 const PORTABLE_HUD = 0x32524745;
 
 /** Opt in per game. A 2D-only bundle never needs to import the World3D renderer. */
-export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false } = {}) {
+export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false } = {}) {
   if (typeof currentView !== 'function') throw new TypeError('Expected a portable World3D view callback');
   if (typeof skinning !== 'boolean') throw new TypeError('Expected a boolean portable skinning option');
   if (typeof residentGeometry !== 'boolean') throw new TypeError('Expected a boolean residentGeometry option');
   if (typeof advancedWorld3D !== 'boolean') throw new TypeError('Expected a boolean advancedWorld3D option');
+  if (typeof transparentMaterials !== 'boolean' || (transparentMaterials && !(advancedWorld3D && residentGeometry && streamGeometry)))
+    throw new TypeError('transparentMaterials requires advancedWorld3D, residentGeometry and streamGeometry');
   if (typeof streamGeometry !== 'boolean' || (streamGeometry && !(residentGeometry && (skinning || advancedWorld3D))))
     throw new TypeError('streamGeometry requires both residentGeometry and either skinning or advancedWorld3D');
   const compose = createWorldProjectEncoder({portableSkin:skinning && !advancedWorld3D, allowStreaming:streamGeometry,
-    advancedStream:advancedWorld3D && streamGeometry});
+    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials});
   let recoverable = false, streamed = false;
   return Object.freeze({
     ...(advancedWorld3D && {advancedWorld3D:true}),
+    ...(transparentMaterials && {transparentMaterials:true}),
     encode(hud, pages, epoch, previousFrameId, dataPages) {
       recoverable = false;
       streamed = false;
