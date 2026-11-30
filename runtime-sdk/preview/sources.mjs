@@ -16,6 +16,7 @@ const common = new Set([
   'knowledge-base/en/docs/rsdk-developer-preview.md', 'knowledge-base/Cns/docs/rsdk-developer-preview.md',
   'runtime-sdk/examples/portable-skin/source.mjs', 'examples/play/roll3d.mjs',
   'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
+  'runtime-sdk/native/src/world_water_vertex.glsl', 'runtime-sdk/native/src/world_water_normal.glsl', 'runtime-sdk/native/src/world_water_fragment.glsl',
   'runtime-sdk/android/player/v8/project-bootstrap.js', 'runtime-sdk/preview/verify.mjs'
 ]);
 for (const pkg of ['contracts', 'runtime', 'engine', 'project', 'spine']) {
