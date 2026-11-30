@@ -50,6 +50,14 @@ pub(crate) fn capacity_with_scene_scale(
     physical:[u32;2],scene:[u32;2],world_depth:bool,shadow_size:u32,reflection:Option<[u32;2]>,
     post:Option<&crate::world_post::WorldPost>,ssao:bool,effects:&[ProjectEffect],batches:&[Batch],
 )->Option<(usize,usize)>{
+    capacity_with_scene_scale_extra(physical,scene,world_depth,shadow_size,reflection,post,ssao,effects,batches,0)
+}
+/// The coded HUD owns one separate physical RGBA8 plane on GLES, and
+/// optionally a readable world plane on Metal. Charge before any allocation.
+pub(crate) fn capacity_with_scene_scale_extra(
+    physical:[u32;2],scene:[u32;2],world_depth:bool,shadow_size:u32,reflection:Option<[u32;2]>,
+    post:Option<&crate::world_post::WorldPost>,ssao:bool,effects:&[ProjectEffect],batches:&[Batch],extra_planes:usize,
+)->Option<(usize,usize)>{
     if post.is_some()&&!world_depth || ssao&&post.is_none() || scene!=physical&&post.is_none(){return None;}
     if scene[0]==0||scene[1]==0||scene[0]>physical[0]||scene[1]>physical[1]{return None;}
     let depth_bytes = u64::from(shadow_size).checked_mul(u64::from(shadow_size))?.checked_mul(4)?;
@@ -68,7 +76,7 @@ pub(crate) fn capacity_with_scene_scale(
         .checked_mul(u64::from(physical[1]))?
         .checked_mul(4)?;
     let available = (WORKING_SET_BYTES.checked_sub(reserved)?.checked_div(plane_bytes)? as usize)
-        .checked_sub(1 + usize::from(world_depth && post.is_none()))?;
+        .checked_sub(1 + usize::from(world_depth && post.is_none()) + extra_planes)?;
     let (mut active, mut needed) = (0usize, 0usize);
     if !effects.is_empty() {
         for batch in batches {
@@ -94,6 +102,14 @@ pub(crate) fn capacity_with_scene_scale(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coded_planes_charge_the_actual_physical_working_set() {
+        assert_eq!(capacity_with_scene_scale_extra([2048,2048],[2048,2048],true,0,None,None,false,&[],&[],2), Some((0,0)));
+        assert_eq!(capacity_with_scene_scale_extra([2048,2048],[2048,2048],true,0,None,None,false,&[],&[],3), None);
+        assert_eq!(capacity_with_scene_scale_extra([4096,4096],[4096,4096],false,0,None,None,false,&[],&[],0), Some((0,0)));
+        assert_eq!(capacity_with_scene_scale_extra([4096,4096],[4096,4096],false,0,None,None,false,&[],&[],1), None);
+    }
 
     fn marker(policy: u32, first: i32) -> Batch {
         Batch {

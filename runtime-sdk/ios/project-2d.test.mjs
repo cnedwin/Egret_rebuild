@@ -1,9 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {Bitmap,copyImageData2DPixels,createAssetRef,createAssetType,createEngine,createImageData2D,createTexture,isTexture,Sprite} from '@egret/engine';
 import {createIosScene} from './scene.mjs';
 import {createPortableScene} from '../project/portable-scene.mjs';
+import {writeIndependentLayerCorpora} from './check-metal-project.mjs';
+
+test('Metal layer corpora preserve independently captured packets with the same local filenames',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'egret-metal-layer-corpora-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  await writeIndependentLayerCorpora(dir);
+  const staticBake=readFileSync(join(dir,'static-layers','bake-a1.bin'));
+  const worldBake=readFileSync(join(dir,'layered-world','bake-a1.bin'));
+  // LBK1 wraps a compact EGR2 frame. The original image is one textured
+  // quad (slot 1); the mixed-world bake is two independent solid quads.
+  for(const packet of [staticBake,worldBake]){
+    assert.equal(packet.toString('ascii',0,4),'LBK1');
+    assert.equal(packet.toString('ascii',24,28),'EGR2');
+  }
+  assert.equal(staticBake.readUInt32LE(44),1);
+  assert.equal(staticBake[48],1);
+  assert.equal(worldBake.readUInt32LE(44),2);
+  assert.equal(worldBake[48],0);
+  for(const name of ['bake-a1.bin','bake-a2.bin','restore-a2.bin'])
+    assert.notDeepEqual(readFileSync(join(dir,'static-layers',name)),readFileSync(join(dir,'layered-world',name)));
+  for(const [corpus,manifest] of [
+    ['static-layers','native-static-layers.json'],
+    ['layered-world','native-layered-world-hud.json'],
+    ['layered-tint','native-layered-tint-integration.json'],
+    ['coded-color','native-coded-ui.json'],
+  ]) {
+    const input=JSON.parse(readFileSync(join(dir,corpus,manifest),'utf8'));
+    assert.ok(input.operations?.length||input.cases?.length);
+    for(const operation of input.operations??input.cases)
+      if(operation.file)assert.ok(readFileSync(join(dir,corpus,operation.file)).length);
+  }
+});
 
 async function openEffect(host) {
   const engine=await createEngine({host}), scope=engine.createScope();

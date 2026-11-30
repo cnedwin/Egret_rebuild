@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/project_layer_gles.rs",
+      "originRole": "Original EGL-owner GPU retained target allocation, bounded linear composition, and explicit completion/retirement. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

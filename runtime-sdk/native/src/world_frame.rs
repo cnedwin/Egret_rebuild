@@ -171,6 +171,11 @@ pub(crate) struct WorldFrame<'a> {
     pub instance_updates: Vec<InstanceUpdate>,
     pub large_instance_profile:bool,
     pub overlay: &'a [u8],
+    // LFR2 is only an E3DB HUD suffix. Retain its full wire charge independently
+    // from the inner EGR bytes used by the existing compositor.
+    pub layer_placements: Option<Vec<crate::project_layers::LayerPlacement>>,
+    pub coded_hud:bool,
+    overlay_wire_bytes:usize,
 }
 
 // E3D9 and E3DA have a separate bounded instance lane; matrices and colors are row ranges
@@ -499,7 +504,7 @@ impl<'a> WorldFrame<'a> {
         } else if self.batches.is_none() { return Ok(()); }
         let draw_bytes = match self.format { INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => INSTANCE_DRAW_BYTES, SKIN_MAGIC => SKIN_DRAW_BYTES, TEXTURED_MAGIC => TEXTURED_DRAW_BYTES, _ => DRAW_BYTES };
         let limit = if self.segmented_geometry {SEGMENTED_LIMIT} else {match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT }};
-        let mut size = FRAME_HEADER + self.pose_bytes + self.overlay.len() + self.draws.len() * draw_bytes;
+        let mut size = FRAME_HEADER + self.pose_bytes + self.overlay_wire_bytes + self.draws.len() * draw_bytes;
         // E3D7 has separate wire and residency limits and never rebuilds an oversized packet.
         if self.batches.is_some() { size = 0; }
         if self.retain_undrawn {
@@ -608,7 +613,15 @@ impl<'a> WorldFrame<'a> {
             return None;
         }
         let hud_offset = bytes.len().checked_sub(word(bytes, 8) as usize)?;
-        let overlay = &bytes[hud_offset..];
+        let wire_overlay=&bytes[hud_offset..];
+        let (overlay,layer_placements,coded_hud)=if wire_overlay.starts_with(b"LFR2"){
+            if magic!=COMPOSABLE_MAGIC{return None;}
+            let (body,rows)=crate::project_layers::decode_world_hud(wire_overlay).ok()?;
+            (body,Some(rows),false)
+        }else if wire_overlay.starts_with(b"CBR1"){
+            if magic!=COMPOSABLE_MAGIC{return None;}
+            (crate::coded_color_frame::decode(wire_overlay,0)?,None,true)
+        }else{(wire_overlay,None,false)};
         // E3DA v1 is the common simple-light profile, independent of the
         // advanced GLES-only lighting/FX and advanced HUD revisions.
         if magic==MIXED_MAGIC && (lighting_bytes!=0 || !overlay.starts_with(b"EGR2")) { return None; }
@@ -827,7 +840,7 @@ impl<'a> WorldFrame<'a> {
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
-            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, large_instance_profile, overlay,
+            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, large_instance_profile, overlay,layer_placements,coded_hud,overlay_wire_bytes:wire_overlay.len(),
         })
     }
 }

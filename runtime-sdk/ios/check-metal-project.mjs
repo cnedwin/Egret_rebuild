@@ -31,6 +31,9 @@ import {writeIblFixtures} from '../project/world3d-ibl-fixtures.mjs';
 import {writeAdvancedShadowFixtures} from '../project/world3d-advanced-shadow-fixtures.mjs';
 import {writeWorldSurfaceFixtures} from '../project/world3d-surface-fixtures.mjs';
 import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
+import {writeStaticLayerFixtures} from '../scene/project-static-layer-fixtures.mjs';
+import {writeLayeredWorldFixtures,writeLayeredTintIntegrationFixtures} from '../scene/project-layer-worldhud-fixtures.mjs';
+import {writeCodedColorFixtures} from '../scene/coded-color-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -169,6 +172,21 @@ async function writeFixtures(dir) {
   writeFileSync(join(dir,'cases.json'),JSON.stringify(cases));
 }
 
+// Fixture filenames are local to a corpus, not global identifiers. In
+// particular, the static and mixed-world tests deliberately both bake "a1".
+export async function writeIndependentLayerCorpora(dir) {
+  for (const [name,write] of [
+    ['static-layers',writeStaticLayerFixtures],
+    ['layered-world',writeLayeredWorldFixtures],
+    ['layered-tint',writeLayeredTintIntegrationFixtures],
+    ['coded-color',writeCodedColorFixtures],
+  ]) {
+    const corpus=join(dir,name);
+    mkdirSync(corpus);
+    await write(corpus);
+  }
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dirname,'../..');
   const dir = mkdtempSync(join(tmpdir(),'egret-metal-project-'));
@@ -200,6 +218,7 @@ if (import.meta.main) {
     // actual independent packets and probes in separate corpus directories.
     const spineTintDir=join(dir,'spine-tint');
     mkdirSync(spineTintDir); await writeSpineTintFixtures(spineTintDir);
+    await writeIndependentLayerCorpora(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});

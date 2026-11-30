@@ -51,6 +51,24 @@ export function createHostServices(native, lifetime) {
     });
   }
 
+  // Retained layer operations cross as bounded binary packets. They share
+  // the existing session request IDs and replies, not another host service.
+  // Once issued, await the actual owner acknowledgement even if a layer is
+  // disposed: the planner must retire a late accepted target. Host close
+  // still cancels requests and destroys that renderer generation.
+  async function callLayer(action, packet) {
+    lifetime.throwIfAborted();
+    if(!['egret.layerBake','egret.layerRelease','egret.layerReady'].includes(action)||typeof native.hostStartLayer!=='function'||
+      !(packet instanceof ArrayBuffer)||packet.byteLength<16||packet.byteLength>24+24+4096*88)
+      throw new TypeError('Invalid native layer request');
+    if(requests.size>=32||sequence===0x7fffffff)throw new RangeError('Host request capacity reached');
+    const id=++sequence;
+    return new Promise((resolve,reject)=>{
+      requests.set(id,{resolve,reject});
+      try{if(!native.hostStartLayer(id,action,packet))throw new Error('Native layer request unavailable');}
+      catch(error){release(id);reject(error);}
+    });
+  }
   function hostResult(id, ok) {
     const request = release(id);
     if (!request) return;
@@ -61,5 +79,5 @@ export function createHostServices(native, lifetime) {
       request.resolve(JSON.parse(text));
     } catch (error) { request.reject(error); }
   }
-  return {host: Object.freeze({call}), hostResult};
+  return {host: Object.freeze({call}), hostResult, callLayer};
 }

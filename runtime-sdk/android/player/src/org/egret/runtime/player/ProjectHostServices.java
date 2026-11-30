@@ -64,6 +64,13 @@ public final class ProjectHostServices {
         return true;
     }
 
+    @FunctionalInterface interface LayerHandler {Runnable begin(byte[] packet, Reply reply);}
+    synchronized boolean startLayer(int id,byte[] packet,LayerHandler handler){
+        if(closed||id<=0||requests.containsKey(id)||requests.size()>=32||packet==null||
+                packet.length<16||packet.length>24+24+4096*88)return false;
+        Request request=new Request();requests.put(id,request);
+        ui.execute(()->dispatch(id,request,(ignored,reply)->handler.begin(packet,reply),null));return true;
+    }
     private void dispatch(int id, Request request, Handler handler, String json) {
         synchronized (this) { if (requests.get(id) != request) return; }
         Reply reply = new Reply() {

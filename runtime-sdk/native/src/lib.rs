@@ -21,6 +21,15 @@ mod gles;
 mod project_color;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod project_target_budget;
+// Retained-layer wire/ownership contract is compiled ahead of opt-in GPU
+// backends. It is not a host capability or renderer version on its own.
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
+#[allow(dead_code)]
+mod project_layers;
+#[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
+mod coded_color_frame;
+#[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
+mod project_layer_ffi;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod project_gles;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]

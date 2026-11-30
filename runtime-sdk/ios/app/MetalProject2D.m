@@ -9,7 +9,7 @@ typedef struct {
     vector_int4 logicalTrim;
     float opacity;
     int32_t turn;
-    uint32_t linearFilter;
+    uint32_t linearFilter,codedOutput;
 } ProjectDraw;
 
 typedef struct {
@@ -28,6 +28,9 @@ typedef struct {
     EgretAffineClip2D clips[MaxAffineClips];
 } ClipParams;
 _Static_assert(sizeof(ClipParams)==332,"Metal affine clip uniform block layout");
+
+typedef struct {vector_float4 rectangle,bounds,multiply,add;vector_float2 viewport;uint32_t hasEffect,reserved;} LayerParams;
+_Static_assert(sizeof(LayerParams)==80 && sizeof(EgretLayerPlacement2D)==72,"Metal retained layer uniform layout");
 
 enum { Normal, Add, Multiply, Screen, Replace };
 enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
@@ -71,14 +74,14 @@ static id<MTLRenderCommandEncoder> begin(id<MTLCommandBuffer> command, id<MTLTex
     return [command renderCommandEncoderWithDescriptor:pass];
 }
 
-static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> lib,
-                                           NSString *vertex, NSString *fragment, int blend, NSError **error) {
+static id<MTLRenderPipelineState> pipelineWithFormat(id<MTLDevice> device, id<MTLLibrary> lib,
+                                           NSString *vertex, NSString *fragment, int blend, MTLPixelFormat format,NSError **error) {
     MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
     desc.vertexFunction = [lib newFunctionWithName:vertex];
     desc.fragmentFunction = [lib newFunctionWithName:fragment];
     if (!desc.vertexFunction || !desc.fragmentFunction) { fail(error,@"Missing project shader function"); return nil; }
     MTLRenderPipelineColorAttachmentDescriptor *color = desc.colorAttachments[0];
-    color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+    color.pixelFormat = format;
     color.blendingEnabled = blend != Replace;
     color.sourceRGBBlendFactor = blend == Multiply ? MTLBlendFactorDestinationColor : MTLBlendFactorOne;
     color.sourceAlphaBlendFactor = MTLBlendFactorOne;
@@ -88,11 +91,21 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     return [device newRenderPipelineStateWithDescriptor:desc error:error];
 }
 
+static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> library,NSString *vertex,NSString *fragment,int blend,NSError **error){
+    return pipelineWithFormat(device,library,vertex,fragment,blend,MTLPixelFormatBGRA8Unorm_sRGB,error);
+}
+
+@interface MetalProject2D ()
+- (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
+    pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
+    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count codedOutput:(BOOL)coded error:(NSError **)error;
+@end
 @implementation MetalProject2D {
     id<MTLDevice> _device;
     id<MTLLibrary> _library;
     id<MTLBuffer> _premultipliedCodes;
-    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite;
+    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite, _layers,_codedDraw;
     NSMutableArray<id<MTLTexture>> *_planes;
 }
 
@@ -205,8 +218,38 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
 }
 
 - (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
-    loadExistingColor:(BOOL)loadExistingColor
-       command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
+    loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
+    pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
+    return [self encode:scene decoder:decoder target:target loadExistingColor:loadExistingColor command:command
+          pages:pages layerTextures:nil layerPlacements:NULL layerCount:0 error:error];
+}
+- (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
+    pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
+    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count error:(NSError **)error {
+    return [self encode:scene decoder:decoder target:target loadExistingColor:loadExistingColor command:command pages:pages
+        layerTextures:layers layerPlacements:placements layerCount:count codedOutput:NO error:error];
+}
+- (BOOL)encodeCoded:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
+    return [self encode:scene decoder:decoder target:target loadExistingColor:NO command:command pages:pages
+        layerTextures:nil layerPlacements:NULL layerCount:0 codedOutput:YES error:error];
+}
+- (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
+    pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
+    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count codedOutput:(BOOL)coded error:(NSError **)error {
+    if(coded){
+        if(count||loadExistingColor||scene->effect_count||scene->auxiliary_count||target.pixelFormat!=MTLPixelFormatBGRA8Unorm)
+            return fail(error,@"Invalid native coded UI target");
+        if(!_codedDraw)_codedDraw=pipelineWithFormat(_device,_library,@"projectVertex",@"projectFragment",Normal,MTLPixelFormatBGRA8Unorm,error);
+        if(!_codedDraw)return NO;
+    }
+    if(count){
+        if((loadExistingColor&&scene->clear_rgba[3]!=0)||!placements||count!=layers.count||count>512)return fail(error,@"Invalid retained layer placements");
+        if(!_layers)_layers=pipeline(_device,_library,@"retainedLayerVertex",@"retainedLayerFragment",Normal,error);
+        if(!_layers)return NO;
+    }
     if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
     size_t darkCount=0;
     const EgretDarkColor2D *darkSource=egret_frame2d_get_vertex_darks(decoder,&darkCount);
@@ -235,9 +278,27 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
         length:scene->vertex_count*sizeof(*scene->lights) options:MTLResourceStorageModeShared];
     if ((scene->vertex_count && !vertices) || (scene->index_count && !indices) || (scene->lights && !lights))
         return fail(error,@"Cannot allocate project geometry");
-    MTLClearColor clear = MTLClearColorMake(linear(scene->clear_rgba[0]),linear(scene->clear_rgba[1]),
-                                            linear(scene->clear_rgba[2]),1);
+    double alpha=scene->clear_rgba[3]/255.0;
+    MTLClearColor clear = coded?MTLClearColorMake(scene->clear_rgba[0]/255.0*alpha,scene->clear_rgba[1]/255.0*alpha,
+        scene->clear_rgba[2]/255.0*alpha,alpha):
+        MTLClearColorMake(linear(scene->clear_rgba[0])*alpha,linear(scene->clear_rgba[1])*alpha,linear(scene->clear_rgba[2])*alpha,alpha);
     id<MTLRenderCommandEncoder> encoder = begin(command,target,loadExistingColor ? MTLLoadActionLoad : MTLLoadActionClear,clear);
+    if(count&&encoder){
+        [encoder setRenderPipelineState:_layers];
+        [encoder setScissorRect:(MTLScissorRect){0,0,target.width,target.height}];
+        for(size_t i=0;i<count;i++){
+            const EgretLayerPlacement2D *row=&placements[i];
+            LayerParams p={.viewport={(float)target.width,(float)target.height},.hasEffect=row->has_effect};
+            memcpy(&p.rectangle,row->rectangle,sizeof(row->rectangle));
+            memcpy(&p.bounds,row->edges,sizeof(row->edges));
+            memcpy(&p.multiply,row->multiply,sizeof(row->multiply));
+            memcpy(&p.add,row->add,sizeof(row->add));
+            [encoder setVertexBytes:&p length:sizeof(p) atIndex:0];
+            [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
+            [encoder setFragmentTexture:layers[i] atIndex:0];
+            [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+        }
+    }
     NSUInteger depth = 0;
     BOOL bindGeometry = YES;
     const EgretAffineClip2D *lastClips=NULL;
@@ -290,14 +351,15 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
             bindGeometry = NO;
         }
         int blend = draw->policy & EGRET_2D_SCREEN ? Screen : (draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal));
-        [encoder setRenderPipelineState:twoColor?_tintDraw[blend]:_draw[blend]];
+        if(coded&&(draw->policy&~EGRET_2D_LINEAR)){[encoder endEncoding];return fail(error,@"Coded UI only admits normal source-over");}
+        [encoder setRenderPipelineState:coded?_codedDraw:(twoColor?_tintDraw[blend]:_draw[blend])];
         if(twoColor){
             const EgretMaterialTint2D neutral={{1,1,1,1},{0,0,0}};
             const EgretMaterialTint2D *tint=egret_frame2d_get_command_tint(decoder,i);
             [encoder setFragmentBytes:tint?:&neutral length:sizeof(neutral) atIndex:3];
         }
         [encoder setScissorRect:scissor(draw->scissor)];
-        ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR};
+        ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR,.codedOutput=coded?1u:0u};
         memcpy(&p.region,draw->region,sizeof(p.region));
         memcpy(&p.logicalTrim,draw->logical_trim,sizeof(p.logicalTrim));
         [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];

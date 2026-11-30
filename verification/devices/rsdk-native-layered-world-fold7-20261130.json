@@ -1,0 +1,987 @@
+{
+  "schemaVersion": 1,
+  "scope": "Native signed trimmed-V8 standalone Android E3DB World3D with nested retained HUD and physical recovery; no GPU timing or human input claim",
+  "status": "passed",
+  "date": "2026-11-30T14:45:27.525Z",
+  "nativeSource": "9f9715974bb101883a9891acb2765364b8b1378f",
+  "gameHostSource": "894fba076708ec90f419e28d212b0298d8c9d809",
+  "artifact": {
+    "bytes": 64690559,
+    "sha256": "bf66a1befe0231cab0706b7c58e302be1a054b5e5abf785f9dcaa5e7d7fda22d"
+  },
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true,
+    "input": "Android shell injected taps, not human input"
+  },
+  "initialAttempt": {
+    "status": "failed",
+    "date": "2026-11-30T14:42:46.458Z",
+    "artifact": {
+      "bytes": 64690559,
+      "sha256": "bf66a1befe0231cab0706b7c58e302be1a054b5e5abf785f9dcaa5e7d7fda22d"
+    },
+    "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n0 !== 296\n",
+    "reason": "Private QA driver incorrectly compared unsampled sampledWorldGeometryBytes=0 (sampledFrameId=-1) against previous sampled 296 bytes after fresh context. Same signed APK rerun used actual cumulative geometry bridge byte/packet counts and exact visual checks; renderer not modified."
+  },
+  "cases": [
+    {
+      "name": "world-layer",
+      "state": {
+        "id": 1,
+        "name": "world-layer",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            1,
+            1,
+            0,
+            0,
+            255,
+            3
+          ],
+          [
+            3,
+            3,
+            255,
+            0,
+            0,
+            3
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            187,
+            3
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            3
+          ]
+        ],
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 176
+        },
+        "tickUpdates": 0,
+        "acks": 1,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 125,
+      "residentPages": 0,
+      "uploads": 0,
+      "releases": 0,
+      "replacedPages": 0,
+      "geometryBridgeBytes": 332,
+      "geometryBatchPackets": 1,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "b04b01fc5b6325e7a4585ea91dfa530ae479e13c220cec84c7755a8709683b05",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              255,
+              0,
+              0
+            ],
+            "expected": [
+              255,
+              0,
+              0
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              955,
+              224
+            ],
+            "actual": [
+              0,
+              188,
+              187
+            ],
+            "expected": [
+              0,
+              188,
+              187
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              872,
+              287
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "lit-placement",
+      "state": {
+        "id": 2,
+        "name": "lit-placement",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            3,
+            3,
+            188,
+            0,
+            137,
+            3
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            187,
+            3
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            3
+          ]
+        ],
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 176
+        },
+        "tickUpdates": 1,
+        "acks": 1,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 689,
+      "residentPages": 0,
+      "uploads": 0,
+      "releases": 0,
+      "replacedPages": 0,
+      "geometryBridgeBytes": 332,
+      "geometryBatchPackets": 1,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "4838fcf5b63432375fbccf94cc84aefb0de9141da1730f79b685d9a873d8c70c",
+        "probes": [
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              188,
+              0,
+              137
+            ],
+            "expected": [
+              188,
+              0,
+              137
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              955,
+              224
+            ],
+            "actual": [
+              0,
+              188,
+              187
+            ],
+            "expected": [
+              0,
+              188,
+              187
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              872,
+              287
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "in-tick-replacement",
+      "state": {
+        "id": 3,
+        "name": "in-tick-replacement",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            3,
+            3,
+            0,
+            255,
+            255,
+            3
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            187,
+            3
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            3
+          ]
+        ],
+        "recover": true,
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 176
+        },
+        "tickUpdates": 2,
+        "acks": 2,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 1244,
+      "residentPages": 0,
+      "uploads": 0,
+      "releases": 0,
+      "replacedPages": 0,
+      "geometryBridgeBytes": 332,
+      "geometryBatchPackets": 1,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "99cafbe4810863cb9039e02424218c13c87ac02ad7e3962af568ab0a13516b27",
+        "probes": [
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              255,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              955,
+              224
+            ],
+            "actual": [
+              0,
+              188,
+              187
+            ],
+            "expected": [
+              0,
+              188,
+              187
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              872,
+              287
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "in-tick-replacement-recovery",
+      "state": {
+        "id": 3,
+        "name": "in-tick-replacement",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            3,
+            3,
+            0,
+            255,
+            255,
+            3
+          ],
+          [
+            8.5,
+            3,
+            0,
+            188,
+            187,
+            3
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            3
+          ]
+        ],
+        "recover": true,
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 176
+        },
+        "tickUpdates": 2,
+        "acks": 2,
+        "post": false
+      },
+      "contexts": 2,
+      "frames": 1659,
+      "residentPages": 0,
+      "uploads": 0,
+      "releases": 0,
+      "replacedPages": 0,
+      "geometryBridgeBytes": 664,
+      "geometryBatchPackets": 2,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "99cafbe4810863cb9039e02424218c13c87ac02ad7e3962af568ab0a13516b27",
+        "probes": [
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              255,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              8.5,
+              3
+            ],
+            "physical": [
+              955,
+              224
+            ],
+            "actual": [
+              0,
+              188,
+              187
+            ],
+            "expected": [
+              0,
+              188,
+              187
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              872,
+              287
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "post-unchanged-hud",
+      "state": {
+        "id": 4,
+        "name": "post-unchanged-hud",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            3,
+            3,
+            0,
+            255,
+            255,
+            3
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            3
+          ]
+        ],
+        "recover": true,
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 176
+        },
+        "tickUpdates": 3,
+        "acks": 2,
+        "post": true
+      },
+      "contexts": 2,
+      "frames": 2233,
+      "residentPages": 0,
+      "uploads": 0,
+      "releases": 0,
+      "replacedPages": 0,
+      "geometryBridgeBytes": 664,
+      "geometryBatchPackets": 2,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "1477cfeff4eccc8e92a3569b6ade185bfddc6367a851e736ba040e133fd2a799",
+        "probes": [
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              255,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              872,
+              287
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "post-unchanged-hud-recovery",
+      "state": {
+        "id": 4,
+        "name": "post-unchanged-hud",
+        "bytes": 64,
+        "ready": 1,
+        "pages": 0,
+        "expected": [
+          [
+            3,
+            3,
+            0,
+            255,
+            255,
+            3
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            3
+          ]
+        ],
+        "recover": true,
+        "status": {
+          "residentBytes": 64,
+          "readyLayers": 1,
+          "pendingLayers": 0,
+          "handles": 1,
+          "recoveryBytes": 176
+        },
+        "tickUpdates": 3,
+        "acks": 2,
+        "post": true
+      },
+      "contexts": 3,
+      "frames": 2627,
+      "residentPages": 0,
+      "uploads": 0,
+      "releases": 0,
+      "replacedPages": 0,
+      "geometryBridgeBytes": 996,
+      "geometryBatchPackets": 3,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "1477cfeff4eccc8e92a3569b6ade185bfddc6367a851e736ba040e133fd2a799",
+        "probes": [
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              255,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              872,
+              287
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "world-after-release",
+      "state": {
+        "id": 5,
+        "name": "world-after-release",
+        "bytes": 0,
+        "ready": 0,
+        "pages": 0,
+        "expected": [
+          [
+            1,
+            1,
+            0,
+            0,
+            255,
+            3
+          ],
+          [
+            3,
+            3,
+            0,
+            0,
+            255,
+            3
+          ],
+          [
+            6.5,
+            4.5,
+            255,
+            0,
+            255,
+            3
+          ]
+        ],
+        "status": {
+          "residentBytes": 0,
+          "readyLayers": 0,
+          "pendingLayers": 0,
+          "handles": 0,
+          "recoveryBytes": 0
+        },
+        "tickUpdates": 4,
+        "acks": 3,
+        "post": false
+      },
+      "contexts": 3,
+      "frames": 3205,
+      "residentPages": 0,
+      "uploads": 0,
+      "releases": 0,
+      "replacedPages": 0,
+      "geometryBridgeBytes": 996,
+      "geometryBatchPackets": 3,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "e9793b0f8205aa535ecc373c0ca86546837c547eb26416763311300818d75340",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              6.5,
+              4.5
+            ],
+            "physical": [
+              872,
+              287
+            ],
+            "actual": [
+              255,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    }
+  ],
+  "health": [
+    {
+      "at": "2026-11-30T14:45:28.351Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T14:45:49.062Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T14:46:08.113Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    }
+  ],
+  "checks": {
+    "sameSignedArtifactAfterDriverCorrection": true,
+    "recoveryEqualities": [
+      [
+        "in-tick-replacement",
+        "in-tick-replacement-recovery"
+      ],
+      [
+        "post-unchanged-hud",
+        "post-unchanged-hud-recovery"
+      ]
+    ],
+    "postHudProbeMatched": true,
+    "geometryBridgeBytesPerFreshContext": 332,
+    "geometryPacketsPerFreshContext": 1,
+    "finalLayerAndRecoveryBytesZero": true,
+    "finalResidentPagesZero": true,
+    "probeCount": 20,
+    "maximumChannelError": 0
+  },
+  "limitations": [
+    "Automated shell touch, not human input.",
+    "No GPU timing or full original-game parity.",
+    "No Apple or Harmony physical device acceptance by this receipt."
+  ]
+}

@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace {
 constexpr EGLint ES3_BIT = 0x0040; // EGL_OPENGL_ES3_BIT_KHR
@@ -123,7 +124,7 @@ bool RuntimeHost::Attach() {
 
 void RuntimeHost::Detach(bool lost) noexcept {
     presentedWorld_ = -1;
-    pagesPublished_=false;
+    pagesPublished_=false;layerPagesDuringOpening_=false;
     if (renderer_) {
         // Never issue GL deletion against a different or lost context generation.
         if (!lost && display_ != EGL_NO_DISPLAY && context_ != EGL_NO_CONTEXT && surface_ != EGL_NO_SURFACE &&
@@ -154,8 +155,8 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     last_ = now;
     scene_.Advance(elapsed_);
     ready_ = scene_.Ready(width_, height_);
-    const bool preparing=scene_.HasProgramPreparation();
-    if (!ready_&&!preparing) return false;
+    const bool preparing=scene_.HasProgramPreparation(),layering=scene_.HasLayerCommands();
+    if (!ready_&&!preparing&&!layering) return false;
     if(ready_){width = width_; height = height_;}
     if (!surfaceId_) return ready_;
     if (!Attach()) return ready_;
@@ -167,13 +168,29 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     }
     // Only a real EGL context can acknowledge a prepared program catalog.
     if(preparing)scene_.PreparePrograms([this](const uint8_t* data,size_t length){return egret_renderer_prepare_world_programs(renderer_,data,length);});
-    if(!ready_)return false;
-    if(!pagesPublished_){
-        if(!scene_.Publish(PageWriter())){
-            Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony atlas recovery exhausted");return true;
+    // A new context republishes its ordinary pages, then invalidates queued
+    // commands from the old epoch before any layer operation is executed.
+    int32_t layerState=1;
+    if(ready_){
+        if(!pagesPublished_){
+            if(!scene_.Publish(PageWriter(),!layerPagesDuringOpening_)){
+                Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony atlas recovery exhausted");return true;
+            }
+            pagesPublished_=true;layerPagesDuringOpening_=false;
         }
-        pagesPublished_=true;
+        layerState=scene_.LayerRestoreState(epoch_);
+        if(layerState<0)throw std::runtime_error("Harmony retained layer recovery failed");
     }
+    if(scene_.HasLayerCommands()){
+        layerSession_=true;
+        const bool complete=scene_.LayerCommands(epoch_,PageWriter(),[this](bool bake,const uint8_t *bytes,size_t length){
+            return bake?egret_renderer_bake_layer(renderer_,bytes,length):egret_renderer_release_layer(renderer_,bytes,length);
+        });
+        if(!complete){Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony layer page recovery exhausted");return ready_;}
+        if(!ready_)layerPagesDuringOpening_=true;
+    }
+    if(!ready_)return false;
+    if(layerState==0)return true; // real recovery jobs must finish before capture
     EGLint physicalWidth = 0, physicalHeight = 0;
     if (!eglQuerySurface(display_, surface_, EGL_WIDTH, &physicalWidth) ||
         !eglQuerySurface(display_, surface_, EGL_HEIGHT, &physicalHeight)) {
@@ -193,14 +210,42 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         return !(data[24]||data[25]||data[26]||data[27])||egret_renderer_project_clip_version()>=1;
     };
     const auto draw = [&](const uint8_t* bytes, size_t length) {
+        if(length>=4&&std::memcmp(bytes,"CBR1",4)==0){
+            if(egret_renderer_project_srgb_blend_version()<1)return int32_t{1};
+            return egret_renderer_draw(renderer_,bytes,length,physicalWidth,physicalHeight);
+        }
+        if(length>=4&&std::memcmp(bytes,"LFR1",4)==0){
+            if(egret_renderer_project_layer_version()<1)return int32_t{1};
+            return egret_renderer_draw(renderer_,bytes,length,physicalWidth,physicalHeight);
+        }
         // An advanced HUD is admitted only by the actual linked EGR7 renderer
         // and the composable World3D envelope. Reject before entering GLES.
         if(length>=24 && bytes[0]=='E' && bytes[1]=='3' && bytes[2]=='D') {
             const uint32_t hud=uint32_t(bytes[8])|(uint32_t(bytes[9])<<8)|(uint32_t(bytes[10])<<16)|(uint32_t(bytes[11])<<24);
             if(hud>=24 && hud<=length-24) {
                 const auto* tail=bytes+length-hud;
+                // LFR2 belongs only to E3DB and preserves the raw HUD suffix
+                // for streaming. Inspect the inner stage/clip profile, not the
+                // retained placement envelope's byte-length field.
+                if(std::memcmp(tail,"CBR1",4)==0){
+                    const auto word=[](const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);};
+                    if(bytes[3]!='B'||egret_renderer_project_srgb_blend_version()<1||hud<48||word(tail+8)!=hud||
+                        word(tail+12)!=hud-24||word(tail+16)||word(tail+20)||word(tail+4)!=word(bytes+4))return int32_t{1};
+                    tail+=24;
+                    if(word(tail+4)!=word(bytes+4)||tail[16]!=0)return int32_t{1};
+                }
+                if(std::memcmp(tail,"LFR2",4)==0){
+                    const auto word=[](const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);};
+                    if(bytes[3]!='B'||egret_renderer_project_layer_version()<2||hud<120||word(tail+4)!=hud)return int32_t{1};
+                    const uint32_t rows=word(tail+12);
+                    if(!rows||rows>512||word(tail+16)||word(tail+20))return int32_t{1};
+                    const uint32_t offset=24+72*rows;
+                    if(offset>hud-24||word(tail+8)!=hud-offset)return int32_t{1};
+                    tail+=offset;
+                    if(word(tail+4)!=word(bytes+4)||tail[16]!=0)return int32_t{1};
+                }
                 if(tail[0]=='E' && tail[1]=='G' && tail[2]=='R' && (tail[3]=='7'||tail[3]=='8') &&
-                    (bytes[3]!='B' || !ProjectExtensionSupported(tail,hud))) return int32_t{1};
+                    (bytes[3]!='B' || !ProjectExtensionSupported(tail,length-(size_t)(tail-bytes)))) return int32_t{1};
             }
         }
         // The producer may supply an ID independent of this host's frame clock.
@@ -263,6 +308,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     // The next VM frame may refer to geometry only once the surface accepted its predecessor.
     presentedWorld_ = candidate;
     recoveryFailures_ = 0;
+    if(layerSession_)scene_.LayerFramePresented(tick_);
     ++tick_;
     return true;
 }
@@ -303,6 +349,7 @@ void RuntimeHost::NetworkResult(uint32_t id, bool ok, const std::string& text) {
 }
 
 void RuntimeHost::Close() {
+    layerSession_=false;
     CheckThread();
     Detach();
     surfaceId_ = 0;
