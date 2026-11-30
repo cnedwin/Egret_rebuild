@@ -23,6 +23,8 @@ export interface CustomPost3D {
   /** Identifies the source; equal keys share one compiled program. */
   readonly key: string;
   readonly glsl?: string;
+  /** Explicit native Metal source; does not enable browser GLSL or WGSL. */
+  readonly msl?: string;
   readonly wgsl?: string;
   /** Four vec4 parameters written by the application. */
   readonly uniforms: Float32Array;
@@ -31,18 +33,21 @@ export interface CustomPost3D {
 export function createCustomPost3D(input: {
   readonly key: string;
   readonly glsl?: string;
+  /** Explicit native Metal source; does not enable browser GLSL or WGSL. */
+  readonly msl?: string;
   readonly wgsl?: string;
   readonly uniforms?: ArrayLike<number>;
 }): CustomPost3D {
   if (!input || typeof input.key !== 'string' || input.key.length === 0 || /[\s|/]/.test(input.key))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'post key');
-  if (input.glsl === undefined && input.wgsl === undefined)
+  if (input.glsl === undefined && input.wgsl === undefined && input.msl === undefined)
     throw new World3DError('WORLD3D_INPUT_INVALID', 'post source');
   const uniforms = new Float32Array(16);
   if (input.uniforms) uniforms.set(Array.from(input.uniforms).slice(0, 16));
   return Object.freeze({
     key: input.key,
     ...(input.glsl === undefined ? {} : { glsl: input.glsl }),
+    ...(input.msl === undefined ? {} : { msl: input.msl }),
     ...(input.wgsl === undefined ? {} : { wgsl: input.wgsl }),
     uniforms
   });

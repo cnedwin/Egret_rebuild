@@ -1,0 +1,895 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "base": "0be70cab3c8169daecdbcf25b4148be99b815e1b",
+  "scope": "Original procedural 144x96 actual GLES3 physical Windows GPU, not full Rally, phone or performance certification.",
+  "originalParameterReference": {
+    "repository": "https://github.com/cnedwin/PortedGamesEgret",
+    "revision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+    "file": "Rally/src/scenery.mjs",
+    "near": 220,
+    "far": 1320
+  },
+  "fixture": "runtime-sdk/project/world3d-fog-sky-fixtures.mjs",
+  "sourceHashes": {
+    "runtime-sdk/native/src/coded_color_frame.rs": "366da6b1e51d2773616dd8d8795f57025e6c83750821c67923406c5a84410a07",
+    "runtime-sdk/native/src/gles.rs": "ba0b2374387f630a1c386b62a9bfda07d04cb67d0ea8eb1d9afda714916c7534",
+    "runtime-sdk/native/src/project_color.rs": "31b30d73b136b6b34a6ce33878ec2b7843b57a9f8af0c2cc7a27315642436afa",
+    "runtime-sdk/native/src/project_gles.rs": "996fcf86ae1dc919d35b185982377bdd7c9206d8326a61423be0a0eb7e336e2b",
+    "runtime-sdk/native/src/project_layers.rs": "65b6f8b15bb6016782806096b210f37b5a531ff38dbb37e99e06690b6b743041",
+    "runtime-sdk/native/src/project_target_budget.rs": "a3c4617e415cefeef1649a6059a0efa23ad971fd204f1808b3c9a98040a2382e",
+    "runtime-sdk/native/src/world_advanced_shadow.rs": "c0584d8fefd4c847ac2fbe2d298d2ce1d603c09b20fcddb08e76a522bb51d586",
+    "runtime-sdk/native/src/world_depth_post.rs": "03e1cb5bada8c7d2870c1ff9e2c800a147f94ea2f09303cc72f7a12bcb4be709",
+    "runtime-sdk/native/src/world_ffi.rs": "bb592c2296ad3b32b1b56bd7f927c4fefea329576781b4e9a35f941cd14f2807",
+    "runtime-sdk/native/src/world_fog_sky.rs": "2ceb6d2db8348ea3c8041cd656a87cd66b5a59dfdebd7df16891f3625304c757",
+    "runtime-sdk/native/src/world_frame.rs": "24858d0b90bd0205b3a03882f1e7667369872b0ab0304cc169273ed84e5dd05b",
+    "runtime-sdk/native/src/world_gles.rs": "841e106dedfeb80b197b7e2c548780567528bd756ac5732698103d6a7651130a",
+    "runtime-sdk/native/src/world_glsl_hooks.rs": "6e5730414682f3f0fd62e83d0ff1c5ab31e6e6e8cb8949d156432af6ab62596d",
+    "runtime-sdk/native/src/world_ibl.rs": "09d920236a7d7a8bb88b98a5657cc048fe6b89c6acc420a23d96f8b755a2db5a",
+    "runtime-sdk/native/src/world_instance_upload.rs": "17e8eabfa36028220f61e38aca255f6334312989c9e55899d31ad92dbec95dad",
+    "runtime-sdk/native/src/world_lighting.rs": "6016ac7bfe3ea0d111224c809f70e74e5215cb3ccfbc502138b7bc2da86714c5",
+    "runtime-sdk/native/src/world_post.rs": "b0e973a4a525c1f518746e87b7f126f9564bd0a318e8013c19b6aa426290ea66",
+    "runtime-sdk/native/src/world_post_compose.frag": "c95fc11802667c96a163d14fc925971d475c65835e9fb01f15345c8cdd96282c",
+    "runtime-sdk/native/src/world_post_down.frag": "4d28935d80fc6604133d9cfc38d3fc1ac8320207e1b39cd7092aa1111c42d8b8",
+    "runtime-sdk/native/src/world_post_fxaa.frag": "a0cac1a826557d793aa00c193d6aef0beeb7f52757d8312d419fdb0cb1211ec3",
+    "runtime-sdk/native/src/world_post_gles.rs": "0a4abce06e9728d7a3b0d1f2ad1462c79beb3a3d694936cfbcd54edd673b97bd",
+    "runtime-sdk/native/src/world_post_ssao.frag": "462886d00ca42562260f7a2ade57ad9436ec7c131b0ab71d741973bdbe6f9afe",
+    "runtime-sdk/native/src/world_reflection.rs": "135cd6a05c6eb336b88ac0a8e7bb11ad4256276151078ced210bb4776c0b09f3",
+    "runtime-sdk/native/src/world_reflection_target.rs": "a4a7a15424c19552af2dae608dcf05e37f8f120f7eb3e60d1081269bb360b5b7",
+    "runtime-sdk/native/src/world_sampler_gles.rs": "4bc28ba794192b5c927eb4f81db9b49988e998f5594afb4ab7e047fb7ddf843d",
+    "runtime-sdk/native/src/world_segmented.rs": "3cdf80431f4a8e3fb34aae26f62f2ee5f6ae3fe65bdba2cc77afcd51764a363b",
+    "runtime-sdk/native/src/world_shader.rs": "2e747b18909e90a00325f6e4a49f29b18173b445707c352a7dfef511e4eccc80",
+    "runtime-sdk/native/src/world_shadow.rs": "ff95de29c3b9f3e2df755145f85c82fcc2a7e0bbba8976c1892d77cd83f35b73",
+    "runtime-sdk/native/src/world_sky.frag": "3dd923c79131b7200245e02ec8d714b2ae5a0ac0202edb68070f97f56c1c5545",
+    "runtime-sdk/native/src/world_sky.vert": "fb49ab80d84b719e369de9e46c40c280dd9217c236c4d3e17bfbc7b46be029a4",
+    "runtime-sdk/native/src/world_standard.frag": "fa84ae37404421f07f0bb82cc22dbd22d6ae49d2d331db77a743c4742988e294",
+    "runtime-sdk/native/src/world_standard.vert": "ae00bdc0f5e366890e02eeb86dea1cc02e5d93185476f15593ff6f30d8de638d",
+    "runtime-sdk/native/src/world_surface_extensions.rs": "fefff3ec67cbde82b3f7e7c8e9c2f4e7df0fb816acb91ce01a725cf6e9c5d912",
+    "runtime-sdk/native/src/world_tiled_gles.rs": "4067b910b946081f261bb3449786dfaa734cbe84404460e3345bd9fe10944734",
+    "runtime-sdk/native/src/world_tiled_lights.rs": "f102ca220274c21888619278b4ec18e2048df8099e046eb45c909ae04367cc0c",
+    "runtime-sdk/project/native-world-pages.mjs": "c3c8eadc400235762796130b3916f01f6b28f8320e946e300773929b14ca08a1",
+    "runtime-sdk/project/portable-world3d.mjs": "9d9bc7d13f24688e409b09acfbf59fbdeda1941e8ed83342fe99fed0dd8399b6",
+    "runtime-sdk/project/world3d-custom-fragment.mjs": "e94a3aa76e0d3709c2ff960a3e1cd012d20c0cd79c5a22812b83b9c41900216d",
+    "runtime-sdk/project/world3d-fog-sky-fixtures.mjs": "d8d67aa05b5c24c3bd76586804a2611910c587327dc2c542e0c3662156e96d0d",
+    "runtime-sdk/project/world3d-fog-sky-probe.mjs": "0b4eb4ebf2a867f7c25a8dc9a5d7a2f7d5815610ead2c0a591b34e5aa4b25e0b",
+    "runtime-sdk/project/world3d-fog-sky.mjs": "3b37d038bd166bf87fbab2b79a2d57de5fb160302b0bdb23a363c0b0abb5a59f",
+    "runtime-sdk/project/world3d-fog-sky.test.mjs": "85decbdaf115953325d3a34ec5ff5e200165a0861afb0ba331804574cdb4c563",
+    "runtime-sdk/project/world3d-frame.mjs": "14242e70754b8bc45813e362afaed2c2f7b49a03196b7ff6bfcef369ff01c1e2",
+    "runtime-sdk/project/world3d-lighting.mjs": "b58acbce449258e8ba9c177cf6d45f66d1910535ff10d0902046690fec57a8d2"
+  },
+  "fixtureHashes": {
+    "fog-sky-page-1.rgba": "5c0e0bed4dff7facc95a91a1c7b95743d50676682131e7550cf61eab0c724a16",
+    "fog-sky-page-2.rgba": "33fd617dadb32251070837137fa6692e92bae5cdc7c860109e7c8946bf42ad9e",
+    "fog-sky-page-3.rgba": "8782a1f2b3d23ac9ec601a2c8f9322c1b8de9c5226aea3a885508eb377cf4afc",
+    "fog-sky-page-4.rgba": "5f0aab48258d3900034004893743ae864e7b8cb0120c346b8d06ccd2c840a90b",
+    "fog-sky-page-5.rgba": "c4ceeb96ecfc66a1789aea5593ba1659f1e53e34d71657cc2f466541d59c7d78",
+    "fog-sky-page-6.rgba": "3ab925329f12a8c7deff7e7fc03dc5870324bae106c050515b003b18cbab5bb1",
+    "fog-sky.batch0": "8ff28e34c5a80bf8136fdc5bae712d71ee0309d99ccc832a5d3d65b43422c074",
+    "fog-sky.bin": "7a4f749740d7123d6555300cb3d3df6289c4168efd77514567a978223bb82937",
+    "fog-sky.recover.batch0": "8ff28e34c5a80bf8136fdc5bae712d71ee0309d99ccc832a5d3d65b43422c074",
+    "fog-sky.recover.bin": "7a4f749740d7123d6555300cb3d3df6289c4168efd77514567a978223bb82937",
+    "hdr-mirror-reuse.bin": "ec5a605361e8b7d115e090399e5b7f3df854295412b4acd81f312ad56130e28b",
+    "hdr-mirror-reuse.recover.batch0": "d5831d6868ba49044cad1853b1bee7a8ba8bb70f080c2c7d7a641cbf11cbbcf1",
+    "hdr-mirror-reuse.recover.bin": "01e02943d2785a4ac4b3cec57f00c1a7eb3ee212e3482e4f32667b943c7b2be5",
+    "mirror-refresh-page-1.rgba": "5c0e0bed4dff7facc95a91a1c7b95743d50676682131e7550cf61eab0c724a16",
+    "mirror-refresh-page-2.rgba": "33fd617dadb32251070837137fa6692e92bae5cdc7c860109e7c8946bf42ad9e",
+    "mirror-refresh-page-3.rgba": "8782a1f2b3d23ac9ec601a2c8f9322c1b8de9c5226aea3a885508eb377cf4afc",
+    "mirror-refresh-page-4.rgba": "5f0aab48258d3900034004893743ae864e7b8cb0120c346b8d06ccd2c840a90b",
+    "mirror-refresh-page-5.rgba": "c4ceeb96ecfc66a1789aea5593ba1659f1e53e34d71657cc2f466541d59c7d78",
+    "mirror-refresh-page-6.rgba": "3ab925329f12a8c7deff7e7fc03dc5870324bae106c050515b003b18cbab5bb1",
+    "mirror-refresh.bin": "137cdb3eea5c3c55731e305ca52b52c31f863b1951651f8fcf1721db1d5880b0",
+    "mirror-refresh.recover.batch0": "62887c0959e21dbd24458e41d370a78887ab017d9a2581d9ffedd9c94c6510dc",
+    "mirror-refresh.recover.bin": "769aef1aa021ba2ea2955c91edc88da7eac37a234a93427090b3eadbbe18fe1e",
+    "mirror-reuse.bin": "0310ab886d046c6cbe30a3e924b3d318792edf42c24e4802cae2898b985abfd2",
+    "mirror-reuse.recover.batch0": "ff065a103a11ee7af2ae8a662cce76cd5bc7556f9dc0a99439530ff2dbcc2a90",
+    "mirror-reuse.recover.bin": "0e0aa47be8235bd099d56bfd6b41863556a6b42618fbfcd0db268108726706a7",
+    "rally-distances.bin": "0571ae34c03e1a64b3c789b01ce9638bdbc05be2034fdd2e43fd8d49747c21af",
+    "rally-distances.recover.batch0": "0ff70147fef4d638973c4b95146a4093af34a8cd256e1b10b7345302ecb8ca05",
+    "rally-distances.recover.bin": "9c95cfbe63ac7d964a867b45c4febddbf5e03e122527d81d376600bbba17bd60",
+    "release-shared-cube.bin": "7142d48089183264f1336d2555f1e4c7f766e6502db21aab34e5bbe8b864ddf8",
+    "release-shared-cube.recover.bin": "baa98375474d0d4325db665d06e77c2c9b73520afe6df1065a838f8c4d115776",
+    "restore-legacy-fog.bin": "708b540cf0eaa45b4737b7cd13c6e655f3883fa2b9b31f531948fbce61a8208d",
+    "restore-legacy-fog.recover.batch0": "5f371c7649904099d6f35efe8f63ecd65b10f957dbc187cdaeef7cb3c22474ef",
+    "restore-legacy-fog.recover.bin": "05c69d58633989ff936879df3c0474542d4f0368807505455a9dac4b1b97cadf",
+    "sky-before-transparent.bin": "0084949a3b746d4984ab7f749609e64b06ab1981fa6dfcf41025bc3c358d305a",
+    "sky-before-transparent.recover.batch0": "e962af162549f823e4c7f6f47a9ce016e1736e77ecd44837c499245212605ae1",
+    "sky-before-transparent.recover.bin": "9fa318162c5a8369882fdc2aba35719f0bea205c084d6d36ab314de7034f9356",
+    "world-fog-sky-composable.json": "77fce2e993a189ab77ea796e0c6b59a3ab884ee2ab22acf9e28915828ea21953"
+  },
+  "probeDllSha256": "91cf744bd8ee1d3912d9ecfd1bce74790a5fb0b91372991ad3580feb0aa01dc1",
+  "failedFixture": {
+    "state": "hdr-mirror-reuse",
+    "status": 4,
+    "reason": "Fixture prematurely acknowledged an unreplayed recovery; corrected by independent encoder lineages."
+  },
+  "renderer": {
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  },
+  "version": 18,
+  "states": [
+    {
+      "name": "fog-sky",
+      "sha256": "4002b6a1c103e98df66c0c8cbae8dfde627c2c20e754c455d9b2154478508a91",
+      "afterDrawPayload": 1272,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            208,
+            163,
+            79,
+            255
+          ],
+          "expected": [
+            208,
+            164,
+            79
+          ],
+          "error": 1,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            135,
+            88
+          ],
+          "actual": [
+            208,
+            163,
+            79,
+            255
+          ],
+          "expected": [
+            208,
+            164,
+            79
+          ],
+          "error": 1,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            32,
+            48
+          ],
+          "actual": [
+            214,
+            131,
+            169,
+            255
+          ],
+          "expected": [
+            214,
+            131,
+            169
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            133,
+            149,
+            202,
+            255
+          ],
+          "expected": [
+            133,
+            149,
+            202
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            112,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            16
+          ],
+          "actual": [
+            208,
+            163,
+            79,
+            255
+          ],
+          "expected": [
+            208,
+            164,
+            79
+          ],
+          "error": 1,
+          "tolerance": 5
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 4,
+      "instanceDraws": 0,
+      "worldTriangles": 7,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "rally-distances",
+      "sha256": "8a29c89c28f9e2b21340429349f4d20f011ece4fa8b67bd145f9e2b444779565",
+      "afterDrawPayload": 1272,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            168,
+            114,
+            45,
+            255
+          ],
+          "expected": [
+            168,
+            114,
+            45
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            135,
+            88
+          ],
+          "actual": [
+            168,
+            114,
+            45,
+            255
+          ],
+          "expected": [
+            168,
+            114,
+            45
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            32,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            112,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            16
+          ],
+          "actual": [
+            168,
+            114,
+            45,
+            255
+          ],
+          "expected": [
+            168,
+            114,
+            45
+          ],
+          "error": 0,
+          "tolerance": 5
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 4,
+      "instanceDraws": 0,
+      "worldTriangles": 7,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "sky-before-transparent",
+      "sha256": "72f1c3b0ef236dcc26c222e0a56b2c3e7219cc316771047acfc111b40430e9ef",
+      "afterDrawPayload": 1272,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            168,
+            114,
+            45,
+            255
+          ],
+          "expected": [
+            168,
+            114,
+            45
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            135,
+            88
+          ],
+          "actual": [
+            168,
+            114,
+            45,
+            255
+          ],
+          "expected": [
+            168,
+            114,
+            45
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            32,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            112,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            16
+          ],
+          "actual": [
+            129,
+            177,
+            112,
+            255
+          ],
+          "expected": [
+            129,
+            177,
+            112
+          ],
+          "error": 0,
+          "tolerance": 5
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 5,
+      "instanceDraws": 0,
+      "worldTriangles": 9,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "restore-legacy-fog",
+      "sha256": "713ec21a3ce80e449ad2e701da314c33fb683c061ceca47bfacf109a5bdf732c",
+      "afterDrawPayload": 0,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            135,
+            88
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            32,
+            48
+          ],
+          "actual": [
+            205,
+            135,
+            179,
+            255
+          ],
+          "expected": [
+            205,
+            135,
+            179
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            173,
+            144,
+            195,
+            255
+          ],
+          "expected": [
+            173,
+            144,
+            195
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            112,
+            48
+          ],
+          "actual": [
+            217,
+            128,
+            162,
+            255
+          ],
+          "expected": [
+            217,
+            128,
+            162
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            16
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "error": 0,
+          "tolerance": 5
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 6,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "mirror-refresh",
+      "sha256": "37757ff59b278b1b607c1280979141dfd68f91037726b4f2be4b3f0b7c512bf6",
+      "afterDrawPayload": 1272,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            208,
+            163,
+            79,
+            255
+          ],
+          "expected": [
+            208,
+            164,
+            79
+          ],
+          "error": 1,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            88,
+            136,
+            188,
+            255
+          ],
+          "expected": [
+            88,
+            136,
+            188
+          ],
+          "error": 0,
+          "tolerance": 6
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 4,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "mirror-reuse",
+      "sha256": "37757ff59b278b1b607c1280979141dfd68f91037726b4f2be4b3f0b7c512bf6",
+      "afterDrawPayload": 1272,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            208,
+            163,
+            79,
+            255
+          ],
+          "expected": [
+            208,
+            164,
+            79
+          ],
+          "error": 1,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            88,
+            136,
+            188,
+            255
+          ],
+          "expected": [
+            88,
+            136,
+            188
+          ],
+          "error": 0,
+          "tolerance": 6
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 2,
+      "instanceDraws": 0,
+      "worldTriangles": 3,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "hdr-mirror-reuse",
+      "sha256": "8fb07452973f8f466cf564e742cec54d1319bc74da5b4829b626bbacbcdb31d3",
+      "afterDrawPayload": 1272,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            233,
+            205,
+            125,
+            255
+          ],
+          "expected": [
+            233,
+            205,
+            125
+          ],
+          "error": 0,
+          "tolerance": 3
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            147,
+            205,
+            232,
+            255
+          ],
+          "expected": [
+            147,
+            205,
+            232
+          ],
+          "error": 0,
+          "tolerance": 6
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 2,
+      "instanceDraws": 0,
+      "worldTriangles": 3,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "release-shared-cube",
+      "sha256": "6ee21566f9d0dd71b0b914e6ee7f435fc9d2bb767d6a1a701979d8a6230fefaf",
+      "afterDrawPayload": 0,
+      "probes": [
+        {
+          "at": [
+            8,
+            8
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "error": 0,
+          "tolerance": 1
+        },
+        {
+          "at": [
+            72,
+            48
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "error": 0,
+          "tolerance": 1
+        }
+      ],
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 0,
+      "instanceDraws": 0,
+      "worldTriangles": 0,
+      "instanceTriangles": 0
+    }
+  ],
+  "recoveries": [
+    {
+      "name": "fog-sky",
+      "identical": true,
+      "texturePayload": 1272,
+      "sha256": "4002b6a1c103e98df66c0c8cbae8dfde627c2c20e754c455d9b2154478508a91"
+    },
+    {
+      "name": "rally-distances",
+      "identical": true,
+      "texturePayload": 1272,
+      "sha256": "8a29c89c28f9e2b21340429349f4d20f011ece4fa8b67bd145f9e2b444779565"
+    },
+    {
+      "name": "sky-before-transparent",
+      "identical": true,
+      "texturePayload": 1272,
+      "sha256": "72f1c3b0ef236dcc26c222e0a56b2c3e7219cc316771047acfc111b40430e9ef"
+    },
+    {
+      "name": "restore-legacy-fog",
+      "identical": true,
+      "texturePayload": 0,
+      "sha256": "713ec21a3ce80e449ad2e701da314c33fb683c061ceca47bfacf109a5bdf732c"
+    },
+    {
+      "name": "mirror-refresh",
+      "identical": true,
+      "texturePayload": 1272,
+      "sha256": "37757ff59b278b1b607c1280979141dfd68f91037726b4f2be4b3f0b7c512bf6"
+    },
+    {
+      "name": "mirror-reuse",
+      "identical": true,
+      "texturePayload": 1272,
+      "sha256": "37757ff59b278b1b607c1280979141dfd68f91037726b4f2be4b3f0b7c512bf6"
+    },
+    {
+      "name": "hdr-mirror-reuse",
+      "identical": true,
+      "texturePayload": 1272,
+      "sha256": "8fb07452973f8f466cf564e742cec54d1319bc74da5b4829b626bbacbcdb31d3"
+    },
+    {
+      "name": "release-shared-cube",
+      "identical": true,
+      "texturePayload": 0,
+      "sha256": "6ee21566f9d0dd71b0b914e6ee7f435fc9d2bb767d6a1a701979d8a6230fefaf"
+    }
+  ],
+  "refusals": {
+    "missingFace": 2
+  },
+  "release": true
+}

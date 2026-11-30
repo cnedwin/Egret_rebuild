@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-water.md",
+      "en": "knowledge-base/en/docs/rsdk-native-composable-water.md"
+    }
+  ],
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-water.mjs",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-water.test.mjs",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-water-probe.mjs",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-water-fixtures.mjs",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_water.rs",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_water_target.rs",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_water_vertex.glsl",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_water_normal.glsl",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_water_fragment.glsl",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-composable-water.md",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-composable-water.md",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-water-gles-20261130.json",
+      "originRole": "First-party Egret native water wire, original engine-authored Water3D formulas, documentation or procedural hardware evidence; no original game asset copied. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/water-metal-fixtures.mjs",
+      "originRole": "First-party actual HDR Water3D Metal fixture, exact recovery, direct-LDR refusal and immutable scene-boundary pixel comparisons; Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

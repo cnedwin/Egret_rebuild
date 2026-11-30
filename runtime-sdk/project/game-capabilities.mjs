@@ -3,7 +3,7 @@ import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
 const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.views','ui.confirm','ui.dragAndDrop','ui.alphaMask','ui.affineClip','ui.spineTintScreen','ui.staticLayers','ui.staticLayersWorldHud','ui.srgbBlend','images','world3d',
-  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableSsao','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.segmentedGeometry','world3d.composableIbl','world3d.composableAdvancedShadows','world3d.composableUvTransform','world3d.composableBillboards'];
+  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableSsao','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.segmentedGeometry','world3d.composableIbl','world3d.composableAdvancedShadows','world3d.composableUvTransform','world3d.composableBillboards','world3d.composableLinearFog','world3d.composableSkyCube','world3d.composableWater'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
 const maxRequired = 64;
@@ -54,8 +54,8 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     nativeWorldVersion: android ? 10 : 0,
     instancingVersion:1,
     mixedMaterialsVersion:1,
-    composableVersion:16,
-    composableGlslHooksVersion:android||harmony?1:0,
+    composableVersion:19,waterRequiresPost:target==='ios',
+    composableGlslHooksVersion:android||harmony?1:0,composableMetalHooksVersion:target==='ios'?1:0,composableMetalPostVersion:target==='ios'?1:0,
     projectMaskVersion:1,projectFrameVersion:8,projectClipVersion:1,projectTintVersion:1,projectLayerVersion:2,projectSrgbBlendVersion:1,
     compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',
     segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
@@ -64,6 +64,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
   available.push('host.textEditor');
   if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
+  else available.push('world3d.composableMetalHooks','world3d.composableMetalPost');
   if (android) available.push(...androidEffects,...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');

@@ -2,6 +2,65 @@
 #include <metal_stdlib>
 using namespace metal;
 
+// Trusted, bounded authored MSL inserted only by the declared Metal profile.
+/* EGRET_METAL_MATERIAL_SOURCE */
+
+// First-party Water3D wave and refraction equations. The Metal renderer uses
+// its own immutable opaque scene/depth textures; no source conversion or
+// arbitrary texture hooks are admitted for this fixed built-in profile.
+#ifdef EGRET_METAL_WATER
+struct WorldWaterParams {
+    float4x4 view,inverseProjection;
+    float4 refraction,attenuation;
+    float4 uniforms[4];
+};
+static float3 waterWaves(float2 position,constant WorldWaterParams &water,thread float2 &slope){
+    constexpr float turns[4]={0.0f,.63f,-.94f,1.71f};
+    constexpr float lengths[4]={1.0f,.62f,.37f,.23f};
+    constexpr float heights[4]={1.0f,.55f,.3f,.16f};
+    float4 a=water.uniforms[0],b=water.uniforms[1];
+    float3 moved=float3(0);slope=float2(0);
+    float heading=atan2(b.y,b.x);
+    for(int i=0;i<4;i++){
+        float angle=heading+turns[i],waveLength=a.z*lengths[i],k=6.2831853f/waveLength,height=a.y*heights[i];
+        float2 d=float2(cos(angle),sin(angle));
+        float phase=k*dot(d,position)-sqrt(9.81f*k)*a.w*a.x;
+        moved.y+=height*sin(phase);
+        moved.xz-=d*(b.z*height*cos(phase));
+        slope+=d*(height*k*cos(phase));
+    }
+    return moved;
+}
+static float3 waterNormal(float3 normal,float3 position,float3 eye,constant WorldWaterParams &water){
+    float2 slope;waterWaves(position.xz,water,slope);
+    float4 a=water.uniforms[0],b=water.uniforms[1],c=water.uniforms[2];
+    float fade=b.w/(1.0f+distance(eye,position)*c.y);
+    for(int i=0;i<5;i++){
+        float angle=1.3f+float(i)*2.399963f,k=6.2831853f/(c.x*(1.0f+float(i)*.37f));
+        float2 d=float2(cos(angle),sin(angle));
+        slope+=d*(fade*cos(k*dot(d,position.xz)-sqrt(9.81f*k)*a.w*a.x+float(i)*1.7f));
+    }
+    return normalize(float3(-slope.x,1.0f,-slope.y));
+}
+static float4 waterFoam(float3 color,float3 position,float3 eye,float sceneDistance,float surfaceDistance,
+                        constant WorldWaterParams &water){
+    float gap=sceneDistance-surfaceDistance;
+    if(gap>1.0e8f||gap<0.0f)return float4(color,1.0f);
+    float4 a=water.uniforms[0],look=water.uniforms[3];float clock=a.x*a.w;
+    float edge=1.0f-smoothstep(0.0f,max(look.x,.0001f),gap);
+    float broken=.5f+.5f*sin(dot(position.xz,float2(1.7f,2.3f))*2.0f+clock*1.5f)*
+        sin(dot(position.xz,float2(-2.1f,1.3f))*1.6f-clock);
+    float foam=smoothstep(.35f,.8f,edge*(.6f+.8f*broken))*look.y;
+    float3 ray=normalize(position-eye);
+    float facing=max(dot(ray,-float3(water.view[0].z,water.view[1].z,water.view[2].z)),.05f);
+    float3 bottom=position+ray*(gap/facing);
+    float web=sin(bottom.x*2.1f+sin(bottom.z*1.7f+clock))+
+        sin(bottom.z*2.3f+sin(bottom.x*1.9f-clock*1.3f));
+    float light=pow(1.0f-abs(web)*.5f,6.0f)*look.z*exp(-gap/max(look.w,.0001f));
+    return float4(mix(color+float3(.85f,1.0f,.9f)*light,float3(.92f),foam),1.0f-foam);
+}
+#endif
+
 struct WorldParams {
     float4x4 viewProjection, model;
     float4 eye, toSun, sun, sky, ground, ambient, albedoRoughness;
@@ -19,12 +78,14 @@ struct WorldParams {
     float4 environment;
     float4 uvRow0,uvRow1;
     float4 billboardRight,billboardUp,billboardBack,billboardState;
+    float4 mirrorTone;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
     float4 pointAt[8], pointColor[8];
     uint pointCount;
     uint4 tiledGrid;
+    float4 linearFog;
 };
 struct WorldShadowParams {
     float4x4 matrices[4];
@@ -41,7 +102,14 @@ struct WorldVaryings {
 vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                  const device float *geometry [[buffer(0)]], constant WorldParams &p [[buffer(1)]],
                                  constant float4x4 *bones [[buffer(2)]], const device float4x4 *matrices [[buffer(3)]],
-                                 const device float4 *colors [[buffer(4)]]) {
+                                 const device float4 *colors [[buffer(4)]]
+#ifdef EGRET_METAL_VERTEX_HOOK
+                                 ,constant float4* hookUniforms [[buffer(5)]]
+#endif
+#ifdef EGRET_METAL_WATER
+                                 ,constant WorldWaterParams &water [[buffer(5)]]
+#endif
+                                 ) {
     const device float *v = geometry + index * p.stride;
     float4x4 transform = p.model;
     if (p.skinned != 0) {
@@ -54,6 +122,14 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
     }
     if (p.instanced) transform = p.model * matrices[instance];
     float4 world = transform * float4(v[0], v[1], v[2], 1);
+#ifdef EGRET_METAL_VERTEX_HOOK
+    // Exact authored local inputs before UV transform and projection.
+    world.xyz=customVertex(world.xyz,float3(v[0],v[1],v[2]),float3(v[3],v[4],v[5]),
+        p.stride>=8?float2(v[6],v[7]):float2(0),p.tint?float4(v[13],v[14],v[15],v[16]):float4(1),hookUniforms);
+#endif
+#ifdef EGRET_METAL_WATER
+    float2 slope;world.xyz+=waterWaves(world.xz,water,slope);
+#endif
     float3 a = transform[0].xyz, b = transform[1].xyz, c = transform[2].xyz;
     // The GLES path uses the blended basis for skinning and inverse-transpose for rigid meshes.
     float3 normal = a * v[3] + b * v[4] + c * v[5];
@@ -176,13 +252,25 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               const device float4 *tiles [[buffer(4)]],
                               sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
                               sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
-                              sampler occlusionSampler [[sampler(5)]], sampler environmentSampler [[sampler(7)]]) {
+                              sampler occlusionSampler [[sampler(5)]], sampler environmentSampler [[sampler(7)]]
+#if defined(EGRET_METAL_FRAGMENT_HOOK) || defined(EGRET_METAL_NORMAL_HOOK)
+                              ,constant float4 *hookUniforms [[buffer(5)]]
+#endif
+#ifdef EGRET_METAL_WATER
+                              ,constant WorldWaterParams &water [[buffer(5)]],texture2d<float> opaqueColor [[texture(8)]],
+                              depth2d<float> opaqueDepth [[texture(9)]]
+#endif
+                              ) {
     float4 texel = baseMap.sample(baseSampler, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float alpha = texel.a * in.tint.a;
     if ((p.materialModes & 1) && alpha < p.alphaCutoff) discard_fragment();
     float3 result = base, reflected = float3(0.0f);
     float reflectionVisibility = 1.0f;
+#ifdef EGRET_METAL_WATER
+    float waterThrough=0.0f,sceneDistance=1.0e9f,surfaceDistance=0.0f;
+    float3 passed=float3(0),waterTint=float3(0);
+#endif
     // Unlit still respects the material color, texture, vertex/instance color,
     // emission and the existing tone-mapping contract, but ignores the lights.
     if ((p.materialModes & 2) == 0) {
@@ -201,7 +289,38 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                 n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
             }
         }
+#ifdef EGRET_METAL_NORMAL_HOOK
+        n=normalize(customNormal(n,in.location,in.uv,hookUniforms));
+#endif
         float metallic = factors.y;
+        float3 view=normalize(p.eye.xyz-in.location);
+        float roughness=clamp(factors.x,0.045f,1.0f);
+#ifdef EGRET_METAL_WATER
+        n=waterNormal(n,in.location,p.eye.xyz,water);
+        // Snapshot pixels are stored top-left in Metal but the authoritative
+        // original camera matrix and refraction offsets are bottom-left NDC.
+        float2 pixelTop=in.clip.xy/float2(opaqueColor.get_width(),opaqueColor.get_height());
+        float2 pixelUV=float2(pixelTop.x,1.0f-pixelTop.y);
+        constexpr sampler depthNearest(coord::normalized,address::clamp_to_edge,filter::nearest);
+        constexpr sampler colorLinear(coord::normalized,address::clamp_to_edge,filter::linear);
+        float ndcDepth=opaqueDepth.sample(depthNearest,pixelTop)*2.0f-1.0f;
+        float4 viewPoint=water.inverseProjection*float4(pixelUV*2.0f-1.0f,ndcDepth,1.0f);
+        sceneDistance=abs(viewPoint.w)>1.0e-20f?-viewPoint.z/viewPoint.w:1.0e9f;
+        surfaceDistance=-(water.view*float4(in.location,1.0f)).z;
+        waterThrough=water.refraction.x*(1.0f-metallic)*(1.0f-(.04f+.96f*pow(1.0f-max(dot(n,view),0.0f),5.0f)));
+        float3 bent=refract(-view,n,1.0f/max(water.refraction.y,1.0f));
+        float4 here=p.viewProjection*float4(in.location,1.0f),there=p.viewProjection*float4(in.location+bent*water.refraction.z,1.0f);
+        float2 at=pixelUV+(there.xy/max(there.w,.0001f)-here.xy/here.w)*.5f;
+        float spread=roughness*roughness*.25f/max(here.w,1.0f);
+        for(int i=0;i<12;i++){
+            float turn=float(i)*2.399963f,reach=sqrt((float(i)+.5f)/12.0f)*spread;
+            float2 uv=clamp(at+float2(cos(turn),sin(turn))*reach,float2(0),float2(1));
+            passed+=opaqueColor.sample(colorLinear,float2(uv.x,1.0f-uv.y)).rgb;
+        }
+        passed/=12.0f;
+        waterTint=base*pow(max(water.attenuation.xyz,float3(.0001f)),float3(max(sceneDistance-surfaceDistance,0.0f)/water.refraction.w));
+        base*=1.0f-waterThrough;
+#endif
         float3 diffuse = base * (1 - metallic);
         float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(occlusionSampler,in.uv).r,p.occlusionStrength) : 1.0f;
         // Occlusion attenuates indirect illumination only, not sun, fill or point light.
@@ -209,8 +328,6 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         if(p.environment.x>0.0f)
             irradiance+=environmentMap.sample(environmentSampler,n,level(p.environment.y)).rgb*p.environment.x;
         result=diffuse*irradiance*occlusion;
-        float3 view=normalize(p.eye.xyz-in.location);
-        float roughness=clamp(factors.x,0.045f,1.0f);
         // Egret's Web PBR indirect lobe: roughness selects the prefiltered
         // cube level and the same analytical split-sum approximation scales
         // F0. Declared planar reflection takes the place of specular IBL.
@@ -262,14 +379,56 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     float3 emission=p.emissive.rgb;
     if (p.emissiveMap) emission *= emissionTexture.sample(emissionSampler,in.uv).rgb;
     result += emission;
-    if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
+#ifdef EGRET_METAL_WATER
+    float4 foam=waterFoam(result,in.location,p.eye.xyz,sceneDistance,surfaceDistance,water);
+    result=foam.rgb;waterThrough*=saturate(foam.a);
+#endif
+#ifdef EGRET_METAL_FRAGMENT_HOOK
+    float4 customized=customFragment(float4(result,alpha*(p.blendOpacity<0.0f?1.0f:p.blendOpacity)),
+        in.location,normalize(in.normal),in.uv,hookUniforms);
+    result=customized.rgb;alpha=saturate(customized.a);
+#endif
+    if (p.fogEnabled && (lights.linearFog.z>0.0f || lights.fogColorDensity.w>0.0f)) {
         float3 delta=p.eye.xyz-in.location;
         float density=lights.fogColorDensity.w;
-        reflectionVisibility=exp(-density*density*dot(delta,delta));
+        reflectionVisibility=lights.linearFog.z>0.0f
+            ? 1.0f-smoothstep(lights.linearFog.x,lights.linearFog.y,length(delta))
+            : exp(-density*density*dot(delta,delta));
         result=mix(lights.fogColorDensity.xyz,result,reflectionVisibility);
     }
-    float3 mapped = (p.mirrorPass || p.sceneLinear) ? result : result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
+    float3 mapped=result;
+    if(!p.sceneLinear&&(!p.mirrorPass||p.mirrorTone.x>.5f)){
+        float3 exposed=result*(p.mirrorPass?p.mirrorTone.y:1.0f);
+        if(p.mirrorPass&&p.mirrorTone.x>1.5f)mapped=exposed/(1.0f+exposed);
+        else mapped=(exposed*(2.51f*exposed+.03f))/(exposed*(2.43f*exposed+.59f)+.14f);
+    }
+#ifdef EGRET_METAL_WATER
+    mapped+=passed*waterTint*waterThrough*reflectionVisibility;
+#endif
+#ifdef EGRET_METAL_FRAGMENT_HOOK
+    return float4(clamp(mapped + reflected * reflectionVisibility,0.0f,p.sceneLinear?65504.0f:1.0f),p.blendOpacity<0.0f?1.0f:alpha);
+#else
     return float4(clamp(mapped + reflected * reflectionVisibility, 0.0f, p.sceneLinear ? 65504.0f : 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
+#endif
+}
+
+// SKY1 uses the same inverse OpenGL-style view projection as the existing
+// engine sky shader; Metal's far clip depth is 1. The background shares IBL.
+struct WorldSkyParams { float4x4 inverseViewProjection; float4 output; };
+struct WorldSkyVaryings { float4 position [[position]]; float3 direction; };
+vertex WorldSkyVaryings worldSkyVertex(uint vertexID [[vertex_id]],constant WorldSkyParams& p [[buffer(0)]]) {
+    float2 corner=float2(float((vertexID<<1)&2u),float(vertexID&2u))*2.0f-1.0f;
+    float4 farPoint=p.inverseViewProjection*float4(corner,1.0f,1.0f);
+    float4 nearPoint=p.inverseViewProjection*float4(corner,-1.0f,1.0f);
+    return {float4(corner,1.0f,1.0f),farPoint.xyz/farPoint.w-nearPoint.xyz/nearPoint.w};
+}
+fragment float4 worldSkyFragment(WorldSkyVaryings in [[stage_in]],constant WorldSkyParams& p [[buffer(0)]],
+                                texturecube<float> environment [[texture(7)]],sampler cubeSampler [[sampler(7)]]) {
+    float3 color=environment.sample(cubeSampler,normalize(in.direction)).rgb*p.output.x*p.output.z;
+    if(p.output.y>1.5f)color=(color*(2.51f*color+0.03f))/(color*(2.43f*color+0.59f)+0.14f);
+    else if(p.output.y>0.5f)color=color/(1.0f+color);
+    // Hardware encodes the sRGB target once; an HDR target retains linear values.
+    return float4(clamp(color,0.0f,1.0f),1.0f);
 }
 
 struct PostVaryings { float4 position [[position]]; float2 at; };
@@ -350,14 +509,37 @@ static float3 postEncode(float3 c) {
 static float3 postDecode(float3 c) {
     return mix(c/12.92f,pow((c+.055f)/1.055f,float3(2.4f)),step(float3(.04045f),c));
 }
+#ifdef EGRET_METAL_POST_HOOK
+struct PostHookParams {float4x4 inverseProjection;float4 uniforms[4];};
+// Authored custom post uses the browser World3D bottom-left UV convention,
+// while actual Metal storage is top-left. Both helpers sample the immutable
+// lit scene/depth, never the target currently receiving the result.
+static float3 sceneColor(texture2d<float> scene,float2 uv){
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    return scene.sample(linearMap,float2(uv.x,1.0f-uv.y)).rgb;
+}
+static float sceneDepth(depth2d<float> depth,float2 uv,constant float4x4 &inverseProjection){
+    float d=worldRawDepth(depth,float2(uv.x,1.0f-uv.y));
+    float4 v=inverseProjection*float4(uv*2.0f-1.0f,d*2.0f-1.0f,1.0f);
+    return -v.z/v.w;
+}
+/* EGRET_METAL_POST_SOURCE */
+#endif
 fragment float4 worldPostCompose(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
-                                texture2d<float> bloom [[texture(1)]], texture2d<float> ao [[texture(2)]], constant PostParams &p [[buffer(0)]]) {
+                                texture2d<float> bloom [[texture(1)]], texture2d<float> ao [[texture(2)]], constant PostParams &p [[buffer(0)]]
+#ifdef EGRET_METAL_POST_HOOK
+                                ,depth2d<float> depth [[texture(3)]],constant PostHookParams &custom [[buffer(1)]]
+#endif
+                                ) {
     constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
     float2 at=in.at;
     float4 scene=source.sample(linearMap,at);
     float3 c=scene.rgb;
     if(p.aoEnabled){float2 t=p.texel*1.5f;c*=.2f*(ao.sample(linearMap,at).r+ao.sample(linearMap,at+t).r+ao.sample(linearMap,at-t).r+ao.sample(linearMap,at+float2(t.x,-t.y)).r+ao.sample(linearMap,at+float2(-t.x,t.y)).r);}
     if(p.levels>0)c+=bloom.sample(linearMap,at).rgb*(p.finish.y/float(p.levels));
+#ifdef EGRET_METAL_POST_HOOK
+    c=customPost(c,float2(at.x,1.0f-at.y),custom.uniforms,source,depth,custom.inverseProjection);
+#endif
     c=postAces(c*p.grading.x*p.grading.z);
     c=mix(float3(postLuminance(c)),c,p.finish.x);
     c=(c-.18f)*p.grading.w+.18f;

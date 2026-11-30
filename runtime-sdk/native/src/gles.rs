@@ -519,8 +519,10 @@ impl EgretRenderer {
                     Err(crate::world_frame::InstanceError::Invalid)=>return INVALID,
                 };
             }
+            if scene.depth_post.as_ref().is_some_and(|p|p.descriptor.flags&4!=0){return INVALID;}
             if scene.hook_profile {
                 let existing=world.and_then(|pipeline|pipeline.hook_catalog());
+                if scene.hook_catalog.as_ref().or(existing).is_some_and(|c|c.dialect!=0){return INVALID;}
                 if existing.is_none()&&prior.is_some()&&scene.hook_catalog.is_some(){return INVALID;}
                 if !scene.resolve_hooks(existing){return INVALID;}
             }
@@ -658,6 +660,7 @@ pub unsafe extern "C" fn egret_renderer_prepare_world_programs(ptr:*mut EgretRen
     if len>49_120 || (len!=0&&bytes.is_null()){return -1;}
     let catalog=if len==0{None}else{
         let Some(catalog)=crate::world_shader::hooks::HookCatalog::parse(core::slice::from_raw_parts(bytes,len))else{return -1;};
+        if catalog.dialect!=0{return -1;}
         Some(catalog)
     };
     if renderer.project.is_none(){renderer.project=ProjectPipeline::create();}

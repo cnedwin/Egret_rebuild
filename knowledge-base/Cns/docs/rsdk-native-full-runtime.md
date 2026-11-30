@@ -150,6 +150,10 @@ Android 独立工程可显式填写 `nativeWindowControls: true`，声明 `host.
 
 项目帧独立配置现包含精确仿射矩形裁剪（v7、`ui.affineClip`）及双色材质加 Screen 混合（v8、`ui.spineTintScreen`）。均以公开显示树捕获为准；含非空裁剪表的 EGR8 必须同时通过两种能力探针。原生 GLES3 与 Metal 保留旧帧格式和绘制次序，不建立另一套资源页所有者。[仿射裁剪](rsdk-native-affine-clip.md) · [双色及 Screen](rsdk-native-spine-tint.md)。这些是明确边界的渲染能力，不等于完整商业 Spine、任意路径、静态图层或实体 iOS／鸿蒙验收。
 
+### 原生线性雾与共享立方体背景
+
+v17／v18 独立协商的环境通道保留浏览器原距离曲线与单个 IBL／背景立方体所有者。实际 Windows GLES3 透明、反射复用、HDR 与恢复证据独立于完整游戏和手机资格。[原生环境契约](rsdk-native-fog-sky.md)。
+
 ## R6 受控画质与性能
 
 [原生受控基线](rsdk-native-performance-baseline.md)记录同源 Fold7 真机、分别定义的宿主计时、保留的画质不一致反例，以及不可测的实际呈现/GPU/能耗指标。该记录不认证完整原游戏或全部平台。

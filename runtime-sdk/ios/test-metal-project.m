@@ -1077,6 +1077,67 @@ static BOOL checkIbl(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// The same immutable analytical packets and pixel assertions drive GLES and
+// Metal. The new sky draw is counted only by an accepted command buffer.
+static BOOL checkFogSky(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-fog-sky-composable.json") options:0 error:nil];
+    NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
+    NSArray<NSDictionary *> *cases=manifest[@"cases"];
+    if(!width||!height||!cases.count)return NO;
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];if(!frame||!target)return NO;
+    NSUInteger probes=0,recoveries=0;
+    for(NSDictionary *test in cases){
+        NSString *name=test[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        for(NSNumber *slot in test[@"releases"])if(![frame releasePage:slot.unsignedIntegerValue])return NO;
+        for(NSDictionary *page in test[@"uploads"])if(!uploadIblPage(frame,dir,page,NO))return NO;
+        NSUInteger cube=[test[@"cube"] boolValue]?1:0,bytes=[test[@"cubeBytes"] unsignedIntegerValue];
+        NSUInteger skyDraws=test[@"skyDraws"]?[test[@"skyDraws"] unsignedIntegerValue]:cube;
+        NSUInteger alloc=frame.environmentCubeAllocations,oldCube=frame.environmentCubeCount;
+        NSUInteger allocationDelta=test[@"allocatesCube"]?[test[@"allocatesCube"] boolValue]:(cube&&!oldCube?1:0);
+        if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+            ![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ fog/sky draw rejected: %@",name,error);return NO;}
+        if(frame.skyDrawCalls!=skyDraws||frame.environmentCubeCount!=cube||frame.environmentCubeBytes!=bytes||
+            frame.residentTexturePayloadBytes!=iblPageCharge(test[@"livePages"])+bytes||
+            frame.environmentCubeAllocations!=alloc+allocationDelta||
+            ([test[@"zeroUpload"] boolValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))){
+            NSLog(@"%@ unexpected fog/sky resource or draw accounting",name);return NO;
+        }
+        NSData *actual=[frame readback:target];if(actual.length!=width*height*4)return NO;
+        const uint8_t *pixels=actual.bytes;
+        for(NSArray *probe in test[@"expected"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue],at=(y*width+x)*4;
+            if(x>=width||y>=height||pixels[at+3]!=255)return NO;
+            for(NSUInteger c=0;c<3;c++)if(abs((int)pixels[at+2-c]-[probe[2+c] intValue])>[probe[5] intValue]){
+                NSLog(@"%@ fog/sky (%lu,%lu) channel %lu actual %u expected %@",name,(unsigned long)x,(unsigned long)y,
+                    (unsigned long)c,pixels[at+2-c],probe[2+c]);return NO;
+            }
+            ++probes;
+        }
+        if([test[@"recover"] boolValue]){
+            // Fresh recovery must not mutate the sequential executor's mirror predecessor.
+            int64_t tick=frame.confirmedFrameId;
+            MetalFrame *restored=[[MetalFrame alloc] initWithDevice:device error:&error];
+            id<MTLTexture> restoredTarget=[device newTextureWithDescriptor:desc];
+            if(!restored||!restoredTarget)return NO;
+            for(NSDictionary *page in test[@"livePages"])if(!uploadIblPage(restored,dir,page,NO))return NO;
+            NSString *full=[name stringByAppendingString:@".recover"];
+            NSUInteger recoverySkyDraws=test[@"recoverySkyDraws"]?[test[@"recoverySkyDraws"] unsignedIntegerValue]:skyDraws;
+            if(!stageMixedBatches(restored,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                ![restored draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:restoredTarget drawable:nil error:&error]||
+                restored.confirmedFrameId!=tick||restored.environmentCubeCount!=cube||restored.environmentCubeBytes!=bytes||
+                restored.skyDrawCalls!=recoverySkyDraws||![actual isEqual:[restored readback:restoredTarget]])return NO;
+            [restored releasePages];if(restored.environmentCubeCount||restored.environmentCubeBytes||restored.residentTexturePayloadBytes||restored.residentMeshCount)return NO;
+            ++recoveries;
+        }
+    }
+    [frame releasePages];if(frame.environmentCubeCount||frame.environmentCubeBytes||frame.residentTexturePayloadBytes||frame.residentMeshCount)return NO;
+    printf("%lu Metal linear fog/cube sky states, %lu independent probes, %lu exact recoveries and shared cube retirement passed\n",
+        (unsigned long)cases.count,(unsigned long)probes,(unsigned long)recoveries);return YES;
+}
+
 static NSUInteger shadowDifference(NSData *from,NSData *to,NSInteger sign) {
     if(!from||!to||from.length!=to.length)return 0;
     const uint8_t *a=from.bytes,*b=to.bytes;
@@ -1237,8 +1298,8 @@ static BOOL checkAffineClips(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
-static BOOL checkSurfaceExtensions(NSString *dir,id<MTLDevice> device) {
-    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-surface-extensions.json") options:0 error:nil];
+static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString *filename) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,filename) options:0 error:nil];
     NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
     NSArray<NSDictionary *> *profiles=manifest[@"profiles"];
     if(!width||!height||!profiles.count)return NO;
@@ -1258,10 +1319,19 @@ static BOOL checkSurfaceExtensions(NSString *dir,id<MTLDevice> device) {
         for(NSDictionary *test in cases){
             NSString *name=test[@"name"];
             NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
-            if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
-                ![frame draw:packet target:target drawable:nil error:&error]){
-                NSLog(@"%@ surface extension refused: %@",name,error);return NO;
+            if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)){
+                NSLog(@"%@ source fixture staging refused: %@",name,error);return NO;
             }
+            BOOL accepted=[frame draw:packet target:target drawable:nil error:&error];
+            if([test[@"refuse"] boolValue]){
+                // The real driver failed to compile the structurally valid
+                // authored source; no candidate owner may be published.
+                if(accepted||!error||frame.confirmedFrameId!=-1||frame.residentMeshCount){
+                    NSLog(@"%@ expected Metal source compilation refusal: %@",name,error);return NO;
+                }
+                continue;
+            }
+            if(!accepted){NSLog(@"%@ surface extension refused: %@",name,error);return NO;}
             if([test[@"zeroUpload"] boolValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
             if([test[@"zeroInstanceUpload"] boolValue]&&(frame.uploadedInstanceBytes||frame.copiedInstanceBytes))return NO;
             if(test[@"id"]&&frame.confirmedFrameId!=[test[@"id"] longLongValue])return NO;
@@ -1307,6 +1377,83 @@ static BOOL checkSurfaceExtensions(NSString *dir,id<MTLDevice> device) {
             [profile[@"kind"] UTF8String],(unsigned long)cases.count,(unsigned long)count,(unsigned long)recoveries);
     }
     return YES;
+}
+static NSUInteger waterChangedPixels(NSData *a,NSData *b){
+    if(!a||!b||a.length!=b.length)return 0;
+    const uint8_t *left=a.bytes,*right=b.bytes;NSUInteger count=0;
+    for(NSUInteger i=0;i<a.length;i+=4)if(memcmp(left+i,right+i,4))count++;
+    return count;
+}
+static BOOL checkMetalWater(NSString *dir,id<MTLDevice> device){
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"metal-native-water.json") options:0 error:nil];
+    NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
+    NSArray *cases=manifest[@"cases"];if(!width||!height||cases.count!=14)return NO;
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    id<MTLTexture> target=affineTarget(device,width,height);if(!frame||!target)return NO;
+    NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+    NSUInteger recovered=0,refused=0;
+    for(NSDictionary *test in cases){
+        NSString *name=test[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error))return NO;
+        BOOL accepted=[frame draw:packet target:target drawable:nil error:&error];
+        if([test[@"refuse"] boolValue]){
+            if(accepted||!error||frame.confirmedFrameId!=-1||frame.residentMeshCount||frame.waterTargetBytes)return NO;
+            refused++;continue;
+        }
+        if(!accepted||frame.confirmedFrameId!=[test[@"id"] longLongValue]||frame.waterTargetBytes!=[test[@"targetBytes"] unsignedIntegerValue]){
+            NSLog(@"%@ Metal water draw or target ownership failed: %@",name,error);return NO;
+        }
+        if(![test[@"batches"] unsignedIntegerValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
+        NSData *image=[frame readback:target];if(image.length!=width*height*4)return NO;
+        images[name]=image;
+        if([test[@"recover"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];
+            if(frame.waterTargetBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                frame.confirmedFrameId!=tick||frame.waterTargetBytes!=[test[@"targetBytes"] unsignedIntegerValue]||
+                ![image isEqual:[frame readback:target]]){
+                NSLog(@"%@ Metal water fresh-context recovery failed: %@",name,error);return NO;
+            }
+            recovered++;
+        }
+    }
+    // Transparent content behind water cannot enter the opaque snapshot.
+    // Changing that same opaque floor must visibly change the resolved water.
+    for(NSArray *row in @[@[@"water-original",@"water-steady"],
+        @[@"water-copy-control",@"water-copy-hidden-blend"],@[@"water-copy-hidden-blend",@"water-copy-hidden-blend-color"]]){
+        NSString *a=[@"metal-" stringByAppendingString:row[0]],*b=[@"metal-" stringByAppendingString:row[1]];
+        if(!images[a]||![images[a] isEqual:images[b]]){NSLog(@"Metal water unexpected difference %@",row);return NO;}
+    }
+    for(NSArray *row in @[@[@"water-steady",@"water-wave"],@[@"water-under-transparent",@"water-front-transparent"],
+        @[@"water-front-transparent",@"water-opaque-replacement"],@[@"water-opaque-replacement",@"water-mirror-none"],
+        @[@"water-mirror-none",@"water-hdr"],@[@"water-hdr",@"water-cleared"],
+        @[@"water-copy-hidden-blend-color",@"water-copy-opaque-color"]]){
+        NSString *a=[@"metal-" stringByAppendingString:row[0]],*b=[@"metal-" stringByAppendingString:row[1]];
+        if(waterChangedPixels(images[a],images[b])<=5){NSLog(@"Metal water missing authored effect %@",row);return NO;}
+    }
+    [frame releasePages];
+    if(frame.waterTargetBytes||frame.residentTexturePayloadBytes||frame.residentMeshCount||refused!=1||recovered!=5)return NO;
+    NSDictionary *combined=[NSJSONSerialization JSONObjectWithData:load(dir,@"metal-water-sky.json") options:0 error:nil];
+    NSArray *skyCases=combined[@"cases"];if(skyCases.count!=2)return NO;
+    for(NSDictionary *test in skyCases){
+        NSString *name=test[@"name"];BOOL red=[test[@"red"] boolValue];MetalFrame *owner=[[MetalFrame alloc] initWithDevice:device error:&error];
+        for(NSDictionary *page in test[@"pages"])if(!uploadIblPage(owner,dir,page,NO))return NO;
+        if(!owner||!stageMixedBatches(owner,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+            ![owner draw:load(dir,[name stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+            owner.skyDrawCalls!=1||owner.waterTargetBytes!=width*height*12)return NO;
+        NSData *image=[owner readback:target];if(image.length!=width*height*4)return NO;
+        // The center ray intersects the water plane; no opaque geometry, IBL
+        // lighting or mirror exists. Its dominant channel must come from the
+        // color-matched sky in the immutable opaque snapshot.
+        const uint8_t *pixel=(const uint8_t *)image.bytes+4*((height/2)*width+width/2);
+        if(pixel[3]!=255||(red?(int)pixel[2]-pixel[0]:(int)pixel[0]-pixel[2])<16){
+            NSLog(@"%@ lacked transmitted sky color %u,%u,%u",name,pixel[2],pixel[1],pixel[0]);return NO;
+        }
+        [owner releasePages];if(owner.waterTargetBytes||owner.residentTexturePayloadBytes)return NO;
+    }
+    printf("13 Metal HDR water states, five exact recoveries, two sky-copy color cases, opaque-only snapshot, mirror tone and direct-LDR refusal passed\n");return YES;
 }
 static BOOL checkSpineTint(NSString *dir,id<MTLDevice> device) {
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"project-spine-tint.json") options:0 error:nil];
@@ -1690,7 +1837,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkSurfaceExtensions(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkFogSky(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkWorldSourceFixtures(dir,device,@"world-surface-extensions.json") || !checkWorldSourceFixtures(dir,device,@"world-metal-hooks.json") || !checkMetalWater(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
     }
     return 0;
 }

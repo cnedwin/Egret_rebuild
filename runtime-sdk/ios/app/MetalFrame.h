@@ -6,8 +6,9 @@
 @property(nonatomic,readonly) int64_t confirmedFrameId;
 @property(nonatomic,readonly) NSUInteger residentMeshCount, wireGeometryBytes, uploadedGeometryBytes;
 @property(nonatomic,readonly) NSUInteger stagedGeometryPayloadBytes, geometryAssemblyPeakBytes;
-@property(nonatomic,readonly) NSUInteger postTargetCount, postTargetAllocations;
+@property(nonatomic,readonly) NSUInteger postTargetCount, postTargetAllocations, waterTargetBytes;
 @property(nonatomic,readonly) NSUInteger shadowAtlasSize, shadowAtlasAllocations, shadowTileCount, shadowDrawCalls;
+@property(nonatomic,readonly) NSUInteger skyDrawCalls;
 @property(nonatomic,readonly) NSUInteger environmentCubeCount, environmentCubeAllocations, environmentCubeBytes;
 @property(nonatomic,readonly) NSUInteger instanceGroupCount, residentInstanceBytes, uploadedInstanceBytes, copiedInstanceBytes, instancedDrawCalls;
 #if EGRET_DUEL_DIAGNOSTICS

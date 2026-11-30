@@ -306,6 +306,9 @@ pub(crate) struct WorldFxEnvelope<'a> {
     pub advanced_shadow:Option<&'a [u8]>,
     pub uv_transforms:Option<&'a [u8]>,
     pub billboards:Option<&'a [u8]>,
+    pub linear_fog:Option<&'a [u8]>,
+    pub sky_cube:Option<&'a [u8]>,
+    pub water:Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -319,7 +322,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 16 {
+        if count > 19 {
             return None;
         }
         let mut offset = HEADER;
@@ -344,6 +347,9 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"SHD2" => 14,
                 b"UVT1" => 15,
                 b"BIL1" => 16,
+                b"FOG2" => 17,
+                b"SKY1" => 18,
+                b"WAT1" => 19,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -373,6 +379,9 @@ impl<'a> WorldFxEnvelope<'a> {
                 14 if block.len()>=80 => result.advanced_shadow=Some(block),
                 15 if block.len()>=40 => result.uv_transforms=Some(block),
                 16 if block.len()>=100 => result.billboards=Some(block),
+                17 if block.len()==20 => result.linear_fog=Some(block),
+                18 if block.len()==16 => result.sky_cube=Some(block),
+                19 if block.len()>=160 => result.water=Some(block),
                 _ => return None,
             }
             last = order;
