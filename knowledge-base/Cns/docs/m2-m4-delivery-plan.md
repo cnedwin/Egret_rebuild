@@ -2,7 +2,7 @@
 
 [English](../../en/docs/m2-m4-delivery-plan.md) | 简体中文
 
-2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。复核时最新正式发行版为 7.0.3；7.0.4 正在准备，尚未正式发布。
+2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。本次实现状态审阅早于同日的 [7.0.4 GitHub 发行](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)；注册表可用性独立核对。
 
 ## 目标与当前基线
 

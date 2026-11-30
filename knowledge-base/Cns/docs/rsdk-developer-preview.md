@@ -1,8 +1,25 @@
-# Android、iOS 和 HarmonyOS RSDK 开发者预览版
+# Android、iOS 和 HarmonyOS RSDK 1.0.1 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **0.1.0-preview.1** 可以生成三个源码套件。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎版本。
+RSDK **1.0.1** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎 7.0.4，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+
+## 获取工具包
+
+GitHub 发行 `rsdk-v1.0.1` 已提供三平台 ZIP 与校验清单。11 月 30 日首次公共 npm 读回时尚未公开这两个 RSDK 包；下文注册表与 GitHub Packages 命令以渠道确实上线指定版本为准。若注册表版本尚未可用，可直接使用 GitHub 发行归档。
+- [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)：下载三个平台归档及 SHA256SUMS。
+- 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.1` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.1` 安装启动工具。
+- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` 安装启动工具。
+
+SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
+
+```sh
+npx --no-install egret-rsdk list
+npx --no-install egret-rsdk verify android
+npx --no-install egret-rsdk extract android ./android-kit
+```
+
+按需选择 `android`、`ios` 或 `harmonyos`，解压输出必须是新目录。启动工具负责列出、校验和解压源码套件，不负责构建或安装应用、配置设备、安装厂商工具链或签名应用。解压后使用所选平台套件的构建脚本和说明继续操作；也可以按下文直接手工校验和解压 Release ZIP。
 
 ## 在本地生成源码套件
 
@@ -22,7 +39,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-0.1.0-preview.1.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.1.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

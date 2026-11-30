@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "0.1.0-preview.1"
+VERSION = "1.0.1"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -47,6 +47,7 @@ class PreviewKitTest(unittest.TestCase):
     def test_handoff(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
+            commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ENTRY.parents[2]).decode("ascii").strip()
             for name in ("first", "second"):
                 subprocess.run([sys.executable, str(ENTRY), "--out", str(root / name)], check=True)
             sums = []
@@ -78,9 +79,18 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertFalse(any("/.sign/" in name or name.endswith(".p12") for name in members))
                     archive.extractall(kit)
                 manifest = json.loads((kit / "kit.json").read_bytes())
-                self.assertEqual((manifest["platform"], manifest["version"]), (target, VERSION))
+                self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
+                                 (target, VERSION, commit))
                 verify = ["node", "runtime-sdk/preview/verify.mjs"]
                 subprocess.run(verify, cwd=kit, check=True)
+                manifest_file = kit / "kit.json"
+                recorded_manifest = manifest_file.read_bytes()
+                manifest["sourceCommit"] = "invalid"
+                manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
+                checked = subprocess.run(verify, cwd=kit, capture_output=True)
+                self.assertNotEqual(checked.returncode, 0)
+                self.assertIn(b"Invalid SDK kit manifest", checked.stderr)
+                manifest_file.write_bytes(recorded_manifest)
                 sample = kit / "runtime-sdk/examples/preview-game/main.mjs"
                 sample.write_bytes(sample.read_bytes() + b" ")
                 checked = subprocess.run(verify, cwd=kit, capture_output=True)

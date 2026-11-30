@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/m2-m4-delivery-plan.md)
 
-Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The latest published version at review was 7.0.3; 7.0.4 is being prepared, not yet a published release.
+Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The implementation review preceded the same-day [7.0.4 GitHub release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4); registry availability is independent.
 
 ## Purpose and current baseline
 

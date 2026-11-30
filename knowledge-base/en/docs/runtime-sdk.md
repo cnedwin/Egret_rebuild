@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/runtime-sdk.md)
 
-Reviewed November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) during 7.0.4 preparation. These are source and scoped physical-device results, not a claim that all profiles ship in the published 7.0.3 archives or match the browser. See [current capabilities](core-progress.md) and [release guide](release-archives.md).
+Reviewed November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) during 7.0.4 release review. These are source and scoped physical-device results, not a claim that all profiles ship in every engine archive or match the browser. [RSDK 1.0.1 source kits](rsdk-developer-preview.md) are separately versioned. See [current capabilities](core-progress.md) and [release guide](release-archives.md).
 
 The portable EGR2 and full E3D1/E3D2, opt-in E3D5 skinning and E3D7 streamed geometry profiles keep the same game entry across Android, iOS and HarmonyOS exports. Assets and host services have platform-specific admission and availability; the richer player profiles are not automatically portable. The packager resolves host services at export time. It should identify the offending import and capability when game code depends on DOM elements, a browser-owned graphics context or an unavailable platform service. The public `@egret/runtime` TypeScript package retains its existing role. The native SDK has its own binary interface and compatibility profile.
 

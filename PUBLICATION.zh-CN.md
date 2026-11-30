@@ -2,7 +2,7 @@
 
 [English](PUBLICATION.md) | 简体中文
 
-公开仓库为 [cnedwin/Egret_rebuild](https://github.com/cnedwin/Egret_rebuild)，`main` 是集成分支。截至 2026 年 11 月 30 日，当前正式发布版本为 [7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3)；本次源码审阅基线为 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/tree/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3)，包含后续为 7.0.4 准备的开发成果。工作区包仍为 private 0.0.0，Host 协议 1.0。[能力总览](knowledge-base/Cns/docs/core-progress.md)和[更新日志](knowledge-base/Cns/CHANGELOG.md)记录源码交付，[发行归档](knowledge-base/Cns/docs/release-archives.md)标识实际发布的包。源码集成、干净消费者分发、原生真机验收与正式产品发布分别验收。
+公开仓库为 [cnedwin/Egret_rebuild](https://github.com/cnedwin/Egret_rebuild)，`main` 是集成分支。2026 年 11 月 30 日的实现状态审阅基线为 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/tree/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3)。同日稍后 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)与 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)已从 [#642](https://github.com/cnedwin/Egret_rebuild/pull/642)在 GitHub 发布；注册表渠道独立核验。工作区包仍为 private 0.0.0，Host 协议 1.0。[能力总览](knowledge-base/Cns/docs/core-progress.md)和[更新日志](knowledge-base/Cns/CHANGELOG.md)记录源码交付，[发行归档](knowledge-base/Cns/docs/release-archives.md)标识实际发布的包。源码集成、干净消费者分发、原生真机验收与正式产品发布分别验收。
 
 ## 准备贡献
 

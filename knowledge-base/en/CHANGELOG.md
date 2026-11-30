@@ -4,6 +4,22 @@ English | [简体中文](../Cns/CHANGELOG.md)
 
 Earlier version labels identify engineering checkpoints. The workspace packages use the private version `0.0.0`, and the host protocol remains 1.0. Subsystem contracts and evidence describe each checkpoint.
 
+## Egret Engine 7.0.4 release and installation — 2026-11-30
+
+The release guide pins the 7.0.4 browser distributions and modular archives, keeps the previous stable and candidate links, and records the expanded native host, advanced Android graphics and bounded platform-service evidence without claiming complete browser-to-native compatibility.
+
+## Synchronize the public entry with the independent GitHub releases — 2026-11-30
+
+After the release engineering merged in #642, public readback confirmed Egret Engine 7.0.4 and RSDK 1.0.1 GitHub releases. The public npm channels are verified separately; the initial readback still showed engine 7.0.3 and no public RSDK packages. Retain the actual download routes, device evidence and unscheduled native roadmap without changing engine behavior.
+
+## Publish independently versioned RSDK source kits and build tools — 2026-11-30
+
+Package the Android, iOS and HarmonyOS source kits and a separate matching verifier/extractor for public npm and GitHub Packages. Their source identities and archive digests are recorded in the independent RSDK release; no proprietary toolchains or signing credentials are bundled.
+
+## RSDK 1.0.1 source and build toolkit — 2026-11-30
+
+The separately versioned SDK bundles Android, iOS and HarmonyOS source kits, build instructions and checksums. Each kit manifest records its source commit. The distribution carries no prebuilt signed applications or vendor tooling and retains the documented platform-specific capability boundaries.
+
 ## Add an opt-in Android native Standard fragment hook — 2026-11-30
 
 The v9 portable World3D profile preserves resident geometry and the existing transparent HUD, validates an immutable bounded GLSL catalog, prepares its declared variants before the first opted-in 3D frame and transfers only per-draw IDs and finite uniforms on acknowledged frames. Unsupported stages, hosts and source changes fail closed. Actual device pixels and timing remain separate acceptance evidence.

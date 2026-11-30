@@ -4,11 +4,11 @@
 
 **白鹭引擎是面向开发者与 AI 编码 Agent 的开源 TypeScript 游戏引擎，支持 2D、复杂 UI、动画和实时 3D。** 使用 WebGPU 或 WebGL2 创作浏览器游戏，并通过白鹭原生打包方案 Egret Runtime SDK（RSDK），将符合支持范围的游戏发布为移动端原生应用。
 
-[试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [快速上手](#快速上手) · [文档](DOCUMENTATION.zh-CN.md) · [原生打包](knowledge-base/Cns/docs/runtime-sdk.md) · [Egret Migrate](tools/egret-migrate/README.zh-CN.md) · [工程路线与社区](https://github.com/users/cnedwin/projects/2)
+[试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [快速上手](#快速上手) · [文档](DOCUMENTATION.zh-CN.md) · [原生打包](knowledge-base/Cns/docs/runtime-sdk.md) · [RSDK 1.0.1 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.zh-CN.md) · [工程路线与社区](https://github.com/users/cnedwin/projects/2)
 
 [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [npm](https://www.npmjs.com/package/@egret/engine) · [egret.com](https://egret.com/)（7.0 官网更新待完成）
 
-> **发行状态 · 2026 年 11 月 30 日：** 最新公共发行版为 **7.0.3**，七个公开 npm 包均已发布该版本。7.0.4 正在准备中。仓库 `main` 已包含更多开发成果，主干能力与已发布版本并不完全相同。
+> **发行动态 · 2026 年 11 月 30 日：** [白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)及独立版本 [RSDK 1.0.1 源码工具包](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)已从 [#642](https://github.com/cnedwin/Egret_rebuild/pull/642)在 GitHub 发布。注册表版本及标签独立，请在 npm 包页面确认可用性。主干可能包含已发布产物之外的工作。
 
 ## 创始人寄语
 
@@ -63,7 +63,7 @@ pnpm example:browser
 
 ## 白鹭原生打包方案 RSDK
 
-RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在保留游戏逻辑、资源及所有权规则，并明确各平台能力。
+RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在保留游戏逻辑、资源及所有权规则，并明确各平台能力。独立版本的 [RSDK 1.0.1 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)分发三平台源码构建套件及校验／解包启动器；厂商工具与签名由开发者提供。
 
 | 平台 | 主干目前实现 | 开始使用 |
 | --- | --- | --- |

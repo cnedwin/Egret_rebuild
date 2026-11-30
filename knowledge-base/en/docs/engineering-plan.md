@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/工程规划.md)
 
-Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The latest published version at review was 7.0.3; 7.0.4 is being prepared, not yet a published release.
+Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The implementation review preceded the same-day [7.0.4 GitHub release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4); registry availability is independent.
 
 **Host delivery.** Android supports locally signed arm64 APK/AAB builds, original Egret 5.3 and selected Egret 7 scenes, including bounded transparency, custom GLSL fragment and planar reflection profiles. iOS has Metal simulator and development-signed iPhone evidence; HarmonyOS has unsigned OpenHarmony Release HAP builds and development-signed Pura 70 Ultra gameplay evidence. None of these establishes full browser parity, the Top 20 device matrix or store distribution. The next native priorities are a unified game entry/capability diagnostic and native instanced rendering, with independent game handoff and actual device evidence. The WeChat exporter still needs DevTools and physical client acceptance. [Android build](android-migration-build-kit.md) · [RSDK matrix](runtime-sdk.md)
 

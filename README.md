@@ -4,11 +4,11 @@ English | [简体中文](README.zh-CN.md)
 
 **Egret Engine is an open-source TypeScript game engine for 2D, complex UI, animation and real-time 3D, built for developers and AI coding agents.** Create games for the browser with WebGPU or WebGL2, and use Egret Runtime SDK (RSDK) to bring supported game projects to native mobile applications.
 
-[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Get started](#get-started) · [Documentation](DOCUMENTATION.md) · [Native packaging](knowledge-base/en/docs/runtime-sdk.md) · [Egret Migrate](tools/egret-migrate/README.md) · [Roadmap and community](https://github.com/users/cnedwin/projects/2)
+[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Get started](#get-started) · [Documentation](DOCUMENTATION.md) · [Native packaging](knowledge-base/en/docs/runtime-sdk.md) · [RSDK 1.0.1 build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.md) · [Roadmap and community](https://github.com/users/cnedwin/projects/2)
 
 [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [npm](https://www.npmjs.com/package/@egret/engine) · [egret.com](https://egret.com/) (7.0 website refresh pending)
 
-> **Release status — 30 November 2026:** the latest public release is **7.0.3**, including all seven public npm packages. Version 7.0.4 is in preparation. This repository's `main` includes newer work; source features and the published package are not necessarily identical.
+> **Releases — 30 November 2026:** [Egret Engine 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) and the independent [RSDK 1.0.1 source kits](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) are published on GitHub from [#642](https://github.com/cnedwin/Egret_rebuild/pull/642). Registry versions and tags are separate; check the npm package page for availability. Main may include work beyond the released packages.
 
 ## A note from Edwin / 创始人寄语
 
@@ -67,7 +67,7 @@ Copy the [starter](examples/starter/README.md), browse [examples](examples/READM
 
 ## Egret Runtime SDK (RSDK)
 
-RSDK is the native packaging path, separate from browser exports. The shared portable game entry is designed to retain game logic, resources and ownership rules, with explicit platform capabilities.
+RSDK is the native packaging path, separate from browser exports. The shared portable game entry is designed to retain game logic, resources and ownership rules, with explicit platform capabilities. The independently versioned [RSDK 1.0.1 toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) distributes three source/build kits and a verification/extraction launcher; vendor tools and signing are external.
 
 | Target | Current implementation on main | Start here |
 | --- | --- | --- |

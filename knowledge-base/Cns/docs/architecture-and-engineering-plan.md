@@ -2,9 +2,9 @@
 
 [English](../../en/docs/architecture-and-engineering-plan.md) | 中文
 
-2026-11-30 · 7.0.4 准备期的实现状态对齐 · M0–M4。原架构与验收标准保留。
+2026-11-30 · 7.0.4 发行时的实现状态对齐 · M0–M4。原架构与验收标准保留。
 
-主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 已有共享 Web 渲染、资源与动画、托管 UI／文字、可编辑换装工作室、独立 World3D 和选定 Android／iOS／HarmonyOS 原生配置。2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。复核时最新正式发行版为 7.0.3；7.0.4 正在准备，尚未正式发布。 [核心能力](core-progress.md)记录实际实现与证据，[工程计划](工程规划.md)说明下一批。工作区清单保持 private 0.0.0，发行产物另行版本化。
+主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 已有共享 Web 渲染、资源与动画、托管 UI／文字、可编辑换装工作室、独立 World3D 和选定 Android／iOS／HarmonyOS 原生配置。2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。本次实现状态审阅早于同日的 [7.0.4 GitHub 发行](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)；注册表可用性独立核对。 [核心能力](core-progress.md)记录实际实现与证据，[工程计划](工程规划.md)说明下一批。工作区清单保持 private 0.0.0，发行产物另行版本化。
 
 环境保持 Node 26.7.0、pnpm 11.25.0、TypeScript 7.0.2、PowerShell 7.6.5。当前元数据生成、聚焦开发反馈、正常 hooks 及最终候选完整合并 CI 已实现；下一项核心功能不以前置新增维护自动化为条件。
 

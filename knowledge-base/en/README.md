@@ -2,7 +2,7 @@
 
 English | [简体中文](../Cns/README.md)
 
-Use this entry to find product and engineering documents for the community rebuild. [Current capabilities](docs/core-progress.md) records the reviewed source baseline and verification scope. The latest published release at the November 30 status review is 7.0.3; 7.0.4 is being prepared. [Release installation](docs/release-archives.md) stays version-specific; [native platform scope](docs/runtime-sdk.md) describes current source.
+Use this entry to find product and engineering documents for the community rebuild. [Current capabilities](docs/core-progress.md) records the reviewed source baseline and verification scope. GitHub now publishes [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) and independent [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1); the implementation review remains source-bound. [Release installation](docs/release-archives.md) stays version-specific; [native platform scope](docs/runtime-sdk.md) describes current source.
 
 ## Write a game
 
