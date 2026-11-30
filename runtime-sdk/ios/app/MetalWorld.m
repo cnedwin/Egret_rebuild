@@ -479,11 +479,11 @@ static vector_float4 direction(const float value[3]) {
 // drawable can never see an in-place update. Copy only retained ranges on the GPU
 // and stage just the changed float32 lanes from the decoded candidate.
 - (id<MTLBuffer>)instanceLane:(id<MTLBuffer>)old values:(const float *)values count:(NSUInteger)count
-                      stride:(NSUInteger)stride start:(NSUInteger)start changed:(NSUInteger)changed
+                      stride:(NSUInteger)stride maximum:(NSUInteger)maximum start:(NSUInteger)start changed:(NSUInteger)changed
                      command:(id<MTLCommandBuffer>)command
                         blit:(id<MTLBlitCommandEncoder> __strong *)blit
                     uploaded:(NSUInteger *)uploaded copied:(NSUInteger *)copied error:(NSError **)error {
-    if (!values || !count || count > 4096 || start > count || changed > count-start) {
+    if (!values || !count || count > maximum || start > count || changed > count-start) {
         if (error) *error = worldError(@"Invalid World3D instance lane");
         return nil;
     }
@@ -584,20 +584,23 @@ static vector_float4 direction(const float value[3]) {
         }
     }
     NSMutableDictionary<NSNumber *, EgretMetalInstances *> *nextInstances = [NSMutableDictionary new];
-    NSUInteger instanceUpload = 0, instanceCopy = 0, instanceDraws = 0;
+    NSUInteger instanceUpload = 0, instanceCopy = 0, instanceDraws = 0, instanceRows=0;
+    NSUInteger rowLimit=egret_world3d_instance_row_limit(decoder),totalLimit=rowLimit==16384?24576:8192;
     id<MTLBlitCommandEncoder> blit = nil;
     for (size_t i = 0; i < world->draw_count; ++i) {
         const EgretInstance3D *group = egret_world3d_get_instances(decoder,i);
         if (!group || nextInstances[@(group->group_id)]) continue;
+        if(group->count>rowLimit || group->count>totalLimit-instanceRows){[blit endEncoding];if(error)*error=worldError(@"World3D instance allocation exceeds decoded budget");return NO;}
+        instanceRows+=group->count;
         EgretMetalInstances *old = delta ? _instances[@(group->group_id)] : nil;
         EgretMetalInstances *candidate = [EgretMetalInstances new];
         candidate.count = group->count;
-        candidate.matrices = [self instanceLane:old.matrices values:group->matrices count:group->count stride:64
+        candidate.matrices = [self instanceLane:old.matrices values:group->matrices count:group->count stride:64 maximum:rowLimit
             start:group->matrix_start changed:group->matrix_count command:command blit:&blit
             uploaded:&instanceUpload copied:&instanceCopy error:error];
         if (!candidate.matrices) { [blit endEncoding]; return NO; }
         if (group->colors) {
-            candidate.colors = [self instanceLane:old.colors values:group->colors count:group->count stride:16
+            candidate.colors = [self instanceLane:old.colors values:group->colors count:group->count stride:16 maximum:rowLimit
                 start:group->color_start changed:group->color_count command:command blit:&blit
                 uploaded:&instanceUpload copied:&instanceCopy error:error];
             if (!candidate.colors) { [blit endEncoding]; return NO; }

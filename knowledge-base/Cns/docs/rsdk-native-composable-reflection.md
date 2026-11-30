@@ -47,3 +47,5 @@ cargo test --offline --locked --manifest-path runtime-sdk/native/Cargo.toml
 Windows RTX 5090 Laptop，实际 ANGLE D3D11 GLES3：五个共享夹具状态包括驻留的双实例网格、sRGB 自发光贴图及透明叠加的镜面绘制。启用反射改变 8,552 个像素，最大通道变化 83。复用、清除、重新进入、同游戏时刻完整恢复均逐字节一致；故意构造的过期复用键绘制前返回状态 4，无 GL 错误。刷新帧记录 5 次世界绘制、54 个三角形（2 次实例绘制），复用帧仅 3 次、28 个（1 次实例绘制）。初始几何批 2,428 字节、实例上传 128 字节，稳态几何及实例上传为零。驻留几何 2,368 字节；退休世界后释放几何与实例。以上为真实渲染和资源所有权观察，不是持续性能、功耗或手机验收。
 
 Android JVM 传输检查 REF1 格式，保留颜色／数据纹理访问；原生 Rust 验证共享解码及目标预算。Android 与 OpenHarmony ARM64 Rust 交叉目标检查通过。共享 Metal 夹具消费同样的五组包；实体 Apple 设备及后续平台执行需单列结果。不可据此声称完整原作高画质或全游戏兼容。
+
+受保护的 [Apple CI #651](https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010) 实际执行五个 Metal 反射状态（8,552 个变化像素），驻留组合、复用、释放和恢复均通过；实体 iPhone 及后续组合场景仍须分别验证。

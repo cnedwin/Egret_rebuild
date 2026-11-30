@@ -151,6 +151,7 @@ pub(crate) struct WorldFrame<'a> {
     pub geometry: Vec<Geometry<'a>>,
     pub draws: Vec<Draw>,
     pub instance_updates: Vec<InstanceUpdate>,
+    pub large_instance_profile:bool,
     pub overlay: &'a [u8],
 }
 
@@ -632,12 +633,14 @@ impl<'a> WorldFrame<'a> {
         } else { base };
         if reflection.as_ref().is_some_and(|plan|base.is_none()&&!plan.update){return None;}
         if hook_block.is_some()&&base.is_none()&&hook_catalog.is_none(){return None;}
+        let mut large_instance_profile=false;
         let instance_updates = if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {
             let (length, tail)=rest.split_at_checked(4)?;
             let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
             rest=tail;
             let updates=parse_instance_updates(instances, composable)?;
-            if word(instances,0)&LARGE_INSTANCE_TAG!=0 {
+            large_instance_profile=word(instances,0)&LARGE_INSTANCE_TAG!=0;
+            if large_instance_profile {
                 // A small delta must not reserve an unrecoverable full native frame.
                 let full=updates.iter().try_fold(4usize,|bytes,u|bytes.checked_add(32+u.count as usize*if u.colors.is_some(){80}else{64}))?;
                 if bytes.len().checked_sub(instances.len())?.checked_add(full)?>TEXTURED_LIMIT{return None;}
@@ -757,7 +760,7 @@ impl<'a> WorldFrame<'a> {
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
-            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, overlay,
+            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, large_instance_profile, overlay,
         })
     }
 }

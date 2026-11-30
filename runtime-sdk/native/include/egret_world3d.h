@@ -172,6 +172,8 @@ void egret_world3d_reset_resident(EgretWorld3D *world);
  * exposes no descriptors. Lanes survive finish(0) for the caller's borrowed
  * lifetime, but only finish(1) publishes them as the next predecessor.
  * Decode, reset or destroy invalidates previous descriptors. */
+/* Per-group bound of the successfully decoded current packet; zero on refusal/reset. */
+uint32_t egret_world3d_instance_row_limit(const EgretWorld3D *world);
 const EgretInstance3D *egret_world3d_get_instances(const EgretWorld3D *world, size_t draw_index);
 /* A borrowed array of column-major float32 matrices for this draw. A rigid or
  * absent draw returns NULL and sets count to zero. Every decode (including a

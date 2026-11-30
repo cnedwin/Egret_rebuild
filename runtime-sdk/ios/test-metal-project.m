@@ -856,6 +856,38 @@ static BOOL checkDepthPost(NSString *dir,id<MTLDevice> device) {
 }
 
 
+static BOOL checkLargeInstances(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-large-instance.json") options:0 error:nil];
+    NSUInteger w=[manifest[@"width"] unsignedIntegerValue],h=[manifest[@"height"] unsignedIntegerValue],count=[manifest[@"count"] unsignedIntegerValue];
+    NSArray *cases=manifest[@"cases"];
+    if(w!=144||h!=96||count!=4097||cases.count!=2)return NO;
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:w height:h mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSUInteger index=0;
+    if(!frame||!target)return NO;
+    for(NSDictionary *record in cases){
+        NSString *name=record[@"name"];
+        if(!stageMixedBatches(frame,dir,name,[record[@"batches"] unsignedIntegerValue],&error)||
+            ![frame draw:load(dir,[name stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]){NSLog(@"Large group %@ refused: %@",name,error);return NO;}
+        NSData *actual=[frame readback:target];
+        if(actual.length!=w*h*4||frame.instanceGroupCount!=1||frame.residentInstanceBytes!=count*80||
+            frame.uploadedInstanceBytes!=[record[@"upload"] unsignedIntegerValue]||
+            (index&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes)))return NO;
+        const uint8_t *center=(const uint8_t *)actual.bytes+4*((h/2)*w+w/2);
+        if(center[3]!=255||center[0]>2||(index?(center[1]<220||center[2]>2):(center[2]<220||center[1]>2)))return NO;
+        if(index){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];NSString *full=[name stringByAppendingString:@".recover"];
+            if(!stageMixedBatches(frame,dir,full,[record[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;
+        }
+        index++;
+    }
+    [frame releasePages];if(frame.residentMeshCount||frame.residentInstanceBytes||frame.confirmedFrameId!=-1)return NO;
+    printf("Metal v12 large HDR instance group: 4097 rows, single color delta, pixel recovery and retirement passed\n");return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -907,7 +939,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device)) return 1;
     }
     return 0;
 }

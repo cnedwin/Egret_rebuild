@@ -84,3 +84,7 @@ E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性�
 便携工程清单可填写 `"nativeFrameRate": 30`（也支持 60、90、120）。未填写的工程保持现有宿主节奏。Android 使用实际 Choreographer 时间戳和单帧在途，跳过过早的显示回调而不额外推进游戏逻辑；暂停或上下文变更后不爆发式补交帧。录像／回放基准继续使用独立校准节奏。iOS 将目标传给 MetalKit；鸿蒙配置现有 Stage 定时器。这里是请求目标，不保证显示刷新率，也不能替代实测帧时。
 
 实体 Fold7 以同一组合场景、相同脚本哈希以及裁剪 V8 GLES3 AAR 做 30、60 目标的 ABBA 对照。30 帧预热后 180 样本的帧提交间隔 p95：30 目标为 35.779–36.080 ms，60 目标为 18.871–19.220 ms。四轮均通过静态复用、输入粒子变更、切后台恢复、清除，跨目标各状态的画面哈希一致。这证明可选帧节奏控制不改变渲染品质，并非固定负载性能、温控或功耗收益。三套导出器和 Java 截止时间回归通过，iOS 已生成目标配置，鸿蒙商用 SDK 未签名 HAP 构建通过；实体 iOS／鸿蒙节奏仍待测。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-frame-rate-20261130.json)。
+
+### v6–v8 已接纳的 Apple 执行证据
+
+已合并 [PR #651 的 Apple 门禁](https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010) 在对应提交上验证 5 个可组合反射状态（8,552 个变化像素）、9 个场景线性 HDR 后处理状态（普通／加法 HDR、调色、泛光、HUD 隔离、目标复用、尺寸切换和恢复）、3 个采样器状态／9 个探针、以及 3 个同时携带 LIT1 REF1 MAT1 PST1 SMP1、两个实例组和不变 EGR6 HUD 的 Metal 组合状态。iOS 26.2 iPhone 16 模拟器完成 JavaScriptCore、Rust 解码、Metal 像素、释放和重建。以上为托管原生与模拟器结果，不代表实体 iPhone 性能或验收，后续 v9–v12 契约另行验证。

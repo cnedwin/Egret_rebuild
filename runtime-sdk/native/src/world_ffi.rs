@@ -46,6 +46,7 @@ pub struct EgretWorld3D {
     // Accepted lanes move into confirmed without copying their backing arrays.
     decoded_instances: BTreeMap<u32, InstanceRows>,
     instance_views: Vec<Option<EgretInstance3D>>,
+    instance_row_limit:u32,
 }
 
 #[repr(C)]
@@ -384,6 +385,10 @@ pub unsafe extern "C" fn egret_world3d_get_draw_fog(world: *const EgretWorld3D, 
     world.as_ref().and_then(|state| state.draw_fog.get(draw_index)).map_or(-1, |&fog| i32::from(fog))
 }
 
+/// Current successfully decoded group-row admission; zero after reset or refusal.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_instance_row_limit(world:*const EgretWorld3D)->u32{world.as_ref().map_or(0,|state|state.instance_row_limit)}
+
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_instances(
     world: *const EgretWorld3D, draw_index: usize,
@@ -412,6 +417,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
     if let Some(state) = world.as_mut() {
         state.pending = None;
         state.instance_views.clear();
+        state.instance_row_limit=0;
         state.decoded_instances.clear();
         state.confirmed = GeometryReceipt::default();
         state.blend.clear();
@@ -462,6 +468,7 @@ unsafe fn decode(
     if let Some(state) = state.as_deref_mut() {
         state.pending = None;
         state.instance_views.clear();
+        state.instance_row_limit=0;
         state.decoded_instances.clear();
         if !profile.resident() { state.confirmed = GeometryReceipt::default(); }
         state.blend.clear();
@@ -607,6 +614,8 @@ unsafe fn decode(
         state.pending = Some(GeometryReceipt { predecessor: Some((frame.id, frame.format)), meshes, instances:BTreeMap::new(),
             reflection:frame.reflection.as_ref().map(|plan|plan.key) });
     }
+    // The Metal allocator must receive this admission from the parsed current packet.
+    state.instance_row_limit=if frame.large_instance_profile {16384} else {4096};
     state.decoded_instances=instances;
     state.instance_views=frame.draws.iter().map(|draw| {
         let rows=state.decoded_instances.get(&draw.instance_group)?;
@@ -634,6 +643,30 @@ mod tests {
     use super::*;
     use crate::frame_ffi::{egret_frame2d_create, egret_frame2d_destroy, egret_frame2d_page};
     use crate::world_frame::tests::textured_fixture;
+
+    #[test]
+    fn metal_row_limit_tracks_only_the_current_accepted_large_profile() {
+        use crate::world_frame::tests::{batch_packet,instance_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();
+        let mut out=EgretDecoded3D::default();let batch=batch_packet(38,0,1,17);
+        let mut frame=instance_fixture(38,None,1,4097,0,4097,false,0,0);
+        frame[..4].copy_from_slice(b"E3DB");frame[176..180].copy_from_slice(&0x80000001u32.to_le_bytes());
+        unsafe{
+            assert_eq!(egret_world3d_instance_row_limit(world),0);
+            for page in [7,8,9] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let mut geometry=std::ptr::null();let mut count=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,frame.as_ptr(),frame.len(),320,192,&mut out),0);
+            assert_eq!(egret_world3d_instance_row_limit(world),16384);
+            egret_world3d_finish_resident(world,1);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,frame.as_ptr(),0,320,192,&mut out),1);
+            assert_eq!(egret_world3d_instance_row_limit(world),0);
+            let batch=batch_packet(39,0,1,17);let small=instance_fixture(39,None,1,2,0,2,true,0,2);
+            assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);
+            assert_eq!(egret_world3d_decode_resident(world,pages,small.as_ptr(),small.len(),320,192,&mut out),0);
+            assert_eq!(egret_world3d_instance_row_limit(world),4096);
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
 
     #[test]
     fn world_and_hud_share_page_lifetime_and_refuse_partial_views() {

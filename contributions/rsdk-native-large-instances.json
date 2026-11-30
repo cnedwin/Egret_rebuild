@@ -13,6 +13,11 @@
     {
       "path": "knowledge-base/Cns/docs/rsdk-native-large-instances.md",
       "originRole": "First-party Chinese native large instance contract; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/large-instance-metal-fixtures.mjs",
+      "originRole": "First-party public-scene dense HDR native Metal fixture; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

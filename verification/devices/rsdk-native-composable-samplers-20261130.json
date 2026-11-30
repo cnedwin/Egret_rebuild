@@ -435,5 +435,17 @@
   },
   "remaining": [
     "Hosted Metal pixel fixture authored but not executed locally. Physical Android, iOS and HarmonyOS device tests and sustained performance are separate. No claim of cumulative R4 native qualification."
-  ]
+  ],
+  "acceptedAppleCi": {
+    "head": "eefeec2a60ded4a7bb21f17365f7654336bd0f85",
+    "mergeCommit": "d458a1b84c8ed79c8125754cd75fea6a7ae2fb57",
+    "run": 46401430184,
+    "job": 141788606010,
+    "url": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010",
+    "environment": "Apple Paravirtual device; iOS 26.2 iPhone 16 simulator",
+    "physicalDevice": false,
+    "metalStates": 3,
+    "probes": 9,
+    "addressFilterAnisotropyDefaultsResidencyRecovery": "passed"
+  }
 }

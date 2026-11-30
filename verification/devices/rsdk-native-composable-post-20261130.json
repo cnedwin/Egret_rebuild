@@ -27,6 +27,19 @@
   "laterGeometryAndInstanceUploads": 0,
   "recoveryPixelSha256": "723b82b7f6c07fd89c6d13ca08bc347c4a78ed2199b74efc17e4ab4edf4b1721",
   "retired": true,
-  "apple": "Metal nine-state fixture generated; actual Apple CI pending",
-  "mobile": "Fold7 and Huawei separate combined-device qualification pending"
+  "apple": "See acceptedAppleCi; physical Apple device remains open.",
+  "mobile": "Fold7 and Huawei separate combined-device qualification pending",
+  "acceptedAppleCi": {
+    "head": "eefeec2a60ded4a7bb21f17365f7654336bd0f85",
+    "mergeCommit": "d458a1b84c8ed79c8125754cd75fea6a7ae2fb57",
+    "run": 46401430184,
+    "job": 141788606010,
+    "url": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010",
+    "environment": "Apple Paravirtual device; iOS 26.2 iPhone 16 simulator",
+    "physicalDevice": false,
+    "metalStates": 9,
+    "sceneLinear": "passed",
+    "gradeBloomHud": "passed",
+    "steadyTargetsResizeRecovery": "passed"
+  }
 }

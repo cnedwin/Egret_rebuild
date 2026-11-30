@@ -131,3 +131,5 @@ node runtime-sdk/project/check-portable-bundles.mjs --android-game <生成的gam
 Fold7（Android 17、裁剪 V8 15.8.62.52、原生 GLES3）实测：11,684,032 字节高精度模型包中的寺庙区段为 3,910,964 字节，八轮 ABBA 对照的中位耗时由前缀流式读取 115.37 ms 降至直接区段读取 50.85 ms；跨桥字节数由 11,272,192 降至 3,910,964，块数 172 降至 60。字节哈希一致，取消及重试通过。原模型包和游戏素材不再分发，仅记录测量。[真机证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-asset-ranges-20261130.json)。这不是完整游戏启动、内存或帧时结论。商用鸿蒙 SDK 的未签名 HAP 构建通过；实体鸿蒙及 iOS 的区段读取性能仍待测。
 
 iOS 新增 ImageIO 完整单帧 RIFF WebP 接入（有界编码和像素，拒绝不完整或动画容器，不静默选择第一帧）；鸿蒙在原生 ImageSource 解码前执行同样的静态 WebP 容器检查。既有 PNG/JPEG 路径不变。已提供 Apple 像素与拒绝回归；不从构建或 Android 区段读取证据推断实机 WebP 一致性。
+
+已接纳的 [Apple CI #651](https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010) 执行包内 UTF-8、分块取消和重试测试，含模拟器中包内模型 native-range 读取、释放和完整重试。ImageIO 可执行回归（test-image-decoder.m）通过自制 2 × 2 RGBA WebP 像素、截断及动画 WebP 拒绝，也通过 PNG 和带方向 JPEG。未据此声明实体 iPhone 或鸿蒙吞吐或 WebP 一致性。
