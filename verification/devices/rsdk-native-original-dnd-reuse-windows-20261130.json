@@ -1,0 +1,345 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "sourceRepository": "https://github.com/cnedwin/PortedGamesEgret",
+  "sourceRevision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+  "originalMarket": {
+    "path": "NezhaSea/src/ui-market.mjs",
+    "bytes": 28124,
+    "gitBlob": "41cd4c8340c0eb24ee493a8c665a87cbebfc6e77",
+    "sha256": "5e2f8ee8ff630b2b460ccaed95c7a98047f088fa507b633c69fb3394dbbe3325",
+    "matchesQaBytes": true
+  },
+  "engineBase": "a69526e6e2f2ecb538d584eb331e9dc45dbccad7",
+  "predecessorReceipt": "verification/devices/rsdk-native-original-dnd-windows-20261130.json",
+  "engineScope": "Reviewed native DnD reusable helper lifetime, shared pointer owner; no Rust/Java/binary change",
+  "browser": "158.0.4370.45",
+  "sourceSeams": [
+    "The original market UI and simulation modules are unchanged; use a private shared-game host with game.sprite/text/dragAndDrop aliases.",
+    "Original layout requests text measure from the shared actual host, not DOM Canvas. The original Unicode wrap regex remains intact.",
+    "Controlled seed7 shop budget120; reduced-motion mode; no full game, human or phone acceptance."
+  ],
+  "bundleSha256": "8d36a03ef61ecb3b7861b971c83aa3fc665ebb159a592a32c577a2c50dcde4f9",
+  "qualification": "Windows Edge RTX actual GPU; exact original market source including its cached sprite/text helper; injected touch cancellation and repeated carry. Screenshot hashes only, no original code/assets. Earlier source measurement kept separately.",
+  "behavioralRegression": {
+    "freshHelpers": 40,
+    "successesBeforeCancel": 42,
+    "detachedReusableGhostsPerOwner": 1,
+    "sourceRemovalOrphan": "disposed",
+    "borrowedExternal": "not disposed",
+    "targetRemovedByAcceptance": "no drop",
+    "labelsAfterGameClose": 0,
+    "residentPagesAfterGameClose": 0
+  },
+  "cases": [
+    {
+      "backend": "webgl2",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "logical": [
+        540,
+        360
+      ],
+      "status": "passed",
+      "errors": [],
+      "states": [
+        {
+          "name": "opened",
+          "frames": 8,
+          "labels": 67,
+          "pearls": 120,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "dd46d688964166551dbbfc3db9b7d51696f570202b9c466a8085ce6fe377337d"
+        },
+        {
+          "name": "buy-weapon",
+          "frames": 25,
+          "labels": 67,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "9475c1ac58799afe5fd0483e3c7697acbaa43f8a18efafbf5447e8d474050f1e"
+        },
+        {
+          "name": "gear",
+          "frames": 37,
+          "labels": 67,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "5e0d0dd7e39d6776cee04f458ccb1cccb1dec5098fed3e15308dbbf8e3678181"
+        },
+        {
+          "name": "carry-first",
+          "frames": 70,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": true,
+          "screenSha256": "434d33c7c7607c55bdd630008dde0f8b263831c6202a75e962dfc1a987c3c93e"
+        },
+        {
+          "name": "cancelled",
+          "frames": 79,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "5e0d0dd7e39d6776cee04f458ccb1cccb1dec5098fed3e15308dbbf8e3678181"
+        },
+        {
+          "name": "carry-reused",
+          "frames": 103,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": true,
+          "screenSha256": "434d33c7c7607c55bdd630008dde0f8b263831c6202a75e962dfc1a987c3c93e"
+        },
+        {
+          "name": "merged",
+          "frames": 133,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 1
+            }
+          ],
+          "merges": 1,
+          "dragging": false,
+          "screenSha256": "28d940d508b3c3c634c363588fd95d0114605dc9d406c7b35ffc620b34c6574d"
+        },
+        {
+          "name": "reopened",
+          "frames": 1,
+          "labels": 67,
+          "pearls": 120,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "2a6fee152526a14ae5b2cab61847d5dc9ab916a078528388142e0f7a2b3b872b"
+        }
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "gpu": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "description": ""
+      },
+      "logical": [
+        540,
+        360
+      ],
+      "status": "passed",
+      "errors": [],
+      "states": [
+        {
+          "name": "opened",
+          "frames": 7,
+          "labels": 67,
+          "pearls": 120,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "3d1d0ec5b93cbeedff287d5a3398969a560aeaf243127fdfbc53818881c4dbd2"
+        },
+        {
+          "name": "buy-weapon",
+          "frames": 13,
+          "labels": 67,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "0e9279b0edff383b106c5f74cd0579d2949db7dceacb722d56533b5ad6c83709"
+        },
+        {
+          "name": "gear",
+          "frames": 25,
+          "labels": 67,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "d2e6cc743a3db6fd181e5356b7f0422e4f55a841dc153ad18e8167c1170079ae"
+        },
+        {
+          "name": "carry-first",
+          "frames": 61,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": true,
+          "screenSha256": "17bef3e1773fada7b895ca3b784cf560a420cf073369b8ca7cf8ee05f6c396e7"
+        },
+        {
+          "name": "cancelled",
+          "frames": 73,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "8a4fc2452d368e9bbb6c49a9b4a649a42a1cc428fd1274b67906124fb697551e"
+        },
+        {
+          "name": "carry-reused",
+          "frames": 106,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            },
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": true,
+          "screenSha256": "17bef3e1773fada7b895ca3b784cf560a420cf073369b8ca7cf8ee05f6c396e7"
+        },
+        {
+          "name": "merged",
+          "frames": 139,
+          "labels": 68,
+          "pearls": 105,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 1
+            }
+          ],
+          "merges": 1,
+          "dragging": false,
+          "screenSha256": "ca66178e4c1eef6a824f1184e5c3fdc23c6420c17089c07558f4e665ec0329a6"
+        },
+        {
+          "name": "reopened",
+          "frames": 1,
+          "labels": 67,
+          "pearls": 120,
+          "weapons": [
+            {
+              "kind": "ring",
+              "tier": 0
+            }
+          ],
+          "merges": 0,
+          "dragging": false,
+          "screenSha256": "ed0797907fa668dfbfbb165a0629df5a22248646f46228a5ab5c274bbecca92d"
+        }
+      ]
+    }
+  ],
+  "nativeMobile": "No Fold7/iOS/Harmony qualification for this slice at this checkpoint; corrected exact source Android QA follows separately."
+}

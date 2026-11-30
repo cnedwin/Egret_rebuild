@@ -29,7 +29,7 @@ function plan(value) {
  * stand-ins. The caller still coordinates World3D, frame and startup ownership.
  */
 export function createNativeUiHost({engine,host,screen,scope,
-  clock=()=>performance.now(),firstImageSlot=192,lastImageSlot=223,labelOptions={},onViewError,createViewEditor,decodeImage}={}) {
+  clock=()=>performance.now(),firstImageSlot=192,lastImageSlot=223,labelOptions={},onViewError,createViewEditor,decodeImage,allowConfirm=false,allowDragAndDrop=false}={}) {
   decodeImage??=typeof host?.images?.decode==='function'?(bytes,signal)=>host.images.decode(bytes,signal):host?.decodeViewImage;
   if(!engine?.assets||typeof engine.createScope!=='function'||!host?.signal||!host.raster||
     typeof host.assets?.readChunks!=='function'||typeof decodeImage!=='function'||
@@ -37,6 +37,8 @@ export function createNativeUiHost({engine,host,screen,scope,
     firstImageSlot<1||lastImageSlot>255||firstImageSlot>lastImageSlot||
     typeof clock!=='function'||!Number.isFinite(clock()))
     throw TypeError('Native UI services unavailable');
+  if(typeof allowDragAndDrop!=='boolean')throw TypeError('Expected native drag/drop capability flag');
+  if(typeof allowConfirm!=='boolean'||(allowConfirm&&(!['measureText','graphemes'].every(name=>typeof host.raster[name]==='function'))))throw TypeError('Native confirmation requires measured host text');
   if(host.signal.aborted)throw host.signal.reason;
   const firstLabelSlot=labelOptions.firstSlot??224,lastLabelSlot=labelOptions.lastSlot??255;
   if(firstImageSlot<=lastLabelSlot&&lastImageSlot>=firstLabelSlot)throw RangeError('Native UI page ranges overlap');
@@ -239,7 +241,7 @@ export function createNativeUiHost({engine,host,screen,scope,
     check();
     return views??=createNativeGameViews({engine,atlas,scope,screen:()=>current,interactive:()=>interactive,
       pointer,semantics,loadTexture,onError:onViewError,createEditor:createViewEditor,raster:host.raster,
-      onParagraphRaster:source=>paragraphSources.add(source)});
+      onParagraphRaster:source=>paragraphSources.add(source),allowConfirm,allowDragAndDrop});
   }
   const snapshot=()=>Object.freeze({closed,revision,interactive,contacts:sessions.size,imagePages:resident.size,paragraphPages:paragraphPages.size,labels:atlas.snapshot()});
   const game=Object.freeze({engine,scope,stage:engine.stage,pointer,keyboard,semantics,diagnostics:snapshot,
@@ -249,6 +251,10 @@ export function createNativeUiHost({engine,host,screen,scope,
       listeners.add(listener);return ()=>listeners.delete(listener);
     },
     show(description,options){return viewOwner().show(description,options);},
+    confirm(message,options){return viewOwner().confirm(message,options);},
+    dragAndDrop(){return viewOwner().dragAndDrop();},
+    sprite(draw,layer){return viewOwner().sprite(draw,layer);},
+    text(words,options){return viewOwner().text(words,options);},
     createAtlasLabel:atlas.createAtlasLabel,loadTexture
   });
   return Object.freeze({game,input,routeInput,resize,setInteractive,currentPages,dispose,

@@ -381,7 +381,8 @@ const completeRootValues = [
   'createSharedMaterial2D',
   'createSharedGeometry2D',
   'SHARED_FRAME_PROFILE_2D',
-  'createTextureView'
+  'createTextureView',
+  'gameDragRuntime'
 ].sort();
 if (
   typeof facade.createEngineForProfile !== 'function' ||

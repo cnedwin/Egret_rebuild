@@ -1,0 +1,1146 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "sourceRepository": "https://github.com/cnedwin/PortedGamesEgret",
+  "sourceRevision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+  "originalModules": [
+    {
+      "file": "NezhaSea/src/ui-market.mjs",
+      "gitBlob": "41cd4c8340c0eb24ee493a8c665a87cbebfc6e77",
+      "bytes": 28124,
+      "sha256": "5e2f8ee8ff630b2b460ccaed95c7a98047f088fa507b633c69fb3394dbbe3325"
+    },
+    {
+      "file": "NezhaSea/src/ui-layout.mjs",
+      "gitBlob": "81864a86f6153d306cef9de41330d72f4c20c672",
+      "bytes": 2653,
+      "sha256": "3baf68983c30ad6cf95f1499a44f4bce1f62ce9c491c64e5e94f8e19ce644106"
+    },
+    {
+      "file": "NezhaSea/src/i18n.mjs",
+      "gitBlob": "7abb64887406b45d94e02d0107d5993f4317d72e",
+      "bytes": 15718,
+      "sha256": "55fea973a60f234db802be0a6fd733afd5e2f978b5a56506361e0d2c899e2717"
+    },
+    {
+      "file": "NezhaSea/src/sim/data.mjs",
+      "gitBlob": "79f388dcff92882d4b382083ffcd86d04a7a7f28",
+      "bytes": 7897,
+      "sha256": "191acdb7671393e686741ef94641d98b899f8776aca79a098841c068e9b5ffc2"
+    },
+    {
+      "file": "NezhaSea/src/sim/world.mjs",
+      "gitBlob": "9db2dd03fb3cdfef906b88085812e0dd16b94258",
+      "bytes": 30513,
+      "sha256": "476cf4f178b5461c17fce00bb0ac8b6ddafbaf5573664fda82f818b9e5a2ea1c"
+    },
+    {
+      "file": "PeachCreek/src/inspector.mjs",
+      "gitBlob": "3fc061378ec774d64dab708af1d62671b49f7820",
+      "bytes": 15628,
+      "sha256": "e4b892b86b6d0c852b6b0aad6bae47c5b691d47980f5dce524926bec66f3b1c2"
+    },
+    {
+      "file": "PeachCreek/src/ui.mjs",
+      "gitBlob": "d0e1c0fdeabc259d2523bc5f3f4f21ded5180c77",
+      "bytes": 17245,
+      "sha256": "96972ab67851f85fb4b7128a2ee8d2d22dafdaed168e662d270f72630a1ab5f5"
+    },
+    {
+      "file": "PeachCreek/src/i18n.mjs",
+      "gitBlob": "704cfdf8fa74d30341509eb855ec1f86f0f62fcc",
+      "bytes": 34463,
+      "sha256": "6dbd7323b0fa3c557871e32e606eb0763f416bd2a5a16ecc072863351f5e2d94"
+    },
+    {
+      "file": "PeachCreek/src/sim/data.mjs",
+      "gitBlob": "46a48a84dd80c227a242f82bae59f4fcffd47a9c",
+      "bytes": 13143,
+      "sha256": "1d4d6655770f225c66a3170d30ae71978c27768e273b1e0ced6a697cbb94d3e7"
+    },
+    {
+      "file": "PeachCreek/src/sim/world.mjs",
+      "gitBlob": "d3cda4e12c7dfb608ca171ac04f8b3cc0bcf30ee",
+      "bytes": 41415,
+      "sha256": "ee687f6022ffa2c134793421701ca0ed82d7d141f3b60fda1c414be5515b6ca2"
+    },
+    {
+      "file": "PeachCreek/src/main.mjs",
+      "gitBlob": "c3d69521a33e03c7fcecb8a496e6608648a6217a",
+      "bytes": 66079,
+      "sha256": "1735660263e44a4ce698dad715fb8f7ff5fda8dc5f0f79a4c26248d1d8f2b4be"
+    }
+  ],
+  "scope": "Private source-derived representative UI only; original game code, screenshots and commercial assets are not distributed here. Actual original market/inspector builders and business rule modules, narrowly adapted host measurement. Excludes full scene/combat, original drag/drop, occupied plot architecture Canvas, full game, physical keyboard/reader speech, Apple/Harmony physical and performance.",
+  "mechanicalSeams": [
+    "Nezha source ui-market built() excludes unsupported Play drag registration; actual tap/lock/buy/reroll/next and source rules unchanged. Inject host whole-run measurement into ui-layout; original wrapping retained. Scoped deterministic between-wave state, 120 pearl budget.",
+    "Peach source createInspector + unchanged createUi plus exact original empty-plot builder/helper/doUpgrade slices. Inject host measure, retain Intl word segmentation on actual browser, explicit Han/word fallback on trimmed V8. Bind actual UI parent; no synthetic substitute for captured view; browser DOM focus excluded from native claim. Occupied plot artwork/detail excluded after scheduling actual work.",
+    "Confirm source uses new ui.confirm capability on same market builder; adapter maps original safe cancel focus to initialFocus:no. Original askSale and rules.sell unchanged."
+  ],
+  "browserCases": [
+    {
+      "scope": "market-and-empty-lot",
+      "game": "nezha-market",
+      "backend": "webgl2",
+      "logical": [
+        540,
+        360
+      ],
+      "bundleSha256": "0fc9e6d0fd12d1f3210aab9ea272b479e02d4f1e48e01f8b676de01c3b57f6de",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observations": [
+        {
+          "name": "opened",
+          "frames": 7,
+          "screenSha256": "dd46d688964166551dbbfc3db9b7d51696f570202b9c466a8085ce6fe377337d",
+          "labels": 67,
+          "atlas": 1,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "locked",
+          "frames": 19,
+          "screenSha256": "c87d947d12d9a25dc0e4d838950c702e55029b03680a7fb9a572cfbaa7ae9ea7",
+          "labels": 67,
+          "atlas": 2,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "bought",
+          "frames": 31,
+          "screenSha256": "069a5fe5227ac37afbdd629f242cce1101fe78d53ceb08aafdd7a07bbd256a86",
+          "labels": 67,
+          "atlas": 4,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 103,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": true
+          }
+        },
+        {
+          "name": "scrolled",
+          "frames": 70,
+          "screenSha256": "8456c70a2955f21306ac9ca7de8f241e28ecb9b3d8c2d62e7ef9e13dc794aaf8",
+          "labels": 67,
+          "atlas": 5,
+          "semanticCount": 33,
+          "offset": 97,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 103,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": true
+          }
+        },
+        {
+          "name": "rerolled",
+          "frames": 79,
+          "screenSha256": "3a27603a97d0736c13d43edf74db3969d89dd43ca699c0d0609a42a8450b4f26",
+          "labels": 67,
+          "atlas": 1,
+          "semanticCount": 33,
+          "offset": 97,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "gear",
+          "frames": 91,
+          "screenSha256": "2cadf87c050be3551123e785acc9ca1a75ec02a9982a59c37ff67facb5ad7da6",
+          "labels": 67,
+          "atlas": 2,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "details",
+          "frames": 97,
+          "screenSha256": "1c16068c48ce86cee28c8fef37a256498b107ef96e06e8778aae96adbf84281c",
+          "labels": 67,
+          "atlas": 2,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "next",
+          "frames": 109,
+          "screenSha256": "195671b695daaee814dc18fae007109a6008c033be6423f73d8011fbe9ad9681",
+          "labels": 0,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": null,
+          "run": {
+            "phase": "wave",
+            "wave": 2,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "reopened",
+          "frames": 2,
+          "screenSha256": "2a6fee152526a14ae5b2cab61847d5dc9ab916a078528388142e0f7a2b3b872b",
+          "labels": 67,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        }
+      ],
+      "errors": []
+    },
+    {
+      "scope": "market-and-empty-lot",
+      "game": "nezha-market",
+      "backend": "webgpu",
+      "logical": [
+        540,
+        360
+      ],
+      "bundleSha256": "0fc9e6d0fd12d1f3210aab9ea272b479e02d4f1e48e01f8b676de01c3b57f6de",
+      "gpu": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "description": ""
+      },
+      "observations": [
+        {
+          "name": "opened",
+          "frames": 7,
+          "screenSha256": "3d1d0ec5b93cbeedff287d5a3398969a560aeaf243127fdfbc53818881c4dbd2",
+          "labels": 67,
+          "atlas": 1,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "locked",
+          "frames": 19,
+          "screenSha256": "69d436dc2c569dba51e62c837a302855a4cd49b2c6597782ba5a10f06e9736ec",
+          "labels": 67,
+          "atlas": 2,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "bought",
+          "frames": 25,
+          "screenSha256": "5d0aa1fa1e989ff4850c30254d35fce6b4e23249d49485c1e338b16d41c2dd0f",
+          "labels": 67,
+          "atlas": 3,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 103,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": true
+          }
+        },
+        {
+          "name": "scrolled",
+          "frames": 71,
+          "screenSha256": "7248cf2ae867d3763c7e61950b4a5e94cdb8618e8ef2f2e7a094edb9a409ca3f",
+          "labels": 67,
+          "atlas": 5,
+          "semanticCount": 33,
+          "offset": 97,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 103,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": true
+          }
+        },
+        {
+          "name": "rerolled",
+          "frames": 79,
+          "screenSha256": "67dd6f99ec2e778a7d184205cc4e4f6fded30ceb3f57dec2bd3729952e4aa0b4",
+          "labels": 67,
+          "atlas": 1,
+          "semanticCount": 33,
+          "offset": 97,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "gear",
+          "frames": 91,
+          "screenSha256": "ff971f9f6e84712ce778ff1062b94e033c879ee3a1d14522fee11f089362745c",
+          "labels": 67,
+          "atlas": 2,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "details",
+          "frames": 98,
+          "screenSha256": "3d4302f035ff249f4792566d1cb03ca0cd3ceb3eab6c176029461b2f0b1c0567",
+          "labels": 67,
+          "atlas": 2,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "next",
+          "frames": 109,
+          "screenSha256": "04388ed3dd57bb1009bcb8b4e44865a21efa70fadca2f1c1b532f95e26334e4c",
+          "labels": 0,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": null,
+          "run": {
+            "phase": "wave",
+            "wave": 2,
+            "pearls": 101,
+            "weaponCount": 1,
+            "lockedFirst": true,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "reopened",
+          "frames": 1,
+          "screenSha256": "ed0797907fa668dfbfbb165a0629df5a22248646f46228a5ab5c274bbecca92d",
+          "labels": 67,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        }
+      ],
+      "errors": []
+    },
+    {
+      "scope": "market-and-empty-lot",
+      "game": "peach-inspector",
+      "backend": "webgl2",
+      "logical": [
+        960,
+        540
+      ],
+      "bundleSha256": "bcf0ccca697707d748c1b0ea3d0e00eddc17771329cc790e1793f9cf25250d47",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observations": [
+        {
+          "name": "opened",
+          "frames": 8,
+          "screenSha256": "7e58c3016aae16c7ff6cc1283d03bd84b818bea6f8bb7eadd6610a71be99f0f5",
+          "labels": 112,
+          "atlas": 1,
+          "semanticCount": 14,
+          "offset": 0,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        },
+        {
+          "name": "scrolled",
+          "frames": 52,
+          "screenSha256": "f817c56e663da34d8d63499b538258124c9240f8d566fc353f73510478994acb",
+          "labels": 112,
+          "atlas": 8,
+          "semanticCount": 14,
+          "offset": 415.66666052476415,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        },
+        {
+          "name": "returned",
+          "frames": 86,
+          "screenSha256": "6237e44259581d8cc5cca7ee5d177e08d6b8de728e70139750d6ff08392c7c01",
+          "labels": 112,
+          "atlas": 8,
+          "semanticCount": 14,
+          "offset": 0,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        },
+        {
+          "name": "placement",
+          "frames": 97,
+          "screenSha256": "868916e1589eb21d4649ec8a5e30402ce66ba306e5e77067236773a5b3d7757f",
+          "labels": 0,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": 0,
+          "county": {
+            "coin": 660,
+            "wood": 188,
+            "workCount": 1,
+            "placement": "house",
+            "changes": 1
+          }
+        },
+        {
+          "name": "reopened",
+          "frames": 1,
+          "screenSha256": "8645a4387af98cbeaa713005d4e0cfcd3e24038a1ba1cbfb8d53cd7d1bc23ec9",
+          "labels": 112,
+          "atlas": 0,
+          "semanticCount": 14,
+          "offset": 0,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        }
+      ],
+      "errors": []
+    },
+    {
+      "scope": "market-and-empty-lot",
+      "game": "peach-inspector",
+      "backend": "webgpu",
+      "logical": [
+        960,
+        540
+      ],
+      "bundleSha256": "bcf0ccca697707d748c1b0ea3d0e00eddc17771329cc790e1793f9cf25250d47",
+      "gpu": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "description": ""
+      },
+      "observations": [
+        {
+          "name": "opened",
+          "frames": 7,
+          "screenSha256": "e0d768928cf9c524a624ef2e92da1f7f9946016ff6b99fb1cd2d715c8b6c8e85",
+          "labels": 112,
+          "atlas": 1,
+          "semanticCount": 14,
+          "offset": 0,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        },
+        {
+          "name": "scrolled",
+          "frames": 43,
+          "screenSha256": "a41ceb74bd3d308036662ac74c2bf4d19a7b5fac81c2abb0d54d11e24c2f6ea9",
+          "labels": 112,
+          "atlas": 9,
+          "semanticCount": 16,
+          "offset": 415.66666052476415,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        },
+        {
+          "name": "returned",
+          "frames": 83,
+          "screenSha256": "77bdf4f4a8c2ac569c9ecf30b7c925f3f42e796d47cd9ffe18b0b0900e9c5db0",
+          "labels": 112,
+          "atlas": 9,
+          "semanticCount": 13,
+          "offset": 46.124981574292406,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        },
+        {
+          "name": "placement",
+          "frames": 91,
+          "screenSha256": "f96d56693e9d0a5859cb83c4d181a0f09a8eca7223c1e89b1072428f70770203",
+          "labels": 0,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": 0,
+          "county": {
+            "coin": 660,
+            "wood": 188,
+            "workCount": 1,
+            "placement": "house",
+            "changes": 1
+          }
+        },
+        {
+          "name": "reopened",
+          "frames": 1,
+          "screenSha256": "48113e84adaba69888ebcc62d396f7f78f3c9cfc6a80a3dda5683683150fb70a",
+          "labels": 112,
+          "atlas": 0,
+          "semanticCount": 14,
+          "offset": 0,
+          "county": {
+            "coin": 720,
+            "wood": 200,
+            "workCount": 0,
+            "placement": null,
+            "changes": 0
+          }
+        }
+      ],
+      "errors": []
+    },
+    {
+      "scope": "same-market-confirmation",
+      "game": "nezha-market-confirm",
+      "backend": "webgl2",
+      "logical": [
+        540,
+        360
+      ],
+      "bundleSha256": "72bd8d5d4c5775f66a0a42b7cda7b1d0ba968c953d15bedbedd83a87a9a49fca",
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observations": [
+        {
+          "name": "opened",
+          "frames": 8,
+          "screenSha256": "dd46d688964166551dbbfc3db9b7d51696f570202b9c466a8085ce6fe377337d",
+          "labels": 67,
+          "atlas": 1,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "buy-weapon",
+          "frames": 20,
+          "screenSha256": "9475c1ac58799afe5fd0483e3c7697acbaa43f8a18efafbf5447e8d474050f1e",
+          "labels": 67,
+          "atlas": 3,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "gear",
+          "frames": 31,
+          "screenSha256": "5e0d0dd7e39d6776cee04f458ccb1cccb1dec5098fed3e15308dbbf8e3678181",
+          "labels": 67,
+          "atlas": 4,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "pick",
+          "frames": 43,
+          "screenSha256": "e48dc4238be096faa626210e53cde267362695d7bae85c05467ac850448c4f14",
+          "labels": 67,
+          "atlas": 6,
+          "semanticCount": 20,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "confirm-open",
+          "frames": 55,
+          "screenSha256": "e9b970df526809347038e94b9b8d6d3af5f864dae7f1588d582fea6e43e65cb6",
+          "labels": 70,
+          "atlas": 7,
+          "semanticCount": 24,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          },
+          "confirm": {
+            "yesBounds": {
+              "x": 276,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "noBounds": {
+              "x": 70,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "cancelFocused": true
+          }
+        },
+        {
+          "name": "confirm-cancel",
+          "frames": 67,
+          "screenSha256": "7efd2c0a52db57335213af2b47ed3544795ea5435cd241735c19ddc7e43d25fe",
+          "labels": 67,
+          "atlas": 6,
+          "semanticCount": 20,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "confirm-reopen",
+          "frames": 79,
+          "screenSha256": "e9b970df526809347038e94b9b8d6d3af5f864dae7f1588d582fea6e43e65cb6",
+          "labels": 70,
+          "atlas": 7,
+          "semanticCount": 24,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          },
+          "confirm": {
+            "yesBounds": {
+              "x": 276,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "noBounds": {
+              "x": 70,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "cancelFocused": true
+          }
+        },
+        {
+          "name": "sold",
+          "frames": 91,
+          "screenSha256": "2cc52a5eb4812d0271233162e3b8a73cfa9b7135d2fa9a443c998e7c40e62f12",
+          "labels": 67,
+          "atlas": 5,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 111,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "reopened",
+          "frames": 1,
+          "screenSha256": "2a6fee152526a14ae5b2cab61847d5dc9ab916a078528388142e0f7a2b3b872b",
+          "labels": 67,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        }
+      ],
+      "errors": []
+    },
+    {
+      "scope": "same-market-confirmation",
+      "game": "nezha-market-confirm",
+      "backend": "webgpu",
+      "logical": [
+        540,
+        360
+      ],
+      "bundleSha256": "72bd8d5d4c5775f66a0a42b7cda7b1d0ba968c953d15bedbedd83a87a9a49fca",
+      "gpu": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "description": ""
+      },
+      "observations": [
+        {
+          "name": "opened",
+          "frames": 7,
+          "screenSha256": "3d1d0ec5b93cbeedff287d5a3398969a560aeaf243127fdfbc53818881c4dbd2",
+          "labels": 67,
+          "atlas": 1,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "buy-weapon",
+          "frames": 14,
+          "screenSha256": "0e9279b0edff383b106c5f74cd0579d2949db7dceacb722d56533b5ad6c83709",
+          "labels": 67,
+          "atlas": 2,
+          "semanticCount": 38,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "gear",
+          "frames": 25,
+          "screenSha256": "f60a561f32e8be352b4839224c2c380b273d2a0e8d8658f8381eaad3e18da947",
+          "labels": 67,
+          "atlas": 4,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "pick",
+          "frames": 37,
+          "screenSha256": "98d5bcfa473e71397d127473e085637891a8772828c75c2043bc40b89b3700a7",
+          "labels": 67,
+          "atlas": 6,
+          "semanticCount": 20,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "confirm-open",
+          "frames": 49,
+          "screenSha256": "5fbd92aa83c0a0c4ebc0e42cdaf589619da3f50bd7c505d181d6761a24b28295",
+          "labels": 70,
+          "atlas": 7,
+          "semanticCount": 24,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          },
+          "confirm": {
+            "yesBounds": {
+              "x": 276,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "noBounds": {
+              "x": 70,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "cancelFocused": true
+          }
+        },
+        {
+          "name": "confirm-cancel",
+          "frames": 61,
+          "screenSha256": "3f22de423d5610b4e1b8c40ce2fb75359aed1471e313e87027b4f1d65b08528f",
+          "labels": 67,
+          "atlas": 6,
+          "semanticCount": 20,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "confirm-reopen",
+          "frames": 73,
+          "screenSha256": "5fbd92aa83c0a0c4ebc0e42cdaf589619da3f50bd7c505d181d6761a24b28295",
+          "labels": 70,
+          "atlas": 7,
+          "semanticCount": 24,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 105,
+            "weaponCount": 2,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          },
+          "confirm": {
+            "yesBounds": {
+              "x": 276,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "noBounds": {
+              "x": 70,
+              "y": 196,
+              "width": 194,
+              "height": 48
+            },
+            "cancelFocused": true
+          }
+        },
+        {
+          "name": "sold",
+          "frames": 85,
+          "screenSha256": "df6fce049b97373a3c42e2c67ab31f29ad90503d8cbd53e043abd076f7c928d1",
+          "labels": 67,
+          "atlas": 5,
+          "semanticCount": 18,
+          "offset": null,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 111,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": true,
+            "soldSecond": false
+          }
+        },
+        {
+          "name": "reopened",
+          "frames": 1,
+          "screenSha256": "ed0797907fa668dfbfbb165a0629df5a22248646f46228a5ab5c274bbecca92d",
+          "labels": 67,
+          "atlas": 0,
+          "semanticCount": 0,
+          "offset": 0,
+          "run": {
+            "phase": "shop",
+            "wave": 1,
+            "pearls": 120,
+            "weaponCount": 1,
+            "lockedFirst": false,
+            "soldFirst": false,
+            "soldSecond": false
+          }
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "browser": {
+    "version": "158.0.4370.45",
+    "qualification": "Actual Windows Edge headless with RTX 5090 Laptop ANGLE/D3D11 and NVIDIA Blackwell WebGPU. Injected touchscreen/CDP contacts only; no physical human or timing claims.",
+    "baselineEngine": "20a9c4f5f99e65f8ac825fb6c98d7c7683dee8ad",
+    "confirmBundleIdentities": [
+      "72bd8d5d4c5775f66a0a42b7cda7b1d0ba968c953d15bedbedd83a87a9a49fca",
+      "72bd8d5d4c5775f66a0a42b7cda7b1d0ba968c953d15bedbedd83a87a9a49fca"
+    ]
+  },
+  "signedAndroidBuilds": {
+    "nezha": {
+      "aar": {
+        "bytes": 17776450,
+        "sha256": "7f75de0478cda0d65b01191690dac0287f7e75aa993296ea87fefee1111c3dc3"
+      },
+      "apk": {
+        "bytes": 64710691,
+        "sha256": "c94cf3d0d4e4f6a51f2d3445f14a14fdc7bde9d481181bb1d28fd19791a40b34"
+      },
+      "project": {
+        "bytes": 353,
+        "sha256": "d4d015bb8e138777323cbcc2122882e13ac6dc6589364081c480338d249a2ed9"
+      },
+      "entry": {
+        "bytes": 565862,
+        "sha256": "5f2d755a23754474e8223fc97b998415b7e3cb747fe5146ede7c3f6d4929ae86"
+      },
+      "status": "built-signed-not-executed-in-this-receipt"
+    },
+    "peach": {
+      "aar": {
+        "bytes": 17776450,
+        "sha256": "7f75de0478cda0d65b01191690dac0287f7e75aa993296ea87fefee1111c3dc3"
+      },
+      "apk": {
+        "bytes": 64722927,
+        "sha256": "19bd682319376cee057fac47f9e21f9db87ca7a18d053683e40853bf161c626c"
+      },
+      "project": {
+        "bytes": 356,
+        "sha256": "6c3ebbb9fd741f6f904d09943c8e7b00a6c3eb8f3811196b4fd9266c8b21d1a2"
+      },
+      "entry": {
+        "bytes": 600128,
+        "sha256": "4ee515a67b09323483a518c346a7e4cb83bdbf20a55b193dca72bec3c3063dce"
+      },
+      "status": "built-signed-not-executed-in-this-receipt"
+    }
+  },
+  "privateAdapterSha256": {
+    "nezha": "3163189c1527ca47c07b692d280addde6f7626a1530e9f90918fbedf398cc316",
+    "peach": "2c45c8eeeccb9e05eb896a89b91416100509961fb608749e17c4103164983b96",
+    "confirm": "bcdd02d68005d38efbecaa8466e05403ed73a7bdbf6a42a4e00401d5e5f476df"
+  },
+  "limitations": [
+    "Android source-derived route actual device evidence not included in this Windows/build receipt.",
+    "Actual physical iPhone/Harmony and human input not exercised here."
+  ],
+  "earlierConfirmationBundle": {
+    "sha256": "bc9a6b470ad14371d463eaa8f196013f8a461864c5812586c40366ba9e4c8c40",
+    "status": "passed on both hardware backends; final rebuilt bytes differed and were actually retested"
+  },
+  "confirmSourceIdentities": [
+    {
+      "file": "packages/engine/src/ui/gameViewConfirm.ts",
+      "sha256": "0eb7a0c88720ca3aba704155947239f5104db912b3803304d073f268024cea45"
+    },
+    {
+      "file": "packages/engine/src/ui/gameViewRuntime.ts",
+      "sha256": "329a7135a4d908a58d2d5c3eb4e75065f62d82f51adc4f7ed67e615fce6e1982"
+    },
+    {
+      "file": "packages/engine/web/play/playConfirm.ts",
+      "sha256": "4ba7f8c7ab956493ffc7e60aed14319ee90311be29a7c26eac4da1434beff73c"
+    },
+    {
+      "file": "runtime-sdk/project/native-view-confirm.mjs",
+      "sha256": "4f66f932aeb9df08c0ed8631be21e6bebba4dae5b71f6b194a0ea74cadbec7f7"
+    },
+    {
+      "file": "runtime-sdk/project/native-game-views.mjs",
+      "sha256": "38e6129224b852f8094c9601119b82cf4cf1bcd234e4cd672dcc83a542931010"
+    },
+    {
+      "file": "runtime-sdk/project/native-ui-host.mjs",
+      "sha256": "3219d0c0811f213bdf5cdd1ff8817f2390cb8a3ed075bdb509c53e162653775d"
+    },
+    {
+      "file": "runtime-sdk/project/shared-game.mjs",
+      "sha256": "a073a4e9878e9dc926c6a51ccbbb226af8230d981fd5a0c7c03ea000108940b3"
+    },
+    {
+      "file": "runtime-sdk/project/shared-game-capabilities.mjs",
+      "sha256": "e7a406ae30ecb3f836276795efcb30606bb3e9afd6665e9b37f9dd8ddcb6836f"
+    },
+    {
+      "file": "runtime-sdk/examples/shared-game/browser-host.mjs",
+      "sha256": "6f797b21c4d952a0ff3a3ced627a2b55e855f92d392c685b4fa7bc20a3da5138"
+    }
+  ]
+}

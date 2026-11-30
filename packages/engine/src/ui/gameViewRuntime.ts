@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { prepareConfirmCopy, planConfirmLayout } from './gameViewConfirm.js';
 import {
   DEFAULT_VIEW_SKIN,
   TABLET_SHORT_SIDE,
@@ -44,5 +45,7 @@ export const gameViewRuntime = Object.freeze({
   polygonBounds,
   intersectClipPolygons,
   clippedDisplayRect,
-  createPlayViewScrolls
+  createPlayViewScrolls,
+  prepareConfirmCopy,
+  planConfirmLayout
 });

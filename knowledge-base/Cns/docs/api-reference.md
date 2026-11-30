@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1639 个导出，其中 41 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1644 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -62,6 +62,10 @@
 | `DisplayObjectContainer` | 类 | Ordered display children with atomic reparenting and ownership-aware cleanup. |
 | `DisplaySubtreeTicket` | 接口 | Borrows all nodes/resources; disposal only revokes this candidate publication. |
 | `Disposable` | 接口 | Synchronous terminal cleanup. |
+| `DragAndDrop` | 接口 | Sources and targets of drag and drop. |
+| `DragAndDropOptions` | 接口 | Drag and drop to make: its engine, scope and input, and the layer the picture that follows the finger is drawn in. |
+| `DragSource` | 接口 | Something that can be dragged: what it carries, and the picture that follows the finger. |
+| `DropTarget` | 接口 | A place something can be dropped, and what it does with what is dropped on it. |
 | `EgretError` | 类 | Stable machine-readable code, original cause, and associated cleanup failures. |
 | `EgretErrorOptions` | 接口 | What an EgretError can carry besides its code: the error or value that caused it. |
 | `Engine` | 类 | One headless run. |
@@ -79,6 +83,7 @@
 | `GameClockState` | 类型 | Whether the game clock is running, paused or closed. |
 | `GameClockSubscription` | 接口 | A handler's place on the game clock; disposing it stops the calls. |
 | `GameClockTick` | 接口 | One tick of the game clock: its number, the seconds so far and the seconds since the last tick. |
+| `gameDragRuntime` | 值 | Existing browser gestures resolve the same owner through the already required Engine root import. |
 | `getErrorLanguage` | 函数 | The language error messages are written in. |
 | `Graphics` | 类 | Drawing state belongs to one node; every shape snapshots its fill and its line. |
 | `HitTestOptions` | 接口 | Receiver-inclusive whole-tree admission precedes all hit arithmetic. |
@@ -1067,7 +1072,7 @@
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
-| `createDragAndDrop` | 函数 | Drag and drop as games do it: the dragged object stays where it is, a picture of it follows the finger in `layer`, and letting go over a target that accepts what is carried calls its `drop`. |
+| `createDragAndDrop` | 值 |  |
 | `createGestures` | 函数 | Recognizes gestures on an object. |
 | `DragAndDrop` | 接口 | Sources and targets of drag and drop. |
 | `DragAndDropOptions` | 接口 | Drag and drop to make: its engine, scope and input, and the layer the picture that follows the finger is drawn in. |
