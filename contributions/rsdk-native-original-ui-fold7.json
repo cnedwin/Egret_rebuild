@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/rsdk-native-original-ui-fold7-20261130.json",
+      "originRole": "Sanitized actual physical Fold7 original-source UI route evidence from independently reviewed captures, preserving both earlier no-frame failures. Original game code, artwork, device identifiers and private paths excluded; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

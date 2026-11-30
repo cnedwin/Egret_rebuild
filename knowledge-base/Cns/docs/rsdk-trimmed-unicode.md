@@ -40,4 +40,4 @@ node --test runtime-sdk/project/trimmed-unicode-regex.test.mjs runtime-sdk/andro
 
 独立验证同时生成含可选旧版及 Spine 路径的客户式构建工具包，完整校验哈希清单，再从脱离源码工程的目录使用工具包自己的导出器和 esbuild。生成包中的三个正则字面量均不再包含属性语法；实际执行正确识别汉字、扩展汉字、混合文字与否定匹配，并拒绝 ASCII 作为汉字。[离线构建证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/releases/rsdk-trimmed-unicode-offline-20261130.json)。
 
-以上是构建工具及脱离工程后的语义验证。原版哪吒与桃溪的真机失败保留为历史证据；重新构建的 APK 首帧、操作流程、UI 交互及生命周期仍需单独进行 Fold7 验收。不据此推断更广泛的 Unicode 运行时或平台兼容性。
+以上是构建工具及脱离工程后的语义验证。原版哪吒与桃溪的真机失败保留为历史证据。之后重新签名构建的 APK 在实体 Fold7 上独立通过首帧及有界 UI 路线：哪吒 15 状态、桃溪五状态，原来源模块哈希未变且生成包无剩余 Unicode 属性正则字面量。参见[独立真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-original-ui-fold7-20261130.json)。不据此推断更广泛的 Unicode 运行时或平台兼容性。
