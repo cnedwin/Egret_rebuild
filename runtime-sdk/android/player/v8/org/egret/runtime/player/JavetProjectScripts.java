@@ -14,6 +14,7 @@ import org.json.JSONObject;
 import com.caoccao.javet.interop.V8Host;
 import com.caoccao.javet.interop.V8Runtime;
 import com.caoccao.javet.values.V8Value;
+import com.caoccao.javet.values.primitive.V8ValueBoolean;
 import com.caoccao.javet.values.reference.V8ValueArrayBuffer;
 import com.caoccao.javet.values.reference.V8ValueDataView;
 import com.caoccao.javet.values.reference.V8ValueObject;
@@ -183,6 +184,12 @@ public final class JavetProjectScripts extends ScriptSession {
             long start = timed ? System.nanoTime() : 0;
             try (V8Value frame = retryId < 0 ? game.invoke("frame", elapsedMs, epoch, (double) previousFrame)
                     : game.invoke("recoverWorldFrame", epoch, (double) retryId)) {
+                if(retryId<0&&frame.isNull()){
+                    try(V8Value deferred=game.invoke("takeDeferredLayerFrame")){
+                        if(!(deferred instanceof V8ValueBoolean)||!((V8ValueBoolean)deferred).getValue())throw new IOException("Unexpected deferred native frame");
+                    }
+                    owner.ui.post(()->owner.deferredLayerFrame(epoch));return;
+                }
                 long produced = timed ? System.nanoTime() : 0;
                 byte[] bytes = copyFrame(frame);
                 ByteBuffer header = ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);

@@ -108,6 +108,11 @@ export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,r
       if(row.recovery&&row.recovery.epoch===epoch){residentBytes+=row.recovery.info.bytes;pendingLayers++;}}
     return Object.freeze({residentBytes,readyLayers,pendingLayers,handles:rows.size,recoveryBytes});
   }
+  function hasPendingMutations(){
+    if(recovering)return true;
+    for(const row of rows)if(row.pending||row.recovery||row.release)return true;
+    return false;
+  }
   function context(info,jobEpoch,ownSignal=signal){return Object.freeze({id:info.id,revision:info.revision,epoch:jobEpoch,signal:ownSignal});}
   function acknowledged(value,ctx){
     if(!value||value.id!==ctx.id||value.revision!==ctx.revision||value.epoch!==ctx.epoch)
@@ -260,5 +265,5 @@ export function createNativeStaticLayers({prepareBake,submitBake,releaseNative,r
   function ownerAborted(){invalidate();void close().catch(()=>{});}
   if(signal?.aborted)ownerAborted();else signal?.addEventListener?.('abort',ownerAborted,{once:true});
   return Object.freeze({createLayer,setPlacements,getStatus:status,get revision(){return revision;},
-    encodePresentation,invalidate,recover,recoverSync,whenReady:()=>waitReady(),close});
+    encodePresentation,invalidate,recover,recoverSync,hasPendingMutations,whenReady:()=>waitReady(),close});
 }

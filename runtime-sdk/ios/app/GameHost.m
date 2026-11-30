@@ -106,7 +106,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSUInteger _timerGeneration;
     uint32_t _tick;
     uint32_t _rendererEpoch;
-    BOOL _layerOpeningRenderer;
+    BOOL _layerOpeningRenderer,_layerSession;
 #if EGRET_DUEL_DIAGNOSTICS
     NSUInteger _streamBatches, _streamBatchBytes, _largestBatch;
     void (^_yardPresented)(NSArray *);
@@ -595,11 +595,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (BOOL)ensureLayerRenderer {
     if(_closed||_suspended||!_device)return NO;
-    if(_frame)return YES;
+    if(_frame){_layerSession=YES;return YES;}
     NSError *error=nil;++_rendererEpoch;
     _frame=[[MetalFrame alloc] initWithDevice:_device error:&error];
     _layerOpeningRenderer=!_ready&&_frame!=nil;
-    return _frame!=nil;
+    if(_frame)_layerSession=YES;return _frame!=nil;
 }
 - (BOOL)restoreRenderer {
     NSError *error = nil;
@@ -1015,6 +1015,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {}
 - (void)drawInMTKView:(MTKView *)view {
     if (_closed || _suspended || !_ready) return;
+    JSValue *scene=_context[@"EgretIosScene"];
+    if(_layerSession&&![[scene invokeMethod:@"captureReady" withArguments:@[]] toBool])return;
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!drawable) return;
     uint32_t index = _tick++;
@@ -1024,6 +1026,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         [self fail:error.localizedDescription ?: @"Invalid JavaScriptCore frame"];
         return;
     }
+    if(_layerSession)[scene invokeMethod:@"confirmFrame" withArguments:@[@(index)]];
     if (_awaitingPresentation) {
         _awaitingPresentation = NO;
         // The simulator SDK does not expose the device presentation callback. The verifier reads

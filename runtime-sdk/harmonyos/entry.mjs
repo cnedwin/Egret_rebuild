@@ -57,6 +57,7 @@ globalThis.EgretHarmonyProgramResult = (id,count) => session.programResult(id,co
 globalThis.EgretHarmonyLayerRequests = () => session.layerRequests();
 globalThis.EgretHarmonyLayerResult = (id,status,epoch) => session.layerResult(id,status,epoch);
 globalThis.EgretHarmonyLayerRestoreState = epoch => session.layerRestoreState(epoch);
+globalThis.EgretHarmonyLayerFramePresented = index => session.confirmLayerFrame(index);
 globalThis.EgretHarmonyFrame = (tick, epoch, previous) => session.frame(tick, epoch, previous);
 globalThis.EgretHarmonyWorldGeometryBatch = (epoch, frameId, ordinal) => session.worldGeometryBatch(epoch, frameId, ordinal);
 globalThis.EgretHarmonyRecoverWorldFrame = (epoch, frameId) => session.recoverWorldFrame(epoch, frameId);

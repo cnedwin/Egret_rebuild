@@ -113,8 +113,9 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
         const own={epoch,state:0};layerRestore=own;
         Promise.resolve().then(()=>scene.restoreLayers(epoch)).then(()=>{if(layerRestore===own)own.state=1;},()=>{if(layerRestore===own)own.state=-1;});
       }
-      return layerRestore.state;
+      return layerRestore.state===1&&!scene.captureReady()?0:layerRestore.state;
     },
+    confirmLayerFrame:index=>scene.confirmFrame(index),
     readRequests: reads.pull,
     readResult: reads.deliver,
     editorRequests: editor.pull,

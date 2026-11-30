@@ -34,7 +34,7 @@ test('actual negotiated Metal owner can bake during game setup, then restore imm
     assert.equal(Buffer.from(scene.frame(1,1,-1)).toString('ascii',0,4),'LFR1');assert.equal(calls.length,1);
     epoch=2;assert(scene.publish(true));assert(scene.restoreLayersSync(2));
     assert.equal(calls.length,2);assert.deepEqual(calls[0][1],calls[1][1]);
-    assert.equal(Buffer.from(scene.frame(2,2,-1)).toString('ascii',0,4),'LFR1');
+    assert.equal(Buffer.from(scene.frame(2,2,-1)).toString('ascii',0,4),'LFR1');assert(scene.confirmFrame(2));
     await layer.dispose();assert.equal(calls.at(-1)[0],'release');
   }finally{await scene.close();}
 });
@@ -65,7 +65,7 @@ test('Android binary mailbox admits layers only after actual owner result and re
     deliver(first,1);await starting;assert.equal(layer.state,'ready');assert.equal(Buffer.from(project.frame(0,1,-1)).toString('ascii',0,4),'LFR1');
     const recovery=project.restoreLayers(2),newBarrier=await next();assert.equal(newBarrier.action,'egret.layerReady');deliver(newBarrier,2);const second=await next();assert.equal(second.action,'egret.layerBake');assert.equal(layer.state,'stale');
     assert.deepEqual(new Uint8Array(first.packet),new Uint8Array(second.packet));deliver(second,2);await recovery;
-    assert.equal(Buffer.from(project.frame(1,2,-1)).toString('ascii',0,4),'LFR1');
+    assert.equal(Buffer.from(project.frame(1,2,-1)).toString('ascii',0,4),'LFR1');assert(project.confirmFrame(1,2));
     const disposal=layer.dispose(),release=await next();assert.equal(release.action,'egret.layerRelease');deliver(release,2);await disposal;
   }finally{await project.close();}
 });
@@ -90,7 +90,7 @@ test('Harmony takes binary layer jobs before setup returns, discards old epoch j
     assert(session.layerResult(recovery.id,0,2));
     for(let i=0;i<100&&session.layerRestoreState(2)===0;i++)await Promise.resolve();
     assert.equal(session.layerRestoreState(2),1);assert.equal(layer.state,'ready');
-    assert.equal(Buffer.from(session.frame(1,2,-1)).toString('ascii',0,4),'LFR1');
+    assert.equal(Buffer.from(session.frame(1,2,-1)).toString('ascii',0,4),'LFR1');assert(session.confirmLayerFrame(1));
     const disposal=layer.dispose(),release=await next();assert.equal(release.ownerOperation,0);assert(session.layerResult(release.id,0,2));await disposal;
   }finally{await session.close();}
 });
@@ -111,7 +111,7 @@ test('engine project gives setup a real retained layer owner, not a private page
     return {update(){}};
   }},host));
   try{await scene.start();assert.equal(layer.state,'ready');assert(scene.publish(false));assert.equal(calls.length,1);
-    assert.equal(Buffer.from(scene.frame(1,12,-1)).toString('ascii',0,4),'LFR1');await layer.dispose();}
+    assert.equal(Buffer.from(scene.frame(1,12,-1)).toString('ascii',0,4),'LFR1');assert(scene.confirmFrame(1));await layer.dispose();}
   finally{await scene.close();}
 });
 
@@ -145,4 +145,60 @@ test('shared game declares the retained layer profile only for standalone 2D',()
   const base={width:8,height:8,create(){return {};}};
   assert.deepEqual(defineSharedGame({...base,requires:['ui.staticLayers']}).requires,['ui.staticLayers']);
   assert.throws(()=>defineSharedGame({...base,requires:['ui.staticLayers','world3d']}),/standalone 2D/);
+});
+
+test('replacement requested inside a capture cannot invalidate its still-unconfirmed layer revision',async()=>{
+  const source=await actualScene(),nativeReady=new Map();let layer,pending;
+  const bridge={projectLayerVersion:()=>1,layerEnsure:()=>true,layerEpoch:()=>1,
+    layerBake(bytes){const packet=new DataView(bytes);nativeReady.set(packet.getUint32(8,true),packet.getUint32(12,true));return true;},
+    layerRelease:()=>true,upload:()=>true,release:()=>true};
+  const scene=createIosScene(bridge,async host=>{
+    const layers=host.createStaticLayers(()=>[]);layer=layers.createLayer();await layer.update(source.capture(4,4,0));
+    layers.setPlacements([{layer,x:0,y:0,width:4,height:4}]);
+    return {width:8,height:8,pages:[],capture(index){
+      if(index===1){pending=layer.update(source.capture(4,4,0));void pending.catch(()=>{});}
+      return source.capture();
+    },close:source.close};
+  });
+  try{
+    await scene.start();
+    const frame=new DataView(scene.frame(1,1,-1));
+    const id=frame.getUint32(24,true),revision=frame.getUint32(28,true);
+    // Native renderer must still own exactly the immutable revision the
+    // current frame names, even though game.update requested replacement.
+    assert.equal(nativeReady.get(id),revision,'cannot retire an encoded frame reader before host acknowledgement');
+    scene.confirmFrame(1);await pending;
+    assert.equal(nativeReady.get(id),2);
+    const next=new DataView(scene.frame(2,1,-1));assert.equal(next.getUint32(28,true),2);
+    scene.confirmFrame(2);await layer.dispose();
+  }finally{await scene.close();}
+});
+
+test('Android acknowledges the old frame before issuing in-tick replacement and defers a new capture until its actual acknowledgement',async()=>{
+  const source=await actualScene(),queued=[],replies=new Map();let layer,pending,captures=0;
+  const native={projectFrameVersion:()=>7,projectLayerVersion:()=>1,projectLayerTransport:()=>2,
+    hostStart:()=>false,hostCancel:()=>{},hostTake:id=>replies.get(id),layerRecoveryReady:()=>{},
+    hostStartLayer(id,action,packet){queued.push({id,action,packet});return true;},page:()=>{},releasePage:()=>{}};
+  const project=createAndroidPortableProject({width:8,height:8,async openGame(host){
+    const layers=host.createStaticLayers(()=>[]);layer=layers.createLayer();await layer.update(source.capture(4,4,0));
+    layers.setPlacements([{layer,x:1,y:1,width:4,height:4}]);
+    return {width:8,height:8,pages:[],capture(index){
+      captures++;
+      if(index===0){pending=layer.update(source.capture(4,4,0));void pending.catch(()=>{});}
+      return source.capture();
+    },close:source.close};
+  }},native);
+  const next=async()=>{for(let i=0;i<100;i++){if(queued.length)return queued.shift();await Promise.resolve();}throw Error('Expected native layer job');};
+  const accept=job=>{replies.set(job.id,JSON.stringify({epoch:1}));project.hostResult(job.id,true);};
+  try{
+    const opening=project.start(),first=await next();accept(first);await opening;
+    const old=new DataView(project.frame(0,1,-1));assert.equal(old.getUint32(28,true),1);assert.equal(queued.length,0);
+    assert.equal(project.confirmFrame(0,99),false);assert.equal(queued.length,0);
+    assert(project.confirmFrame(0,1));const replace=await next();assert.equal(replace.action,'egret.layerBake');
+    assert.equal(project.frame(16,1,0),null);assert(project.takeDeferredLayerFrame());assert.equal(project.takeDeferredLayerFrame(),false);
+    assert.equal(captures,1);accept(replace);await pending;
+    const fresh=new DataView(project.frame(32,1,0));assert.equal(fresh.getUint32(28,true),2);assert.equal(fresh.getUint32(24,true),old.getUint32(24,true));
+    assert.equal(captures,2);assert(project.confirmFrame(1,1));
+    const disposal=layer.dispose(),release=await next();accept(release);await disposal;
+  }finally{await project.close();}
 });

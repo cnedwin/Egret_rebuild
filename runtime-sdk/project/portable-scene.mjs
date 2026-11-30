@@ -151,6 +151,34 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const resident = new Map();
   let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false;
   let layerOwner,layerPlanner,nativeLayerEpoch,preparedLayerSources;
+  // Captured placement revisions remain native readers until the actual
+  // owner has acknowledged (or retired) that application frame.
+  let layerFrame,layerOperations=0;
+  const deferredLayerOperations=[];
+  function invokeLayerOperation(work){
+    layerOperations++;
+    try{
+      const result=work();
+      if(result&&typeof result.then==='function')return result.finally(()=>{layerOperations--;});
+      layerOperations--;return result;
+    }catch(error){layerOperations--;throw error;}
+  }
+  function orderLayerOperation(work){
+    if(layerFrame===undefined)return invokeLayerOperation(work);
+    return new Promise((resolve,reject)=>deferredLayerOperations.push({work,resolve,reject}));
+  }
+  function completeLayerFrame(index,accepted){
+    if(layerFrame===undefined||layerFrame!==index)return false;
+    layerFrame=undefined;
+    for(const job of deferredLayerOperations.splice(0)){
+      if(!accepted){job.reject(Error(platform+' static layer reader retired'));continue;}
+      try{job.resolve(invokeLayerOperation(job.work));}catch(error){job.reject(error);}
+    }
+    return true;
+  }
+  function captureReady(){
+    return !layerPlanner || (layerFrame===undefined&&layerOperations===0&&!layerPlanner.hasPendingMutations());
+  }
   const layerSources=new Map(),sourceSerials=new WeakMap();let sourceSequence=0;
   function sourceIdentity(source){
     if(!source||typeof source!=='object')throw Error(platform+' invalid layer source identity');
@@ -202,15 +230,20 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     const submit=(packet,ctx)=>{
       const prepared=preparedLayerSources?.id===ctx.id&&preparedLayerSources.revision===ctx.revision?preparedLayerSources:undefined;
       if(prepared)preparedLayerSources=undefined;
-      const source=prepared??layerSources.get(ctx.id);
+      const source=prepared?.source??layerSources.get(ctx.id);
       if(!source||source.revision!==ctx.revision)throw Error(platform+' missing static layer source capture');
       const finish=ack=>{layerSources.set(ctx.id,source);return ack;};
-      const result=command('egret.layerBake',packet,ctx);
+      const result=orderLayerOperation(()=>{
+        // Publish the immutable source ownership snapshot only when the
+        // preceding frame reader is acknowledged.
+        if(prepared&&!syncPages(prepared.snapshot,false))throw Error(platform+' static layer page publication refused');
+        return command('egret.layerBake',packet,ctx);
+      });
       return result&&typeof result.then==='function'?result.then(finish):finish(result);
     };
     const release=(packet,ctx)=>{
       const finish=ack=>{layerSources.delete(ctx.id);return ack;};
-      const result=command('egret.layerRelease',packet,ctx);
+      const result=orderLayerOperation(()=>command('egret.layerRelease',packet,ctx));
       return result&&typeof result.then==='function'?result.then(finish):finish(result);
     };
     layerPlanner=createNativeStaticLayers({signal:lifetime.signal,
@@ -218,8 +251,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         const snapshot=layerOwner(),bound=bindPages(snapshot,platform,compressedEtc2Admitted);
         const packet=encodeLayerBake(frame,id,revision,bound.bindings,{alphaMask:maskAdmitted,affineClip:clipAdmitted});
         const sources=recordSources(frame,id,revision,bound);
-        if(!syncPages(snapshot,false))throw Error(platform+' static layer page publication refused');
-        preparedLayerSources=sources;return packet;
+        preparedLayerSources={source:sources,snapshot,id,revision};return packet;
       },submitBake:submit,releaseNative:release,retireSource:id=>layerSources.delete(id),
       restoreBake(_packet,ctx){
         const source=layerSources.get(ctx.id),snapshot=layerOwner(),bound=bindPages(snapshot,platform,compressedEtc2Admitted);
@@ -234,7 +266,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   function prepareLayerEpoch(epoch,sync){
     if(!Number.isSafeInteger(epoch)||epoch<0)throw Error(platform+' invalid static layer epoch');
     if(!layerPlanner||nativeLayerEpoch===undefined||nativeLayerEpoch===epoch){nativeLayerEpoch=epoch;return true;}
-    layerPlanner.invalidate();nativeLayerEpoch=epoch;
+    layerPlanner.invalidate();completeLayerFrame(layerFrame,false);nativeLayerEpoch=epoch;
     if(sync){if(!synchronousLayers)throw Error(platform+' no synchronous layer owner');layerPlanner.recoverSync();return true;}
     return layerPlanner.recover().then(()=>true);
   }
@@ -455,6 +487,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
           throw Error(platform+' dynamic frame confirmation requires a retirement owner');
         validateWorldProfile(created.world3D);
         if(created.world3D&&layerPlanner)throw Error(platform+' retained layers require standalone 2D');
+        if(layerPlanner&&nativeLayerEpoch===undefined)await layerPlanner.whenReady();
         layout = {width:created.width,height:created.height};
         atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform,compressedEtc2Admitted);
         pagesDirty = Boolean(created.currentPages||layerPlanner);
@@ -505,12 +538,15 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     return syncPages(game.currentPages ? game.currentPages() : atlas.snapshot,freshDevice);
   }
   function confirmFrame(index) {
-    if(!dynamicViewport||issuedFrame!==index||!game||closing)return false;
-    issuedFrame=undefined;
-    game.confirmFrame?.(index);
-    return true;
+    if(!game||closing)return false;
+    const viewport=dynamicViewport&&issuedFrame===index;
+    let layers=false;
+    try{if(viewport){issuedFrame=undefined;game.confirmFrame?.(index);}}
+    finally{layers=completeLayerFrame(index,true);}
+    return layers||viewport;
   }
   function retireFrame() {
+    completeLayerFrame(layerFrame,false);
     if(!dynamicViewport||!game)return;
     const index=pendingCapture?.index??issuedFrame;
     pendingCapture=undefined;issuedFrame=undefined;
@@ -528,7 +564,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     return layout;
   }
   return Object.freeze({
-    start, publish, touch, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize,
+    start, publish, touch, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize, captureReady,hasStaticLayers:()=>Boolean(layerPlanner),
     restoreLayers:epoch=>prepareLayerEpoch(epoch,false),restoreLayersSync:epoch=>prepareLayerEpoch(epoch,true),
     keyEvent(type,sample){if(!game||paused||closing||typeof game.dispatchKey!=='function')return false;return game.dispatchKey(type,sample)===true;},
     editorEvent(event) {
@@ -538,7 +574,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     },
     pause() {
       if (paused || closing) return;
-      paused = true;
+      paused = true;completeLayerFrame(layerFrame,false);
       const failures = [];
       try { notifyAudio('suspended'); } catch (error) { failures.push(error); }
       try { cancelTouches(); } catch (error) { failures.push(error); }
@@ -554,6 +590,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     frame(index, epoch, previousFrameId) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
       if(layerPlanner&&nativeLayerEpoch!==undefined&&epoch!==nativeLayerEpoch)throw Error(platform+' static layer epoch has not been restored');
+      if(!captureReady())throw Error(platform+' static layer frame reader or mutation pending');
+      if(layerPlanner)layerFrame=index;
+      let issued=false;
+      try {
         if(dynamicViewport&&issuedFrame!==undefined)throw Error(platform+' previous frame not acknowledged');
       // A retained rejected capture must not replay audio work for that same tick.
       if(pendingCapture?.index!==index) for(const listener of [...audioTicks]) listener();
@@ -584,9 +624,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if (transparent) {
         const packet=world.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);
-        const result=guardedWorldPacket(world,packet);if(dynamicViewport)issuedFrame=index;return result;
+        const result=guardedWorldPacket(world,packet);if(dynamicViewport)issuedFrame=index;issued=true;return result;
       }
-      const result=bridgeBuffer(layerPlanner?layerPlanner.encodePresentation(bytes):bytes);if(dynamicViewport)issuedFrame=index;return result;
+      const result=bridgeBuffer(layerPlanner?layerPlanner.encodePresentation(bytes):bytes);if(dynamicViewport)issuedFrame=index;issued=true;return result;
+      }finally{if(!issued)completeLayerFrame(index,false);}
     },
     recoverWorldFrame(epoch, frameId) {
       if (!game || paused || closing || typeof game.world3D?.recover !== 'function')

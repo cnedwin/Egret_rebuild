@@ -31,7 +31,7 @@ private:
     std::thread::id owner_;
     bool open_ = false, active_ = false, ready_ = false;
     bool pagesPublished_ = false;
-    bool layerPagesDuringOpening_=false;
+    bool layerPagesDuringOpening_=false,layerSession_=false;
     uint32_t tick_ = 0, width_ = 0, height_ = 0, recoveryFailures_ = 0;
     uint32_t epoch_ = 0;
     int64_t presentedWorld_ = -1;

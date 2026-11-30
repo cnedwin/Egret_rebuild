@@ -38,6 +38,7 @@ public:
     // Process actual binary layer operations after their immutable page changes.
     bool LayerCommands(uint32_t epoch,const ApplyPage& apply,const std::function<int32_t(bool,const uint8_t*,size_t)>& execute);
     int32_t LayerRestoreState(uint32_t epoch);
+    void LayerFramePresented(uint32_t tick);
     bool HasProgramPreparation();
     void PreparePrograms(const std::function<int32_t(const uint8_t*,size_t)>& prepare);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;

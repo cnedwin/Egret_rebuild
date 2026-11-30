@@ -526,6 +526,11 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         scripts.frame(epoch, 0, -1, Integer.toUnsignedLong(rejected.id()));
     }
 
+    void deferredLayerFrame(int token){
+        if(token!=epoch||!isPlaying()||!busy||!layerSession)return;
+        busy=false;schedule();
+    }
+
     void drawn(int token, int frameId) {
         if (token != epoch || !isPlaying() || !busy) return;
         busy = false;
@@ -536,7 +541,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         // At most one frame is in flight. Only a successful draw in this epoch can be a delta base.
         acknowledgedFrame = Integer.toUnsignedLong(frameId);
-        if (project.dynamicViewport && scripts != null)
+        if ((project.dynamicViewport||layerSession) && scripts != null)
             scripts.invoke("EgretPlayerProject.confirmFrame(" + acknowledgedFrame + "," + token + ")");
         lastFrameId = frameId;
         frames++;

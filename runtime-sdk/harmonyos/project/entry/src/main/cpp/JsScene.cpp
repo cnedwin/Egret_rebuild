@@ -365,6 +365,11 @@ int32_t JsScene::LayerRestoreState(uint32_t epoch){
     Require(OH_JSVM_GetValueInt32(env_,Call("EgretHarmonyLayerRestoreState",&value,1),&result),"layer recovery state");
     Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_),"layer recovery microtasks");return result;
 }
+void JsScene::LayerFramePresented(uint32_t tick){
+    Scope active(*this);const JSVM_Value value=Number(tick);
+    Call("EgretHarmonyLayerFramePresented",&value,1);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_),"layer frame confirmation");
+}
 bool JsScene::HasProgramPreparation(){
     Scope active(*this);
     bool available=false;Require(OH_JSVM_IsFunction(env_,Global("EgretHarmonyProgramRequests"),&available),"program preparation capability");

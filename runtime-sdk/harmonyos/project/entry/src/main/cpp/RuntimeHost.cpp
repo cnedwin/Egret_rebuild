@@ -182,6 +182,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         if(layerState<0)throw std::runtime_error("Harmony retained layer recovery failed");
     }
     if(scene_.HasLayerCommands()){
+        layerSession_=true;
         const bool complete=scene_.LayerCommands(epoch_,PageWriter(),[this](bool bake,const uint8_t *bytes,size_t length){
             return bake?egret_renderer_bake_layer(renderer_,bytes,length):egret_renderer_release_layer(renderer_,bytes,length);
         });
@@ -277,6 +278,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     // The next VM frame may refer to geometry only once the surface accepted its predecessor.
     presentedWorld_ = candidate;
     recoveryFailures_ = 0;
+    if(layerSession_)scene_.LayerFramePresented(tick_);
     ++tick_;
     return true;
 }
@@ -317,6 +319,7 @@ void RuntimeHost::NetworkResult(uint32_t id, bool ok, const std::string& text) {
 }
 
 void RuntimeHost::Close() {
+    layerSession_=false;
     CheckThread();
     Detach();
     surfaceId_ = 0;
