@@ -19,11 +19,28 @@ fn capacity(
 pub(crate) fn capacity_with_shadow(
     physical: [u32; 2], world_depth: bool, shadow_size: u32, effects: &[ProjectEffect], batches: &[Batch],
 ) -> Option<(usize, usize)> {
+    capacity_with_world_targets(physical, world_depth, shadow_size, None, effects, batches)
+}
+
+/// Charge every persistent world attachment before admitting transient 2D targets.
+/// The initial mirror profile owns one RGBA8 color and one depth24 plane.
+pub(crate) fn capacity_with_world_targets(
+    physical: [u32; 2], world_depth: bool, shadow_size: u32, reflection: Option<[u32; 2]>,
+    effects: &[ProjectEffect], batches: &[Batch],
+) -> Option<(usize, usize)> {
     let depth_bytes = u64::from(shadow_size).checked_mul(u64::from(shadow_size))?.checked_mul(4)?;
+    let mirror_bytes = match reflection {
+        Some([w,h]) if world_depth && (1..=2048).contains(&w) && (1..=2048).contains(&h) => {
+            u64::from(w).checked_mul(u64::from(h))?.checked_mul(8)?
+        }
+        Some(_) => return None,
+        None => 0,
+    };
+    let reserved = depth_bytes.checked_add(mirror_bytes)?;
     let plane_bytes = u64::from(physical[0])
         .checked_mul(u64::from(physical[1]))?
         .checked_mul(4)?;
-    let available = (WORKING_SET_BYTES.checked_sub(depth_bytes)?.checked_div(plane_bytes)? as usize)
+    let available = (WORKING_SET_BYTES.checked_sub(reserved)?.checked_div(plane_bytes)? as usize)
         .checked_sub(1 + usize::from(world_depth))?;
     let (mut active, mut needed) = (0usize, 0usize);
     if !effects.is_empty() {
@@ -109,4 +126,14 @@ mod tests {
         assert_eq!(capacity([4097, 4096], false, &[], &[]), None);
         assert_eq!(capacity([0, 10], false, &[], &[]), None);
     }
-}
+    #[test]
+    fn reflection_charges_both_attachments_before_effect_targets() {
+        // Main 2048² color/depth consume 32 MiB; a 2048² mirror consumes
+        // the remaining 32 MiB. No scratch plane or shadow may fit.
+        assert_eq!(capacity_with_world_targets([2048,2048], true, 0, Some([2048,2048]), &[], &[]), Some((0,0)));
+        assert_eq!(capacity_with_world_targets([2048,2048], true, 64, Some([2048,2048]), &[], &[]), None);
+        assert_eq!(capacity_with_world_targets([2048,2048], false, 0, Some([512,512]), &[], &[]), None);
+        assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([0,512]), &[], &[]), None);
+        assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([2049,512]), &[], &[]), None);
+        assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([640,360]), &[], &[]), Some((0,13)));
+    }}
