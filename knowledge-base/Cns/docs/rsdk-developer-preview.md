@@ -7,10 +7,18 @@ RSDK **1.0.1** 是独立版本的 SDK 和构建工具包，由三个平台专用
 ## 获取工具包
 
 - [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)：下载三个平台归档及 SHA256SUMS。
-- 公共 npm：`npm install --save-exact @egret/rsdk@1.0.1`。
-- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.1`。
+- 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.1` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.1` 安装启动工具。
+- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` 安装启动工具。
 
-两个注册表分发包均将平台 ZIP 和校验文件作为普通文件提供。选择所需平台，按下文校验、解压；npm 安装不会自动配置设备、安装厂商工具链或签名应用。
+SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
+
+```sh
+npx --no-install egret-rsdk list
+npx --no-install egret-rsdk verify android
+npx --no-install egret-rsdk extract android ./android-kit
+```
+
+按需选择 `android`、`ios` 或 `harmonyos`，解压输出必须是新目录。启动工具负责列出、校验和解压源码套件，不负责构建或安装应用、配置设备、安装厂商工具链或签名应用。解压后使用所选平台套件的构建脚本和说明继续操作；也可以按下文直接手工校验和解压 Release ZIP。
 
 ## 在本地生成源码套件
 

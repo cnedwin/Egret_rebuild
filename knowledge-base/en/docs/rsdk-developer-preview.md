@@ -7,10 +7,18 @@ RSDK **1.0.1** is a separately versioned SDK and build toolkit, distributed as t
 ## Obtain the toolkit
 
 - [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1): download the three platform archives and SHA256SUMS.
-- Public npm: `npm install --save-exact @egret/rsdk@1.0.1`.
-- GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.1`.
+- Public npm: install the source archives with `npm install --save-exact @egret/rsdk@1.0.1`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.1`.
+- GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` for the launcher.
 
-Both registry packages carry the platform ZIPs and checksum manifest as files. Select the ZIP for your host, verify and extract it as described below. npm installation does not execute device setup, install vendor tooling or sign an application.
+The SDK package carries all three platform ZIPs and checksum manifest as ordinary files. The separate build-tools package pins the matching SDK package from the same registry and provides the `egret-rsdk` launcher. Use Node.js 26.7.0 and Python 3 on PATH (`python` on Windows or `python3` on Unix). For example, after installing the build-tools package in a project:
+
+```sh
+npx --no-install egret-rsdk list
+npx --no-install egret-rsdk verify android
+npx --no-install egret-rsdk extract android ./android-kit
+```
+
+Select `android`, `ios` or `harmonyos` for the target; extraction requires a new output directory. The launcher lists, verifies and extracts the source kits. It does not build or install apps, provision devices, install vendor toolchains, or sign an application. After extraction, continue with the selected platform kit’s build scripts and instructions. You can also verify and extract release ZIPs manually using the steps below.
 
 ## Assemble the local source kits
 
