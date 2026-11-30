@@ -35,3 +35,5 @@ Reproduce the source corpus from a built engine using:
 The same host-neutral scene is in `runtime-sdk/project/world3d-fog-sky-probe.mjs`. Rust packet/ABI and Android JVM replay regressions validate the actual decoder, resource dependency, rejection/reset, and nested profile admission.
 
 Physical Fold7 qualification reuses this scene in the combined water route, including six-page cube retirement, actual mirror and HDR color, and exact context recovery. See the [combined physical scope](rsdk-native-composable-water.md).
+
+The Metal fixture writer keeps the fog/sky, authored Metal hooks, water and thin transmission corpora in separate directories. An integration audit found three distinct same-name payloads (`mirror-reuse.bin`, `mirror-reuse.recover.bin` and `mirror-reuse.recover.batch0`) shared between the older reflection and fog/sky generators. The regression generates both sets and verifies that the original bytes survive and the independent fog/sky files differ. This changes no rendering or pixel acceptance criterion.

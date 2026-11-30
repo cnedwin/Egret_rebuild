@@ -35,3 +35,5 @@
 同一宿主无关场景位于 `runtime-sdk/project/world3d-fog-sky-probe.mjs`。Rust 帧包／ABI 和 Android JVM 回放回归验证真实解码器、资源依赖、拒绝／重置及嵌套配置准入。
 
 实体 Fold7 验收在组合水面路线复用本场景，覆盖六张立方体源页退休、实际反射及 HDR 色彩和精确上下文恢复。见[组合实体范围](rsdk-native-composable-water.md)。
+
+Metal 测试生成器把雾与天空、原生 Metal 自定义着色、水面和薄层透射夹具放入各自目录。整合核对发现旧反射与雾天空生成器共有三种内容不同的同名数据（`mirror-reuse.bin`、`mirror-reuse.recover.bin`、`mirror-reuse.recover.batch0`）。回归实际生成两套文件，验证旧数据不被覆盖，雾天空对应数据独立且不同。不改变渲染或像素验收标准。

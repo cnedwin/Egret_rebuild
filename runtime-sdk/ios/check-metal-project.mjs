@@ -191,6 +191,21 @@ export async function writeIndependentLayerCorpora(dir) {
   }
 }
 
+// The original reflection corpus and the fog/sky corpus also deliberately
+// use "mirror-reuse". Keep all new native world corpora independent.
+export function writeIndependentAdvancedCorpora(dir) {
+  for (const [name,write] of [
+    ['fog-sky',writeWorldFogSkyFixtures],
+    ['metal-hooks',writeMetalHookFixtures],
+    ['metal-water',writeMetalWaterFixtures],
+    ['metal-thin',writeMetalThinFixtures],
+  ]) {
+    const corpus=join(dir,name);
+    mkdirSync(corpus);
+    write(corpus);
+  }
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dirname,'../..');
   const dir = mkdtempSync(join(tmpdir(),'egret-metal-project-'));
@@ -216,12 +231,9 @@ if (import.meta.main) {
     writeSegmentedFixtures(dir);
     await writeAffineClipFixtures(dir);
     writeIblFixtures(dir);
-    writeWorldFogSkyFixtures(dir);
     writeAdvancedShadowFixtures(dir);
     writeWorldSurfaceFixtures(dir);
-    writeMetalHookFixtures(dir);
-    writeMetalWaterFixtures(dir);
-    writeMetalThinFixtures(dir);
+    writeIndependentAdvancedCorpora(dir);
     // EGR7 and EGR8 each have effect/world-hud case names. Keep their
     // actual independent packets and probes in separate corpus directories.
     const spineTintDir=join(dir,'spine-tint');

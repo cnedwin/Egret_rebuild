@@ -7,7 +7,8 @@ import {join} from 'node:path';
 import {Bitmap,copyImageData2DPixels,createAssetRef,createAssetType,createEngine,createImageData2D,createTexture,isTexture,Sprite} from '@egret/engine';
 import {createIosScene} from './scene.mjs';
 import {createPortableScene} from '../project/portable-scene.mjs';
-import {writeIndependentLayerCorpora} from './check-metal-project.mjs';
+import {writeIndependentAdvancedCorpora,writeIndependentLayerCorpora} from './check-metal-project.mjs';
+import {writeReflectionFixtures} from './reflection-metal-fixtures.mjs';
 
 test('Metal layer corpora preserve independently captured packets with the same local filenames',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'egret-metal-layer-corpora-'));
@@ -38,6 +39,26 @@ test('Metal layer corpora preserve independently captured packets with the same 
     for(const operation of input.operations??input.cases)
       if(operation.file)assert.ok(readFileSync(join(dir,corpus,operation.file)).length);
   }
+});
+
+test('advanced Metal world corpora cannot overwrite the original mirror recovery',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'egret-metal-world-corpora-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  writeReflectionFixtures(dir);
+  const files=['mirror-reuse.bin','mirror-reuse.recover.bin','mirror-reuse.recover.batch0'];
+  const original=files.map(name=>readFileSync(join(dir,name)));
+  writeIndependentAdvancedCorpora(dir);
+  for(const [i,name] of files.entries()){
+    assert.deepEqual(readFileSync(join(dir,name)),original[i]);
+    assert.notDeepEqual(readFileSync(join(dir,'fog-sky',name)),original[i]);
+  }
+  for(const [corpus,manifest,key] of [
+    ['fog-sky','world-fog-sky-composable.json','cases'],
+    ['metal-hooks','world-metal-hooks.json','profiles'],
+    ['metal-water','metal-native-water.json','cases'],
+    ['metal-water','metal-water-sky.json','cases'],
+    ['metal-thin','metal-thin-transmission.json','profiles'],
+  ])assert.ok(JSON.parse(readFileSync(join(dir,corpus,manifest),'utf8'))[key].length);
 });
 
 async function openEffect(host) {
