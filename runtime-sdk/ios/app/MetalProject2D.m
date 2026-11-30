@@ -3,6 +3,21 @@
 #import <simd/simd.h>
 #include <math.h>
 #include <string.h>
+#include <stddef.h>
+
+_Static_assert(sizeof(EgretVertex2D)==20 && offsetof(EgretVertex2D,uv)==8 && offsetof(EgretVertex2D,color)==16,
+               "Metal project vertex attribute identity");
+
+MTLVertexDescriptor *EgretMetalQuadVertexDescriptor(void){
+    // The Rust record is tightly packed; describe its exact attributes to
+    // Metal rather than relying on shader-side packed aggregate loads.
+    MTLVertexDescriptor *desc=[MTLVertexDescriptor vertexDescriptor];
+    desc.attributes[0].format=MTLVertexFormatFloat2;desc.attributes[0].offset=offsetof(EgretVertex2D,position);desc.attributes[0].bufferIndex=0;
+    desc.attributes[1].format=MTLVertexFormatFloat2;desc.attributes[1].offset=offsetof(EgretVertex2D,uv);desc.attributes[1].bufferIndex=0;
+    desc.attributes[2].format=MTLVertexFormatUChar4Normalized;desc.attributes[2].offset=offsetof(EgretVertex2D,color);desc.attributes[2].bufferIndex=0;
+    desc.layouts[0].stride=sizeof(EgretVertex2D);desc.layouts[0].stepFunction=MTLVertexStepFunctionPerVertex;desc.layouts[0].stepRate=1;
+    return desc;
+}
 
 typedef struct {
     vector_float4 region;
@@ -84,6 +99,8 @@ static id<MTLRenderPipelineState> pipelineWithFormat(id<MTLDevice> device, id<MT
     desc.vertexFunction = [lib newFunctionWithName:vertex];
     desc.fragmentFunction = [lib newFunctionWithName:fragment];
     if (!desc.vertexFunction || !desc.fragmentFunction) { fail(error,@"Missing project shader function"); return nil; }
+    if([vertex isEqualToString:@"quadVertex"]||[vertex isEqualToString:@"projectVertex"]||[vertex isEqualToString:@"projectTintVertex"])
+        desc.vertexDescriptor=EgretMetalQuadVertexDescriptor();
     MTLRenderPipelineColorAttachmentDescriptor *color = desc.colorAttachments[0];
     color.pixelFormat = format;
     color.blendingEnabled = blend != Replace;

@@ -2,23 +2,23 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// packed_float2 and uchar4 keep the shared Rust Vertex record exactly 20 bytes.
-struct QuadVertex { packed_float2 position; packed_float2 uv; uchar4 color; };
-struct VertexOut { float4 position [[position]]; float2 uv; float4 color; };
+// The owning Metal vertex descriptor maps the unchanged 20-byte Rust record
+// to native attributes. Color is normalized during fixed-function fetch.
+struct QuadVertex { float2 position [[attribute(0)]]; float2 uv [[attribute(1)]]; float4 color [[attribute(2)]]; };
+struct VertexOut { float4 position [[position]]; float u [[center_no_perspective]]; float v [[center_no_perspective]]; float4 color; };
 struct DrawParams { float4 region; float opacity,padding; float2 pageSize; };
 float3 linearRGB(float3 code) {
     return select(code / 12.92, pow((code + 0.055) / 1.055, float3(2.4)), code > 0.04045);
 }
-vertex VertexOut quadVertex(uint index [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
+vertex VertexOut quadVertex(QuadVertex attributes [[stage_in]],
                             constant float2 &size [[buffer(1)]]) {
-    QuadVertex v = vertices[index];
-    float2 position = float2(v.position) / size;
+    float2 position = attributes.position / size;
     return {float4(2.0 * position.x - 1.0, 1.0 - 2.0 * position.y, 0.0, 1.0),
-            float2(v.uv), float4(v.color) / 255.0};
+            attributes.uv.x,attributes.uv.y,attributes.color};
 }
 // Test-only path: isolate varying interpolation from texture lookup.
 fragment float4 quadUvProbeFragment(VertexOut in [[stage_in]]) {
-    return float4(in.uv,0,1);
+    return float4(in.u,in.v,0,1);
 }
 kernel void quadUvReadProbe(texture2d<float,access::read> source [[texture(0)]],device float4 *out [[buffer(0)]],
                             constant uint2 &size [[buffer(1)]],uint2 at [[thread_position_in_grid]]) {
@@ -35,13 +35,13 @@ fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float> page [[
     float2 size = draw.pageSize;
     int2 first = int2(round(draw.region.xy * size));
     int2 last = int2(round(draw.region.zw * size)) - 1;
-    int2 texel = clamp(int2(floor(in.uv * size)), first, last);
+    int2 texel = clamp(int2(floor(float2(in.u,in.v) * size)), first, last);
     float4 sample = exactPageTexel(page,texel,size);
     float a = draw.opacity * in.color.a * sample.a;
     return float4(sample.rgb * linearRGB(in.color.rgb) * a, a);
 }
 
-struct ProjectVertexOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; };
+struct ProjectVertexOut { float4 position [[position]]; float u [[center_no_perspective]]; float v [[center_no_perspective]]; float4 tint; float4 light; };
 struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter,codedOutput;float2 pageSize,reserved; };
 struct AffineClip { float inverse[6],rect[4]; };
 struct ClipParams { uint count; float logicalScale[2]; AffineClip clips[8]; };
@@ -63,12 +63,11 @@ static bool insideAffineClips(float2 pixel,constant ClipParams &params){
     return true;
 }
 
-vertex ProjectVertexOut projectVertex(uint id [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
+vertex ProjectVertexOut projectVertex(QuadVertex attributes [[stage_in]],uint id [[vertex_id]],
                                       constant float2 &size [[buffer(1)]], const device float4 *lights [[buffer(2)]],
                                       constant uint &lit [[buffer(3)]]) {
-    QuadVertex v = vertices[id];
-    float2 p = float2(v.position) / size;
-    return {float4(2*p.x-1, 1-2*p.y, 0, 1), float2(v.uv), float4(v.color)/255, lights[lit ? id : 0]};
+    float2 p = attributes.position / size;
+    return {float4(2*p.x-1, 1-2*p.y, 0, 1),attributes.uv.x,attributes.uv.y,attributes.color,lights[lit ? id : 0]};
 }
 
 float3 displayRGB(float3 linear) {
@@ -111,7 +110,7 @@ fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<floa
     if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
     float2 size = draw.pageSize;
     int2 lo = int2(round(draw.region.xy*size)), end = int2(round(draw.region.zw*size));
-    float2 q = in.uv * (draw.turn >= 0 ? float2(draw.logicalTrim.xy) : size);
+    float2 q = float2(in.u,in.v) * (draw.turn >= 0 ? float2(draw.logicalTrim.xy) : size);
     float4 c;
     if (draw.linearFilter) {
         float2 p = q-0.5, w = fract(p);
@@ -131,15 +130,14 @@ fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<floa
     return value;
 }
 
-struct ProjectTintOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; float3 dark; };
+struct ProjectTintOut { float4 position [[position]]; float u [[center_no_perspective]]; float v [[center_no_perspective]]; float4 tint; float4 light; float3 dark; };
 // The optional dark lane is tightly packed as the shared Rust 12-byte RGB.
-vertex ProjectTintOut projectTintVertex(uint id [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
+vertex ProjectTintOut projectTintVertex(QuadVertex attributes [[stage_in]],uint id [[vertex_id]],
                                         constant float2 &size [[buffer(1)]], const device float4 *lights [[buffer(2)]],
                                         constant uint &lit [[buffer(3)]], const device packed_float3 *darks [[buffer(4)]],
                                         constant uint &hasDark [[buffer(5)]]) {
-    QuadVertex v=vertices[id];
-    float2 p=float2(v.position)/size;
-    return {float4(2*p.x-1,1-2*p.y,0,1),float2(v.uv),float4(v.color)/255,lights[lit?id:0],float3(darks[hasDark?id:0])};
+    float2 p=attributes.position/size;
+    return {float4(2*p.x-1,1-2*p.y,0,1),attributes.uv.x,attributes.uv.y,attributes.color,lights[lit?id:0],float3(darks[hasDark?id:0])};
 }
 struct ProjectTint { float light[4],dark[3]; };
 fragment float4 projectTintFragment(ProjectTintOut in [[stage_in]], texture2d<float> page [[texture(0)]],
@@ -148,7 +146,7 @@ fragment float4 projectTintFragment(ProjectTintOut in [[stage_in]], texture2d<fl
     if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
     float2 size=draw.pageSize;
     int2 lo=int2(round(draw.region.xy*size)),end=int2(round(draw.region.zw*size));
-    float2 q=in.uv*(draw.turn>=0?float2(draw.logicalTrim.xy):size);
+    float2 q=float2(in.u,in.v)*(draw.turn>=0?float2(draw.logicalTrim.xy):size);
     float4 c;
     if(draw.linearFilter){
         float2 p=q-0.5,w=fract(p);int2 at=int2(floor(p));

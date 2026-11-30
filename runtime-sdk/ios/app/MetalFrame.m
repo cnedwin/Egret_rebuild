@@ -75,6 +75,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
     desc.vertexFunction = [shaders newFunctionWithName:@"quadVertex"];
     desc.fragmentFunction = [shaders newFunctionWithName:@"quadFragment"];
+    desc.vertexDescriptor=EgretMetalQuadVertexDescriptor();
     MTLRenderPipelineColorAttachmentDescriptor *color = desc.colorAttachments[0];
     color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
     color.blendingEnabled = YES;
@@ -655,6 +656,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     MTLRenderPipelineDescriptor *pipeline=[MTLRenderPipelineDescriptor new];
     pipeline.vertexFunction=[_shaders newFunctionWithName:@"quadVertex"];
     pipeline.fragmentFunction=[_shaders newFunctionWithName:@"quadUvProbeFragment"];
+    pipeline.vertexDescriptor=EgretMetalQuadVertexDescriptor();
     pipeline.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm;
     id<MTLRenderPipelineState> state=[_device newRenderPipelineStateWithDescriptor:pipeline error:nil];
     if(!vertices||!target||!state)return nil;
