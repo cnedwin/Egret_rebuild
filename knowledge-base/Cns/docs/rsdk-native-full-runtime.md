@@ -60,3 +60,5 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 本记录未验收实体 iPhone 或实体 HarmonyOS 上的 R1 帧；不宣称完整原生等价或持续功耗优势。
 
 商用 DevEco 已成功构建 ARM64 Release HAP（9,374,810 字节，未签名）。已连接 Pura 70 Ultra，HarmonyOS 7／API 26；现有签名配置不覆盖独立测试包，未覆盖或安装任何应用。
+
+最终 [Apple CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46379492609/job/141714892735) 在 Apple Paravirtual Metal 通过三个 E3DB 材质／HUD 状态及恢复，iOS 模拟器门禁成功。[PR #647](https://github.com/cnedwin/Egret_rebuild/pull/647) 已合入，实体 iPhone 仍未验收。

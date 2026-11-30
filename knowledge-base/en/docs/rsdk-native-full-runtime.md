@@ -60,3 +60,5 @@ The prepared FPS fixture keeps 189,652 triangles and six world draws. On Fold7 (
 Neither physical iPhone nor physical HarmonyOS has been qualified for this R1 frame in this record; no complete native parity or sustained power claim is made.
 
 Commercial DevEco ARM64 Release HAP built successfully (9,374,810 bytes, unsigned). A connected Pura 70 Ultra runs HarmonyOS 7 / API 26; the available provision does not cover the separate QA bundle. No app was overwritten or installed.
+
+Final [Apple CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46379492609/job/141714892735) passed the three E3DB Metal material/HUD states and recovery on Apple Paravirtual hardware, and the iOS simulator job succeeded. [PR #647](https://github.com/cnedwin/Egret_rebuild/pull/647) merged; physical iPhone remains unqualified.

@@ -973,7 +973,13 @@
     ]
   },
   "otherPlatforms": {
-    "ios": "Local JS fixtures generated; physical iPhone not measured; hosted Metal results to be recorded at CI.",
+    "ios": {
+      "sourceHead": "e1b04a69542a67b87d06665bac2942c2ae5ff139",
+      "actualMetal": "Apple Paravirtual device; 3 E3DB composable states, 7 mixed states, 22 prior frames and 4196 probes passed",
+      "simulator": "iOS simulator job successful",
+      "physical": false,
+      "ciJob": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46379492609/job/141714892735"
+    },
     "harmony": {
       "scope": "Commercial DevEco unsigned ARM64 Release HAP; build/packaging evidence only, not an installation or physical gameplay result.",
       "buildExitCode": 0,
@@ -1046,5 +1052,11 @@
     "Advanced lighting and FX sections not admitted by E3DB v1",
     "Top20 devices remain open",
     "No GPU execution-time or power measurements"
-  ]
+  ],
+  "merge": {
+    "pr": 647,
+    "main": "4cebde2a71ca5da9f5cba6700b5c29daf57fe76e",
+    "success": 18,
+    "skipped": 3
+  }
 }
