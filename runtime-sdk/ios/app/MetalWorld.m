@@ -677,6 +677,7 @@ static vector_float4 direction(const float value[3]) {
     int blendMode = 0;
     uint32_t boundSamplers[5]={UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
     const NSUInteger samplerUnits[5]={0,1,2,4,5};
+    int32_t depthWrite = 1;
     const float *lastPose = NULL;
     size_t lastCount = 0;
     size_t receiverOrdinal = 0;
@@ -723,7 +724,12 @@ static vector_float4 direction(const float value[3]) {
             [encoder setRenderPipelineState:linearPass ?
                 (blendMode==2?_hdrAdditivePipeline:blendMode==1?_hdrBlendPipeline:_hdrPipeline) :
                 (blendMode==2?_additivePipeline:blendMode==1?_blendPipeline:_pipeline)];
-            [encoder setDepthStencilState:(blendMode ? _blendDepthState : _depthState)];
+            }
+        int32_t nextDepthWrite=egret_world3d_get_depth_write(decoder,i);
+        if(nextDepthWrite<0){[encoder endEncoding];if(error)*error=worldError(@"Missing World3D depth-write descriptor");return NO;}
+        if(nextDepthWrite!=depthWrite){
+            depthWrite=nextDepthWrite;
+            [encoder setDepthStencilState:(depthWrite ? _depthState : _blendDepthState)];
         }
         params.blendOpacity = blendMode ? opacity : -1;
         EgretMetalMesh *mesh = next[@(draw->geometry)];

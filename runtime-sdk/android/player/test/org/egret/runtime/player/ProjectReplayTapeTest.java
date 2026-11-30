@@ -610,6 +610,23 @@ public final class ProjectReplayTapeTest {
         composable.putInt(16,(4<<16)|2);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(composable,page->{}));
         composable.putInt(16,2);
+        // Independent version gate checks both row and ordinary draw markers, before GL.
+        WorldProjectPacket.requireAdvancedTransparency(composable,8);
+        int materialFlags=184+92;
+        composable.putInt(materialFlags,4|64|128);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(composable,8));
+        WorldProjectPacket.requireAdvancedTransparency(composable,9);
+        composable.putInt(materialFlags,4|128);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(composable,9));
+        composable.putInt(materialFlags,64);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(composable,9));
+        composable.putInt(materialFlags,0);
+        ByteBuffer advancedRows=ByteBuffer.allocate(composable.limit()+32).order(ByteOrder.LITTLE_ENDIAN);
+        advancedRows.put(composable.array(),0,180).position(212);
+        advancedRows.put(composable.array(),180,composable.limit()-180).position(0);
+        advancedRows.putInt(172,36).putInt(176,1).putInt(192,4);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,8));
+        WorldProjectPacket.requireAdvancedTransparency(advancedRows,9);
+        advancedRows.putInt(192,6);invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedRows,9));
+        advancedRows.putInt(192,2);WorldProjectPacket.requireAdvancedTransparency(advancedRows,8);
         // E3DB has a bounded LIT1 lane. Texture-page visits keep the draw
         // table before it and reject malformed shadow sizes and other effects.
         int litBytes=128+28+4,litHud=overlay+litBytes;

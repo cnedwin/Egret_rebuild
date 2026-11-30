@@ -240,6 +240,35 @@ final class WorldProjectPacket {
         return true;
     }
 
+    // Reject v9 marker bytes if the actually linked native renderer is older.
+    // Rust still owns the complete instance/draw relationship and range validation.
+    static void requireAdvancedTransparency(ByteBuffer data,int composableVersion) {
+        if (data.limit()<4 || data.getInt(0)!=COMPOSABLE_STREAM_MAGIC) return;
+        if (data.limit()<184) throw new IllegalArgumentException("Invalid World3D composable envelope");
+        int count=data.getInt(16)&0xffff,hud=stageOffset(data),end=lightingStart(data,hud,count);
+        long start=176L+Integer.toUnsignedLong(data.getInt(172));
+        if(count>PlayerGraphics.MAX_QUADS || start<180 || start>data.limit() || end<HEADER || end-132L*count<start+4)
+            throw new IllegalArgumentException("Invalid World3D composable draw table");
+        int groups=data.getInt(176);long cursor=180;boolean advanced=false;
+        if(groups<0 || groups>64)throw new IllegalArgumentException("Invalid World3D instance groups");
+        for(int i=0;i<groups;i++) {
+            if(cursor+32>start)throw new IllegalArgumentException("Invalid World3D instance range");
+            int at=(int)cursor,flags=data.getInt(at+12);
+            if(flags<0 || flags>5)throw new IllegalArgumentException("Invalid World3D instance flags");
+            advanced|=(flags&4)!=0;
+            cursor+=32+64L*Integer.toUnsignedLong(data.getInt(at+20))+16L*Integer.toUnsignedLong(data.getInt(at+28));
+            if(cursor>start)throw new IllegalArgumentException("Invalid World3D instance range");
+        }
+        if(cursor!=start)throw new IllegalArgumentException("Invalid World3D instance length");
+        for(int at=end-count*132;at<end;at+=132) {
+            int flags=data.getInt(at+92);
+            if(((flags&128)!=0 && (flags&64)==0) || ((flags&64)!=0 && (flags&4)==0))
+                throw new IllegalArgumentException("Invalid World3D transparency flags");
+            advanced|=(flags&64)!=0;
+        }
+        if(advanced && composableVersion<9)throw new IllegalArgumentException("World3D advanced transparency requires renderer version 9");
+    }
+
     // A single asset may provide both color and data views with different transfer functions.
     static void visitTexturePages(ByteBuffer data, IntConsumer visit) {
         visitTexturePages(data, visit, page -> {});

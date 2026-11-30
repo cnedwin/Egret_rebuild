@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/transparency-metal-fixtures.mjs",
+      "originRole": "First-party analytical pixel, blend-depth, HDR and recovery fixture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-advanced-transparency.test.mjs",
+      "originRole": "First-party producer and host negotiation regressions; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-advanced-transparency.md",
+      "originRole": "First-party English scoped advanced transparency contract; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-advanced-transparency.md",
+      "originRole": "First-party Chinese scoped advanced transparency contract; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-advanced-transparency-20261130.json",
+      "originRole": "Scoped actual Windows RTX native source-bound measurements; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-advanced-transparency.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-advanced-transparency.md"
+    }
+  ]
+}

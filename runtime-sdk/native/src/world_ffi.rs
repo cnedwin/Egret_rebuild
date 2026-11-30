@@ -24,6 +24,7 @@ pub struct EgretWorld3D {
     materials: Vec<EgretMaterial3D>,
     draw_palettes: Vec<Option<usize>>,
     blend: Vec<(bool,f32)>,
+    depth_write: Vec<bool>,
     material_modes: Vec<(i32, f32)>,
     lighting: Option<EgretLighting3D>,
     draw_fog: Vec<bool>,
@@ -156,7 +157,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 8 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 9 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -273,6 +274,12 @@ pub unsafe extern "C" fn egret_world3d_get_blend(
     i32::from(transparent)
 }
 
+/// Independent depth-write state for the last successfully decoded draw.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_depth_write(world:*const EgretWorld3D, draw_index:usize)->i32 {
+    world.as_ref().and_then(|state|state.depth_write.get(draw_index)).map_or(-1,|&write|i32::from(write))
+}
+
 /// Query the additional material modes without changing any existing ABI layout.
 /// Returns bits 0: cutout, 1: unlit, 2: additive; -1 for an absent draw.
 #[no_mangle]
@@ -380,6 +387,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.decoded_instances.clear();
         state.confirmed = GeometryReceipt::default();
         state.blend.clear();
+        state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
         state.draw_fog.clear();
@@ -426,6 +434,7 @@ unsafe fn decode(
         state.decoded_instances.clear();
         if !profile.resident() { state.confirmed = GeometryReceipt::default(); }
         state.blend.clear();
+        state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
         state.draw_fog.clear();
@@ -501,6 +510,7 @@ unsafe fn decode(
         metal_rough_page: d.metal_rough_page as u32, normal_scale: d.normal_scale, emissive: d.emissive,
     }));
     state.blend.extend(frame.draws.iter().map(|d|(d.transparent,d.opacity)));
+    state.depth_write.extend(frame.draws.iter().map(|d|d.depth_write));
     state.material_modes.extend(frame.draws.iter().map(|draw| (
         i32::from(draw.alpha_cutoff.is_some()) | (i32::from(draw.unlit) << 1) | (i32::from(draw.additive) << 2),
         draw.alpha_cutoff.unwrap_or(0.),
@@ -820,6 +830,27 @@ mod tests {
             assert_eq!(decode(&delta, &mut out), 4);
             egret_world3d_destroy(world);
             egret_frame2d_destroy(pages);
+        }
+    }
+
+    #[test]
+    fn advanced_depth_is_independent_from_blend_and_clears_on_refusal() {
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let batch=crate::world_frame::tests::batch_packet(38,0,1,17);
+        let mut packet=crate::world_frame::tests::mixed_material_fixture(38,None,1);
+        packet[..4].copy_from_slice(b"E3DB");let at=packet.len()-24-2*132+92;
+        packet[at..at+4].copy_from_slice(&((0x7fffffu32<<8)|4|64|128).to_le_bytes());
+        unsafe {
+            assert_eq!(egret_world3d_get_depth_write(world,0),-1);
+            for page in [7,8,9] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let mut geometry=std::ptr::null();let mut count=0;
+            assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,&mut out),0);
+            assert_eq!((0..4).map(|i|egret_world3d_get_depth_write(world,i)).collect::<Vec<_>>(),[1,1,0,-1]);
+            egret_world3d_finish_resident(world,0);
+            assert_eq!(egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,&mut out),1);
+            assert_eq!(egret_world3d_get_depth_write(world,0),-1);
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
         }
     }
 

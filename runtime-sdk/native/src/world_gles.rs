@@ -35,7 +35,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 8 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 9 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -631,6 +631,7 @@ impl WorldPipeline {
         let mut last_material_mode = None;
         let mut last_reflection = None;
         let mut blending = None;
+        let mut depth_write=true;
         let main_count=plan.map_or(frame.draws.len(),|p|p.main_count);
         // Avoid allocations for the main ordered range and the stored mirror index list.
         let draw_count=mirror.map_or(main_count,|p|p.mirror_draws.len());
@@ -646,7 +647,7 @@ impl WorldPipeline {
             else {None};
             if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
             let program=if draw.instance_group!=0 {
-                if custom.is_some() || draw.palette.is_some() || (draw.transparent && !draw.additive) {return false;}
+                if custom.is_some() || draw.palette.is_some() || (draw.transparent && !draw.additive && !draw.advanced_transparency) {return false;}
                 let Some(prepared)=self.instance_programs[usize::from(lighting.enabled)].as_ref() else {return false;};
                 prepared
             } else if let Some(record)=custom {
@@ -663,13 +664,16 @@ impl WorldPipeline {
                 }
             }
             if draw.transparent && blending != Some(draw.additive) {
-                // Opaque and cutout draws fill depth first. All transparent draws retain
-                // depth testing but never write depth. Additive preserves destination alpha.
+                // Preserve transparent painter order and additive destination alpha.
+                // Depth write is independently selected per admitted draw.
                 glEnable(BLEND);
                 if draw.additive { glBlendFuncSeparate(SRC_ALPHA, ONE, 0, ONE); }
                 else { glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA); }
-                glDepthMask(FALSE);
                 blending = Some(draw.additive);
+            }
+            if draw.depth_write!=depth_write {
+                depth_write=draw.depth_write;
+                glDepthMask(if depth_write {TRUE} else {FALSE});
             }
             let material_mode = (draw.alpha_cutoff.unwrap_or(-1.), draw.unlit);
             if last_material_mode != Some(material_mode) {

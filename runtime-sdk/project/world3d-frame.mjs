@@ -144,10 +144,10 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles, composableAdvancedTransparency) {
   if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
-  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m))) || m.shader || m.reflectionMap || mesh.skeleton))
+  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m)) && !(composableAdvancedTransparency && m.alphaMode==='blend')) || m.shader || m.reflectionMap || mesh.skeleton))
     reject('unsupported instanced material or skinning combination');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
     reject('skinned mesh missing joint or weight attributes');
@@ -160,13 +160,13 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     reject('unsupported alpha mask material');
   if (composable && m.shading==='unlit' && (m.normalMap || m.metallicRoughnessMap || m.emissive.some(x=>x!==0) || m.emissiveMap || m.occlusionMap))
     reject('unlit material requires base-color inputs');
-  if (blended && (!allowTransparent || m.depthWrite || mesh.castShadow ||
+  if (blended && (!allowTransparent || (!composableAdvancedTransparency && m.depthWrite) || typeof m.depthWrite!=='boolean' || mesh.castShadow ||
       !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || m.softness))
-    reject('unsupported transparent Standard material (requires opt-in, depth-write off and castShadow=false)');
+    reject('unsupported transparent material (requires opt-in, enabled depth policy and castShadow=false)');
   if (
     (m.shading !== 'standard' && !(composable && m.shading==='unlit')) ||
     (m.side !== 'front' && m.side !== 'double') ||
-    (!blended && !mask && (m.alphaMode !== 'opaque' || m.opacity !== 1 || !m.depthWrite)) ||
+    (!blended && !mask && (m.alphaMode !== 'opaque' || (!composableAdvancedTransparency && m.opacity !== 1) || !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || !m.depthWrite)) ||
     !m.depthTest ||
     (m.blending !== 'normal' && !(composable && blended && m.blending==='additive')) ||
     !m.toneMapped ||
@@ -185,7 +185,8 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     m.polygonOffset
   )
     reject('unsupported Standard material');
-  if ([m.roughness, m.metallic, ...m.color].some((x) => !Number.isFinite(x) || x < 0 || x > 1))
+  if ([m.roughness, m.metallic].some((x) => !Number.isFinite(x) || x < 0 || x > 1) ||
+      m.color.some(x=>!Number.isFinite(x) || x<0 || x>(composableAdvancedTransparency && blended ? 16 : 1)))
     reject('invalid material parameters');
 }
 
@@ -281,7 +282,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false } = {}) {
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
@@ -295,6 +296,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   if (typeof composablePost!=='boolean' || (composablePost && !composable)) reject('composable post requires the composable frame');
   if (typeof composableSamplers!=='boolean' || (composableSamplers && !composable))
     reject('composable samplers require the composable frame');
+  if (typeof composableAdvancedTransparency!=='boolean' || (composableAdvancedTransparency && !composable))
+    reject('composable advanced transparency requires the composable frame');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || (allowReflection&&!composableReflection)))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -311,7 +314,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection}) : undefined;
   const effectProfile=!composable&&Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
-  const instances=allowInstancing ? createInstancePlanner(composableParticles) : undefined;
+  const instances=allowInstancing ? createInstancePlanner(composableParticles,composableAdvancedTransparency) : undefined;
   const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
@@ -427,7 +430,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles);
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)
@@ -564,7 +567,9 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         const alpha = m.alphaMode==='blend' ? 4 | (Math.round(m.opacity * 0xffffff) << 8) :
           composable && m.alphaMode==='mask' ? 8 | (Math.round(m.alphaCutoff*0xffffff)<<8) : 0;
         const modes=composable ? (m.shading==='unlit'?16:0)|(m.blending==='additive'?32:0) : 0;
-        v.setUint32(offset + 92, (m.side === 'double' ? 1 : 0) | (m.vertexColors ? 2 : 0) | alpha | modes, true);
+        // v9 marks every opted-in blended draw; depth writes are not tied to blend mode.
+        const transparency=composableAdvancedTransparency && m.alphaMode==='blend' ? 64|(m.depthWrite?128:0) : 0;
+        v.setUint32(offset + 92, (m.side === 'double' ? 1 : 0) | (m.vertexColors ? 2 : 0) | alpha | modes | transparency, true);
       }
       if (skinFormat) {
         v.setUint32(offset + 96, texturePage(item.material.metallicRoughnessMap, item.geometry, dataPages, 'linear', composableSamplers), true);
