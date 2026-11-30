@@ -31,7 +31,7 @@ for (const file of ['prepare.mjs','main.mjs','shared.mjs','hud.mjs'])
 common.add('runtime-sdk/examples/rally/source.json');
 for (const file of ['prepare.mjs','game.mjs','main.mjs']) common.add('runtime-sdk/examples/instanced-rally/' + file);
 // The mixed-material fixture also requires the exact caller-owned FPS model and placement source.
-for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
+for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs','composable-lighting.mjs','composable-lighting-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
 // The alpha mask panel generates original textures at runtime; no external assets.
 for (const file of ['game.mjs','main.mjs','project.json','index.html'])
   common.add('runtime-sdk/examples/alpha-mask-ui/' + file);
@@ -39,7 +39,7 @@ for (const file of ['game.mjs','main.mjs','project.json','index.html'])
 // every native kit; the pinned original game and its assets remain caller inputs.
 for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
   common.add('runtime-sdk/examples/shared-game/' + file);
-for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-alpha-mask.md','rsdk-shared-game-entry.md',
+for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-alpha-mask.md','rsdk-shared-game-entry.md',
   'android-project-player.md', 'native-portable-project.md', 'runtime-sdk-harmonyos.md'])
   common.add('knowledge-base/' + language + '/docs/' + file);
 // The campaign adapter reads the original game's checkout at build time.

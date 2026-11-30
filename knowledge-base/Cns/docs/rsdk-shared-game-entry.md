@@ -40,7 +40,7 @@ export const openGame = host => openSharedGame(game, host);
 | 网络 | 显式配置宿主服务；运行时在初始化前查询本地能力操作，不连接远程服务器来猜测。 |
 | 3D | 场景与模型继续由同一 Scope 管理，原生合成器选项需匹配已安装渲染器能力；浏览器渲染不代表原生协议获验。 |
 
-iOS 源码播放器已通过 CoreText／JavaScriptCore 提供同一套可移植完整文字段栅格操作。仅在游戏使用这套接口时声明 `ui.text`；运行时需实际具备五项底层操作（包含原生图片加载与清单分块读取桥）。共享工程复用现有文字图页租约。CoreText 给出塑形后的测量、Unicode 书写素、带样式像素及系统字体回退，换行由游戏负责。源码导出、Mac 原生检查、模拟器与实体 iPhone 验收分别记录。原生输入法和可选 Paragraph 的完整文字几何／字体集合服务不属于本工作包。见 [iOS 完整文字段指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#完整文字段与共享-ui-图页)。
+iOS 源码播放器已通过 CoreText／JavaScriptCore 提供同一套可移植完整文字段栅格操作。仅在游戏使用这套接口时声明 `ui.text`；运行时需实际具备五项底层操作（包含原生图片加载与清单分块读取桥）。共享工程复用现有文字图页租约。CoreText 给出塑形后的测量、Unicode 书写素、带样式像素及系统字体回退，换行由游戏负责。源码导出、Mac 原生检查、模拟器与实体 iPhone 验收分别记录。UIKit 编辑器另通过 host.textEditor 能力提供原生文字输入。真人输入法验收与可选 Paragraph 的完整文字几何／字体集合服务仍须分别验证。见 [iOS 完整文字段指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md#完整文字段与共享-ui-图页)。
 
 ## 打包前检查
 

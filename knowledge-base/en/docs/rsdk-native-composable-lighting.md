@@ -1,0 +1,35 @@
+# Composable native lighting, R2 first slice
+
+[简体中文](../../Cns/docs/rsdk-native-composable-lighting.md)
+
+The high-frequency light and material combinations build on [R1](rsdk-native-full-runtime.md). E3DB keeps its resident geometry, instance, palette, material and HUD lanes. Version 2 adds an independent opt-in to the existing bounded LIT1 section:
+
+```js
+createPortableWorld3D(view, {
+  composableWorld3D: true,
+  composableLighting: true,
+  residentGeometry: true,
+  streamGeometry: true
+});
+```
+
+A shared game declares both `world3d.composable` and `world3d.composableLighting`. The latter requires the negotiated composable native version 2; no platform-name guess or silent downgrade admits it on a version 1 host. This lane adds second directional fill, up to eight point lights and per-material exponential fog. The shader uses the same Standard GGX/Schlick and range attenuation equations on the paired native GLES3 and Metal paths. Unlit material can still opt into fog. Existing shader, material, texture and geometry limits remain.
+
+The existing E3DB byte layout, 132-byte draw records, byte-limited geometry batches and immutable same-tick recovery remain. Only existing LIT1 bytes (between draw table and HUD) are added; nonzero shadow size, shadow-only policies, reflections and arbitrary FX refuse. The independently negotiated Android-specific existing advanced profile is unaffected. This slice does not claim complete R2: alpha-cutout shadow rendering, one/cascaded/point shadows, additional PBR maps/samplers and texture pipeline remain work.
+
+The native frame decoder returns a bounded copied C lighting descriptor valid for the current decode only. Metal builds an aligned GPU light block, resets it every frame, and selects the fog flag per material. Android page visitation also validates the admitted LIT1 layout before copying texture pages. The geometry and instance update lifecycle is unchanged.
+
+```sh
+node --test runtime-sdk/project/world3d-composable.test.mjs runtime-sdk/project/shared-game.test.mjs
+node runtime-sdk/examples/mixed-fps/prepare.mjs <pinned-FPS-directory> <new-project> --lighting
+```
+
+The original-model FPS fixture adds a light/fog switch to the R1 material scene. Verification records remain distinct from source admission, compile and device availability. No native performance advantage is inferred from these short functional checks.
+
+### Scoped results — November 30, 2026
+
+[Device record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-lighting-20261130.json). Actual Windows RTX 5090 ANGLE GLES3: eight independent analytical probes at four states differ by at most one channel value. The instanced lit panel follows point/fill and exponential fog, the unfogged Unlit panel is unchanged, clearing lights restores all pixels and recovering the fog frame is exact. 640 bytes initial geometry batches and 64 bytes initial instance upload; zero later for light-only updates. Resident geometry is 592 bytes.
+
+The original-model FPS fixtures retain six world draws and 189,652 triangles. Fold7 Android 17 trimmed V8 Release APK: the lighting switch changes 147,797 of 1,616,240 compared pixels, with no repeated geometry or instance row upload; automatic vs explicit grouping, foreground restoration and clearing light are pixel-exact. Short submission interval p95 8.872–9.671 ms (180 samples after warmup). Windows hardware WebGL2 and WebGPU clear-to-baseline images are exact; an initial WebGL2 timeout resulted from actual page backgrounding, so only that backend was retried successfully. No sustained comparative performance or physical Apple/Harmony result is implied.
+
+Commercial DevEco ARM64 Release HAP also builds (9,377,494 bytes, unsigned). The isolated QA signing boundary remains.

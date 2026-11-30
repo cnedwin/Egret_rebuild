@@ -108,7 +108,7 @@ test('engine projects consume the portable host authority and own cached raster 
   } finally { await game.close(); }
 });
 
-test('a published mask-only resource is used in standalone and composable World3D HUD, with strict host admission', async()=>{
+test('a published mask-only resource is used in standalone and lit composable World3D HUD, with strict host admission', async()=>{
   for(const world of [false,true])for(const enabled of [false,true]){
     const uploaded=[],released=[],source=createImageData2D({width:2,height:2,pixels:Uint8Array.of(10,20,30,0,10,20,30,128,10,20,30,255,10,20,30,64)});
     let updates=0,capabilities;
@@ -128,13 +128,15 @@ test('a published mask-only resource is used in standalone and composable World3
       release(slot){released.push(slot);return true;}
     },async host=>{
       assert.equal(host.sharedGameCapabilities.includes('ui.alphaMask'),enabled);
+      assert.equal(host.sharedGameCapabilities.includes('world3d.composableLighting'),true);
       const project=await openEngineProject(game,host,{clock:()=>0,alphaMask:true,transparentStage:world});
       if(!world)return project;
       const scene=new Scene3D(),camera=createPerspectiveCamera3D({near:.1,far:10});
+      scene.fog={kind:'exponential',density:.02,color:[.1,.2,.3]};
       return {...project,world3D:createPortableWorld3D(()=>({scene,camera}),{
-        composableWorld3D:true,residentGeometry:true,streamGeometry:true
+        composableWorld3D:true,composableLighting:true,residentGeometry:true,streamGeometry:true
       })};
-    },'MaskHost',{advanced2D:true,alphaMask:enabled,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true});
+    },'MaskHost',{advanced2D:true,alphaMask:enabled,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,composableLighting:true});
     try{
       await scene.start();
       assert.equal(capabilities.alphaMask,enabled);
@@ -152,8 +154,12 @@ test('a published mask-only resource is used in standalone and composable World3
       assert.equal(wire.getUint32(28,true),8);
       assert.equal(wire.getUint32(48,true),37);
       if(world){
+        const lightingBytes=first.getUint32(16,true)>>>16;
+        assert.ok(lightingBytes>0);
+        const start=packet.length-hud.length-lightingBytes;
+        assert.equal(first.getUint32(start,true),0x3154494c);
         const restored=new Uint8Array(scene.recoverWorldFrame(1,0));
-        assert.deepEqual(restored.subarray(restored.length-hud.length),hud);
+        assert.deepEqual(restored.subarray(restored.length-hud.length-lightingBytes),packet.subarray(start));
       }
       assert.equal(updates,1);
       assert.equal(scene.publish(),true,'new epoch republishes even a mask-only page');

@@ -400,7 +400,8 @@ impl<'a> WorldFrame<'a> {
     }
 
     fn portable_layout(&self) -> bool {
-        self.fx.is_none() && !self.lighting.enabled
+        self.fx.is_none() && (!self.lighting.enabled ||
+            (self.format == COMPOSABLE_MAGIC && self.lighting.shadow_size == 0))
             && (self.format == COMPOSABLE_MAGIC || self.overlay.starts_with(b"EGR2"))
             && (matches!(self.format, MIXED_MAGIC | COMPOSABLE_MAGIC) || self.draws.iter().all(|d| !d.transparent))
             && (self.batches.is_some() || self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
@@ -482,10 +483,9 @@ impl<'a> WorldFrame<'a> {
         // E3DA v1 is the common simple-light profile, independent of the
         // advanced GLES-only lighting/FX and advanced HUD revisions.
         if magic==MIXED_MAGIC && (lighting_bytes!=0 || !overlay.starts_with(b"EGR2")) { return None; }
-        // E3DB composes independent material, instance, skin and HUD lanes.
-        // Advanced lighting and effect sections are reserved for a later capability.
+        // The composable v2 capability admits the existing LIT1 direct-light
+        // and fog lane. E3DB still refuses shadow maps and other effect sections.
         let composable = magic == COMPOSABLE_MAGIC;
-        if composable && lighting_bytes != 0 { return None; }
         if !(crate::frame::HEADER_BYTES..=crate::frame::MAX_FRAME_BYTES).contains(&overlay.len())
             || !matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745)
             || word(overlay, 4) != word(bytes, 4) || word(overlay, 16) & 255 != 0 {
@@ -495,6 +495,7 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let fx=if magic==EFFECT_MAGIC { Some(WorldFxEnvelope::parse(auxiliary)?) } else { None };
         let (lighting, policies) = Lighting::parse(fx.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
+        if composable && lighting.shadow_size != 0 { return None; }
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
         let mut rest = bytes.get(FRAME_HEADER..draw_offset)?;
         let id = word(bytes, 4);
@@ -948,6 +949,54 @@ pub(crate) mod tests {
         set(&mut bytes, 16, 4);
         bytes.extend(hud);
         bytes
+    }
+
+    pub(crate) fn composable_lighting_fixture(id: u32, base: Option<u32>, batches: u32) -> Vec<u8> {
+        let mut packet = composable_material_fixture(id, base, batches);
+        let hud_length = word(&packet, 8) as usize;
+        let hud_offset = packet.len() - hud_length;
+        let mut lighting = vec![0; 128 + 28 + 4];
+        set(&mut lighting, 0, u32::from_le_bytes(*b"LIT1"));
+        set(&mut lighting, 4, 1);
+        set(&mut lighting, 12, 0.02f32.to_bits());
+        for (offset, values) in [
+            (16, [0.1f32, 0.2, 0.3]), (104, [0., 1., 0.]), (116, [1., 0.8, 0.6]),
+            (128, [0., 2., 1.]), (144, [0.5, 0.6, 0.7]),
+        ] {
+            for (lane, value) in values.iter().enumerate() {
+                set(&mut lighting, offset + 4 * lane, value.to_bits());
+            }
+        }
+        set(&mut lighting, 140, 8f32.to_bits());
+        lighting[156..160].copy_from_slice(&[4, 0, 4, 0]);
+        set(&mut packet, 16, ((lighting.len() as u32) << 16) | 4);
+        packet.splice(hud_offset..hud_offset, lighting);
+        packet
+    }
+
+    #[test]
+    fn composable_lit_lane_keeps_direct_light_fog_and_rejects_shadows_or_effects() {
+        let packet = composable_lighting_fixture(38, None, 1);
+        let frame = WorldFrame::parse(&packet).expect("composable direct-light/fog lane");
+        assert_eq!(frame.format, COMPOSABLE_MAGIC);
+        assert!(frame.portable_layout());
+        assert_eq!(frame.lighting.fog_density, 0.02);
+        assert_eq!(frame.lighting.fill_direction, [0., 1., 0.]);
+        assert_eq!(frame.lighting.fill_color, [1., 0.8, 0.6]);
+        assert_eq!(frame.lighting.points, vec![[0., 2., 1., 8., 0.5, 0.6, 0.7]]);
+        assert_eq!(frame.draws.iter().map(|draw| draw.lighting_policy).collect::<Vec<_>>(), [4, 0, 4, 0]);
+        let auxiliary = packet.len() - frame.overlay.len() - 160;
+        for (offset, value) in [
+            (auxiliary, u32::from_le_bytes(*b"FXB1")),
+            (auxiliary + 4, 9),
+            (auxiliary + 8, 64), // shadow map explicitly not implemented
+            (auxiliary + 12, f32::NAN.to_bits()),
+            (auxiliary + 156, 1), // shadow policy without map
+        ] {
+            let mut invalid = packet.clone();
+            set(&mut invalid, offset, value);
+            assert!(WorldFrame::parse(&invalid).is_none(), "offset {offset} value {value:#x}");
+        }
     }
 
     #[test]

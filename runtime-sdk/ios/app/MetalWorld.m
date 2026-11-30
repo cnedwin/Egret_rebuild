@@ -17,8 +17,16 @@ typedef struct {
     uint32_t metalMap, normalMap, instanced, instanceColors;
     float blendOpacity; // Negative means opaque, matching GLES3.
     float alphaCutoff;
-    uint32_t materialModes;
+    uint32_t materialModes, fogEnabled;
 } WorldParams;
+
+// Keep the light block independent of draw/instance data. SIMD float4s mirror
+// the MSL layout and avoid sharing Rust's packed arrays with Metal directly.
+typedef struct {
+    vector_float4 fogColorDensity, fillDirection, fillColor;
+    vector_float4 pointAt[8], pointColor[8];
+    uint32_t pointCount;
+} WorldLighting;
 
 static vector_float4 direction(const float value[3]) {
     return (vector_float4){value[0], value[1], value[2], 0};
@@ -321,6 +329,25 @@ static vector_float4 direction(const float value[3]) {
     params.sky = direction(world->sky);
     params.ground = direction(world->ground);
     params.ambient = direction(world->ambient);
+    WorldLighting lights = {0};
+    const EgretLighting3D *light = egret_world3d_get_lighting(decoder);
+    if (light) {
+        lights.fogColorDensity = direction(light->fog_color);
+        lights.fogColorDensity.w = light->fog_density;
+        lights.fillDirection = direction(light->fill_direction);
+        lights.fillColor = direction(light->fill_color);
+        lights.pointCount = light->point_count;
+        if (lights.pointCount > 8) {
+            [encoder endEncoding];
+            if (error) *error = worldError(@"Invalid World3D point light count");
+            return NO;
+        }
+        for (uint32_t i=0;i<lights.pointCount;i++) {
+            lights.pointAt[i] = (vector_float4){light->points[i][0],light->points[i][1],light->points[i][2],light->points[i][3]};
+            lights.pointColor[i] = direction(&light->points[i][4]);
+        }
+    }
+    [encoder setFragmentBytes:&lights length:sizeof(lights) atIndex:2];
     BOOL paletteBound = NO;
     int blendMode = 0;
     const float *lastPose = NULL;
@@ -342,6 +369,7 @@ static vector_float4 direction(const float value[3]) {
             return NO;
         }
         params.materialModes = (uint32_t)modes;
+        params.fogEnabled = light && egret_world3d_get_draw_fog(decoder,i) == 1;
         int nextBlend = blend ? ((modes & 4) ? 2 : 1) : 0;
         if (nextBlend != blendMode) {
             // Preserve painter order, including switches between the two

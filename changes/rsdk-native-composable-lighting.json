@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK composable direct lights and fog",
+    "body": "E3DB version 2 independently negotiates a bounded LIT1 lane of fill, point and exponential fog with the resident mixed material, instance and HUD lanes. Retains version 1 refusals on older hosts; shadows and FX remain separate."
+  },
+  "zh": {
+    "title": "RSDK 可组合直接光照与雾",
+    "body": "E3DB 版本 2 独立协商有界 LIT1 补光、点光和指数雾与驻留混合材质、实例、HUD 段。保留旧宿主版本 1 准入限制，阴影及 FX 分期。"
+  }
+}

@@ -24,6 +24,8 @@ pub struct EgretWorld3D {
     draw_palettes: Vec<Option<usize>>,
     blend: Vec<(bool,f32)>,
     material_modes: Vec<(i32, f32)>,
+    lighting: Option<EgretLighting3D>,
+    draw_fog: Vec<bool>,
     project_hud: Option<EgretProjectFrame2D>,
     palettes: Vec<Vec<[f32; 16]>>,
     // Keep descriptor lanes alive until the next decode, even on finish(0).
@@ -56,6 +58,17 @@ pub struct EgretMaterial3D {
     metal_rough_page: u32,
     normal_scale: [f32; 2],
     emissive: [f32; 3],
+}
+
+/// Fixed-width direct lighting descriptor. No pointer into a packet is exposed.
+#[repr(C)]
+pub struct EgretLighting3D {
+    fog_density: f32,
+    fog_color: [f32; 3],
+    fill_direction: [f32; 3],
+    fill_color: [f32; 3],
+    point_count: u32,
+    points: [[f32; 7]; 8],
 }
 
 #[repr(C)]
@@ -106,7 +119,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 1 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 2 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -245,6 +258,19 @@ pub unsafe extern "C" fn egret_world3d_get_project_hud(world: *const EgretWorld3
     world.as_ref().and_then(|state| state.project_hud.as_ref()).map_or(std::ptr::null(), |hud| hud)
 }
 
+/// Optional direct lighting for the last successfully decoded E3DB frame.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_lighting(world: *const EgretWorld3D) -> *const EgretLighting3D {
+    world.as_ref().and_then(|state| state.lighting.as_ref()).map_or(std::ptr::null(), |lighting| lighting)
+}
+
+/// Return 1 when this draw participates in the current frame's fog, or 0 when
+/// it opts out (including frames without LIT1). An absent draw returns -1.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_draw_fog(world: *const EgretWorld3D, draw_index: usize) -> i32 {
+    world.as_ref().and_then(|state| state.draw_fog.get(draw_index)).map_or(-1, |&fog| i32::from(fog))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_instances(
     world: *const EgretWorld3D, draw_index: usize,
@@ -274,6 +300,8 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.confirmed = GeometryReceipt::default();
         state.blend.clear();
         state.material_modes.clear();
+        state.lighting = None;
+        state.draw_fog.clear();
         state.project_hud = None;
         state.staged = StagedMeshes::default();
         state.geometries.clear();
@@ -310,6 +338,8 @@ unsafe fn decode(
         if !profile.resident() { state.confirmed = GeometryReceipt::default(); }
         state.blend.clear();
         state.material_modes.clear();
+        state.lighting = None;
+        state.draw_fog.clear();
         state.project_hud = None;
         state.materials.clear();
         state.draw_palettes.clear();
@@ -375,6 +405,17 @@ unsafe fn decode(
         i32::from(draw.alpha_cutoff.is_some()) | (i32::from(draw.unlit) << 1) | (i32::from(draw.additive) << 2),
         draw.alpha_cutoff.unwrap_or(0.),
     )));
+    let lighting = &frame.lighting;
+    if lighting.enabled {
+        let mut points = [[0.; 7]; 8];
+        points[..lighting.points.len()].copy_from_slice(&lighting.points);
+        state.lighting = Some(EgretLighting3D {
+            fog_density: lighting.fog_density, fog_color: lighting.fog_color,
+            fill_direction: lighting.fill_direction, fill_color: lighting.fill_color,
+            point_count: lighting.points.len() as u32, points,
+        });
+    }
+    state.draw_fog.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 4 != 0));
     state.draws.clear();
     state.draws.extend(frame.draws.iter().map(|d| EgretDraw3D {
         geometry: d.geometry, page: d.page as u32, double_sided: u32::from(d.double_sided),
@@ -460,6 +501,59 @@ mod tests {
     }
 
     #[test]
+    fn composable_v2_lighting_descriptor_is_current_and_bounded_by_its_frame() {
+        use crate::world_frame::tests::{batch_packet, composable_lighting_fixture, composable_material_fixture};
+        let world = egret_world3d_create();
+        let pages = egret_frame2d_create();
+        let mut out = EgretDecoded3D::default();
+        let reset = composable_lighting_fixture(38, None, 1);
+        let delta = composable_lighting_fixture(39, Some(38), 0);
+        let plain = composable_material_fixture(40, Some(39), 0);
+        let batch = batch_packet(38, 0, 1, 17);
+        unsafe {
+            assert_eq!(egret_world3d_composable_version(), 2);
+            assert_eq!(std::mem::size_of::<EgretLighting3D>(), 268);
+            for page in [7, 8, 9, 10] {
+                assert_eq!(egret_frame2d_page(pages, page, 2, 2), 0);
+            }
+            let mut geometry = std::ptr::null();
+            let mut count = 0;
+            assert_eq!(egret_world3d_stage_batch(world, batch.as_ptr(), batch.len(), &mut geometry, &mut count), 0);
+            let decode = |packet: &[u8], out: &mut _| egret_world3d_decode_composable_resident(
+                world, pages, packet.as_ptr(), packet.len(), 320, 192, out);
+            assert_eq!(decode(&reset, &mut out), 0);
+            let lighting = &*egret_world3d_get_lighting(world);
+            assert_eq!(lighting.fog_density, 0.02);
+            assert_eq!(lighting.fill_direction, [0., 1., 0.]);
+            assert_eq!(lighting.fill_color, [1., 0.8, 0.6]);
+            assert_eq!(lighting.point_count, 1);
+            assert_eq!(lighting.points[0], [0., 2., 1., 8., 0.5, 0.6, 0.7]);
+            assert_eq!(lighting.points[1], [0.; 7], "unused point rows are zero");
+            assert_eq!(egret_world3d_get_draw_fog(world, 0), 1);
+            assert_eq!(egret_world3d_get_draw_fog(world, 1), 0);
+            assert_eq!(egret_world3d_get_draw_fog(world, 2), 1);
+            assert_eq!(egret_world3d_get_draw_fog(world, 4), -1);
+            egret_world3d_finish_resident(world, 1);
+            assert_eq!(decode(&delta, &mut out), 0);
+            egret_world3d_finish_resident(world, 1);
+            assert_eq!(decode(&plain, &mut out), 0);
+            assert!(egret_world3d_get_lighting(world).is_null());
+            assert_eq!(egret_world3d_get_draw_fog(world, 0), 0);
+            egret_world3d_finish_resident(world, 0);
+            assert_eq!(decode(&delta[..20], &mut out), 1);
+            assert!(egret_world3d_get_lighting(world).is_null());
+            assert_eq!(egret_world3d_get_draw_fog(world, 0), -1);
+            // Refused and abandoned submissions never change the confirmed predecessor.
+            assert_eq!(decode(&plain, &mut out), 0);
+            egret_world3d_reset_resident(world);
+            assert!(egret_world3d_get_lighting(world).is_null());
+            assert_eq!(egret_world3d_get_draw_fog(world, 0), -1);
+            egret_frame2d_destroy(pages);
+            egret_world3d_destroy(world);
+        }
+    }
+
+    #[test]
     fn composable_resident_decoder_owns_candidate_modes_and_project_hud() {
         use crate::world_frame::tests::{batch_packet, composable_material_fixture};
         let world = egret_world3d_create();
@@ -478,7 +572,7 @@ mod tests {
             };
             let decode = |packet: &[u8], out: &mut _| egret_world3d_decode_composable_resident(
                 world, pages, packet.as_ptr(), packet.len(), 320, 192, out);
-            assert_eq!(egret_world3d_composable_version(), 1);
+            assert_eq!(egret_world3d_composable_version(), 2);
             for page in [7, 8, 9] {
                 assert_eq!(egret_frame2d_page(pages, page, 2, 2), 0);
             }

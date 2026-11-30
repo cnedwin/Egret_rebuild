@@ -289,6 +289,6 @@ Node 回归覆盖已有公共接口、取消、替换、回调顺序、UTF-16 �
 
 设置 `residentGeometry: true` 后，Metal 可以在已确认的前序帧上绘制 E3D3/E3D4/E3D6。前序几何缺失时，宿主从同一游戏时刻的完整帧恢复。重建渲染器后重新建立网格缓冲。
 
-基础 EGR2 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的完整文字段栅格、字形图集与具名音频资源播放。高级灯光与阴影及超出 EGR6 的效果仍需另行接入，真人输入法仍需单独验收。宿主提供触摸、应用私有存档，并在从后台返回时重建当前使用的纹理页。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
+基础 EGR2 使用常规混合和最近邻采样，在不透明底色上绘制四边形，支持半透明贴图、图集裁切和轴对齐裁剪。原生 3D 通过 `egret_world3d.h` 的 Rust 接口绘制刚体和每顶点四权重的 E3D5 蒙皮网格。iOS 宿主支持系统字体的完整文字段栅格、字形图集与具名音频资源播放。独立协商的 E3DB 版本 2 支持可组合补光、点光源和雾，独立 UI Alpha 遮罩扩展 EGR6。阴影、其他效果与真人输入法仍需单独验收。宿主提供触摸、应用私有存档，并在从后台返回时重建当前使用的纹理页。[JavaScriptCore](https://developer.apple.com/documentation/javascriptcore) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
 
 组合 RSDK 候选 `efdc4d06577d9c31bcf39a12ae3d363d8ae62dc2` 还通过实际 [Xcode 与 iOS 模拟器任务](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/job/141101093730)。两次独立进程启动均运行原生具名资源桥：五个分块合计 262,147 字节，文字白鹭😀，缺文件、超限、取消、中断及重试均通过。两次均保留四个参考渲染像素、精确重建像素、一个贴图释放、受控 UIKit 触点序列和跨进程私有存档。[回执与截图](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278967425) · [未签名设备归档](https://github.com/cnedwin/Egret_rebuild/actions/runs/46184449651/artifacts/15278409617)。以上不是实体 iPhone 签名安装验收。

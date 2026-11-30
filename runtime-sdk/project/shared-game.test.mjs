@@ -332,3 +332,57 @@ test('native alpha masks require an independent actual renderer probe across all
   const game=await openSharedGame(definition,host(undefined,{sharedGameCapabilities:['ui','ui.alphaMask']}));
   await game.close();assert.equal(opened,1);
 });
+
+test('composable lighting must be declared and negotiated independently of material-only E3DB',async()=>{
+  let opened=0,closed=0;
+  const base=['world3d','world3d.composable'], older=[...base,'world3d.instancing','world3d.residentGeometry','world3d.streamGeometry'],
+    newer=[...older,'world3d.composableLighting'];
+  const definition=defineSharedGame({width:8,height:8,requires:[...base,'world3d.composableLighting'],create({scope}){
+    opened++;
+    const scene=scope.use(new Scene3D()),camera=createPerspectiveCamera3D({near:.1,far:10,fov:60});
+    scene.addChild(camera);
+    return {world3D:()=>({scene,camera}),close(){closed++;}};
+  }});
+  assert.throws(()=>defineSharedGame({...definition,requires:['world3d','world3d.composableLighting']}),/requires.*composable/i);
+  const adapter=(lighting)=>({world3D:{kind:'native',compose:view=>createPortableWorld3D(view,{
+    composableWorld3D:true,residentGeometry:true,streamGeometry:true,composableLighting:lighting
+  })}});
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:older}),adapter(true)),{
+    code:'SHARED_GAME_CAPABILITY_MISSING',missing:['world3d.composableLighting']
+  });
+  assert.equal(opened,0);
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:newer}),adapter(false)),{
+    code:'SHARED_GAME_CAPABILITY_MISSING',missing:['world3d.composableLighting']
+  });
+  assert.equal(closed,1);
+  await assert.rejects(openSharedGame({...definition,requires:base},host(undefined,{sharedGameCapabilities:newer}),adapter(true)),/explicit.*composableLighting/i);
+  assert.equal(closed,2);
+  const session=await openSharedGame(definition,host(undefined,{sharedGameCapabilities:newer}),adapter(true));
+  assert.equal(session.world3D.composableLighting,true);
+  await session.close();
+  assert.equal(closed,3);
+});
+
+test('all three native hosts gate composable lighting by their renderer version, not legacy capability claims',async()=>{
+  const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
+  const common={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,page(){},releasePage(){}};
+  const runners=[];
+  for(const version of [0,1,2]){
+    const probe=version===0?{}:{worldComposableVersion:()=>version};
+    const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+version)},
+      {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
+    const i=createIosScene({...common,...probe},open('ios'+version));
+    const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
+      composableWorld3D:version>=1,composableLighting:version>=2});
+    runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
+  }
+  try{
+    await Promise.all(runners.map(([,ready])=>ready));
+    for(const name of ['android','ios','harmony'])for(const version of [0,1,2]){
+      const capabilities=offered[name+version];
+      assert.equal(capabilities.includes('world3d.composable'),version>=1,name+version);
+      assert.equal(capabilities.includes('world3d.composableLighting'),version>=2,name+version);
+      if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
+    }
+  }finally{await Promise.all(runners.map(([session])=>session.close()));}
+});

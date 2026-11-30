@@ -32,9 +32,9 @@ createPortableWorld3D(currentView, {
 });
 ```
 
-可组合配置允许实例与普通透明数据段。普通蒙皮仍显式启用；不允许蒙皮实例组与透明实例。共享游戏声明 `world3d.composable`，其他能力按实际使用声明。原生二进制独立公布版本 1；旧二进制拒绝该格式。能力报告仅表示源码导出器，而非证明已安装 GPU 的表现。
+可组合配置允许实例与普通透明数据段。普通蒙皮仍显式启用；不允许蒙皮实例组与透明实例。共享游戏声明 `world3d.composable`，其他能力按实际使用声明。原生二进制独立公布可组合版本 1 或更高；旧二进制拒绝该格式。能力报告仅表示源码导出器，而非证明已安装 GPU 的表现。
 
-本阶段支持 Standard、基础颜色 Unlit、不透明、剪裁透明（opacity 为 1）、普通透明与叠加透明（禁用深度写入与投射阴影）、刚性自动实例化，以及现有 EGR2–EGR6 HUD。保留已有的材质与纹理限制、几何单包 2 MiB、几何驻留 16 MiB、64 组及原活跃行上限。高级灯光和 FX 段、超出现有 2D 形式的 Alpha 遮罩 HUD 效果、任意浏览器 API 与三端完整视觉等价留待后续。
+本阶段支持 Standard、基础颜色 Unlit、不透明、剪裁透明（opacity 为 1）、普通透明与叠加透明（禁用深度写入与投射阴影）、刚性自动实例化，以及现有 EGR2–EGR6 HUD。保留已有的材质与纹理限制、几何单包 2 MiB、几何驻留 16 MiB、64 组及原活跃行上限。R1 本身不支持高级灯光与 Alpha 遮罩 HUD 效果。[R2 可组合原生光照](rsdk-native-composable-lighting.md) 与 [R3 原生 UI Alpha 遮罩](rsdk-native-alpha-mask.md) 分别通过独立能力准入扩展对应数据段。其他高级灯光、FX 段、任意浏览器 API 与三端完整视觉等价留待后续。
 
 绘制记录仍为 132 字节。偏移 92 的低位标记为双面（1）、顶点颜色（2）、透明（4）、剪裁透明（8）、Unlit（16）、叠加（32）。高 24 位无符号数描述剪裁阈值或透明度，两者互斥；保留位及冲突组合拒绝。先绘制不透明与剪裁项，再绘制排序后的透明项。剪裁按基础色纹理和顶点 Alpha 丢弃像素；普通透明继续深度测试但不写深度。叠加使用源 Alpha 与目标颜色相加，保留目标 Alpha。
 
@@ -53,8 +53,12 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 
 ### 限定硬件实测（2026-11-30）
 
-[设备记录](../../../verification/devices/rsdk-native-full-runtime-r1-20261130.json)。RTX 5090 Laptop ANGLE D3D11 GLES3 实际绘制三个 E3DB 材质／HUD 状态：九个分析像素探针最大通道误差为 1；EGR6 与 EGR2 恢复均逐像素一致。原始双骨骼旗帜带实例组合，在两种姿态下均与普通参照逐像素一致；仅更新骨骼时零几何批及实例行上传。七个 E3DA 兼容状态也通过。
+[设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-full-runtime-r1-20261130.json)。RTX 5090 Laptop ANGLE D3D11 GLES3 实际绘制三个 E3DB 材质／HUD 状态：九个分析像素探针最大通道误差为 1；EGR6 与 EGR2 恢复均逐像素一致。原始双骨骼旗帜带实例组合，在两种姿态下均与普通参照逐像素一致；仅更新骨骼时零几何批及实例行上传。七个 E3DA 兼容状态也通过。
 
 准备好的 FPS 样例保持 189,652 个三角形与六次世界绘制。Fold7（Android 17，裁剪 V8 GLES3 Release APK）剪裁交互改变 1,616,240 个比较像素中的 33,607 个；自动与显式实例分组、后台恢复与重开均无像素差异。仅镜头及剪裁变化不重传几何或实例行。各采样状态的短时提交间隔 p95 为 8.590–9.792 ms（30 预热后 180 样本），不代表受控浏览器／原生性能对照。桌面硬件 WebGL2 和 WebGPU 均通过相同剪裁、分组与重开路线。
 
 本记录未验收实体 iPhone 或实体 HarmonyOS 上的 R1 帧；不宣称完整原生等价或持续功耗优势。
+
+商用 DevEco 已成功构建 ARM64 Release HAP（9,374,810 字节，未签名）。已连接 Pura 70 Ultra，HarmonyOS 7／API 26；现有签名配置不覆盖独立测试包，未覆盖或安装任何应用。
+
+最终 [Apple CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46379492609/job/141714892735) 在 Apple Paravirtual Metal 通过三个 E3DB 材质／HUD 状态及恢复，iOS 模拟器门禁成功。[PR #647](https://github.com/cnedwin/Egret_rebuild/pull/647) 已合入，实体 iPhone 仍未验收。

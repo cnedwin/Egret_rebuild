@@ -72,7 +72,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/rally/source.json", members)
                     for file in ("prepare.mjs", "game.mjs", "main.mjs"):
                         self.assertIn("runtime-sdk/examples/instanced-rally/" + file, members)
-                    for file in ("source.json", "prepare.mjs", "game.mjs", "main.mjs", "composable.mjs", "composable-main.mjs"):
+                    for file in ("source.json", "prepare.mjs", "game.mjs", "main.mjs", "composable.mjs", "composable-main.mjs", "composable-lighting.mjs", "composable-lighting-main.mjs"):
                         self.assertIn("runtime-sdk/examples/mixed-fps/" + file, members)
                     for file in ("game.mjs", "main.mjs", "project.json", "index.html"):
                         self.assertIn("runtime-sdk/examples/alpha-mask-ui/" + file, members)
@@ -81,7 +81,7 @@ class PreviewKitTest(unittest.TestCase):
                     for file in ("DecodeTexture.java", "decode-game-texture.mjs"):
                         self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
                     for language in ("en", "Cns"):
-                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
+                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
                                      "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md"):
                             self.assertIn("knowledge-base/" + language + "/docs/" + file, members)
                     self.assertIn("examples/play/roll3d.mjs", members)

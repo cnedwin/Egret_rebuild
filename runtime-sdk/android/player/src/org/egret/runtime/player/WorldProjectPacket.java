@@ -126,7 +126,7 @@ final class WorldProjectPacket {
     private static int lightingStart(ByteBuffer data, int hud, int count) {
         int length = data.getInt(16) >>> 16;
         int start = hud - length;
-        if ((data.getInt(0) == MIXED_STREAM_MAGIC || data.getInt(0) == COMPOSABLE_STREAM_MAGIC) && length != 0) return -1;
+        if (data.getInt(0) == MIXED_STREAM_MAGIC && length != 0) return -1;
         if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
                     data.getInt(start+4) != length || data.getInt(start+12) != 0) return -1;
@@ -148,7 +148,10 @@ final class WorldProjectPacket {
             return cursor == hud ? start : -1;
         }
         if (length == 0) return hud;
-        return validLighting(data, start, hud, count) ? start : -1;
+        if (!validLighting(data, start, hud, count)) return -1;
+        // E3DB v2 admits the direct-light/fog LIT1 lane, but not a shadow map.
+        if (data.getInt(0) == COMPOSABLE_STREAM_MAGIC && data.getInt(start+8) != 0) return -1;
+        return start;
     }
 
     // The v10 E3D8 reflection block holds draw references, not imported page IDs.
