@@ -543,3 +543,7 @@ Rust 单元测试覆盖帧长度与取值检查、纹理标识、透明度转换
 导出游戏时使用同一版原生播放器。普通帧沿用已有编码。较早的播放器会在提交含子树滤镜的帧之前报告能力缺失。旧游戏可能依赖不同的模糊核或 sRGB 混色，需要使用一致的实际绘制分辨率和颜色设置逐屏对照原作。另见[经典项目 Android 指南](classic-game-android.md)。
 
 在相同的 1236 × 824 绘制缓冲和线性混色下，Galaxy Z Fold7 GLES3 与 Windows Edge WebGL2 整幅画面的 RGB 单通道最大差值，单层和嵌套矩阵均为 1/255，半径 5 的模糊为 2/255，扩散范围 7 的发光为 1/255。切后台后 EGL 上下文重新创建，返回时的嵌套画面和重新打开后的普通画面均与各自的原采样点一致。原版 5.3.10 WebGL 在此矩阵上的颜色计算不同。本次未测帧时和内存占用。[Fold7 与 Edge 像素及生命周期记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-project-subtree-effects.json)
+
+## 共享原生游戏验收（2026-11-30）
+
+当前 Android 便携入口验收了与 HarmonyOS 共用的有界高级 2D 和 World3D 配置、共享 PCM 音频、图像／文字准备及可选原生网络客户端。两款实际游戏已生成签名 ARM64 Release APK 与 AAB，并取得 Fold7 真机回执。[Android 共享原生配置和真实游戏结果](runtime-sdk-android-parity.md)。

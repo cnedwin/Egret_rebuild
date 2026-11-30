@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from './portable-scene.mjs';
-import { createAndroidPortableText } from './portable-android-text.mjs';
+import { createPortableRasterGlyphs } from './portable-android-text.mjs';
+import { createPlayerRaster } from './player-raster.mjs';
+import { createPortableImages } from './portable-images.mjs';
 import { base64 } from '../scene/commands.mjs';
 
 const nativeServices = [
@@ -8,10 +10,29 @@ const nativeServices = [
   'readText', 'readBytes', 'openChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
 ];
 const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
+const hostServices = ['hostStart', 'hostCancel', 'hostTake'];
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
-/** Export a portable EGR2 game through the Android player bridge. */
+function androidImages(native,signal) {
+  if (typeof native.decodeImage !== 'function') return undefined;
+  return createPortableImages({decodeImage(data) {
+    const bytes = new Uint8Array(data);
+    const result = JSON.parse(native.decodeImage(typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes)));
+    if (result.error) throw new Error(result.error);
+    const {width,height,pixels} = result;
+    if (!dimension(width) || !dimension(height) || width>4096 || height>4096 ||
+        width*height>4194304 || typeof pixels!=='string' ||
+        pixels.length!==Math.ceil(width*height*4/3)*4)
+      throw new Error('Invalid Android image response');
+    const decoded=typeof Uint8Array.fromBase64==='function' ? Uint8Array.fromBase64(pixels)
+      : Uint8Array.from(atob(pixels), character=>character.charCodeAt(0));
+    if (decoded.length!==width*height*4) throw new Error('Incomplete Android image pixels');
+    return {width,height,pixels:decoded};
+  }},signal,'Android');
+}
+
+/** Export a portable game through the Android player bridge. Legacy archives keep EGR2. */
 export function createAndroidPortableProject({width,height,openGame},native) {
   if (!dimension(width) || !dimension(height) || typeof openGame !== 'function' || !native)
     throw new TypeError('Invalid Android portable project');
@@ -38,10 +59,22 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   if (audioServices.every(key => typeof native[key] === 'function')) {
     for (const key of audioServices) bridge[key] = (...args) => native[key](...args);
   }
+  if (hostServices.every(key => typeof native[key] === 'function')) {
+    for (const key of hostServices) bridge[key] = (...args) => native[key](...args);
+  }
+  // The same native GLES3 renderer consumes both the direct and portable player's
+  // v6 frame formats. Keep older AARs on the original EGR2 contract.
+  const advanced = typeof native.projectFrameVersion === 'function' && native.projectFrameVersion() >= 6;
+  // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
+  const advancedWorld = advanced && typeof native.portableWorldVersion === 'function' && native.portableWorldVersion() >= 7;
   const scene = createPortableScene(bridge,host => {
-    const text = createAndroidPortableText(native,host.signal);
-    return openGame(text ? Object.freeze({...host,text}) : host);
-  },'Android');
+    const raster = createPlayerRaster(native,host.signal);
+    const images = androidImages(native,host.signal);
+    return openGame(Object.freeze({...host,
+      ...(raster && {raster,text:createPortableRasterGlyphs(raster,host.signal)}),
+      ...(images && {images})
+    }));
+  },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {
@@ -97,14 +130,25 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       return scene.worldGeometryBatch(epoch,frameId,ordinal);
     },
     input(event) {
+      if (!ready || stopped || !event) return false;
+      if (event.type==='editorFocus' || event.type==='editorChange') {
+        // Editor sessions already carry shared positive IDs, not MotionEvent IDs.
+        if (!Number.isInteger(event.id) || event.id<1 || event.id>0x7fffffff ||
+            (event.type==='editorChange' && typeof event.text!=='string')) return false;
+        return scene.editorEvent(Object.freeze({type:event.type,id:event.id,
+          ...(event.type==='editorChange' && {text:event.text})}));
+      }
       // Android MotionEvent uses IDs starting at zero. The portable project owns
       // the common positive IDs and derives deltas from lifetime-tracked contacts.
-      if (!ready || stopped || !event || !Number.isInteger(event.id) || event.id < 0 || event.id >= 0x7fffffff)
+      if (!Number.isInteger(event.id) || event.id < 0 || event.id >= 0x7fffffff)
         return false;
       return scene.touch(event.type,event.id + 1,event.x,event.y,width,height);
     },
     textResult(id,status) {
       if (!stopped) scene.textResult?.(id,status);
+    },
+    hostResult(id,ok) {
+      if (!stopped) scene.hostResult(id,ok);
     },
     pause() { if (!stopped) scene.pause(); },
     resume() { if (!stopped) scene.resume(); },

@@ -4,22 +4,28 @@ declare module '@egret/android-player-portable' {
   import type { EngineOptions, Engine, ImageData2D } from '@egret/engine';
   import type { Texture3D } from '@egret/engine/world3d';
   import type { SaveStorage } from '@egret/engine/kit';
-  import type { PlayerAssets } from '@egret/android-player-project';
+  import type { PlayerAssets, PlayerRaster, PlayerServices } from '@egret/android-player-project';
   import type { PortableWorldView } from '@egret/native-world3d';
 
   export type NativeTouch = Readonly<{type:'down'|'move'|'up'|'cancel';id:number;x:number;y:number;dx:number;dy:number}>;
+  export type NativeEditorEvent = Readonly<{type:'editorFocus';id:number} |
+    {type:'editorChange';id:number;text:string}>;
   export type PortableHost = EngineOptions['host'] & {
     /** Aborted when the scene closes, including while openGame is still pending. */
     readonly signal: AbortSignal;
     readonly storage: SaveStorage;
     readonly assets: PlayerAssets;
+    /** Activity provider access. Pending requests are canceled when the game closes. */
+    readonly host: PlayerServices['host'];
+    /** Low-level native raster; draw and measure with no independent texture cache. */
+    readonly raster?: Omit<PlayerRaster,'acquireText'|'textPageUsage'>;
     /** System font coverage in row-major cells, with an advance for each Unicode scalar. */
     readonly text?: { rasterizeGlyphs(characters:string, cellSize:number, fontSize:number):{
       width:number; height:number; columns:number; alpha:Uint8Array; advances:Uint8Array
     } };
-    /** iOS PNG/JPEG decoding and immutable 2D pages. Return a new currentPages array to publish a revision. */
+    /** Native PNG/JPEG decoding and immutable 2D pages. Return a new currentPages array to publish a revision. */
     readonly images?: Readonly<{
-      /** Synchronously decode at most 16 MiB into top-left, straight sRGB pixels, applying file orientation. */
+      /** Synchronously decode at most 16 MiB into top-left, straight sRGB pixels. Android also accepts WebP and applies JPEG orientation. */
       decode(bytes:Uint8Array,signal?:AbortSignal):ImageData2D;
       page(slot:number,source:ImageData2D):PortableImagePage;
       /** Copy a rectangular patch into a new source at the same slot. The game binds the new source. */
@@ -48,7 +54,7 @@ declare module '@egret/android-player-portable' {
     currentPages?():readonly PortablePage[];
     readonly world3D?:PortableWorldView;
     capture(tick:number):ReturnType<Engine['captureSharedFrame']>;
-    input?(event:NativeTouch):void;
+    input?(event:NativeTouch|NativeEditorEvent):void;
     pause?():void;
     resume?():void;
     close():void|Promise<unknown>;
@@ -63,6 +69,7 @@ declare module '@egret/native-world3d' {
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
+    readonly advancedWorld3D?: true;
     encode(hud:Uint8Array,pages:ReadonlyMap<object,number>,epoch?:number,previousFrameId?:number,dataPages?:ReadonlyMap<object,number>):Uint8Array;
     /** Reconstruct the current delta at the original tick after the host loses its geometry. */
     recover?(epoch:number,frameId:number):Uint8Array;
@@ -71,14 +78,16 @@ declare module '@egret/native-world3d' {
     /** Drop offscreen resident definitions at the next streamed draw. */
     trimResidentGeometry?():void;
   }
-  /** Composite a native World3D view with the game's transparent EGR2 HUD. */
-  export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D},
+  /** Composite a native World3D view with the game's transparent HUD. Older hosts require EGR2. */
+  export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D;shadows?:{mapSize?:number}},
     options?:Readonly<{
       skinning?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
       residentGeometry?:boolean;
       /** Stage large geometry and rich opaque materials through bounded batches. Requires skinning and residentGeometry. */
       streamGeometry?:boolean;
+      /** Opt into advanced lighting and transparent EGR3–6 HUDs on compatible native renderers. */
+      advancedWorld3D?:boolean;
     }>):PortableWorldView;
   /** Keep this owner alive while its fixed pages are in use; dispose it when the view closes. */
   export function loadPortableGlb(assets:PlayerAssets,path:string,options?:Readonly<{
@@ -86,4 +95,25 @@ declare module '@egret/native-world3d' {
     /** Admit linear normal and metallic-roughness views for the streamed material profile. */
     streamGeometry?:boolean;
   }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
+}
+
+// A common source adapter, not a separate package. The portable host owns native lifetime.
+declare module '@egret/native-engine-project' {
+  import type { PlayerDefinition, PlayerGame, PlayerServices } from '@egret/android-player-project';
+  import type { PortableGame, PortableHost } from '@egret/android-player-portable';
+
+  export type PortablePlayerServices = PlayerServices & Pick<PortableHost,'images'|'text'|'audio'>;
+  export type PortablePlayerDefinition = Omit<PlayerDefinition,'create'> & {
+    create(services:PortablePlayerServices):PlayerGame|Promise<PlayerGame>;
+  };
+  export function openEngineProject(
+    definition:PortablePlayerDefinition,
+    host:PortableHost,
+    options?:Readonly<{
+      raster?:PortableHost['raster'];
+      state?:(value:unknown)=>void;
+      clock?:()=>number;
+      subtreeEffects?:boolean;
+    }>
+  ):Promise<PortableGame>;
 }

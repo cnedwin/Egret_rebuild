@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/android-rsdk-parity-20261130.json",
+      "originRole": "Original de-identified Android physical-device acceptance summary with exact package and receipt fingerprints, independent comparison and preserved failed route; no private screenshots or signing data."
+    },
+    {
+      "path": "knowledge-base/en/docs/runtime-sdk-android-parity.md",
+      "originRole": "Original bilingual Android Runtime SDK capability and physical qualification guide, independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/runtime-sdk-android-parity.md",
+      "originRole": "Original bilingual Android Runtime SDK capability and physical qualification guide, independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/runtime-sdk-android-parity.md",
+      "zh": "knowledge-base/Cns/docs/runtime-sdk-android-parity.md"
+    }
+  ]
+}

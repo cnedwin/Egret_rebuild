@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "runtime-sdk/project/portable-images.mjs",
+      "originRole": "First-party image contract extracted from the existing iOS helper with its compatibility entry retained; Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

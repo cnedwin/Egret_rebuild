@@ -166,3 +166,121 @@ test('the Android portable host forms native Unicode glyph pages within the exis
   }
   assert.throws(() => text.rasterizeGlyphs('山', 32, 24), { name: 'AbortError' });
 });
+// Use the exact authored display-capture fixtures already verified by Harmony.
+test('Android renderer v6 publishes advanced 2D and 3D portable frames without a separate renderer', async () => {
+  const {openGame: open2D} = await import('../harmonyos/examples/advanced-2d.mjs');
+  const {openGame: open3D} = await import('../harmonyos/examples/advanced-world3d.mjs');
+  const calls = [];
+  const native = {
+    projectFrameVersion: () => 6,
+    portableWorldVersion: () => 7,
+    page(slot,width,height,pixels) { calls.push(['upload',slot]); assert.equal(Buffer.from(pixels,'base64').length,width*height*4); },
+    releasePage(slot) { calls.push(['release',slot]); }
+  };
+  const player = createAndroidPortableProject({width:128,height:96,openGame:open2D},native);
+  const click = id => {
+    assert.equal(player.input({type:'down',id,x:60,y:40}),true);
+    assert.equal(player.input({type:'up',id,x:60,y:40}),true);
+  };
+  try {
+    await player.start();
+    const expected = ['EGR3','EGR4','EGR5','EGR6','EGR2'];
+    for (let index=0;index<expected.length;index++) {
+      if(index) click(index);
+      assert.equal(Buffer.from(player.frame(index*16,2,index-1)).subarray(0,4).toString(),expected[index]);
+    }
+    assert.deepEqual(calls,[['upload',1],['release',1],['upload',1],['release',1],['upload',1]]);
+  } finally { await player.close(); }
+  assert.deepEqual(calls.at(-1),['release',1]);
+  calls.length=0;
+  const world = createAndroidPortableProject({width:192,height:128,openGame:open3D},native);
+  try {
+    await world.start();
+    const first = Buffer.from(world.frame(0,5,-1));
+    assert.equal(first.subarray(0,4).toString(),'E3D7');
+    assert.equal(first.subarray(-first.readUInt32LE(8),-first.readUInt32LE(8)+4).toString(),'EGR6');
+    const count = first.readUInt32LE(168);
+    assert.ok(count>0);
+    for(let ordinal=0;ordinal<count;ordinal++)
+      assert.equal(Buffer.from(world.worldGeometryBatch(5,0,ordinal)).subarray(0,4).toString(),'E3G1');
+    world.input({type:'down',id:0,x:90,y:80});
+    world.input({type:'up',id:0,x:90,y:80});
+    const second=Buffer.from(world.frame(16,5,0));
+    assert.equal(second.readUInt32LE(168),0);
+    const recovery=Buffer.from(world.recoverWorldFrame(5,1));
+    assert.equal(recovery.readUInt32LE(168),count);
+    assert.deepEqual(recovery.subarray(176),second.subarray(176));
+    assert.deepEqual(calls,[['upload',1],['upload',2],['upload',3]]);
+  } finally { await world.close(); }
+  assert.deepEqual(calls.slice(-3),[['release',1],['release',2],['release',3]]);
+  const old = createAndroidPortableProject({width:192,height:128,openGame:open3D},{...native,portableWorldVersion:undefined});
+  try { await assert.rejects(old.start(),error=>/advanced World3D/.test(error.errors?.[0]?.message ?? error.message)); }
+  finally { await old.close().catch(()=>{}); }
+  let showWorld=false;
+  const dynamic=createAndroidPortableProject({width:192,height:128,async openGame(host) {
+    const game=await open3D(host);
+    return {...game,get world3D(){return showWorld?game.world3D:undefined;}};
+  }},{...native,portableWorldVersion:undefined});
+  try {
+    await dynamic.start();
+    showWorld=true;
+    assert.throws(()=>dynamic.frame(0,2,-1),/advanced World3D/);
+  } finally { await dynamic.close(); }
+});
+
+test('portable Android exposes bounded image decode, raster and owned native editor events', async () => {
+  const {copyImageData2DPixels,createImageData2D}=await import('@egret/engine');
+  let player,host,reply,closed=0;
+  const events=[],cancels=[];
+  const native = {
+    raster:() => JSON.stringify({widths:[3]}),
+    decodeImage(encoded) {
+      assert.deepEqual([...Buffer.from(encoded,'base64')],[2,3,4]);
+      return JSON.stringify({width:2,height:1,pixels:Buffer.from([1,2,3,255,4,5,6,128]).toString('base64')});
+    },
+    hostStart(id,action,json){ assert.equal(action,'egret.editText'); reply={id,...JSON.parse(json)}; return true; },
+    hostCancel(id){cancels.push(id);},
+    hostTake(){return JSON.stringify({status:'confirmed',text:'测试'});}
+  };
+  const definition={width:32,height:32,openGame(h) {
+    host=h;
+    assert.deepEqual(host.raster.measureText([{text:'测',size:12}]),[3]);
+    const pixels=new Uint8Array([0,2,3,4,0]);
+    const image=host.images.decode(pixels.subarray(1,4));
+    assert.deepEqual([...copyImageData2DPixels(image)],[1,2,3,255,4,5,6,128]);
+    const page=host.images.page(1,image);
+    const replacement=host.images.updateRegion(page,1,0,createImageData2D({width:1,height:1,pixels:new Uint8Array([9,8,7,255])}));
+    assert.deepEqual([...replacement.pixels()],[1,2,3,255,9,8,7,255]);
+    assert.deepEqual([...page.pixels()],[1,2,3,255,4,5,6,128]);
+    return {width:32,height:32,pages:[],capture(){},input:e=>events.push(e),close(){closed++;}};
+  }};
+  player=createAndroidPortableProject(definition,native);
+  await player.start();
+  const edit=host.host.call('egret.editText',{editorId:12});
+  assert.equal(reply.editorId,12);
+  assert.equal(player.input({type:'editorFocus',id:12}),true);
+  assert.equal(player.input({type:'editorChange',id:12,text:'测试'}),true);
+  assert.equal(player.input({type:'editorChange',id:12,text:1}),false);
+  assert.equal(player.input({type:'editorFocus',id:0}),false);
+  player.hostResult(reply.id,true);
+  assert.deepEqual(await edit,{status:'confirmed',text:'测试'});
+  assert.deepEqual(events,[{type:'editorFocus',id:12},{type:'editorChange',id:12,text:'测试'}]);
+  player.pause();
+  player.input({type:'editorChange',id:12,text:'late'});
+  assert.equal(events.length,2);
+  player.resume();
+  const pending=host.host.call('egret.editText',{editorId:13});
+  const cancelled=assert.rejects(pending,{name:'AbortError'});
+  await player.close();
+  await cancelled;
+  assert.equal(closed,1);
+  assert.deepEqual(cancels,[reply.id]);
+  assert.throws(()=>host.images.decode(new Uint8Array([2,3,4])),{name:'AbortError'});
+  const legacy=createAndroidPortableProject({width:32,height:32,openGame(oldHost){
+    assert.equal(oldHost.raster,undefined);
+    assert.equal(oldHost.images,undefined);
+    return {width:32,height:32,pages:[],capture(){},close(){}};
+  }},{});
+  await legacy.start();
+  await legacy.close();
+});

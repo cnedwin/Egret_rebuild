@@ -320,6 +320,7 @@ public final class JavetProjectScripts extends ScriptSession {
         }
         @V8Function public void page(int id, int width, int height, String rgba) { pages.publish(id, width, height, rgba); }
         @V8Function public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
+        @V8Function public int portableWorldVersion() { return 7; }
         @V8Function public void releasePage(int id) { pages.release(id); }
         @V8Function public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @V8Function public void hostCancel(int id) { owner.hostServices.cancel(id); }
@@ -328,6 +329,7 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public boolean saveWrite(String key, String value) { return writeSave(key, value); }
         @V8Function public boolean saveRemove(String key) { return removeSave(key); }
         @V8Function public String raster(String json) { return raster.request(json); }
+        @V8Function public String decodeImage(String encoded) { return raster.decodeImage(encoded); }
         @V8Function public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
         @V8Function public boolean readBytes(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.BYTES); }
         @V8Function public boolean openChunks(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.CHUNKS); }

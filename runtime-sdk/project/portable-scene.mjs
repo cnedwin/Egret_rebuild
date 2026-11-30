@@ -172,7 +172,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   return Object.freeze({
     start, publish, touch, cancelTouches, textResult, hostResult,
     editorEvent(event) {
-      if (game && !paused && !closing) game.input?.(event);
+      if (!game || paused || closing) return false;
+      game.input?.(event);
+      return true;
     },
     pause() {
       if (paused || closing) return;
@@ -190,6 +192,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     frame(index, epoch, previousFrameId) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
       const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
+      // A game may expose a different world as it enters a new scene.
+      const world = game.world3D;
+      if (world?.advancedWorld3D === true && !advancedWorld3D)
+        throw Error(`${platform} advanced World3D is not enabled`);
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
       if (game.currentPages) {
         try {
@@ -203,14 +209,14 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       }
       pendingCapture = undefined;
       const bytes = encoder.encode(captured,index,atlas.bindings);
-      const transparent = game.world3D !== undefined;
+      const transparent = world !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
       const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);
-      const worldEffects = transparent && advancedWorld3D && game.world3D.advancedWorld3D === true;
+      const worldEffects = transparent && advancedWorld3D && world.advancedWorld3D === true;
       const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
-      if (transparent) return bridgeBuffer(game.world3D.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings));
+      if (transparent) return bridgeBuffer(world.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings));
       return bridgeBuffer(bytes);
     },
     recoverWorldFrame(epoch, frameId) {

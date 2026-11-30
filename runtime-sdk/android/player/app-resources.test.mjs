@@ -85,6 +85,12 @@ test('Android app generation respects explicit project orientation and keeps the
     const manifest = await readFile(path.join(output, 'src/main/AndroidManifest.xml'), 'utf8');
     assert.equal(manifest.match(/android:screenOrientation="([^"]+)"/)?.[1], expected);
     assert.equal(manifest.includes('android:appCategory="game"'), expected !== undefined);
+    if (layout === 'standalone') {
+      const activity = await readFile(path.join(output, 'src/main/java/org/egret/example/GameActivity.java'), 'utf8');
+      assert.match(activity, /Loading game/);
+      assert.match(activity, /onReady\(\)\s*\{[\s\S]*?loading\.setVisibility\(View\.GONE\)/);
+      assert.match(activity, /loading\.setClickable\(false\)/);
+    }
   }
   await describe('horizontal');
   const rejected = path.join(dir, 'unpublished-app');

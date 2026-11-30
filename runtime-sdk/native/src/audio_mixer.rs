@@ -101,6 +101,7 @@ struct Voice {
     pan: f32,
     cursor: u64,
     alive: bool,
+    playing: bool,
     clip: Option<Arc<Clip>>,
 }
 impl Voice {
@@ -192,6 +193,13 @@ impl Mixer {
         }))
     }
     fn reserve(&self, first: u32, count: u32, repeat: bool, gain: f32, pan: f32) -> u32 {
+        self.reserve_voice(first, count, repeat, gain, pan, true)
+    }
+    #[cfg(any(test, target_os = "android"))]
+    fn reserve_deferred(&self, first: u32, count: u32, repeat: bool, gain: f32, pan: f32) -> u32 {
+        self.reserve_voice(first, count, repeat, gain, pan, false)
+    }
+    fn reserve_voice(&self, first: u32, count: u32, repeat: bool, gain: f32, pan: f32, playing: bool) -> u32 {
         if !(0.0..=1.0).contains(&gain) || !(-1.0..=1.0).contains(&pan) {
             return 0;
         }
@@ -211,6 +219,7 @@ impl Mixer {
             pan,
             cursor: 0,
             alive: true,
+            playing,
             clip: None,
         });
         id
@@ -284,6 +293,15 @@ impl Mixer {
             v.clip = None;
         })
     }
+    #[cfg(any(test, target_os = "android"))]
+    fn start(&self, id: u32) -> bool {
+        let mut state = self.0.lock().unwrap();
+        let Some(v) = state.voices.iter_mut().find(|v| v.id == id && v.alive && v.clip.is_some()) else {
+            return false;
+        };
+        v.playing = true;
+        true
+    }
     fn gain(&self, id: u32, value: f32) -> bool {
         (0.0..=1.0).contains(&value) && self.update_voice(id, |v| v.gain = value)
     }
@@ -317,7 +335,7 @@ impl Mixer {
         for frame in output.chunks_exact_mut(2) {
             let (mut l, mut r) = (0.0f32, 0.0f32);
             for v in &mut state.voices {
-                if v.alive {
+                if v.alive && v.playing {
                     let (a, b) = v.next();
                     l += a;
                     r += b;
@@ -437,7 +455,7 @@ impl OutputRegistry {
     }
 }
 
-#[cfg(target_env = "ohos")]
+#[cfg(any(target_env = "ohos", target_os = "android"))]
 mod ffi {
     use super::*;
     use std::{slice, sync::OnceLock};
@@ -466,6 +484,19 @@ mod ffi {
         pan: f32,
     ) -> u32 {
         unsafe { m.as_ref() }.map_or(0, |m| m.reserve(first, count, repeat, gain, pan))
+    }
+    // Android commits a prepared voice only after checking its project-session identity.
+    #[cfg(target_os = "android")]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_reserve_deferred(
+        m: *const Mixer, first: u32, count: u32, repeat: bool, gain: f32, pan: f32,
+    ) -> u32 {
+        unsafe { m.as_ref() }.map_or(0, |m| m.reserve_deferred(first, count, repeat, gain, pan))
+    }
+    #[cfg(target_os = "android")]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_start(m: *const Mixer, id: u32) -> bool {
+        unsafe { m.as_ref() }.is_some_and(|m| m.start(id))
     }
     unsafe fn path<'a>(p: *const u8, n: usize) -> Option<&'a str> {
         if p.is_null() || n == 0 || n > 128 {
@@ -628,6 +659,29 @@ mod tests {
         assert!(mixer.alive(next_voice));
     }
 
+    #[test]
+    fn prepared_voice_waits_for_start_and_can_be_cancelled() {
+        let mixer = Mixer::new();
+        let id = mixer.reserve_deferred(0, 0, false, 0.5, 0.0);
+        assert_ne!(id, 0);
+        assert!(!mixer.start(id));
+        assert!(mixer.load(id, "queued", &wav(&[1000, 2000], 1, 48000)));
+        let mut output = [1; 4];
+        mixer.render(&mut output);
+        assert_eq!(output, [0; 4]);
+        assert!(mixer.alive(id));
+        assert!(mixer.gain(id, 1.0));
+        assert!(mixer.start(id));
+        mixer.render(&mut output);
+        assert_eq!(output, [1000, 1000, 2000, 2000]);
+        assert!(!mixer.alive(id));
+        let cancelled = mixer.reserve_deferred(0, 0, true, 1.0, 0.0);
+        assert_eq!(mixer.cached(cancelled, "queued"), 1);
+        assert!(mixer.stop(cancelled));
+        assert!(!mixer.start(cancelled));
+        mixer.render(&mut output);
+        assert_eq!(output, [0; 4]);
+    }
     fn wav(samples: &[i16], channels: u16, rate: u32) -> Vec<u8> {
         let size = (samples.len() * 2) as u32;
         let mut data = b"RIFF".to_vec();

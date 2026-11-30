@@ -68,6 +68,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertFalse(any(name.endswith(".egret-model") for name in members))
                     self.assertIn("runtime-sdk/android/player/v8/project-bootstrap.js", members)
                     self.assertEqual("runtime-sdk/android/player/build-aar.mjs" in members, target == "android")
+                    self.assertEqual("runtime-sdk/android/src/audio_jni.c" in members, target == "android")
                     self.assertEqual("runtime-sdk/ios/package-game.py" in members, target == "ios")
                     self.assertEqual("runtime-sdk/harmonyos/prepare.mjs" in members, target == "harmonyos")
                     self.assertEqual("runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp" in members,

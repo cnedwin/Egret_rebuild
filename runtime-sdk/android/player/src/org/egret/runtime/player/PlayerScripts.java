@@ -128,6 +128,7 @@ final class PlayerScripts extends ScriptSession {
             catch (RuntimeException e) { owner.reportFailure("Cannot publish project page: " + e); }
         }
         @JavascriptInterface public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
+        @JavascriptInterface public int portableWorldVersion() { return 7; }
         @JavascriptInterface public void releasePage(int id) { pages.release(id); }
         @JavascriptInterface public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }
@@ -136,6 +137,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public boolean saveWrite(String key, String value) { return writeSave(key, value); }
         @JavascriptInterface public boolean saveRemove(String key) { return removeSave(key); }
         @JavascriptInterface public String raster(String json) { return raster.request(json); }
+        @JavascriptInterface public String decodeImage(String encoded) { return raster.decodeImage(encoded); }
         @JavascriptInterface public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
         @JavascriptInterface public boolean readBytes(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.BYTES); }
         @JavascriptInterface public boolean openChunks(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.CHUNKS); }
@@ -155,6 +157,13 @@ final class PlayerScripts extends ScriptSession {
         }
         @JavascriptInterface public void edit(String initialText) { requestEdit(initialText); }
         @JavascriptInterface public void playSound(String path) { requestSound(path); }
+        @JavascriptInterface public int audioPlay(String path, double first, double count, boolean loop, double gain, double pan) {
+            return owner.ending ? 0 : owner.portableAudio.play(project, path, first, count, loop, gain, pan);
+        }
+        @JavascriptInterface public boolean audioGain(double id, double gain) { return owner.portableAudio.gain(id, gain); }
+        @JavascriptInterface public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
+        @JavascriptInterface public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
+        @JavascriptInterface public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
         @JavascriptInterface public void started() { owner.ui.post(owner::started); }
         @JavascriptInterface public void failure(String reason) { owner.reportFailure(reason); }
         @JavascriptInterface public void finished(String json) { owner.ui.post(() -> owner.finishClose(json, null)); }

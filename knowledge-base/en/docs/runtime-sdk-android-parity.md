@@ -1,0 +1,54 @@
+# Android Runtime SDK: shared native profile and real-game qualification
+
+English | [简体中文](../../Cns/docs/runtime-sdk-android-parity.md)
+
+## Shared native profile
+
+Android retains the existing arm64 project player, Rust GLES3 renderer, native services and Egret 5 compatibility. The portable Egret 7 entry now admits the same bounded advanced 2D and World3D profile as HarmonyOS, rather than introducing another renderer. Native project-frame version 6 enables EGR3–6 (rotated/trimmed atlases, indexed meshes, blends and isolated effects). A separate portable-world version 7 is required for extended World3D lighting and transparent advanced HUDs. An older AAR must not silently accept this 3D profile merely because it understands EGR6.
+
+The Android adapter exposes native raster, text, image pages and system editor/provider events. Existing project asset reads, storage, cancellation and resource owners remain in place. Images are decoded to owned straight sRGB CPU pixels; immutable page revisions reuse the native texture lifecycle. Advanced geometry follows the existing acknowledged predecessor, resident batch and recovery protocol. No second texture or geometry manager is needed.
+
+The optional native network provider is available through the common `@egret/native-player-network` alias, including typed imports. It still requires an explicit origin profile and pinned channel libraries; offline exports remain offline. The shared `@egret/native-engine-project` entry lets the same game definition use either platform. The [portable game guide](native-portable-project.md) describes the exact support and limits.
+
+Both embedded V8 and System WebView expose the portable audio methods. Compatible PCM16 WAV assets use the shared Rust stereo mixer and an Android AAudio stream. The mixer is allocated on the first compatible request; retired or canceled voices cannot start later. Unsupported audio and an unavailable optional mixer retain the MediaPlayer fallback. See the [Android audio contract](runtime-sdk-android-portable-audio.md). A standalone game now presents an opening indicator until its first successful native draw; startup failure remains visible. The generated Activity and game layout preserve the existing system-inset and input behavior.
+
+## Build and install
+
+Use the existing [Android project player guide](android-project-player.md), Node 26.7.0, JDK 17, Android API 36, Build Tools 35.0.0 and NDK r27c. The prepared projects retain the original game rules and compatible authored assets. Use the pinned [SnowTemple source](https://github.com/cnedwin/PortedGamesEgret/tree/8b7db2a36a58499020aa93fe11bbedb29f96dffe/SnowTemple) and [Lantern Shadows source](https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows). Consult the [SnowTemple audio preparation](harmonyos-snowtemple-audio.md) and [Lantern portable preparation](runtime-sdk-harmony-lantern-audio.md) to create fresh game directories, retaining asset and license notices.
+
+```sh
+node tools/build.mjs
+node runtime-sdk/android/player/build-aar.mjs --v8-profile trimmed --out out/player.aar
+node runtime-sdk/android/player/create-app.mjs --project out/prepared-game --aar out/player.aar --esbuild /path/to/esbuild --id org.example.game --layout standalone --out out/android
+gradle -p out/android assembleRelease bundleRelease
+```
+
+Supply the existing external signing settings, not a key in the project. Both examples below are locally signed ARM64 Release APKs and AABs. Their diagnostic package has a different ID and is not included in the normal game. The native bridge and scripts were built from `51e70926910273bedb963311f8c9397d4b735a5b` (base main `10351981`); later documentation and contribution-ledger edits do not change the tested executable inputs.
+
+## Physical Fold7 qualification, 30 November 2026
+
+All final runs used one Samsung Galaxy Z Fold7, Android 17/API 37, Javet 6.0.4 trimmed V8 15.8.62.52 and GLES3. Touches in the short UI tests were Android shell-injected on the real device, not human fingers. The phone remained awake and unlocked. The local APK v2 signatures and AAB signatures/structure were verified; there was no Google Play submission.
+
+| Area | Observed result |
+| --- | --- |
+| Shared rendering/UI | Actual advanced 2D modes and atlas replacement; native PNG/raster transparency and English/Chinese text/glyph assertions; Android single-line edit focus/change/confirm and multiline cancel indicators. |
+| Advanced World3D | Material maps, lighting, shadow and transparent advanced HUD. Moving the camera kept the geometry batch count at 1; background/reopen produced a second EGL context and a recovery batch. All 1,603,602 compared stage pixels were identical after recovery. Returning to 2D reduced resident pages from 3 to 1. |
+| Network | The same authored Harmony test fixture returned HTTPS 200, exact WSS echo of [0, 255, 42], rejected an unlisted origin and immediately canceled a request and received AbortError (server receipt was not measured). All four result tiles and three WSS phase markers were green. The test endpoints are public echo services, not a customer's backend. |
+| Audio | All three actual Lantern acts produced nonzero native PCM. With both controls muted, the settled audible-frame counter remained 383,188; reopening the controls advanced it to 470,522. The paused background callback count remained 272,448 across the settled interval; the resumed stage's maximum RGB channel difference was 3/255 across 1,781,780 pixels. |
+
+### Real-game packages
+
+| Game | Signed Release APK | Signed AAB | Physical result |
+| --- | ---: | ---: | --- |
+| SnowTemple (67 declared assets plus one HTML entry) | 85,704,205 bytes | 37,708,780 bytes | Opened the actual chapter, moved/attacked using native controls, restored EGL and 17 resident pages, saved via the original pause menu, force-stopped and reopened Continue on the snow road. |
+| Lantern Shadows (85 declared assets plus one HTML entry) | 95,769,827 bytes | 43,106,239 bytes | Opened the actual three acts, attacked with the native touch controls, verified original music and effects through PCM counters and restored 39 pages after backgrounding. |
+
+The single observed cold-process first-draw samples were 657.44 ms (SnowTemple) and 565.54 ms (Lantern). These are instrumented native draw callbacks, not display presentation times, paired performance measurements or p95.
+
+The separate SnowTemple diagnostic exercised the original two tiers, Lu Qian rematch and survival route. Its first run completed the route but recorded 21 non-route native input events; the unchanged strict checker correctly refused that receipt. The identical APK was rerun without external input. The original checker passed with **28,073 play steps, 30,298 scene captures, 28 milestones, no non-route contacts, grade 乙/甲 and survival wave 10**; the saved progress matched the Harmony diagnostic. The largest streamed geometry batch was 2,064,444 bytes and the largest streamed draw was 29,616 bytes, both below the 2 MiB packet cap. The diagnostic is separate from production gameplay and is not a simulated replacement for physical renderer execution.
+
+[Versioned device and package evidence](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-rsdk-parity-20261130.json) records package hashes, the rejected run, original receipt hashes, physical screenshot fingerprints and counters. Build validation includes 143 passed Node tests (one existing conditional skip), 55 Rust tests, optional PCM linkage regression, strict TypeScript declarations and source-kit inventory. The same fixtures are used by the existing Android and shared renderer tests; no historical results were rewritten.
+
+## Remaining boundaries
+
+The work qualifies the shared portable profile on one physical Android handset, including the two real game entries. It is not a claim that every browser-only 2D/3D feature runs natively, every Android device is supported, or that all three Lantern acts have been won. Human IME composition, acoustic output and audio quality, Bluetooth and call interruption, idle audio power, long-run performance, the target device matrix and customer-specific network/channel SDKs require their own evidence. The original renderer, resource limits and legacy compatibility remain effective.

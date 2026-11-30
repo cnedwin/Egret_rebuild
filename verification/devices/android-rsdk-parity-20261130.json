@@ -1,0 +1,1526 @@
+{
+  "schema": "egret-android-rsdk-parity/1",
+  "date": "2026-11-30",
+  "build": {
+    "baseMain": "103519814677d4af45e863781e632430020a54e4",
+    "runtimeCommit": "51e70926910273bedb963311f8c9397d4b735a5b",
+    "playerAar": {
+      "bytes": 17638497,
+      "sha256": "b3277b87dad2165fdf6fe44524ca64e7f8e65f46f04f11803d6fed05e8dd2bb2"
+    },
+    "host": "Javet 6.0.4, trimmed V8",
+    "v8": "15.8.62.52",
+    "abi": "arm64-v8a",
+    "gles": 3,
+    "targetApi": 36,
+    "localTests": {
+      "nodePass": 143,
+      "nodeSkip": 1,
+      "rustPass": 55,
+      "javaOptionalPcmLinkage": "pass",
+      "strictTypes": "pass",
+      "sourceInventory": "pass",
+      "signedApks": "apksigner v2, one local QA signer",
+      "aabs": "jarsigner verified using local self-signed certificate; bundletool 1.18.3 validate passed; no store installation"
+    }
+  },
+  "device": {
+    "model": "Samsung Galaxy Z Fold7 (SM-F966U1)",
+    "os": "Android 17",
+    "apiLevel": 37,
+    "physical": true,
+    "deviceCount": 1,
+    "allRecordedHealthChecksAwakeUnlocked": true,
+    "stayOnSettingPreserved": true,
+    "input": "ADB touchscreen injection for explicit UI tests; full diagnostic route uses original logical touch driver and reports non-route contacts separately"
+  },
+  "probe": {
+    "artifact": {
+      "bytes": 64390827,
+      "sha256": "66b65b2dd2f61ec6260141e62b350a881ce035e5ff186389d5e3d3126b407c22"
+    },
+    "stage": {
+      "logical": [
+        256,
+        160
+      ],
+      "physicalBounds": [
+        447,
+        79,
+        2049,
+        1080
+      ]
+    },
+    "advanced2D": {
+      "modes": [
+        "EGR3",
+        "EGR4",
+        "EGR5",
+        "EGR6",
+        "EGR2"
+      ],
+      "physicalSwitches": 4,
+      "markerChecks": [
+        {
+          "step": "advanced-2d-initial-pixels",
+          "samples": [
+            {
+              "x": 128,
+              "y": 152,
+              "actual": [
+                77,
+                182,
+                172
+              ],
+              "expected": [
+                77,
+                182,
+                172
+              ],
+              "delta": 0
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                64,
+                224,
+                189
+              ],
+              "expected": [
+                64,
+                224,
+                189
+              ],
+              "delta": 0
+            },
+            {
+              "x": 121,
+              "y": 5,
+              "actual": [
+                236,
+                87,
+                158
+              ],
+              "expected": [
+                236,
+                87,
+                158
+              ],
+              "delta": 0
+            },
+            {
+              "x": 5,
+              "y": 89,
+              "actual": [
+                244,
+                190,
+                57
+              ],
+              "expected": [
+                244,
+                190,
+                57
+              ],
+              "delta": 0
+            },
+            {
+              "x": 121,
+              "y": 89,
+              "actual": [
+                137,
+                93,
+                224
+              ],
+              "expected": [
+                137,
+                93,
+                224
+              ],
+              "delta": 0
+            }
+          ]
+        },
+        {
+          "step": "advanced-2d-mode-1-pixels",
+          "samples": [
+            {
+              "x": 128,
+              "y": 152,
+              "actual": [
+                77,
+                182,
+                172
+              ],
+              "expected": [
+                77,
+                182,
+                172
+              ],
+              "delta": 0
+            }
+          ]
+        },
+        {
+          "step": "advanced-2d-mode-2-pixels",
+          "samples": [
+            {
+              "x": 128,
+              "y": 152,
+              "actual": [
+                77,
+                182,
+                172
+              ],
+              "expected": [
+                77,
+                182,
+                172
+              ],
+              "delta": 0
+            }
+          ]
+        },
+        {
+          "step": "advanced-2d-mode-3-pixels",
+          "samples": [
+            {
+              "x": 128,
+              "y": 152,
+              "actual": [
+                77,
+                182,
+                172
+              ],
+              "expected": [
+                77,
+                182,
+                172
+              ],
+              "delta": 0
+            }
+          ]
+        },
+        {
+          "step": "advanced-2d-mode-4-pixels",
+          "samples": [
+            {
+              "x": 128,
+              "y": 152,
+              "actual": [
+                77,
+                182,
+                172
+              ],
+              "expected": [
+                77,
+                182,
+                172
+              ],
+              "delta": 0
+            }
+          ]
+        }
+      ],
+      "qualifier": "Packet versions also verified by the independent bundled/Node capture check; screenshots prove native drawing and scene transitions."
+    },
+    "raster": {
+      "pngDecoderContract": "same decoded PNG via images and raster, transparency and outlined English/Chinese text and glyph assertions",
+      "screens": {
+        "raster-and-images": {
+          "bytes": 35803,
+          "sha256": "f4efc5acd5f618d68b4ec37724d59a30a7607aea023ecdcc99810695e934c346",
+          "width": 2520,
+          "height": 1080
+        },
+        "raster-touch": {
+          "bytes": 35882,
+          "sha256": "675be37c521626a5ca256bc377d00f650641c7fc01df33cda986599aefd96833",
+          "width": 2520,
+          "height": 1080
+        }
+      }
+    },
+    "editor": {
+      "singleLine": "native EditText, appended ASCII X and confirmed; focus, live change and result marker samples passed",
+      "multiLine": "native dialog with authored bilingual initial text, canceled with no commit",
+      "visualComposition": "human IME not tested",
+      "screenshots": {
+        "editor-confirmed": {
+          "bytes": 29501,
+          "sha256": "57e2e2845e8fa08f130e0528a07da5123859f64ea61ee26b6d9ef4b8fdb22429",
+          "width": 2520,
+          "height": 1080
+        },
+        "editor-canceled": {
+          "bytes": 29504,
+          "sha256": "23ac06c27a838ef40c15afe2fb8b5226f08eb40d9b7bbd013f5f3ef99fbbfe34",
+          "width": 2520,
+          "height": 1080
+        }
+      }
+    },
+    "world": {
+      "before": {
+        "frames": 3683,
+        "inputEvents": 23,
+        "editorOpens": 2,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 9,
+        "releases": 4,
+        "residentPages": 3,
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1812,
+        "largestGeometryBatchBytes": 1812,
+        "streamedDraws": 64,
+        "largestStreamedDrawBytes": 1056,
+        "portableAudio": {
+          "activeVoices": 0,
+          "starts": 0,
+          "releases": 0,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 0,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 0,
+            "audibleFrames": 0,
+            "leftPeak": 0,
+            "rightPeak": 0,
+            "voices": 0,
+            "readyVoices": 0,
+            "cachedBytes": 0,
+            "outputLive": false
+          }
+        }
+      },
+      "cameraMoved": {
+        "frames": 3889,
+        "inputEvents": 25,
+        "editorOpens": 2,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 9,
+        "releases": 4,
+        "residentPages": 3,
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1812,
+        "largestGeometryBatchBytes": 1812,
+        "streamedDraws": 270,
+        "largestStreamedDrawBytes": 1056,
+        "portableAudio": {
+          "activeVoices": 0,
+          "starts": 0,
+          "releases": 0,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 0,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 0,
+            "audibleFrames": 0,
+            "leftPeak": 0,
+            "rightPeak": 0,
+            "voices": 0,
+            "readyVoices": 0,
+            "cachedBytes": 0,
+            "outputLive": false
+          }
+        }
+      },
+      "restored": {
+        "frames": 4295,
+        "inputEvents": 25,
+        "editorOpens": 2,
+        "foreground": true,
+        "contexts": 2,
+        "uploads": 12,
+        "releases": 7,
+        "residentPages": 3,
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 3624,
+        "largestGeometryBatchBytes": 1812,
+        "streamedDraws": 676,
+        "largestStreamedDrawBytes": 1056,
+        "portableAudio": {
+          "activeVoices": 0,
+          "starts": 0,
+          "releases": 0,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 0,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 0,
+            "audibleFrames": 0,
+            "leftPeak": 0,
+            "rightPeak": 0,
+            "voices": 0,
+            "readyVoices": 0,
+            "cachedBytes": 0,
+            "outputLive": false
+          }
+        }
+      },
+      "sameDrawGeometryAfterCamera": true,
+      "recoveryStagePixels": 1603602,
+      "changedPixels": 0,
+      "maxRgbChannelDelta": 0,
+      "returned2D": {
+        "frames": 4507,
+        "inputEvents": 27,
+        "editorOpens": 2,
+        "foreground": true,
+        "contexts": 2,
+        "uploads": 13,
+        "releases": 9,
+        "residentPages": 1,
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 3624,
+        "largestGeometryBatchBytes": 1812,
+        "streamedDraws": 819,
+        "largestStreamedDrawBytes": 1056,
+        "portableAudio": {
+          "activeVoices": 0,
+          "starts": 0,
+          "releases": 0,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 0,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 0,
+            "audibleFrames": 0,
+            "leftPeak": 0,
+            "rightPeak": 0,
+            "voices": 0,
+            "readyVoices": 0,
+            "cachedBytes": 0,
+            "outputLive": false
+          }
+        }
+      },
+      "reopened": {
+        "frames": 104,
+        "inputEvents": 0,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 1,
+        "releases": 0,
+        "residentPages": 1,
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "largestGeometryBatchBytes": 0,
+        "streamedDraws": 0,
+        "largestStreamedDrawBytes": 0,
+        "portableAudio": {
+          "activeVoices": 0,
+          "starts": 0,
+          "releases": 0,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 0,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 0,
+            "audibleFrames": 0,
+            "leftPeak": 0,
+            "rightPeak": 0,
+            "voices": 0,
+            "readyVoices": 0,
+            "cachedBytes": 0,
+            "outputLive": false
+          }
+        }
+      },
+      "screenshots": {
+        "advanced-world3d": {
+          "bytes": 120418,
+          "sha256": "6c12499802d28eab013058e76879222d46c6a0ec991be36cc3cd1ce4de75c5ba",
+          "width": 2520,
+          "height": 1080
+        },
+        "world-camera-moved": {
+          "bytes": 124144,
+          "sha256": "b85f1e6d29e96d1a8f101ca42e19573a8c9ddd560bfff432909a4fa7ad52b2d1",
+          "width": 2520,
+          "height": 1080
+        },
+        "world-restored": {
+          "bytes": 124144,
+          "sha256": "b85f1e6d29e96d1a8f101ca42e19573a8c9ddd560bfff432909a4fa7ad52b2d1",
+          "width": 2520,
+          "height": 1080
+        },
+        "activity-reopened": {
+          "bytes": 29633,
+          "sha256": "cd95a1fe35744e8218342c6a5c4599206254fed15ac206105576497b81d6c05a",
+          "width": 2520,
+          "height": 1080
+        }
+      }
+    }
+  },
+  "network": {
+    "artifact": {
+      "bytes": 64388485,
+      "sha256": "393f61cd2baa0cd1967a308d1373be6be6980c1957126fe8b0517ac6bdc1f9e2"
+    },
+    "fixture": "runtime-sdk/harmonyos/examples/network-probe.mjs",
+    "routes": {
+      "https": "https://postman-echo.com/get?egret=1",
+      "wss": "wss://websocket-echo.com/",
+      "wssBytes": [
+        0,
+        255,
+        42
+      ]
+    },
+    "results": [
+      "HTTPS 200 and non-empty",
+      "binary WSS connect",
+      "send",
+      "receive exact three bytes",
+      "unlisted origin refusal",
+      "immediate cancellation returned AbortError; server receipt was not observed"
+    ],
+    "markers": [
+      {
+        "x": 47,
+        "y": 96,
+        "actual": [
+          50,
+          199,
+          120
+        ],
+        "green": true
+      },
+      {
+        "x": 122,
+        "y": 96,
+        "actual": [
+          50,
+          199,
+          120
+        ],
+        "green": true
+      },
+      {
+        "x": 197,
+        "y": 96,
+        "actual": [
+          50,
+          199,
+          120
+        ],
+        "green": true
+      },
+      {
+        "x": 272,
+        "y": 96,
+        "actual": [
+          50,
+          199,
+          120
+        ],
+        "green": true
+      },
+      {
+        "x": 102,
+        "y": 125,
+        "actual": [
+          50,
+          199,
+          120
+        ],
+        "green": true
+      },
+      {
+        "x": 121,
+        "y": 125,
+        "actual": [
+          50,
+          199,
+          120
+        ],
+        "green": true
+      },
+      {
+        "x": 140,
+        "y": 125,
+        "actual": [
+          50,
+          199,
+          120
+        ],
+        "green": true
+      }
+    ],
+    "screenshot": {
+      "bytes": 30012,
+      "sha256": "5c3fdd2786773df2f8d8de154939b3e5f3dbb1cf61e28f9004d4af93fb16fb53",
+      "width": 2520,
+      "height": 1080
+    },
+    "scope": "Public echo endpoints, no customer data or production-service claim."
+  },
+  "snowTemple": {
+    "source": "https://github.com/cnedwin/PortedGamesEgret/tree/8b7db2a36a58499020aa93fe11bbedb29f96dffe/SnowTemple",
+    "declaredAssets": 67,
+    "declaredInputsIncludingEntry": 68,
+    "preparedInputBytes": 30924345,
+    "production": {
+      "packageId": "org.egret.runtime.snowtempleparity20261130",
+      "apk": {
+        "bytes": 85704205,
+        "sha256": "72d25bf69575481f3940039c356885a6a2a14b1b1a7aa2b13d18f156c0873701"
+      },
+      "aab": {
+        "bytes": 37708780,
+        "sha256": "4fab639c890c5555a6a318231aff822b46afdd4c6417d0da3e93695b85942b8c"
+      },
+      "exportedScriptSha256": "ecbb1955f576471bdfc60c0dee79c229e493cefa9df4e88e5e08cbc6184ea157",
+      "projectManifestSha256": "70989883884760226bf474f96ca22899fa5c3928bda4baa1e326d2fd6bc62db0"
+    },
+    "firstDrawSamples": {
+      "processToFirstDrawMs": 657.4408019781113,
+      "viewToFirstDrawMs": 649.013438,
+      "qualifier": "one cold process, not a comparative or sustained-performance result"
+    },
+    "actualControl": {
+      "before": {
+        "frames": 1254,
+        "inputEvents": 2,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 17,
+        "releases": 0,
+        "residentPages": 17,
+        "geometryBatchPackets": 13,
+        "geometryBatchBridgeBytes": 8930712,
+        "largestGeometryBatchBytes": 2063840,
+        "streamedDraws": 1255,
+        "largestStreamedDrawBytes": 18200,
+        "portableAudio": {
+          "activeVoices": 2,
+          "starts": 6,
+          "releases": 4,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 3154526,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 508608,
+            "audibleFrames": 508384,
+            "leftPeak": 3550,
+            "rightPeak": 3550,
+            "voices": 2,
+            "readyVoices": 2,
+            "cachedBytes": 3154526,
+            "outputLive": true
+          }
+        }
+      },
+      "after": {
+        "frames": 1692,
+        "inputEvents": 137,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 17,
+        "releases": 0,
+        "residentPages": 17,
+        "geometryBatchPackets": 13,
+        "geometryBatchBridgeBytes": 8930712,
+        "largestGeometryBatchBytes": 2063840,
+        "streamedDraws": 1692,
+        "largestStreamedDrawBytes": 18200,
+        "portableAudio": {
+          "activeVoices": 2,
+          "starts": 13,
+          "releases": 11,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 4862102,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 682368,
+            "audibleFrames": 682129,
+            "leftPeak": 1545,
+            "rightPeak": 1545,
+            "voices": 2,
+            "readyVoices": 2,
+            "cachedBytes": 4862102,
+            "outputLive": true
+          }
+        }
+      },
+      "background": {
+        "frames": 1744,
+        "inputEvents": 137,
+        "editorOpens": 0,
+        "foreground": false,
+        "contexts": 1,
+        "uploads": 17,
+        "releases": 17,
+        "residentPages": 0,
+        "geometryBatchPackets": 13,
+        "geometryBatchBridgeBytes": 8930712,
+        "largestGeometryBatchBytes": 2063840,
+        "streamedDraws": 1744,
+        "largestStreamedDrawBytes": 18200,
+        "portableAudio": {
+          "activeVoices": 2,
+          "starts": 13,
+          "releases": 11,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 4862102,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 703200,
+            "audibleFrames": 702955,
+            "leftPeak": 1102,
+            "rightPeak": 1102,
+            "voices": 2,
+            "readyVoices": 2,
+            "cachedBytes": 4862102,
+            "outputLive": true
+          }
+        }
+      },
+      "resume": {
+        "frames": 1929,
+        "inputEvents": 137,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 2,
+        "uploads": 34,
+        "releases": 17,
+        "residentPages": 17,
+        "geometryBatchPackets": 15,
+        "geometryBatchBridgeBytes": 12089232,
+        "largestGeometryBatchBytes": 2063840,
+        "streamedDraws": 1929,
+        "largestStreamedDrawBytes": 18200,
+        "portableAudio": {
+          "activeVoices": 2,
+          "starts": 13,
+          "releases": 11,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 4862102,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 778656,
+            "audibleFrames": 778373,
+            "leftPeak": 2413,
+            "rightPeak": 2413,
+            "voices": 2,
+            "readyVoices": 2,
+            "cachedBytes": 4862102,
+            "outputLive": true
+          }
+        }
+      },
+      "screenshots": {
+        "steady": {
+          "bytes": 439618,
+          "sha256": "01f6f33c90858843fd253a4418cfd57373a7eb62ab12b40f105c8779755f7e37",
+          "width": 2520,
+          "height": 1080
+        },
+        "chapter-control": {
+          "bytes": 298664,
+          "sha256": "7bfa1ed40ea53d2749503b9445e4aae5b5c4a441c8f977bd6bdcc7c84cce2e5c",
+          "width": 2520,
+          "height": 1080
+        },
+        "chapter-resume": {
+          "bytes": 298805,
+          "sha256": "8c6c236165fe76a6132de93135d1f01492048cef6a783cdfd51dc1fb2b43bea7",
+          "width": 2520,
+          "height": 1080
+        }
+      }
+    },
+    "saveReopen": {
+      "observed": "Saved from the normal campaign pause menu. Force-stopped only the QA app; original title still offered Continue; tapping it reopened the snow road with Lin Chong and 120 HP.",
+      "screens": {
+        "saved-title": {
+          "bytes": 430520,
+          "sha256": "f1deb8c222bbd5279996b2cfb54b3ed5b84218ee693cc2edd3ac41ec0787675f",
+          "width": 2520,
+          "height": 1080
+        },
+        "reopened-title": {
+          "bytes": 430520,
+          "sha256": "f1deb8c222bbd5279996b2cfb54b3ed5b84218ee693cc2edd3ac41ec0787675f",
+          "width": 2520,
+          "height": 1080
+        },
+        "continued-chapter": {
+          "bytes": 278663,
+          "sha256": "be246c220821385ef3feb6e45f588229d1c5819e6e522e0544f3be6a9c4eb4ca",
+          "width": 2520,
+          "height": 1080
+        }
+      }
+    },
+    "diagnosticFirst": {
+      "artifact": {
+        "bytes": 85706969,
+        "sha256": "79f694b3f9ba8e6fc47ea7ca2026c4dbadb65636646310db9cfadfa8fd191bc5"
+      },
+      "strictChecker": "refused: manualContacts must be zero",
+      "receiptSha256": "cb385c0b3fa139303630ca0a88dfc2856365f0547e196ad5f65f6be52c0a8771",
+      "scopedLogSha256": "4da105509a1f1ecab5f259b3606bf79c2aa0f882ae19ff1de643df9f51d0a6e5",
+      "terminal": {
+        "status": "passed",
+        "seed": 4,
+        "manualContacts": 21,
+        "playFrames": 30933,
+        "sceneCaptures": 33158,
+        "milestones": 30,
+        "contacts": {
+          "down": 10120,
+          "move": 12435,
+          "up": 10120,
+          "cancel": 0
+        },
+        "savedProgress": {
+          "open": 3,
+          "tier": 2,
+          "marks": {
+            "1": "乙",
+            "2": "甲"
+          },
+          "wave": 12
+        },
+        "rematchProgressBefore": {
+          "open": 3,
+          "tier": 2,
+          "marks": {
+            "1": "乙",
+            "2": "甲"
+          },
+          "wave": 0
+        },
+        "rematchProgressAfter": {
+          "open": 3,
+          "tier": 2,
+          "marks": {
+            "1": "乙",
+            "2": "甲"
+          },
+          "wave": 0
+        }
+      },
+      "terminalEngine": {
+        "frames": 33567,
+        "inputEvents": 21,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 17,
+        "releases": 0,
+        "residentPages": 17,
+        "geometryBatchPackets": 27,
+        "geometryBatchBridgeBytes": 13746384,
+        "largestGeometryBatchBytes": 2064444,
+        "streamedDraws": 33567,
+        "largestStreamedDrawBytes": 29616,
+        "portableAudio": {
+          "activeVoices": 2,
+          "starts": 3416,
+          "releases": 3414,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 10337286,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 13378848,
+            "audibleFrames": 13378239,
+            "leftPeak": 1262,
+            "rightPeak": 1262,
+            "voices": 2,
+            "readyVoices": 2,
+            "cachedBytes": 10337286,
+            "outputLive": true
+          }
+        }
+      },
+      "terminalScreenshot": {
+        "bytes": 342503,
+        "sha256": "d4dd589e477238589f6b4daa2efa4d22ed655ed5f6d62d92686dc9ccfa8d3e37",
+        "width": 2520,
+        "height": 1080
+      }
+    },
+    "diagnosticRepeat": {
+      "artifact": {
+        "bytes": 85706969,
+        "sha256": "79f694b3f9ba8e6fc47ea7ca2026c4dbadb65636646310db9cfadfa8fd191bc5"
+      },
+      "strictChecker": "pass",
+      "receiptSha256": "411f65b07ab5c937a881c2d314c4751ea720d6d5c6790f9f7211621c66b624f7",
+      "scopedLogSha256": "bf8825bf0ab4a580b7ea57dacc16a52785d26e062de281801ec1c3301a5f43f0",
+      "terminal": {
+        "status": "passed",
+        "seed": 4,
+        "manualContacts": 0,
+        "playFrames": 28073,
+        "sceneCaptures": 30298,
+        "milestones": 28,
+        "contacts": {
+          "down": 8596,
+          "move": 11111,
+          "up": 8596,
+          "cancel": 0
+        },
+        "savedProgress": {
+          "open": 3,
+          "tier": 2,
+          "marks": {
+            "1": "乙",
+            "2": "甲"
+          },
+          "wave": 10
+        },
+        "rematchProgressBefore": {
+          "open": 3,
+          "tier": 2,
+          "marks": {
+            "1": "乙",
+            "2": "甲"
+          },
+          "wave": 0
+        },
+        "rematchProgressAfter": {
+          "open": 3,
+          "tier": 2,
+          "marks": {
+            "1": "乙",
+            "2": "甲"
+          },
+          "wave": 0
+        }
+      },
+      "terminalEngine": {
+        "frames": 30447,
+        "inputEvents": 0,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 17,
+        "releases": 0,
+        "residentPages": 17,
+        "geometryBatchPackets": 27,
+        "geometryBatchBridgeBytes": 13746384,
+        "largestGeometryBatchBytes": 2064444,
+        "streamedDraws": 30448,
+        "largestStreamedDrawBytes": 29616,
+        "portableAudio": {
+          "activeVoices": 3,
+          "starts": 3017,
+          "releases": 3014,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 10337286,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 12139872,
+            "audibleFrames": 12139204,
+            "leftPeak": 1628,
+            "rightPeak": 1628,
+            "voices": 3,
+            "readyVoices": 3,
+            "cachedBytes": 10337286,
+            "outputLive": true
+          }
+        }
+      },
+      "terminalScreenshot": {
+        "bytes": 404148,
+        "sha256": "395dde83e19477a1b84db1fc902ab111afaa67132664b736b26c95821c575905",
+        "width": 2520,
+        "height": 1080
+      }
+    }
+  },
+  "lanternShadows": {
+    "source": "https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows",
+    "declaredAssets": 85,
+    "declaredInputsIncludingEntry": 86,
+    "preparedInputBytes": 60770165,
+    "production": {
+      "packageId": "org.egret.runtime.lanternparity20261130",
+      "apk": {
+        "bytes": 95769827,
+        "sha256": "ae5ff186231fdc45a80d6e0e1349ea1f6b9905b656ac730e5f5085ecb46dc72a"
+      },
+      "aab": {
+        "bytes": 43106239,
+        "sha256": "183751a32a38a4d541a627dd4732fe523ccfe82becee7e326456cdd8385ac892"
+      },
+      "exportedScriptSha256": "4d3b31d55615830785fc6bf969980442036f55ab44818634f4438a595b9842e9",
+      "projectManifestSha256": "8ef55dc2dcf364820a4f5832f8e2af4717f309890a1d76276b3dc5f590a75bdb"
+    },
+    "originalAudio": {
+      "foleyGroups": 19,
+      "foleyRanges": 195,
+      "scoreTracks": 3
+    },
+    "firstDrawSamples": {
+      "processToFirstDrawMs": 565.5375620126724,
+      "viewToFirstDrawMs": 554.973958,
+      "qualifier": "one cold process, not a comparative or sustained-performance result"
+    },
+    "threeActOpenings": [
+      {
+        "act": 1,
+        "open": {
+          "frames": 983,
+          "inputEvents": 2,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 0,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 2,
+            "releases": 1,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12562832,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 223392,
+              "audibleFrames": 221852,
+              "leftPeak": 634,
+              "rightPeak": 1095,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12562832,
+              "outputLive": true
+            }
+          }
+        },
+        "afterAttack": {
+          "frames": 1256,
+          "inputEvents": 4,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 0,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 3,
+            "releases": 2,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12562832,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 333120,
+              "audibleFrames": 331444,
+              "leftPeak": 797,
+              "rightPeak": 632,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12562832,
+              "outputLive": true
+            }
+          }
+        },
+        "background": {
+          "frames": 2056,
+          "inputEvents": 12,
+          "editorOpens": 0,
+          "foreground": false,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 39,
+          "residentPages": 0,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 5,
+            "releases": 4,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12562832,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 664032,
+              "audibleFrames": 488858,
+              "leftPeak": 729,
+              "rightPeak": 982,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12562832,
+              "outputLive": true
+            }
+          }
+        },
+        "resume": {
+          "frames": 2253,
+          "inputEvents": 12,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 2,
+          "uploads": 78,
+          "releases": 39,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 5,
+            "releases": 4,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12562832,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 745344,
+              "audibleFrames": 568091,
+              "leftPeak": 1,
+              "rightPeak": 1,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12562832,
+              "outputLive": true
+            }
+          }
+        },
+        "screenshot": {
+          "bytes": 943346,
+          "sha256": "9a4b450b196412c0cc0e3bb0e306c4b20ecc065214c7c18531379426fa1e199e",
+          "width": 2520,
+          "height": 1080
+        }
+      },
+      {
+        "act": 2,
+        "open": {
+          "frames": 777,
+          "inputEvents": 2,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 0,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 2,
+            "releases": 1,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12699820,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 219744,
+              "audibleFrames": 216942,
+              "leftPeak": 2219,
+              "rightPeak": 1413,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12699820,
+              "outputLive": true
+            }
+          }
+        },
+        "afterAttack": {
+          "frames": 1024,
+          "inputEvents": 4,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 0,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 3,
+            "releases": 2,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12699820,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 318336,
+              "audibleFrames": 315531,
+              "leftPeak": 2186,
+              "rightPeak": 1214,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12699820,
+              "outputLive": true
+            }
+          }
+        },
+        "background": {
+          "frames": 1109,
+          "inputEvents": 4,
+          "editorOpens": 0,
+          "foreground": false,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 39,
+          "residentPages": 0,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 3,
+            "releases": 2,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12699820,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 352320,
+              "audibleFrames": 349515,
+              "leftPeak": 2162,
+              "rightPeak": 1574,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12699820,
+              "outputLive": true
+            }
+          }
+        },
+        "resume": {
+          "frames": 1306,
+          "inputEvents": 4,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 2,
+          "uploads": 78,
+          "releases": 39,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 3,
+            "releases": 2,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 12699820,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 434112,
+              "audibleFrames": 431272,
+              "leftPeak": 204,
+              "rightPeak": 401,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 12699820,
+              "outputLive": true
+            }
+          }
+        },
+        "screenshot": {
+          "bytes": 1001344,
+          "sha256": "9e2f131ac7c8c53ee7430f0baa02f8374c63434557735ca748f5119f5d5f79f2",
+          "width": 2520,
+          "height": 1080
+        }
+      },
+      {
+        "act": 3,
+        "open": {
+          "frames": 768,
+          "inputEvents": 2,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 0,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 2,
+            "starts": 4,
+            "releases": 2,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 13463052,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 220896,
+              "audibleFrames": 218776,
+              "leftPeak": 960,
+              "rightPeak": 886,
+              "voices": 2,
+              "readyVoices": 2,
+              "cachedBytes": 13463052,
+              "outputLive": true
+            }
+          }
+        },
+        "afterAttack": {
+          "frames": 1017,
+          "inputEvents": 4,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 0,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 5,
+            "releases": 4,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 13463052,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 321024,
+              "audibleFrames": 318904,
+              "leftPeak": 334,
+              "rightPeak": 276,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 13463052,
+              "outputLive": true
+            }
+          }
+        },
+        "background": {
+          "frames": 1101,
+          "inputEvents": 4,
+          "editorOpens": 0,
+          "foreground": false,
+          "contexts": 1,
+          "uploads": 39,
+          "releases": 39,
+          "residentPages": 0,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 2,
+            "starts": 6,
+            "releases": 4,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 13463052,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 354432,
+              "audibleFrames": 352310,
+              "leftPeak": 1681,
+              "rightPeak": 1618,
+              "voices": 2,
+              "readyVoices": 2,
+              "cachedBytes": 13463052,
+              "outputLive": true
+            }
+          }
+        },
+        "resume": {
+          "frames": 1295,
+          "inputEvents": 4,
+          "editorOpens": 0,
+          "foreground": true,
+          "contexts": 2,
+          "uploads": 78,
+          "releases": 39,
+          "residentPages": 39,
+          "geometryBatchPackets": 0,
+          "geometryBatchBridgeBytes": 0,
+          "largestGeometryBatchBytes": 0,
+          "streamedDraws": 0,
+          "largestStreamedDrawBytes": 0,
+          "portableAudio": {
+            "activeVoices": 1,
+            "starts": 6,
+            "releases": 5,
+            "refused": 0,
+            "sourceBytes": 0,
+            "cachedBytes": 13463052,
+            "mediaCachedBytes": 0,
+            "pcm": {
+              "frames": 435840,
+              "audibleFrames": 433718,
+              "leftPeak": 270,
+              "rightPeak": 216,
+              "voices": 1,
+              "readyVoices": 1,
+              "cachedBytes": 13463052,
+              "outputLive": true
+            }
+          }
+        },
+        "screenshot": {
+          "bytes": 1026572,
+          "sha256": "f0316da4851380221d8422c663f96e5e3bac66e7f010961e98414fe4a46d7748",
+          "width": 2520,
+          "height": 1080
+        }
+      }
+    ],
+    "mute": {
+      "audibleFramesSettled": [
+        383188,
+        383188
+      ],
+      "audibleFramesAfterUnmute": 470522
+    },
+    "pausedRestore": {
+      "stagePixels": 1781780,
+      "changedPixels": 1352637,
+      "maxRgbChannelDelta": 3,
+      "backgroundCallbackFrames": [
+        272448,
+        272448
+      ],
+      "before": {
+        "frames": 1069,
+        "inputEvents": 4,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 1,
+        "uploads": 39,
+        "releases": 0,
+        "residentPages": 39,
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "largestGeometryBatchBytes": 0,
+        "streamedDraws": 0,
+        "largestStreamedDrawBytes": 0,
+        "portableAudio": {
+          "activeVoices": 1,
+          "starts": 3,
+          "releases": 2,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 12562832,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 253920,
+            "audibleFrames": 252667,
+            "leftPeak": 542,
+            "rightPeak": 706,
+            "voices": 1,
+            "readyVoices": 1,
+            "cachedBytes": 12562832,
+            "outputLive": true
+          }
+        }
+      },
+      "after": {
+        "frames": 1315,
+        "inputEvents": 4,
+        "editorOpens": 0,
+        "foreground": true,
+        "contexts": 2,
+        "uploads": 78,
+        "releases": 39,
+        "residentPages": 39,
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "largestGeometryBatchBytes": 0,
+        "streamedDraws": 0,
+        "largestStreamedDrawBytes": 0,
+        "portableAudio": {
+          "activeVoices": 1,
+          "starts": 3,
+          "releases": 2,
+          "refused": 0,
+          "sourceBytes": 0,
+          "cachedBytes": 12562832,
+          "mediaCachedBytes": 0,
+          "pcm": {
+            "frames": 356256,
+            "audibleFrames": 354398,
+            "leftPeak": 383,
+            "rightPeak": 481,
+            "voices": 1,
+            "readyVoices": 1,
+            "cachedBytes": 12562832,
+            "outputLive": true
+          }
+        }
+      },
+      "screenshots": {
+        "paused-before": {
+          "bytes": 838035,
+          "sha256": "10e52a557bf361056d1aa5526afe4996908b21f986c9dd104163dfb3a9b04846",
+          "width": 2520,
+          "height": 1080
+        },
+        "paused-resume": {
+          "bytes": 845530,
+          "sha256": "472b7c104a1cf5cd7c519db713ec4edfd7aec9c25f95885a4e348b225141f27f",
+          "width": 2520,
+          "height": 1080
+        }
+      }
+    }
+  },
+  "scopeLimits": [
+    "The first Snow Temple diagnostic route finished but was not accepted because 21 non-route Android input events were recorded; it was preserved, not relabeled.",
+    "The repeat used the identical diagnostic APK and the unchanged original checker; zero non-route contacts.",
+    "The two normal packages have independent app identities and no diagnostic playtest driver in their production entry.",
+    "No human IME composition, acoustic hearing, Bluetooth/calls/audio route interruption, idle power, broad handset compatibility, thirty-minute sustained performance, or Play Store signing/submission verified here.",
+    "The Lantern test covers three actual act openings and actions, not three complete victories. No universal browser feature parity or full commercial game migration is implied.",
+    "The public record contains only de-identified counters, stage comparisons and checksums. Original screenshots/logs, test APKs and signing inputs remain separate local artifacts."
+  ]
+}

@@ -112,9 +112,12 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   workspace.set('@egret/android-player-world3d', path.join(root, 'runtime-sdk/project/world3d-player.mjs'));
   workspace.set('@egret/android-play3d-session', path.join(root, 'packages/engine/dist/web/world3d/BrowserPlay3D.js'));
   workspace.set('@egret/android-player-network', path.join(root, 'runtime-sdk/project/network.mjs'));
+  workspace.set('@egret/native-player-network', path.join(root, 'runtime-sdk/project/network.mjs'));
   workspace.set('@egret/android-original5', path.join(root, 'runtime-sdk/project/original5-player.mjs'));
   workspace.set('@egret/android-player-project', path.join(root, 'runtime-sdk/project/player-project.mjs'));
   workspace.set('@egret/android-player-portable', path.join(root, 'runtime-sdk/project/portable-android.mjs'));
+  // Match the other portable hosts; the game itself explicitly opts into engine capture.
+  workspace.set('@egret/native-engine-project', path.join(root, 'runtime-sdk/project/portable-engine-project.mjs'));
   workspace.set('@egret/native-world3d', path.join(root, 'runtime-sdk/project/portable-world3d.mjs'));
   await mkdir(path.dirname(output), {recursive: true});
   // A new destination makes a failed export unable to replace a previously shipped project.

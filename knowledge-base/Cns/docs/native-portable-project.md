@@ -24,7 +24,7 @@ Android、iOS 和 HarmonyOS 共用一个原生游戏入口，支持 2D 和限定
 
 从打包器提供的 `@egret/native-world3d` 导入 `createPortableWorld3D`，在 `openGame(host)` 的结果中返回 `world3D: createPortableWorld3D(() => ({ scene, camera }))`。捕获 2D 界面时设置 `clearAlpha: 0` 和 `outputAlpha: 'premultiplied'`。将材质纹理绑定到同一来源的页，基础色页声明 `worldColor: true`。渲染表面重建时，宿主可以从保留的像素恢复贴图。导出时将游戏源码、project.json 和两份资源放在同一目录。iOS 和鸿蒙使用 `--project runtime-sdk/examples/portable-world3d`，Android 用已有工程导出器读取同一目录。
 
-E3D1 携带索引、位置和法线，E3D2 增加 UV、基础色贴图页和双面标记。每帧包含相机、不透明标准材质的绘制指令、完整几何和透明的 EGR2 界面。宿主可以复用原生缓冲，但每帧桥接仍包含几何数据。带骨骼的角色可使用 `createPortableWorld3D(() => ({ scene, camera }), { skinning: true })`。E3D5 完整帧携带当前姿态，每组最多 56 根骨骼，每顶点最多四个权重。刚体和带基础色贴图的不透明角色可以在同一场景绘制，上层叠加透明 HUD。设备恢复时可以从这一帧重建画面。三端均可为纯色、带贴图和蒙皮网格设置 `residentGeometry: true`。默认发送完整帧。同时启用 `skinning`、`residentGeometry` 和 `streamGeometry: true`，可分批传输几何并使用顶点色、法线、金属度／粗糙度贴图和自发光颜色。扩展光照和阴影沿用 Android 专用播放器。[首战示例与材质范围](native-portable-model.md#草料场首战的分批上传)
+E3D1 携带索引、位置和法线，E3D2 增加 UV、基础色贴图页和双面标记。每帧包含相机、不透明标准材质的绘制指令、完整几何和透明的 EGR2 界面。宿主可以复用原生缓冲，但每帧桥接仍包含几何数据。带骨骼的角色可使用 `createPortableWorld3D(() => ({ scene, camera }), { skinning: true })`。E3D5 完整帧携带当前姿态，每组最多 56 根骨骼，每顶点最多四个权重。刚体和带基础色贴图的不透明角色可以在同一场景绘制，上层叠加透明 HUD。设备恢复时可以从这一帧重建画面。三端均可为纯色、带贴图和蒙皮网格设置 `residentGeometry: true`。默认发送完整帧。同时启用 `skinning`、`residentGeometry` 和 `streamGeometry: true`，可分批传输几何并使用顶点色、法线、金属度／粗糙度贴图和自发光颜色。Android 和 HarmonyOS 还支持下文介绍的主动启用高级 World3D 配置；iOS 的 HUD 仍使用 EGR2。[首战示例与材质范围](native-portable-model.md#草料场首战的分批上传)
 
 模型的基础色贴图若是内嵌 PNG，可以在构建时转换一次 GLB，再让三个宿主读取同一文件。加载器分块读取，失败或取消时释放读取器，只在完整加载后交付图集。[模型的准备与加载](native-portable-model.md)
 
@@ -40,7 +40,25 @@ import { openGame } from './game.mjs';
 installAndroidPortableProject({width:160,height:120,openGame});
 ```
 
-用正常的 `create-app.mjs --project ... --aar ... --esbuild ... --id ... --out ...` 导出示例目录，Gradle 执行 `assembleRelease` 或 `bundleRelease`。TypeScript 工程包含 `runtime-sdk/project/android-player-portable.d.ts` 及工程播放器声明。此别名由 RSDK 导出器提供，不是独立 npm 包。Android 移交工具包包含共用源码及类型的全部导入闭包；用该工具包导出外部游戏时使用 `--verify-delivery-inputs`。
+用正常的 `create-app.mjs --project ... --aar ... --esbuild ... --id ... --out ...` 导出示例目录，Gradle 执行 `assembleRelease` 或 `bundleRelease`。TypeScript 工程包含 `runtime-sdk/project/android-player-portable.d.ts` 及工程播放器声明。此别名由 RSDK 导出器提供，不是独立 npm 包。
+
+对于共享引擎工程，Android 导出器还从 HarmonyOS 共用源码解析带类型的 `@egret/native-engine-project` 适配器和可选的 `@egret/native-player-network` 客户端。网络操作复用原 Activity 服务并要求显式 HTTPS/WSS 来源配置；别名本身不授予网络访问权限。Android 移交工具包包含共用源码及类型的全部导入闭包；用该工具包导出外部游戏时使用 `--verify-delivery-inputs`。
+
+原生渲染器上报工程帧版本 6 或更高时，接受 EGR3 旋转／裁边图集、EGR4 索引网格、EGR5 采样和混合、EGR6 隔离 2D 效果。独立 2D 输出仍须不透明。旧 AAR 或未提供版本信息的 AAR 保留 EGR2 入口。扩展 World3D 独立要求原生便携世界能力版本 7，仅支持 2D v6 的 AAR 不能被视为支持扩展 World3D。不支持的高级场景将在打开时拒绝，而不会静默减配。游戏可主动启用与 HarmonyOS 共用的高级 World3D 配置：
+
+```js
+world3D: createPortableWorld3D(() => ({ scene, camera, shadows }), {
+  advancedWorld3D: true, residentGeometry: true, streamGeometry: true
+})
+```
+
+该有界配置通过共用编码器处理扩展光照、材质贴图、雾、阴影和透明 EGR3–6 HUD。Android 从 World3D 数据包解析颜色／数据贴图视图。几何分批、已确认的前置帧、设备恢复及替换图集槽的释放仍采用现有所有权约定。
+
+便携宿主通过 `host.raster` 使用现有 Android 底层栅格能力（须原生端具备该能力），包括文字测量、墨迹边界、字素切分、文字绘制和清单内 PNG 读取。`host.text.rasterizeGlyphs` 保持不变。新版图像桥支持 `host.images.decode(bytes)` 解码 PNG、JPEG 或 WebP，编码数据不超过 16 MiB、宽高各不超过 4096、解码像素不超过 4,194,304。JPEG 应用方向信息，输出直通 sRGB RGBA。只解码入参所选的字节范围，关闭后原生服务和图页均拒绝继续使用。通过 `host.images.page(slot, image)` 或 `host.images.updateRegion(oldPage, x, y, patch)` 和 `currentPages()` 发布不可变图页的新版本。图像解码沿用 Android 平台解码器，不建立第二套纹理缓存。这是同步资源准备流程，不应在每帧使用。
+
+`host.host.call('egret.editText', { text, editorId, multiline })` 复用现有 Activity 编辑器和宿主服务生命周期。游戏的 `input(event)` 可收到相同正整数编辑会话 ID 的 `editorFocus` 和 `editorChange`，不转换为触点 ID。关闭取消未完成的请求，忽略关闭后的回调及暂停期间的编辑事件。具体宿主服务取决于平台和工程配置。
+
+Android 适配层回归复用 Harmony 自制高级 2D 和 World3D 游戏，检查全部五种 EGR 帧、E3D7/E3G1 几何批次、移动相机时零新几何、恢复、图页替换释放、旧 AAR 拒绝、栅格／图像结果所有权和编辑请求完成／取消。工作区构建后运行 `node --test runtime-sdk/project/portable-android.test.mjs runtime-sdk/project/portable-pages.test.mjs runtime-sdk/project/portable-stream.test.mjs runtime-sdk/harmonyos/advanced-2d.test.mjs runtime-sdk/harmonyos/advanced-world3d.test.mjs` 复跑。这些是 Node 适配层及帧协议回归，不等同 Android 真机像素或 IME 验收。
 
 ### iOS
 
@@ -61,7 +79,7 @@ iOS 的独立 2D 场景还接受 EGR3 裁边和旋转图集、EGR4 索引网格�
 | 原生构建入口 | AAR、外部签名 APK/AAB | Xcode 模拟器、设备归档、签名 IPA 导出入口 | Stage 工程、arm64 OHOS Rust 库、官方 HAP 构建入口 |
 | 便携同源码 | Fold7 真机通过 | 自定义游戏包生成；参考配置的 JSC/Metal 模拟器验收 | 已生成含 arm64 宿主和游戏资源的 OpenHarmony API 20 未签名 Release HAP，商用鸿蒙真机仍待验收 |
 | 存档与包内资源 | 有界存档与命名资源 | 有界存档及命名文本、二进制和分块读取 | 按清单读取文本、二进制和分块；支持应用私有字符串存档与原子替换。 |
-| 原生 3D | 完整帧、驻留几何、分批几何及 Android 扩展配置 | Rust 与 Metal 绘制完整帧和已确认的 E3D3/E3D4/E3D6 增量帧和 E3D7 分批绘制，叠加 EGR2 界面 | 共享 Rust GLES3 绘制完整帧和已确认的 E3D3/E3D4/E3D6 增量帧和 E3D7 分批绘制，叠加 EGR2 界面 |
+| 原生 3D | 完整帧、驻留几何、分批几何及新版 AAR 主动启用的扩展光照和 EGR3–6 HUD | Rust 与 Metal 绘制完整帧和已确认的 E3D3/E3D4/E3D6 增量帧和 E3D7 分批绘制，叠加 EGR2 界面 | 共享 Rust GLES3 绘制完整帧、已确认的增量帧和 E3D7 分批绘制；支持主动启用扩展光照和 EGR3–6 HUD |
 | 发行及物理验证 | 当前 2D 和贴图 GLB 均在一台 Fold7 验证，已有本地覆盖升级证据 | 项目方签名的开发版 IPA 已安装在已登记的 iPhone 上。[风雪山神庙真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/ios-snowtemple-game-package-20261129.json) | 未执行厂商 HAP 编译、签名、实体安装 |
 
 在 Android 17 的 Galaxy Z Fold7 上，本地测试签名的门板 APK 中心显示前方红色网格（225、28、11），后方网格为蓝色（19、73、225）。触摸移开前景后，中心变蓝。切后台再返回，1,099 × 824 的整个游戏画面逐像素一致。关闭释放贴图，存活页数降到零，重开时中心恢复红色。[真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/portable-world3d-gate.json)
