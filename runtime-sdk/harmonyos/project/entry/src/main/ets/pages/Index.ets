@@ -42,6 +42,7 @@ class EgretSurfaceController extends XComponentController {
 struct Index {
   private controller: EgretSurfaceController = new EgretSurfaceController();
   private timer: number = -1;
+  private nativeFrameRate: number = 0;
   private hostOpen: boolean = false;
   private network: NetworkProvider | undefined = undefined;
   private singleLine: TextInputController = new TextInputController();
@@ -78,6 +79,13 @@ struct Index {
     try {
       const context = this.getUIContext().getHostContext();
       if (context === undefined) throw new Error('Egret game page has no host context');
+      const rateBytes = context.resourceManager.getRawFileContentSync('frame-rate.txt');
+      let rate = '';
+      for (let i = 0; i < rateBytes.length; i++) rate += String.fromCharCode(rateBytes[i]);
+      rate = rate.trim();
+      if (rate !== '0' && rate !== '30' && rate !== '60' && rate !== '90' && rate !== '120')
+        throw new Error('Invalid native frame-rate request');
+      this.nativeFrameRate = Number(rate);
       const script = context.resourceManager.getRawFileContentSync('scene.js');
       egret.open(script, context.filesDir, context.resourceManager);
       this.hostOpen = true;
@@ -126,7 +134,8 @@ struct Index {
     try {
       if (!active) this.clearEditor();
       egret.active(active);
-      if (active) this.timer = setInterval(() => { this.draw(); }, 16);
+      // The Stage timer is a target request, not the device's presentation clock.
+      if (active) this.timer = setInterval(() => { this.draw(); }, this.nativeFrameRate ? 1000 / this.nativeFrameRate : 16);
     } catch (error) { this.fail(String(error)); }
   }
   private updateLayout(): void {

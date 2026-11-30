@@ -8,7 +8,7 @@ import { workspaceModules } from '../../../tools/pack-single-file.mjs';
 import { ownerRelativePath, samePhysicalPath } from '../../../tools/lib/file-identity.mjs';
 
 import { selectV8Profile } from './v8-profile.mjs';
-import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements} from '../../project/game-capabilities.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements,readNativeFrameRate} from '../../project/game-capabilities.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -82,6 +82,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   project = path.resolve(project);
   output = path.resolve(output);
   const desc = JSON.parse(await readFile(await inputFile(project, 'project.json'), 'utf8'));
+  readNativeFrameRate(desc.nativeFrameRate);
   const requirements = readNativeCapabilityRequirements(desc.nativeCapabilities);
   const portableEntry = requirements !== undefined && desc.portableEntry !== undefined
     ? await realpath(await inputFile(project, desc.portableEntry)) : undefined;

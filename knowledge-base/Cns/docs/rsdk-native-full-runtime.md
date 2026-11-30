@@ -78,3 +78,9 @@ E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性�
 在 RTX 5090 Laptop（ANGLE D3D11 GLES3）上，v8 组合夹具在同一帧完成方向光阴影、平面反射、不同采样器的 PBR 贴图、实例加法粒子、HDR Bloom/FXAA 与 EGR6 色彩矩阵 UI。未变化的反射复用像素精确一致；粒子变更产生 1,175 个不同像素，HUD 蓝色探针精确。首次驻留几何批传输 2,428 字节，后续归零；实例更新为 288、0 和 16 字节，反射更新／复用时为 6／4 次世界绘制。新上下文完整回放精确，退出后几何与实例资源归零。
 
 独立裁剪 V8 GLES3 Release 验收 APK 在实体 Fold7（Android 17）执行组合场景。共对照 1,503,502 个画面像素：复用、切后台重建（两个上下文）和清除粒子变更均精确一致；实际输入改变 28,796 个像素。短时帧提交间隔 p95 为 9.05–9.84 ms（30 帧预热后 180 样本），不属于完整游戏或同机成对性能结论。稳态几何传输未增加；测试退出独立 Activity 并恢复原前台。[组合真机回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composed-pipeline-20261130.json)。更广原生能力一致性、实体 iOS／鸿蒙、完整原作仍待验收。
+
+## R6 原生帧节奏目标
+
+便携工程清单可填写 `"nativeFrameRate": 30`（也支持 60、90、120）。未填写的工程保持现有宿主节奏。Android 使用实际 Choreographer 时间戳和单帧在途，跳过过早的显示回调而不额外推进游戏逻辑；暂停或上下文变更后不爆发式补交帧。录像／回放基准继续使用独立校准节奏。iOS 将目标传给 MetalKit；鸿蒙配置现有 Stage 定时器。这里是请求目标，不保证显示刷新率，也不能替代实测帧时。
+
+实体 Fold7 以同一组合场景、相同脚本哈希以及裁剪 V8 GLES3 AAR 做 30、60 目标的 ABBA 对照。30 帧预热后 180 样本的帧提交间隔 p95：30 目标为 35.779–36.080 ms，60 目标为 18.871–19.220 ms。四轮均通过静态复用、输入粒子变更、切后台恢复、清除，跨目标各状态的画面哈希一致。这证明可选帧节奏控制不改变渲染品质，并非固定负载性能、温控或功耗收益。三套导出器和 Java 截止时间回归通过，iOS 已生成目标配置，鸿蒙商用 SDK 未签名 HAP 构建通过；实体 iOS／鸿蒙节奏仍待测。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-frame-rate-20261130.json)。

@@ -98,6 +98,7 @@ try {
   const raw = path.join(stage, 'entry/src/main/resources/rawfile');
   await mkdir(raw, { recursive: true });
   await stageRawAssets(raw, project?.assets);
+  await writeFile(path.join(raw,'frame-rate.txt'),String(project?.nativeFrameRate??0)+'\n');
   const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'));
   const result = await esbuild.build({
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
