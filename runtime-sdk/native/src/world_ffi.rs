@@ -28,6 +28,8 @@ pub struct EgretWorld3D {
     depth_write: Vec<bool>,
     material_modes: Vec<(i32, f32)>,
     lighting: Option<EgretLighting3D>,
+    ibl:Option<EgretIbl3D>,
+    ibl_materials:Vec<(f32,u32)>,
     tiled_caches:[TiledCache;2],
     tiled_views:[Option<EgretTiledLights3D>;2],
     draw_fog: Vec<bool>,
@@ -84,6 +86,12 @@ pub struct EgretLighting3D {
     fill_color: [f32; 3],
     point_count: u32,
     points: [[f32; 7]; 8],
+}
+
+/// Fixed ABI descriptor for the current owned IBL scene. Faces are page slots in +X/-X/+Y/-Y/+Z/-Z order.
+#[repr(C)]
+pub struct EgretIbl3D{
+    cube_id:u32,cube_version:u32,edge:u32,flags:u32,scene_intensity:f32,faces:[u32;6],
 }
 
 /// The direct shadow tile is independent of the existing lighting descriptor.
@@ -176,7 +184,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 12 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 13 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -401,6 +409,20 @@ pub unsafe extern "C" fn egret_world3d_get_draw_fog(world: *const EgretWorld3D, 
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_instance_row_limit(world:*const EgretWorld3D)->u32{world.as_ref().map_or(0,|state|state.instance_row_limit)}
 
+/// Borrowed descriptor valid until the next world decode, reset or destruction.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_ibl(world:*const EgretWorld3D)->*const EgretIbl3D{
+    world.as_ref().and_then(|state|state.ibl.as_ref()).map_or(std::ptr::null(),|p|p)
+}
+/// Copy the current draw's IBL material intensity and reflection declaration.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_ibl_material(world:*const EgretWorld3D,draw:usize,intensity:*mut f32,flags:*mut u32)->i32{
+    if let Some(p)=intensity.as_mut(){*p=0.;}if let Some(p)=flags.as_mut(){*p=0;}
+    let (Some(intensity),Some(flags))=(intensity.as_mut(),flags.as_mut())else{return 1;};
+    let Some((value,bits))=world.as_ref().and_then(|state|state.ibl_materials.get(draw)).copied()else{return 1;};
+    *intensity=value;*flags=bits;0
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_instances(
     world: *const EgretWorld3D, draw_index: usize,
@@ -436,6 +458,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
+        state.ibl=None;state.ibl_materials.clear();
         state.tiled_views=[None,None];
         state.tiled_caches=Default::default();
         state.draw_fog.clear();
@@ -487,6 +510,7 @@ unsafe fn decode(
         state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
+        state.ibl=None;state.ibl_materials.clear();
         state.tiled_views=[None,None];
         state.draw_fog.clear();
         state.shadow = None;
@@ -545,6 +569,7 @@ unsafe fn decode(
         Err(InstanceError::Invalid)=>return 1,
     };
     if frame.draws.iter().any(|d| [d.page,d.emissive_page].iter().any(|&p|!pages.has_world_page(p,false)) || [d.normal_page,d.metal_rough_page,d.occlusion_page].iter().any(|&p|!pages.has_world_page(p,true))) {return 2;}
+    if frame.ibl.as_ref().is_some_and(|plan|plan.faces.iter().any(|&slot|pages.raw_page_size(slot as usize)!=Some([plan.edge,plan.edge]))){return 2;}
     let mut hud = EgretDecoded2D::default();
     if frame.format == crate::world_frame::COMPOSABLE_MAGIC && !frame.overlay.starts_with(b"EGR2") {
         let mut project = EgretProjectFrame2D::default();
@@ -587,6 +612,10 @@ unsafe fn decode(
             let (direct,extra)=tiled.for_view(&lighting.points,true);
             state.tiled_views[1]=Some(tiled_view(&mut state.tiled_caches[1],direct,extra,&plan.view_projection,plan.key.size));
         }
+    }
+    if let Some(plan)=&frame.ibl{
+        state.ibl=Some(EgretIbl3D{cube_id:plan.cube_id,cube_version:plan.cube_version,edge:plan.edge,flags:plan.flags,scene_intensity:plan.scene_intensity,faces:plan.faces});
+        state.ibl_materials.extend_from_slice(&plan.materials);
     }
     state.draw_fog.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 4 != 0));
     if lighting.shadow_size!=0 {
@@ -655,6 +684,33 @@ mod tests {
     use super::*;
     use crate::frame_ffi::{egret_frame2d_create, egret_frame2d_destroy, egret_frame2d_page};
     use crate::world_frame::tests::textured_fixture;
+
+    #[test]
+    fn metal_ibl_descriptor_borrows_only_current_valid_raw_pages(){
+        use crate::world_frame::tests::{batch_packet,ibl_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();
+        let mut out=EgretDecoded3D::default();let batch=batch_packet(38,0,1,17);
+        let bytes=ibl_fixture(38);
+        unsafe{
+            assert_eq!(std::mem::size_of::<EgretIbl3D>(),44);
+            let stage=||{let mut geometry=std::ptr::null();let mut count=0;
+                assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);};
+            let decode=|out:&mut _|egret_world3d_decode_composable_resident(world,pages,bytes.as_ptr(),bytes.len(),144,96,out);
+            for page in [7,8,9,16,17,18,19,20] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            assert!(egret_world3d_get_ibl(world).is_null());stage();assert_eq!(decode(&mut out),2);
+            assert_eq!(egret_frame2d_page(pages,21,1,1),0);stage();assert_eq!(decode(&mut out),2);
+            assert_eq!(crate::frame_ffi::egret_frame2d_world_only_page(pages,21,1),0);stage();assert_eq!(decode(&mut out),2);
+            assert_eq!(egret_frame2d_page(pages,21,2,2),0);stage();assert_eq!(decode(&mut out),0);
+            let d=&*egret_world3d_get_ibl(world);assert_eq!((d.cube_id,d.cube_version,d.edge,d.flags,d.scene_intensity),(101,3,2,15,1.));
+            assert_eq!(d.faces,[16,17,18,19,20,21]);
+            let mut intensity=0.;let mut flags=1;assert_eq!(egret_world3d_get_ibl_material(world,0,&mut intensity,&mut flags),0);assert_eq!((intensity,flags),(2.5,0));
+            assert_eq!(egret_world3d_get_ibl_material(world,1,&mut intensity,&mut flags),1);assert_eq!((intensity,flags),(0.,0));
+            egret_world3d_finish_resident(world,1);assert_eq!(egret_frame2d_page(pages,21,0,0),0);
+            stage();assert_eq!(decode(&mut out),2);assert!(egret_world3d_get_ibl(world).is_null());
+            assert_eq!(egret_world3d_get_ibl_material(world,0,&mut intensity,&mut flags),1);
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
 
     #[test]
     fn metal_row_limit_tracks_only_the_current_accepted_large_profile() {

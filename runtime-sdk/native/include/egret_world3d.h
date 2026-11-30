@@ -29,6 +29,8 @@ typedef struct {
     size_t float_count;
     uint64_t revision;
 } EgretTiledLights3D;
+/* IBL1 scene cube with current immutable face slots and sampler flags. */
+typedef struct { uint32_t cube_id,cube_version,edge,flags; float scene_intensity; uint32_t faces[6]; } EgretIbl3D;
 /* One directional shadow tile; descriptor is independent of direct lighting. */
 typedef struct {
     uint32_t map_size;
@@ -70,7 +72,7 @@ uint32_t egret_world3d_mixed_materials_version(void);
 /* Independent E3DB composable frame ABI admission probe. Version 2 adds
  * LIT1 direct lighting (secondary directional, up to 8 points, fog).
  * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
- * Version 6 adds one planar reflection target and independently ordered draws. */
+ * Version 6 adds one planar reflection target and independently ordered draws; v13 adds IBL. */
 uint32_t egret_world3d_composable_version(void);
 /* Independent E3G2 admission and live transaction payload counters. */
 uint32_t egret_world3d_segmented_geometry_version(void);
@@ -179,6 +181,10 @@ void egret_world3d_reset_resident(EgretWorld3D *world);
  * Decode, reset or destroy invalidates previous descriptors. */
 /* Per-group bound of the successfully decoded current packet; zero on refusal/reset. */
 uint32_t egret_world3d_instance_row_limit(const EgretWorld3D *world);
+/* Borrowed IBL descriptor for the current accepted draw, NULL on refusal or absence. */
+const EgretIbl3D *egret_world3d_get_ibl(const EgretWorld3D *world);
+/* Copies current draw intensity/flags (0 success; 1 absent/refused). */
+int32_t egret_world3d_get_ibl_material(const EgretWorld3D *world,size_t draw,float *intensity,uint32_t *flags);
 const EgretInstance3D *egret_world3d_get_instances(const EgretWorld3D *world, size_t draw_index);
 /* A borrowed array of column-major float32 matrices for this draw. A rigid or
  * absent draw returns NULL and sets count to zero. Every decode (including a
