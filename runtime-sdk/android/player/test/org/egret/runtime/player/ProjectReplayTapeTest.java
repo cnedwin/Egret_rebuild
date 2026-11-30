@@ -826,6 +826,28 @@ public final class ProjectReplayTapeTest {
         bil.putFloat(bilAt+52,0).putFloat(bilAt+32,-1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
         bil.putFloat(bilAt+32,1).putFloat(bilAt+92,65537);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
         bil.putFloat(bilAt+92,.25f).putInt(bilAt+96,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        // FOG2 and SKY1 reuse LIT1 and IBL1; old compositor profiles cannot
+        // admit the independently versioned lanes by forging the envelope.
+        int lightBytes=132,fogBytes=20,skyBytes=16,fogSkyFx=16+4*8+lightBytes+iblBytes+fogBytes+skyBytes;
+        ByteBuffer fogSky=ByteBuffer.allocate(composable.limit()+fogSkyFx).order(ByteOrder.LITTLE_ENDIAN);
+        fogSky.put(composable.array(),0,overlay).position(overlay+fogSkyFx);
+        fogSky.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        fogSky.putInt(20,255).putInt(16,(fogSkyFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,fogSkyFx).putInt(overlay+8,4);
+        int lightAt=overlay+24,sharedAt=lightAt+lightBytes+8,fogAt=sharedAt+iblBytes+8,skyAt=fogAt+fogBytes+8;
+        for(int[] section:new int[][]{{lightAt,0x3154494c,lightBytes},{sharedAt,0x314c4249,iblBytes},{fogAt,0x32474f46,fogBytes},{skyAt,0x31594b53,skyBytes}})
+            fogSky.putInt(section[0]-8,section[1]).putInt(section[0]-4,section[2]).putInt(section[0],section[1]);
+        fogSky.put(lightAt+128,(byte)4).putInt(sharedAt+4,iblBytes).putInt(sharedAt+8,1).putInt(sharedAt+12,1)
+            .putInt(sharedAt+16,4).putInt(sharedAt+20,15).putFloat(sharedAt+24,.8f).putInt(sharedAt+52,2);
+        for(int i=0;i<6;i++)fogSky.putInt(sharedAt+28+4*i,21+i);
+        fogSky.putFloat(sharedAt+60,1).putFloat(sharedAt+68,2).putInt(fogAt+4,20).putFloat(fogAt+8,220).putFloat(fogAt+12,1320)
+            .putInt(skyAt+4,16).putFloat(skyAt+8,.5f);
+        WorldProjectPacket.visitTexturePages(fogSky,p->{});invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(fogSky,16));
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(fogSky,17));WorldProjectPacket.requireAdvancedTransparency(fogSky,18);
+        fogSky.putInt(20,0);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putInt(20,255).putFloat(lightAt+12,.01f);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putFloat(lightAt+12,0).putFloat(fogAt+12,220);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putFloat(fogAt+12,1320).putInt(fogAt+16,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
+        fogSky.putInt(fogAt+16,0).putFloat(skyAt+8,17);invalidBatch(()->WorldProjectPacket.visitTexturePages(fogSky,p->{}));
         // PST1 has no resource page fields. Its exact finite descriptor must
         // be validated before any page transfer, and E3D8 still refuses it.
         int postBytes=48,postFx=16+8+postBytes;

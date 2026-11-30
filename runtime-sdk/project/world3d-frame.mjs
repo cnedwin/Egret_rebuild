@@ -4,6 +4,7 @@ import {LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.
 import {encodeWorldPost} from './world3d-post.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
+import {encodeWorldLinearFog,encodeWorldSky} from './world3d-fog-sky.mjs';
 import {encodeWorldIbl} from './world3d-ibl.mjs';
 import {encodeWorldUvTransforms} from './world3d-uv-transform.mjs';
 import {encodeWorldBillboards} from './world3d-billboard.mjs';
@@ -302,7 +303,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false,composableLinearFog=false,composableSkyCube=false } = {}) {
+  if(typeof composableLinearFog!=='boolean'||(composableLinearFog&&!(composable&&composableLighting)))reject('linear fog requires composable lighting');
+  if(typeof composableSkyCube!=='boolean'||(composableSkyCube&&!(composable&&composableIbl)))reject('sky cube requires composable IBL');
   if(typeof composableUvTransform!=='boolean'||(composableUvTransform&&!composable))reject('UV transform requires an explicit composable frame');
   if(typeof composableBillboards!=='boolean'||(composableBillboards&&!composable))reject('billboards require an explicit composable frame');
   if(typeof composableAdvancedShadows!=='boolean'||(composableAdvancedShadows&&!(composable&&composableLighting&&composableShadows)))reject('advanced shadows require composable lighting and shadows');
@@ -370,10 +373,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (mixed && h.getUint32(0,true)!==0x32524745) reject('mixed materials require a transparent EGR2 HUD');
     if (
       (scene.environment!==undefined&&!composableIbl) ||
-      scene.clippingPlanes.length ||
-      (scene.background !== undefined && !Array.isArray(scene.background))
+      scene.clippingPlanes.length
     )
       reject('unsupported scene settings (environment requires IBL opt-in)');
+    const hasCubeBackground=scene.background!==undefined&&!Array.isArray(scene.background);
+    if(hasCubeBackground&&!composableSkyCube)reject('cube background requires its explicit sky capability');
+    const skyLane=hasCubeBackground?encodeWorldSky(scene):undefined;
+    if(scene.fog?.kind==='linear'&&!composableLinearFog)reject('linear fog requires its explicit capability');
+    const linearFogLane=scene.fog?.kind==='linear'?encodeWorldLinearFog(scene.fog):undefined;
     // The Android view fits its surface to the logical stage. Match the browser
     // host before building the list so culling and drawing use the same lens.
     const width = h.getUint32(8, true),
@@ -416,7 +423,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights,composableAdvancedShadows,camera);
+    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights,composableAdvancedShadows,camera,composableLinearFog);
     const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,
       prior:acknowledged ? previous.reflectionState : undefined});
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
@@ -463,11 +470,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     }
     const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
     const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList,advancedShadow?.pointLight,reflected?.shadows,composableAdvancedShadows&&!shadows) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane||iblLane||shadowLane||uvTransformLane||billboardLane)){
+    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane||iblLane||shadowLane||uvTransformLane||billboardLane||linearFogLane||skyLane)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane,linearFog:linearFogLane,skyCube:skyLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane,linearFog:linearFogLane,skyCube:skyLane}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
@@ -558,7 +565,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (packetSize > limit || recoverySize > limit) reject('draw/recovery packet exceeds frame budget');
     const bytes = new Uint8Array(packetSize),
       v = new DataView(bytes.buffer);
-    const bg = scene.background ?? [0, 0, 0];
+    const bg = Array.isArray(scene.background)?scene.background:[0, 0, 0];
     const rgba = ((colorByte(bg[0]) * 256 + colorByte(bg[1])) * 256 + colorByte(bg[2])) * 256 + 255;
     [
       stream ? (allowInstancing ? streamFormat : effectProfile ? FX_MAGIC : STREAM_MAGIC) : delta ? (skinFormat ? SKINNED_DELTA_MAGIC : extended ? TEXTURED_DELTA_MAGIC : DELTA_MAGIC) : format,

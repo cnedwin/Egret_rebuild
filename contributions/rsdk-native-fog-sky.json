@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-fog-sky.mjs",
+      "originRole": "First-party independent native environment lane encoding; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-fog-sky.test.mjs",
+      "originRole": "First-party source admission, ownership, and capability regressions; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-fog-sky-probe.mjs",
+      "originRole": "First-party original host-neutral procedural World3D environment QA; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-fog-sky-fixtures.mjs",
+      "originRole": "First-party independent packet/recovery scene fixtures; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_fog_sky.rs",
+      "originRole": "First-party bounded fog and inverse sky descriptor decoding; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_sky.vert",
+      "originRole": "First-party original sky ray GLSL using in-house browser formula; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_sky.frag",
+      "originRole": "First-party original native sky output policy GLSL; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-fog-sky.md",
+      "originRole": "English first-party environment contract; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-fog-sky.md",
+      "originRole": "Chinese first-party environment contract; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-fog-sky-gles-20261130.json",
+      "originRole": "Scoped physical Windows GLES3 evidence without original game art or private paths."
+    }
+  ],
+  "documents": [
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-fog-sky.md",
+      "en": "knowledge-base/en/docs/rsdk-native-fog-sky.md"
+    }
+  ]
+}

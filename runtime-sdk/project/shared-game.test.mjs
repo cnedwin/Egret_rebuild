@@ -458,22 +458,44 @@ test('actual UVT1/BIL1 packets cannot bypass independent host gates, including s
     try{assert.throws(()=>forged.frame(0,1,-1),message);assert.throws(()=>forged.recoverWorldFrame(1,0),message);}finally{await forged.close();registry.dispose();}
   }
 });
+test('linear fog and shared cube sky packets require exact independent capabilities and refuse forged recovery',async()=>{
+  const common=['world3d','world3d.composable','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing'];
+  const cfg={advanced2D:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,composableLighting:true,composableIbl:true};
+  for(const [flag,dependency,required,pattern] of [['composableLinearFog','composableLighting','world3d.composableLighting',/linear fog/i],['composableSkyCube','composableIbl','world3d.composableIbl',/sky cube/i]]){
+    const cap='world3d.'+flag,scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1}).setPosition(0,0,5);
+    scene.addChild(new Mesh3D(createPlaneGeometry3D(),createUnlitMaterial3D()));
+    if(flag==='composableLinearFog')scene.fog={kind:'linear',near:1,far:10,color:[.1,.2,.3]};
+    else {const face={width:1,height:1,data:new Uint8Array([100,120,140,255])};scene.background=scene.environment=new CubeTexture3D(Array(6).fill(face));}
+    assert.throws(()=>defineSharedGame({width:8,height:8,requires:[...common,cap],create(){return {world3D:()=>({scene,camera})};}}),/requires/);
+    assert.doesNotThrow(()=>defineSharedGame({width:8,height:8,requires:[...common,required,cap],create(){return {world3D:()=>({scene,camera})};}}));
+    const registry=createNativeWorldPageRegistry(),pages=registry.capture(scene);
+    const world=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true,[dependency]:true,[flag]:true});
+    let current=world;
+    const open=async host=>{const engine=await createEngine({host});return {width:8,height:8,pages,world3D:current,capture:()=>engine.captureSharedFrame({width:8,height:8,clearAlpha:0}),close:()=>engine.dispose()};};
+    const old=createPortableScene({},open,'old',cfg);await assert.rejects(old.start(),pattern);await old.close().catch(()=>{});
+    const modern=createPortableScene({},open,'modern',{...cfg,[flag]:true});await modern.start();
+    let packet;try{packet=new Uint8Array(modern.frame(0,1,-1));assert(packet.byteLength>0);}finally{await modern.close();}
+    current={...world,[flag]:undefined,encode:()=>packet,recover:()=>packet};
+    const forged=createPortableScene({},open,'forged',cfg);await forged.start();
+    try{assert.throws(()=>forged.frame(0,1,-1),pattern);assert.throws(()=>forged.recoverWorldFrame(1,0),pattern);}finally{await forged.close();registry.dispose();}
+  }
+});
 test('all three native hosts gate composable lighting by their renderer version, not legacy capability claims',async()=>{
   const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
   const common={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,page(){},releasePage(){}};
   const runners=[];
-  for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
+  for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]){
     const probe=version===0?{}:{worldComposableVersion:()=>version};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+version)},
       {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
     const i=createIosScene({...common,...probe},open('ios'+version));
     const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
-      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12,composableIbl:version>=13,composableAdvancedShadows:version>=14,composableUvTransform:version>=15,composableBillboards:version>=16});
+      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12,composableIbl:version>=13,composableAdvancedShadows:version>=14,composableUvTransform:version>=15,composableBillboards:version>=16,composableLinearFog:version>=17,composableSkyCube:version>=18});
     runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
   }
   try{
     await Promise.all(runners.map(([,ready])=>ready));
-    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
+    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]){
       const capabilities=offered[name+version];
       assert.equal(capabilities.includes('world3d.composable'),version>=1,name+version);
       assert.equal(capabilities.includes('world3d.composableLighting'),version>=2,name+version);
@@ -491,6 +513,8 @@ test('all three native hosts gate composable lighting by their renderer version,
       assert.equal(capabilities.includes('world3d.composableAdvancedShadows'),version>=14,name+version);
       assert.equal(capabilities.includes('world3d.composableUvTransform'),version>=15,name+version);
       assert.equal(capabilities.includes('world3d.composableBillboards'),version>=16,name+version);
+      assert.equal(capabilities.includes('world3d.composableLinearFog'),version>=17&&name!=='ios',name+version);
+      assert.equal(capabilities.includes('world3d.composableSkyCube'),version>=18&&name!=='ios',name+version);
       assert.equal(capabilities.includes('world3d.composableSsao'),version>=11,name+version);
       assert.equal(capabilities.includes('world3d.composableCustomPost'),version>=11&&name!=='ios',name+version);
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
