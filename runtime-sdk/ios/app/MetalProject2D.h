@@ -3,9 +3,6 @@
 #import "egret_frame2d.h"
 #import "egret_layers2d.h"
 
-/// Shared 20-byte Rust vertex wire; Metal owns fixed-function attribute fetch.
-MTLVertexDescriptor *EgretMetalQuadVertexDescriptor(void);
-
 /// Painter-ordered project packets. All calls share the owning MetalFrame queue.
 /// loadExistingColor composes a transparent HUD without clearing the world.
 @interface MetalProject2D : NSObject

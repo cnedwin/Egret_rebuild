@@ -3,21 +3,6 @@
 #import <simd/simd.h>
 #include <math.h>
 #include <string.h>
-#include <stddef.h>
-
-_Static_assert(sizeof(EgretVertex2D)==20 && offsetof(EgretVertex2D,uv)==8 && offsetof(EgretVertex2D,color)==16,
-               "Metal project vertex attribute identity");
-
-MTLVertexDescriptor *EgretMetalQuadVertexDescriptor(void){
-    // The Rust record is tightly packed; describe its exact attributes to
-    // Metal rather than relying on shader-side packed aggregate loads.
-    MTLVertexDescriptor *desc=[MTLVertexDescriptor vertexDescriptor];
-    desc.attributes[0].format=MTLVertexFormatFloat2;desc.attributes[0].offset=offsetof(EgretVertex2D,position);desc.attributes[0].bufferIndex=0;
-    desc.attributes[1].format=MTLVertexFormatFloat2;desc.attributes[1].offset=offsetof(EgretVertex2D,uv);desc.attributes[1].bufferIndex=0;
-    desc.attributes[2].format=MTLVertexFormatUChar4Normalized;desc.attributes[2].offset=offsetof(EgretVertex2D,color);desc.attributes[2].bufferIndex=0;
-    desc.layouts[0].stride=sizeof(EgretVertex2D);desc.layouts[0].stepFunction=MTLVertexStepFunctionPerVertex;desc.layouts[0].stepRate=1;
-    return desc;
-}
 
 typedef struct {
     vector_float4 region;
@@ -25,9 +10,7 @@ typedef struct {
     float opacity;
     int32_t turn;
     uint32_t linearFilter,codedOutput;
-    vector_float2 pageSize,reserved;
 } ProjectDraw;
-_Static_assert(sizeof(ProjectDraw)==64,"Metal project sample parameter layout");
 
 typedef struct {
     int32_t operation, radius, dx, dy;
@@ -46,8 +29,8 @@ typedef struct {
 } ClipParams;
 _Static_assert(sizeof(ClipParams)==332,"Metal affine clip uniform block layout");
 
-typedef struct {vector_float4 rectangle,bounds,multiply,add;vector_float2 viewport;uint32_t hasEffect,reserved;vector_float2 sourceSize,padding;} LayerParams;
-_Static_assert(sizeof(LayerParams)==96 && sizeof(EgretLayerPlacement2D)==72,"Metal retained layer uniform layout");
+typedef struct {vector_float4 rectangle,bounds,multiply,add;vector_float2 viewport;uint32_t hasEffect,reserved;} LayerParams;
+_Static_assert(sizeof(LayerParams)==80 && sizeof(EgretLayerPlacement2D)==72,"Metal retained layer uniform layout");
 
 enum { Normal, Add, Multiply, Screen, Replace };
 enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
@@ -88,9 +71,7 @@ static id<MTLRenderCommandEncoder> begin(id<MTLCommandBuffer> command, id<MTLTex
     pass.colorAttachments[0].loadAction = load;
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     pass.colorAttachments[0].clearColor = clear;
-    id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
-    [encoder setViewport:(MTLViewport){0,0,target.width,target.height,0,1}];
-    return encoder;
+    return [command renderCommandEncoderWithDescriptor:pass];
 }
 
 static id<MTLRenderPipelineState> pipelineWithFormat(id<MTLDevice> device, id<MTLLibrary> lib,
@@ -99,8 +80,6 @@ static id<MTLRenderPipelineState> pipelineWithFormat(id<MTLDevice> device, id<MT
     desc.vertexFunction = [lib newFunctionWithName:vertex];
     desc.fragmentFunction = [lib newFunctionWithName:fragment];
     if (!desc.vertexFunction || !desc.fragmentFunction) { fail(error,@"Missing project shader function"); return nil; }
-    if([vertex isEqualToString:@"quadVertex"]||[vertex isEqualToString:@"projectVertex"]||[vertex isEqualToString:@"projectTintVertex"])
-        desc.vertexDescriptor=EgretMetalQuadVertexDescriptor();
     MTLRenderPipelineColorAttachmentDescriptor *color = desc.colorAttachments[0];
     color.pixelFormat = format;
     color.blendingEnabled = blend != Replace;
@@ -309,16 +288,14 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
         [encoder setScissorRect:(MTLScissorRect){0,0,target.width,target.height}];
         for(size_t i=0;i<count;i++){
             const EgretLayerPlacement2D *row=&placements[i];
-            id<MTLTexture> texture=layers[i];
-            LayerParams p={.viewport={(float)target.width,(float)target.height},.hasEffect=row->has_effect,
-                .sourceSize={(float)texture.width,(float)texture.height}};
+            LayerParams p={.viewport={(float)target.width,(float)target.height},.hasEffect=row->has_effect};
             memcpy(&p.rectangle,row->rectangle,sizeof(row->rectangle));
             memcpy(&p.bounds,row->edges,sizeof(row->edges));
             memcpy(&p.multiply,row->multiply,sizeof(row->multiply));
             memcpy(&p.add,row->add,sizeof(row->add));
             [encoder setVertexBytes:&p length:sizeof(p) atIndex:0];
             [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
-            [encoder setFragmentTexture:texture atIndex:0];
+            [encoder setFragmentTexture:layers[i] atIndex:0];
             [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
         }
     }
@@ -382,13 +359,10 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
             [encoder setFragmentBytes:tint?:&neutral length:sizeof(neutral) atIndex:3];
         }
         [encoder setScissorRect:scissor(draw->scissor)];
-        id<MTLTexture> page=pages[@(draw->page)];
-        if(!page){[encoder endEncoding];return fail(error,@"Missing resident project page");}
-        ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR,.codedOutput=coded?1u:0u,
-            .pageSize={(float)page.width,(float)page.height}};
+        ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR,.codedOutput=coded?1u:0u};
         memcpy(&p.region,draw->region,sizeof(p.region));
         memcpy(&p.logicalTrim,draw->logical_trim,sizeof(p.logicalTrim));
-        [encoder setFragmentTexture:page atIndex:0];
+        [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
         [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
         size_t clipCount=0;
         const EgretAffineClip2D *clipSet=egret_frame2d_get_command_clips(decoder,i,&clipCount);
