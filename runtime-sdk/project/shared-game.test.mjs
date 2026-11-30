@@ -649,3 +649,31 @@ test('native drag/drop explicitly requires ui.views plus actual host raster/medi
  await assert.rejects(openSharedGame(def,host(undefined,{...common,raster,sharedGameCapabilities:required.filter(x=>x!=='ui.dragAndDrop')})),e=>e.missing?.includes('ui.dragAndDrop'));assert.equal(opened,0);
  const live=await openSharedGame(def,host(undefined,{...common,raster,sharedGameCapabilities:required}));await live.close();assert.equal(opened,1);
 });
+test('retained project pages coexist with the opt-in view partition and capability admission',async()=>{
+  const required=['ui','ui.text','assets','input.touch','ui.views','ui.confirm','ui.dragAndDrop','ui.staticLayers'];
+  let layerPages,received=0;
+  const staticLayers={};
+  const raster={loadPng(){throw Error('unused');},measureText:runs=>runs.map(run=>run.text.length*run.size/2),
+    measureTextInk:runs=>runs.map(run=>({width:run.text.length*run.size/2,ascent:run.size*.8,descent:run.size*.2,left:0,right:run.text.length*run.size/2,top:-run.size*.8,bottom:run.size*.2})),graphemes:text=>Array.from(text),
+    drawText(width,height){return createImageData2D({width,height,pixels:new Uint8Array(width*height*4).fill(255)});}};
+  const assets={readText(){},readBytes(){},async *readChunks(){}};
+  const definition=defineSharedGame({width:320,height:180,requires:required,async create({views,scope,publishPage,staticLayers:layers}){
+    assert.equal(layers,staticLayers);assert.equal(typeof views.confirm,'function');assert.equal(typeof views.dragAndDrop,'function');
+    const image=createImageData2D({width:1,height:1,pixels:Uint8Array.of(255,255,255,255)});
+    publishPage(191,image);assert.throws(()=>publishPage(192,image),/Texture page ID/);
+    assert.deepEqual(layerPages().map(page=>page.slot),[191]);
+    const view=views.show({root:{type:'button',name:'buy',width:150,height:40,text:'购买 Buy'}},{bind:{buy:{tap(){received++;}}}});
+    await view.textReady('buy');return {close(){view.close();}};
+  }});
+  const adapter=host(undefined,{sharedGameCapabilities:required,raster,assets,images:{decode(){}},
+    createStaticLayers(owner){assert.equal(typeof owner,'function');layerPages=owner;return staticLayers;}});
+  const game=await openSharedGame(definition,adapter);
+  try{
+    const frame=game.capture(0),pages=game.currentPages();
+    assert(frame.pages.some(page=>pages.some(native=>native.source===page.source)));
+    assert(pages.some(page=>page.slot===191));assert(pages.some(page=>page.slot>=224));
+    assert.equal(new Set(pages.map(page=>page.slot)).size,pages.length);
+    assert.deepEqual(layerPages().map(page=>page.slot),[191]);
+    game.input({type:'down',id:1,x:20,y:20,dx:0,dy:0});game.input({type:'up',id:1,x:20,y:20,dx:0,dy:0});assert.equal(received,1);
+  }finally{await game.close();}
+});

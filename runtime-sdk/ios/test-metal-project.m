@@ -3,6 +3,7 @@
 #include "egret_world3d.h"
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 static NSData *load(NSString *dir, NSString *name) {
     return [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:name]];
@@ -1361,6 +1362,209 @@ static BOOL checkSpineTint(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"native-static-layers.json") options:0 error:nil];
+    NSArray *physical=manifest[@"physical"],*operations=manifest[@"operations"];
+    if(physical.count!=2||!operations.count)return NO;
+    NSUInteger width=[physical[0] unsignedIntegerValue],height=[physical[1] unsignedIntegerValue];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    if(!frame||!target)return NO;
+    NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+    NSData *last=nil;NSUInteger bakes=0,probes=0;
+    for(NSDictionary *row in operations){
+        NSString *name=row[@"name"],*op=row[@"op"];BOOL actual=NO,accept=[row[@"accept"] boolValue];error=nil;
+        NSData *packet=row[@"file"]?load(dir,row[@"file"]):nil;
+        if([op isEqualToString:@"upload"]){
+            actual=[frame upload:packet slot:[row[@"slot"] unsignedIntegerValue] width:[row[@"width"] unsignedIntegerValue]
+                height:[row[@"height"] unsignedIntegerValue] worldColor:NO];
+        }else if([op isEqualToString:@"releasePage"])actual=[frame releasePage:[row[@"slot"] unsignedIntegerValue]];
+        else if([op isEqualToString:@"reset"]){[frame releasePages];actual=YES;}
+        else if([op isEqualToString:@"bake"]){actual=[frame bakeLayer:packet error:&error];if(actual)bakes++;}
+        else if([op isEqualToString:@"release"])actual=[frame releaseLayer:packet error:&error];
+        else if([op isEqualToString:@"draw"])actual=[frame draw:packet target:target drawable:nil error:&error];
+        else return NO;
+        if(actual!=accept||frame.residentLayerBytes!=[row[@"bytes"] unsignedIntegerValue]||
+            frame.readyLayers!=[row[@"ready"] unsignedIntegerValue]||frame.layerBakeCount!=bakes){
+            NSLog(@"%@ retained layer status mismatch: accepted %d, bytes %lu, ready %lu: %@",name,actual,
+                (unsigned long)frame.residentLayerBytes,(unsigned long)frame.readyLayers,error);return NO;
+        }
+        if([op isEqualToString:@"releasePage"]&&frame.residentTexturePayloadBytes!=frame.residentLayerBytes)return NO;
+        if([op isEqualToString:@"draw"]){
+            // Test-only readback verifies actual retained GPU output, including
+            // rejected stale placements preserving the preceding target.
+            NSData *image=[frame readback:target];if(image.length!=width*height*4)return NO;
+            if(!actual){if(last&&![last isEqual:image])return NO;continue;}
+            if(frame.layerDrawCalls!=[row[@"drawCalls"] unsignedIntegerValue])return NO;
+            if(row[@"sameAs"]&&![images[row[@"sameAs"]] isEqual:image])return NO;
+            for(NSArray *point in row[@"probes"]){
+                NSUInteger x=[point[0] unsignedIntegerValue],y=[point[1] unsignedIntegerValue];if(x>=width||y>=height)return NO;
+                const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x);int tol=[point[5] intValue];
+                if(abs(pixel[2]-[point[2] intValue])>tol||abs(pixel[1]-[point[3] intValue])>tol||
+                    abs(pixel[0]-[point[4] intValue])>tol||pixel[3]!=255){
+                    NSLog(@"%@ retained layer probe %@ got %u,%u,%u,%u",name,point,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+                }probes++;
+            }
+            images[name]=image;last=image;
+        }
+    }
+    if(frame.residentTexturePayloadBytes||frame.residentLayerBytes||frame.readyLayers||bakes!=5)return NO;
+    printf("%lu Metal retained-layer operations, %lu real bakes, %lu pixel probes, source release, stale refusal and exact context recovery passed\n",
+        (unsigned long)operations.count,(unsigned long)bakes,(unsigned long)probes);return YES;
+}
+static BOOL checkLayeredWorldHudFile(NSString *dir,id<MTLDevice> device,NSString *manifestName){
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,manifestName) options:0 error:nil];
+    NSArray *physical=manifest[@"physical"],*operations=manifest[@"operations"];
+    if(physical.count!=2||!operations.count)return NO;
+    NSUInteger width=[physical[0] unsignedIntegerValue],height=[physical[1] unsignedIntegerValue];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    if(!frame||!target)return NO;
+    NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+    NSUInteger executed=0,bakes=0,probes=0,refusals=0;
+    for(NSDictionary *row in operations){
+        // RSL1 scene-scale is genuinely GLES-only on this profile. The final
+        // following reset is self contained, so skipping those two states
+        // neither fabricates a Metal result nor uses their geometry predecessor.
+        if([row[@"glesOnly"] boolValue])continue;
+        executed++;
+        NSString *name=row[@"name"],*op=row[@"op"];BOOL actual=NO,accept=[row[@"accept"] boolValue];error=nil;
+        NSData *packet=row[@"file"]?load(dir,row[@"file"]):nil;
+        if([op isEqualToString:@"reset"]){[frame releasePages];actual=YES;}
+        else if([op isEqualToString:@"upload"])actual=[frame upload:packet slot:[row[@"slot"] unsignedIntegerValue]
+            width:[row[@"width"] unsignedIntegerValue] height:[row[@"height"] unsignedIntegerValue] worldColor:NO];
+        else if([op isEqualToString:@"bake"]){actual=[frame bakeLayer:packet error:&error];if(actual)bakes++;}
+        else if([op isEqualToString:@"release"])actual=[frame releaseLayer:packet error:&error];
+        else if([op isEqualToString:@"draw"]){
+            for(NSUInteger i=0;i<[row[@"batches"] unsignedIntegerValue];i++){
+                NSData *batch=load(dir,[NSString stringWithFormat:@"%@.batch%lu",name,(unsigned long)i]);
+                if(!batch||![frame stageBatch:batch error:&error])return NO;
+            }
+            actual=[frame draw:packet target:target drawable:nil error:&error];
+        }else return NO;
+        if(actual!=accept||frame.residentLayerBytes!=[row[@"bytes"] unsignedIntegerValue]||
+            frame.readyLayers!=[row[@"ready"] unsignedIntegerValue]||frame.layerBakeCount!=bakes){
+            NSLog(@"%@ layered world retained status mismatch: %@",name,error);return NO;
+        }
+        if(![op isEqualToString:@"draw"])continue;
+        NSData *image=[frame readback:target];if(image.length!=width*height*4)return NO;
+        if(!actual){
+            refusals++;
+            if(![error.domain isEqual:@"EgretFrame"]||error.code!=2||
+                (row[@"unchanged"]&&![images[row[@"unchanged"]] isEqual:image]))return NO;
+            continue;
+        }
+        if(frame.layerDrawCalls!=[row[@"drawCalls"] unsignedIntegerValue])return NO;
+        if(row[@"sameAs"]&&![images[row[@"sameAs"]] isEqual:image])return NO;
+        for(NSArray *point in row[@"probes"]){
+            NSUInteger x=[point[0] unsignedIntegerValue],y=[point[1] unsignedIntegerValue];if(x>=width||y>=height)return NO;
+            const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x);int tol=[point[5] intValue];
+            if(abs(pixel[2]-[point[2] intValue])>tol||abs(pixel[1]-[point[3] intValue])>tol||
+               abs(pixel[0]-[point[4] intValue])>tol||pixel[3]!=255){
+                NSLog(@"%@ layered world probe %@ got %u,%u,%u,%u",name,point,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+            }probes++;
+        }
+        for(NSDictionary *point in row[@"equalPixels"]){
+            NSData *reference=images[point[@"state"]];
+            NSUInteger x=[point[@"x"] unsignedIntegerValue],y=[point[@"y"] unsignedIntegerValue];
+            if(reference.length!=image.length||x>=width||y>=height)return NO;
+            const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x);
+            const uint8_t *prior=(const uint8_t *)reference.bytes+4*(y*width+x);int tol=[point[@"tolerance"] intValue];
+            for(int i=0;i<4;i++)if(abs(pixel[i]-prior[i])>tol)return NO;
+            probes++;
+        }
+        images[name]=image;
+    }
+    NSUInteger expectedBakes=manifest[@"bakeCount"]?[manifest[@"bakeCount"] unsignedIntegerValue]:3;
+    NSUInteger expectedRefusals=manifest[@"refusals"]?[manifest[@"refusals"] unsignedIntegerValue]:2;
+    if(frame.residentLayerBytes||frame.readyLayers||bakes!=expectedBakes||refusals!=expectedRefusals)return NO;
+    [frame releasePages];if(frame.residentTexturePayloadBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    printf("%lu Metal layered World3D HUD operations, %lu bakes, %lu probes, post isolation/refusal/exact recovery passed (GLES-only scene scale excluded)\n",
+        (unsigned long)executed,(unsigned long)bakes,(unsigned long)probes);return YES;
+}
+static BOOL checkLayeredWorldHud(NSString *dir,id<MTLDevice> device){
+    return checkLayeredWorldHudFile(dir,device,@"native-layered-world-hud.json")&&
+        checkLayeredWorldHudFile(dir,device,@"native-layered-tint-integration.json");
+}
+static BOOL checkCodedColorUi(NSString *dir,id<MTLDevice> device){
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"native-coded-ui.json") options:0 error:nil];
+    NSArray *physical=manifest[@"physical"],*operations=manifest[@"operations"];
+    if(physical.count!=2||!operations.count)return NO;
+    NSUInteger width=[physical[0] unsignedIntegerValue],height=[physical[1] unsignedIntegerValue];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    if(!frame||!target)return NO;
+    NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+    NSUInteger executed=0,probes=0,refusals=0;
+    for(NSDictionary *row in operations){
+        // The following full reset is independent of GLES-only scaled targets.
+        if([row[@"glesOnly"] boolValue])continue;
+        executed++;
+        NSString *name=row[@"name"],*op=row[@"op"];BOOL actual=NO,accept=[row[@"accept"] boolValue];error=nil;
+        NSData *packet=row[@"file"]?load(dir,row[@"file"]):nil;
+        if([op isEqualToString:@"upload"]){
+            actual=[frame upload:packet slot:[row[@"slot"] unsignedIntegerValue] width:[row[@"width"] unsignedIntegerValue]
+                height:[row[@"height"] unsignedIntegerValue] worldColor:NO];
+        }else if([op isEqualToString:@"releasePage"])actual=[frame releasePage:[row[@"slot"] unsignedIntegerValue]];
+        else if([op isEqualToString:@"reset"]){[frame releasePages];actual=YES;}
+        else if([op isEqualToString:@"draw"]){
+            for(NSUInteger i=0;i<[row[@"batches"] unsignedIntegerValue];i++){
+                NSData *batch=load(dir,[NSString stringWithFormat:@"%@.batch%lu",name,(unsigned long)i]);
+                if(!batch||![frame stageBatch:batch error:&error])return NO;
+            }
+            actual=[frame draw:packet target:target drawable:nil error:&error];
+        }else return NO;
+        if(actual!=accept){NSLog(@"%@ coded UI status mismatch: %@",name,error);return NO;}
+        if(![op isEqualToString:@"draw"])continue;
+        NSData *image=[frame readback:target];if(image.length!=width*height*4)return NO;
+        if(!actual){
+            refusals++;
+            if(![error.domain isEqual:@"EgretFrame"]||error.code!=1||
+                (row[@"unchanged"]&&![images[row[@"unchanged"]] isEqual:image]))return NO;
+            continue;
+        }
+        if(row[@"sameAs"]&&![images[row[@"sameAs"]] isEqual:image])return NO;
+        for(NSArray *point in row[@"probes"]){
+            NSUInteger x=[point[0] unsignedIntegerValue],y=[point[1] unsignedIntegerValue];if(x>=width||y>=height)return NO;
+            const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x);int tol=[point[5] intValue];
+            if(abs(pixel[2]-[point[2] intValue])>tol||abs(pixel[1]-[point[3] intValue])>tol||
+               abs(pixel[0]-[point[4] intValue])>tol||pixel[3]!=255){
+                NSLog(@"%@ coded UI probe %@ got %u,%u,%u,%u",name,point,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+            }probes++;
+        }
+        for(NSDictionary *point in row[@"equalPixels"]){
+            NSData *reference=images[point[@"state"]];NSUInteger x=[point[@"x"] unsignedIntegerValue],y=[point[@"y"] unsignedIntegerValue];
+            if(reference.length!=image.length||x>=width||y>=height)return NO;
+            const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x),*prior=(const uint8_t *)reference.bytes+4*(y*width+x);
+            int tol=[point[@"tolerance"] intValue];
+            for(int i=0;i<4;i++)if(abs(pixel[i]-prior[i])>tol)return NO;
+            probes++;
+        }
+        for(NSDictionary *point in row[@"codedOver"]){
+            NSData *reference=images[point[@"state"]];NSUInteger x=[point[@"x"] unsignedIntegerValue],y=[point[@"y"] unsignedIntegerValue];
+            if(reference.length!=image.length||x>=width||y>=height)return NO;
+            const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x),*prior=(const uint8_t *)reference.bytes+4*(y*width+x);
+            NSArray *rgb=point[@"rgb"];double alpha=[point[@"alpha"] doubleValue];int tol=[point[@"tolerance"] intValue];
+            for(int i=0;i<3;i++){
+                int want=(int)lround([rgb[2-i] doubleValue]*alpha+prior[i]*(1-alpha));
+                if(abs(pixel[i]-want)>tol||pixel[3]!=255)return NO;
+            }
+            probes++;
+        }
+        images[name]=image;
+    }
+    if(refusals!=2||!probes)return NO;
+    [frame releasePages];if(frame.residentTexturePayloadBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    printf("%lu Metal native coded UI operations, %lu independent probes, two refusals and exact fresh recovery passed (GLES-only scale excluded)\n",
+        (unsigned long)executed,(unsigned long)probes);return YES;
+}
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -1412,7 +1616,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkSurfaceExtensions(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkSurfaceExtensions(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
     }
     return 0;
 }

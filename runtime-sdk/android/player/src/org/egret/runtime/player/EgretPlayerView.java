@@ -62,7 +62,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private final Runnable startupTimeout = () -> fail("Project did not submit its first native frame within 30 seconds");
     private final Runnable closeTimeout = () -> { if (scripts != null) scripts.timeoutClose(); };
     private boolean wanted, foreground, gpuReady, scriptReady, ready, scheduled, busy, closed, surfacePaused;
-    private boolean renderThreadStarted;
+    private boolean renderThreadStarted,layerSession;
+    private int layerReadyEpoch=-1,layerRecoveryRequested=-1;
     private int contextAtLastReady, lastFrameId;
     private long acknowledgedFrame = -1;
     private volatile ProjectViewport viewport;
@@ -285,7 +286,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     private void cancelFrame() {
         timing.discontinuity();
-        epoch++;
+        epoch++;layerReadyEpoch=layerRecoveryRequested=-1;
         if (scripts != null) scripts.discardGeometryBatches();
         acknowledgedFrame = -1;
         rejectedWorldFrame = null;
@@ -343,6 +344,54 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         return ()->{canceled.set(true);ui.removeCallbacks(schedulePrepare);};
     }
 
+    // Binary layer requests share the session mailbox IDs, but never turn a
+    // potentially large genuine frame into generic host JSON. The immutable
+    // page snapshot crosses to the same GL owner ahead of its bake.
+    boolean startLayer(int id,String action,byte[] packet,java.util.Map<Integer,PlayerGraphics.Page> pages){
+        if(PlayerGpu.projectLayerVersion()<1||!("egret.layerBake".equals(action)||"egret.layerRelease".equals(action)||"egret.layerReady".equals(action)))return false;
+        boolean bake="egret.layerBake".equals(action),ready="egret.layerReady".equals(action);
+        if(packet==null||packet.length<(bake?48:16)||packet.length>WorldProjectPacket.LAYER_WIRE_LIMIT||(!bake&&packet.length!=16))return false;
+        if(ready&&(packet[0]!=76||packet[1]!=82||packet[2]!=68||packet[3]!=49||packet[4]!=16))return false;
+        final int requested=epoch;return hostServices.startLayer(id,packet,(bytes,reply)->beginLayer(requested,bake,ready,bytes,pages,reply));
+    }
+    private Runnable beginLayer(int requested,boolean bake,boolean ready,byte[] packet,java.util.Map<Integer,PlayerGraphics.Page> pages,ProjectHostServices.Reply reply){
+        if(!layerSession){layerSession=true;layerReadyEpoch=epoch;}
+        java.util.concurrent.atomic.AtomicBoolean canceled=new java.util.concurrent.atomic.AtomicBoolean();
+        long deadline=SystemClock.elapsedRealtime()+30000;
+        Runnable scheduleLayer=new Runnable(){@Override public void run(){
+            if(canceled.get())return;
+            if(ending||surface==null||requested!=epoch){reply.reject("Native retained layer context retired");return;}
+            if(!foreground||!gpuReady){
+                if(SystemClock.elapsedRealtime()>=deadline){reply.reject("Native retained layer owner unavailable");return;}
+                ui.postDelayed(this,16);return;
+            }
+            // Do not optimistically publish or cancel an operation once its
+            // native owner has received it. Closing retires the entire epoch.
+            surface.queueEvent(()->{
+                if(canceled.get())return;
+                int result=requested==epoch?(ready?graphics.layerReady():graphics.layerCommand(bake,packet,pages)):-1;
+                ui.post(()->{
+                    if(canceled.get())return;
+                    if(result!=0||requested!=epoch||ending||!foreground)reply.reject("Native retained layer operation refused or retired");
+                    else reply.resolve("{\"epoch\":"+requested+"}");
+                });
+            });
+        }};
+        scheduleLayer.run();return ()->{canceled.set(true);ui.removeCallbacks(scheduleLayer);};
+    }
+    private void prepareLayerPresentation(){
+        if(!layerSession||!scriptReady||!gpuReady||!foreground||ending||layerReadyEpoch==epoch||layerRecoveryRequested==epoch)return;
+        final int requested=epoch;layerRecoveryRequested=requested;
+        scripts.invoke("Promise.resolve(EgretPlayerProject.restoreLayers("+requested+"))"
+            +".then(()=>EgretNativePlayer.layerRecoveryReady("+requested+",true),"
+            +"()=>EgretNativePlayer.layerRecoveryReady("+requested+",false))");
+    }
+    void layerRecoveryReady(int token,boolean success){
+        if(ending||token!=epoch||layerRecoveryRequested!=token)return;
+        layerRecoveryRequested=-1;
+        if(!success){reportFailure("Native retained layer recovery failed");return;}
+        layerReadyEpoch=token;schedule();
+    }
     int windowControlsVersion(){
         return project!=null&&project.nativeWindowControls&&activity instanceof StandaloneWindowOwner&&android.os.Build.VERSION.SDK_INT>=30?1:0;
     }
@@ -398,7 +447,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         if (ending || scriptReady) return;
         scriptReady = true;
         scripts.invoke(foreground ? "EgretPlayerProject.resume()" : "EgretPlayerProject.pause()");
-        schedule();
+        prepareLayerPresentation();schedule();
     }
 
     void surfaceReady(int token) {
@@ -408,7 +457,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             // Invalidate an outstanding JS or native callback when a context is
             // replaced outside Activity lifecycle (e.g. the window loses EGL).
             if (contextAtLastReady != 0) {
-                epoch++;
+                epoch++;layerReadyEpoch=layerRecoveryRequested=-1;
                 if (scripts != null) scripts.discardGeometryBatches();
                 acknowledgedFrame = -1;
                 rejectedWorldFrame = null;
@@ -421,11 +470,11 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             contextAtLastReady = graphics.contexts;
         }
         gpuReady = true;
-        schedule();
+        prepareLayerPresentation();schedule();
     }
 
     private void schedule() {
-        if (!isPlaying() || !gpuReady || busy || scheduled || (benchmark != null && !benchmark.active())
+        if (!isPlaying() || !gpuReady || (layerSession&&layerReadyEpoch!=epoch) || busy || scheduled || (benchmark != null && !benchmark.active())
                 || (project.dynamicViewport && viewport == null)) return;
         scheduled = true;
         Choreographer.getInstance().postFrameCallback(tick);
@@ -433,7 +482,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     private void tick(long vsyncNs) {
         scheduled = false;
-        if (!isPlaying() || !gpuReady || busy || (project.dynamicViewport && viewport == null)) return;
+        if (!isPlaying() || !gpuReady || (layerSession&&layerReadyEpoch!=epoch) || busy || (project.dynamicViewport && viewport == null)) return;
         // Benchmark playback keeps its original deterministic cadence.
         if (benchmark == null && !framePacer.admit(vsyncNs)) { schedule(); return; }
         busy = true;
@@ -477,6 +526,11 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         scripts.frame(epoch, 0, -1, Integer.toUnsignedLong(rejected.id()));
     }
 
+    void deferredLayerFrame(int token){
+        if(token!=epoch||!isPlaying()||!busy||!layerSession)return;
+        busy=false;schedule();
+    }
+
     void drawn(int token, int frameId) {
         if (token != epoch || !isPlaying() || !busy) return;
         busy = false;
@@ -487,7 +541,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         // At most one frame is in flight. Only a successful draw in this epoch can be a delta base.
         acknowledgedFrame = Integer.toUnsignedLong(frameId);
-        if (project.dynamicViewport && scripts != null)
+        if ((project.dynamicViewport||layerSession) && scripts != null)
             scripts.invoke("EgretPlayerProject.confirmFrame(" + acknowledgedFrame + "," + token + ")");
         lastFrameId = frameId;
         frames++;

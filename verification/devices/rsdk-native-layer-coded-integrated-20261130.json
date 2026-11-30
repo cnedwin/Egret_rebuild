@@ -1,0 +1,279 @@
+{
+  "schemaVersion": 1,
+  "status": "passed",
+  "date": "2026-11-30",
+  "scope": "Windows NVIDIA RTX real GPU GLES3 over ANGLE native integrated renderer using standalone procedural and shared capture fixtures. No mobile or Metal assertion by this record.",
+  "baseMain": "a345a1451f93d592664d1cd078e39a9d258687cc",
+  "retainedLayerPhysicalSource": "220a9f4c99d9b5cd5146df0620f618bf9193c4a1",
+  "codedPhysicalSource": "ac40df95ced008dcab2ac9331cef49480c31d341",
+  "nativeProbeSha256": "6a5926db1b59b5f3e8964d1c2795f31b21288a742ea50d95c72d3b7e0050caf8",
+  "renderer": {
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  },
+  "records": [
+    {
+      "file": "windows-egl-coded-ui-results.json",
+      "sourceReceiptSha256": "a4276d1375bbfa6894e637c21b1c767c342d7b12356b4ab5f5e573e50ba338ad",
+      "operations": 18,
+      "probes": 20,
+      "refusals": 2,
+      "maximumChannelError": 1,
+      "exactRecoveredOrUnchanged": [
+        {
+          "name": "standalone-coded-repeat",
+          "reference": "standalone-coded",
+          "maximumAbsoluteError": 0
+        },
+        {
+          "name": "world-coded-repeat",
+          "reference": "world-coded",
+          "maximumAbsoluteError": 0
+        },
+        {
+          "name": "world-coded-recovery",
+          "reference": "world-coded",
+          "maximumAbsoluteError": 0
+        },
+        {
+          "name": "world-linear-again",
+          "reference": "world-linear",
+          "maximumAbsoluteError": 0
+        }
+      ],
+      "failedProbes": [],
+      "actualExtraPlaneBudgetRefusal": 3
+    },
+    {
+      "file": "windows-egl-layered-world-on-coded-results.json",
+      "sourceReceiptSha256": "118e871f7766780a9f54cdde007334efebe24b7a63d10745763e3337b60ff2dd",
+      "operations": 19,
+      "probes": 37,
+      "refusals": 2,
+      "maximumChannelError": 1,
+      "exactRecoveredOrUnchanged": [
+        {
+          "name": "world-layer-reuse",
+          "reference": "world-layered",
+          "maximumAbsoluteError": 0
+        },
+        {
+          "name": "world-recovery-reference",
+          "reference": "replacement-world-layer",
+          "maximumAbsoluteError": 0
+        },
+        {
+          "name": "recover-world-layer",
+          "reference": "world-recovery-reference",
+          "maximumAbsoluteError": 0
+        }
+      ],
+      "failedProbes": []
+    },
+    {
+      "file": "windows-egl-static-layer-on-coded-results.json",
+      "sourceReceiptSha256": "9a82687c1e288d4501550c0876aa625ba9f900336ba526a368610d90c4490bc6",
+      "operations": 26,
+      "probes": 30,
+      "refusals": 5,
+      "maximumChannelError": 1,
+      "exactRecoveredOrUnchanged": [
+        {
+          "name": "without-source",
+          "reference": "original",
+          "maximumAbsoluteError": 0
+        },
+        {
+          "name": "failed-keeps-old",
+          "reference": "original",
+          "maximumAbsoluteError": 0
+        },
+        {
+          "name": "recovered",
+          "reference": "overlap",
+          "maximumAbsoluteError": 0
+        }
+      ],
+      "failedProbes": [],
+      "actualBudget": [
+        {
+          "label": "16MiB target",
+          "status": 0,
+          "bytes": 16777216,
+          "ready": 1
+        },
+        {
+          "label": "32MiB target total",
+          "status": 0,
+          "bytes": 33554432,
+          "ready": 2
+        },
+        {
+          "label": "one more refused",
+          "status": 4,
+          "bytes": 33554432,
+          "ready": 2
+        },
+        {
+          "label": "replacement peak refused",
+          "status": 4,
+          "bytes": 33554432,
+          "ready": 2
+        },
+        {
+          "label": "first release",
+          "status": 0,
+          "bytes": 16777216,
+          "ready": 1
+        },
+        {
+          "label": "replacement now fits",
+          "status": 0,
+          "bytes": 16777216,
+          "ready": 1
+        },
+        {
+          "label": "second release",
+          "status": 0,
+          "bytes": 0,
+          "ready": 0
+        }
+      ]
+    },
+    {
+      "file": "windows-egl-spine-tint-results.json",
+      "sourceReceiptSha256": "6c6ccc090dfccd5e52aa670511894267c6056dc3c8fd0fe525ade82467fe3350",
+      "states": 9,
+      "probes": 36,
+      "refusals": 7,
+      "recoveries": 9,
+      "maximumChannelError": 1,
+      "failedProbes": []
+    },
+    {
+      "file": "windows-egl-layered-tint-integration-results.json",
+      "sourceReceiptSha256": "f3fb4bdd051c5b078c32bc44ae760fa473229e3640e93a786268b3fc4bec4711",
+      "operations": 9,
+      "probes": 12,
+      "refusals": 0,
+      "maximumChannelError": 1,
+      "exactRecoveredOrUnchanged": [
+        {
+          "name": "tint-world-recovery",
+          "reference": "tint-world-layer",
+          "maximumAbsoluteError": 0
+        }
+      ],
+      "failedProbes": []
+    }
+  ],
+  "combinedLayerTintOperations": [
+    {
+      "name": "tint-layer-bake",
+      "op": "bake",
+      "status": 0,
+      "bytes": 64,
+      "ready": 1,
+      "drawCalls": 0
+    },
+    {
+      "name": "tint-page-1",
+      "op": "upload",
+      "status": 0,
+      "bytes": 64,
+      "ready": 1,
+      "drawCalls": 0
+    },
+    {
+      "name": "tint-standalone-layer",
+      "op": "draw",
+      "status": 0,
+      "bytes": 64,
+      "ready": 1,
+      "drawCalls": 1,
+      "sha256": "53a45b4a3a95211ed9ee3f43f9d0c71acdc2a36cf933e0c9acf425455efd40ef",
+      "maxPixelError": 1,
+      "geometryBytes": 0,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 0,
+      "instanceDraws": 0,
+      "worldTriangles": 0,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tint-world-layer",
+      "op": "draw",
+      "status": 0,
+      "bytes": 64,
+      "ready": 1,
+      "drawCalls": 1,
+      "sha256": "c705453f039238a96a6467df02e4a06d1303fe5ac4679349705dbfa5e5bd422c",
+      "maxPixelError": 1,
+      "geometryBytes": 0,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 0,
+      "instanceDraws": 0,
+      "worldTriangles": 0,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tint-fresh-reset",
+      "op": "reset",
+      "status": 0,
+      "bytes": 0,
+      "ready": 0,
+      "drawCalls": 0
+    },
+    {
+      "name": "tint-layer-bake-recovery",
+      "op": "bake",
+      "status": 0,
+      "bytes": 64,
+      "ready": 1,
+      "drawCalls": 0
+    },
+    {
+      "name": "tint-page-1-recovery",
+      "op": "upload",
+      "status": 0,
+      "bytes": 64,
+      "ready": 1,
+      "drawCalls": 0
+    },
+    {
+      "name": "tint-world-recovery",
+      "op": "draw",
+      "status": 0,
+      "bytes": 64,
+      "ready": 1,
+      "drawCalls": 1,
+      "sha256": "c705453f039238a96a6467df02e4a06d1303fe5ac4679349705dbfa5e5bd422c",
+      "maxPixelError": 1,
+      "geometryBytes": 0,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 0,
+      "instanceDraws": 0,
+      "worldTriangles": 0,
+      "instanceTriangles": 0,
+      "sameAs": "tint-world-layer",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "name": "tint-layer-release",
+      "op": "release",
+      "status": 0,
+      "bytes": 0,
+      "ready": 0,
+      "drawCalls": 1
+    }
+  ]
+}

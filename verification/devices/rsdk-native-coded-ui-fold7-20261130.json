@@ -1,0 +1,734 @@
+{
+  "schemaVersion": 1,
+  "scope": "Physical Android trimmed-V8 CBR1 public per-game policy. Mode changes use new game sessions; exact same-owner toggles were separately tested on RTX. GPU timing and human input not claimed.",
+  "status": "passed",
+  "date": "2026-11-30T15:06:20.866Z",
+  "source": "ac40df95ced008dcab2ac9331cef49480c31d341",
+  "artifact": {
+    "bytes": 64708579,
+    "sha256": "36d2c2e8342b683b81f839efef69ca31dbcc841390a3c45bd21bcd68309a0ff2"
+  },
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true,
+    "input": "Android shell injected taps, not human input"
+  },
+  "cases": [
+    {
+      "name": "linear-standalone",
+      "state": {
+        "mode": "linear-standalone",
+        "phase": 0,
+        "nextMode": "linear-standalone",
+        "world": false,
+        "coded": false,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 186,
+      "residentPages": 0,
+      "geometryBytes": null,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "b0d975f4b3076b56429aa9eb52a9fb5f5d28ecc23e8bdef5e4b9ecd14c70cbc7",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              188,
+              0,
+              188
+            ],
+            "expected": [
+              188,
+              0,
+              188
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "coded-standalone",
+      "state": {
+        "mode": "coded-standalone",
+        "phase": 0,
+        "nextMode": "coded-standalone",
+        "world": false,
+        "coded": true,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 129,
+      "residentPages": 0,
+      "geometryBytes": null,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "d8961940707fe976904fea58980d28ecb12748b905ef08509a2d39b7464ef451",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              128,
+              0,
+              127
+            ],
+            "expected": [
+              128,
+              0,
+              127
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "coded-mesh-vertex-light",
+      "state": {
+        "mode": "coded-standalone",
+        "phase": 1,
+        "nextMode": "coded-standalone",
+        "world": false,
+        "coded": true,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 693,
+      "residentPages": 1,
+      "geometryBytes": null,
+      "uploads": 1,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "a26c26b2c330a8874220895dc73c7a68915b6fee02cafabca2567c85fa950fd3",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              68,
+              128,
+              127
+            ],
+            "expected": [
+              68,
+              128,
+              127
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "coded-world",
+      "state": {
+        "mode": "coded-world",
+        "phase": 0,
+        "nextMode": "coded-world",
+        "world": true,
+        "coded": true,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 122,
+      "residentPages": 0,
+      "geometryBytes": 296,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "60fd89b77d3ae92765c441b6052eb845d15a189c0f87dbe023b305aa8771de28",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              128,
+              0,
+              127
+            ],
+            "expected": [
+              128,
+              0,
+              127
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "coded-world-recovery",
+      "state": {
+        "mode": "coded-world",
+        "phase": 0,
+        "nextMode": "coded-world",
+        "world": true,
+        "coded": true,
+        "post": false
+      },
+      "contexts": 2,
+      "frames": 543,
+      "residentPages": 0,
+      "geometryBytes": null,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "60fd89b77d3ae92765c441b6052eb845d15a189c0f87dbe023b305aa8771de28",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              128,
+              0,
+              127
+            ],
+            "expected": [
+              128,
+              0,
+              127
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "post-world-control",
+      "state": {
+        "mode": "coded-world",
+        "phase": 1,
+        "nextMode": "coded-world",
+        "world": true,
+        "coded": true,
+        "post": true
+      },
+      "contexts": 2,
+      "frames": 1106,
+      "residentPages": 0,
+      "geometryBytes": 296,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "db4a6ead934b40e5886abff2e67831b211d7970ae04292b65cb0007b1548d765",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              208
+            ],
+            "expected": null,
+            "tolerance": null,
+            "delta": null
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              0,
+              0,
+              208
+            ],
+            "expected": null,
+            "tolerance": null,
+            "delta": null
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "post-coded-hud",
+      "state": {
+        "mode": "coded-world",
+        "phase": 2,
+        "nextMode": "coded-world",
+        "world": true,
+        "coded": true,
+        "post": true
+      },
+      "contexts": 2,
+      "frames": 1672,
+      "residentPages": 0,
+      "geometryBytes": 296,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "4deb08936b857ddc7bf5fa0699447793884d5cf13895e85aac2069d06af1799a",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              208
+            ],
+            "expected": [
+              0,
+              0,
+              208
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              128,
+              0,
+              104
+            ],
+            "expected": [
+              128,
+              0,
+              104
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "post-coded-hud-recovery",
+      "state": {
+        "mode": "coded-world",
+        "phase": 2,
+        "nextMode": "coded-world",
+        "world": true,
+        "coded": true,
+        "post": true
+      },
+      "contexts": 3,
+      "frames": 2084,
+      "residentPages": 0,
+      "geometryBytes": null,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "4deb08936b857ddc7bf5fa0699447793884d5cf13895e85aac2069d06af1799a",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              208
+            ],
+            "expected": [
+              0,
+              0,
+              208
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              128,
+              0,
+              104
+            ],
+            "expected": [
+              128,
+              0,
+              104
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    },
+    {
+      "name": "linear-world",
+      "state": {
+        "mode": "linear-world",
+        "phase": 0,
+        "nextMode": "linear-world",
+        "world": true,
+        "coded": false,
+        "post": false
+      },
+      "contexts": 1,
+      "frames": 128,
+      "residentPages": 0,
+      "geometryBytes": 296,
+      "uploads": 0,
+      "releases": 0,
+      "pixels": {
+        "logical": [
+          32,
+          24
+        ],
+        "cropSize": [
+          1335,
+          1001
+        ],
+        "surfaceSha256": "368b2b2e493dc58b52083ac2c6edb4155f29ebff2232e9a673441bacb9bdfb37",
+        "probes": [
+          {
+            "logical": [
+              1,
+              1
+            ],
+            "physical": [
+              642,
+              141
+            ],
+            "actual": [
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255
+            ],
+            "tolerance": 3,
+            "delta": 0
+          },
+          {
+            "logical": [
+              3,
+              3
+            ],
+            "physical": [
+              726,
+              224
+            ],
+            "actual": [
+              188,
+              0,
+              188
+            ],
+            "expected": [
+              188,
+              0,
+              188
+            ],
+            "tolerance": 3,
+            "delta": 0
+          }
+        ],
+        "maximumChannelError": 0
+      }
+    }
+  ],
+  "health": [
+    {
+      "at": "2026-11-30T15:06:21.776Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T15:06:40.966Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T15:07:00.451Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    },
+    {
+      "at": "2026-11-30T15:07:22.025Z",
+      "awake": true,
+      "keyguard": false,
+      "stayOn": "15"
+    }
+  ],
+  "checks": {
+    "uniqueStates": 7,
+    "assertedRgbProbes": 16,
+    "referenceOnlyProbes": 2,
+    "maximumChannelError": 0,
+    "recoveryEqualities": [
+      [
+        "coded-world",
+        "coded-world-recovery"
+      ],
+      [
+        "post-coded-hud",
+        "post-coded-hud-recovery"
+      ]
+    ]
+  },
+  "limitations": [
+    "Actual physical Android native Release, shell injected not human input.",
+    "Per-game physical mode changes use new sessions; exact same-owner switching evidence is separate Windows native GLES.",
+    "Two reference-only post pixels not independently asserted; not all pixels have been compared to original game.",
+    "No GPU timing or Apple/Harmony phone acceptance."
+  ]
+}

@@ -15,6 +15,10 @@ export async function openEngineProject(definition, host, {
   const tintAdmitted=spineTintScreen===true&&host.sharedGameCapabilities?.includes('ui.spineTintScreen')===true;
   const native = {projectFrameVersion: () => tintAdmitted ? 8 : clipAdmitted ? 7 : subtreeEffects || maskAdmitted ? 6 : 0, projectMaskVersion:()=>maskAdmitted ? 1 : 0, projectClipVersion:()=>clipAdmitted ? 1 : 0, projectTintVersion:()=>tintAdmitted?1:0, state: value => state(JSON.parse(value)), editorHost:host.host};
   if (host.audio) native.playSound = name => host.audio.play(name);
+  const wantsLayers=definition.requires?.includes('ui.staticLayers')===true;
+  if(wantsLayers&&(typeof host.createStaticLayers!=='function'||(transparentStage&&
+    (!definition.requires?.includes('ui.staticLayersWorldHud')||!host.sharedGameCapabilities?.includes('ui.staticLayersWorldHud')))))
+    throw Error('Native retained layers require standalone 2D or admitted composable layered HUD');
   const project = createPlayerProject(definition, native, undefined, services => ({
     ...services,
     assets: host.assets,
@@ -23,7 +27,8 @@ export async function openEngineProject(definition, host, {
     ...(host.images && {images:host.images}),
     ...(host.text && {text:host.text}),
     ...(host.audio && {audio: host.audio}),
-    ...(host.network && {network: host.network})
+    ...(host.network && {network: host.network}),
+    ...(wantsLayers&&{staticLayers:host.createStaticLayers(project.layerPages)})
   }), true, raster, {transparentStage,maxPageSlot:projectPageLimit});
   let opened = false;
   // Before open returns, the outer host has not yet acquired the game object.
@@ -38,7 +43,7 @@ export async function openEngineProject(definition, host, {
     const started = clock();
     const width = definition.width, height = definition.height;
     return {
-      width, height, pages: project.currentPages(), currentPages: project.currentPages,
+      width, height,...(definition.blendSpace==="srgb"&&{blendSpace:"srgb"}), pages: project.currentPages(), currentPages: project.currentPages,
       capture: () => project.capture(Math.max(0, clock() - started)),
       input: project.input, pause: project.pause, resume: project.resume,
       async close() {
