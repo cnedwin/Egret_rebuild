@@ -101,6 +101,8 @@ declare module '@egret/native-world3d' {
     readonly composablePost?: true;
     /** Independent per-use texture samplers (v8). */
     readonly composableSamplers?: true;
+    /** Independent bounded overflow point light lists (v10, requires composableLighting). */
+    readonly composableTiledLights?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -134,6 +136,8 @@ declare module '@egret/native-world3d' {
       composablePost?:boolean;
       /** Requires composableWorld3D and runtime version 8. */
       composableSamplers?:boolean;
+      /** Requires composableLighting and runtime version 10. */
+      composableTiledLights?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

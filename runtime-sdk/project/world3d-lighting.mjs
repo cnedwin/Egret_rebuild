@@ -28,13 +28,39 @@ function shadowMatrix(light) {
   return mat4Multiply(new Float32Array(16), projection, view);
 }
 
+/** Record exact camera-selected point lists, not an application-side light budget. */
+export function validateTiledPoints(list) {
+  const rangeFits=light=>Number.isFinite(light.range) && light.range>=0 && Number.isFinite(Math.fround(light.range)) && (light.range===0 || Math.fround(light.range)>0);
+  if([...list.pointLights,...list.tiledPointLights].some(light=>!rangeFits(light)))refuse('point range cannot be represented in the native light row');
+  if(list.stats.lightsDropped || list.pointLights.length>8 || list.tiledPointLights.length>256 ||
+      (list.tiledPointLights.length && list.pointLights.length!==8) ||
+      [...list.pointLights,...list.tiledPointLights].some(light=>light.castShadow) ||
+      list.tiledPointLights.some(light=>!(light.range>0))) refuse('unsupported tiled lights or point shadows');
+}
+
+/** TIL1 preserves overflow points for the main and, when active, independent mirror camera. */
+export function encodeTiledLightLane(main,mirror) {
+  validateTiledPoints(main);if(mirror)validateTiledPoints(mirror);
+  const samePoints=(a,b)=>a.length===b.length && a.every((p,i)=>p===b[i]);
+  if(!main.tiledPointLights.length && (!mirror || (!mirror.tiledPointLights.length && samePoints(main.pointLights,mirror.pointLights))))return undefined;
+  const lists=[main.tiledPointLights,mirror?.pointLights??[],mirror?.tiledPointLights??[]];
+  const bytes=new Uint8Array(20+28*lists.reduce((n,list)=>n+list.length,0)),v=new DataView(bytes.buffer);
+  [0x314c4954,lists[0].length,Number(Boolean(mirror)),lists[1].length,lists[2].length].forEach((n,i)=>v.setUint32(4*i,n,true));
+  let at=20;
+  for(const list of lists)for(const light of list){
+    store(v,at,light.matrixWorld.subarray(12,15));store(v,at+12,[light.range,...light.color.map(c=>c*light.intensity)],true);at+=28;
+  }
+  return bytes;
+}
+
 /** Keep the ordinary envelope unchanged. LIT1 follows its draw table and describes the same game tick. */
-export function planWorldLighting(scene, list, shadows, allowTransparent = false) {
+export function planWorldLighting(scene, list, shadows, allowTransparent = false, allowTiled = false) {
   const fog = scene.fog, points = list.pointLights;
   const sun = list.directionalLights[0], fill = list.directionalLights[1];
   if (fog && fog.kind !== 'exponential') refuse('expected exponential fog');
-  if (list.directionalLights.length > 2 || list.spotLights.length || list.tiledPointLights.length ||
+  if (list.directionalLights.length > 2 || list.spotLights.length || (!allowTiled && list.tiledPointLights.length) ||
       list.stats.lightsDropped || points.length > 8) refuse('unsupported lights');
+  if(allowTiled)validateTiledPoints(list);
   if (shadows && (!Number.isInteger(shadows.mapSize) || shadows.mapSize < 64 || shadows.mapSize > 2048 ||
       (shadows.mapSize & (shadows.mapSize - 1)) !== 0)) refuse('invalid shadow map size');
   if (shadows && (fill?.castShadow || points.some(light => light.castShadow))) refuse('only one directional shadow map');

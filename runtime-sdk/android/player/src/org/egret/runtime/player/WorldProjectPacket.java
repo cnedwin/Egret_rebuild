@@ -129,23 +129,27 @@ final class WorldProjectPacket {
         if (data.getInt(0) == MIXED_STREAM_MAGIC && length != 0) return -1;
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
-            int blocks=data.getInt(start+8),last=0,cursor=start+16;
-            if(blocks<1 || blocks>5)return -1;
+            int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1;
+            boolean reflected=false;
+            if(blocks<1 || blocks>6)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x314c4954?10:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
                     if(!validLighting(data,cursor,cursor+n,count))return -1;
+                    directCount=data.getInt(cursor+4);
                     int size=data.getInt(cursor+8);
                     if(size!=0 && data.getFloat(cursor+36)>size*.5f)return -1;
                 }else if(order==4){
                     // Reflection owns a private target, not an imported page.
                     if(!validReflectionEnvelope(data,cursor,n,count))return -1;
+                    reflected=true;
                 }else if(order==5 && !validMaterialMaps(data,cursor,n,count))return -1;
                 else if(order==6 && !validPost(data,cursor,n))return -1;
                 else if(order==7 && !validSamplers(data,cursor,n,count))return -1;
+                else if(order==10 && !validTiledLights(data,cursor,n,directCount,reflected))return -1;
                 cursor+=n;last=order;
             }
             return last>=4 && cursor==hud?start:-1;
@@ -175,6 +179,19 @@ final class WorldProjectPacket {
         int shadowSize=data.getInt(start+8);
         if (data.getInt(0) == COMPOSABLE_STREAM_MAGIC && shadowSize!=0 && data.getFloat(start+36)>shadowSize*.5f) return -1;
         return start;
+    }
+
+    private static boolean validTiledLights(ByteBuffer data,int start,int length,int direct,boolean reflected){
+        if(length<20 || direct<0)return false;
+        int main=data.getInt(start+4),flags=data.getInt(start+8),mirrorDirect=data.getInt(start+12),mirrorTiled=data.getInt(start+16);
+        if(main<0 || main>256 || flags<0 || flags>1 || (flags==1)!=reflected || mirrorDirect<0 || mirrorDirect>8 || mirrorTiled<0 || mirrorTiled>256 ||
+            (flags==0 && (mirrorDirect!=0 || mirrorTiled!=0)) || (main!=0 && direct!=8) || (mirrorTiled!=0 && mirrorDirect!=8) ||
+            length!=20+28*(main+mirrorDirect+mirrorTiled))return false;
+        for(int row=0;row<main+mirrorDirect+mirrorTiled;row++)for(int lane=0;lane<7;lane++){
+            float n=data.getFloat(start+20+28*row+4*lane);
+            if(!Float.isFinite(n) || (lane>=3 && n<0) || (lane==3 && (row<main || row>=main+mirrorDirect) && n==0))return false;
+        }
+        return true;
     }
 
     private static boolean validMaterialMaps(ByteBuffer data,int start,int length,int count){

@@ -48,6 +48,10 @@ uniform float fogDensity;
 uniform int pointCount;
 uniform vec4 pointAt[8];
 uniform vec3 pointColor[8];
+// Physical viewport tile table: x/y tile count, tile size, overflow point count.
+uniform vec4 tiledGrid;
+uniform highp sampler2D tiledLights;
+vec4 tiledTexel(int i) {return texelFetch(tiledLights,ivec2(i%512,i/512),0); }
 uniform mat4 lightMatrix;
 uniform vec3 shadowParams; // depth bias, normal bias, filter radius in tile UVs
 uniform bool receiveShadow;
@@ -130,6 +134,22 @@ void main() {
         float w = range > 0.0 ? clamp(1.0-pow(dist/range,4.0),0.0,1.0) : 1.0;
         result += directLight(base, diffuse, roughness, metallic, n, v, delta / max(dist,0.0001),
                               pointColor[i] * (w*w/max(dist*dist,0.0001)));
+    }
+    if(tiledGrid.w>0.0) {
+        ivec2 tile=clamp(ivec2(gl_FragCoord.xy/tiledGrid.z),ivec2(0),ivec2(tiledGrid.xy)-1);
+        vec2 head=tiledTexel(512+tile.y*int(tiledGrid.x)+tile.x).xy;
+        int first=int(head.x),count=int(head.y);
+        for(int k=0;k<32;k++) {
+            if(k>=count)break;
+            int slot=first+k,light=int(tiledTexel(4608+slot/4)[slot%4]);
+            vec4 point=tiledTexel(light*2);
+            vec3 delta=point.xyz-worldPosition;
+            float dist=length(delta);
+            if(dist>=point.w)continue;
+            float w=clamp(1.0-pow(dist/point.w,4.0),0.0,1.0);
+            result+=directLight(base,diffuse,roughness,metallic,n,v,delta/max(dist,0.0001),
+                tiledTexel(light*2+1).rgb*(w*w/max(dist*dist,0.0001)));
+        }
     }
 #else
     result += moon;

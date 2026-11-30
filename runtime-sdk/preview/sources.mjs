@@ -42,7 +42,7 @@ for (const file of ['game.mjs','main.mjs','project.json','index.html'])
 // every native kit; the pinned original game and its assets remain caller inputs.
 for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
   common.add('runtime-sdk/examples/shared-game/' + file);
-for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-composable-particles.md','rsdk-native-composable-reflection.md','rsdk-native-composable-samplers.md','rsdk-native-alpha-mask.md','rsdk-shared-game-entry.md',
+for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-composable-particles.md','rsdk-native-composable-reflection.md','rsdk-native-composable-samplers.md', 'rsdk-native-composable-tiled-lights.md','rsdk-native-alpha-mask.md','rsdk-shared-game-entry.md',
   'android-project-player.md', 'native-portable-project.md', 'runtime-sdk-harmonyos.md', 'native-network-production.md'])
   common.add('knowledge-base/' + language + '/docs/' + file);
 // The campaign adapter reads the original game's checkout at build time.

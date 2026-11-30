@@ -74,8 +74,8 @@ export function isNativeReflectionMap(material) {
 export function isDisabledReflection(material) {
   return Boolean(material.reflectionStrength===0 && isNativeReflectionMap(material));
 }
-function sameLights(a,b) {
-  return ['directionalLights','pointLights','spotLights','tiledPointLights'].every(key=>same(a[key],b[key])) &&
+function sameLights(a,b,tiledLights=false) {
+  return (tiledLights ? ['directionalLights','spotLights'] : ['directionalLights','pointLights','spotLights','tiledPointLights']).every(key=>same(a[key],b[key])) &&
     ['ambient','hemisphereSky','hemisphereGround'].every(key=>same(a[key],b[key]));
 }
 function sameConfig(a,b) {
@@ -100,7 +100,7 @@ function sameDraw(a,b) {
 /** Capture a single planar reflector without mutating the main scene's visibility,
  * draw order or lighting. Only an acknowledged previous state may authorize reuse.
  * The refresh block is the same original tick for native geometry recovery. */
-export function createWorldReflectionPlanner({composable=false}={}) {
+export function createWorldReflectionPlanner({composable=false,tiledLights=false}={}) {
   // Separate camera-specific collectors own independent automatic groups; explicitly
   // authored draw identities can still share resident geometry, palettes and rows.
   const mirrorList=new RenderList3D();mirrorList.autoInstanceThreshold=composable?8:0;
@@ -130,7 +130,7 @@ export function createWorldReflectionPlanner({composable=false}={}) {
     const pass=mirror.createPass(camera,hidden);
     mirrorList.build(scene,mirror.camera,pass);
     if(!composable&&mirrorList.transparent.length)refuse('transparent mirror draws are not supported');
-    if(!sameLights(main.list,mirrorList))refuse('mirror must reuse the main lighting environment');
+    if(!sameLights(main.list,mirrorList,tiledLights))refuse('mirror must reuse the main lighting environment');
     const ordinary=new Map(),mirrorOnly=[],mirrorDraws=[];
     for(let index=0;index<mainCount;index++) {
       if(lighting&&(lighting[start+index]&8))continue;
@@ -159,6 +159,6 @@ export function createWorldReflectionPlanner({composable=false}={}) {
     const block=encodeReflectionPlan({...common,contentFrame:state.contentFrame,update});
     const refreshBlock=update?block:encodeReflectionPlan({...common,contentFrame:frameId,update:true});
     return {items,lighting:extendLighting(scene,lighting,mainCount,mirrorOnly,shadows),receivers:new Set(receivers.map(r=>r.index)),
-      block,refreshBlock,state,refreshState};
+      block,refreshBlock,state,refreshState,pointList:tiledLights?mirrorList:undefined};
   };
 }

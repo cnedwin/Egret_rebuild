@@ -21,6 +21,7 @@ struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
     float4 pointAt[8], pointColor[8];
     uint pointCount;
+    uint4 tiledGrid;
 };
 struct WorldShadowParams { float4x4 matrix; float4 factors; };
 struct WorldVaryings {
@@ -111,6 +112,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               texture2d<float> mirrorTexture [[texture(6)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
                               constant WorldShadowParams &shadow [[buffer(3)]],
+                              const device float4 *tiles [[buffer(4)]],
                               sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
                               sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
                               sampler occlusionSampler [[sampler(5)]]) {
@@ -153,6 +155,17 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
             float weight=range>0.0f?clamp(1.0f-pow(distance/range,4.0f),0.0f,1.0f):1.0f;
             result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(distance,0.0001f),
                 lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
+        }
+        if(lights.tiledGrid.w){
+            uint2 at=min(uint2(in.clip.xy/float(lights.tiledGrid.z)),lights.tiledGrid.xy-1);
+            uint2 head=uint2(tiles[512+at.y*lights.tiledGrid.x+at.x].xy);
+            for(uint k=0;k<32 && k<head.y;k++){
+                uint slot=head.x+k, index=uint(tiles[4608+slot/4][slot%4]);
+                float4 point=tiles[index*2];float3 delta=point.xyz-in.location;
+                float d=length(delta);if(d>=point.w)continue;
+                float weight=clamp(1.0f-pow(d/point.w,4.0f),0.0f,1.0f);
+                result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(d,0.0001f),tiles[index*2+1].rgb*(weight*weight/max(d*d,0.0001f)));
+            }
         }
         if (p.reflectionFactors.x > 0.0f) {
             // World3D's mirror camera flips screen X; Metal's texture origin

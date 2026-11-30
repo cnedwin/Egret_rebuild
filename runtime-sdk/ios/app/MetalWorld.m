@@ -30,6 +30,7 @@ typedef struct {
     vector_float4 fogColorDensity, fillDirection, fillColor;
     vector_float4 pointAt[8], pointColor[8];
     uint32_t pointCount;
+    vector_uint4 tiledGrid;
 } WorldLighting;
 typedef struct { matrix_float4x4 matrix; vector_float4 factors; } WorldShadowParams;
 typedef struct { vector_float4 bloom; uint32_t extract; } PostDownParams;
@@ -64,6 +65,8 @@ static vector_float4 direction(const float value[3]) {
     id<MTLRenderPipelineState> _postComposeLdrPipeline, _postFxaaPipeline;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
+    id<MTLBuffer> _tiledMain,_tiledMirror;
+    uint64_t _tiledMainRevision,_tiledMirrorRevision;
     id<MTLTexture> _depth, _shadowDepth, _emptyShadow, _reflectionColor, _reflectionDepth, _postScene, _postLdr;
     uint32_t _reflectionId, _reflectionVersion, _reflectionContentFrame, _pendingReflectionContentFrame;
     BOOL _reflectionValid, _pendingReflection;
@@ -505,6 +508,7 @@ static vector_float4 direction(const float value[3]) {
     const EgretWorldPost *post=egret_world3d_get_post(decoder);
     BOOL sceneLinear=post!=NULL;
     const EgretReflection3D *reflection = egret_world3d_get_reflection(decoder);
+    if(!reflection || !egret_world3d_get_tiled_lights(decoder,1))_tiledMirror=nil;
     // Trim all mismatched owners before allocating the newly admitted combined layout.
     if (_reflectionColor && (!reflection || _reflectionId!=reflection->target_id || _reflectionVersion!=reflection->target_version || _reflectionColor.width!=reflection->width || _reflectionColor.height!=reflection->height)) {
         _reflectionColor=nil; _reflectionDepth=nil; _reflectionValid=NO;
@@ -647,22 +651,38 @@ static vector_float4 direction(const float value[3]) {
     params.ambient = direction(world->ambient);
     WorldLighting lights = {0};
     const EgretLighting3D *light = egret_world3d_get_lighting(decoder);
+    const EgretTiledLights3D *tiled=egret_world3d_get_tiled_lights(decoder,mirror?1:0);
     if (light) {
         lights.fogColorDensity = direction(light->fog_color);
         lights.fogColorDensity.w = light->fog_density;
         lights.fillDirection = direction(light->fill_direction);
         lights.fillColor = direction(light->fill_color);
-        lights.pointCount = light->point_count;
+        lights.pointCount = tiled?tiled->direct_count:light->point_count;
+        const float (*points)[7]=tiled?tiled->direct:light->points;
         if (lights.pointCount > 8) {
             [encoder endEncoding];
             if (error) *error = worldError(@"Invalid World3D point light count");
             return NO;
         }
         for (uint32_t i=0;i<lights.pointCount;i++) {
-            lights.pointAt[i] = (vector_float4){light->points[i][0],light->points[i][1],light->points[i][2],light->points[i][3]};
-            lights.pointColor[i] = direction(&light->points[i][4]);
+            lights.pointAt[i] = (vector_float4){points[i][0],points[i][1],points[i][2],points[i][3]};
+            lights.pointColor[i] = direction(&points[i][4]);
         }
     }
+    id<MTLBuffer> table=mirror?_tiledMirror:_tiledMain;
+    uint64_t oldRevision=mirror?_tiledMirrorRevision:_tiledMainRevision;
+    if(tiled && tiled->tiled_count){
+        if(tiled->tiled_count>256 || tiled->float_count!=512*17*4 || !tiled->texels ||
+            !tiled->tiles_x || !tiled->tiles_y || !tiled->tile_size){[encoder endEncoding];if(error)*error=worldError(@"Invalid tiled light descriptor");return NO;}
+        lights.tiledGrid=(vector_uint4){tiled->tiles_x,tiled->tiles_y,tiled->tile_size,tiled->tiled_count};
+        // The queue may still be reading previous table bytes. New revisions
+        // get a new immutable shared buffer instead of mutating in-flight data.
+        if(!table || oldRevision!=tiled->revision){table=[_device newBufferWithBytes:tiled->texels length:tiled->float_count*sizeof(float) options:MTLResourceStorageModeShared];}
+        if(!table){[encoder endEncoding];if(error)*error=worldError(@"Cannot allocate tiled point lights");return NO;}
+    } else table=nil;
+    if(mirror){_tiledMirror=table;_tiledMirrorRevision=tiled?tiled->revision:0;}
+    else {_tiledMain=table;_tiledMainRevision=tiled?tiled->revision:0;}
+    [encoder setFragmentBuffer:table?:_whiteInstanceColor offset:0 atIndex:4];
     [encoder setFragmentBytes:&lights length:sizeof(lights) atIndex:2];
     WorldShadowParams shadowParams={0};
     if(shadow){

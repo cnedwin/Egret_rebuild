@@ -17,6 +17,9 @@ mod reflection_target;
 use reflection_target::ReflectionTarget;
 use crate::world_frame::reflection::ReflectionPlan;
 use crate::project_color::decode_srgb;
+#[path = "world_tiled_gles.rs"]
+mod tiled_gles;
+use tiled_gles::TiledTexture;
 
 /// The Android portable adapter negotiates this GLES packet/material profile
 /// independently of the 2D packet revision. No GL context is required.
@@ -35,7 +38,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 8 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 10 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -330,6 +333,7 @@ struct WorldProgram {
 struct LightUniforms {
     fill_direction: i32, fill_color: i32, fog_color: i32, fog_density: i32,
     point_count: i32, point_at: [i32; 8], point_color: [i32; 8],
+    tiled_grid:i32,
     shadow_matrix: i32, shadow_params: i32, receive_shadow: i32,
 }
 
@@ -354,17 +358,17 @@ impl WorldProgram {
             let u = LightUniforms {
                 fill_direction: loc(b"fillDirection\0"), fill_color: loc(b"fillColor\0"), fog_color: loc(b"fogColor\0"),
                 fog_density: loc(b"fogDensity\0"), point_count: loc(b"pointCount\0"), point_at: locations("pointAt"),
-                point_color: locations("pointColor"), shadow_matrix: loc(b"lightMatrix\0"), shadow_params: loc(b"shadowParams\0"),
+                point_color: locations("pointColor"),tiled_grid:loc(b"tiledGrid\0"), shadow_matrix: loc(b"lightMatrix\0"), shadow_params: loc(b"shadowParams\0"),
                 receive_shadow: loc(b"receiveShadow\0"),
             };
-            let depth = loc(b"shadowDepth\0");
-            if custom.is_none() && ([depth,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.point_count,u.shadow_matrix,
+            let depth = loc(b"shadowDepth\0");let tiled=loc(b"tiledLights\0");
+            if custom.is_none() && ([depth,tiled,u.tiled_grid,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.point_count,u.shadow_matrix,
                 u.shadow_params,u.receive_shadow].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1)) {
                 glDeleteProgram(program);
                 return None;
             }
             glUseProgram(program);
-            glUniform1i(depth, 3);
+            glUniform1i(depth, 3);glUniform1i(tiled,7);
             Some(u)
         } else { None };
         let pipeline = Self { lighting,
@@ -427,6 +431,7 @@ pub(crate) struct WorldPipeline {
     custom_programs: Vec<WorldProgram>,
     shadow: ShadowMap,
     reflection: ReflectionTarget,
+    tiled:[TiledTexture;2],
     meshes: BTreeMap<u32, Mesh>,
     pub(super) confirmed: Option<(u32, u32)>,
 }
@@ -434,7 +439,7 @@ pub(crate) struct WorldPipeline {
 impl WorldPipeline {
     pub fn create() -> Self {
         Self { samplers:Default::default(), programs: Default::default(), instance_programs:Default::default(), instance_rows:BTreeMap::new(),
-            instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), meshes: BTreeMap::new(), confirmed: None }
+            instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), tiled:Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
     pub unsafe fn destroy(&self) {
@@ -443,6 +448,7 @@ impl WorldPipeline {
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
         self.reflection.destroy();
+        for table in &self.tiled{table.destroy();}
         for program in self.programs.iter().flatten().chain(self.instance_programs.iter().flatten()).chain(self.custom_programs.iter()) {
             glDeleteProgram(program.program);
         }
@@ -527,6 +533,7 @@ impl WorldPipeline {
             live
         });
         if let Some(plan)=&frame.reflection {self.reflection.commit(plan);}
+        for table in &mut self.tiled{table.commit();}
         self.confirmed = Some((frame.id, frame.format));
     }
 
@@ -565,8 +572,14 @@ impl WorldPipeline {
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
             if !rendered { return false; }
         }
+        // A single bounded table per physical camera, scoped to this renderer generation.
+        let extra=frame.tiled_lights.as_ref().map_or(&[][..],|lane|lane.main.as_slice());
+        if !self.tiled[0].prepare(extra,&frame.view_projection,physical){return false;}
+        if frame.reflection.is_none(){self.tiled[1].retire();}
         if let Some(plan)=&frame.reflection {
             if plan.update {
+                let extra=frame.tiled_lights.as_ref().and_then(|lane|lane.mirror.as_ref()).map_or(&[][..],|(_,extra)|extra.as_slice());
+                if !self.tiled[1].prepare(extra,&plan.view_projection,plan.key.size){return false;}
                 let [r,g,b,a]=frame.clear;
                 let clear=[decode_srgb(r) as f32,decode_srgb(g) as f32,decode_srgb(b) as f32,f32::from(a)/255.];
                 if !self.reflection.begin_update(plan,clear) {return false;}
@@ -588,6 +601,8 @@ impl WorldPipeline {
         let mut sampling=self.samplers.bindings();
         let skin=frame.format==SKIN_MAGIC||frame.batches.is_some();
         let lighting=&frame.lighting;
+        let direct=frame.tiled_lights.as_ref().map_or(lighting.points.as_slice(),|lane|lane.for_view(&lighting.points,mirror.is_some()).0);
+        let table=&self.tiled[usize::from(mirror.is_some())];
         let Some(base_program)=self.programs[usize::from(skin)+2*usize::from(lighting.enabled)].as_ref() else {return false;};
         let plan=frame.reflection.as_ref();
         glActiveTexture(TEXTURE0+4);
@@ -600,11 +615,12 @@ impl WorldPipeline {
                         (u.fog_color, lighting.fog_color)] {
                     glUniform3f(location, c[0], c[1], c[2]);
                 }
-                glUniform1i(u.point_count, lighting.points.len() as i32);
-                for (i,p) in lighting.points.iter().enumerate() {
+                glUniform1i(u.point_count, direct.len() as i32);
+                for (i,p) in direct.iter().enumerate() {
                     glUniform4f(u.point_at[i], p[0],p[1],p[2],p[3]);
                     glUniform3f(u.point_color[i], p[4],p[5],p[6]);
                 }
+                table.bind(white,u.tiled_grid);
                 let [bias, offset, radius] = lighting.shadow_params;
                 glUniform3f(u.shadow_params, bias, offset, radius / lighting.shadow_size.max(1) as f32);
                 glUniformMatrix4fv(u.shadow_matrix, 1, FALSE, lighting.shadow_matrix.as_ptr());
@@ -739,7 +755,7 @@ impl WorldPipeline {
                 instances.record_draw(mesh,None);
             }
         }
-        for unit in [4,5,6] {glActiveTexture(TEXTURE0+unit);glBindTexture(TEXTURE_2D,0);}
+        for unit in [4,5,6,7] {glActiveTexture(TEXTURE0+unit);glBindTexture(TEXTURE_2D,0);}
         glActiveTexture(TEXTURE0);
         glFrontFace(CCW);
         glDisable(CULL_FACE);

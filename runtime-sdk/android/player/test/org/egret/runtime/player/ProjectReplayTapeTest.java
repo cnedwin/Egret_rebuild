@@ -639,6 +639,20 @@ public final class ProjectReplayTapeTest {
         lit.putInt(overlay,0x3154494c).putInt(0,0x41443345).putInt(litHud,0x32524745);
         require(WorldProjectPacket.stageOffset(lit)==litHud);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
+        // TIL1 has independent bounded point rows; it adds no imported pages.
+        int fullLight=128+8*28+4,tiledLength=48,fxLength=16+8+fullLight+8+tiledLength;
+        ByteBuffer tiled=ByteBuffer.allocate(composable.limit()+fxLength).order(ByteOrder.LITTLE_ENDIAN);
+        tiled.put(composable.array(),0,overlay).position(overlay+fxLength);
+        tiled.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        tiled.putInt(16,(fxLength<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,fxLength).putInt(overlay+8,2);
+        int full=overlay+24,tileHeader=full+fullLight,tile=tileHeader+8;
+        tiled.putInt(overlay+16,0x3154494c).putInt(overlay+20,fullLight).putInt(full,0x3154494c).putInt(full+4,8);
+        tiled.putInt(tileHeader,0x314c4954).putInt(tileHeader+4,tiledLength).putInt(tile,0x314c4954).putInt(tile+4,1).putFloat(tile+32,3);
+        int[] tiledViews={0,0};WorldProjectPacket.visitTexturePages(tiled,p->tiledViews[0]+=p,p->tiledViews[1]+=p);
+        require(tiledViews[0]==9&&tiledViews[1]==24);
+        tiled.putFloat(tile+32,0);invalidBatch(()->WorldProjectPacket.visitTexturePages(tiled,p->{}));
+        tiled.putFloat(tile+32,1).putInt(tile+8,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(tiled,p->{}));
+        tiled.putInt(tile+8,0).putInt(tile+4,257);invalidBatch(()->WorldProjectPacket.visitTexturePages(tiled,p->{}));
         // A v4 typed auxiliary region keeps the final draw table and both
         // material texture views independently visible to the Android bridge.
         int materialBytes=8+2*12,fxBytes=16+8+materialBytes,mapHud=overlay+fxBytes;
