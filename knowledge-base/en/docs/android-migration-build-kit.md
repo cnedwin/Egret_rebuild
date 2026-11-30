@@ -21,6 +21,10 @@ node runtime-sdk/android/player/create-app.mjs --project <editable-game> --aar l
 
 Use Gradle 8.11.1, JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Supply `JAVA_HOME` and `ANDROID_HOME`. To build offline from an empty Gradle home, set `EGRET_ANDROID_MAVEN_REPO` to the absolute path of a prepared Maven repository containing the locked plugin and dependencies. The default repositories remain available when this variable is unset. Ship the permitted dependencies and their notices separately, or document where the customer obtains them. For Release, set EGRET_ANDROID_KEYSTORE to the absolute keystore path and set EGRET_ANDROID_KEY_ALIAS, EGRET_ANDROID_STORE_PASSWORD and EGRET_ANDROID_KEY_PASSWORD in the build environment. [Android packaging and signing](android-project-player.md)
 
+## Native networking
+
+The optional native HTTP/WSS provider uses the supplied player's project lifecycle and an explicit origin profile. The delivery kit includes the complete [native network production guide](native-network-production.md) in both languages, including the version 2 strict WSS policy, request and response limits, and the supported build commands. Keep the pinned network channel libraries and their manifest with the application when enabling networking; they are not required for offline games.
+
 ## Preserve the Android host when editing gameplay
 
 After changing the game, run the exporter from the kit. It builds the game once and identifies the resulting file tree by SHA-256. The returned path is an immutable game revision. Keep the Gradle application and its build directory between iterations.

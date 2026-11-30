@@ -153,9 +153,15 @@ try {
   await copy(path.resolve(values.aar), 'libs/egret-player.aar');
   await copy(path.join(root, player, 'verify-build-kit.mjs'), 'verify-build-kit.mjs');
   for (const [locale, label] of [['en', 'README.md'], ['Cns', 'README.zh-CN.md']]) {
+    // Keep the complete bilingual native network policy available without GitHub.
+    // Copy exact source bytes into the hashed delivery tree; the cross-links
+    // resolve because both knowledge-base relative paths are preserved.
+    const networkGuide = 'knowledge-base/' + locale + '/docs/native-network-production.md';
+    await copy(path.join(root, networkGuide), networkGuide);
     const markdown = (await readFile(path.join(root, 'knowledge-base', locale, 'docs/android-migration-build-kit.md'), 'utf8'))
       .replace('../../Cns/docs/android-migration-build-kit.md', 'README.zh-CN.md')
       .replace('../../en/docs/android-migration-build-kit.md', 'README.md')
+      .replace('(native-network-production.md)', '(' + networkGuide + ')')
       .replace('(android-project-player.md)', '(https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/' + locale + '/docs/android-project-player.md)');
     await writeFile(path.join(stage, label), markdown);
     files.push({path: label, sha256: createHash('sha256').update(markdown).digest('hex')});
