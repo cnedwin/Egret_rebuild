@@ -1,0 +1,93 @@
+{
+  "schema": "egret-android-rsdk-human-checks/1",
+  "date": "2026-11-30",
+  "device": {
+    "model": "Samsung Galaxy Z Fold7 (SM-F966U1)",
+    "os": "Android 17",
+    "apiLevel": 37,
+    "physical": true,
+    "deviceCount": 1
+  },
+  "build": {
+    "runtimeCommit": "51e70926910273bedb963311f8c9397d4b735a5b",
+    "abi": "arm64-v8a",
+    "scriptHost": "Javet 6.0.4, trimmed V8 15.8.62.52",
+    "renderer": "GLES3",
+    "playerAarSha256": "b3277b87dad2165fdf6fe44524ca64e7f8e65f46f04f11803d6fed05e8dd2bb2"
+  },
+  "ime": {
+    "probeApk": {
+      "bytes": 64337789,
+      "sha256": "cf1f9375f940cecd61b36e99e60e929280fb96e623f60a9dc344993cd7212f00"
+    },
+    "procedure": "Human input through the Android system keyboard; the controller opened the app and collected app-scoped events without injecting input.",
+    "requiredCases": [
+      {
+        "case": "single",
+        "status": "confirmed",
+        "matchesFixtureText": true,
+        "focus": 1,
+        "changes": 17,
+        "intermediateCjk": true
+      },
+      {
+        "case": "multiline",
+        "status": "confirmed",
+        "matchesFixtureText": true,
+        "focus": 1,
+        "changes": 3,
+        "intermediateCjk": true
+      },
+      {
+        "case": "cancel-after-typing",
+        "status": "canceled",
+        "focus": 1,
+        "changes": 1,
+        "intermediateCjk": true
+      }
+    ],
+    "additionalObservation": {
+      "case": "cancel-before-typing",
+      "status": "canceled",
+      "focus": 1,
+      "changes": 0,
+      "intermediateCjk": false,
+      "countedAsRequiredCase": false
+    },
+    "limits": "Intermediate CJK indicates that at least one change contained a Han character. Candidate selection and composing spans were not instrumented."
+  },
+  "audio": {
+    "scene": "Lantern Shadows, Act I",
+    "sourceCommit": "7b774670237666d73247cc793c55530f7f7c1e5f",
+    "releaseApk": {
+      "bytes": 95769827,
+      "sha256": "ae5ff186231fdc45a80d6e0e1349ea1f6b9905b656ac730e5f5085ecb46dc72a"
+    },
+    "listening": {
+      "source": "Human self-report after the controller opened Act I",
+      "requestedChecklist": [
+        "music and attack sound",
+        "individual mute controls",
+        "pause and resume",
+        "perceived interruptions or pops"
+      ],
+      "overallResponse": "一切正常，我认为是合格的",
+      "individualRatings": "not reported",
+      "outputRoute": "unspecified",
+      "acousticMeasurement": "none"
+    },
+    "mixer": {
+      "source": "Final sample of native PCM and voice counters during the same listening session",
+      "frames": 10955424,
+      "audibleFrames": 10727876,
+      "voicesStarted": 36,
+      "voicesReleased": 35,
+      "activeVoices": 1,
+      "refused": 0
+    }
+  },
+  "unverified": [
+    "Other handsets, keyboards and language combinations in #89",
+    "Audio output routes, Bluetooth and telephony interruptions, latency and idle power"
+  ]
+}
