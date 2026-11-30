@@ -60,7 +60,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
   const available = [...shared];
   available.push('host.textEditor');
   if(android||harmony)available.push('world3d.composableGlslHooks');
-  if(target!=='ios')available.push('world3d.composableCustomPost');
+  if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
   if (android) available.push(...androidEffects);
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');

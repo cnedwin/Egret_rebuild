@@ -58,6 +58,10 @@ JNIEXPORT jint JNICALL METHOD(worldComposableGlslHooksVersionNative)(JNIEnv *env
     return (jint)egret_renderer_world_composable_glsl_hooks_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(worldSceneScaleVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_scene_scale_version();
+}
+
 JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlong handle) {
     return (jlong)egret_renderer_world_geometry_bytes((EgretRenderer *)(intptr_t)handle);
 }

@@ -7,7 +7,7 @@ import { createHarmonyEditorMailbox } from './editor-mailbox.mjs';
 import { withSharedGameMedia } from '../project/shared-game-capabilities.mjs';
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, alphaMask = false, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, alphaMask = false, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableSceneScale=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -53,7 +53,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     // and explicit prepared-page paths which still work without Segmenter.
     runRasterAvailable:typeof globalThis.Intl?.Segmenter === 'function'
   })), 'HarmonyOS', {
-    advanced2D:true,alphaMask,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,
+    advanced2D:true,alphaMask,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableSceneScale,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
       ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : [])]
   });

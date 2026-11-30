@@ -23,6 +23,7 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     composableGlslHooks:Number.isInteger(globalThis.EgretHarmonyWorldComposableGlslHooksVersion)&&globalThis.EgretHarmonyWorldComposableGlslHooksVersion>=1,
     composableTiledLights:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=10,
     composableSsao:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=11,
+    composableSceneScale:Number.isInteger(globalThis.EgretHarmonyWorldSceneScaleVersion)&&globalThis.EgretHarmonyWorldSceneScaleVersion===1,
     composableCustomPost:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=11},
   globalThis.EgretHarmonyAudio);
 globalThis.EgretHarmonyHasAssets = Object.keys(manifest).length > 0;

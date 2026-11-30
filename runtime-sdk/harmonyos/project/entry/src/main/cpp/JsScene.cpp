@@ -136,6 +136,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_composable_version())), "publish composable capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldComposableGlslHooksVersion",
                     Number(egret_renderer_world_composable_glsl_hooks_version())),"publish trusted GLSL capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSceneScaleVersion",
+                    Number(egret_renderer_world_scene_scale_version())),"publish scene scale capability");
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;

@@ -115,6 +115,7 @@ declare module '@egret/native-world3d' {
     readonly composableTiledLights?: true;
     readonly composableSsao?: true;
     readonly composableCustomPost?: true;
+    readonly composableSceneScale?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -129,8 +130,10 @@ declare module '@egret/native-world3d' {
     trimResidentGeometry?():void;
   }
   /** Composite a native World3D view with the game's transparent HUD. Older hosts require EGR2. */
+  export interface NativeWorldSceneScale {readonly width:number;readonly height:number;readonly pixelWidth:number;readonly pixelHeight:number;}
+  export function nativeWorldSceneScale(viewport:Readonly<{width:number;height:number;pixelWidth:number;pixelHeight:number;pixelRatio:number}>,ratio:number):Readonly<NativeWorldSceneScale>;
   export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D;shadows?:{mapSize?:number};
-    reflection?:Readonly<{mirror:PlanarReflection3D;plane:ArrayLike<number>;hidden?:readonly Object3D[];refreshToken?:number}>;post?:NativeWorldPostOptions},
+    reflection?:Readonly<{mirror:PlanarReflection3D;plane:ArrayLike<number>;hidden?:readonly Object3D[];refreshToken?:number}>;post?:NativeWorldPostOptions;sceneScale?:NativeWorldSceneScale},
     options?:Readonly<{
       skinning?:boolean;
       /** E3DB is independently negotiated; requires residentGeometry and streamGeometry. */
@@ -155,6 +158,7 @@ declare module '@egret/native-world3d' {
       composableTiledLights?:boolean;
       composableSsao?:boolean;
       composableCustomPost?:boolean;
+      composableSceneScale?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

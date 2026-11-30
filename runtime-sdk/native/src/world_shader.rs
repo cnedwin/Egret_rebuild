@@ -301,6 +301,7 @@ pub(crate) struct WorldFxEnvelope<'a> {
     pub hook_draws:Option<&'a [u8]>,
     pub tiled:Option<&'a [u8]>,
     pub depth_post: Option<&'a [u8]>,
+    pub scene_scale: Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -314,7 +315,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 11 {
+        if count > 12 {
             return None;
         }
         let mut offset = HEADER;
@@ -334,6 +335,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"HKD1"=>9,
                 b"TIL1" => 10,
                 b"DPT1" => 11,
+                b"RSL1" => 12,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -358,6 +360,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 9 if block.len()>=16=>result.hook_draws=Some(block),
                 10 if block.len() >= 20 => result.tiled=Some(block),
                 11 if block.len() >= 160 => result.depth_post = Some(block),
+                12 if block.len()==24 => result.scene_scale=Some(block),
                 _ => return None,
             }
             last = order;

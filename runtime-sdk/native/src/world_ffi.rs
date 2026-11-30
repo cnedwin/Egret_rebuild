@@ -504,7 +504,7 @@ unsafe fn decode(
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
     // Metal has no GLSL compiler. A direct forged call must not bypass host admission.
-    if frame.hook_profile{return 1;}
+    if frame.hook_profile||frame.scene_scale.is_some(){return 1;} // Metal does not advertise the GLES scene-scale target.
     let reflection_size=frame.reflection.as_ref().map(|plan|plan.key.size);
     let ssao=frame.depth_post.as_ref().is_some_and(|p|p.ssao_active());
     if crate::project_target_budget::capacity_with_depth_post_targets([width,height],true,frame.lighting.shadow_size,reflection_size,frame.post.as_ref(),ssao,&[],&[]).is_none() { return 1; }

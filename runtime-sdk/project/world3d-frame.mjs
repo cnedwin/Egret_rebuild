@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {encodeWorldPost} from './world3d-post.mjs';
+import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
@@ -283,7 +284,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableSceneScale = false } = {}) {
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
@@ -297,6 +298,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     reject('composable reflection requires its own admitted lane');
   if (typeof composablePost!=='boolean' || (composablePost && !composable)) reject('composable post requires the composable frame');
   if (typeof composableSsao!=='boolean' || typeof composableCustomPost!=='boolean' || ((composableSsao||composableCustomPost)&&!composablePost)) reject('depth post requires the composable post frame');
+  if(typeof composableSceneScale!=='boolean'||(composableSceneScale&&!composablePost))reject('scene scale requires composable post');
   if (typeof composableSamplers!=='boolean' || (composableSamplers && !composable))
     reject('composable samplers require the composable frame');
   if (typeof composableAdvancedTransparency!=='boolean' || (composableAdvancedTransparency && !composable))
@@ -328,7 +330,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   list.autoInstanceThreshold = composable ? 8 : 0;
   let previous;
   let trimRequested = false;
-  function encode({ scene, camera, shadows, reflection, post }, hud, pages, epoch, previousFrameId, dataPages = pages) {
+  function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
@@ -352,6 +354,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (reflection!==undefined && !reflectionPlanner) reject('planar reflection opt-in required');
     if (post!==undefined && !composablePost) reject('scene-linear post opt-in required');
     if(post!==undefined && (!post||typeof post!=='object'||Array.isArray(post)))reject('invalid post options');
+    if(sceneScale!==undefined&&(!composableSceneScale||post===undefined))reject('scene scale requires its admitted post profile');
+    const sceneScaleLane=sceneScale===undefined?undefined:encodeWorldSceneScale(sceneScale);
     const {ssao,custom,...basePost}=post??{};
     if(ssao!==undefined&&!composableSsao)reject('SSAO post opt-in required');
     if(custom!==undefined&&!composableCustomPost)reject('custom depth post opt-in required');
@@ -422,11 +426,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     }
     const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
     const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane)){
+    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }

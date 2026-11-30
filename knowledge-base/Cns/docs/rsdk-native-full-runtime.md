@@ -84,3 +84,11 @@ E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性�
 便携工程清单可填写 `"nativeFrameRate": 30`（也支持 60、90、120）。未填写的工程保持现有宿主节奏。Android 使用实际 Choreographer 时间戳和单帧在途，跳过过早的显示回调而不额外推进游戏逻辑；暂停或上下文变更后不爆发式补交帧。录像／回放基准继续使用独立校准节奏。iOS 将目标传给 MetalKit；鸿蒙配置现有 Stage 定时器。这里是请求目标，不保证显示刷新率，也不能替代实测帧时。
 
 实体 Fold7 以同一组合场景、相同脚本哈希以及裁剪 V8 GLES3 AAR 做 30、60 目标的 ABBA 对照。30 帧预热后 180 样本的帧提交间隔 p95：30 目标为 35.779–36.080 ms，60 目标为 18.871–19.220 ms。四轮均通过静态复用、输入粒子变更、切后台恢复、清除，跨目标各状态的画面哈希一致。这证明可选帧节奏控制不改变渲染品质，并非固定负载性能、温控或功耗收益。三套导出器和 Java 截止时间回归通过，iOS 已生成目标配置，鸿蒙商用 SDK 未签名 HAP 构建通过；实体 iOS／鸿蒙节奏仍待测。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-frame-rate-20261130.json)。
+
+## 原生仅 3D 场景分辨率
+
+独立协商的 GLES 能力 `world3d.composableSceneScale` 是现有可组合场景线性后处理方案的可选能力。游戏通过 `nativeWorldSceneScale(viewport, ratio)` 根据测量得到的实际原生表面及每 DP 像素倍率计算有界的整数目标，将其作为当前 World3D 视图的 `sceneScale` 并在 `createPortableWorld3D` 中开启 `composableSceneScale: true`。倍率不能超过测量密度。RSL1 保留实际物理 HUD 尺寸，不一致的表面尺寸会被拒绝；未使用此选项的旧帧包不变。
+
+世界绘制、深度、分块光照、Bloom、SSAO 和自定义后处理在明确的场景目标中运行，FXAA 也在其中完成，然后以正确的 sRGB 插值写入物理分辨率的合成器。阴影图与反射目标保留各自声明的尺寸。SharedFrame2D 随后按物理分辨率绘制，包括裁剪和特效目标。预算同时计算场景局部的 RGBA16F、深度、Bloom、FXAA、AO 和 sRGB 解析目标以及全分辨率 HUD。仅调整场景分辨率不要求重传几何。同一帧的恢复采用已捕获的倍率，不再读取可变视口。不使用场景线性后处理的原生方案或 Metal 不声明这项能力。
+
+Windows RTX 5090 Laptop GPU 上的原生 GLES（ANGLE）使用自制夹具，在 144×96 物理输出上分别绘制 144×96 和 72×48 场景。后处理像素网格中相邻红色通道从 59、214、59、214 变为 124、124、190、190，物理分辨率一像素蓝色 HUD 边缘保持准确。半分辨率重复输出及三个重建上下文恢复输出均与原帧像素指纹一致，关闭缩放与原全尺寸输出一致。首次 640 字节几何批次之后，仅修改倍率的几何上传为零；实际物理尺寸不一致时拒绝该帧。同时验证了缩放后的 Bloom、FXAA、SSAO 与自定义调色组合，并在回到仅 HUD 后退休几何。Android／鸿蒙 GLES 源码目标交叉检查通过，Android SDK36 Java 及 JNI 分别完成编译和语法检查。这是受控原生 GLES 像素证据，并非手机真机、iOS Metal 或性能验收。公开夹具未引用原游戏素材。
