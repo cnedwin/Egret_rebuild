@@ -124,6 +124,8 @@ const EgretProjectFrame2D *egret_world3d_get_project_hud(const EgretWorld3D *wor
 const EgretLighting3D *egret_world3d_get_lighting(const EgretWorld3D *world);
 /* NULL when no directional tile exists, or the view was invalidated. */
 const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
+/* Independent depth writes, returning 1/0 or -1 for an absent draw. */
+int32_t egret_world3d_get_depth_write(const EgretWorld3D *world, size_t draw_index);
 /* Draw policy: 1 casts, 2 receives, 8 shadow-only; -1 absent/invalid. */
 int32_t egret_world3d_get_draw_shadow(const EgretWorld3D *world, size_t draw_index);
 /* Color/data texture slots for a draw; NULL absent, reset or rejection. */

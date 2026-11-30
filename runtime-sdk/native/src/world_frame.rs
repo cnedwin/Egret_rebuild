@@ -57,6 +57,8 @@ pub(crate) struct Draw {
     pub alpha_cutoff: Option<f32>,
     pub unlit: bool,
     pub additive: bool,
+    pub advanced_transparency: bool,
+    pub depth_write: bool,
     pub normal_page: usize,
     pub metal_rough_page: usize,
     pub normal_scale: [f32; 2],
@@ -125,7 +127,7 @@ pub(crate) struct InstanceUpdate {
     pub matrix_count: u32,
     pub color_start: u32,
     pub color_count: u32,
-    pub particle: bool,
+    pub mode: u32,
     matrices: Vec<f32>,
     colors: Option<Vec<f32>>,
 }
@@ -149,6 +151,12 @@ fn valid_range(start: u32, count: u32, active: u32) -> bool {
     (count != 0 || start == 0) && start.checked_add(count).is_some_and(|end| end <= active)
 }
 
+// Validate the newly supplied and fully resolved ranges with the same lane rule.
+fn instance_color_valid(color:&[f32], mode:u32)->bool {
+    let maximum=if mode==4 {16.} else {1.};
+    color[..3].iter().all(|v|(0. ..=maximum).contains(v)) && (0. ..=1.).contains(&color[3]) && (mode!=0 || color[3]==1.)
+}
+
 fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<InstanceUpdate>> {
     let (head,tail) = section.split_at_checked(4)?;
     let groups = word(head,0) as usize;
@@ -161,12 +169,12 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
         let (head, tail) = section.split_at_checked(32)?;
         let [group_id, geometry_id, count, flags, matrix_start, matrix_count, color_start, color_count] =
             std::array::from_fn(|i| word(head,i*4));
-        // Bit 1 independently marks a group belonging to the additive pass. Only E3DB can use it.
-        let particle = flags & 2 != 0;
+        // Exclusive mode bits: v5 normalized additive or v9 HDR normal/additive. Only E3DB can use them.
+        let mode=flags&6;
         let colored = flags & 1 != 0;
         total = total.checked_add(count)?;
         if group_id == 0 || geometry_id == 0 || !ids.insert(group_id) ||
-            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > (if composable { 3 } else { 1 }) ||
+            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > (if composable { 5 } else { 1 }) || mode==6 ||
             !valid_range(matrix_start,matrix_count,count) || !valid_range(color_start,color_count,count) ||
             (!colored && color_count != 0) { return None; }
         let (matrix_bytes, tail) = tail.split_at_checked((matrix_count as usize).checked_mul(64)?)?;
@@ -177,12 +185,12 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
             let mut values=Vec::with_capacity(color_count as usize * 4);
             for row in color_bytes.chunks_exact(16) {
                 let color=floats::<4>(row,0)?;
-                if (!particle && color[3] != 1.) || !color.iter().all(|v|(0. ..=1.).contains(v)) { return None; }
+                if !instance_color_valid(&color,mode) {return None;}
                 values.extend(color);
             }
             Some(values)
         } else { None };
-        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,particle,matrices,colors});
+        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,mode,matrices,colors});
         section=tail;
     }
     section.is_empty().then_some(result)
@@ -223,9 +231,9 @@ pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,
                 update.color_start,update.color_count,changed,&missing)?),
             None=>None,
         };
-        // A delta may retain earlier RGBA rows. A change back to an opaque or
-        // cutout draw cannot make an earlier fractional particle alpha valid.
-        if !update.particle && colors.as_ref().is_some_and(|rows| rows.iter().skip(3).step_by(4).any(|&a| a != 1.)) {
+        // A delta may retain earlier HDR/fractional rows: changing mode must
+        // not silently relabel any retained row with a stricter range.
+        if colors.as_ref().is_some_and(|rows| rows.chunks_exact(4).any(|color|!instance_color_valid(color,update.mode))) {
             return Err(InstanceError::Invalid);
         }
         current.insert(update.group_id,InstanceRows {geometry_id:update.geometry_id,count:update.count,
@@ -572,7 +580,7 @@ impl<'a> WorldFrame<'a> {
                 (u.colors.is_some() && (u.color_start!=0 || u.color_count!=u.count))) { return None; }
             updates
         } else { Vec::new() };
-        let group_geometry: BTreeMap<u32,(u32,bool)>=instance_updates.iter().map(|u|(u.group_id,(u.geometry_id,u.particle))).collect();
+        let group_geometry: BTreeMap<u32,(u32,u32)>=instance_updates.iter().map(|u|(u.group_id,(u.geometry_id,u.mode))).collect();
         let mut referenced_groups=BTreeSet::new();
         let mut palettes = Vec::new();
         let mut pose_bytes = 0;
@@ -605,7 +613,7 @@ impl<'a> WorldFrame<'a> {
             live_ids.insert(geometry_id);
             if geometry_id == 0 || live_ids.len() > MAX_GEOMETRIES ||
                 (base.is_none() && batches.is_none() && !defined.contains(&geometry_id)) ||
-                !albedo.iter().chain([&roughness, &metallic]).all(|v| (0. ..=1.).contains(v)) {
+                ![roughness,metallic].iter().all(|v| (0. ..=1.).contains(v)) {
                 return None;
             }
             let (page, flags) = if format != MAGIC { (word(d, 88) as usize, word(d, 92)) } else { (0, 0) };
@@ -617,7 +625,10 @@ impl<'a> WorldFrame<'a> {
             let masked = composable && flags & 8 != 0;
             let unlit = composable && flags & 16 != 0;
             let additive = composable && flags & 32 != 0;
-            if composable && (flags & 0xc0 != 0 || (masked && transparent) || (additive && !transparent) ||
+            let advanced_transparency=composable && flags&64!=0;
+            let depth_write=!transparent || (advanced_transparency && flags&128!=0);
+            if !albedo.iter().all(|v|(0. ..=if advanced_transparency {16.} else {1.}).contains(v)) {return None;}
+            if composable && ((flags & 128 != 0 && !advanced_transparency) || (advanced_transparency && !transparent) || (masked && transparent) || (additive && !transparent) ||
                 (!masked && !transparent && flags >> 8 != 0)) { return None; }
             // A reflected-only draw cannot join the main shadow or blend pass.
             if index>=main_count && (transparent || policy&9!=0) {return None;}
@@ -633,8 +644,9 @@ impl<'a> WorldFrame<'a> {
                 || palette > palettes.len() { return None; }
             let instance_group=if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {word(d,128)} else {0};
             if instance_group != 0 {
-                // Keep normal-alpha groups refused: their individually sorted depth order is not represented.
-                if palette!=0 || (transparent && !additive) || group_geometry.get(&instance_group)!=Some(&(geometry_id,transparent && additive)) {return None;}
+                // Whole groups retain authored row order; normal-alpha groups require the explicit v9 mode.
+                let mode=if advanced_transparency {4} else if transparent && additive {2} else {0};
+                if palette!=0 || (transparent && !additive && !advanced_transparency) || group_geometry.get(&instance_group)!=Some(&(geometry_id,mode)) {return None;}
                 referenced_groups.insert(instance_group);
             }
             let maps=material_rows.as_ref().map_or_else(SurfaceMaps::default,|rows|rows[index]);
@@ -643,7 +655,7 @@ impl<'a> WorldFrame<'a> {
             let opacity = if transparent { material_scalar } else { 1. };
             let alpha_cutoff = masked.then_some(material_scalar);
             draws.push(Draw { geometry: geometry_id, instance_group, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
-                transparent, opacity, alpha_cutoff, unlit, additive,
+                transparent, opacity, alpha_cutoff, unlit, additive, advanced_transparency, depth_write,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
                 emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
@@ -928,6 +940,32 @@ pub(crate) mod tests {
         set(&mut opaque,0,COMPOSABLE_MAGIC);
         let frame=WorldFrame::parse(&opaque).unwrap();
         assert_eq!(resolve_instances(&frame,&next,true),Err(InstanceError::Invalid));
+    }
+
+    #[test]
+    fn advanced_transparency_rows_and_depth_flags_require_v9_and_validate_retained_ranges() {
+        let mut reset=instance_fixture(38,None,1,2,0,2,true,0,2);
+        set(&mut reset,0,COMPOSABLE_MAGIC);set(&mut reset,192,5);
+        let draw=reset.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut reset,draw+92,(0xffffff<<8)|4|16|64|128);
+        set(&mut reset,draw+68,4f32.to_bits());set(&mut reset,340,6f32.to_bits());set(&mut reset,352,0.25f32.to_bits());
+        let frame=WorldFrame::parse(&reset).expect("advanced transparent rows");
+        assert!(frame.draws[0].advanced_transparency&&frame.draws[0].depth_write);
+        let first=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(first[&123].colors.as_ref().unwrap()[0],6.);
+        for (at,value) in [(0,MIXED_MAGIC),(192,7),(192,3),(draw+92,(0xffffff<<8)|4|16|128),(draw+92,64),(draw+68,17f32.to_bits()),(340,17f32.to_bits()),(352,1.1f32.to_bits())] {
+            let mut invalid=reset.clone();set(&mut invalid,at,value);assert!(WorldFrame::parse(&invalid).is_none(),"invalid advanced lane {at} {value}");
+        }
+        let mut delta=instance_fixture(39,Some(38),0,2,0,0,true,0,0);
+        set(&mut delta,0,COMPOSABLE_MAGIC);let draw=delta.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut delta,192,5);set(&mut delta,draw+92,(0xffffff<<8)|4|16|32|64);
+        let next=resolve_instances(&WorldFrame::parse(&delta).unwrap(),&first,true).unwrap();
+        assert_eq!(next[&123].colors,first[&123].colors);
+        // A mode switch cannot grandfather HDR or fractional rows into a legacy group.
+        for (flags,draw_flags) in [(1,0),(3,(0xffffff<<8)|4|16|32)] {
+            set(&mut delta,192,flags);set(&mut delta,draw+92,draw_flags);
+            assert_eq!(resolve_instances(&WorldFrame::parse(&delta).unwrap(),&next,true),Err(InstanceError::Invalid));
+        }
     }
 
     // One authored instance group plus two ordinary translucent draws. Ordered

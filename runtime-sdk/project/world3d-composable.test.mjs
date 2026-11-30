@@ -69,8 +69,11 @@ test('composable host admission is explicit and source capabilities do not disgu
   await admitted.start();
   try{
     assert.throws(()=>admitted.frame(0,1,-1),/composable/i);
-    // Only test the portable signature gate here; the native fixtures decode valid complete packets.
-    const bytes=hud(0);new DataView(bytes.buffer).setUint32(0,E3DB,true);world.encode=world.recover=()=>bytes;
+    // A signature alone cannot bypass the new bounded instance/draw scan.
+    const malformed=hud(0);new DataView(malformed.buffer).setUint32(0,E3DB,true);world.encode=()=>malformed;
+    assert.throws(()=>admitted.frame(0,1,-1),/invalid.*instance packet/i);
+    const empty=createPortableWorld3D(()=>({scene:new Scene3D(),camera:createPerspectiveCamera3D()}),options);
+    const bytes=empty.encode(hud(0),new Map(),1,-1);world.encode=world.recover=()=>bytes;
     assert.equal(new DataView(admitted.frame(0,1,-1)).getUint32(0,true),E3DB);
     assert.equal(new DataView(admitted.recoverWorldFrame(1,0)).getUint32(0,true),E3DB);
   }finally{await admitted.close();}

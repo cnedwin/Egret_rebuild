@@ -34,6 +34,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final java.util.function.IntConsumer prepareDataView = id -> prepareWorldView(id, true);
     private int width, height;
     private boolean worldInstanceStatsSupported;
+    private int worldComposableVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
     // Immutable JNI result, published atomically to the UI diagnostics reader.
@@ -132,6 +133,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             handle = PlayerGpu.create();
             if (handle == 0) throw new IllegalStateException("Cannot create GLES 3 renderer");
             worldInstanceStatsSupported = PlayerGpu.worldInstancingVersion() >= 1;
+            worldComposableVersion = PlayerGpu.worldComposableVersion();
             Arrays.fill(worldInstanceTotals, 0);
             contexts++;
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
@@ -175,6 +177,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 check(PlayerGpu.draw(handle, commands, 0, batch.length, width, height), "stage World3D geometry", frame.id());
             }
             copyCommands(frame.bytes);
+            WorldProjectPacket.requireAdvancedTransparency(commands,worldComposableVersion);
             WorldProjectPacket.visitTexturePages(commands, prepareWorldView, prepareDataView);
             int status = PlayerGpu.draw(handle, commands, 0, frame.bytes.length, width, height);
             if (status == PlayerGpu.MISSING_WORLD_BASE && WorldProjectPacket.incremental(commands)) {

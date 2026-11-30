@@ -51,7 +51,7 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableAdvancedTransparency = false, sharedGameCapabilities = []} = {}) {
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -59,13 +59,14 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   const composableShadowsAdmitted = composableLightingAdmitted && composableShadows === true;
   const composablePbrMapsAdmitted = composableAdmitted && composablePbrMaps === true;
   const particlesAdmitted = composableAdmitted && composableParticles === true;
+  const advancedTransparencyAdmitted = composableAdmitted && composableAdvancedTransparency === true;
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='ui.alphaMask'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableAdvancedTransparency' && id!=='ui.alphaMask'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
@@ -73,7 +74,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       ...(composableLightingAdmitted ? ['world3d.composableLighting'] : []),
       ...(composableShadowsAdmitted ? ['world3d.composableShadows'] : []),
       ...(composablePbrMapsAdmitted ? ['world3d.composablePbrMaps'] : []),
-      ...(particlesAdmitted ? ['world3d.composableParticles'] : [])
+      ...(particlesAdmitted ? ['world3d.composableParticles'] : []),
+      ...(advancedTransparencyAdmitted ? ['world3d.composableAdvancedTransparency'] : [])
     ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
@@ -148,6 +150,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       throw Error(platform+' World3D composable PBR maps profile is not enabled');
     if (world?.composableParticles !== undefined && (world.composableParticles !== true || !composable || !particlesAdmitted))
       throw Error(platform+' World3D composable particles profile is not enabled');
+    if (world?.composableAdvancedTransparency !== undefined && (world.composableAdvancedTransparency !== true || !composable || !advancedTransparencyAdmitted))
+      throw Error(platform+' World3D composable advanced transparency profile is not enabled');
     if (composable && (!composableAdmitted || world.instancing!==true || world.transparentMaterials!==true || world.mixedMaterials || world.advancedWorld3D ||
       world.customFragmentPrograms || world.planarReflection || world.requiredPortableWorldVersion ||
       typeof world.recover!=='function' || typeof world.geometryBatch!=='function'))
@@ -167,25 +171,34 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     if ((world?.requiredPortableWorldVersion ?? 0)>portableWorldVersion)
       throw Error(platform+' portable World3D effect profile is not enabled');
   }
-  // The existing row envelope independently identifies additive particle groups.
+  // Group and draw markers independently identify v5 particles or v9 transparency.
   // Check the bounded stream before allowing a producer to bypass its profile flag.
-  function packetUsesParticles(packet) {
-    if (packet.byteLength<180) return false; // Native decoder rejects incomplete envelopes.
+  function packetTransparencyModes(packet) {
+    if (packet.byteLength<180) throw Error(platform+' invalid World3D composable instance packet');
     const view=new DataView(packet.buffer,packet.byteOffset,packet.byteLength);
     const end=176+view.getUint32(172,true),groups=view.getUint32(176,true);
     const invalid=()=>{throw Error(platform+' invalid World3D composable instance packet');};
     if(end<180 || end>packet.byteLength || groups>64) invalid();
-    let at=180,uses=false;
+    let at=180,modes=0;
     for(let i=0;i<groups;i++){
       if(at+32>end)invalid();
       const flags=view.getUint32(at+12,true);
-      if(flags>3)invalid();
-      uses ||= Boolean(flags&2);
+      if(flags>5 || (flags&6)===6)invalid();
+      modes |= flags&6;
       at+=32+64*view.getUint32(at+20,true)+16*view.getUint32(at+28,true);
       if(at>end)invalid();
     }
     if(at!==end)invalid();
-    return uses;
+    const count=view.getUint32(16,true)&0xffff;
+    const drawEnd=packet.byteLength-view.getUint32(8,true)-(view.getUint32(16,true)>>>16);
+    const drawStart=drawEnd-count*132;
+    if(count>4096 || drawEnd>packet.byteLength || drawStart<end+4)invalid();
+    for(let at=drawStart;at<drawEnd;at+=132){
+      const flags=view.getUint32(at+92,true);
+      if((flags&128) && !(flags&64) || (flags&64) && !(flags&4))invalid();
+      if(flags&64)modes|=4;
+    }
+    return modes;
   }
   function guardedWorldPacket(world,packet) {
     validateWorldProfile(world);
@@ -195,8 +208,11 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     if ((magic===COMPOSABLE_MAGIC)!==(world.composableWorld3D===true) || (magic===COMPOSABLE_MAGIC && !composableAdmitted))
       throw Error(platform+' World3D composable packet is not enabled');
     if (magic===COMPOSABLE_MAGIC) {
-      if (packetUsesParticles(packet) && (!particlesAdmitted || world.composableParticles!==true))
+      const modes=packetTransparencyModes(packet);
+      if ((modes&2) && (!particlesAdmitted || world.composableParticles!==true))
         throw Error(platform+' World3D composable particle packet is not enabled');
+      if ((modes&4) && (!advancedTransparencyAdmitted || world.composableAdvancedTransparency!==true))
+        throw Error(platform+' World3D composable advanced transparency packet is not enabled');
       if(packet.byteLength<20) throw Error(platform+' invalid World3D composable packet');
       const view=new DataView(packet.buffer,packet.byteOffset,packet.byteLength),auxBytes=view.getUint32(16,true)>>>16;
       if(auxBytes) {

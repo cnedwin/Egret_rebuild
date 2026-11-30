@@ -82,7 +82,7 @@ class PreviewKitTest(unittest.TestCase):
                     for file in ("DecodeTexture.java", "decode-game-texture.mjs"):
                         self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
                     for language in ("en", "Cns"):
-                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-composable-particles.md", "rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
+                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-composable-particles.md", "rsdk-native-advanced-transparency.md", "rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
                                      "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md"):
                             self.assertIn("knowledge-base/" + language + "/docs/" + file, members)
                     self.assertIn("examples/play/roll3d.mjs", members)

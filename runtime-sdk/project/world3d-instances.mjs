@@ -32,9 +32,11 @@ function countOf(mesh) {
  * drawn active prefixes survive as immutable wire snapshots, not the full
  * allocated capacity or an offscreen scene owner.
  */
-export function createInstancePlanner(allowParticles=false) {
+export function createInstancePlanner(allowParticles=false,allowAdvancedTransparency=false) {
+  // Wire mode 0: opaque/cutout, 2: normalized additive v5, 4: HDR transparent v9.
+  const modeOf=material=>allowAdvancedTransparency && material?.alphaMode==='blend' ? 4 : allowParticles && isAdditiveParticleMaterial(material) ? 2 : 0;
   const validated=new WeakMap();
-  function check(mesh,particle=false) {
+  function check(mesh,mode=0) {
     const count=countOf(mesh);
     const matrices=mesh.instanceMatrices, colors=mesh.instanceColors, colorSize=mesh.instanceColorSize;
     if (!(matrices instanceof Float32Array) || matrices.length<count*MATRIX)
@@ -44,23 +46,25 @@ export function createInstancePlanner(allowParticles=false) {
       reject('invalid instance color storage');
     const old=validated.get(mesh);
     if (old && old.count===count && old.version===mesh.instanceVersion &&
-        old.matrices===matrices && old.colors===colors && old.colorSize===colorSize && old.particle===particle) return old;
+        old.matrices===matrices && old.colors===colors && old.colorSize===colorSize && old.mode===mode) return old;
     for (let i=0;i<count*MATRIX;i++) if (!Number.isFinite(matrices[i])) reject('nonfinite instance matrix');
     if (colors) {
-      for (let i=0;i<count*colorSize;i++)
-        if (!Number.isFinite(colors[i]) || colors[i]<0 || colors[i]>1 ||
-            (colorSize===4 && i%4===3 && !particle && colors[i]!==1)) reject('instance color requires normalized RGBA and opaque alpha outside additive particles');
+      for (let i=0;i<count*colorSize;i++) {
+        const alpha=colorSize===4 && i%4===3, maximum=mode===4 && !alpha ? 16 : 1;
+        if (!Number.isFinite(colors[i]) || colors[i]<0 || colors[i]>maximum || (alpha && !mode && colors[i]!==1))
+          reject('instance color requires bounded RGB and opaque alpha outside admitted transparent groups');
+      }
     }
-    const state={count,version:mesh.instanceVersion,matrices,colors,colorSize,particle,stamp:{}};
+    const state={count,version:mesh.instanceVersion,matrices,colors,colorSize,mode,stamp:{}};
     validated.set(mesh,state);
     return state;
   }
 
-  function capture(mesh,geometry,base,particle) {
+  function capture(mesh,geometry,base,mode) {
     if (mesh instanceof SkinnedInstancedMesh3D || mesh.skeleton)
       reject('animated or skinned instanced meshes are not admitted');
     if (!identity(mesh.id) || !identity(geometry.id)) reject('invalid instance or geometry identity');
-    const {count,matrices,colors,colorSize,stamp}=check(mesh,particle);
+    const {count,matrices,colors,colorSize,stamp}=check(mesh,mode);
     if (!count) reject('empty instance groups must be omitted');
     if (base?.geometry===geometry.id && base.stamp===stamp) return base;
     const activeMatrices=matrices.slice(0,count*MATRIX);
@@ -75,7 +79,7 @@ export function createInstancePlanner(allowParticles=false) {
         }
       }
     }
-    return {id:mesh.id,geometry:geometry.id,count,matrices:activeMatrices,colors:activeColors,particle,stamp};
+    return {id:mesh.id,geometry:geometry.id,count,matrices:activeMatrices,colors:activeColors,mode,stamp};
   }
 
   return Object.freeze({
@@ -86,7 +90,7 @@ export function createInstancePlanner(allowParticles=false) {
         // Bound every authored active count before any bounding-sphere loop;
         // visible rows are checked again if the render list admits them.
         countOf(object);
-        if (object.visible) check(object,allowParticles && isAdditiveParticleMaterial(object.material));
+        if (object.visible) check(object,modeOf(object.material));
       });
     },
     groups(items,base) {
@@ -94,13 +98,13 @@ export function createInstancePlanner(allowParticles=false) {
       const groups=new Map();
       for (const {mesh,geometry,material} of items) {
         if (!(mesh instanceof InstancedMesh3D)) continue;
-        const particle=allowParticles && isAdditiveParticleMaterial(material);
+        const mode=modeOf(material);
         const existing=groups.get(mesh.id);
         if (existing) {
-          if (existing.geometry!==geometry.id || existing.particle!==particle) reject('conflicting instance geometry or particle identity');
+          if (existing.geometry!==geometry.id || existing.mode!==mode) reject('conflicting instance geometry or mode identity');
           continue;
         }
-        const row=capture(mesh,geometry,base?.get(mesh.id),particle);
+        const row=capture(mesh,geometry,base?.get(mesh.id),mode);
         active+=row.count;
         if (groups.size>=MAX_GROUPS || active>MAX_ACTIVE_TOTAL)
           reject('visible instance group or row budget exceeded');
@@ -157,7 +161,7 @@ export function encodeInstanceSection(groups,base) {
   view.setUint32(0,entries.length,true);
   let offset=4;
   for (const {row,matrix,color} of entries) {
-    const header=[row.id,row.geometry,row.count,(Number(Boolean(row.colors))|(row.particle?2:0)),matrix.start,matrix.count,color.start,color.count];
+    const header=[row.id,row.geometry,row.count,(Number(Boolean(row.colors))|row.mode),matrix.start,matrix.count,color.start,color.count];
     header.forEach((word,index)=>view.setUint32(offset+4*index,word,true));
     offset+=RECORD;
     for (const [values,range,width] of [[row.matrices,matrix,MATRIX],[row.colors,color,COLOR]]) {

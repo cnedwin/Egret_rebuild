@@ -112,6 +112,6 @@ test('separate v5 capability admission guards real packets, not only declared ad
   assert.throws(()=>defineSharedGame({width:1,height:1,requires:['world3d','world3d.composableParticles'],create(){return {};}}),/requires.*composable/i);
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
     const report=analyzeGameCapabilities({target,required:['world3d.composableParticles'],metafile:{inputs:{}}});
-    assert.equal(report.admitted,true,target);assert.equal(report.profile.composableVersion,5);
+    assert.equal(report.admitted,true,target);assert.ok(report.profile.composableVersion>=5);
   }
 });

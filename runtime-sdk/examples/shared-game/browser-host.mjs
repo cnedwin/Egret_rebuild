@@ -120,7 +120,7 @@ export async function createReferenceBrowserHost(project,signal,base) {
     saveWrite:(key,value)=>{localStorage.setItem(prefix+key,value);return true;},
     saveRemove:key=>{localStorage.removeItem(prefix+key);return true;}
   },signal,'Browser');
-  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.alphaMask','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles',...(audio?['audio']:[])];
+  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.alphaMask','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableAdvancedTransparency',...(audio?['audio']:[])];
   const host=Object.freeze({assets,storage,signal,raster:createRaster(assets,signal),
     capabilities:Object.freeze(capabilities),...(audio&&{audio:audio.audio}),
     host:Object.freeze({async call(){throw Object.assign(Error('This reference browser adapter has no host provider'),{name:'NotSupportedError'});}}),

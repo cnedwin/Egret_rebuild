@@ -1,0 +1,434 @@
+{
+  "scope": "Windows RTX native GLES3 v9 transparency, five analytical states, actual framebuffer readback and three full recoveries. No mobile or Metal device claim.",
+  "renderer": {
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  },
+  "composableVersion": 9,
+  "frames": [
+    {
+      "name": "transparency-group-depth",
+      "sha256": "227c025a80db7bb61e694795c627118e36a59c1784a3be55f3459cca8da4f4af",
+      "probes": [
+        {
+          "at": [
+            72,
+            48
+          ],
+          "expected": [
+            184,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            183,
+            0,
+            0,
+            255
+          ],
+          "maxError": 1
+        },
+        {
+          "at": [
+            10,
+            10
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "maxError": 0
+        }
+      ],
+      "packetBytes": 716,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 80,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    },
+    {
+      "name": "transparency-ordinary-depth",
+      "sha256": "90584912d5c91a0d54f813d595dee3662b52e2e31cb01e9d29e8971ec52bcc23",
+      "probes": [
+        {
+          "at": [
+            72,
+            48
+          ],
+          "expected": [
+            161,
+            0,
+            124,
+            255
+          ],
+          "actual": [
+            161,
+            0,
+            124,
+            255
+          ],
+          "maxError": 0
+        },
+        {
+          "at": [
+            10,
+            10
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "maxError": 0
+        }
+      ],
+      "packetBytes": 636,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    },
+    {
+      "name": "transparency-no-depth",
+      "sha256": "5bce5a9d0d9e432a3db7c069c021943386a345a67b8a1b3c1f49adbae6731e25",
+      "probes": [
+        {
+          "at": [
+            72,
+            48
+          ],
+          "expected": [
+            141,
+            124,
+            108,
+            255
+          ],
+          "actual": [
+            141,
+            124,
+            108,
+            255
+          ],
+          "maxError": 0
+        },
+        {
+          "at": [
+            10,
+            10
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "maxError": 0
+        }
+      ],
+      "packetBytes": 636,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    },
+    {
+      "name": "transparency-additive-hdr",
+      "sha256": "671be17047eafe33e6c897df6ee897dc35c6584fcffc1bf8789b88301cf5ed4a",
+      "probes": [
+        {
+          "at": [
+            72,
+            48
+          ],
+          "expected": [
+            144,
+            124,
+            108,
+            255
+          ],
+          "actual": [
+            143,
+            124,
+            108,
+            255
+          ],
+          "maxError": 1
+        },
+        {
+          "at": [
+            10,
+            10
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "maxError": 0
+        }
+      ],
+      "packetBytes": 652,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 16,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    },
+    {
+      "name": "transparency-opaque-return",
+      "sha256": "74e85058e272f95c47200bdc15ac55ad03e52a2d78508e6651129117972ecef0",
+      "probes": [
+        {
+          "at": [
+            72,
+            48
+          ],
+          "expected": [
+            232,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            232,
+            0,
+            0,
+            255
+          ],
+          "maxError": 0
+        },
+        {
+          "at": [
+            10,
+            10
+          ],
+          "expected": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "maxError": 0
+        }
+      ],
+      "packetBytes": 652,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 16,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    }
+  ],
+  "recovered": [
+    {
+      "name": "transparency-no-depth",
+      "sha256": "5bce5a9d0d9e432a3db7c069c021943386a345a67b8a1b3c1f49adbae6731e25",
+      "packetBytes": 716,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 80,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    },
+    {
+      "name": "transparency-additive-hdr",
+      "sha256": "671be17047eafe33e6c897df6ee897dc35c6584fcffc1bf8789b88301cf5ed4a",
+      "packetBytes": 716,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 80,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    },
+    {
+      "name": "transparency-opaque-return",
+      "sha256": "74e85058e272f95c47200bdc15ac55ad03e52a2d78508e6651129117972ecef0",
+      "packetBytes": 716,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 80,
+      "uploadBytes": 80,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 1,
+      "worldTriangles": 6,
+      "instanceTriangles": 2
+    }
+  ],
+  "retired": true,
+  "sourceIdentities": [
+    {
+      "path": "runtime-sdk/native/src/world_frame.rs",
+      "bytes": 87603,
+      "sha256": "f137c05676854705103b01772c20327ef8992d497520b90cea3ce068a6f196d6"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_gles.rs",
+      "bytes": 37646,
+      "sha256": "8df9ca6c42918b45d6f6f138e5a3df40bfa53b8d6e5c8ae9050cd749d90e9ab9"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_ffi.rs",
+      "bytes": 55570,
+      "sha256": "be1c9cb5543b281b32d1e25465ade3d438cf6246f8eb68ea6604f2d9a545a343"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-frame.mjs",
+      "bytes": 34918,
+      "sha256": "42170289243da15c8a99fb5bb7c35de3b3f43121adf0afd78f5194e0104e2463"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-instances.mjs",
+      "bytes": 7479,
+      "sha256": "64250c331703d96605f28960e2ac834ffeff1bb4d46f9af7eeda976fc2f63741"
+    },
+    {
+      "path": "runtime-sdk/project/portable-world3d.mjs",
+      "bytes": 8924,
+      "sha256": "a05800940727a98fbbc821d3414916e6b7a2cd16c65c1347f41ceb7ad4606dea"
+    },
+    {
+      "path": "runtime-sdk/ios/transparency-metal-fixtures.mjs",
+      "bytes": 3516,
+      "sha256": "132a43e81a2ba1ff19f4b5933552cd386f63b284a80df5d9278967d47cd6041e"
+    }
+  ],
+  "testBinary": {
+    "bytes": 5418552,
+    "sha256": "d761682898fe240fe8efb567669f6f3b030e4ada96ee2aee5304b3ad06bf1457"
+  },
+  "testedPackets": [
+    {
+      "file": "transparency-additive-hdr.bin",
+      "bytes": 652,
+      "sha256": "57f7bb9c83ddbf72bb522fb38548d6c550897a7c6ca0acfb9812fe3b4024345a"
+    },
+    {
+      "file": "transparency-additive-hdr.recover.batch0",
+      "bytes": 332,
+      "sha256": "3de3fe219b80a7422c0b5e382877a9c4f11355599ab31425436b967204081e8a"
+    },
+    {
+      "file": "transparency-additive-hdr.recover.bin",
+      "bytes": 716,
+      "sha256": "129cdb55126e16f2a200e3b5614809219289ae7bf518d97dad18d5e795ee3a2b"
+    },
+    {
+      "file": "transparency-group-depth.batch0",
+      "bytes": 332,
+      "sha256": "d7d85add2d050f5c48183bb97c1952a4271d5eb6fbc2a26f5030893503a8ea9a"
+    },
+    {
+      "file": "transparency-group-depth.bin",
+      "bytes": 716,
+      "sha256": "586a97b7ecef41d16292d4fda45b07ec98e434b1892470641e5c5beff16d4a27"
+    },
+    {
+      "file": "transparency-no-depth.bin",
+      "bytes": 636,
+      "sha256": "772280d0c1f36338a7bcb2229d86f4433778f0f151317e10442677fc93e551c4"
+    },
+    {
+      "file": "transparency-no-depth.recover.batch0",
+      "bytes": 332,
+      "sha256": "9e8f060cb4d94474edd1ba3f61e3c7d938067a67bd5d1ba556be7fbd7a98704f"
+    },
+    {
+      "file": "transparency-no-depth.recover.bin",
+      "bytes": 716,
+      "sha256": "4ca726b77722facc0220f644138d2273223ed842f446ed7c292e59e2bd1e9a73"
+    },
+    {
+      "file": "transparency-opaque-return.bin",
+      "bytes": 652,
+      "sha256": "aa488079d7d79be913eac06c8726022a56ba501fe981bcff326773dde3cfc3fe"
+    },
+    {
+      "file": "transparency-opaque-return.recover.batch0",
+      "bytes": 332,
+      "sha256": "10c5d464a7a1f8dd8b72c5c24dccff25d97caf7dd7d9b827a1219674c4923d16"
+    },
+    {
+      "file": "transparency-opaque-return.recover.bin",
+      "bytes": 716,
+      "sha256": "c0f54edcf2f02d53224cb609677cb8f9709a92f662f186744300ee0448046f63"
+    },
+    {
+      "file": "transparency-ordinary-depth.bin",
+      "bytes": 636,
+      "sha256": "314672b2e4231f8571695475c31a737abc7f7de57291faac6e2da25f5679dced"
+    },
+    {
+      "file": "world-transparency-composable.json",
+      "bytes": 674,
+      "sha256": "aa8a8c1701717f4fb50bc5a6a3029687443a265fcf04119ae66b68b018df2793"
+    }
+  ]
+}

@@ -443,6 +443,7 @@ static vector_float4 direction(const float value[3]) {
     [encoder setFragmentTexture:_shadowDepth?:_emptyShadow atIndex:3];
     BOOL paletteBound = NO;
     int blendMode = 0;
+    int32_t depthWrite = 1;
     const float *lastPose = NULL;
     size_t lastCount = 0;
     for (size_t i = 0; i < world->draw_count; i++) {
@@ -473,7 +474,12 @@ static vector_float4 direction(const float value[3]) {
             // transparent modes. Surviving cutout fragments still write depth.
             blendMode = nextBlend;
             [encoder setRenderPipelineState:(blendMode == 2 ? _additivePipeline : blendMode == 1 ? _blendPipeline : _pipeline)];
-            [encoder setDepthStencilState:(blendMode ? _blendDepthState : _depthState)];
+            }
+        int32_t nextDepthWrite=egret_world3d_get_depth_write(decoder,i);
+        if(nextDepthWrite<0){[encoder endEncoding];if(error)*error=worldError(@"Missing World3D depth-write descriptor");return NO;}
+        if(nextDepthWrite!=depthWrite){
+            depthWrite=nextDepthWrite;
+            [encoder setDepthStencilState:(depthWrite ? _depthState : _blendDepthState)];
         }
         params.blendOpacity = blendMode ? opacity : -1;
         EgretMetalMesh *mesh = next[@(draw->geometry)];

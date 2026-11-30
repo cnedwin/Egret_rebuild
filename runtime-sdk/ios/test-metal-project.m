@@ -488,6 +488,53 @@ static BOOL checkComposableParticles(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL checkComposableTransparency(NSString *dir,id<MTLDevice> device) {
+    NSData *json=load(dir,@"world-transparency-composable.json");
+    NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if(!frame||!target||cases.count!=5)return NO;
+    size_t tested=0;
+    for(NSDictionary *test in cases) {
+        NSString *name=test[@"name"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+            ![frame draw:packet target:target drawable:nil error:&error]){
+            NSLog(@"%@ advanced transparency case failed: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if(actual.length!=144*96*4||frame.instanceGroupCount!=1||frame.instancedDrawCalls!=1||
+            frame.uploadedInstanceBytes!=[test[@"upload"] unsignedIntegerValue]||
+            (tested && (frame.wireGeometryBytes||frame.uploadedGeometryBytes)))return NO;
+        for(NSArray *probe in test[@"probes"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue];
+            if(x>=144||y>=96)return NO;
+            const uint8_t *pixel=(const uint8_t *)actual.bytes+4*(y*144+x);
+            int tolerance=[probe[5] intValue];
+            if(abs(pixel[2]-[probe[2] intValue])>tolerance||abs(pixel[1]-[probe[3] intValue])>tolerance||
+                abs(pixel[0]-[probe[4] intValue])>tolerance||pixel[3]!=255){
+                NSLog(@"%@ advanced transparency expected %@ got RGBA %u %u %u %u",name,probe,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+            }
+            tested++;
+        }
+        if([test[@"recover"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;
+        }
+    }
+    [frame releasePages];
+    if(frame.residentMeshCount||frame.residentInstanceBytes||frame.confirmedFrameId!=-1)return NO;
+    printf("5 Metal advanced transparency states, %zu probes: normal/additive HDR groups, depth switches, opaque return and recovery passed\n",tested);
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -539,7 +586,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkComposableTransparency(dir,device) || !checkMasks(dir,device)) return 1;
     }
     return 0;
 }

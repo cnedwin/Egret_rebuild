@@ -86,6 +86,8 @@ declare module '@egret/native-world3d' {
     readonly composablePbrMaps?: true;
     /** Independent additive particle instance alpha (v5). */
     readonly composableParticles?: true;
+    /** Independent normal/additive instance blending, bounded HDR RGB and per-draw depth writes (v9). */
+    readonly composableAdvancedTransparency?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -114,6 +116,8 @@ declare module '@egret/native-world3d' {
       composablePbrMaps?:boolean;
       /** Requires composableWorld3D and runtime version 5. */
       composableParticles?:boolean;
+      /** Requires composableWorld3D and runtime version 9. */
+      composableAdvancedTransparency?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
