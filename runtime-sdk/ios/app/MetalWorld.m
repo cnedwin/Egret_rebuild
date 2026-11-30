@@ -20,6 +20,8 @@ typedef struct {
     uint32_t materialModes, fogEnabled, shadowReceiver;
     float occlusionStrength;
     uint32_t emissiveMap, occlusionMap;
+    uint32_t mirrorPass;
+    vector_float2 reflectionFactors;
 } WorldParams;
 
 // Keep the light block independent of draw/instance data. SIMD float4s mirror
@@ -57,7 +59,9 @@ static vector_float4 direction(const float value[3]) {
     id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline, _shadowPipeline;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
-    id<MTLTexture> _depth, _shadowDepth, _emptyShadow;
+    id<MTLTexture> _depth, _shadowDepth, _emptyShadow, _reflectionColor, _reflectionDepth;
+    uint32_t _reflectionId, _reflectionVersion, _reflectionContentFrame, _pendingReflectionContentFrame;
+    BOOL _reflectionValid, _pendingReflection;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
     NSUInteger _pendingWireBytes, _pendingUploadBytes;
@@ -231,6 +235,11 @@ static vector_float4 direction(const float value[3]) {
 - (NSArray<NSNumber *> *)lastDefinitions { return _lastDefinitions ?: @[]; }
 #endif
 - (void)finishSubmission:(BOOL)accepted {
+    if (_pendingReflection) {
+        _reflectionValid = accepted;
+        if (accepted) _reflectionContentFrame = _pendingReflectionContentFrame;
+        _pendingReflection = NO;
+    }
     if (accepted) {
 #if EGRET_DUEL_DIAGNOSTICS
         _lastDefinitions=[_stagedMeshes.allKeys sortedArrayUsingSelector:@selector(compare:)];
@@ -394,12 +403,48 @@ static vector_float4 direction(const float value[3]) {
     const EgretShadow3D *shadow=egret_world3d_get_shadow(decoder);
     if(![self encodeShadow:world decoder:decoder shadow:shadow meshes:next instances:nextInstances pages:pages
                    command:command draws:&instanceDraws error:error])return NO;
+    const EgretReflection3D *reflection = egret_world3d_get_reflection(decoder);
+    if (!reflection) {
+        _reflectionColor = nil; _reflectionDepth = nil; _reflectionValid = NO;
+    } else {
+        // The common decoder has charged both target planes in the shared budget.
+        // Reuse a target only for its exact identity, dimensions and confirmed content.
+        BOOL same = _reflectionColor && _reflectionDepth && _reflectionId == reflection->target_id &&
+            _reflectionVersion == reflection->target_version && _reflectionColor.width == reflection->width &&
+            _reflectionColor.height == reflection->height;
+        if (!same) {
+            _reflectionColor = nil; _reflectionDepth = nil; _reflectionValid = NO;
+            if (!reflection->update) { if (error) *error = worldError(@"Reflection target is not resident"); return NO; }
+            MTLTextureDescriptor *color = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+                width:reflection->width height:reflection->height mipmapped:NO];
+            color.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+            color.storageMode = MTLStorageModePrivate;
+            MTLTextureDescriptor *depth = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
+                width:reflection->width height:reflection->height mipmapped:NO];
+            depth.usage = MTLTextureUsageRenderTarget; depth.storageMode = MTLStorageModePrivate;
+            _reflectionColor = [_device newTextureWithDescriptor:color];
+            _reflectionDepth = [_device newTextureWithDescriptor:depth];
+            if (!_reflectionColor || !_reflectionDepth) { _reflectionColor = nil; _reflectionDepth = nil;
+                if (error) *error = worldError(@"Cannot allocate native reflection target"); return NO; }
+            _reflectionId = reflection->target_id; _reflectionVersion = reflection->target_version;
+        }
+        if (reflection->update) {
+            // A failed command must never authorize sampling its partially written target.
+            _reflectionValid = NO; _pendingReflection = YES;
+            _pendingReflectionContentFrame = reflection->content_frame;
+        } else if (!_reflectionValid || _reflectionContentFrame != reflection->content_frame) {
+            if (error) *error = worldError(@"Reflection content is not confirmed"); return NO;
+        }
+    }
+    const NSUInteger passes = reflection && reflection->update ? 2 : 1;
+    for (NSUInteger passIndex=0; passIndex<passes; ++passIndex) {
+    BOOL mirror = passes == 2 && passIndex == 0;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
-    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].texture = mirror ? _reflectionColor : target;
     pass.colorAttachments[0].loadAction = MTLLoadActionClear;
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     pass.colorAttachments[0].clearColor = clear;
-    pass.depthAttachment.texture = _depth;
+    pass.depthAttachment.texture = mirror ? _reflectionDepth : _depth;
     pass.depthAttachment.loadAction = MTLLoadActionClear;
     pass.depthAttachment.storeAction = MTLStoreActionDontCare;
     pass.depthAttachment.clearDepth = 1;
@@ -408,8 +453,9 @@ static vector_float4 direction(const float value[3]) {
     [encoder setRenderPipelineState:_pipeline];
     [encoder setDepthStencilState:_depthState];
     WorldParams params = {0};
-    memcpy(&params.viewProjection,world->view_projection,sizeof(params.viewProjection));
-    params.eye = direction(world->eye);
+    memcpy(&params.viewProjection,mirror ? reflection->view_projection : world->view_projection,sizeof(params.viewProjection));
+    params.eye = direction(mirror ? reflection->eye : world->eye);
+    params.mirrorPass = mirror;
     params.toSun = direction(world->to_sun);
     params.sun = direction(world->sun);
     params.sky = direction(world->sky);
@@ -441,16 +487,32 @@ static vector_float4 direction(const float value[3]) {
     }
     [encoder setFragmentBytes:&shadowParams length:sizeof(shadowParams) atIndex:3];
     [encoder setFragmentTexture:_shadowDepth?:_emptyShadow atIndex:3];
+    // The mirror pass binds the fallback, never the texture it renders into.
+    [encoder setFragmentTexture:!mirror && reflection ? _reflectionColor : pages[@0] atIndex:6];
     BOOL paletteBound = NO;
     int blendMode = 0;
     const float *lastPose = NULL;
     size_t lastCount = 0;
-    for (size_t i = 0; i < world->draw_count; i++) {
+    size_t receiverOrdinal = 0;
+    const size_t drawCount = mirror ? reflection->mirror_count : reflection ? reflection->main_count : world->draw_count;
+    for (size_t ordinal = 0; ordinal < drawCount; ++ordinal) {
+        size_t i = mirror ? egret_world3d_get_reflection_draw(decoder,ordinal) : ordinal;
+        if (i >= world->draw_count) { [encoder endEncoding]; if (error) *error = worldError(@"Invalid mirror draw index"); return NO; }
         const EgretDraw3D *draw = &world->draws[i];
         int32_t shadowPolicy=egret_world3d_get_draw_shadow(decoder,i);
         if(shadowPolicy<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow draw policy");return NO;}
-        if(shadowPolicy&8)continue;
-        params.shadowReceiver=shadow && (shadowPolicy&2);
+        if(!mirror && (shadowPolicy&8))continue;
+        params.shadowReceiver=shadow && (shadowPolicy&2) && (!mirror || reflection->shadows);
+        params.reflectionFactors = (vector_float2){0,0};
+        if (!mirror && reflection) {
+            while (receiverOrdinal < reflection->receiver_count) {
+                const EgretReflectionReceiver3D *receiver = egret_world3d_get_reflection_receiver(decoder,receiverOrdinal);
+                if (!receiver) { [encoder endEncoding]; if (error) *error = worldError(@"Missing reflection receiver"); return NO; }
+                if (receiver->draw_index > i) break;
+                ++receiverOrdinal;
+                if (receiver->draw_index == i) { params.reflectionFactors = (vector_float2){receiver->strength,receiver->distortion}; break; }
+            }
+        }
         float opacity = 1;
         int32_t blend = (mixed || composable) ? egret_world3d_get_blend(decoder,i,&opacity) : 0;
         if (blend < 0) {
@@ -542,6 +604,7 @@ static vector_float4 direction(const float value[3]) {
         }
     }
     [encoder endEncoding];
+    }
     _pendingMeshes = next;
     _pendingInstances = nextInstances;
     _pendingInstanceUploadBytes = instanceUpload;

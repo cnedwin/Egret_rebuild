@@ -4,7 +4,10 @@ import test from 'node:test';
 import {encodeReflectionPlan,createWorldReflectionPlanner} from './world3d-reflection.mjs';
 import {planWorldLighting} from './world3d-lighting.mjs';
 import {createPortableWorld3D} from './portable-world3d.mjs';
-import {Scene3D,Mesh3D,RenderList3D,PlanarReflection3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createDirectionalLight3D} from '@egret/engine/world3d';
+import {createPortableScene} from './portable-scene.mjs';
+import {createEngine} from '@egret/engine';
+import {analyzeGameCapabilities} from './game-capabilities.mjs';
+import {Scene3D,Mesh3D,InstancedMesh3D,Texture3D,RenderList3D,PlanarReflection3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createDirectionalLight3D} from '@egret/engine/world3d';
 
 const fixture = () => ({
   frameId:9,targetId:7,targetVersion:3,size:[640,360],contentFrame:9,update:true,shadows:false,
@@ -115,4 +118,48 @@ test('E3D8 submits one geometry union on every reflection frame and refreshes RE
   data.groundMaterial.reflectionStrength=.36;descriptor=data.descriptor;assert.equal(inspect(frame(4,3)).ref.getUint32(28,true)&1,1);
   assert.equal(inspect(frame(5,4,6)).ref.getUint32(28,true)&1,1);
   assert.throws(()=>createPortableWorld3D(()=>data,{planarReflection:true}),/advancedWorld3D/);
+});
+
+
+test('E3DB v6 admits ordered transparent mirror draws and refreshes the same REF1 with MAT1 intact',()=>{
+  const data=realScene();data.mirror.interval=4;
+  data.groundMaterial.emissiveMap=new Texture3D({width:1,height:1,data:new Uint8Array([128,128,128,255])},{flipY:false,colorSpace:'srgb'});
+  data.groundMaterial.emissive.set([.1,.1,.1]);
+  const geometry=createBoxGeometry3D(.3,.3,.3),instance=new InstancedMesh3D(geometry,createStandardMaterial3D(),1);
+  instance.setTransformAt(0,[1,1,0]);instance.frustumCulled=false;data.scene.addChild(instance);
+  const transparent=new Mesh3D(geometry,createStandardMaterial3D({alphaMode:'blend',opacity:.5,depthWrite:false}));transparent.castShadow=false;transparent.frustumCulled=false;
+  transparent.setPosition(0,1,0);data.scene.addChild(transparent);
+  const options={composableWorld3D:true,composableLighting:true,composableShadows:true,composablePbrMaps:true,residentGeometry:true,streamGeometry:true,skinning:true};
+  const make=opt=>createPortableWorld3D(()=>({scene:data.scene,camera:data.camera,shadows:{mapSize:256},reflection:data.descriptor}),opt);
+  const hud=new Uint8Array(24),h=new DataView(hud.buffer);[0x32524745,0,960,540,0,0].forEach((n,i)=>h.setUint32(i*4,n,true));
+  const pages=new Map([[data.groundMaterial.emissiveMap.source,1]]);
+  assert.throws(()=>make(options).encode(hud,pages,5,-1),/reflection.*opt.in/i);
+  const world=make({...options,composableReflection:true});assert.equal(world.composableReflection,true);
+  function packet(id,ack){h.setUint32(4,id,true);return world.encode(hud,pages,5,ack);}
+  function inspect(bytes){const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),len=v.getUint32(16,true)>>>16,aux=bytes.length-v.getUint32(8,true)-len,blocks=new Map();assert.equal(v.getUint32(0,true),0x42443345);assert.equal(v.getUint32(aux,true),0x31584657);for(let i=aux+16;i<aux+len;){const kind=v.getUint32(i,true),n=v.getUint32(i+4,true);blocks.set(kind,new DataView(bytes.buffer,bytes.byteOffset+i+8,n));i+=8+n;}return {v,blocks,ref:blocks.get(0x31464552),mat:blocks.get(0x3154414d),drawStart:aux-(v.getUint32(16,true)&65535)*132};}
+  const first=inspect(packet(1,0));assert.deepEqual([...first.blocks.keys()],[0x3154494c,0x31464552,0x3154414d]);assert.equal(first.ref.getUint32(28,true)&1,1);
+  assert.equal(first.mat.getUint32(4,true),first.v.getUint32(16,true)&65535);
+  const mirror=Array.from({length:first.ref.getUint32(36,true)},(_,i)=>first.ref.getUint32(128+4*i,true));
+  assert.ok(mirror.some(i=>first.v.getUint32(first.drawStart+132*i+128,true)===instance.id));
+  const blend=mirror.map(i=>Boolean(first.v.getUint32(first.drawStart+132*i+92,true)&4));assert.equal(blend.at(-1),true);assert.equal(blend.indexOf(true),blend.findLastIndex(x=>!x)+1);
+  assert.ok(mirror.some(i=>i>=first.ref.getUint32(32,true)),'mirror-only records share resident union');
+  const second=inspect(packet(2,1));assert.equal(second.ref.getUint32(28,true)&1,0);assert.equal(second.ref.getUint32(24,true),1);assert.equal(second.v.getUint32(168,true),0);
+  const reset=inspect(world.recover(5,2));assert.equal(reset.ref.getUint32(28,true)&1,1);assert.equal(reset.ref.getUint32(24,true),2);assert.equal(reset.mat.getUint32(4,true),second.mat.getUint32(4,true));assert.ok(reset.v.getUint32(168,true)>0);
+  const third=inspect(packet(3,2));assert.equal(third.ref.getUint32(24,true),2);
+  data.groundMaterial.reflectionStrength=0;assert.equal(inspect(packet(4,3)).ref,undefined);
+  data.groundMaterial.reflectionStrength=.36;assert.equal(inspect(packet(5,4)).ref.getUint32(28,true)&1,1);
+});
+
+
+test('v6 reflection requires its own native and adapter admission, not just a forged REF1 block',async()=>{
+  const data=realScene();const base={composableWorld3D:true,composableLighting:true,composableShadows:true,residentGeometry:true,streamGeometry:true};
+  const world=createPortableWorld3D(()=>({scene:data.scene,camera:data.camera,shadows:{mapSize:256},reflection:data.descriptor}),{...base,composableReflection:true});let current=world,offered;
+  const config={advanced2D:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,composableLighting:true,composableShadows:true};
+  const open=async host=>{offered=host.sharedGameCapabilities;const engine=await createEngine({host});return {width:960,height:540,pages:[],world3D:current,capture:()=>engine.captureSharedFrame({width:960,height:540,clearAlpha:0}),close:()=>engine.dispose()};};
+  const old=createPortableScene({},open,'v5',config);await assert.rejects(old.start(),/composable.*reflection/i);await old.close().catch(()=>{});
+  const modern=createPortableScene({},open,'v6',{...config,composableReflection:true});await modern.start();assert.ok(offered.includes('world3d.composableReflection'));await modern.close();
+  const hud=new Uint8Array(24),h=new DataView(hud.buffer);[0x32524745,0,960,540,0,0].forEach((n,i)=>h.setUint32(i*4,n,true));const packet=world.encode(hud,new Map(),1,-1);
+  current={...world,composableReflection:undefined,encode:()=>packet,recover:()=>packet};const forged=createPortableScene({},open,'v6',{...config,composableReflection:true});await forged.start();
+  try{assert.throws(()=>forged.frame(0,1,-1),/reflection.*packet/i);}finally{await forged.close();}
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composableReflection'],metafile:{inputs:{}}});assert.equal(report.admitted,true);assert.equal(report.profile.composableVersion,6);}
 });

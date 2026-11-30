@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {Lod3D,Object3D,PlanarReflection3D,RenderList3D,RenderTarget3D} from '@egret/engine/world3d';
+import {InstancedMesh3D,Lod3D,Object3D,PlanarReflection3D,RenderList3D,RenderTarget3D} from '@egret/engine/world3d';
 
 // A single planar target is owned by the native device, not by the game's CPU page table.
 const MAGIC=0x31464552, HEADER=128, MAX=4096;
@@ -100,8 +100,10 @@ function sameDraw(a,b) {
 /** Capture a single planar reflector without mutating the main scene's visibility,
  * draw order or lighting. Only an acknowledged previous state may authorize reuse.
  * The refresh block is the same original tick for native geometry recovery. */
-export function createWorldReflectionPlanner() {
-  const mirrorList=new RenderList3D();mirrorList.autoInstanceThreshold=0;
+export function createWorldReflectionPlanner({composable=false}={}) {
+  // Separate camera-specific collectors own independent automatic groups; explicitly
+  // authored draw identities can still share resident geometry, palettes and rows.
+  const mirrorList=new RenderList3D();mirrorList.autoInstanceThreshold=composable?8:0;
   return function planWorldReflection({scene,camera,descriptor,main,frameId,prior}) {
     const mainItems=main.items,lighting=main.bytes,receivers=[];
     if(descriptor===undefined) return {items:mainItems,lighting,receivers:new Set()};
@@ -127,7 +129,7 @@ export function createWorldReflectionPlanner() {
     if(!mirror.update(camera,plane))refuse('mirror camera is behind the plane or cannot represent the clip');
     const pass=mirror.createPass(camera,hidden);
     mirrorList.build(scene,mirror.camera,pass);
-    if(mirrorList.transparent.length)refuse('transparent mirror draws are not supported');
+    if(!composable&&mirrorList.transparent.length)refuse('transparent mirror draws are not supported');
     if(!sameLights(main.list,mirrorList))refuse('mirror must reuse the main lighting environment');
     const ordinary=new Map(),mirrorOnly=[],mirrorDraws=[];
     for(let index=0;index<mainCount;index++) {
@@ -135,7 +137,9 @@ export function createWorldReflectionPlanner() {
       const item=mainItems[index],entries=ordinary.get(item.mesh)??[];
       entries.push({index,item});ordinary.set(item.mesh,entries);
     }
-    for(const item of mirrorList.opaque) {
+    const mirrorItems=composable?[...mirrorList.opaque,...mirrorList.transparent]:mirrorList.opaque;
+    for(const item of mirrorItems) {
+      if(composable&&item.mesh instanceof InstancedMesh3D&&item.mesh.count===0)continue;
       if(item.material.reflectionMap&&!isDisabledReflection(item.material))refuse('reflection target feedback in mirror draw');
       const existing=ordinary.get(item.mesh)?.find(entry=>sameDraw(entry.item,item));
       if(existing)mirrorDraws.push(existing.index);

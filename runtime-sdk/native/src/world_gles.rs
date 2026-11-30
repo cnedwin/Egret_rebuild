@@ -35,7 +35,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 5 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 6 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -469,6 +469,8 @@ impl WorldPipeline {
         self.shader_catalog=Some(catalog.clone());
         true
     }
+    pub(super) fn has_reflection_base(&self, plan:&ReflectionPlan)->bool {self.reflection.ready(plan)}
+
     pub(super) unsafe fn trim_targets(&mut self, size: u32, reflection:Option<&ReflectionPlan>) {
         self.shadow.trim(size);
         self.reflection.trim(reflection);

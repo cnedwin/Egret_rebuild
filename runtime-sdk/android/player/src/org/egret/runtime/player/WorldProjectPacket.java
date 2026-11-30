@@ -130,20 +130,23 @@ final class WorldProjectPacket {
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
             int blocks=data.getInt(start+8),last=0,cursor=start+16;
-            if(blocks<1 || blocks>2)return -1;
+            if(blocks<1 || blocks>3)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==0x3154414d?2:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?2:kind==0x3154414d?3:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
                     if(!validLighting(data,cursor,cursor+n,count))return -1;
                     int size=data.getInt(cursor+8);
                     if(size!=0 && data.getFloat(cursor+36)>size*.5f)return -1;
+                }else if(order==2){
+                    // Reflection owns a private target, not an imported page.
+                    if(!validReflectionEnvelope(data,cursor,n,count))return -1;
                 }else if(!validMaterialMaps(data,cursor,n,count))return -1;
                 cursor+=n;last=order;
             }
-            return last==2 && cursor==hud?start:-1;
+            return last>=2 && cursor==hud?start:-1;
         }
         if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
@@ -241,7 +244,7 @@ final class WorldProjectPacket {
                 visitPage(data.getInt(draw + 100), linear);
             }
         }
-        // The checked typed envelope is bounded to two blocks. Visit MAT1 after
+        // The checked composable envelope is bounded to three blocks. Visit MAT1 after
         // the ordinary draw slots, preserving independent color/data preparation.
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && (data.getInt(16)>>>16)!=0 && data.getInt(end)==0x31584657){
             int cursor=end+16,blocks=data.getInt(end+8);

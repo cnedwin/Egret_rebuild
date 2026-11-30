@@ -35,7 +35,7 @@ export function createIosScene(bridge,openGame) {
     const images = createIosImages(bridge,host.signal);
     const raster = createIosRunRaster(bridge,host,images);
     return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images}),...(raster && {raster})}));
-  },'iOS',{advanced2D:true,alphaMask,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,sharedGameCapabilities:[
+  },'iOS',{advanced2D:true,alphaMask,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,composableReflection:composableWorld3D && composableVersion>=6,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
     ...(editorAdmitted ? ['host.textEditor'] : [])
   ]});
