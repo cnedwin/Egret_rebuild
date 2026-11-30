@@ -64,7 +64,7 @@ abstract class ScriptSession {
             owner.reportFailure("Frame dimensions differ from the project stage");
             return;
         }
-        if (header.getInt(0) == WorldProjectPacket.STREAM_MAGIC) {
+        if (WorldProjectPacket.isStreamed(header.getInt(0))) {
             streamedDraws++;
             streamedDrawBridgeBytes += bytes.length;
             largestStreamedDrawBytes = Math.max(largestStreamedDrawBytes, bytes.length);

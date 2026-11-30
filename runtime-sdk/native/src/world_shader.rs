@@ -25,7 +25,7 @@ fn identifier(token: &str) -> bool {
 fn unsupported(token: &str) -> bool {
     matches!(
         token,
-        "main"
+        "main" | "discard"
             | "uniform"
             | "layout"
             | "buffer"
@@ -151,7 +151,7 @@ fn valid_source(source: &str) -> bool {
     })
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FragmentProgram {
     pub id: u32,
     // Bit 0: skin-format geometry; bit 1: extended lighting program.
@@ -159,7 +159,7 @@ pub(crate) struct FragmentProgram {
     pub source: String,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FragmentCatalog {
     programs: Vec<FragmentProgram>,
 }

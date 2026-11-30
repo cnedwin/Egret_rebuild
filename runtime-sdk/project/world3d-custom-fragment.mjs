@@ -5,7 +5,7 @@ const CATALOG = 0x31443353; // S3D1
 const DRAWS = 0x31443343; // C3D1
 const HEADER = 16, ENTRY = 12, RECORD = 72;
 const identifier = /^[A-Za-z_][A-Za-z_0-9]*$/;
-const unsupportedToken = /^(?:main|uniform|layout|buffer|shared|attribute|varying|precision|subroutine|[iu]?sampler\w*|[iu]?image\w*|texture\w*|texelFetch\w*|gl_\w*)$/;
+const unsupportedToken = /^(?:main|discard|uniform|layout|buffer|shared|attribute|varying|precision|subroutine|[iu]?sampler\w*|[iu]?image\w*|texture\w*|texelFetch\w*|gl_\w*)$/;
 const variant = value => Number.isInteger(value) && value >= 0 && value <= 3;
 const aligned = n => (n + 3) & ~3;
 const dataView = bytes => new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);

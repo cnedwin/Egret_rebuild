@@ -227,8 +227,8 @@ impl EgretRenderer {
     }
 
     unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32, portable: bool) -> i32 {
-        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7")) {
-            let Some(scene) = crate::world_frame::WorldFrame::parse(bytes) else { return INVALID; };
+        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8")) {
+            let Some(mut scene) = crate::world_frame::WorldFrame::parse(bytes) else { return INVALID; };
             let world = self.project.as_ref().and_then(|p| p.world.as_ref());
             let inherit = scene.batches.is_none() || scene.base.is_some();
             if scene.batches.is_some() && !self.world_uploads.complete(&scene) { return INVALID; }
@@ -248,6 +248,12 @@ impl EgretRenderer {
                 }
                 if (scene.format == crate::world_frame::SKIN_MAGIC || scene.batches.is_some()) &&
                     !scene.valid_palettes(mesh_joints) { return INVALID; }
+            }
+            if scene.fx.is_some() {
+                let catalog=world.and_then(|pipeline|pipeline.shader_catalog());
+                // Register the project catalog at its first opted-in World3D frame, not during later interaction.
+                if catalog.is_none() && prior.is_some() && scene.fx.as_ref().is_some_and(|fx|fx.catalog.is_some()) { return INVALID; }
+                if !scene.resolve_fragments(catalog) { return INVALID; }
             }
             if scene.draws.iter().any(|d| (d.page != 0 && self.world_textures[d.page] == 0)
                 || [d.metal_rough_page, d.normal_page].into_iter().any(|p| p != 0 && self.world_data_textures[p] == 0)) {
@@ -466,7 +472,7 @@ unsafe fn draw_packet(
     if portable {
         let allowed = match frame.get(..4) {
             Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
-            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7") => profile == DrawProfile::PortableResident,
+            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D8") => profile == DrawProfile::PortableResident,
             _ => false,
         };
         if !allowed { renderer.world_uploads.clear(); return INVALID; }
@@ -480,9 +486,9 @@ unsafe fn draw_packet(
         // No framebuffer clear, draw, resolve or predecessor publication for a batch.
         return 0;
     }
-    let resident = frame.starts_with(b"E3D7");
+    let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
     if resident && result != 0 {
         renderer.world_uploads.clear();
@@ -494,7 +500,7 @@ unsafe fn draw_packet(
     if let Some(project) = &mut renderer.project {
         if result != 0 {
             if let Some(world) = &mut project.world { world.confirmed = None; }
-        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7")) {
+        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8")) {
             if let Some(retired) = project.world.take() { retired.destroy(); }
         }
     }

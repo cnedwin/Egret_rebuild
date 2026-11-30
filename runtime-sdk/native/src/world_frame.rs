@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "world_lighting.rs"]
 pub(crate) mod lighting;
 use lighting::Lighting;
+use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
 
 pub(crate) const MAGIC: u32 = u32::from_le_bytes(*b"E3D1");
 pub(crate) const TEXTURED_MAGIC: u32 = u32::from_le_bytes(*b"E3D2");
@@ -13,6 +14,7 @@ pub(crate) const TEXTURED_DELTA_MAGIC: u32 = u32::from_le_bytes(*b"E3D4");
 pub(crate) const SKIN_MAGIC: u32 = u32::from_le_bytes(*b"E3D5");
 pub(crate) const SKIN_DELTA_MAGIC: u32 = u32::from_le_bytes(*b"E3D6");
 pub(crate) const RESIDENT_MAGIC: u32 = u32::from_le_bytes(*b"E3D7");
+pub(crate) const EFFECT_MAGIC: u32 = u32::from_le_bytes(*b"E3D8");
 const GEOMETRY_BATCH_MAGIC: u32 = u32::from_le_bytes(*b"E3G1");
 const GEOMETRY_LIMIT: usize = 16 * 1024 * 1024;
 pub(crate) const SKIN_STRIDE: usize = 68;
@@ -70,6 +72,9 @@ pub(crate) struct WorldFrame<'a> {
     pub ground: [f32; 3],
     pub ambient: [f32; 3],
     pub lighting: Lighting,
+    pub fx: Option<WorldFxEnvelope<'a>>,
+    pub shader_catalog: Option<FragmentCatalog>,
+    pub shader_draws: Vec<FragmentDraw>,
     pub geometry: Vec<Geometry<'a>>,
     pub draws: Vec<Draw>,
     pub overlay: &'a [u8],
@@ -302,6 +307,27 @@ impl<'a> WorldFrame<'a> {
         })
     }
 
+    /// Resolve shader references against the context-owned immutable catalog before GL work.
+    pub(crate) fn resolve_fragments(&mut self, existing: Option<&FragmentCatalog>) -> bool {
+        let Some(fx)=&self.fx else { return true; };
+        if fx.catalog.is_none() && fx.fragments.is_none() { return true; }
+        if self.base.is_none() && fx.catalog.is_none() { return false; }
+        let candidate=match fx.catalog {
+            Some(bytes)=>match FragmentCatalog::parse(bytes) { Some(value)=>Some(value), None=>return false },
+            None=>None,
+        };
+        if existing.zip(candidate.as_ref()).is_some_and(|(old,new)|old!=new) { return false; }
+        let Some(catalog)=candidate.as_ref().or(existing) else { return false; };
+        let variant=u32::from(self.format==SKIN_MAGIC || self.batches.is_some()) + 2*u32::from(self.lighting.enabled);
+        let records=match fx.fragments {
+            Some(bytes)=>match fragment_draws(bytes,catalog,self.draws.len(),variant) {Some(rows)=>rows,None=>return false},
+            None=>Vec::new(),
+        };
+        self.shader_catalog=candidate;
+        self.shader_draws=records;
+        true
+    }
+
     pub fn parse(bytes: &'a [u8]) -> Option<Self> {
         if bytes.len() < FRAME_HEADER || bytes.len() > TEXTURED_LIMIT {
             return None;
@@ -311,7 +337,7 @@ impl<'a> WorldFrame<'a> {
             MAGIC | DELTA_MAGIC if bytes.len() <= crate::frame::MAX_FRAME_BYTES => (24, DRAW_BYTES, MAGIC),
             TEXTURED_MAGIC | TEXTURED_DELTA_MAGIC => (32, TEXTURED_DRAW_BYTES, TEXTURED_MAGIC),
             SKIN_MAGIC | SKIN_DELTA_MAGIC => (SKIN_STRIDE, SKIN_DRAW_BYTES, SKIN_MAGIC),
-            RESIDENT_MAGIC => (SKIN_STRIDE, SKIN_DRAW_BYTES, RESIDENT_MAGIC),
+            RESIDENT_MAGIC | EFFECT_MAGIC => (SKIN_STRIDE, SKIN_DRAW_BYTES, RESIDENT_MAGIC),
             _ => return None,
         };
         let geometry_count = word(bytes, 12) as usize;
@@ -330,7 +356,9 @@ impl<'a> WorldFrame<'a> {
             return None;
         }
         let draw_end = hud_offset.checked_sub(lighting_bytes)?;
-        let (lighting, policies) = Lighting::parse(&bytes[draw_end..hud_offset], draw_count)?;
+        let auxiliary=&bytes[draw_end..hud_offset];
+        let fx=if magic==EFFECT_MAGIC { Some(WorldFxEnvelope::parse(auxiliary)?) } else { None };
+        let (lighting, policies) = Lighting::parse(fx.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
         let mut rest = bytes.get(FRAME_HEADER..draw_offset)?;
         let id = word(bytes, 4);
@@ -419,6 +447,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
+            fx, shader_catalog:None, shader_draws:Vec::new(),
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
             ambient: radiance(bytes, 148)?, geometry, draws, overlay,
@@ -875,5 +904,36 @@ pub(crate) mod tests {
             assert!(WorldFrame::parse(&bad).is_none(), "offset {offset}");
         }
         for length in 0..packet.len() { assert!(WorldFrame::parse(&packet[..length]).is_none()); }
+    }
+    fn effect_packet(reset: bool, source: Option<&str>, program: u32) -> Vec<u8> {
+        let mut frame=resident_frame(reset,0);
+        let mut auxiliary=vec![0;16];auxiliary[..4].copy_from_slice(b"WFX1");
+        set(&mut auxiliary,8,1+u32::from(source.is_some()));
+        if let Some(source)=source {
+            let mut catalog=vec![0;28];catalog[..4].copy_from_slice(b"S3D1");set(&mut catalog,4,1);
+            set(&mut catalog,16,1);set(&mut catalog,20,1);set(&mut catalog,24,source.len() as u32);
+            catalog.extend_from_slice(source.as_bytes());catalog.resize((catalog.len()+3)&!3,0);
+            let length=catalog.len();set(&mut catalog,8,length as u32);
+            auxiliary.extend_from_slice(b"S3D1");auxiliary.extend_from_slice(&(length as u32).to_le_bytes());auxiliary.extend_from_slice(&catalog);
+        }
+        let mut uniforms=vec![0;88];uniforms[..4].copy_from_slice(b"C3D1");set(&mut uniforms,4,1);set(&mut uniforms,8,1);
+        set(&mut uniforms,12,1);set(&mut uniforms,20,program);set(&mut uniforms,24,0.75f32.to_bits());
+        auxiliary.extend_from_slice(b"C3D1");auxiliary.extend_from_slice(&(uniforms.len() as u32).to_le_bytes());auxiliary.extend_from_slice(&uniforms);
+        let length=auxiliary.len();set(&mut auxiliary,4,length as u32);
+        let hud=frame.len()-24;frame.splice(hud..hud,auxiliary);set(&mut frame,0,EFFECT_MAGIC);set(&mut frame,16,((length as u32)<<16)|1);frame
+    }
+
+    #[test]
+    fn effect_frames_keep_geometry_format_and_resolve_exact_catalog_before_native_draw() {
+        let source="vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}";
+        let full=effect_packet(true,Some(source),1);let mut scene=WorldFrame::parse(&full).unwrap();
+        assert_eq!(scene.format,RESIDENT_MAGIC);assert!(scene.resolve_fragments(None));
+        let catalog=scene.shader_catalog.unwrap();assert_eq!(scene.shader_draws[0].uniforms[0],0.75);
+        let incremental=effect_packet(false,None,1);let mut next=WorldFrame::parse(&incremental).unwrap();
+        assert!(!next.resolve_fragments(None));assert!(next.resolve_fragments(Some(&catalog)));
+        let unknown=effect_packet(false,None,2);assert!(!WorldFrame::parse(&unknown).unwrap().resolve_fragments(Some(&catalog)));
+        let changed=effect_packet(true,Some("vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return vec4(1.);}"),1);
+        assert!(!WorldFrame::parse(&changed).unwrap().resolve_fragments(Some(&catalog)));
+        let missing=effect_packet(true,None,1);assert!(!WorldFrame::parse(&missing).unwrap().resolve_fragments(Some(&catalog)));
     }
 }

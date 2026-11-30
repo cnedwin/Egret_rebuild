@@ -49,7 +49,7 @@ int32_t egret_renderer_release(EgretRenderer *renderer, uint32_t page);
  * This describes each logical CPU/GPU copy; it does not estimate driver allocation overhead. */
 size_t egret_renderer_world_geometry_bytes(const EgretRenderer *renderer);
 /* E3G1 stages indexed World3D geometry without drawing or changing the confirmed scene.
- * Call all batches and the matching E3D7 once on the same GL thread before swapping.
+ * Call all batches and the matching E3D7/8 once on the same GL thread before swapping.
  * Each packet is at most 2 MiB. A lost generation needs all definitions again. */
 int32_t egret_renderer_draw(EgretRenderer *renderer, const uint8_t *frame,
                             size_t length, uint32_t physical_width,
@@ -64,7 +64,7 @@ int32_t egret_renderer_draw_portable(EgretRenderer *renderer, const uint8_t *fra
 /* Discard uncommitted E3G1 GPU uploads after a VM or host error while this
  * renderer's EGL context is current. Its confirmed meshes remain drawable. */
 void egret_renderer_discard_world_batches(EgretRenderer *renderer);
-/* Adds E3D3/4/6 and staged E3G1/E3D7 for this GLES renderer.
+/* Adds E3D3/4/6 and staged E3G1/E3D7/8 for this GLES renderer.
  * Status 4 requests a complete snapshot. Only acknowledge the packet to the
  * producing VM after EGL presentation succeeds; retire the renderer on lost swap. */
 int32_t egret_renderer_draw_portable_resident(EgretRenderer *renderer, const uint8_t *frame,

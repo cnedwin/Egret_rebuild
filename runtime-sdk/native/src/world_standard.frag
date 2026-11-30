@@ -79,6 +79,11 @@ vec3 directLight(vec3 base, vec3 diffuse, float roughness, float metallic, vec3 
     return vec3(0.0);
 }
 
+#ifdef EGRET_CUSTOM_FRAGMENT
+uniform vec4 uCustom[4];
+/*EGRET_FRAGMENT_HOOK*/
+#endif
+
 void main() {
     // A glTF base-color texture supplies linear albedo after the GPU sRGB lookup.
     vec4 texel = hasMap ? texture(baseMap, uv) : vec4(1.0);
@@ -114,6 +119,13 @@ void main() {
 #ifdef EGRET_SKIN_FRAME
     result += emissive;
 #endif
+#ifdef EGRET_CUSTOM_FRAGMENT
+    // Match the browser hook point: shaded linear color before fog and tone mapping.
+    vec4 customized = customFragment(vec4(result, alpha * (blendOpacity < 0.0 ? 1.0 : blendOpacity)),
+                                    worldPosition, normalize(worldNormal), uv);
+    result = customized.rgb;
+    alpha = clamp(customized.a, 0.0, 1.0);
+#endif
 #ifdef EGRET_LIT_FRAME
     if (fogDensity > 0.0) {
         vec3 delta = eye-worldPosition;
@@ -124,5 +136,9 @@ void main() {
     // Mobile low uses ACES at unit exposure. The shared sRGB attachment encodes
     // this linear result exactly once before compositing the existing 2D HUD.
     vec3 mapped = (result * (2.51 * result + 0.03)) / (result * (2.43 * result + 0.59) + 0.14);
+#ifdef EGRET_CUSTOM_FRAGMENT
+    pixel = vec4(clamp(mapped, 0.0, 1.0), blendOpacity < 0.0 ? 1.0 : alpha);
+#else
     pixel = vec4(clamp(mapped, 0.0, 1.0), blendOpacity < 0.0 ? 1.0 : alpha * blendOpacity);
+#endif
 }
