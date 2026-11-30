@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK scene-linear HDR and native post composition",
+    "body": "Add PST1 with reusable half-float scene and bounded dual-filter Bloom, ACES, grade, vignette and display-space FXAA before transparent HUD. Preserve native recovery and ownership."
+  },
+  "zh": {
+    "title": "RSDK 场景线性 HDR 与原生后处理",
+    "body": "新增 PST1：复用半浮点场景、有界双滤波泛光、ACES、调色、暗角与显示空间 FXAA，再合成透明 HUD。保留原生恢复及所有权。"
+  }
+}

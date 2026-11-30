@@ -145,6 +145,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
         @JavascriptInterface public boolean readBytes(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.BYTES); }
         @JavascriptInterface public boolean openChunks(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.CHUNKS); }
+    @JavascriptInterface public boolean openRangeChunks(int id,String path,int start,int length){return assetReads.startRange(id,path,start,length);}
         @JavascriptInterface public boolean nextChunk(int id) { return assetReads.nextChunk(id); }
         @JavascriptInterface public void cancelReadText(int id) { assetReads.cancel(id); }
         @JavascriptInterface public String takeTextResult(int id) { return assetReads.take(id); }

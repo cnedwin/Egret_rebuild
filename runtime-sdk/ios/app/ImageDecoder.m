@@ -4,6 +4,27 @@
 #import <ImageIO/ImageIO.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 
+static uint32_t littleEndian32(const uint8_t *p) {
+    return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;
+}
+
+// Admit exactly one complete still WebP bitstream, including RIFF padding.
+static BOOL stillWebP(const uint8_t *p, NSUInteger n) {
+    if (n<20 || memcmp(p,"RIFF",4) || memcmp(p+8,"WEBP",4) || littleEndian32(p+4)!=n-8) return NO;
+    NSUInteger offset=12, imageCount=0;
+    while (offset<n) {
+        if (n-offset<8) return NO;
+        const uint8_t *chunk=p+offset;
+        NSUInteger length=littleEndian32(chunk+4);
+        if (length>n-offset-8 || (length&1)>n-offset-8-length) return NO;
+        if (!memcmp(chunk,"ANIM",4) || !memcmp(chunk,"ANMF",4)) return NO;
+        if (!memcmp(chunk,"VP8X",4) && (length!=10 || (chunk[8]&2))) return NO;
+        if (!memcmp(chunk,"VP8 ",4) || !memcmp(chunk,"VP8L",4)) imageCount++;
+        offset+=8+length+(length&1);
+    }
+    return imageCount==1;
+}
+
 // EXIF's integer rotations and reflections preserve the straight color of every texel.
 static NSData *orientedPixels(NSData *pixels, NSInteger w, NSInteger h, NSUInteger orientation) {
     if (orientation==1) return pixels;
@@ -39,8 +60,9 @@ NSData *EgretDecodeImage(NSData *encoded, NSUInteger *width, NSUInteger *height)
     BOOL png=count>=sizeof(signature)+sizeof(endChunk) && !memcmp(bytes,signature,sizeof(signature)) &&
         !memcmp(bytes+count-sizeof(endChunk),endChunk,sizeof(endChunk));
     BOOL jpeg=count>=4 && bytes[0]==255 && bytes[1]==216 && bytes[count-2]==255 && bytes[count-1]==217;
-    if (!png && !jpeg) return nil;
-    CFStringRef expected=png?CFSTR("public.png"):CFSTR("public.jpeg");
+    BOOL webp=stillWebP(bytes,count);
+    if (!png && !jpeg && !webp) return nil;
+    CFStringRef expected=png?CFSTR("public.png"):(jpeg?CFSTR("public.jpeg"):CFSTR("org.webmproject.webp"));
     NSDictionary *probe=@{(__bridge NSString *)kCGImageSourceShouldCache:@NO,
                           (__bridge NSString *)kCGImageSourceTypeIdentifierHint:(__bridge NSString *)expected};
     CGImageSourceRef source=CGImageSourceCreateWithData((__bridge CFDataRef)encoded,(__bridge CFDictionaryRef)probe);

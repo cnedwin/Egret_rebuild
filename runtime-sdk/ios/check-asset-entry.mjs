@@ -22,7 +22,7 @@ const ready=Promise.withResolvers();
 const bridge={now:()=>0,ready:(width,height)=>ready.resolve([width,height]),fail:ready.reject,
   schedule(){},cancel(){},upload(){throw Error('Expected no atlas upload');},
   readText:(id,name)=>start(id,name,'text'),readBytes:(id,name)=>start(id,name,'bytes'),
-  openChunks:(id,name)=>start(id,name,'chunks'),nextChunk:next,
+  openChunks:(id,name)=>start(id,name,'chunks'),openRangeChunks:(id,name,offset,length)=>start(id,name,'chunks',offset,offset+length),nextChunk:next,
   cancelReadText:id=>requests.delete(id),
   takeTextResult(id){
     const req=requests.get(id),result=req.result;
@@ -32,7 +32,7 @@ const bridge={now:()=>0,ready:(width,height)=>ready.resolve([width,height]),fail
 };
 const context=vm.createContext({EgretApple:bridge,EgretNativePlayer:bridge,atob:undefined});
 vm.runInContext('Uint8Array.fromBase64=undefined',context);
-function start(id,name,kind){requests.set(id,{name,kind,offset:0});return next(id);}
+function start(id,name,kind,offset=0,end){requests.set(id,{name,kind,offset,end});return next(id);}
 function next(id){
   setImmediate(()=>{
     const req=requests.get(id);
@@ -41,9 +41,9 @@ function next(id){
     let status='';
     if(!bytes)status='NotFoundError';
     else if(req.kind!=='chunks'&&bytes.length>256*1024)status='RangeError';
-    else if(req.kind==='chunks'&&req.offset===bytes.length)status='eof';
+    else if(req.kind==='chunks'&&req.offset===(req.end??bytes.length))status='eof';
     else {
-      const part=req.kind==='chunks'?bytes.subarray(req.offset,req.offset+65536):bytes;
+      const part=req.kind==='chunks'?bytes.subarray(req.offset,Math.min(req.offset+65536,req.end??bytes.length)):bytes;
       req.offset+=part.length;
       req.result=part.toString(req.kind==='text'?'utf8':'base64');
     }
@@ -63,6 +63,6 @@ assert.equal(packet.readFloatLE(32),24);
 assert.equal(packet.readFloatLE(36),40);
 assert.notDeepEqual(packet,Buffer.from(scene.frame(9)));
 const result=await scene.close();
-assert.deepEqual(JSON.parse(JSON.stringify(result.assetReceipt)),{label:'白鹭😀',bytes:262147,chunks:5,missing:true,oversize:true,canceled:true,interrupted:true,retried:true});
+assert.deepEqual(JSON.parse(JSON.stringify(result.assetReceipt)),{label:'白鹭😀',bytes:262147,chunks:5,missing:true,oversize:true,canceled:true,interrupted:true,retried:true,nativeRange:true});
 assert.equal(requests.size,0);
 console.log('Bundled asset-driven game verified: UTF-8 label, 5 chunks, cancellation, retry and EGR2 color/position.');

@@ -427,5 +427,29 @@
     "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46390942226/job/141752936254",
     "status": "failed before particle drawing",
     "reason": "Fixture appended .bin as a path extension including the leading dot; Foundation requested a missing name..bin and did not return a render error. Corrected both initial and recovery filename lookups; actual GPU retest pending."
+  },
+  "appleFinal": {
+    "scope": "PR #650 final hosted Apple Metal / iOS simulator, separate from the prior physical desktop and phone snapshots",
+    "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46392485109/job/141758127143",
+    "run": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46392485109",
+    "head": "2bad20ce",
+    "merged": "6688b4c9003a245b8e3fecefd4c66709ff1dd1ea",
+    "device": "Apple Paravirtual Metal",
+    "baseline": {
+      "frames": 22,
+      "probes": 4196
+    },
+    "physicalIPhone": false,
+    "states": 3,
+    "probes": 9,
+    "checks": [
+      "additive per-instance alpha",
+      "ordinary blend ordering",
+      "depth",
+      "incremental rows",
+      "recovery"
+    ],
+    "passed": true,
+    "priorFixturePathFailureCorrected": true
   }
 }

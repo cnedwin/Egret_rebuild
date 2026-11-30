@@ -1,0 +1,105 @@
+{
+  "date": "2026-11-30T10:03:27.178Z",
+  "scope": "Original authored SnowTemple geometry range from the private evaluation copy; no game files are included.",
+  "source": {
+    "file": "models-high.bin",
+    "bytes": 11684032,
+    "sha256": "e7a8c1cc4afa34d6752169f8c679997c3107202ae3fcd1ba7889267ebe151a6e",
+    "offset": 7355536,
+    "length": 3910964,
+    "rangeSha256": "4311785b7ef59e890068e506e50851092ef9473d5e08e57fce7297f625dd6593",
+    "fnv": 3821549354
+  },
+  "apk": {
+    "bytes": 70561287,
+    "sha256": "655716d0dcb8b0d5878bd04ddabc45ae1c9d9ab8e1d9b073f72ffad96f558e38"
+  },
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true
+  },
+  "profile": {
+    "scriptHost": "trimmed",
+    "vmVersion": "15.8.62.52",
+    "renderer": "GLES3 native",
+    "foreground": true,
+    "webview": false
+  },
+  "samples": [
+    {
+      "path": "legacy",
+      "elapsedMs": 159.09828102588654,
+      "transferred": 11272192,
+      "parts": 172,
+      "hash": 3821549354
+    },
+    {
+      "path": "direct",
+      "elapsedMs": 69.27281200885773,
+      "transferred": 3910964,
+      "parts": 60,
+      "hash": 3821549354
+    },
+    {
+      "path": "direct",
+      "elapsedMs": 52.02302098274231,
+      "transferred": 3910964,
+      "parts": 60,
+      "hash": 3821549354
+    },
+    {
+      "path": "legacy",
+      "elapsedMs": 91.97338598966599,
+      "transferred": 11272192,
+      "parts": 172,
+      "hash": 3821549354
+    },
+    {
+      "path": "legacy",
+      "elapsedMs": 127.24906200170517,
+      "transferred": 11272192,
+      "parts": 172,
+      "hash": 3821549354
+    },
+    {
+      "path": "direct",
+      "elapsedMs": 49.68312495946884,
+      "transferred": 3910964,
+      "parts": 60,
+      "hash": 3821549354
+    },
+    {
+      "path": "direct",
+      "elapsedMs": 38.18468701839447,
+      "transferred": 3910964,
+      "parts": 60,
+      "hash": 3821549354
+    },
+    {
+      "path": "legacy",
+      "elapsedMs": 103.48416697978973,
+      "transferred": 11272192,
+      "parts": 172,
+      "hash": 3821549354
+    }
+  ],
+  "canceled": true,
+  "retry": {
+    "transferred": 3910964,
+    "elapsedMs": 48.93817698955536,
+    "hash": 3821549354
+  },
+  "harmony": {
+    "target": "commercial HarmonyOS SDK arm64",
+    "status": "unsigned build passed with still WebP admission",
+    "bytes": 3509086,
+    "sha256": "34251521d5ad1096c331ab9577e76c020249141e1ca9d1bfdf51e31a3e0fbed1"
+  },
+  "limits": [
+    "The measured Android APK is an isolated direct-range fixture, not the full game.",
+    "Phone memory and full game load/frames were not measured in this comparison.",
+    "Physical iOS and HarmonyOS native range reads were not exercised.",
+    "The Apple still WebP regression is awaiting protected macOS CI."
+  ]
+}

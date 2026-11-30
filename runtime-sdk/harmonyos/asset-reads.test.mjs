@@ -61,6 +61,13 @@ test('the packaged rawfile layout honors the same manifest for text, whole binar
   }
   assert.equal((await chunks.next()).done, true);
   assert.deepEqual(Buffer.concat(joined), files['large.bin']);
+  const from=PART_BYTES+23,count=PART_BYTES+100;
+  const ranged=assets.readRangeChunks('large.bin',from,count),rangeParts=[];
+  let part=ranged.next();assert.equal(await pump(),rawPart(manifest['large.bin'],PART_BYTES));rangeParts.push((await part).value);
+  part=ranged.next();assert.equal(await pump(),rawPart(manifest['large.bin'],2*PART_BYTES));rangeParts.push((await part).value);
+  assert.equal((await ranged.next()).done,true);
+  assert.deepEqual(Buffer.concat(rangeParts),files['large.bin'].subarray(from,from+count));
+  assert.deepEqual(rangeParts.map(p=>p.byteLength),[PART_BYTES-23,123]);
 });
 
 test('late results after cancel or close are discarded; retries have independent IDs', async () => {

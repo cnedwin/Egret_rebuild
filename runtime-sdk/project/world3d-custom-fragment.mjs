@@ -115,15 +115,15 @@ export function createPortableFragmentRegistry(declarations) {
   });
 }
 
-const WFX = 0x31584657, LIGHTING = 0x3154494c, REFLECTION = 0x31464552, MATERIALS = 0x3154414d;
+const WFX = 0x31584657, LIGHTING = 0x3154494c, REFLECTION = 0x31464552, MATERIALS = 0x3154414d, POST = 0x31545350;
 export const WORLD_FX_MAX_BYTES = 65532;
 
-/** WFX1 is a typed auxiliary region, not a standalone frame. REF1 is planar-only and MAT1 is composable-v4-only. */
+/** WFX1 is a typed auxiliary region, not a standalone frame. REF1 is bounded planar reflection (v6 in E3DB); MAT1 is composable-v4+ only. */
 export function encodeWorldFx(blocks) {
-  if (!blocks || typeof blocks!=='object' || Object.keys(blocks).some(key=>!['lighting','catalog','fragments','reflection','materials'].includes(key)))
+  if (!blocks || typeof blocks!=='object' || Object.keys(blocks).some(key=>!['lighting','catalog','fragments','reflection','materials','post','samplers'].includes(key)))
     refuse('unsupported World3D effect block');
   const records=[];let length=HEADER;
-  for(const [key,kind] of [['lighting',LIGHTING],['catalog',CATALOG],['fragments',DRAWS],['reflection',REFLECTION],['materials',MATERIALS]]) {
+  for(const [key,kind] of [['lighting',LIGHTING],['catalog',CATALOG],['fragments',DRAWS],['reflection',REFLECTION],['materials',MATERIALS],['post',POST],['samplers',0x31504d53]]) {
     const bytes=Object.hasOwn(blocks,key) ? blocks[key] : undefined;
     if (bytes===undefined) continue;
     if (!(bytes instanceof Uint8Array) || bytes.length<4 || bytes.length%4 || dataView(bytes).getUint32(0,true)!==kind)

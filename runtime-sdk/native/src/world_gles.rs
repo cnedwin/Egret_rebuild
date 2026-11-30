@@ -35,7 +35,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 5 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 8 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -311,6 +311,7 @@ struct WorldProgram {
     blend_opacity: i32,
     material_mode: i32,
     mirror_pass: i32,
+    linear_scene:i32,
     reflection: i32,
     bones: i32,
     skinned: i32,
@@ -367,7 +368,7 @@ impl WorldProgram {
             Some(u)
         } else { None };
         let pipeline = Self { lighting,
-            mirror_pass:loc(b"egretMirrorPass\0"), reflection:loc(b"egretReflection\0"),
+            mirror_pass:loc(b"egretMirrorPass\0"),linear_scene:loc(b"egretLinearScene\0"), reflection:loc(b"egretReflection\0"),
             custom:std::array::from_fn(|i| if custom.is_some() {loc(format!("uCustom[{i}]\0").as_bytes())} else {-1}),
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
@@ -401,7 +402,7 @@ impl WorldProgram {
             [pipeline.view_projection, pipeline.model],
             &[pipeline.eye, pipeline.to_sun, pipeline.sun, pipeline.sky, pipeline.ground,
               pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
-              pipeline.material_mode, pipeline.mirror_pass, pipeline.reflection, reflection_map],
+              pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map],
         );
         if glGetError() != 0 || !linked_locations {
             glDeleteProgram(program);
@@ -411,7 +412,12 @@ impl WorldProgram {
     }
 }
 
+#[path="world_sampler_gles.rs"]
+mod samplers;
+use samplers::SamplerCache;
+
 pub(crate) struct WorldPipeline {
+    samplers:SamplerCache,
     programs: [Option<WorldProgram>; 4],
     instance_programs: [Option<WorldProgram>; 2],
     instance_rows: BTreeMap<u32,InstanceRows>,
@@ -427,11 +433,12 @@ pub(crate) struct WorldPipeline {
 
 impl WorldPipeline {
     pub fn create() -> Self {
-        Self { programs: Default::default(), instance_programs:Default::default(), instance_rows:BTreeMap::new(),
+        Self { samplers:Default::default(), programs: Default::default(), instance_programs:Default::default(), instance_rows:BTreeMap::new(),
             instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
     pub unsafe fn destroy(&self) {
+        self.samplers.destroy();
         retire_instance_groups(&self.instance_groups,&BTreeMap::new());
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
@@ -469,6 +476,8 @@ impl WorldPipeline {
         self.shader_catalog=Some(catalog.clone());
         true
     }
+    pub(super) fn has_reflection_base(&self, plan:&ReflectionPlan)->bool {self.reflection.ready(plan)}
+
     pub(super) unsafe fn trim_targets(&mut self, size: u32, reflection:Option<&ReflectionPlan>) {
         self.shadow.trim(size);
         self.reflection.trim(reflection);
@@ -525,6 +534,7 @@ impl WorldPipeline {
                               pages: &[u32; crate::frame::PAGE_SLOTS], data_pages: &[u32; crate::frame::PAGE_SLOTS],
                               pending: &mut PendingMeshes, rows:&BTreeMap<u32,InstanceRows>, instances:&mut PendingInstances,
                               color_target: u32, physical: [u32;2]) -> bool {
+        if !self.samplers.prepare(frame){return false;}
         if let Some(catalog)=&frame.shader_catalog { if !self.admit_fragments(catalog) { return false; } }
         let skin = frame.format == SKIN_MAGIC || frame.batches.is_some();
         let lighting = &frame.lighting;
@@ -550,7 +560,7 @@ impl WorldPipeline {
         // Only changed instance streams allocate or copy. Keep the existing
         // shared submission error query after the shadow, world and HUD passes.
         if lighting.shadow_size > 0 {
-            let rendered = self.shadow.render(frame, &self.meshes, pending, instances, white, pages);
+            let rendered = self.shadow.render(frame, &self.meshes, pending, instances, white, pages,&self.samplers);
             glBindFramebuffer(FRAMEBUFFER, color_target);
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
             if !rendered { return false; }
@@ -575,6 +585,7 @@ impl WorldPipeline {
     unsafe fn draw_pass(&self,frame:&WorldFrame<'_>,white:u32,
                         pages:&[u32;crate::frame::PAGE_SLOTS],data_pages:&[u32;crate::frame::PAGE_SLOTS],
                         pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>)->bool {
+        let mut sampling=self.samplers.bindings();
         let skin=frame.format==SKIN_MAGIC||frame.batches.is_some();
         let lighting=&frame.lighting;
         let Some(base_program)=self.programs[usize::from(skin)+2*usize::from(lighting.enabled)].as_ref() else {return false;};
@@ -602,6 +613,7 @@ impl WorldPipeline {
                 glActiveTexture(TEXTURE0);
             }
             glUniform1i(program.mirror_pass,i32::from(mirror.is_some()));
+            glUniform1i(program.linear_scene,i32::from(frame.post.is_some()&&mirror.is_none()));
             glUniformMatrix4fv(program.view_projection, 1, FALSE,
                 mirror.map_or(&frame.view_projection,|p|&p.view_projection).as_ptr());
             for (location, value) in [
@@ -627,6 +639,7 @@ impl WorldPipeline {
         for at in 0..draw_count {
             let draw_index=mirror.map_or(at,|p|p.mirror_draws[at]);
             let draw=&frame.draws[draw_index];
+            sampling.bind_all(draw.sampler_codes);
             let custom=if mirror.is_some() {
                 frame.shader_draws.binary_search_by_key(&draw_index,|record|record.draw).ok().map(|index|&frame.shader_draws[index])
             }else if records.peek().is_some_and(|record|record.draw==draw_index){records.next()}

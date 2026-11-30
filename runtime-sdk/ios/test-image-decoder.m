@@ -33,6 +33,14 @@ int main(void) {
         js[@"decode"] = ^NSDictionary *{ return EgretDecodeImageForJS(png,JSContext.currentContext); };
         if (![[js evaluateScript:@"const im=decode(); im.width===2 && im.height===2 && im.pixels instanceof Uint8Array && im.pixels.length===16 && im.pixels[0]===64 && im.pixels[3]===1"] toBool]) return 2;
         if (js.exception) return 3;
+        // A self-authored lossless still and two-frame animated WebP exercise the same admission path.
+        NSData *webp=[[NSData alloc] initWithBase64EncodedString:@"UklGRjAAAABXRUJQVlA4TCMAAAAvAUAAEB8gEEjeHzqN+RcQFPwfnYCgaLrnImYPwg0YIvofAgA=" options:0];
+        const uint8_t webpPixels[]={255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,127};
+        raw=EgretDecodeImage(webp,&width,&height);
+        if (width!=2 || height!=2 || raw.length!=sizeof(webpPixels) || memcmp(raw.bytes,webpPixels,sizeof(webpPixels))) return 37;
+        if (EgretDecodeImage([webp subdataWithRange:NSMakeRange(0,webp.length-1)],&width,&height)) return 38;
+        NSData *animated=[[NSData alloc] initWithBase64EncodedString:@"UklGRpQAAABXRUJQVlA4WAoAAAASAAAAAQAAAQAAQU5JTQYAAAAAAAAAAABBTk1GOgAAAAAAAAAAAAEAAAEAAGQAAAJWUDhMIQAAAC8BQAAQH7D/AoKC/6MTEBT5P5qAoOg506OzF8AuRPQ/AgBBTk1GJgAAAAAAAAAAAAEAAAEAAGQAAABWUDhMDgAAAC8BQAAABxAR/Q9ERP8D" options:0];
+        if (EgretDecodeImage(animated,&width,&height)) return 39;
         // Each source quadrant has a distinct dominant color; sample their centers away from JPEG boundaries.
         const uint8_t palette[][4]={{255,0,0,255},{0,255,0,255},{0,0,255,255},{255,255,0,255}};
         const uint8_t oriented[][4]={{0,1,2,3},{1,0,3,2},{3,2,1,0},{2,3,0,1},

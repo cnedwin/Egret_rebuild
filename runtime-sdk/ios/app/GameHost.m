@@ -7,6 +7,7 @@
 #import "ImageDecoder.h"
 #import "GameAudio.h"
 #import "NativeTextEditor.h"
+#import "NativeNetwork.h"
 #if EGRET_DUEL_DIAGNOSTICS
 #import "StreamDuelCheck.h"
 #endif
@@ -81,6 +82,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (BOOL)routeContact:(NSString *)phase contact:(NSObject *)contact point:(CGPoint)point;
 - (void)cancelContacts;
 - (void)queueEditorDrain;
+- (void)queueNetworkDrain;
 - (void)drainEditor;
 - (void)beginDiagnostics;
 - (BOOL)verifyResidentWorld:(id<MTLTexture>)target originalPixels:(NSData *)pixels;
@@ -90,6 +92,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     AssetReads *_assetReads;
     GameAudio *_audio;
     EgretNativeTextEditor *_editor;
+    EgretNativeNetwork *_network;
+    BOOL _networkDrainScheduled;
     BOOL _editorDrainScheduled, _editorCheckPending;
     id<MTLDevice> _device;
     MetalFrame *_frame;
@@ -154,6 +158,16 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
             if (host && !host->_closed && !host->_suspended)
                 [host->_context[@"EgretIosScene"] invokeMethod:@"editorResult" withArguments:@[@(request),@(confirmed),text]];
         }];
+    NSURL *networkURL=[NSBundle.mainBundle URLForResource:@"network-profile" withExtension:@"json"];
+    if(networkURL){
+        NSData *profile=[NSData dataWithContentsOfURL:networkURL];
+        _network=[[EgretNativeNetwork alloc] initWithProfile:profile reply:^(uint32_t request,BOOL ok,NSString *text){
+            GameHost *host=owner;
+            if(host && !host->_closed && !host->_receipt[@"failure"])
+                [host->_context[@"EgretIosScene"] invokeMethod:@"networkResult" withArguments:@[@(request),@(ok),text]];
+        }];
+        if(!_network){[self fail:@"Invalid packaged network profile"];return;}
+    }
     [self openScripts];
 }
 - (void)viewDidAppear:(BOOL)animated {
@@ -230,6 +244,29 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_editor focusIfNeeded];
 }
 
+// Network and editor use the same monotonic host IDs, but independent native
+// lifetimes. A suspended game may retain network authority; closure retires it.
+- (void)queueNetworkDrain {
+    if(_networkDrainScheduled || !_network || _closed || _receipt[@"failure"])return;
+    _networkDrainScheduled=YES;
+    __weak GameHost *owner=self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        GameHost *host=owner;if(!host)return;
+        host->_networkDrainScheduled=NO;
+        if(host->_closed || host->_receipt[@"failure"] || !host->_context || !host->_network)return;
+        JSValue *scene=host->_context[@"EgretIosScene"];
+        if(!scene.isObject || scene[@"networkRequests"].isUndefined)return;
+        // Pull at most four bounded batches per queue turn, then yield.
+        for(NSUInteger batch=0;batch<4;batch++){
+            JSValue *result=[scene invokeMethod:@"networkRequests" withArguments:@[]];
+            if(!result.isArray)return;
+            NSArray *jobs=result.toArray;if(!jobs.count)return;
+            [host->_network dispatchJobs:jobs];
+            if(jobs.count<8)return;
+        }
+        [host queueNetworkDrain];
+    });
+}
 - (void)pauseInput {
     [_editor retire];
     [_touchIds removeAllObjects];
@@ -275,6 +312,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)fail:(NSString *)reason {
     [_editor retire];
+    [_network close];
     _surface.paused = YES;
     [_audio close];
     _receipt[@"failure"] = reason ?: @"Unknown error";
@@ -337,6 +375,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     JSValue *bridge = [JSValue valueWithNewObjectInContext:_context];
     _context[@"EgretNativePlayer"] = bridge;
     _context[@"EgretApple"] = bridge;
+    bridge[@"networkVersion"] = ^uint32_t { GameHost *host=owner;return host && host->_network && !host->_closed ? 1 : 0; };
+    bridge[@"networkWake"] = ^{ [owner queueNetworkDrain]; };
+    bridge[@"networkClose"] = ^{ GameHost *host=owner;if(host){[host->_network close];host->_network=nil;} };
     bridge[@"textEditorVersion"] = ^uint32_t { GameHost *host=owner; return host && host->_editor ? 1 : 0; };
     bridge[@"editorWake"] = ^{ [owner queueEditorDrain]; };
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
@@ -376,6 +417,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"readText"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"text"]; };
     bridge[@"readBytes"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"bytes"]; };
     bridge[@"openChunks"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"chunks"]; };
+    bridge[@"openRangeChunks"] = ^BOOL(int identifier,NSString *path,int offset,int length){GameHost *host=owner;return host && [host->_assetReads startRange:identifier path:path offset:offset length:length];};
     bridge[@"nextChunk"] = ^BOOL(int identifier) { GameHost *host=owner; return host && [host->_assetReads next:identifier]; };
     bridge[@"takeTextResult"] = ^NSString *(int identifier) { GameHost *host=owner; return host ? [host->_assetReads take:identifier] : nil; };
     bridge[@"cancelReadText"] = ^(int identifier) { GameHost *host=owner; if (host) [host->_assetReads cancel:identifier]; };
@@ -896,6 +938,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)finishDiagnostic:(NSString *)status {
     [_editor retire];
+    [_network close];
     _surface.paused = YES;
 #if EGRET_DUEL_DIAGNOSTICS
     NSDictionary *before=(_receipt[@"streamDuel"] || _receipt[@"yard"]) ? [_frame liveWorldResources] : nil;
@@ -1008,6 +1051,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (_closed) return;
     _closed = YES;
     [_editor retire];
+    [_network close];
     [_audio close];
     [_assetReads close];
     _surface.contact = nil;

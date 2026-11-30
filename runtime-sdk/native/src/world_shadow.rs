@@ -171,7 +171,8 @@ impl ShadowMap {
         self.instance_model=model;
         true
     }
-    pub unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances, white:u32,pages:&[u32;crate::frame::PAGE_SLOTS]) -> bool {
+    pub unsafe fn render(&mut self, frame: &WorldFrame<'_>, meshes: &BTreeMap<u32, Mesh>, pending: &PendingMeshes, instances:&mut PendingInstances, white:u32,pages:&[u32;crate::frame::PAGE_SLOTS],samplers:&super::SamplerCache) -> bool {
+        let mut sampling=samplers.bindings();
         let size = frame.lighting.shadow_size;
         // The attached depth texture must not remain bound as an input sampler.
         glActiveTexture(TEXTURE0);
@@ -192,6 +193,7 @@ impl ShadowMap {
         let mut last_pose = None;
         let mut complete = true;
         for d in frame.draws.iter().filter(|d| d.lighting_policy & 1 != 0) {
+            sampling.bind(0,d.sampler_codes[0]);
             let Some(mesh) = pending.0.get(&d.geometry).or_else(||meshes.get(&d.geometry)) else { complete=false; break; };
             if d.instance_group!=0 {
                 let Some(group)=instances.group(d.instance_group).copied() else {complete=false;break;};

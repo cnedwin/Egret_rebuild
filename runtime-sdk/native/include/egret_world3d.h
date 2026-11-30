@@ -31,6 +31,13 @@ typedef struct {
     uint32_t emissive_page, occlusion_page;
     float occlusion_strength;
 } EgretSurfaceMaps3D;
+/* Target identity and ordered draw references for one device-owned reflector. */
+typedef struct {
+    uint32_t target_id, target_version, width, height, content_frame, update, shadows, main_count;
+    float view_projection[16], eye[3];
+    uint32_t mirror_count, receiver_count;
+} EgretReflection3D;
+typedef struct { uint32_t draw_index; float strength, distortion; } EgretReflectionReceiver3D;
 typedef struct {
     uint32_t geometry, page, double_sided;
     float world[16], albedo[3], roughness, metallic;
@@ -54,7 +61,8 @@ uint32_t egret_world3d_instancing_version(void);
 uint32_t egret_world3d_mixed_materials_version(void);
 /* Independent E3DB composable frame ABI admission probe. Version 2 adds
  * LIT1 direct lighting (secondary directional, up to 8 points, fog).
- * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps. */
+ * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
+ * Version 6 adds one planar reflection target and independently ordered draws. */
 uint32_t egret_world3d_composable_version(void);
 EgretWorld3D *egret_world3d_create(void);
 void egret_world3d_destroy(EgretWorld3D *world);
@@ -103,8 +111,8 @@ int32_t egret_world3d_decode_mixed_resident(EgretWorld3D *world, EgretFrame2D *p
 /* Additionally admits E3DB, whose bounded lanes compose ordinary skinning,
  * instance groups, cutout/unlit/additive material modes and transparent
  * EGR2..6 HUD. Version 2 admits LIT1 direct lighting and fog; version 3
- * adds one directional shadow tile, v4 adds independent emissive/AO maps.
- * Other advanced effects stay excluded.
+ * adds one directional shadow tile, v4 adds independent emissive/AO maps and
+ * v6 adds bounded planar reflection. Arbitrary custom effects stay excluded.
  * For EGR3..6, out->hud is empty; borrow the full project HUD below. */
 int32_t egret_world3d_decode_composable_resident(EgretWorld3D *world, EgretFrame2D *pages,
                                                 const uint8_t *packet, size_t length, uint32_t width,
@@ -127,7 +135,17 @@ const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
 /* Draw policy: 1 casts, 2 receives, 8 shadow-only; -1 absent/invalid. */
 int32_t egret_world3d_get_draw_shadow(const EgretWorld3D *world, size_t draw_index);
 /* Color/data texture slots for a draw; NULL absent, reset or rejection. */
+typedef struct { uint32_t flags,levels; float exposure,threshold,knee,intensity,vignette,brightness,contrast,saturation; } EgretWorldPost;
+/* Borrowed scene-linear post descriptor, null when absent. */
+const EgretWorldPost *egret_world3d_get_post(const EgretWorld3D *world);
 const EgretSurfaceMaps3D *egret_world3d_get_surface_maps(const EgretWorld3D *world,size_t draw_index);
+/* Borrow until the next decode/reset/destroy. Absent descriptors are NULL,
+ * invalid mirror draw ordinals return UINT32_MAX. No imported texture ID. */
+const EgretReflection3D *egret_world3d_get_reflection(const EgretWorld3D *world);
+uint32_t egret_world3d_get_reflection_draw(const EgretWorld3D *world,size_t ordinal);
+const EgretReflectionReceiver3D *egret_world3d_get_reflection_receiver(const EgretWorld3D *world,size_t ordinal);
+/* Five per-use packed sampler codes, borrowed for the current decode. */
+const uint32_t *egret_world3d_get_samplers(const EgretWorld3D *world,size_t draw_index);
 /* 1 draw participates in the fog, 0 opts out/no LIT1, -1 absent/invalid. */
 int32_t egret_world3d_get_draw_fog(const EgretWorld3D *world, size_t draw_index);
 void egret_world3d_finish_resident(EgretWorld3D *world, uint32_t accepted);

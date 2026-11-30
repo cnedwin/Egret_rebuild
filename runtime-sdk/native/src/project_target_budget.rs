@@ -28,6 +28,14 @@ pub(crate) fn capacity_with_world_targets(
     physical: [u32; 2], world_depth: bool, shadow_size: u32, reflection: Option<[u32; 2]>,
     effects: &[ProjectEffect], batches: &[Batch],
 ) -> Option<(usize, usize)> {
+    capacity_with_post_targets(physical,world_depth,shadow_size,reflection,None,effects,batches)
+}
+
+pub(crate) fn capacity_with_post_targets(
+    physical:[u32;2], world_depth:bool, shadow_size:u32, reflection:Option<[u32;2]>, post:Option<&crate::world_post::WorldPost>,
+    effects:&[ProjectEffect], batches:&[Batch],
+)->Option<(usize,usize)>{
+    if post.is_some()&&!world_depth{return None;}
     let depth_bytes = u64::from(shadow_size).checked_mul(u64::from(shadow_size))?.checked_mul(4)?;
     let mirror_bytes = match reflection {
         Some([w,h]) if world_depth && (1..=2048).contains(&w) && (1..=2048).contains(&h) => {
@@ -36,12 +44,13 @@ pub(crate) fn capacity_with_world_targets(
         Some(_) => return None,
         None => 0,
     };
-    let reserved = depth_bytes.checked_add(mirror_bytes)?;
+    let post_bytes=match post {Some(value)=>value.target_bytes(physical)?,None=>0};
+    let reserved = depth_bytes.checked_add(mirror_bytes)?.checked_add(post_bytes)?;
     let plane_bytes = u64::from(physical[0])
         .checked_mul(u64::from(physical[1]))?
         .checked_mul(4)?;
     let available = (WORKING_SET_BYTES.checked_sub(reserved)?.checked_div(plane_bytes)? as usize)
-        .checked_sub(1 + usize::from(world_depth))?;
+        .checked_sub(1 + usize::from(world_depth && post.is_none()))?;
     let (mut active, mut needed) = (0usize, 0usize);
     if !effects.is_empty() {
         for batch in batches {
@@ -137,4 +146,21 @@ mod tests {
         assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([0,512]), &[], &[]), None);
         assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([2049,512]), &[], &[]), None);
         assert_eq!(capacity_with_world_targets([1024,1024], true, 0, Some([640,360]), &[], &[]), Some((0,13)));
-    }}
+    }
+    #[test]
+    fn combined_shadow_mirror_hdr_fxaa_and_hud_never_exceed_one_working_set() {
+        let post=crate::world_post::WorldPost{flags:3,levels:3,exposure:1.,threshold:1.,knee:0.25,intensity:0.5,
+            vignette:0.,brightness:1.,contrast:1.,saturation:1.};
+        // Main final color 4 MiB + HDR/depth 12 MiB + FXAA 4 MiB + bloom 2.625 MiB,
+        // mirror 8 MiB + shadow 4 MiB. Only seven full size HUD planes remain.
+        let physical=[1024,1024];
+        let mut batches=Vec::new();let mut groups=Vec::new();
+        for i in 0..7 {batches.push(marker(EFFECT_ENTER,i));groups.push(effect(0.));}
+        for i in (0..7).rev(){batches.push(marker(EFFECT_EXIT,i));}
+        assert_eq!(capacity_with_post_targets(physical,true,1024,Some(physical),Some(&post),&groups,&batches),Some((7,7)));
+        assert_eq!(capacity_with_post_targets(physical,true,1024,Some([2048,2048]),Some(&post),&groups,&batches),None);
+        // Adding blur to the deepest live group would require an eighth plane.
+        groups[6]=effect(1.);
+        assert_eq!(capacity_with_post_targets(physical,true,1024,Some(physical),Some(&post),&groups,&batches),None);
+    }
+}

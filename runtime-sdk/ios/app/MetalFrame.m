@@ -145,6 +145,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     return YES;
 }
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
+- (NSUInteger)postTargetCount { return _world.postTargetCount; }
+- (NSUInteger)postTargetAllocations { return _world.postTargetAllocations; }
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSDictionary<NSNumber *,NSNumber *> *)pageVersions { return [_pageVersions copy]; }
 - (NSArray<NSNumber *> *)residentMeshIds { return [_world residentMeshIds] ?: @[]; }
@@ -282,7 +284,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
         return nil;
     }
-    if (!projectHUD) [_project2D releaseTargets];
+    if (projectHUD) [_project2D trimPlanes:projectHUD->auxiliary_count target:target];
+    else [_project2D releaseTargets];
     // A registered HUD page may lack the sRGB mipmapped World view, even at 1x1.
     // Check its declared usage before we allocate meshes or encode a command.
     for (size_t i = 0; i < world.draw_count; ++i) {

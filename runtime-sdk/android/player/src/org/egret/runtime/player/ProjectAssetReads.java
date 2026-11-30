@@ -43,8 +43,17 @@ final class ProjectAssetReads {
     }
 
     synchronized boolean start(int id, String path, Format format) {
+        return start(id,path,format,0,-1);
+    }
+
+    synchronized boolean startRange(int id,String path,int start,int length) {
+        if(start<0 || length<1 || length>64*1024*1024 || (long)start+length>Integer.MAX_VALUE)return false;
+        return start(id,path,Format.CHUNKS,start,length);
+    }
+
+    private synchronized boolean start(int id,String path,Format format,int start,int length) {
         if (closed || id < 1 || pending.size() >= MAX_PENDING || pending.containsKey(id)) return false;
-        Read job = new Read(id, path, format);
+        Read job = new Read(id,path,format,start,length);
         pending.put(id, job);
         worker.execute(job);
         return true;
@@ -94,11 +103,13 @@ final class ProjectAssetReads {
         boolean awaitingPull;
         InputStream stream; // Owned by the I/O worker. Only inspected by cancel() when runner is null.
         boolean atEnd;
+        long skipRemaining, rangeRemaining;
 
-        Read(int id, String path, Format format) {
+        Read(int id, String path, Format format,int start,int length) {
             this.id = id;
             this.path = path;
             this.format = format;
+            skipRemaining=start;rangeRemaining=length;
         }
 
         void cancel() { // Called with the session lock held.
@@ -125,12 +136,22 @@ final class ProjectAssetReads {
         private String readChunk() throws IOException {
             if (atEnd) return null;
             if (stream == null) stream = open.open(path);
+            // Move within the native asset owner; no skipped prefix crosses the JS bridge.
+            while(skipRemaining>0 && !cancelled){
+                long skipped=stream.skip(skipRemaining);
+                if(skipped<0 || skipped>skipRemaining)throw new IOException("Invalid packaged stream skip");
+                if(skipped==0){if(stream.read()<0)throw new IOException("Packaged range starts past end");skipped=1;}
+                skipRemaining-=skipped;
+            }
+            if(cancelled)return null;
             byte[] block = chunkBuffer.get();
+            int limit=rangeRemaining<0?CHUNK_BYTES:(int)Math.min(CHUNK_BYTES,rangeRemaining);
             int size = 0;
             // Stop at the caller's boundary, even for exact multiples. Never look ahead.
-            while (size < CHUNK_BYTES && !cancelled) {
-                int count = stream.read(block, size, Math.min(BLOCK_BYTES, CHUNK_BYTES - size));
+            while (size < limit && !cancelled) {
+                int count = stream.read(block,size,Math.min(BLOCK_BYTES,limit-size));
                 if (count < 0) {
+                    if(rangeRemaining>=0)throw new IOException("Packaged range ends past file");
                     atEnd = true;
                     closeStream();
                     break;
@@ -139,7 +160,8 @@ final class ProjectAssetReads {
                 size += count;
             }
             if (size == 0 || cancelled) return null;
-            return PlayerChunkCodec.encode(block, size);
+            if(rangeRemaining>=0){rangeRemaining-=size;if(rangeRemaining==0){atEnd=true;closeStream();}}
+            return PlayerChunkCodec.encode(block,size);
         }
 
         public void run() {

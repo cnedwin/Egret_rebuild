@@ -13,7 +13,9 @@ struct WorldParams {
     float blendOpacity, alphaCutoff;
     uint materialModes, fogEnabled, shadowReceiver;
     float occlusionStrength;
-    uint emissiveMap, occlusionMap;
+    uint emissiveMap, occlusionMap, sceneLinear;
+    uint mirrorPass;
+    float2 reflectionFactors;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
@@ -70,8 +72,7 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
 // A depth-only pass uses the exact color-pass cutout test. Opaque casters
 // need no color output; masked fragments cannot write shadow depth.
 fragment void worldShadowFragment(WorldVaryings in [[stage_in]],
-    texture2d<float> baseMap [[texture(0)]], constant WorldParams &p [[buffer(1)]]) {
-    constexpr sampler uvSampler(coord::normalized,address::repeat,filter::linear,mip_filter::linear);
+    texture2d<float> baseMap [[texture(0)]], sampler uvSampler [[sampler(0)]], constant WorldParams &p [[buffer(1)]]) {
     if((p.materialModes&1) && baseMap.sample(uvSampler,in.uv).a*in.tint.a<p.alphaCutoff)discard_fragment();
 }
 static float moonVisibility(float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth) {
@@ -107,27 +108,31 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
                               texture2d<float> normalMap [[texture(2)]], depth2d<float> shadowDepth [[texture(3)]],
                               texture2d<float> emissionTexture [[texture(4)]], texture2d<float> occlusionTexture [[texture(5)]],
+                              texture2d<float> mirrorTexture [[texture(6)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
-                              constant WorldShadowParams &shadow [[buffer(3)]]) {
-    constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
-    float4 texel = baseMap.sample(repeatMap, in.uv);
+                              constant WorldShadowParams &shadow [[buffer(3)]],
+                              sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
+                              sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
+                              sampler occlusionSampler [[sampler(5)]]) {
+    float4 texel = baseMap.sample(baseSampler, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float alpha = texel.a * in.tint.a;
     if ((p.materialModes & 1) && alpha < p.alphaCutoff) discard_fragment();
-    float3 result = base;
+    float3 result = base, reflected = float3(0.0f);
+    float reflectionVisibility = 1.0f;
     // Unlit still respects the material color, texture, vertex/instance color,
     // emission and the existing tone-mapping contract, but ignores the lights.
     if ((p.materialModes & 2) == 0) {
         float3 n = normalize(in.normal) * (front ? 1.0f : -1.0f);
         float2 factors = float2(p.albedoRoughness.w,p.metallic);
-        if (p.metalMap) factors *= metalRough.sample(repeatMap,in.uv).gb;
+        if (p.metalMap) factors *= metalRough.sample(metalSampler,in.uv).gb;
         if (p.normalMap) {
             // GLES differentiates upwards in window coordinates. Metal's raster rows grow downwards.
             float2 a = dfdx(in.uv), b = -dfdy(in.uv);
             float3 x = cross(-dfdy(in.location),n), y = cross(n,dfdx(in.location));
             float3 tangent = x*a.x+y*b.x, bitangent = x*a.y+y*b.y;
             float magnitude = max(dot(tangent,tangent),dot(bitangent,bitangent));
-            float3 texel = normalMap.sample(repeatMap,in.uv).xyz*2-1;
+            float3 texel = normalMap.sample(normalSampler,in.uv).xyz*2-1;
             if (magnitude > 0) {
                 float2 xy = texel.xy*p.normalScale*rsqrt(magnitude);
                 n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
@@ -135,7 +140,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         }
         float metallic = factors.y;
         float3 diffuse = base * (1 - metallic);
-        float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(repeatMap,in.uv).r,p.occlusionStrength) : 1.0f;
+        float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(occlusionSampler,in.uv).r,p.occlusionStrength) : 1.0f;
         // Occlusion attenuates indirect illumination only, not sun, fill or point light.
         result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5)) * occlusion;
         float3 view=normalize(p.eye.xyz-in.location);
@@ -149,16 +154,120 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
             result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(distance,0.0001f),
                 lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
         }
+        if (p.reflectionFactors.x > 0.0f) {
+            // World3D's mirror camera flips screen X; Metal's texture origin
+            // is top-left, so invert Y relative to the GLES sampling coordinate.
+            float4 clip = p.viewProjection * float4(in.location,1.0f);
+            float2 at = clip.xy / max(clip.w,0.0001f) * 0.5f + 0.5f;
+            at = float2(1.0f-at.x,1.0f-at.y) + float2(n.x,-n.z)*p.reflectionFactors.y;
+            constexpr sampler mirrorMap(coord::normalized,address::clamp_to_edge,filter::linear);
+            float3 f0=mix(float3(0.04f),base,metallic);
+            float3 fresnel=f0+(1.0f-f0)*pow(1.0f-max(dot(n,view),0.0f),5.0f);
+            reflected=mirrorTexture.sample(mirrorMap,clamp(at,float2(0.002f),float2(0.998f))).rgb*fresnel*p.reflectionFactors.x;
+        }
     }
     // Metal decodes this color view as sRGB; the occlusion view above is linear.
     float3 emission=p.emissive.rgb;
-    if (p.emissiveMap) emission *= emissionTexture.sample(repeatMap,in.uv).rgb;
+    if (p.emissiveMap) emission *= emissionTexture.sample(emissionSampler,in.uv).rgb;
     result += emission;
     if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
         float3 delta=p.eye.xyz-in.location;
         float density=lights.fogColorDensity.w;
-        result=mix(lights.fogColorDensity.xyz,result,exp(-density*density*dot(delta,delta)));
+        reflectionVisibility=exp(-density*density*dot(delta,delta));
+        result=mix(lights.fogColorDensity.xyz,result,reflectionVisibility);
     }
-    float3 mapped = result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
-    return float4(clamp(mapped, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
+    float3 mapped = (p.mirrorPass || p.sceneLinear) ? result : result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
+    return float4(clamp(mapped + reflected * reflectionVisibility, 0.0f, p.sceneLinear ? 65504.0f : 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
+}
+
+struct PostVaryings { float4 position [[position]]; float2 at; };
+struct PostDownParams { float4 bloom; uint extract; };
+struct PostParams { float4 grading; float2 finish; uint levels, encodeDisplay; };
+
+vertex PostVaryings worldPostVertex(uint vertexID [[vertex_id]]) {
+    float2 p=vertexID==0?float2(-1,-1):vertexID==1?float2(3,-1):float2(-1,3);
+    // Metal texture rows begin at the top; convert clip space once here.
+    return {float4(p,0,1),float2(p.x*.5f+.5f,.5f-p.y*.5f)};
+}
+// Same five-tap filter and relative soft knee as the engine's World3D post3D.ts.
+fragment float4 worldPostDown(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
+                             constant PostDownParams &p [[buffer(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 stepUV=1.0f/float2(source.get_width(),source.get_height());
+    float2 at=in.at;
+    float3 c=source.sample(linearMap,at).rgb*4.0f;
+    c+=source.sample(linearMap,at+stepUV).rgb+source.sample(linearMap,at-stepUV).rgb;
+    c+=source.sample(linearMap,at+float2(stepUV.x,-stepUV.y)).rgb+
+       source.sample(linearMap,at+float2(-stepUV.x,stepUV.y)).rgb;
+    c*=.125f;
+    if(p.extract){
+        c=min(c,float3(64.0f));
+        float brightness=max(c.r,max(c.g,c.b)),knee=p.bloom.x*p.bloom.y;
+        float soft=clamp(brightness-p.bloom.x+knee,0.0f,2.0f*knee);
+        soft=soft*soft/(4.0f*knee+.0001f);
+        c*=max(soft,brightness-p.bloom.x)/max(brightness,.0001f);
+    }
+    return float4(c,1);
+}
+// Upsample each already blurred level into the next larger one, with ONE/ONE.
+fragment float4 worldPostUp(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 h=1.0f/float2(source.get_width(),source.get_height()),at=in.at;
+    float3 c=source.sample(linearMap,at+float2(-2.0f*h.x,0)).rgb+
+      source.sample(linearMap,at+float2(2.0f*h.x,0)).rgb+
+      source.sample(linearMap,at+float2(0,2.0f*h.y)).rgb+
+      source.sample(linearMap,at+float2(0,-2.0f*h.y)).rgb;
+    c+=2.0f*(source.sample(linearMap,at+float2(-h.x,h.y)).rgb+
+      source.sample(linearMap,at+h).rgb+source.sample(linearMap,at+float2(h.x,-h.y)).rgb+
+      source.sample(linearMap,at-h).rgb);
+    return float4(c/12.0f,1);
+}
+static float postLuminance(float3 c){return dot(c,float3(.2126f,.7152f,.0722f));}
+static float3 postAces(float3 c){
+    return clamp(c*(2.51f*c+.03f)/(c*(2.43f*c+.59f)+.14f),0.0f,1.0f);
+}
+static float3 postEncode(float3 c) {
+    return mix(c*12.92f,1.055f*pow(c,float3(1.0f/2.4f))-.055f,step(float3(.0031308f),c));
+}
+static float3 postDecode(float3 c) {
+    return mix(c/12.92f,pow((c+.055f)/1.055f,float3(2.4f)),step(float3(.04045f),c));
+}
+fragment float4 worldPostCompose(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
+                                texture2d<float> bloom [[texture(1)]], constant PostParams &p [[buffer(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 at=in.at;
+    float4 scene=source.sample(linearMap,at);
+    float3 c=scene.rgb;
+    if(p.levels>0)c+=bloom.sample(linearMap,at).rgb*(p.finish.y/float(p.levels));
+    c=postAces(c*p.grading.x*p.grading.z);
+    c=mix(float3(postLuminance(c)),c,p.finish.x);
+    c=(c-.18f)*p.grading.w+.18f;
+    c*=1.0f-p.grading.y*smoothstep(.3f,.75f,length(at-.5f));
+    c=clamp(c,0.0f,1.0f);
+    // FXAA needs an explicitly display-encoded, ordinary UNORM intermediate.
+    // Without it, the final sRGB attachment encodes the linear result itself.
+    return float4(p.encodeDisplay?postEncode(c):c,scene.a);
+}
+static float fxaaLuminance(float3 c){return dot(c,float3(.299f,.587f,.114f));}
+fragment float4 worldPostFxaa(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 at=in.at,t=1.0f/float2(source.get_width(),source.get_height());
+    float4 middle=source.sample(linearMap,at);
+    float nw=fxaaLuminance(source.sample(linearMap,at+float2(-t.x,-t.y)).rgb),
+          ne=fxaaLuminance(source.sample(linearMap,at+float2(t.x,-t.y)).rgb);
+    float sw=fxaaLuminance(source.sample(linearMap,at+float2(-t.x,t.y)).rgb),
+          se=fxaaLuminance(source.sample(linearMap,at+t).rgb),m=fxaaLuminance(middle.rgb);
+    float low=min(m,min(min(nw,ne),min(sw,se))),high=max(m,max(max(nw,ne),max(sw,se)));
+    float3 result=middle.rgb;
+    if(high-low>max(.0312f,high*.125f)){
+        float2 dir=float2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se));
+        float reduce=max((nw+ne+sw+se)*.03125f,.0078125f);
+        dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+reduce),float2(-8),float2(8))*t;
+        float3 a=.5f*(source.sample(linearMap,at+dir*(1.0f/3.0f-.5f)).rgb+
+                    source.sample(linearMap,at+dir*(2.0f/3.0f-.5f)).rgb);
+        float3 b=a*.5f+.25f*(source.sample(linearMap,at-dir*.5f).rgb+source.sample(linearMap,at+dir*.5f).rgb);
+        float lb=fxaaLuminance(b);result=lb<low||lb>high?a:b;
+    }
+    // The target encodes sRGB; do not double encode the intermediate.
+    return float4(postDecode(result),middle.a);
 }

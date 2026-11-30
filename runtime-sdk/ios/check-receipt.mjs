@@ -16,7 +16,7 @@ try {
   }
 } finally { await scene.close(); }
 assert.equal(receipt.releasedAtlases,1);
-const expectedAssets={label:'白鹭😀',bytes:262147,chunks:5,missing:true,oversize:true,canceled:true,interrupted:true,retried:true};
+const expectedAssets={label:'白鹭😀',bytes:262147,chunks:5,missing:true,oversize:true,canceled:true,interrupted:true,retried:true,nativeRange:true};
 assert.deepEqual(receipt.assetReceipt,expectedAssets);
 assert.deepEqual(receipt.storageReceipt,{phase:'created',matched:true,missingAfterRemoval:false});
 if (process.argv[3]) {

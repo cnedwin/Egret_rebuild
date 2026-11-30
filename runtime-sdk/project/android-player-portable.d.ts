@@ -70,6 +70,16 @@ declare module '@egret/native-world3d' {
   import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D } from '@egret/engine/world3d';
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage } from '@egret/android-player-portable';
+  /** Native scene-linear post parameters; the transparent 2D HUD is composed afterwards. */
+  export interface NativeWorldPostOptions {
+    readonly exposure?: number;
+    readonly bloom?: Readonly<{threshold?:number;knee?:number;intensity?:number;levels?:number}>;
+    readonly fxaa?: boolean;
+    readonly vignette?: number;
+    readonly brightness?: number;
+    readonly contrast?: number;
+    readonly saturation?: number;
+  }
   export interface PortableWorldView {
     readonly skinning?: true;
     /** Opaque instance groups (E3D9, or the independently admitted E3DA mixed profile). */
@@ -86,6 +96,11 @@ declare module '@egret/native-world3d' {
     readonly composablePbrMaps?: true;
     /** Independent additive particle instance alpha (v5). */
     readonly composableParticles?: true;
+    readonly composableReflection?: true;
+    /** Independently admitted scene-linear post pipeline (v7). */
+    readonly composablePost?: true;
+    /** Independent per-use texture samplers (v8). */
+    readonly composableSamplers?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -101,7 +116,7 @@ declare module '@egret/native-world3d' {
   }
   /** Composite a native World3D view with the game's transparent HUD. Older hosts require EGR2. */
   export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D;shadows?:{mapSize?:number};
-    reflection?:Readonly<{mirror:PlanarReflection3D;plane:ArrayLike<number>;hidden?:readonly Object3D[];refreshToken?:number}>},
+    reflection?:Readonly<{mirror:PlanarReflection3D;plane:ArrayLike<number>;hidden?:readonly Object3D[];refreshToken?:number}>;post?:NativeWorldPostOptions},
     options?:Readonly<{
       skinning?:boolean;
       /** E3DB is independently negotiated; requires residentGeometry and streamGeometry. */
@@ -114,6 +129,11 @@ declare module '@egret/native-world3d' {
       composablePbrMaps?:boolean;
       /** Requires composableWorld3D and runtime version 5. */
       composableParticles?:boolean;
+      composableReflection?:boolean;
+      /** Requires composableWorld3D and runtime version 7. */
+      composablePost?:boolean;
+      /** Requires composableWorld3D and runtime version 8. */
+      composableSamplers?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
@@ -136,6 +156,8 @@ declare module '@egret/native-world3d' {
     firstPage?:number;signal?:AbortSignal;onProgress?:(bytesRead:number,totalBytes:number)=>void;
     /** Admit linear normal and metallic-roughness views for the streamed material profile. */
     streamGeometry?:boolean;
+    /** Admit non-default bounded UV0 wrap/filter samplers; renderer must also opt into v8. */
+    composableSamplers?:boolean;
   }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
 }
 

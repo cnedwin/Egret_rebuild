@@ -235,6 +235,9 @@ impl EgretRenderer {
             if scene.batches.is_some() && !self.world_uploads.complete(&scene) { return INVALID; }
             let preceding = world.filter(|_| inherit);
             let prior = world.and_then(|w| w.confirmed);
+            // A stale reuse key cannot authorize reading a target from another
+            // generation. Request this same tick's full geometry + mirror refresh.
+            if scene.format==crate::world_frame::COMPOSABLE_MAGIC && scene.reflection.as_ref().is_some_and(|plan| !plan.update && !world.is_some_and(|w|w.has_reflection_base(plan))) {return MISSING_WORLD_BASE;}
             let mesh_bytes = |id| self.world_uploads.mesh_bytes(id).or_else(|| preceding.and_then(|w| w.mesh_bytes(id)));
             let mesh_joints = |id| self.world_uploads.mesh_joints(id).or_else(|| preceding.and_then(|w| w.mesh_joints(id)));
             let confirmed = world.into_iter().flat_map(|w| w.mesh_sizes());

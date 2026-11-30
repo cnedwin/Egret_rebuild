@@ -3,7 +3,7 @@ import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
 const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.alphaMask','images','world3d',
-  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles'];
+  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
 const maxRequired = 64;
@@ -30,7 +30,7 @@ export function readNativeCapabilityRequirements(value) {
 function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
   if (!targets.includes(target)) throw Error('Unknown native capability target: '+target);
   if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean') throw Error('Invalid native capability profile flags');
-  if (networkEnabled && (target === 'ios' || target === 'openharmony-api20'))
+  if (networkEnabled && target === 'openharmony-api20')
     throw Error('Network provider is unavailable for '+target);
   const android = target === 'android';
   if (!['standard','trimmed'].includes(v8Profile)) throw Error('Unknown embedded V8 capability profile');
@@ -46,7 +46,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     nativeWorldVersion: android ? 10 : 0,
     instancingVersion:1,
     mixedMaterialsVersion:1,
-    composableVersion:5,
+    composableVersion:8,
     projectMaskVersion:1
   };
   const available = [...shared];

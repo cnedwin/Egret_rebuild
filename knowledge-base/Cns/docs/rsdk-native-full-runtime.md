@@ -62,3 +62,19 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 商用 DevEco 已成功构建 ARM64 Release HAP（9,374,810 字节，未签名）。已连接 Pura 70 Ultra，HarmonyOS 7／API 26；现有签名配置不覆盖独立测试包，未覆盖或安装任何应用。
 
 最终 [Apple CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46379492609/job/141714892735) 在 Apple Paravirtual Metal 通过三个 E3DB 材质／HUD 状态及恢复，iOS 模拟器门禁成功。[PR #647](https://github.com/cnedwin/Egret_rebuild/pull/647) 已合入，实体 iPhone 仍未验收。
+
+## R4 场景线性后处理阶段（第 7 版）
+
+启用 `composablePost: true` 并声明 `world3d.composablePost`。现有 view 回调返回 `post` 参数，例如 `{post:{bloom:{threshold:1.42,knee:.36,intensity:.18,levels:6},fxaa:true,vignette:.35,contrast:1.13,saturation:.94}}`。PST1 是有界后处理数据，而非任意浏览器接口。采用不透明 World3D 背景，先在 RGBA16F 目标完成绘制与混合，再执行 ACES；复用白鹭 3D 的双滤波降采样／升采样泛光及显示空间 FXAA，最后合成 EGR2–EGR6 UI。泛光层数受请求值和实际尺寸约束，强度为零无需泛光目标。HDR、深度、金字塔、可选 RGBA8 FXAA 与最终颜色／HUD 纳入共用 64 MiB 目标预算；设备不能创建附件时明确拒绝，不静默降低品质。同刻恢复保留编码参数，关闭或尺寸改变释放旧目标。
+
+[RTX 范围验收](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-post-20261130.json)：九个共同原生夹具状态、五个解析 RGB 探针精确一致；九个 EGR6 HUD 标记精确一致。泛光改变 3,992 像素，稳态重复、关闭和重新开启逐像素一致。真实 EGL pbuffer 从 144×96 变至 96×64，几何保持驻留，完整恢复逐像素一致。不作浏览器／原生帧时优势声明；Apple Metal 和移动端单独验收。SSAO、深度感知自定义后处理、任意浏览器 GL Hook、更宽 HDR 实例颜色和完整游戏品质仍待完成。
+
+## 有界光栅能力及宿主服务累计整合
+
+E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性后处理、[逐用途采样器](rsdk-native-composable-samplers.md) 和 R2 光照及贴图、v5 粒子、R3 HUD 独立协商后组合。WFX1 按 LIT1、REF1、MAT1、PST1、SMP1 排列。先向独立 LDR sRGB 颜色及深度目标绘制镜像，随后仅主 HDR 通道使用半浮点场景线性混合；HDR 与 FXAA 在 HUD 前统一解析一次。所有附件纳入已校验的共享预算，布局改变时先清除过时所有者。综合源码夹具复用几何并改变实例 Alpha、复用镜像内容，并恢复当前捕获时刻。此前各独立实体设备记录不代表累计源码验收。iOS 可选 HTTPS/WSS 遵循[原生网络契约](native-network-production.md)，托管测试不能代替实际 TLS 与已签名 iPhone 验收。
+
+### 组合原生 GPU 验收
+
+在 RTX 5090 Laptop（ANGLE D3D11 GLES3）上，v8 组合夹具在同一帧完成方向光阴影、平面反射、不同采样器的 PBR 贴图、实例加法粒子、HDR Bloom/FXAA 与 EGR6 色彩矩阵 UI。未变化的反射复用像素精确一致；粒子变更产生 1,175 个不同像素，HUD 蓝色探针精确。首次驻留几何批传输 2,428 字节，后续归零；实例更新为 288、0 和 16 字节，反射更新／复用时为 6／4 次世界绘制。新上下文完整回放精确，退出后几何与实例资源归零。
+
+独立裁剪 V8 GLES3 Release 验收 APK 在实体 Fold7（Android 17）执行组合场景。共对照 1,503,502 个画面像素：复用、切后台重建（两个上下文）和清除粒子变更均精确一致；实际输入改变 28,796 个像素。短时帧提交间隔 p95 为 9.05–9.84 ms（30 帧预热后 180 样本），不属于完整游戏或同机成对性能结论。稳态几何传输未增加；测试退出独立 Activity 并恢复原前台。[组合真机回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composed-pipeline-20261130.json)。更广原生能力一致性、实体 iOS／鸿蒙、完整原作仍待验收。

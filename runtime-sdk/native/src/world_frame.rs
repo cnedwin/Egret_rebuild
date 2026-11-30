@@ -64,6 +64,7 @@ pub(crate) struct Draw {
     pub emissive_page: usize,
     pub occlusion_page: usize,
     pub occlusion_strength: f32,
+    pub sampler_codes: [u32;5],
     pub palette: Option<usize>,
     pub world: [f32; 16],
     pub albedo: [f32; 3],
@@ -87,6 +88,28 @@ fn parse_surface_maps(bytes:&[u8],draws:usize)->Option<Vec<SurfaceMaps>> {
     used.then_some(rows)
 }
 
+// E3DB SMP1 changes sampling, never image orientation or page ownership.
+// Codes are [wrap S/T, mag/min filter, no mip, anisotropy minus one].
+fn valid_sampler_code(code:u32)->bool {
+    code!=0 && code<=0x7ff && code&3!=3 && (code>>2)&3!=3 &&
+        ((code>>7)==0 || code&0x70==0)
+}
+fn parse_sampler_rows(bytes:&[u8],draws:usize)->Option<Vec<[u32;5]>> {
+    if bytes.len()<8 || bytes.get(..4)?!=b"SMP1" {return None;}
+    let count=word(bytes,4)as usize;
+    if !(1..=1024).contains(&count) || bytes.len()!=8+count*12{return None;}
+    let mut rows=vec![[0;5];draws];let mut last=None;
+    let mut states=BTreeSet::new();
+    for row in bytes[8..].chunks_exact(12) {
+        let (draw,slot,code)=(word(row,0)as usize,word(row,4)as usize,word(row,8));
+        let key=(draw,slot);
+        if draw>=draws || slot>=5 || last.is_some_and(|old|old>=key) || !valid_sampler_code(code){return None;}
+        states.insert(code);if states.len()>64{return None;}
+        rows[draw][slot]=code;last=Some(key);
+    }
+    Some(rows)
+}
+
 pub(crate) struct WorldFrame<'a> {
     pub id: u32,
     pub base: Option<u32>,
@@ -107,6 +130,7 @@ pub(crate) struct WorldFrame<'a> {
     pub lighting: Lighting,
     pub fx: Option<WorldFxEnvelope<'a>>,
     pub reflection: Option<ReflectionPlan>,
+    pub post: Option<crate::world_post::WorldPost>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
     pub geometry: Vec<Geometry<'a>>,
@@ -523,22 +547,26 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && env.materials.is_some()) || (composable && (env.materials.is_none() || env.catalog.is_some() || env.fragments.is_some() || env.reflection.is_some())) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()) || env.catalog.is_some() || env.fragments.is_some())) {return None;}
         }
+        let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
+        let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
         let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
-        // Keep the older shader registry independent: E3DB MAT1 is not a custom-effect profile.
+        // E3DB maps/reflections share the envelope, not the legacy custom-effect registry.
+        let reflection_block=envelope.as_ref().and_then(|v|v.reflection);
         let fx=if magic==EFFECT_MAGIC {envelope} else {None};
         // v3 PCF clamps taps inside the tile. Refuse an inverted clamp range without changing older profiles.
         if composable && lighting.shadow_size != 0 && lighting.shadow_params[2] > lighting.shadow_size as f32 * 0.5 { return None; }
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
         let mut rest = bytes.get(FRAME_HEADER..draw_offset)?;
         let id = word(bytes, 4);
-        let reflection=match fx.as_ref().and_then(|v|v.reflection) {
+        let reflection=match reflection_block {
             Some(block)=>Some(ReflectionPlan::parse(block,id,draw_count)?),
             None=>None,
         };
         let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
+        if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0){return None;}
         let base = if matches!(magic, DELTA_MAGIC | TEXTURED_DELTA_MAGIC | SKIN_DELTA_MAGIC) {
             let (prefix, tail) = rest.split_at_checked(4)?;
             let previous = word(prefix, 0);
@@ -620,13 +648,13 @@ impl<'a> WorldFrame<'a> {
             if composable && (flags & 0xc0 != 0 || (masked && transparent) || (additive && !transparent) ||
                 (!masked && !transparent && flags >> 8 != 0)) { return None; }
             // A reflected-only draw cannot join the main shadow or blend pass.
-            if index>=main_count && (transparent || policy&9!=0) {return None;}
+            if index>=main_count && ((!composable && transparent) || policy&9!=0) {return None;}
             // E3D7/8 allow ordinary blend flags. E3DA adds them to a distinct
             // instanced stream; E3D9 retains its opaque-only contract.
             // A shadow-only draw never enters the blend pass.
             if transparent {
                 if !matches!(format,RESIDENT_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) || (!composable && flags & 0xf8 != 0) || policy & 9 != 0 { return None; }
-                blended_pass = true;
+                if index<main_count {blended_pass = true;}
             } else if (!composable && flags > (if stride == SKIN_STRIDE { 3 } else { 1 })) ||
                 (index<main_count && blended_pass && policy & 8 == 0) { return None; }
             if [page, normal_page, metal_rough_page].into_iter().any(|p| p >= crate::frame::PAGE_SLOTS)
@@ -639,22 +667,32 @@ impl<'a> WorldFrame<'a> {
             }
             let maps=material_rows.as_ref().map_or_else(SurfaceMaps::default,|rows|rows[index]);
             if unlit && (maps.emission!=0 || maps.occlusion!=0) { return None; }
+            let sampler_codes=sampler_rows.as_ref().map_or([0;5],|rows|rows[index]);
+            if sampler_codes.into_iter().zip([page,metal_rough_page,normal_page,maps.emission,maps.occlusion]).any(|(code,page)| code!=0&&page==0){return None;}
             let material_scalar = (flags >> 8) as f32 / 0xff_ffff as f32;
             let opacity = if transparent { material_scalar } else { 1. };
             let alpha_cutoff = masked.then_some(material_scalar);
             draws.push(Draw { geometry: geometry_id, instance_group, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
                 transparent, opacity, alpha_cutoff, unlit, additive,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
-                emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,
+                emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,sampler_codes,
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
         if referenced_groups.len()!=instance_updates.len(){return None;}
-        // Reflection references have already been range checked. They must
-        // never sample their own target, blend, or name a hidden receiver.
+        // REF1 has independent camera ordering, with a transparent suffix in v6.
+        // No mirror-only draw can cast into the main map or sample its own target.
         if let Some(plan)=&reflection {
-            if plan.mirror_draws.iter().any(|&index|draws[index].transparent||draws[index].lighting_policy&8!=0) ||
-                plan.receivers.iter().any(|r|draws[r.index].transparent||draws[r.index].lighting_policy&8!=0) {return None;}
+            let mut blended=false;
+            for &index in &plan.mirror_draws {
+                let d=&draws[index];
+                if d.lighting_policy&8!=0 || (d.transparent&&!composable) || (!d.transparent&&blended) {return None;}
+                blended|=d.transparent;
+            }
+            if plan.receivers.iter().any(|r|{
+                let d=&draws[r.index];
+                d.transparent||d.lighting_policy&8!=0 || (composable && (d.unlit||d.alpha_cutoff.is_some()||d.instance_group!=0))
+            }) {return None;}
         }
         // Full packets historically allow a definition with no draw. A delta is bounded by
         // its complete visible set: unused definitions cannot leave hidden resident meshes.
@@ -663,7 +701,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, shader_catalog:None, shader_draws:Vec::new(),
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
             ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, overlay,
@@ -1092,6 +1130,31 @@ pub(crate) mod tests {
             for (offset,value) in [(offsets+4,3),(offsets+8,256),(offsets+12,256),(offsets+16,f32::NAN.to_bits()),(offsets+16,1.1f32.to_bits()),(offsets+8+3*12,1)] {
                 let mut bad=packet.clone();set(&mut bad,offset,value);assert!(WorldFrame::parse(&bad).is_none(),"bad row {offset}");
             }
+        }
+    }
+
+    #[test]
+    fn composable_sampler_rows_are_sparse_ordered_bounded_and_require_actual_material_slots() {
+        let mut packet=composable_pbr_maps_fixture(38,None,1,true);
+        let hud_len=word(&packet,8)as usize;
+        let hud=packet.split_off(packet.len()-hud_len);
+        let old_len=(word(&packet,16)>>16)as usize;
+        let start=packet.len()-old_len;
+        let smp=packet.len();
+        let mut lane=vec![0;32];lane[..4].copy_from_slice(b"SMP1");set(&mut lane,4,2);
+        for (i,row) in [[0,3,133],[1,4,114]].iter().enumerate() {
+            for (j,&value) in row.iter().enumerate() {set(&mut lane,8+12*i+4*j,value);}
+        }
+        packet.extend(b"SMP1");packet.extend((lane.len()as u32).to_le_bytes());packet.extend(&lane);
+        let len=packet.len()-start;set(&mut packet,start+4,len as u32);set(&mut packet,start+8,3);
+        set(&mut packet,16,((len as u32)<<16)|4);packet.extend(hud);
+        let frame=WorldFrame::parse(&packet).expect("v8 sampler lane with LIT1/MAT1");
+        assert!(frame.portable_layout());assert_eq!(frame.draws[0].sampler_codes,[0,0,0,133,0]);assert_eq!(frame.draws[1].sampler_codes,[0,0,0,0,114]);
+        for (at,value) in [(smp+12,0),(smp+12,3),(smp+16,4),(smp+20,5),(smp+24,0),
+                            (smp+24,0x800),(smp+24,3),(smp+24,128|16),
+                            (smp+28,3),(smp+32,3)] {
+            let mut bad=packet.clone();set(&mut bad,at,value);
+            assert!(WorldFrame::parse(&bad).is_none(),"bad sampler field {at} {value}");
         }
     }
 
@@ -1554,6 +1617,39 @@ pub(crate) mod tests {
         assert!(!WorldFrame::parse(&changed).unwrap().resolve_fragments(Some(&catalog)));
         let missing=effect_packet(true,None,1);assert!(!WorldFrame::parse(&missing).unwrap().resolve_fragments(Some(&catalog)));
     }
+    pub(crate) fn composable_reflection_fixture(id:u32,base:Option<u32>,batches:u32,refresh:bool) -> Vec<u8> {
+        let mut packet=composable_lighting_fixture(id,base,batches);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let mut lighting=packet.split_off(packet.len()-160);lighting.resize(164,0);lighting[160]=4;
+        let draw_start=packet.len()-4*INSTANCE_DRAW_BYTES;
+        let skin=packet[draw_start+INSTANCE_DRAW_BYTES..draw_start+2*INSTANCE_DRAW_BYTES].to_vec();
+        let blend=packet[draw_start+3*INSTANCE_DRAW_BYTES..].to_vec();packet.extend(skin);packet.extend(blend);
+        let mut reflection=vec![0;156];reflection[..4].copy_from_slice(b"REF1");
+        for (at,value) in [(4,156),(8,7),(12,3),(16,64),(20,32),(24,if refresh{id}else{id-1}),(28,u32::from(refresh)),(32,4),(36,4),(40,1),(128,0),(132,4),(136,2),(140,5),(144,1),(148,1f32.to_bits())] {set(&mut reflection,at,value);}
+        for i in [0,5,10,15]{set(&mut reflection,48+i*4,1f32.to_bits());}
+        let mut mat=vec![0;8+6*12];mat[..4].copy_from_slice(b"MAT1");set(&mut mat,4,6);set(&mut mat,8,7);
+        for i in 0..6{set(&mut mat,16+12*i,1f32.to_bits());}
+        let mut aux=vec![0;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,3);
+        for (kind,bytes) in [(b"LIT1",lighting),(b"REF1",reflection),(b"MAT1",mat)]{aux.extend(kind);aux.extend((bytes.len()as u32).to_le_bytes());aux.extend(bytes);}
+        let len=aux.len();set(&mut aux,4,len as u32);set(&mut packet,16,((len as u32)<<16)|6);packet.extend(aux);packet.extend(hud);packet
+    }
+
+    #[test]
+    fn composable_reflection_admits_union_and_owns_independent_mirror_draw_order() {
+        let packet=composable_reflection_fixture(38,None,1,true);
+        let parsed=WorldFrame::parse(&packet).expect("valid E3DB mirror with opaque and blended suffix");
+        let plan=parsed.reflection.as_ref().unwrap();assert_eq!(plan.main_count,4);assert_eq!(plan.mirror_draws,[0,4,2,5]);
+        assert!(parsed.draws[0].instance_group!=0&&parsed.draws[4].palette.is_some()&&parsed.draws[5].transparent&&parsed.draws[5].additive);
+        assert_eq!(parsed.draws[0].emissive_page,7);
+        let start=packet.len()-parsed.overlay.len()-(word(&packet,16)>>16)as usize;
+        let ref_start=start+16+8+164+8;
+        for (offset,value) in [(ref_start+132,2),(ref_start+136,4),(ref_start+144,3),(ref_start+24,37),(ref_start+28,0)] {
+            let mut bad=packet.clone();set(&mut bad,offset,value);assert!(WorldFrame::parse(&bad).is_none(),"bad reflection field {offset}");
+        }
+        let mut bad=packet.clone();set(&mut bad,ref_start+132,2);set(&mut bad,ref_start+136,4);assert!(WorldFrame::parse(&bad).is_none(),"opaque after blend in mirror");
+        assert!(WorldFrame::parse(&composable_reflection_fixture(39,Some(38),0,false)).is_some());
+    }
+
     #[test]
     fn reflected_only_opaque_draw_can_follow_main_transparent_without_joining_main_pass() {
         let mut frame=resident_frame(true,0);

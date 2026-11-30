@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native packaged asset range access",
+    "body": "Use exact native file regions with legacy chunk fallback, strict JSON and explicitly owned RGBA images; add stationary WebP admission on iOS/HarmonyOS. An actual Fold7 asset comparison measures lower bridge bytes and read time; full game load and cross-device decode parity remain separate."
+  },
+  "zh": {
+    "title": "原生包内资源区段读取",
+    "body": "新增原生精确区段、旧分块回退、严格 JSON 和显式所有权 RGBA 图片；iOS／鸿蒙增加静态 WebP 容器检查。Fold7 真实区段对照测得跨桥字节数和读取耗时下降，整游戏加载及跨设备图片一致性另行验收。"
+  }
+}

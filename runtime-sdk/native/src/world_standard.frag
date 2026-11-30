@@ -12,6 +12,7 @@ uniform float blendOpacity;
 uniform vec2 materialMode; // alpha cutoff (-1 disables), unlit (0 or 1)
 uniform mat4 viewProjection;
 uniform bool egretMirrorPass;
+uniform bool egretLinearScene;
 uniform vec2 egretReflection;
 uniform highp sampler2D egretReflectionMap;
 #ifdef EGRET_SKIN_FRAME
@@ -168,11 +169,11 @@ void main() {
 #endif
     // Mobile low uses ACES at unit exposure. The shared sRGB attachment encodes
     // this linear result exactly once before compositing the existing 2D HUD.
-    vec3 mapped = egretMirrorPass ? result :
+    vec3 mapped = (egretMirrorPass || egretLinearScene) ? result :
         (result * (2.51 * result + 0.03)) / (result * (2.43 * result + 0.59) + 0.14);
 #ifdef EGRET_CUSTOM_FRAGMENT
-    pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, 1.0), blendOpacity < 0.0 ? 1.0 : alpha);
+    pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, egretLinearScene ? 65504.0 : 1.0), blendOpacity < 0.0 ? 1.0 : alpha);
 #else
-    pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, 1.0), blendOpacity < 0.0 ? 1.0 : alpha * blendOpacity);
+    pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, egretLinearScene ? 65504.0 : 1.0), blendOpacity < 0.0 ? 1.0 : alpha * blendOpacity);
 #endif
 }

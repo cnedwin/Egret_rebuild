@@ -1,0 +1,256 @@
+{
+  "date": "2026-11-30T10:20:18.000Z",
+  "scope": "Self-authored bounded combined fixture; no game art and no final APK.",
+  "desktop": {
+    "scope": "Actual Windows desktop ANGLE D3D11 on GPU: combined WFX1 LIT1 REF1 MAT1 PST1 SMP1 particles, HDR/FXAA with EGR6 UI. No game or Android timing claim.",
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "version": 8,
+    "results": [
+      {
+        "name": "composed-initial",
+        "pixelSha256": "f50eb6af9cea788240c0b6aa5636426693caf521ef78a91b08c7a4202a77c590",
+        "hudBlue": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 1592,
+        "geometryBatchBytes": 2428,
+        "geometryBytes": 2368,
+        "instanceBytes": 288,
+        "uploadBytes": 288,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 5,
+        "worldTriangles": 82,
+        "instanceTriangles": 80
+      },
+      {
+        "name": "composed-reuse",
+        "pixelSha256": "f50eb6af9cea788240c0b6aa5636426693caf521ef78a91b08c7a4202a77c590",
+        "hudBlue": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 1304,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 2368,
+        "instanceBytes": 288,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 3,
+        "worldTriangles": 54,
+        "instanceTriangles": 52
+      },
+      {
+        "name": "composed-change",
+        "pixelSha256": "2ea95754b6fb3d2b858a155fd302b67e25937136a5377bf32ac256adacd1f918",
+        "hudBlue": [
+          0,
+          0,
+          255,
+          255
+        ],
+        "packetBytes": 1320,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 2368,
+        "instanceBytes": 288,
+        "uploadBytes": 16,
+        "gpuCopyBytes": 16,
+        "worldDraws": 6,
+        "instanceDraws": 5,
+        "worldTriangles": 82,
+        "instanceTriangles": 80
+      }
+    ],
+    "repeatExact": true,
+    "changed": {
+      "maxChannelDifference": 93,
+      "changedComponents": 2063,
+      "differentPixels": 1175
+    },
+    "recovery": {
+      "pixelSha256": "2ea95754b6fb3d2b858a155fd302b67e25937136a5377bf32ac256adacd1f918",
+      "packetBytes": 1592,
+      "geometryBatchBytes": 2428,
+      "geometryBytes": 2368,
+      "instanceBytes": 288,
+      "uploadBytes": 288,
+      "gpuCopyBytes": 0,
+      "worldDraws": 6,
+      "instanceDraws": 5,
+      "worldTriangles": 82,
+      "instanceTriangles": 80
+    },
+    "release": true
+  },
+  "android": {
+    "status": "passed",
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true
+    },
+    "scriptHost": "trimmed V8",
+    "renderer": "native GLES3",
+    "artifact": {
+      "bytes": 64523143,
+      "sha256": "6a8ac256a5f2055ad16485d8921acfaba776fd9d591dfe31c1410fb013a73878"
+    },
+    "surface": [
+      1502,
+      1001
+    ],
+    "cases": [
+      {
+        "name": "initial",
+        "state": {
+          "changed": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9053,
+          "dispatchToEnqueueUs": 2007,
+          "enqueueToCallbackUs": 1153,
+          "generationUs": 1740,
+          "copyUs": 27
+        },
+        "geometryBatchBridgeBytes": 2428,
+        "metrics": {
+          "residentGpuBytes": 288,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 4,
+          "worldTriangles": 54,
+          "instancedTriangles": 52,
+          "instanceSectionWireBytes": 68,
+          "sampledFrameId": 209,
+          "generationSampledUploadedBytes": 288,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 736,
+          "generationSampledWorldDrawCalls": 946,
+          "generationSampledWorldTriangles": 12824,
+          "generationSampledInstancedTriangles": 12404,
+          "generationSampledInstanceSectionWireBytes": 14568,
+          "generationSampledFrames": 210
+        },
+        "contexts": 1,
+        "screenSha256": "cd1ee8aaa014f823224d12acfa2e34b7fea06458bc075e277532c272e92f4795"
+      },
+      {
+        "name": "particle-change",
+        "state": {
+          "changed": true
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9839,
+          "dispatchToEnqueueUs": 2181,
+          "enqueueToCallbackUs": 1438,
+          "generationUs": 1908,
+          "copyUs": 36
+        },
+        "geometryBatchBridgeBytes": 2428,
+        "metrics": {
+          "residentGpuBytes": 288,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 4,
+          "worldTriangles": 54,
+          "instancedTriangles": 52,
+          "instanceSectionWireBytes": 68,
+          "sampledFrameId": 799,
+          "generationSampledUploadedBytes": 304,
+          "generationSampledCopiedGpuBytes": 16,
+          "generationSampledInstancedDrawCalls": 1472,
+          "generationSampledWorldDrawCalls": 1892,
+          "generationSampledWorldTriangles": 25648,
+          "generationSampledInstancedTriangles": 24808,
+          "generationSampledInstanceSectionWireBytes": 28864,
+          "generationSampledFrames": 420
+        },
+        "contexts": 1,
+        "screenSha256": "29e38226e5fce514ae0fdcbf6f08f35d4569777a724752b87383ecca74ded573"
+      },
+      {
+        "name": "clear",
+        "state": {
+          "changed": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9776,
+          "dispatchToEnqueueUs": 1770,
+          "enqueueToCallbackUs": 1266,
+          "generationUs": 1442,
+          "copyUs": 33
+        },
+        "geometryBatchBridgeBytes": 4856,
+        "metrics": {
+          "residentGpuBytes": 288,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 4,
+          "worldTriangles": 54,
+          "instancedTriangles": 52,
+          "instanceSectionWireBytes": 68,
+          "sampledFrameId": 1486,
+          "generationSampledUploadedBytes": 16,
+          "generationSampledCopiedGpuBytes": 16,
+          "generationSampledInstancedDrawCalls": 736,
+          "generationSampledWorldDrawCalls": 946,
+          "generationSampledWorldTriangles": 12824,
+          "generationSampledInstancedTriangles": 12404,
+          "generationSampledInstanceSectionWireBytes": 14296,
+          "generationSampledFrames": 210
+        },
+        "contexts": 2,
+        "screenSha256": "cd1ee8aaa014f823224d12acfa2e34b7fea06458bc075e277532c272e92f4795"
+      }
+    ],
+    "reuse": {
+      "pixels": 1503502,
+      "different": 0,
+      "max": 0,
+      "mean": 0
+    },
+    "change": {
+      "pixels": 1503502,
+      "different": 28796,
+      "max": 103,
+      "mean": 0.8990836061408631
+    },
+    "recovery": {
+      "contexts": 2,
+      "compare": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      }
+    },
+    "clear": {
+      "pixels": 1503502,
+      "different": 0,
+      "max": 0,
+      "mean": 0
+    },
+    "close": {
+      "qaForeground": false
+    }
+  },
+  "limits": [
+    "Not the complete SnowTemple source or a claim of full RSDK parity.",
+    "No sustained thermal/power or paired browser/native FPS claim.",
+    "Physical iPhone and HarmonyOS combined test not run.",
+    "Apple combined native fixture completion pending protected CI."
+  ]
+}

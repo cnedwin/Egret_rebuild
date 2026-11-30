@@ -8,7 +8,7 @@ import { base64 } from '../scene/commands.mjs';
 
 const nativeServices = [
   'saveRead', 'saveWrite', 'saveRemove',
-  'readText', 'readBytes', 'openChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
+  'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
 ];
 const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
 const hostServices = ['hostStart', 'hostCancel', 'hostTake'];
@@ -81,6 +81,9 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   const composableShadows=composableLighting && composableVersion>=3;
   const composablePbrMaps=composableWorld3D && composableVersion>=4;
   const composableParticles=composableWorld3D && composableVersion>=5;
+  const composableReflection=composableWorld3D && composableVersion>=6;
+  const composablePost=composableWorld3D && composableVersion>=7;
+  const composableSamplers=composableWorld3D && composableVersion>=8;
   const sharedGameCapabilities = [
     ...(worldVersion >= 5 || instancedWorld3D ? ['world3d','world3d.residentGeometry'] : []),
     ...(worldVersion >= 5 ? ['world3d.skinning'] : []),
@@ -99,7 +102,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(images && {images})
     }));
   },'Android',{advanced2D:advanced,alphaMask,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,sharedGameCapabilities});
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

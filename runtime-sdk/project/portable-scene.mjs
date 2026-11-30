@@ -51,7 +51,7 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, sharedGameCapabilities = []} = {}) {
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -59,13 +59,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   const composableShadowsAdmitted = composableLightingAdmitted && composableShadows === true;
   const composablePbrMapsAdmitted = composableAdmitted && composablePbrMaps === true;
   const particlesAdmitted = composableAdmitted && composableParticles === true;
+  const composableReflectionAdmitted = composableAdmitted && composableReflection === true;
+  const composablePostAdmitted=composableAdmitted && composablePost===true;
+  const samplersAdmitted = composableAdmitted && composableSamplers === true;
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='ui.alphaMask'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='ui.alphaMask'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
@@ -73,7 +76,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       ...(composableLightingAdmitted ? ['world3d.composableLighting'] : []),
       ...(composableShadowsAdmitted ? ['world3d.composableShadows'] : []),
       ...(composablePbrMapsAdmitted ? ['world3d.composablePbrMaps'] : []),
-      ...(particlesAdmitted ? ['world3d.composableParticles'] : [])
+      ...(particlesAdmitted ? ['world3d.composableParticles'] : []),
+      ...(composableReflectionAdmitted ? ['world3d.composableReflection'] : []),
+      ...(composablePostAdmitted ? ['world3d.composablePost'] : []),
+      ...(samplersAdmitted ? ['world3d.composableSamplers'] : [])
     ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
@@ -144,10 +150,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       throw Error(platform+' World3D composable lighting profile is not enabled');
     if (world?.composableShadows !== undefined && (world.composableShadows !== true || world.composableLighting!==true || !composableShadowsAdmitted))
       throw Error(platform+' World3D composable shadow profile is not enabled');
+    if (world?.composablePost !== undefined && (world.composablePost!==true || !composable || !composablePostAdmitted))
+      throw Error(platform+' World3D composable post adapter is not enabled');
     if (world?.composablePbrMaps !== undefined && (world.composablePbrMaps!==true || !composable || !composablePbrMapsAdmitted))
       throw Error(platform+' World3D composable PBR maps profile is not enabled');
     if (world?.composableParticles !== undefined && (world.composableParticles !== true || !composable || !particlesAdmitted))
       throw Error(platform+' World3D composable particles profile is not enabled');
+    if (world?.composableReflection!==undefined && (world.composableReflection!==true||!composable||!composableReflectionAdmitted))
+      throw Error(platform+' World3D composable reflection profile is not enabled');
+    if (world?.composableSamplers !== undefined && (world.composableSamplers!==true || !composable || !samplersAdmitted))
+      throw Error(platform+' World3D composable samplers profile is not enabled');
     if (composable && (!composableAdmitted || world.instancing!==true || world.transparentMaterials!==true || world.mixedMaterials || world.advancedWorld3D ||
       world.customFragmentPrograms || world.planarReflection || world.requiredPortableWorldVersion ||
       typeof world.recover!=='function' || typeof world.geometryBatch!=='function'))
@@ -212,17 +224,24 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         if(view.getUint32(start,true)===0x3154494c)light(start,auxBytes);
         else {
           if(view.getUint32(start,true)!==0x31584657 || auxBytes<16 || view.getUint32(start+4,true)!==auxBytes || view.getUint32(start+12,true)!==0)invalid();
-          const count=view.getUint32(start+8,true);if(count<1 || count>2)invalid();
+          const count=view.getUint32(start+8,true);if(count<1 || count>5)invalid();
           let cursor=start+16,last=0;
           for(let i=0;i<count;i++) {
             if(end-cursor<8)invalid();
-            const kind=view.getUint32(cursor,true),n=view.getUint32(cursor+4,true),order=kind===0x3154494c?1:kind===0x3154414d?2:0;
+            const kind=view.getUint32(cursor,true),n=view.getUint32(cursor+4,true),order=kind===0x3154494c?1:kind===0x31464552?4:kind===0x3154414d?5:kind===0x31545350?6:kind===0x31504d53?7:0;
             cursor+=8;if(order<=last || n<4 || (n&3)!==0 || n>end-cursor || view.getUint32(cursor,true)!==kind)invalid();
             if(order===1)light(cursor,n);
-            else if(!composablePbrMapsAdmitted || world.composablePbrMaps!==true)throw Error(platform+' World3D composable PBR maps packet is not enabled');
+            else if(order===4){
+              if(!composableReflectionAdmitted||world.composableReflection!==true)throw Error(platform+' World3D composable reflection packet is not enabled');
+              if(n<128)invalid();
+              if((view.getUint32(cursor+28,true)&2)!==0 && (!composableShadowsAdmitted||world.composableShadows!==true))
+                throw Error(platform+' World3D composable reflection shadow packet is not enabled');
+            }else if(order===5 && (!composablePbrMapsAdmitted || world.composablePbrMaps!==true))throw Error(platform+' World3D composable PBR maps packet is not enabled');
+            else if(order===6 && (!composablePostAdmitted || world.composablePost!==true || n!==48))throw Error(platform+' World3D composable post packet is not enabled');
+            else if(order===7 && (!samplersAdmitted || world.composableSamplers!==true))throw Error(platform+' World3D composable sampler packet is not enabled');
             cursor+=n;last=order;
           }
-          if(last!==2 || cursor!==end)invalid();
+          if(last<4 || cursor!==end)invalid();
         }
       }
     }

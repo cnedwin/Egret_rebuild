@@ -6,6 +6,7 @@
 - (NSDictionary *)diagnostics;
 - (NSURL *)URLForAsset:(NSString *)path bytes:(NSUInteger *)bytes;
 - (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format;
+- (BOOL)startRange:(int)identifier path:(NSString *)path offset:(int)offset length:(int)length;
 - (BOOL)next:(int)identifier;
 - (NSString *)take:(int)identifier;
 - (void)cancel:(int)identifier;

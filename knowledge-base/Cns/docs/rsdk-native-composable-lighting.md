@@ -56,3 +56,5 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <pinned-FPS-directory> <new-proj
 ```
 
 [11 月 30 日范围验收](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-maps-20261130.json)：RTX 5090 ANGLE GLES3 六状态、八个解析像素完全一致；替换改变 1,470 像素，清除及直接光照遮蔽对照一致，几何和行稳态驻留、恢复精确。Fold7 裁剪 V8 原生 GLES3 切换贴图改变 44,192 像素，绘制、三角形和几何提交量不变，后台恢复及清除逐像素一致。短时提交间隔 p95 为关闭 9.104 ms、开启 9.636 ms，不作为吞吐优势。WebGL2 测试在切换着色变体时补齐公开的 `material.touch()` 后通过；WebGPU 在夹具修正前通过，之后两次截屏超时，保留独立记录，不声称修正后完整 WebGPU 或跨后端画面一致。商业 HAP 未签名构建成功，Apple Metal 等待 CI，实体 Apple／鸿蒙仍需验收。
+
+最终 [#650 Apple 门禁](https://github.com/cnedwin/Egret_rebuild/actions/runs/46392485109/job/141758127143) 在 2bad20ce 的 Apple Paravirtual Metal 上通过 22 个基线帧／4,196 个探针，以及六个 PBR 材质图状态（sRGB 自发光、AO 与直接光照区别、用途拒绝、替换和恢复）。iOS 模拟器门禁也通过，实体 iPhone 尚未验收。主干合并为 6688b4c9003a245b8e3fecefd4c66709ff1dd1ea。

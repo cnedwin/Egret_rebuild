@@ -21,3 +21,5 @@ panel.renderEffect = {
 [设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-alpha-mask-20261130.json)。Windows RTX 5090 ANGLE GLES3 实际五夹具含 3D HUD，30 个分析像素探针最大通道误差 1；缺失／释放页拒绝，零 Alpha 替换清除，恢复完全一致、世界几何退休。Fold7 裁剪 V8 Release APK：更换遮罩改变 1,270,080 个比较面板像素中的 274,428 个，仿射／模糊改变 372,979 个；后台恢复、返回原遮罩及重开完全一致。浏览器 WebGL2 与 WebGPU 换页、倾斜及返回比较计数一致、恢复准确。参考入口最初错误禁用了效果，修正共享 Host 的 enableEffects 参数后双后端通过。商用 HarmonyOS ARM64 HAP 未签名构建成功（3,255,008 字节）。托管 Metal 夹具由 CI 运行，实体 iPhone／鸿蒙尚未验收。
 
 本项是有界 Alpha 遮罩，不代表任意旋转裁剪、所有 UI 行为、完整 R3 或已证明原生性能优势。
+
+最终 [#650 Apple 门禁](https://github.com/cnedwin/Egret_rebuild/actions/runs/46392485109/job/141758127143) 在 2bad20ce 的 Apple Paravirtual Metal 上通过 22 个基线帧／4,196 个探针，以及五个 Alpha 遮罩帧（最近邻采样、变换遮罩、滤镜后覆盖、驻留几何及恢复）。托管模拟器门禁通过，不据此推断实体 iPhone 或鸿蒙验收。

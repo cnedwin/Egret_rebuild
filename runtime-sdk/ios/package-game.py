@@ -98,6 +98,10 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
     verify_rust_notice(app, rust_notice_sha)
     resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
+    if (scene / "network-profile.json").is_file() != (app / "network-profile.json").is_file():
+        raise ValueError("The signed game contains an unexpected or missing network profile.")
+    if (scene / "network-profile.json").is_file():
+        resources.append("network-profile.json")
     if (scene / "spine-core-4.3.13.LICENSE").is_file():
         resources.append("spine-core-4.3.13.LICENSE")
     resources.extend(file.name for file in scene.glob("asset-*.data"))
@@ -137,7 +141,10 @@ def package(args):
         if result.returncode:
             raise ValueError(f"{name} failed ({result.returncode}). See {logfile}. Retry in a new output directory.")
 
-    step("prepare", ["node", IOS / "prepare.mjs", "--project", project, "--esbuild", esbuild, "--out", scene])
+    prepare = ["node", IOS / "prepare.mjs", "--project", project, "--esbuild", esbuild, "--out", scene]
+    if args.network:
+        prepare.extend(["--network", args.network.resolve(strict=True)])
+    step("prepare", prepare)
     step("build", ["/bin/bash", IOS / "build.sh", "device", build, scene])
     built_info = build / "device/product/EgretPlayer.app/Info.plist"
     archive_info = out / "GameInfo.plist"
@@ -174,6 +181,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("project", "out", "esbuild"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--network", type=Path, help="Explicit TLS origin profile; omit for an offline game.")
     parser.add_argument("--bundle-id", default=os.environ.get("EGRET_BUNDLE_ID"))
     parser.add_argument("--team-id", default=os.environ.get("APPLE_TEAM_ID"))
     os.umask(0o077)
