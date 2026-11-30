@@ -1,0 +1,1364 @@
+{
+  "schemaVersion": 1,
+  "status": "passed",
+  "scope": "Physical Samsung Fold7 Android native combined synthetic renderer qualification: 54MB segmented geometry, 15,100 HDR instance rows, ETC2 color/AO, native prewarm, sampled depth/SSAO/HDR and independent scene scale, native background context recovery. This does not qualify the original game, actual GPU memory, presentation fps, power, or sustained thermal performance.",
+  "sourceRevision": "1a8fb83e86930ad85393323cee248a0756d94a8e",
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true,
+    "input": "Android shell injected taps; not human fingers"
+  },
+  "artifact": {
+    "packageId": "org.egret.runtime.combinedgeometry20261130",
+    "aar": {
+      "sha256": "3490db8b87d3f74c64fec014447552caf46fbce0186ac031a903e0abe54d6153",
+      "bytes": 17739387
+    },
+    "apk": {
+      "sha256": "fd98d14500bc6a6954da65c02352ae2ed642cd9bbe6b05339093f78654c3c955",
+      "bytes": 64597007
+    },
+    "gameSourceSha256": "e77b1e75f8bd38168d791405e3acaa55263d67acde84d28152856e1145e9a70b",
+    "exportedScriptSha256": "621e8c301373e7643f2fb8f23e2188a5a1384b297687846219696772865b59b4"
+  },
+  "nativePrewarm": {
+    "programs": 12,
+    "requestWallMs": 191
+  },
+  "initial": {
+    "frameId": 0,
+    "epoch": 0,
+    "previous": -1,
+    "phase": 0,
+    "step": 0,
+    "reason": "frame",
+    "flags": 7,
+    "batchCount": 29,
+    "drawBytes": 1209944,
+    "instanceTag": 3221225474,
+    "groups": [
+      {
+        "id": 20,
+        "geometry": 18,
+        "count": 2,
+        "mode": 0,
+        "matrixStart": 0,
+        "matrixCount": 2,
+        "colorStart": 0,
+        "colorCount": 0
+      },
+      {
+        "id": 24,
+        "geometry": 22,
+        "count": 15100,
+        "mode": 1,
+        "matrixStart": 0,
+        "matrixCount": 15100,
+        "colorStart": 0,
+        "colorCount": 15100
+      }
+    ],
+    "lanes": [
+      "MAT1",
+      "PST1",
+      "HKS1",
+      "HKD1",
+      "RSL1"
+    ],
+    "scale": {
+      "width": 1031,
+      "height": 450,
+      "pixelWidth": 2292,
+      "pixelHeight": 1001
+    },
+    "depthFlags": 0,
+    "largestBatch": 2097152,
+    "wireBytes": 54231016,
+    "definitionBytes": 54230172,
+    "largestDefinition": 13974516,
+    "meshIds": [
+      6,
+      9,
+      12,
+      15,
+      18,
+      22,
+      25
+    ],
+    "received": 29
+  },
+  "cases": [
+    {
+      "name": "phase0-baseline",
+      "step": 0,
+      "phase": 0,
+      "viewport": {
+        "revision": 1,
+        "width": 873,
+        "height": 381,
+        "pixelWidth": 2292,
+        "pixelHeight": 1001
+      },
+      "markers": {
+        "left": [
+          38,
+          84,
+          227
+        ],
+        "right": [
+          18,
+          191,
+          106
+        ],
+        "expected": [
+          18,
+          191,
+          106
+        ]
+      },
+      "contexts": 1,
+      "renderedFramesAtCapture": 393,
+      "geometryBatchPackets": 29,
+      "geometryBatchBridgeBytes": 54231016,
+      "largestGeometryBatchBytes": 2097152,
+      "transition": {
+        "frameId": 0,
+        "epoch": 0,
+        "previous": -1,
+        "phase": 0,
+        "step": 0,
+        "reason": "frame",
+        "flags": 7,
+        "batchCount": 29,
+        "drawBytes": 1209944,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 2,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 15100,
+            "colorStart": 0,
+            "colorCount": 15100
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKS1",
+          "HKD1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1031,
+          "height": 450,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 0,
+        "largestBatch": 2097152,
+        "wireBytes": 54231016,
+        "definitionBytes": 54230172,
+        "largestDefinition": 13974516,
+        "meshIds": [
+          6,
+          9,
+          12,
+          15,
+          18,
+          22,
+          25
+        ],
+        "received": 29
+      },
+      "lastReset": {
+        "frameId": 0,
+        "epoch": 0,
+        "previous": -1,
+        "phase": 0,
+        "step": 0,
+        "reason": "frame",
+        "flags": 7,
+        "batchCount": 29,
+        "drawBytes": 1209944,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 2,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 15100,
+            "colorStart": 0,
+            "colorCount": 15100
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKS1",
+          "HKD1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1031,
+          "height": 450,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 0,
+        "largestBatch": 2097152,
+        "wireBytes": 54231016,
+        "definitionBytes": 54230172,
+        "largestDefinition": 13974516,
+        "meshIds": [
+          6,
+          9,
+          12,
+          15,
+          18,
+          22,
+          25
+        ],
+        "received": 29
+      },
+      "steady": {
+        "frameId": 1,
+        "epoch": 0,
+        "previous": 0,
+        "phase": 0,
+        "step": 0,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 1692,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1031,
+          "height": 450,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 0,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "metrics": {
+        "residentGpuBytes": 1208128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 2,
+        "worldDrawCalls": 7,
+        "worldTriangles": 1506686,
+        "instancedTriangles": 635484,
+        "instanceSectionWireBytes": 68,
+        "sampledFrameId": 211,
+        "generationSampledUploadedBytes": 1208128,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 424,
+        "generationSampledWorldDrawCalls": 1484,
+        "generationSampledWorldTriangles": 319417432,
+        "generationSampledInstancedTriangles": 134722608,
+        "generationSampledInstanceSectionWireBytes": 1222544,
+        "generationSampledFrames": 212
+      },
+      "processPssKiB": 529180,
+      "timing": {
+        "samples": 180,
+        "p95CpuSideMicroseconds": {
+          "submittedIntervalUs": 9160,
+          "dispatchToEnqueueUs": 1620,
+          "enqueueToCallbackUs": 1400,
+          "generationUs": 1272,
+          "copyUs": 43
+        }
+      },
+      "gameSurface": {
+        "width": 2292,
+        "height": 1001,
+        "rawRgbaSha256": "e623dd9b06bdfb96d9e46a5b78a44bd870f535507c2be3561cdb0724e28149cb",
+        "pngSha256": "30f5f35dfe4fe721203bf843796f6d7a718ea5e88b96d9a479bb6991fb85823b"
+      }
+    },
+    {
+      "name": "phase1-ssao",
+      "step": 1,
+      "phase": 1,
+      "viewport": {
+        "revision": 1,
+        "width": 873,
+        "height": 381,
+        "pixelWidth": 2292,
+        "pixelHeight": 1001
+      },
+      "markers": {
+        "left": [
+          38,
+          84,
+          227
+        ],
+        "right": [
+          232,
+          132,
+          50
+        ],
+        "expected": [
+          232,
+          132,
+          50
+        ]
+      },
+      "contexts": 1,
+      "renderedFramesAtCapture": 2900,
+      "geometryBatchPackets": 29,
+      "geometryBatchBridgeBytes": 54231016,
+      "largestGeometryBatchBytes": 2097152,
+      "transition": {
+        "frameId": 2586,
+        "epoch": 0,
+        "previous": 2585,
+        "phase": 1,
+        "step": 1,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 2004,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 1,
+            "matrixCount": 1,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 15099,
+            "matrixCount": 1,
+            "colorStart": 15099,
+            "colorCount": 1
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 802,
+          "height": 350,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 1,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "lastReset": {
+        "frameId": 0,
+        "epoch": 0,
+        "previous": -1,
+        "phase": 0,
+        "step": 0,
+        "reason": "frame",
+        "flags": 7,
+        "batchCount": 29,
+        "drawBytes": 1209944,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 2,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 15100,
+            "colorStart": 0,
+            "colorCount": 15100
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKS1",
+          "HKD1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1031,
+          "height": 450,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 0,
+        "largestBatch": 2097152,
+        "wireBytes": 54231016,
+        "definitionBytes": 54230172,
+        "largestDefinition": 13974516,
+        "meshIds": [
+          6,
+          9,
+          12,
+          15,
+          18,
+          22,
+          25
+        ],
+        "received": 29
+      },
+      "steady": {
+        "frameId": 2587,
+        "epoch": 0,
+        "previous": 2586,
+        "phase": 1,
+        "step": 1,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 1860,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 802,
+          "height": 350,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 1,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "metrics": {
+        "residentGpuBytes": 1208128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 2,
+        "worldDrawCalls": 7,
+        "worldTriangles": 1506686,
+        "instancedTriangles": 635484,
+        "instanceSectionWireBytes": 68,
+        "sampledFrameId": 2797,
+        "generationSampledUploadedBytes": 1208272,
+        "generationSampledCopiedGpuBytes": 1207984,
+        "generationSampledInstancedDrawCalls": 848,
+        "generationSampledWorldDrawCalls": 2968,
+        "generationSampledWorldTriangles": 638834864,
+        "generationSampledInstancedTriangles": 269445216,
+        "generationSampledInstanceSectionWireBytes": 1237104,
+        "generationSampledFrames": 424
+      },
+      "processPssKiB": 496026,
+      "timing": {
+        "samples": 180,
+        "p95CpuSideMicroseconds": {
+          "submittedIntervalUs": 9948,
+          "dispatchToEnqueueUs": 1632,
+          "enqueueToCallbackUs": 1486,
+          "generationUs": 1367,
+          "copyUs": 38
+        }
+      },
+      "gameSurface": {
+        "width": 2292,
+        "height": 1001,
+        "rawRgbaSha256": "7191cc6a8dd1af1e644f267fdffa01a90b8522c5ac758bbaad6d1afd7f77803e",
+        "pngSha256": "b04d54f77826d7517c4064d6145c61fc8bbfeaaff88cbe813729407dc1406884"
+      }
+    },
+    {
+      "name": "phase2-depth",
+      "step": 2,
+      "phase": 2,
+      "viewport": {
+        "revision": 1,
+        "width": 873,
+        "height": 381,
+        "pixelWidth": 2292,
+        "pixelHeight": 1001
+      },
+      "markers": {
+        "left": [
+          38,
+          84,
+          227
+        ],
+        "right": [
+          36,
+          122,
+          226
+        ],
+        "expected": [
+          36,
+          122,
+          226
+        ]
+      },
+      "contexts": 1,
+      "renderedFramesAtCapture": 3403,
+      "geometryBatchPackets": 29,
+      "geometryBatchBridgeBytes": 54231016,
+      "largestGeometryBatchBytes": 2097152,
+      "transition": {
+        "frameId": 3087,
+        "epoch": 0,
+        "previous": 3086,
+        "phase": 2,
+        "step": 2,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 2156,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 1,
+            "matrixCount": 1,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 15099,
+            "matrixCount": 1,
+            "colorStart": 15099,
+            "colorCount": 1
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1260,
+          "height": 550,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 3,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "lastReset": {
+        "frameId": 0,
+        "epoch": 0,
+        "previous": -1,
+        "phase": 0,
+        "step": 0,
+        "reason": "frame",
+        "flags": 7,
+        "batchCount": 29,
+        "drawBytes": 1209944,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 2,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 15100,
+            "colorStart": 0,
+            "colorCount": 15100
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKS1",
+          "HKD1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1031,
+          "height": 450,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 0,
+        "largestBatch": 2097152,
+        "wireBytes": 54231016,
+        "definitionBytes": 54230172,
+        "largestDefinition": 13974516,
+        "meshIds": [
+          6,
+          9,
+          12,
+          15,
+          18,
+          22,
+          25
+        ],
+        "received": 29
+      },
+      "steady": {
+        "frameId": 3088,
+        "epoch": 0,
+        "previous": 3087,
+        "phase": 2,
+        "step": 2,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 2012,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1260,
+          "height": 550,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 3,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "metrics": {
+        "residentGpuBytes": 1208128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 2,
+        "worldDrawCalls": 7,
+        "worldTriangles": 1506686,
+        "instancedTriangles": 635484,
+        "instanceSectionWireBytes": 68,
+        "sampledFrameId": 3298,
+        "generationSampledUploadedBytes": 1208416,
+        "generationSampledCopiedGpuBytes": 2415968,
+        "generationSampledInstancedDrawCalls": 1272,
+        "generationSampledWorldDrawCalls": 4452,
+        "generationSampledWorldTriangles": 958252296,
+        "generationSampledInstancedTriangles": 404167824,
+        "generationSampledInstanceSectionWireBytes": 1251664,
+        "generationSampledFrames": 636
+      },
+      "processPssKiB": 508494,
+      "timing": {
+        "samples": 180,
+        "p95CpuSideMicroseconds": {
+          "submittedIntervalUs": 9972,
+          "dispatchToEnqueueUs": 1938,
+          "enqueueToCallbackUs": 1519,
+          "generationUs": 1692,
+          "copyUs": 35
+        }
+      },
+      "gameSurface": {
+        "width": 2292,
+        "height": 1001,
+        "rawRgbaSha256": "621ac978c7fc070e4b4f230345400c89f262be1a819081ca0e747257ffef582c",
+        "pngSha256": "08ae4f437207c72fad4b86e65a923659ea0937e2ee34b3d1cc4c50237a0e9148"
+      }
+    },
+    {
+      "name": "phase2-background-recovery",
+      "step": 2,
+      "phase": 2,
+      "viewport": {
+        "revision": 1,
+        "width": 873,
+        "height": 381,
+        "pixelWidth": 2292,
+        "pixelHeight": 1001
+      },
+      "markers": {
+        "left": [
+          38,
+          84,
+          227
+        ],
+        "right": [
+          36,
+          122,
+          226
+        ],
+        "expected": [
+          36,
+          122,
+          226
+        ]
+      },
+      "contexts": 2,
+      "renderedFramesAtCapture": 3859,
+      "geometryBatchPackets": 58,
+      "geometryBatchBridgeBytes": 108462032,
+      "largestGeometryBatchBytes": 2097152,
+      "transition": {
+        "frameId": 3087,
+        "epoch": 0,
+        "previous": 3086,
+        "phase": 2,
+        "step": 2,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 2156,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 1,
+            "matrixCount": 1,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 15099,
+            "matrixCount": 1,
+            "colorStart": 15099,
+            "colorCount": 1
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1260,
+          "height": 550,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 3,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "lastReset": {
+        "frameId": 3577,
+        "epoch": 2,
+        "previous": -1,
+        "phase": 2,
+        "step": 2,
+        "reason": "frame",
+        "flags": 7,
+        "batchCount": 29,
+        "drawBytes": 1210264,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 2,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 15100,
+            "colorStart": 0,
+            "colorCount": 15100
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKS1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1260,
+          "height": 550,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 3,
+        "largestBatch": 2097152,
+        "wireBytes": 54231016,
+        "definitionBytes": 54230172,
+        "largestDefinition": 13974516,
+        "meshIds": [
+          6,
+          9,
+          12,
+          15,
+          18,
+          22,
+          25
+        ],
+        "received": 29
+      },
+      "steady": {
+        "frameId": 3088,
+        "epoch": 0,
+        "previous": 3087,
+        "phase": 2,
+        "step": 2,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 2012,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1260,
+          "height": 550,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 3,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "metrics": {
+        "residentGpuBytes": 1208128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 2,
+        "worldDrawCalls": 7,
+        "worldTriangles": 1506686,
+        "instancedTriangles": 635484,
+        "instanceSectionWireBytes": 68,
+        "sampledFrameId": 3787,
+        "generationSampledUploadedBytes": 1208128,
+        "generationSampledCopiedGpuBytes": 0,
+        "generationSampledInstancedDrawCalls": 422,
+        "generationSampledWorldDrawCalls": 1477,
+        "generationSampledWorldTriangles": 317910746,
+        "generationSampledInstancedTriangles": 134087124,
+        "generationSampledInstanceSectionWireBytes": 1222476,
+        "generationSampledFrames": 211
+      },
+      "processPssKiB": 593424,
+      "timing": {
+        "samples": 180,
+        "p95CpuSideMicroseconds": {
+          "submittedIntervalUs": 9092,
+          "dispatchToEnqueueUs": 1463,
+          "enqueueToCallbackUs": 1475,
+          "generationUs": 1148,
+          "copyUs": 32
+        }
+      },
+      "gameSurface": {
+        "width": 2292,
+        "height": 1001,
+        "rawRgbaSha256": "621ac978c7fc070e4b4f230345400c89f262be1a819081ca0e747257ffef582c",
+        "pngSha256": "08ae4f437207c72fad4b86e65a923659ea0937e2ee34b3d1cc4c50237a0e9148"
+      }
+    },
+    {
+      "name": "phase0-restored",
+      "step": 3,
+      "phase": 0,
+      "viewport": {
+        "revision": 1,
+        "width": 873,
+        "height": 381,
+        "pixelWidth": 2292,
+        "pixelHeight": 1001
+      },
+      "markers": {
+        "left": [
+          38,
+          84,
+          227
+        ],
+        "right": [
+          18,
+          191,
+          106
+        ],
+        "expected": [
+          18,
+          191,
+          106
+        ]
+      },
+      "contexts": 2,
+      "renderedFramesAtCapture": 4348,
+      "geometryBatchPackets": 58,
+      "geometryBatchBridgeBytes": 108462032,
+      "largestGeometryBatchBytes": 2097152,
+      "transition": {
+        "frameId": 4033,
+        "epoch": 2,
+        "previous": 4032,
+        "phase": 0,
+        "step": 3,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 1836,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 1,
+            "matrixCount": 1,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 15099,
+            "matrixCount": 1,
+            "colorStart": 15099,
+            "colorCount": 1
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1031,
+          "height": 450,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 0,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "lastReset": {
+        "frameId": 3577,
+        "epoch": 2,
+        "previous": -1,
+        "phase": 2,
+        "step": 2,
+        "reason": "frame",
+        "flags": 7,
+        "batchCount": 29,
+        "drawBytes": 1210264,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 2,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 15100,
+            "colorStart": 0,
+            "colorCount": 15100
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKS1",
+          "HKD1",
+          "DPT1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1260,
+          "height": 550,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 3,
+        "largestBatch": 2097152,
+        "wireBytes": 54231016,
+        "definitionBytes": 54230172,
+        "largestDefinition": 13974516,
+        "meshIds": [
+          6,
+          9,
+          12,
+          15,
+          18,
+          22,
+          25
+        ],
+        "received": 29
+      },
+      "steady": {
+        "frameId": 4034,
+        "epoch": 2,
+        "previous": 4033,
+        "phase": 0,
+        "step": 3,
+        "reason": "frame",
+        "flags": 6,
+        "batchCount": 0,
+        "drawBytes": 1692,
+        "instanceTag": 3221225474,
+        "groups": [
+          {
+            "id": 20,
+            "geometry": 18,
+            "count": 2,
+            "mode": 0,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          },
+          {
+            "id": 24,
+            "geometry": 22,
+            "count": 15100,
+            "mode": 1,
+            "matrixStart": 0,
+            "matrixCount": 0,
+            "colorStart": 0,
+            "colorCount": 0
+          }
+        ],
+        "lanes": [
+          "MAT1",
+          "PST1",
+          "HKD1",
+          "RSL1"
+        ],
+        "scale": {
+          "width": 1031,
+          "height": 450,
+          "pixelWidth": 2292,
+          "pixelHeight": 1001
+        },
+        "depthFlags": 0,
+        "largestBatch": 0,
+        "wireBytes": 0,
+        "definitionBytes": 0,
+        "largestDefinition": 0,
+        "meshIds": [],
+        "received": 0
+      },
+      "metrics": {
+        "residentGpuBytes": 1208128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "instancedDrawCalls": 2,
+        "worldDrawCalls": 7,
+        "worldTriangles": 1506686,
+        "instancedTriangles": 635484,
+        "instanceSectionWireBytes": 68,
+        "sampledFrameId": 4244,
+        "generationSampledUploadedBytes": 1208272,
+        "generationSampledCopiedGpuBytes": 1207984,
+        "generationSampledInstancedDrawCalls": 846,
+        "generationSampledWorldDrawCalls": 2961,
+        "generationSampledWorldTriangles": 637328178,
+        "generationSampledInstancedTriangles": 268809732,
+        "generationSampledInstanceSectionWireBytes": 1237036,
+        "generationSampledFrames": 423
+      },
+      "processPssKiB": 528452,
+      "timing": {
+        "samples": 180,
+        "p95CpuSideMicroseconds": {
+          "submittedIntervalUs": 10027,
+          "dispatchToEnqueueUs": 1596,
+          "enqueueToCallbackUs": 1394,
+          "generationUs": 1272,
+          "copyUs": 34
+        }
+      },
+      "gameSurface": {
+        "width": 2292,
+        "height": 1001,
+        "rawRgbaSha256": "e623dd9b06bdfb96d9e46a5b78a44bd870f535507c2be3561cdb0724e28149cb",
+        "pngSha256": "30f5f35dfe4fe721203bf843796f6d7a718ea5e88b96d9a479bb6991fb85823b"
+      }
+    }
+  ],
+  "comparisons": {
+    "baselineToSsao": {
+      "pixels": 2294292,
+      "different": 2290023,
+      "max": 217,
+      "mean": 9.688238463107574
+    },
+    "ssaoToDepth": {
+      "pixels": 2294292,
+      "different": 2280686,
+      "max": 216,
+      "mean": 12.069528638900367
+    },
+    "recovery": {
+      "pixels": 2294292,
+      "different": 0,
+      "max": 0,
+      "mean": 0
+    },
+    "baselineRestored": {
+      "pixels": 2294292,
+      "different": 0,
+      "max": 0,
+      "mean": 0
+    }
+  },
+  "restoration": {
+    "priorComponentRestored": true,
+    "originalStaySettingPreserved": true,
+    "screenAwake": true,
+    "inputReady": true,
+    "leaseReleased": true,
+    "qaClosed": true
+  },
+  "healthChecks": [
+    {
+      "at": "2026-11-30T11:35:12.757Z",
+      "awake": true,
+      "restricted": false,
+      "keyguard": false,
+      "credentialLocked": false
+    },
+    {
+      "at": "2026-11-30T11:35:31.872Z",
+      "awake": true,
+      "restricted": false,
+      "keyguard": false,
+      "credentialLocked": false
+    },
+    {
+      "at": "2026-11-30T11:35:51.546Z",
+      "awake": true,
+      "restricted": false,
+      "keyguard": false,
+      "credentialLocked": false
+    }
+  ],
+  "limits": [
+    "Automated Android shell taps are not human input. CPU-side submitted interval is not presented frame timing or GPU time.",
+    "PSS is an Android process snapshot, not GPU allocation or sustained peak. No raw screenshot, phone serial, prior app identity, or settings details are included.",
+    "ETC2 role binding rendered successfully; no paired raw-vs-compressed physical pixel/performance comparison was attempted here.",
+    "No final game APK was built or installed in this fixture. Physical iOS/HarmonyOS tests and long duration qualification are separate."
+  ],
+  "rawReceiptSha256": "da1193d4950562ffa2097b25eb7d261948be5dce92e8c7e932f7d3a8330c9355"
+}

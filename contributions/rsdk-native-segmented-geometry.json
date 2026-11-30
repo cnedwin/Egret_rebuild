@@ -26,6 +26,10 @@
     {
       "path": "verification/devices/rsdk-native-segmented-geometry-20261130.json",
       "originRole": "First-party scoped actual Windows GLES geometric and recovery evidence. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-combined-large-fold7-20261130.json",
+      "originRole": "Sanitized first-party combined synthetic physical Android source-bound renderer evidence; Apache-2.0."
     }
   ],
   "documents": [
