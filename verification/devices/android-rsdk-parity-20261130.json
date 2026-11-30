@@ -484,7 +484,7 @@
       "send",
       "receive exact three bytes",
       "unlisted origin refusal",
-      "cancel before dispatch"
+      "immediate cancellation returned AbortError; server receipt was not observed"
     ],
     "markers": [
       {
@@ -568,7 +568,8 @@
   },
   "snowTemple": {
     "source": "https://github.com/cnedwin/PortedGamesEgret/tree/8b7db2a36a58499020aa93fe11bbedb29f96dffe/SnowTemple",
-    "declaredInputsIncludingEntry": 67,
+    "declaredAssets": 67,
+    "declaredInputsIncludingEntry": 68,
     "preparedInputBytes": 30924345,
     "production": {
       "packageId": "org.egret.runtime.snowtempleparity20261130",
@@ -952,7 +953,8 @@
   },
   "lanternShadows": {
     "source": "https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows",
-    "declaredInputsIncludingEntry": 85,
+    "declaredAssets": 85,
+    "declaredInputsIncludingEntry": 86,
     "preparedInputBytes": 60770165,
     "production": {
       "packageId": "org.egret.runtime.lanternparity20261130",

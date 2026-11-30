@@ -33,15 +33,15 @@ All final runs used one Samsung Galaxy Z Fold7, Android 17/API 37, Javet 6.0.4 t
 | --- | --- |
 | Shared rendering/UI | Actual advanced 2D modes and atlas replacement; native PNG/raster transparency and English/Chinese text/glyph assertions; Android single-line edit focus/change/confirm and multiline cancel indicators. |
 | Advanced World3D | Material maps, lighting, shadow and transparent advanced HUD. Moving the camera kept the geometry batch count at 1; background/reopen produced a second EGL context and a recovery batch. All 1,603,602 compared stage pixels were identical after recovery. Returning to 2D reduced resident pages from 3 to 1. |
-| Network | The same authored Harmony test fixture returned HTTPS 200, exact WSS echo of [0, 255, 42], rejected an unlisted origin and canceled a request before dispatch. All four result tiles and three WSS phase markers were green. The test endpoints are public echo services, not a customer's backend. |
+| Network | The same authored Harmony test fixture returned HTTPS 200, exact WSS echo of [0, 255, 42], rejected an unlisted origin and immediately canceled a request and received AbortError (server receipt was not measured). All four result tiles and three WSS phase markers were green. The test endpoints are public echo services, not a customer's backend. |
 | Audio | All three actual Lantern acts produced nonzero native PCM. With both controls muted, the settled audible-frame counter remained 383,188; reopening the controls advanced it to 470,522. The paused background callback count remained 272,448 across the settled interval; the resumed stage's maximum RGB channel difference was 3/255 across 1,781,780 pixels. |
 
 ### Real-game packages
 
 | Game | Signed Release APK | Signed AAB | Physical result |
 | --- | ---: | ---: | --- |
-| SnowTemple (67 declared inputs including entry) | 85,704,205 bytes | 37,708,780 bytes | Opened the actual chapter, moved/attacked using native controls, restored EGL and 17 resident pages, saved via the original pause menu, force-stopped and reopened Continue on the snow road. |
-| Lantern Shadows (85 declared inputs including entry) | 95,769,827 bytes | 43,106,239 bytes | Opened the actual three acts, attacked with the native touch controls, verified original music and effects through PCM counters and restored 39 pages after backgrounding. |
+| SnowTemple (67 declared assets plus one HTML entry) | 85,704,205 bytes | 37,708,780 bytes | Opened the actual chapter, moved/attacked using native controls, restored EGL and 17 resident pages, saved via the original pause menu, force-stopped and reopened Continue on the snow road. |
+| Lantern Shadows (85 declared assets plus one HTML entry) | 95,769,827 bytes | 43,106,239 bytes | Opened the actual three acts, attacked with the native touch controls, verified original music and effects through PCM counters and restored 39 pages after backgrounding. |
 
 The single observed cold-process first-draw samples were 657.44 ms (SnowTemple) and 565.54 ms (Lantern). These are instrumented native draw callbacks, not display presentation times, paired performance measurements or p95.
 
