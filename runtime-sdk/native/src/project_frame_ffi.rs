@@ -129,14 +129,14 @@ pub unsafe extern "C" fn egret_frame2d_decode_project(
         return 1;
     }
     let bytes = slice::from_raw_parts(packet, length);
-    decode_project(state, bytes, width, height, false, output)
+    decode_project(state, bytes, width, height, false, 0, output)
 }
 
 /// A world overlay shares the frame buffers and target budget with standalone
 /// project rendering, but loads the existing world color instead of clearing it.
 pub(crate) fn decode_project(
     state: &mut EgretFrame2D, bytes: &[u8], width: u32, height: u32,
-    world_overlay: bool, output: &mut EgretProjectFrame2D,
+    world_overlay: bool, shadow_size: u32, output: &mut EgretProjectFrame2D,
 ) -> i32 {
     *output = EgretProjectFrame2D::default();
     if !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&bytes.len())
@@ -153,7 +153,7 @@ pub(crate) fn decode_project(
     };
     let physical = [width, height];
     let Some((required, _)) = project_target_budget::capacity_with_shadow(
-        physical, world_overlay, 0, &header.effects, &state.batches,
+        physical, world_overlay, shadow_size, &header.effects, &state.batches,
     ) else { return 1; };
     project.commands.clear();
     project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));

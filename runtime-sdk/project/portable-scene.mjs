@@ -51,21 +51,23 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, sharedGameCapabilities = []} = {}) {
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
   const composableLightingAdmitted = composableAdmitted && composableLighting === true;
+  const composableShadowsAdmitted = composableLightingAdmitted && composableShadows === true;
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows'),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
       ...(composableAdmitted ? ['world3d.composable'] : []),
-      ...(composableLightingAdmitted ? ['world3d.composableLighting'] : [])
+      ...(composableLightingAdmitted ? ['world3d.composableLighting'] : []),
+      ...(composableShadowsAdmitted ? ['world3d.composableShadows'] : [])
     ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
@@ -134,6 +136,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     const composable=world?.composableWorld3D===true;
     if (world?.composableLighting !== undefined && (world.composableLighting !== true || !composable || !composableLightingAdmitted))
       throw Error(platform+' World3D composable lighting profile is not enabled');
+    if (world?.composableShadows !== undefined && (world.composableShadows !== true || world.composableLighting!==true || !composableShadowsAdmitted))
+      throw Error(platform+' World3D composable shadow profile is not enabled');
     if (composable && (!composableAdmitted || world.instancing!==true || world.transparentMaterials!==true || world.mixedMaterials || world.advancedWorld3D ||
       world.customFragmentPrograms || world.planarReflection || world.requiredPortableWorldVersion ||
       typeof world.recover!=='function' || typeof world.geometryBatch!=='function'))
@@ -164,6 +168,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         ((new DataView(packet.buffer,packet.byteOffset,packet.byteLength).getUint32(16,true)>>>16)!==0 &&
           (!composableLightingAdmitted || world.composableLighting!==true))))
       throw Error(platform+' World3D composable lighting packet is not enabled');
+    if (magic===COMPOSABLE_MAGIC) {
+      const view=new DataView(packet.buffer,packet.byteOffset,packet.byteLength),lightingBytes=view.getUint32(16,true)>>>16;
+      if (lightingBytes) {
+        const start=packet.byteLength-view.getUint32(8,true)-lightingBytes;
+        if (lightingBytes<128 || start<160 || start+128>packet.byteLength || view.getUint32(start,true)!==0x3154494c)
+          throw Error(platform+' invalid World3D composable lighting packet');
+        if (view.getUint32(start+8,true)!==0 && (!composableShadowsAdmitted || world.composableShadows!==true))
+          throw Error(platform+' World3D composable shadow packet is not enabled');
+      }
+    }
     if ((magic===MIXED_MAGIC)!==(world.mixedMaterials===true) ||
         (magic===MIXED_MAGIC && !mixedAdmitted)) throw Error(platform+' World3D mixed material packet is not enabled');
     if (magic===INSTANCE_MAGIC && (!instancedWorld3D || world.instancing!==true))

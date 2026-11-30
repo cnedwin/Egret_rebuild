@@ -21,6 +21,12 @@ typedef struct {
     uint32_t point_count;
     float points[8][7]; /* xyz, range, linear rgb; unused rows are zero. */
 } EgretLighting3D;
+/* One directional shadow tile; descriptor is independent of direct lighting. */
+typedef struct {
+    uint32_t map_size;
+    float matrix[16];
+    float bias, normal_bias, radius;
+} EgretShadow3D;
 typedef struct {
     uint32_t geometry, page, double_sided;
     float world[16], albedo[3], roughness, metallic;
@@ -43,7 +49,8 @@ uint32_t egret_world3d_instancing_version(void);
 /* Independent E3DA simple-light mixed-material ABI admission probe. */
 uint32_t egret_world3d_mixed_materials_version(void);
 /* Independent E3DB composable frame ABI admission probe. Version 2 adds
- * LIT1 direct lighting (secondary directional, up to 8 points, fog). */
+ * LIT1 direct lighting (secondary directional, up to 8 points, fog).
+ * Version 3 adds one directional shadow tile. */
 uint32_t egret_world3d_composable_version(void);
 EgretWorld3D *egret_world3d_create(void);
 void egret_world3d_destroy(EgretWorld3D *world);
@@ -91,8 +98,8 @@ int32_t egret_world3d_decode_mixed_resident(EgretWorld3D *world, EgretFrame2D *p
                                            uint32_t height, EgretDecoded3D *out);
 /* Additionally admits E3DB, whose bounded lanes compose ordinary skinning,
  * instance groups, cutout/unlit/additive material modes and transparent
- * EGR2..6 HUD. Version 2 admits LIT1 direct lighting and fog; shadow maps
- * and other effects are not admitted.
+ * EGR2..6 HUD. Version 2 admits LIT1 direct lighting and fog; version 3
+ * adds one directional shadow tile. Other advanced effects stay excluded.
  * For EGR3..6, out->hud is empty; borrow the full project HUD below. */
 int32_t egret_world3d_decode_composable_resident(EgretWorld3D *world, EgretFrame2D *pages,
                                                 const uint8_t *packet, size_t length, uint32_t width,
@@ -110,6 +117,10 @@ const EgretProjectFrame2D *egret_world3d_get_project_hud(const EgretWorld3D *wor
 /* NULL when no LIT1 is present or the previous view was invalidated. Borrowed
  * until the next decode/reset/destroy. This descriptor has no GPU shadow data. */
 const EgretLighting3D *egret_world3d_get_lighting(const EgretWorld3D *world);
+/* NULL when no directional tile exists, or the view was invalidated. */
+const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
+/* Draw policy: 1 casts, 2 receives, 8 shadow-only; -1 absent/invalid. */
+int32_t egret_world3d_get_draw_shadow(const EgretWorld3D *world, size_t draw_index);
 /* 1 draw participates in the fog, 0 opts out/no LIT1, -1 absent/invalid. */
 int32_t egret_world3d_get_draw_fog(const EgretWorld3D *world, size_t draw_index);
 void egret_world3d_finish_resident(EgretWorld3D *world, uint32_t accepted);

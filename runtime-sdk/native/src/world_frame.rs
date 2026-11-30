@@ -401,7 +401,7 @@ impl<'a> WorldFrame<'a> {
 
     fn portable_layout(&self) -> bool {
         self.fx.is_none() && (!self.lighting.enabled ||
-            (self.format == COMPOSABLE_MAGIC && self.lighting.shadow_size == 0))
+            self.format == COMPOSABLE_MAGIC)
             && (self.format == COMPOSABLE_MAGIC || self.overlay.starts_with(b"EGR2"))
             && (matches!(self.format, MIXED_MAGIC | COMPOSABLE_MAGIC) || self.draws.iter().all(|d| !d.transparent))
             && (self.batches.is_some() || self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
@@ -483,8 +483,8 @@ impl<'a> WorldFrame<'a> {
         // E3DA v1 is the common simple-light profile, independent of the
         // advanced GLES-only lighting/FX and advanced HUD revisions.
         if magic==MIXED_MAGIC && (lighting_bytes!=0 || !overlay.starts_with(b"EGR2")) { return None; }
-        // The composable v2 capability admits the existing LIT1 direct-light
-        // and fog lane. E3DB still refuses shadow maps and other effect sections.
+        // The composable v3 capability extends the existing LIT1 direct-light
+        // and fog lane with one bounded directional shadow tile. Other effect sections remain excluded.
         let composable = magic == COMPOSABLE_MAGIC;
         if !(crate::frame::HEADER_BYTES..=crate::frame::MAX_FRAME_BYTES).contains(&overlay.len())
             || !matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745)
@@ -495,7 +495,8 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let fx=if magic==EFFECT_MAGIC { Some(WorldFxEnvelope::parse(auxiliary)?) } else { None };
         let (lighting, policies) = Lighting::parse(fx.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
-        if composable && lighting.shadow_size != 0 { return None; }
+        // v3 PCF clamps taps inside the tile. Refuse an inverted clamp range without changing older profiles.
+        if composable && lighting.shadow_size != 0 && lighting.shadow_params[2] > lighting.shadow_size as f32 * 0.5 { return None; }
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
         let mut rest = bytes.get(FRAME_HEADER..draw_offset)?;
         let id = word(bytes, 4);
@@ -974,8 +975,39 @@ pub(crate) mod tests {
         packet
     }
 
+    pub(crate) fn composable_shadow_fixture(id: u32, base: Option<u32>, batches: u32) -> Vec<u8> {
+        let mut packet = composable_lighting_fixture(id, base, batches);
+        let hud_len = word(&packet, 8) as usize;
+        let hud = packet.split_off(packet.len()-hud_len);
+        let mut lighting = packet.split_off(packet.len()-160);
+        let skin = packet[packet.len()-3*INSTANCE_DRAW_BYTES..packet.len()-2*INSTANCE_DRAW_BYTES].to_vec();
+        packet.extend(skin); // An ordinary skin also used in the directional pass only.
+        set(&mut lighting, 8, 128);
+        for (i,value) in [0.001f32,0.02,1.0].iter().enumerate() {set(&mut lighting,28+i*4,value.to_bits());}
+        for i in 0..16 {set(&mut lighting,40+i*4,if i%5==0{1f32.to_bits()}else{0});}
+        lighting.resize(164,0);
+        lighting[156..161].copy_from_slice(&[7,1,6,0,9]);
+        set(&mut packet, 16, (164 << 16) | 5);
+        packet.extend(lighting);packet.extend(hud);packet
+    }
+
     #[test]
-    fn composable_lit_lane_keeps_direct_light_fog_and_rejects_shadows_or_effects() {
+    fn composable_shadow_lane_accepts_masked_instances_skin_and_ordered_receivers() {
+        let packet=composable_shadow_fixture(38,None,1);
+        let frame=WorldFrame::parse(&packet).expect("v3 shadow lane");
+        assert!(frame.portable_layout());
+        assert_eq!(frame.lighting.shadow_size,128);assert_eq!(frame.lighting.shadow_params,[0.001,0.02,1.]);
+        assert_eq!(frame.draws.iter().map(|d|d.lighting_policy).collect::<Vec<_>>(),[7,1,6,0,9]);
+        assert!(frame.draws[0].alpha_cutoff.is_some()&&frame.draws[0].instance_group!=0);
+        assert!(frame.draws[4].palette.is_some()&&!frame.draws[4].transparent);
+        let start=packet.len()-frame.overlay.len()-164;
+        for (offset,value) in [(start+8,129),(start+36,65f32.to_bits()),(start+156,0x01010607),(start+160,8)] {
+            let mut bad=packet.clone();set(&mut bad,offset,value);assert!(WorldFrame::parse(&bad).is_none(),"bad shadow {offset}");
+        }
+    }
+
+    #[test]
+    fn composable_lit_lane_keeps_direct_light_fog_and_rejects_invalid_sections() {
         let packet = composable_lighting_fixture(38, None, 1);
         let frame = WorldFrame::parse(&packet).expect("composable direct-light/fog lane");
         assert_eq!(frame.format, COMPOSABLE_MAGIC);
@@ -989,7 +1021,7 @@ pub(crate) mod tests {
         for (offset, value) in [
             (auxiliary, u32::from_le_bytes(*b"FXB1")),
             (auxiliary + 4, 9),
-            (auxiliary + 8, 64), // shadow map explicitly not implemented
+            (auxiliary + 8, 129), // shadow map must be power-of-two
             (auxiliary + 12, f32::NAN.to_bits()),
             (auxiliary + 156, 1), // shadow policy without map
         ] {

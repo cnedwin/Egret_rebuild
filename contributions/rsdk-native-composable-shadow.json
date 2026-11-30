@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-shadow.mjs",
+      "originRole": "First-party directional shadow extension of previously authenticated FPS assets; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-shadow-main.mjs",
+      "originRole": "First-party Android entry; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/shadow-metal-fixtures.mjs",
+      "originRole": "First-party original bounded masked shadow and recovery fixture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "verification/devices/rsdk-native-composable-shadow-20261130.json",
+      "originRole": "Sanitized actual Windows RTX and Fold7 evidence, commercial build and explicit qualification boundaries."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-composable-shadows.test.mjs",
+      "originRole": "First-party protocol, bounds and compatibility regression; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

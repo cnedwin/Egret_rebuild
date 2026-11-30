@@ -17,7 +17,7 @@ typedef struct {
     uint32_t metalMap, normalMap, instanced, instanceColors;
     float blendOpacity; // Negative means opaque, matching GLES3.
     float alphaCutoff;
-    uint32_t materialModes, fogEnabled;
+    uint32_t materialModes, fogEnabled, shadowReceiver;
 } WorldParams;
 
 // Keep the light block independent of draw/instance data. SIMD float4s mirror
@@ -27,6 +27,7 @@ typedef struct {
     vector_float4 pointAt[8], pointColor[8];
     uint32_t pointCount;
 } WorldLighting;
+typedef struct { matrix_float4x4 matrix; vector_float4 factors; } WorldShadowParams;
 
 static vector_float4 direction(const float value[3]) {
     return (vector_float4){value[0], value[1], value[2], 0};
@@ -51,10 +52,10 @@ static vector_float4 direction(const float value[3]) {
 @implementation MetalWorld {
     id<MTLDevice> _device;
     id<MTLLibrary> _shaderLibrary;
-    id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline;
+    id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline, _shadowPipeline;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
-    id<MTLTexture> _depth;
+    id<MTLTexture> _depth, _shadowDepth, _emptyShadow;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
     NSUInteger _pendingWireBytes, _pendingUploadBytes;
@@ -132,6 +133,86 @@ static vector_float4 direction(const float value[3]) {
     if (additive) _additivePipeline = pipeline;
     else _blendPipeline = pipeline;
     return YES;
+}
+
+// Shadow maps are a transient pass of the current candidate, not another
+// resource owner. Reuse the tile allocation when size stays unchanged.
+- (BOOL)prepareShadow:(uint32_t)size error:(NSError **)error {
+    if (!_emptyShadow) {
+        MTLTextureDescriptor *empty=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float width:1 height:1 mipmapped:NO];
+        empty.storageMode=MTLStorageModePrivate;empty.usage=MTLTextureUsageShaderRead;
+        _emptyShadow=[_device newTextureWithDescriptor:empty];
+        if(!_emptyShadow){if(error)*error=worldError(@"Cannot allocate empty shadow binding");return NO;}
+    }
+    if(!size){_shadowDepth=nil;return YES;}
+    if(!_shadowPipeline){
+        MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+        desc.vertexFunction=[_shaderLibrary newFunctionWithName:@"worldVertex"];
+        desc.fragmentFunction=[_shaderLibrary newFunctionWithName:@"worldShadowFragment"];
+        desc.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
+        _shadowPipeline=[_device newRenderPipelineStateWithDescriptor:desc error:error];
+        if(!_shadowPipeline)return NO;
+    }
+    if(!_shadowDepth || _shadowDepth.width!=size){
+        MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float width:size height:size mipmapped:NO];
+        desc.storageMode=MTLStorageModePrivate;desc.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
+        _shadowDepth=[_device newTextureWithDescriptor:desc];
+        if(!_shadowDepth){if(error)*error=worldError(@"Cannot allocate directional shadow target");return NO;}
+    }
+    return YES;
+}
+
+- (BOOL)encodeShadow:(const EgretDecoded3D *)world decoder:(const EgretWorld3D *)decoder
+              shadow:(const EgretShadow3D *)shadow meshes:(NSDictionary<NSNumber *,EgretMetalMesh *> *)meshes
+           instances:(NSDictionary<NSNumber *,EgretMetalInstances *> *)instances
+               pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages command:(id<MTLCommandBuffer>)command
+          draws:(NSUInteger *)draws error:(NSError **)error {
+    if(![self prepareShadow:shadow?shadow->map_size:0 error:error])return NO;
+    if(!shadow)return YES;
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    pass.depthAttachment.texture=_shadowDepth;pass.depthAttachment.loadAction=MTLLoadActionClear;
+    pass.depthAttachment.storeAction=MTLStoreActionStore;pass.depthAttachment.clearDepth=1;
+    id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
+    if(!encoder){if(error)*error=worldError(@"Cannot encode directional shadow map");return NO;}
+    [encoder setRenderPipelineState:_shadowPipeline];[encoder setDepthStencilState:_depthState];
+    [encoder setCullMode:MTLCullModeNone];
+    // Float depth uses a small constant offset plus slope scaling; the
+    // material receiver's authored normal/constant biases are applied in the main pass.
+    [encoder setDepthBias:0.0000002384f slopeScale:1.5f clamp:0];
+    WorldParams p={0};memcpy(&p.viewProjection,shadow->matrix,sizeof(p.viewProjection));
+    for(size_t i=0;i<world->draw_count;i++){
+        int32_t policy=egret_world3d_get_draw_shadow(decoder,i);
+        if(policy<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow policy");return NO;}
+        if(!(policy&1))continue;
+        const EgretDraw3D *draw=&world->draws[i];
+        EgretMetalMesh *mesh=meshes[@(draw->geometry)];
+        const EgretMaterial3D *material=egret_world3d_get_material(decoder,i);
+        if(!mesh || !material){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow mesh/material");return NO;}
+        int32_t modes=egret_world3d_get_material_modes(decoder,i,&p.alphaCutoff);
+        if(modes<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow alpha mode");return NO;}
+        p.materialModes=(uint32_t)modes;p.tint=material->vertex_colors;p.stride=mesh.stride/sizeof(float);
+        memcpy(&p.model,draw->world,sizeof(p.model));
+        size_t joints=0;const float *pose=mesh.stride==68?egret_world3d_get_palette(decoder,i,&joints):NULL;
+        if(pose && (!joints || joints>56)){[encoder endEncoding];if(error)*error=worldError(@"Invalid shadow palette");return NO;}
+        p.skinned=pose!=NULL;
+        if(pose)[encoder setVertexBytes:pose length:joints*sizeof(matrix_float4x4) atIndex:2];
+        else [encoder setVertexBuffer:_rigidPalette offset:0 atIndex:2];
+        const EgretInstance3D *group=egret_world3d_get_instances(decoder,i);
+        EgretMetalInstances *instance=group?instances[@(group->group_id)]:nil;
+        p.instanced=instance!=nil;p.instanceColors=instance.colors!=nil;
+        [encoder setVertexBuffer:instance.matrices?:_rigidPalette offset:0 atIndex:3];
+        [encoder setVertexBuffer:instance.colors?:_whiteInstanceColor offset:0 atIndex:4];
+        [encoder setVertexBuffer:mesh.vertices offset:0 atIndex:0];
+        [encoder setVertexBytes:&p length:sizeof(p) atIndex:1];[encoder setFragmentBytes:&p length:sizeof(p) atIndex:1];
+        [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
+        if(instance){
+            [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length/sizeof(uint32_t)
+                                 indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0 instanceCount:instance.count];
+            ++*draws;
+        }else [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length/sizeof(uint32_t)
+                                 indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0];
+    }
+    [encoder endEncoding];return YES;
 }
 
 - (NSUInteger)meshCount { return _meshes.count; }
@@ -308,6 +389,9 @@ static vector_float4 direction(const float value[3]) {
         nextInstances[@(group->group_id)] = candidate;
     }
     [blit endEncoding];
+    const EgretShadow3D *shadow=egret_world3d_get_shadow(decoder);
+    if(![self encodeShadow:world decoder:decoder shadow:shadow meshes:next instances:nextInstances pages:pages
+                   command:command draws:&instanceDraws error:error])return NO;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = target;
     pass.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -348,12 +432,23 @@ static vector_float4 direction(const float value[3]) {
         }
     }
     [encoder setFragmentBytes:&lights length:sizeof(lights) atIndex:2];
+    WorldShadowParams shadowParams={0};
+    if(shadow){
+        memcpy(&shadowParams.matrix,shadow->matrix,sizeof(shadowParams.matrix));
+        shadowParams.factors=(vector_float4){shadow->bias,shadow->normal_bias,shadow->radius/shadow->map_size,1};
+    }
+    [encoder setFragmentBytes:&shadowParams length:sizeof(shadowParams) atIndex:3];
+    [encoder setFragmentTexture:_shadowDepth?:_emptyShadow atIndex:3];
     BOOL paletteBound = NO;
     int blendMode = 0;
     const float *lastPose = NULL;
     size_t lastCount = 0;
     for (size_t i = 0; i < world->draw_count; i++) {
         const EgretDraw3D *draw = &world->draws[i];
+        int32_t shadowPolicy=egret_world3d_get_draw_shadow(decoder,i);
+        if(shadowPolicy<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow draw policy");return NO;}
+        if(shadowPolicy&8)continue;
+        params.shadowReceiver=shadow && (shadowPolicy&2);
         float opacity = 1;
         int32_t blend = (mixed || composable) ? egret_world3d_get_blend(decoder,i,&opacity) : 0;
         if (blend < 0) {

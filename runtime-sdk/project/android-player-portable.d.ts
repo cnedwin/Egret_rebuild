@@ -80,6 +80,8 @@ declare module '@egret/native-world3d' {
     readonly composableWorld3D?: true;
     /** E3DB v2 optional bounded direct lighting and fog lane; no shadows or FX. */
     readonly composableLighting?: true;
+    /** Composable light lane also admits a bounded directional shadow tile (v3). */
+    readonly composableShadows?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -102,6 +104,8 @@ declare module '@egret/native-world3d' {
       composableWorld3D?:boolean;
       /** Requires composableWorld3D and runtime version 2. Admits fill, points and exponential fog. */
       composableLighting?:boolean;
+      /** Requires composableLighting and runtime version 3. One directional shadow tile. */
+      composableShadows?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

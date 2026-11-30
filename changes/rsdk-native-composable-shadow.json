@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK composable directional shadows",
+    "body": "Add independently negotiated E3DB v3 single directional shadow alongside material, instancing, skinning, direct lights and HUD. Depth cutout follows the color alpha test; shadow-only draws, target budgets and recovery remain bounded. Cascades and point shadows remain separate."
+  },
+  "zh": {
+    "title": "RSDK 可组合方向阴影",
+    "body": "新增独立协商 E3DB v3 单方向阴影，与材质、实例、蒙皮、直接光照及 HUD 同帧组合。深度剪裁遵循颜色 Alpha，阴影专用绘制、目标预算和恢复保持有界；级联和点光阴影分期。"
+  }
+}

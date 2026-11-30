@@ -16,7 +16,7 @@ export function createIosScene(bridge,openGame) {
     const text = createGlyphRasterizer(bridge,host.signal);
     const images = createIosImages(bridge,host.signal);
     return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images})}));
-  },'iOS',{advanced2D:true,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,sharedGameCapabilities:[
+  },'iOS',{advanced2D:true,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry'
   ]});
 }

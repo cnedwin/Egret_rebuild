@@ -163,14 +163,14 @@ fn world_overlay_preserves_transparency_and_charges_world_depth_for_effects() {
     bytes[16] = 0;
     assert_eq!(d.decode(&bytes, [160, 16]), 1, "ordinary standalone API remains opaque only");
     let state = unsafe { &mut *d.handle };
-    assert_eq!(decode_project(state, &bytes, 160, 16, true, &mut d.out), 0);
+    assert_eq!(decode_project(state, &bytes, 160, 16, true, 0, &mut d.out), 0);
     assert_eq!(d.out.clear_rgba[3], 0);
     assert_eq!(d.out.auxiliary_count, 3);
-    assert_eq!(decode_project(state, &bytes, 2048, 2048, true, &mut d.out), 1,
+    assert_eq!(decode_project(state, &bytes, 2048, 2048, true, 0, &mut d.out), 1,
         "world depth plus effect planes exceeds 64 MiB");
     assert!(d.out.commands.is_null() && d.out.effects.is_null());
     bytes[16] = 255;
-    assert_eq!(decode_project(state, &bytes, 160, 16, true, &mut d.out), 1,
+    assert_eq!(decode_project(state, &bytes, 160, 16, true, 0, &mut d.out), 1,
         "world overlay never accepts opaque clear");
 }
 
