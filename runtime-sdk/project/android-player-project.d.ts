@@ -134,6 +134,7 @@ declare module '@egret/android-player-project' {
     projectMaskVersion?(): number;
     /** Independent actual EGR7 rendering capability. */
     projectClipVersion?(): number;
+    projectTintVersion?(): number;
     /** Replies are retrieved once by request ID. */
     hostStart?(id: number, action: string, json: string): boolean;
     hostCancel?(id: number): void;

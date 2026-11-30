@@ -18,6 +18,8 @@ final class PlayerGpu {
         try { return projectClipVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
     }
+    private static native int projectTintVersionNative();
+    static int projectTintVersion(){try{return projectTintVersionNative();}catch(UnsatisfiedLinkError ignored){return 0;}}
     private static native int portableWorldVersionNative();
     // A mismatched old native library must not advertise a newer wire contract.
     static int portableWorldVersion() {

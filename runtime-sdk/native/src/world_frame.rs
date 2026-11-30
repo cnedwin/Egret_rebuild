@@ -598,7 +598,7 @@ impl<'a> WorldFrame<'a> {
         // and fog lane with one bounded directional shadow tile. Other effect sections remain excluded.
         let composable = magic == COMPOSABLE_MAGIC;
         if !(crate::frame::HEADER_BYTES..=crate::frame::MAX_FRAME_BYTES).contains(&overlay.len())
-            || (!matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745) && !(composable && word(overlay,0)==0x37524745))
+            || (!matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745) && !(composable && matches!(word(overlay,0),0x37524745|0x38524745)))
             || word(overlay, 4) != word(bytes, 4) || word(overlay, 16) & 255 != 0 {
             return None;
         }

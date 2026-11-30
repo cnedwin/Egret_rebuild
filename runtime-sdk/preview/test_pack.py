@@ -74,6 +74,8 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/scene/project-clips.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-affine-clip-probe.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-affine-clip-fixtures.mjs", members)
+                    self.assertIn("runtime-sdk/scene/project-spine-tint-probe.mjs", members)
+                    self.assertIn("runtime-sdk/native/src/frame_spine_tint.rs", members)
                     self.assertIn("runtime-sdk/native/src/frame_affine_clip.rs", members)
                     self.assertIn("runtime-sdk/native/src/project_affine_clip.frag", members)
                     self.assertIn("runtime-sdk/native/src/project_affine_gles.rs", members)

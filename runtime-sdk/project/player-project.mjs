@@ -15,9 +15,10 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
   const maskVersion = typeof native.projectMaskVersion === 'function' ? native.projectMaskVersion() : 0;
   const clipVersion = typeof native.projectClipVersion === 'function' ? native.projectClipVersion() : 0;
+  const tintVersion=typeof native.projectTintVersion==='function'?native.projectTintVersion():0;
   const subtreeEffects = Number.isInteger(version) && version >= 6;
   const capabilities = Object.freeze({ subtreeEffects, alphaMask:subtreeEffects && Number.isInteger(maskVersion) && maskVersion>=1,
-    affineClip:Number.isInteger(version) && version>=7 && Number.isInteger(clipVersion) && clipVersion>=1 });
+    affineClip:Number.isInteger(version) && version>=7 && Number.isInteger(clipVersion) && clipVersion>=1, spineTintScreen:Number.isInteger(version)&&version>=8&&Number.isInteger(tintVersion)&&tintVersion>=1 });
   const encoder = createCapturedProjectEncoder(capabilities);
   const pageIds = new Map();
   const resident = new Map();

@@ -102,7 +102,7 @@ mod tests {
             page: 0,
             opacity: 1.,
             clip: [0.; 4],
-            clip_id:0,
+            clip_id:0,tint:None,
             region: [0.; 4],
             mapping: None,
             indexed: false,

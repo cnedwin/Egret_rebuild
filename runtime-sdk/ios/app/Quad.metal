@@ -106,6 +106,39 @@ fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<floa
     return float4(c.rgb*linearRGB(in.tint.rgb)*in.light.rgb,c.a) * (draw.opacity*in.tint.a*in.light.a);
 }
 
+struct ProjectTintOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; float3 dark; };
+// The optional dark lane is tightly packed as the shared Rust 12-byte RGB.
+vertex ProjectTintOut projectTintVertex(uint id [[vertex_id]], const device QuadVertex *vertices [[buffer(0)]],
+                                        constant float2 &size [[buffer(1)]], const device float4 *lights [[buffer(2)]],
+                                        constant uint &lit [[buffer(3)]], const device packed_float3 *darks [[buffer(4)]],
+                                        constant uint &hasDark [[buffer(5)]]) {
+    QuadVertex v=vertices[id];
+    float2 p=float2(v.position)/size;
+    return {float4(2*p.x-1,1-2*p.y,0,1),float2(v.uv),float4(v.color)/255,lights[lit?id:0],float3(darks[hasDark?id:0])};
+}
+struct ProjectTint { float light[4],dark[3]; };
+fragment float4 projectTintFragment(ProjectTintOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
+    constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]],
+    constant ClipParams &clips [[buffer(2)]],constant ProjectTint &tint [[buffer(3)]]) {
+    if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
+    float2 size=float2(page.get_width(),page.get_height());
+    int2 lo=int2(round(draw.region.xy*size)),end=int2(round(draw.region.zw*size));
+    float2 q=in.uv*(draw.turn>=0?float2(draw.logicalTrim.xy):size);
+    float4 c;
+    if(draw.linearFilter){
+        float2 p=q-0.5,w=fract(p);int2 at=int2(floor(p));
+        c=mix(mix(projectTap(page,at,lo,end,draw,codes),projectTap(page,at+int2(1,0),lo,end,draw,codes),w.x),
+              mix(projectTap(page,at+int2(0,1),lo,end,draw,codes),projectTap(page,at+1,lo,end,draw,codes),w.x),w.y);
+    }else c=projectTap(page,int2(floor(q)),lo,end,draw,codes);
+    // The identical shared two-color recipe used by the GLES and Web paths.
+    float a=saturate(c.a);float3 p=clamp(c.rgb,float3(0.0f),float3(a));
+    float3 v=p*(linearRGB(in.tint.rgb)*in.light.rgb)+(a-p)*in.dark;
+    float factor=draw.opacity*in.tint.a*in.light.a*tint.light[3];
+    float3 light=float3(tint.light[0],tint.light[1],tint.light[2]);
+    float3 dark=float3(tint.dark[0],tint.dark[1],tint.dark[2]);
+    return float4(factor*(v*light+(a-v)*dark),factor*a);
+}
+
 vertex float4 filterVertex(uint id [[vertex_id]]) {
     float2 p = id == 0 ? float2(-1,-1) : (id == 1 ? float2(3,-1) : float2(-1,3));
     return float4(p,0,1);

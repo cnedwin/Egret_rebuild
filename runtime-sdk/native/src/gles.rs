@@ -22,6 +22,14 @@ const FRAGMENT: &[u8] = b"#version 300 es\nprecision highp float;\n\
 uniform sampler2D page; in vec2 uv; in vec4 color; out vec4 pixel;\n\
 void main(){pixel=texture(page,uv)*color;}\n\0";
 
+// A separate lazy vertex variant keeps old EGR1–7 programs and streams intact.
+pub(crate) const TINT_VERTEX: &[u8] = b"#version 300 es\n\
+layout(location=0) in vec2 position; layout(location=1) in vec2 texcoord;\n\
+layout(location=2) in vec4 tint; layout(location=3) in vec4 light; layout(location=4) in vec3 dark;\n\
+uniform vec2 size; out vec2 uv; out vec4 color; out vec4 linearLight; out vec3 vertexDark;\n\
+void main(){uv=texcoord;color=tint;linearLight=light;vertexDark=dark;vec2 p=position/size;\n\
+gl_Position=vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);}\n\0";
+
 pub struct EgretRenderer {
     program: u32,
     buffer: u32,
@@ -47,6 +55,10 @@ pub struct EgretRenderer {
     light_buffer: u32,
     light_bytes: usize,
     light_enabled: bool,
+    darks:Vec<frame::EgretDarkColor2D>,
+    dark_buffer:u32,
+    dark_bytes:usize,
+    dark_enabled:bool,
     batches: Vec<Batch>,
 }
 
@@ -114,6 +126,7 @@ impl EgretRenderer {
             program, buffer: 0, vao: 0, logical_size: -1, texture_limit: 0, buffer_bytes: 0,
             index_buffer: 0, index_bytes: 0,
             lights: Vec::new(), light_buffer: 0, light_bytes: 0, light_enabled: false,
+            darks:Vec::new(),dark_buffer:0,dark_bytes:0,dark_enabled:false,
             opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], project: None,prewarm_pending:false,
             world_uploads: Default::default(),
             textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0,
@@ -140,6 +153,7 @@ impl EgretRenderer {
             glVertexAttribPointer(index, count, ty, norm, stride, offset as *const c_void);
         }
         glVertexAttrib4f(3, 1., 1., 1., 1.);
+        glVertexAttrib4f(4,0.,0.,0.,0.);
         glActiveTexture(TEXTURE0);
         glDisable(DITHER);
         renderer.textures[0] = texture(1, 1, &[255; 4]).unwrap_or(0);
@@ -161,6 +175,7 @@ impl EgretRenderer {
         glDeleteBuffers(1, &self.buffer);
         if self.index_buffer != 0 { glDeleteBuffers(1, &self.index_buffer); }
         if self.light_buffer != 0 { glDeleteBuffers(1, &self.light_buffer); }
+        if self.dark_buffer!=0 {glDeleteBuffers(1,&self.dark_buffer);}
         glDeleteVertexArrays(1, &self.vao);
         glUseProgram(0);
         glDeleteProgram(self.program);
@@ -196,6 +211,28 @@ impl EgretRenderer {
         }
         self.light_enabled = enabled;
         true
+    }
+
+    // Nonzero authored dark coefficients are optional. Neutral and screen-only
+    // frames never allocate/upload this stream, and a later legacy frame resets it.
+    unsafe fn upload_darks(&mut self)->bool {
+        let enabled=!self.darks.is_empty();
+        if !enabled&&!self.dark_enabled{return true;}
+        glBindVertexArray(self.vao);
+        if !enabled {
+            glDisableVertexAttribArray(4);glVertexAttrib4f(4,0.,0.,0.,0.);
+        } else {
+            if self.dark_buffer==0 {glGenBuffers(1,&mut self.dark_buffer);if self.dark_buffer==0{return false;}}
+            glBindBuffer(ARRAY_BUFFER,self.dark_buffer);
+            if !self.dark_enabled {glEnableVertexAttribArray(4);glVertexAttribPointer(4,3,FLOAT,FALSE,0,ptr::null());}
+            let bytes=self.darks.len()*size_of::<frame::EgretDarkColor2D>();
+            if bytes>self.dark_bytes {
+                let capacity=bytes.next_power_of_two();glBufferData(ARRAY_BUFFER,capacity as isize,ptr::null(),DYNAMIC_DRAW);
+                if glGetError()!=0{return false;}self.dark_bytes=capacity;
+            }
+            glBufferSubData(ARRAY_BUFFER,0,bytes as isize,self.darks.as_ptr().cast());
+        }
+        self.dark_enabled=enabled;true
     }
 
     unsafe fn upload_indices(&mut self) -> bool {
@@ -287,12 +324,12 @@ impl EgretRenderer {
             Some(scene)
         } else { None };
         let hud = world.as_ref().map_or(bytes, |frame| frame.overlay);
-        let header = match frame::prepare_lit_frame(hud, &self.page_sizes, &mut self.vertices, &mut self.batches, &mut self.indices, &mut self.lights) {
+        let header = match frame::prepare_lit_frame(hud, &self.page_sizes, &mut self.vertices, &mut self.batches, &mut self.indices, &mut self.lights,&mut self.darks) {
             Ok(header) => header,
             Err(error) => return error as i32,
         };
         if !header.project && self.batches.iter().any(|b| !self.opaque_pages[b.page]) { return INVALID; }
-        if !self.upload_lights() { return GPU_FAILURE; }
+        if !self.upload_lights() || !self.upload_darks() { return GPU_FAILURE; }
         glBindBuffer(ARRAY_BUFFER, self.buffer);
         let size = self.vertices.len() * size_of::<Vertex>();
         if size > self.buffer_bytes {

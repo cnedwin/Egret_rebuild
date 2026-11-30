@@ -150,18 +150,21 @@ final class WorldProjectPacket {
         int format = data.getInt(offset);
         if ((offset & 3) != 0 || (data.getInt(0) == MIXED_STREAM_MAGIC && format != 0x32524745) ||
             (format != 0x32524745 && format != 0x33524745 && format != 0x34524745 && format != 0x35524745 && format != 0x36524745
-                && !(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && format==0x37524745)) ||
+                && !(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && (format==0x37524745||format==0x38524745))) ||
             data.getInt(offset + 4) != data.getInt(4) || (data.getInt(offset + 16) & 255) != 0) return -1;
         return offset;
     }
 
     // Capability preflight precedes page upload and geometry staging. The
     // complete frame remains structurally validated by the shared Rust parser.
-    static void requireAffineClip(ByteBuffer data,int projectVersion,int clipVersion) {
+    static void requireAffineClip(ByteBuffer data,int projectVersion,int clipVersion) {requireProjectExtensions(data,projectVersion,clipVersion,0);}
+    static void requireProjectExtensions(ByteBuffer data,int projectVersion,int clipVersion,int tintVersion) {
         int offset=stageOffset(data);
         if(offset<0)throw new IllegalArgumentException("Invalid World3D project HUD envelope");
         if(data.getInt(offset)==0x37524745 && (projectVersion<7||clipVersion<1))
             throw new IllegalArgumentException("Affine project clips require frame version 7 and clip version 1");
+        if(data.getInt(offset)==0x38524745&&(projectVersion<8||tintVersion<1||data.limit()-offset<32||
+            (data.getInt(offset+24)!=0&&clipVersion<1)))throw new IllegalArgumentException("Spine tint requires frame version 8, tint version 1 and clip version 1 if used");
     }
 
     // The high half of the original draw count is zero for every pre-lighting frame.

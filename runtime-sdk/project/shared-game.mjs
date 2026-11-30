@@ -149,7 +149,7 @@ export async function openSharedGame(definition, host, {
         instance = candidate;
         return candidate;
       }
-    },host,{raster,clock,state,subtreeEffects,alphaMask:available.includes('ui.alphaMask'),affineClip:available.includes('ui.affineClip'),transparentStage:hasWorld});
+    },host,{raster,clock,state,subtreeEffects,alphaMask:available.includes('ui.alphaMask'),affineClip:available.includes('ui.affineClip'),spineTintScreen:available.includes('ui.spineTintScreen'),transparentStage:hasWorld});
     host.signal.throwIfAborted();
     if (hasWorld) currentWorld3D();
     if (world3D?.kind === 'native') {

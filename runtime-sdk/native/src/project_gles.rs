@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Composite into a linear-light sRGB attachment and resolve to the window's
 //! premultiplied display bytes. The EGR1 benchmark retains its direct path.
-use crate::{frame::{Batch, Header, PAGE_SLOTS, MULTIPLY, ADD, LINEAR}, gl::*, gles::{link_program, VERTEX}, project_color::decode_srgb};
+use crate::{frame::{Batch, Header, EgretMaterialTint2D,PAGE_SLOTS, MULTIPLY, ADD, LINEAR,SCREEN}, gl::*, gles::{link_program, VERTEX,TINT_VERTEX}, project_color::decode_srgb};
 use crate::{world_frame::{WorldFrame,InstanceRows}, world_gles::{WorldPipeline,PendingMeshes,PendingInstances}};
 use std::collections::BTreeMap;
 use std::ptr;
@@ -20,6 +20,10 @@ const DRAW: &[u8] = concat!("#version 300 es\n", include_str!("project_draw.frag
 const ATLAS_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_MAPPED_ATLAS\n", include_str!("project_draw.frag"), "\0").as_bytes();
 const AFFINE_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_AFFINE_CLIP\n", include_str!("project_affine_clip.frag"), include_str!("project_draw.frag"), "\0").as_bytes();
 const AFFINE_ATLAS_DRAW: &[u8] = concat!("#version 300 es\n#define EGRET_AFFINE_CLIP\n#define EGRET_MAPPED_ATLAS\n", include_str!("project_affine_clip.frag"), include_str!("project_draw.frag"), "\0").as_bytes();
+const TINT_DRAW: &[u8]=concat!("#version 300 es\n#define EGRET_SPINE_TINT\n",include_str!("project_draw.frag"),"\0").as_bytes();
+const TINT_ATLAS_DRAW: &[u8]=concat!("#version 300 es\n#define EGRET_SPINE_TINT\n#define EGRET_MAPPED_ATLAS\n",include_str!("project_draw.frag"),"\0").as_bytes();
+const TINT_AFFINE_DRAW: &[u8]=concat!("#version 300 es\n#define EGRET_SPINE_TINT\n#define EGRET_AFFINE_CLIP\n",include_str!("project_affine_clip.frag"),include_str!("project_draw.frag"),"\0").as_bytes();
+const TINT_AFFINE_ATLAS_DRAW: &[u8]=concat!("#version 300 es\n#define EGRET_SPINE_TINT\n#define EGRET_AFFINE_CLIP\n#define EGRET_MAPPED_ATLAS\n",include_str!("project_affine_clip.frag"),include_str!("project_draw.frag"),"\0").as_bytes();
 const RESOLVE_VERTEX: &[u8] = b"#version 300 es\n\
 void main(){ vec2 p=gl_VertexID==0 ? vec2(-1,-1) : (gl_VertexID==1 ? vec2(3,-1) : vec2(-1,3));\n\
 gl_Position=vec4(p,0,1); }\n\0";
@@ -40,25 +44,32 @@ struct DrawProgram {
     logical_trim: i32,
     turn: i32,
     affine: Option<AffineUniforms>,
+    tint:Option<[i32;2]>,
 }
 
 impl DrawProgram {
-    unsafe fn create(mapped: bool, affine: bool) -> Option<Self> {
-        let fragment = match (mapped, affine) {
-            (false,false)=>DRAW, (true,false)=>ATLAS_DRAW, (false,true)=>AFFINE_DRAW, (true,true)=>AFFINE_ATLAS_DRAW,
+    unsafe fn create(mapped: bool, affine: bool, tint:bool) -> Option<Self> {
+        let fragment = match (mapped,affine,tint) {
+            (false,false,false)=>DRAW,(true,false,false)=>ATLAS_DRAW,(false,true,false)=>AFFINE_DRAW,(true,true,false)=>AFFINE_ATLAS_DRAW,
+            (false,false,true)=>TINT_DRAW,(true,false,true)=>TINT_ATLAS_DRAW,(false,true,true)=>TINT_AFFINE_DRAW,(true,true,true)=>TINT_AFFINE_ATLAS_DRAW,
         };
-        let name = link_program(VERTEX, fragment)?;
+        let name = link_program(if tint{TINT_VERTEX}else{VERTEX},fragment)?;
         let affine_uniforms = if affine {
             let Some(uniforms) = AffineUniforms::locate(name) else {glDeleteProgram(name); return None;};
             Some(uniforms)
         } else {None};
         let location = |uniform: &[u8]| glGetUniformLocation(name, uniform.as_ptr().cast());
+        let tint_uniforms=if tint {
+            let v=[location(b"materialLight\0"),location(b"materialDark\0")];
+            if v.contains(&-1){glDeleteProgram(name);return None;}Some(v)
+        }else{None};
         let program = Self {
             linear_filter: location(b"linearFilter\0"),
             name, size: location(b"size\0"), opacity: location(b"opacity\0"), region: location(b"region\0"),
             logical_trim: if mapped { location(b"logicalTrim\0") } else { -1 },
             turn: if mapped { location(b"quarterTurn\0") } else { -1 },
             affine: affine_uniforms,
+            tint:tint_uniforms,
         };
         if program.linear_filter < 0 || program.size < 0 || program.opacity < 0 || program.region < 0
             || (mapped && (program.logical_trim < 0 || program.turn < 0)) {
@@ -74,6 +85,7 @@ pub(crate) struct ProjectPipeline {
     mapped_draw: Option<DrawProgram>,
     affine_draw: Option<DrawProgram>,
     affine_mapped_draw: Option<DrawProgram>,
+    tint_draws:[Option<DrawProgram>;4],
     resolve: u32,
     resolve_vao: u32,
     target: u32,
@@ -87,13 +99,13 @@ pub(crate) struct ProjectPipeline {
 
 impl ProjectPipeline {
     pub(crate) unsafe fn create() -> Option<Self> {
-        let draw = DrawProgram::create(false,false)?;
+        let draw = DrawProgram::create(false,false,false)?;
         let Some(resolve) = link_program(RESOLVE_VERTEX, RESOLVE) else {
             glDeleteProgram(draw.name);
             return None;
         };
         let mut p = Self {
-            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None, resolve,
+            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(), resolve,
             resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], effects: Effects::default(), post:PostPipeline::default(),
         };
         glGenVertexArrays(1, &mut p.resolve_vao);
@@ -120,7 +132,7 @@ impl ProjectPipeline {
         glDeleteTextures(1, &self.target_texture);
         glDeleteVertexArrays(1, &self.resolve_vao);
         glDeleteProgram(self.draw.name);
-        for draw in [&self.mapped_draw,&self.affine_draw,&self.affine_mapped_draw].into_iter().flatten() { glDeleteProgram(draw.name); }
+        for draw in [&self.mapped_draw,&self.affine_draw,&self.affine_mapped_draw].into_iter().chain(self.tint_draws.iter()).flatten() { glDeleteProgram(draw.name); }
         glDeleteProgram(self.resolve);
     }
 
@@ -202,12 +214,16 @@ impl ProjectPipeline {
         // Old axis-only packets use unchanged shader programs. Only a frame
         // with an affinely clipped draw needs the corresponding lazy variant.
         let affine = !header.clip_sets.is_empty() && batches.iter().any(|batch|batch.clip_id!=0);
-        let draw = if affine || header.mapped {
+        let draw = if header.two_color {
+            let cached=&mut self.tint_draws[usize::from(header.mapped)+2*usize::from(affine)];
+            if cached.is_none(){*cached=DrawProgram::create(header.mapped,affine,true);}
+            let Some(draw)=cached.as_ref()else{return false;};draw
+        } else if affine || header.mapped {
             let cached = match (header.mapped,affine) {
                 (true,true)=>&mut self.affine_mapped_draw,(false,true)=>&mut self.affine_draw,
                 (true,false)=>&mut self.mapped_draw,(false,false)=>unreachable!(),
             };
-            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine); }
+            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine,false); }
             let Some(draw)=cached.as_ref() else {return false;};
             draw
         } else { &self.draw };
@@ -241,6 +257,7 @@ impl ProjectPipeline {
         glUniform2f(draw.size, header.size[0], header.size[1]);
         if let Some(uniforms)=&draw.affine { uniforms.stage(header.size,physical); }
         let mut last_clip = None;
+        let mut last_tint:Option<Option<EgretMaterialTint2D>>=None;
         glEnable(BLEND);
         let mut last_policy = None;
         glEnable(SCISSOR_TEST);
@@ -263,9 +280,10 @@ impl ProjectPipeline {
             let [x, y, w, h] = batch.scissor(header.size, physical);
             if w == 0 || h == 0 { continue; }
             if last_policy != Some(batch.policy) {
-                match batch.policy & (MULTIPLY | ADD) {
+                match batch.policy & (MULTIPLY | ADD | SCREEN) {
                     MULTIPLY => glBlendFuncSeparate(DST_COLOR, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA),
                     ADD => glBlendFunc(ONE, ONE),
+                    SCREEN => glBlendFuncSeparate(ONE,ONE_MINUS_SRC_COLOR,ONE,ONE_MINUS_SRC_ALPHA),
                     _ => glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA),
                 }
                 glUniform1i(draw.linear_filter, i32::from(batch.policy & LINEAR != 0));
@@ -276,6 +294,14 @@ impl ProjectPipeline {
                 if last_clip!=Some(batch.clip_id) {
                     uniforms.bind(clip_rows(header,batch.clip_id));
                     last_clip=Some(batch.clip_id);
+                }
+            }
+            if let Some([light,dark])=draw.tint {
+                if last_tint!=Some(batch.tint) {
+                    let tint=batch.tint.unwrap_or_default();
+                    glUniform4f(light,tint.light[0],tint.light[1],tint.light[2],tint.light[3]);
+                    glUniform3f(dark,tint.dark[0],tint.dark[1],tint.dark[2]);
+                    last_tint=Some(batch.tint);
                 }
             }
             glUniform1f(draw.opacity, batch.opacity);

@@ -104,6 +104,9 @@ impl EgretFrame2D {
         self.project.masks.clear();
         self.project.clip_sets.clear();
         self.project.command_clips.clear();
+        self.project.darks.clear();
+        self.project.material_tints.clear();
+        self.project.tint_modes=0;
         self.project.effect_clips.clear();
     }
 
@@ -121,7 +124,7 @@ pub(crate) fn decode_quads(state: &mut EgretFrame2D, bytes: &[u8], width: u32, h
         return 1;
     }
     let header = match frame::prepare_lit_frame(bytes, &state.pages, &mut state.vertices, &mut state.batches,
-                                                 &mut Vec::new(), &mut Vec::new()) {
+                                                 &mut Vec::new(), &mut Vec::new(),&mut Vec::new()) {
         Ok(header) => header,
         Err(error) => return error as i32,
     };

@@ -20,6 +20,7 @@ typedef struct {
     float maskInverse[6], maskRect[4], logicalScale[2];
 } FilterParams;
 
+_Static_assert(sizeof(EgretDarkColor2D)==12&&sizeof(EgretMaterialTint2D)==28,"Metal two-color lane ABI");
 enum { MaxAffineClips=8 };
 typedef struct {
     uint32_t count;
@@ -28,7 +29,7 @@ typedef struct {
 } ClipParams;
 _Static_assert(sizeof(ClipParams)==332,"Metal affine clip uniform block layout");
 
-enum { Normal, Add, Multiply, Replace };
+enum { Normal, Add, Multiply, Screen, Replace };
 enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
 
 static BOOL fail(NSError **error, NSString *reason) {
@@ -83,19 +84,21 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     color.sourceAlphaBlendFactor = MTLBlendFactorOne;
     color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor =
         blend == Add ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
+    if (blend == Screen) color.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceColor;
     return [device newRenderPipelineStateWithDescriptor:desc error:error];
 }
 
 @implementation MetalProject2D {
     id<MTLDevice> _device;
+    id<MTLLibrary> _library;
     id<MTLBuffer> _premultipliedCodes;
-    id<MTLRenderPipelineState> _draw[3], _filter, _composite;
+    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite;
     NSMutableArray<id<MTLTexture>> *_planes;
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library error:(NSError **)error {
     if (!(self = [super init])) return nil;
-    _device = device;
+    _device = device; _library = library;
     _premultipliedCodes = [device newBufferWithBytes:egret_frame2d_premultiplied_codes() length:256*256
                                              options:MTLResourceStorageModeShared];
     if (!_premultipliedCodes) { fail(error,@"Cannot allocate the project color table"); return nil; }
@@ -205,7 +208,25 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     loadExistingColor:(BOOL)loadExistingColor
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
     if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
-    id<MTLBuffer> vertices = nil, indices = nil, lights = nil;
+    size_t darkCount=0;
+    const EgretDarkColor2D *darkSource=egret_frame2d_get_vertex_darks(decoder,&darkCount);
+    if(darkSource&&darkCount!=scene->vertex_count)return fail(error,@"Invalid decoded vertex dark lane");
+    uint32_t tintModes=egret_frame2d_project_tint_modes(decoder);
+    BOOL twoColor=(tintModes&2)!=0,hasScreen=(tintModes&1)!=0;
+    // Keep old neutral Metal pipelines unchanged. Compile only the new
+    // explicitly used mode(s), before submitting any project render pass.
+    if(twoColor){
+        for(int blend=Normal;blend<=(hasScreen?Screen:Multiply);++blend){
+            if(!_tintDraw[blend])_tintDraw[blend]=pipeline(_device,_library,@"projectTintVertex",@"projectTintFragment",blend,error);
+            if(!_tintDraw[blend])return NO;
+        }
+    }else if(hasScreen&&!_draw[Screen]){
+        _draw[Screen]=pipeline(_device,_library,@"projectVertex",@"projectFragment",Screen,error);
+        if(!_draw[Screen])return NO;
+    }
+    id<MTLBuffer> vertices = nil, indices = nil, lights = nil,darks=nil;
+    if(darkSource)darks=[_device newBufferWithBytes:darkSource length:darkCount*sizeof(*darkSource) options:MTLResourceStorageModeShared];
+    if(darkSource&&!darks)return fail(error,@"Cannot allocate project vertex dark colors");
     if (scene->vertex_count) vertices = [_device newBufferWithBytes:scene->vertices
         length:scene->vertex_count*sizeof(*scene->vertices) options:MTLResourceStorageModeShared];
     if (scene->index_count) indices = [_device newBufferWithBytes:scene->indices
@@ -256,11 +277,25 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
                 [encoder setVertexBytes:&white length:sizeof(white) atIndex:2];
             }
             [encoder setVertexBytes:&lit length:sizeof(lit) atIndex:3];
+            if(twoColor){
+                uint32_t hasDark=darks!=nil;
+                if(darks)[encoder setVertexBuffer:darks offset:0 atIndex:4];
+                else{
+                    const EgretDarkColor2D zero={{0,0,0}};
+                    [encoder setVertexBytes:&zero length:sizeof(zero) atIndex:4];
+                }
+                [encoder setVertexBytes:&hasDark length:sizeof(hasDark) atIndex:5];
+            }
             [encoder setFragmentBuffer:_premultipliedCodes offset:0 atIndex:1];
             bindGeometry = NO;
         }
-        int blend = draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal);
-        [encoder setRenderPipelineState:_draw[blend]];
+        int blend = draw->policy & EGRET_2D_SCREEN ? Screen : (draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal));
+        [encoder setRenderPipelineState:twoColor?_tintDraw[blend]:_draw[blend]];
+        if(twoColor){
+            const EgretMaterialTint2D neutral={{1,1,1,1},{0,0,0}};
+            const EgretMaterialTint2D *tint=egret_frame2d_get_command_tint(decoder,i);
+            [encoder setFragmentBytes:tint?:&neutral length:sizeof(neutral) atIndex:3];
+        }
         [encoder setScissorRect:scissor(draw->scissor)];
         ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR};
         memcpy(&p.region,draw->region,sizeof(p.region));
