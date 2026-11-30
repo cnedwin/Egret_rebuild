@@ -1,0 +1,871 @@
+{
+  "schema": "egret-android-transparent-standard/1",
+  "date": "2026-11-30",
+  "runtimeCommit": "be61cfa9fbdfcac79afb57e7b9cbe773576b1986",
+  "device": {
+    "model": "Samsung Galaxy Z Fold7 (SM-F966U1)",
+    "os": "Android 17",
+    "api": 37,
+    "physical": true,
+    "scriptHost": "trimmed V8 15.8.62.52",
+    "renderer": "GLES3"
+  },
+  "artifact": {
+    "bytes": 64386105,
+    "sha256": "e5bfa35b51998ddb2fcfdde0951052728ec29da8181ba10d08cb3664047e5df9"
+  },
+  "aarSha256": "aedefa5085feddac11dcee81efa430fc92ab2a32f33c7d8ae80ac6e16e4616ab",
+  "stage": {
+    "logical": [
+      320,
+      192
+    ],
+    "actualBounds": [
+      414,
+      79,
+      2082,
+      1080
+    ],
+    "recoveryPixels": 1669668,
+    "changedPixels": 0,
+    "maxRgbChannelDelta": 0
+  },
+  "events": [
+    {
+      "step": "initial-alpha",
+      "samples": [
+        {
+          "x": 25,
+          "y": 25,
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 50,
+          "y": 80,
+          "expected": [
+            170,
+            0,
+            0
+          ],
+          "actual": [
+            170,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 145,
+          "y": 80,
+          "expected": [
+            0,
+            0,
+            170
+          ],
+          "actual": [
+            0,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 85,
+          "y": 75,
+          "expected": [
+            124,
+            0,
+            170
+          ],
+          "actual": [
+            124,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 102,
+          "y": 95,
+          "expected": [
+            0,
+            232,
+            0
+          ],
+          "actual": [
+            0,
+            232,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 189,
+          "y": 92,
+          "expected": [
+            210,
+            210,
+            210
+          ],
+          "actual": [
+            210,
+            210,
+            210
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 233,
+          "y": 92,
+          "expected": [
+            154,
+            154,
+            154
+          ],
+          "actual": [
+            154,
+            154,
+            154
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 277,
+          "y": 92,
+          "expected": [
+            112,
+            112,
+            112
+          ],
+          "actual": [
+            112,
+            112,
+            112
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 160,
+          "y": 175,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 305,
+          "y": 12,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        }
+      ],
+      "frames": 520,
+      "geometryBatches": 1,
+      "contexts": 1,
+      "residentPages": 1,
+      "screenshot": {
+        "bytes": 29304,
+        "sha256": "37ce4fff3721bf44af525c31eb847ac8dc2f1c4c9b172bd9936fd0e2d865b28e",
+        "width": 2520,
+        "height": 1080
+      }
+    },
+    {
+      "step": "reversed-alpha",
+      "samples": [
+        {
+          "x": 25,
+          "y": 25,
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 50,
+          "y": 80,
+          "expected": [
+            170,
+            0,
+            0
+          ],
+          "actual": [
+            170,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 145,
+          "y": 80,
+          "expected": [
+            0,
+            0,
+            170
+          ],
+          "actual": [
+            0,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 85,
+          "y": 75,
+          "expected": [
+            170,
+            0,
+            124
+          ],
+          "actual": [
+            170,
+            0,
+            124
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 102,
+          "y": 95,
+          "expected": [
+            0,
+            232,
+            0
+          ],
+          "actual": [
+            0,
+            232,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 189,
+          "y": 92,
+          "expected": [
+            210,
+            210,
+            210
+          ],
+          "actual": [
+            210,
+            210,
+            210
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 233,
+          "y": 92,
+          "expected": [
+            154,
+            154,
+            154
+          ],
+          "actual": [
+            154,
+            154,
+            154
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 277,
+          "y": 92,
+          "expected": [
+            112,
+            112,
+            112
+          ],
+          "actual": [
+            112,
+            112,
+            112
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 160,
+          "y": 175,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 305,
+          "y": 12,
+          "expected": [
+            57,
+            215,
+            119
+          ],
+          "actual": [
+            57,
+            215,
+            119
+          ],
+          "maxDelta": 0
+        }
+      ],
+      "frames": 719,
+      "geometryBatches": 1,
+      "contexts": 1,
+      "residentPages": 1,
+      "screenshot": {
+        "bytes": 29315,
+        "sha256": "88087d5fe76a0e6f7621c18d3999d0bc1b6fda2bdf8777448f958863a1b0be22",
+        "width": 2520,
+        "height": 1080
+      }
+    },
+    {
+      "step": "restored-alpha",
+      "samples": [
+        {
+          "x": 25,
+          "y": 25,
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 50,
+          "y": 80,
+          "expected": [
+            170,
+            0,
+            0
+          ],
+          "actual": [
+            170,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 145,
+          "y": 80,
+          "expected": [
+            0,
+            0,
+            170
+          ],
+          "actual": [
+            0,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 85,
+          "y": 75,
+          "expected": [
+            170,
+            0,
+            124
+          ],
+          "actual": [
+            170,
+            0,
+            124
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 102,
+          "y": 95,
+          "expected": [
+            0,
+            232,
+            0
+          ],
+          "actual": [
+            0,
+            232,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 189,
+          "y": 92,
+          "expected": [
+            210,
+            210,
+            210
+          ],
+          "actual": [
+            210,
+            210,
+            210
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 233,
+          "y": 92,
+          "expected": [
+            154,
+            154,
+            154
+          ],
+          "actual": [
+            154,
+            154,
+            154
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 277,
+          "y": 92,
+          "expected": [
+            112,
+            112,
+            112
+          ],
+          "actual": [
+            112,
+            112,
+            112
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 160,
+          "y": 175,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 305,
+          "y": 12,
+          "expected": [
+            57,
+            215,
+            119
+          ],
+          "actual": [
+            57,
+            215,
+            119
+          ],
+          "maxDelta": 0
+        }
+      ],
+      "frames": 1108,
+      "geometryBatches": 2,
+      "contexts": 2,
+      "residentPages": 1,
+      "screenshot": {
+        "bytes": 29315,
+        "sha256": "88087d5fe76a0e6f7621c18d3999d0bc1b6fda2bdf8777448f958863a1b0be22",
+        "width": 2520,
+        "height": 1080
+      }
+    },
+    {
+      "step": "normal-order-restored",
+      "samples": [
+        {
+          "x": 25,
+          "y": 25,
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 50,
+          "y": 80,
+          "expected": [
+            170,
+            0,
+            0
+          ],
+          "actual": [
+            170,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 145,
+          "y": 80,
+          "expected": [
+            0,
+            0,
+            170
+          ],
+          "actual": [
+            0,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 85,
+          "y": 75,
+          "expected": [
+            124,
+            0,
+            170
+          ],
+          "actual": [
+            124,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 102,
+          "y": 95,
+          "expected": [
+            0,
+            232,
+            0
+          ],
+          "actual": [
+            0,
+            232,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 189,
+          "y": 92,
+          "expected": [
+            210,
+            210,
+            210
+          ],
+          "actual": [
+            210,
+            210,
+            210
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 233,
+          "y": 92,
+          "expected": [
+            154,
+            154,
+            154
+          ],
+          "actual": [
+            154,
+            154,
+            154
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 277,
+          "y": 92,
+          "expected": [
+            112,
+            112,
+            112
+          ],
+          "actual": [
+            112,
+            112,
+            112
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 160,
+          "y": 175,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 305,
+          "y": 12,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        }
+      ],
+      "frames": 1305,
+      "geometryBatches": 2,
+      "contexts": 2,
+      "residentPages": 1,
+      "screenshot": {
+        "bytes": 29304,
+        "sha256": "37ce4fff3721bf44af525c31eb847ac8dc2f1c4c9b172bd9936fd0e2d865b28e",
+        "width": 2520,
+        "height": 1080
+      }
+    },
+    {
+      "step": "alpha-reopened",
+      "samples": [
+        {
+          "x": 25,
+          "y": 25,
+          "expected": [
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 50,
+          "y": 80,
+          "expected": [
+            170,
+            0,
+            0
+          ],
+          "actual": [
+            170,
+            0,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 145,
+          "y": 80,
+          "expected": [
+            0,
+            0,
+            170
+          ],
+          "actual": [
+            0,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 85,
+          "y": 75,
+          "expected": [
+            124,
+            0,
+            170
+          ],
+          "actual": [
+            124,
+            0,
+            170
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 102,
+          "y": 95,
+          "expected": [
+            0,
+            232,
+            0
+          ],
+          "actual": [
+            0,
+            232,
+            0
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 189,
+          "y": 92,
+          "expected": [
+            210,
+            210,
+            210
+          ],
+          "actual": [
+            210,
+            210,
+            210
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 233,
+          "y": 92,
+          "expected": [
+            154,
+            154,
+            154
+          ],
+          "actual": [
+            154,
+            154,
+            154
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 277,
+          "y": 92,
+          "expected": [
+            112,
+            112,
+            112
+          ],
+          "actual": [
+            112,
+            112,
+            112
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 160,
+          "y": 175,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        },
+        {
+          "x": 305,
+          "y": 12,
+          "expected": [
+            244,
+            185,
+            64
+          ],
+          "actual": [
+            244,
+            185,
+            64
+          ],
+          "maxDelta": 0
+        }
+      ],
+      "frames": 99,
+      "geometryBatches": 1,
+      "contexts": 1,
+      "residentPages": 1,
+      "screenshot": {
+        "bytes": 29304,
+        "sha256": "37ce4fff3721bf44af525c31eb847ac8dc2f1c4c9b172bd9936fd0e2d865b28e",
+        "width": 2520,
+        "height": 1080
+      }
+    }
+  ],
+  "localValidation": {
+    "nodePassed": 31,
+    "rustPassed": 56,
+    "arm64Aar": "passed",
+    "independentReview": "passed"
+  },
+  "scope": [
+    "Native physical pixel proof, ADB touchscreen injection, one handset.",
+    "No physical shadow-pixel comparison, browser parity, per-triangle ordering or performance claim.",
+    "The authored probe uses original generated solid geometry and a 2x2 RGBA page; no external game assets."
+  ]
+}
