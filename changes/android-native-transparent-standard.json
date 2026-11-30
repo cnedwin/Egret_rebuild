@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Add bounded Android native Standard alpha blending",
+    "body": "Opt in to normal blended Standard materials on the native GLES v8 world profile, preserve opaque shadows and HUD, and retain geometry and recovery semantics."
+  },
+  "zh": {
+    "title": "支持 Android 原生标准材质 Alpha 混合",
+    "body": "在原生 GLES v8 世界配置主动启用常规混合标准材质，保留不透明阴影和 HUD、几何驻留及恢复语义。"
+  }
+}

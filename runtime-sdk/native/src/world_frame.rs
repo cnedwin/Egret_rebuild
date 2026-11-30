@@ -39,6 +39,8 @@ pub(crate) struct Draw {
     pub double_sided: bool,
     pub lighting_policy: u8,
     pub vertex_colors: bool,
+    pub transparent: bool,
+    pub opacity: f32,
     pub normal_page: usize,
     pub metal_rough_page: usize,
     pub normal_scale: [f32; 2],
@@ -267,6 +269,7 @@ impl<'a> WorldFrame<'a> {
 
     fn portable_layout(&self) -> bool {
         !self.lighting.enabled && self.overlay.starts_with(b"EGR2")
+            && self.draws.iter().all(|d| !d.transparent)
             && (self.batches.is_some() || self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
                 && d.metal_rough_page == 0 && d.emissive == [0.; 3]))
     }
@@ -375,6 +378,7 @@ impl<'a> WorldFrame<'a> {
         let (defined, geometry) = geometry_list(rest, geometry_count, stride)?;
         let mut live_ids = BTreeSet::new();
         let mut draws = Vec::with_capacity(draw_count);
+        let mut blended_pass = false;
         for (index, d) in bytes[draw_offset..draw_end].chunks_exact(draw_bytes).enumerate() {
             let geometry_id = word(d, 0);
             let albedo = radiance(d, 68)?;
@@ -389,9 +393,21 @@ impl<'a> WorldFrame<'a> {
             let (metal_rough_page, normal_page, palette, normal_scale) = if stride == SKIN_STRIDE {
                 (word(d, 96) as usize, word(d, 100) as usize, word(d, 104) as usize, floats(d, 108)?)
             } else { (0, 0, 0, [1.; 2]) };
+            let policy = policies.get(index).copied().unwrap_or(0);
+            let transparent = flags & 4 != 0;
+            // v8 extends only E3D7 flags. The packet still has the same
+            // geometry batches and size; unmarked and older formats reject
+            // opacity bits, and a shadow-only draw never enters the blend pass.
+            if transparent {
+                if format != RESIDENT_MAGIC || flags & 0xf8 != 0 || policy & 9 != 0 { return None; }
+                blended_pass = true;
+            } else if flags > (if stride == SKIN_STRIDE { 3 } else { 1 }) ||
+                (blended_pass && policy & 8 == 0) { return None; }
             if [page, normal_page, metal_rough_page].into_iter().any(|p| p >= crate::frame::PAGE_SLOTS)
-                || flags > (if stride == SKIN_STRIDE { 3 } else { 1 }) || palette > palettes.len() { return None; }
-            draws.push(Draw { geometry: geometry_id, page, lighting_policy: policies.get(index).copied().unwrap_or(0), double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
+                || palette > palettes.len() { return None; }
+            let opacity = if transparent { (flags >> 8) as f32 / 0xff_ffff as f32 } else { 1. };
+            draws.push(Draw { geometry: geometry_id, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
+                transparent, opacity,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
@@ -791,6 +807,59 @@ pub(crate) mod tests {
         assert_eq!(scene.draws[1].geometry, 17);
         assert_eq!(scene.clear, [11,16,32,255]);
         assert_eq!(scene.overlay, &packet[packet.len()-24..]);
+    }
+
+    #[test]
+    fn streamed_transparent_draws_preserve_order_and_refuse_legacy_or_invalid_flags() {
+        let source = fixture();
+        let mut streamed = source[..FRAME_HEADER].to_vec();
+        set(&mut streamed, 0, RESIDENT_MAGIC);
+        set(&mut streamed, 12, 0);
+        for value in [1u32, 0, 1, 0] { streamed.extend(value.to_le_bytes()); }
+        let draw_start = streamed.len();
+        for flags in [0u32, 0x80000004] {
+            let mut draw = [0; SKIN_DRAW_BYTES];
+            set(&mut draw, 0, 17);
+            set(&mut draw, 80, 0.75f32.to_bits());
+            set(&mut draw, 92, flags);
+            streamed.extend(draw);
+        }
+        streamed.extend(&source[source.len()-24..]);
+        let frame = WorldFrame::parse(&streamed).expect("streamed opaque then transparent is valid");
+        assert!(!frame.draws[0].transparent);
+        assert_eq!(frame.draws[0].opacity, 1.);
+        assert!(frame.draws[1].transparent);
+        assert!((frame.draws[1].opacity - 0.5).abs() < 0.000001);
+        assert!(!frame.supports_portable());
+        assert_eq!(frame.validate_portable_resident(None, |_| None, |_| None, std::iter::empty()), Err(1));
+        let mut lit = streamed.clone();
+        let hud = lit.split_off(lit.len()-24);
+        let light_start = lit.len();
+        lit.resize(light_start+132, 0);
+        lit[light_start..light_start+4].copy_from_slice(b"LIT1");
+        set(&mut lit, light_start+8, 64);
+        set(&mut lit, 16, (132<<16)|2);
+        lit[light_start+128] = 1;
+        lit[light_start+129] = 2;
+        lit.extend_from_slice(&hud);
+        let frame = WorldFrame::parse(&lit).unwrap();
+        assert_eq!(frame.draws[1].lighting_policy, 2, "blended draw can receive an opaque shadow");
+        for flags in [3u8,9] {
+            lit[light_start+129] = flags;
+            assert!(WorldFrame::parse(&lit).is_none(), "blended draw cannot cast an opaque shadow");
+        }
+        let mut malformed = streamed.clone();
+        set(&mut malformed, draw_start + SKIN_DRAW_BYTES + 92, 0x80000000);
+        assert!(WorldFrame::parse(&malformed).is_none(), "opacity bits need an explicit blend flag");
+        set(&mut malformed, draw_start + SKIN_DRAW_BYTES + 92, 0x8000000c);
+        assert!(WorldFrame::parse(&malformed).is_none(), "reserved low flags remain unavailable");
+        set(&mut malformed, draw_start + 92, 0x80000004);
+        set(&mut malformed, draw_start + SKIN_DRAW_BYTES + 92, 0);
+        assert!(WorldFrame::parse(&malformed).is_none(), "opaque cannot follow a visible blended draw");
+        let mut legacy = pose_fixture(false);
+        let legacy_draw = legacy.len()-24-SKIN_DRAW_BYTES;
+        set(&mut legacy, legacy_draw+92, 0x80000004);
+        assert!(WorldFrame::parse(&legacy).is_none(), "full and delta profiles retain their old material ABI");
     }
     #[test]
     fn refuses_malformed_resources_materials_and_mismatched_hud_before_gl() {

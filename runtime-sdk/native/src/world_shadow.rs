@@ -106,6 +106,7 @@ impl ShadowMap {
         glDisable(CULL_FACE);
         glDisable(BLEND);
         glEnable(DEPTH_TEST);
+        glDepthMask(TRUE);
         glDepthFunc(LEQUAL);
         glClear(DEPTH_BUFFER_BIT);
         glEnable(POLYGON_OFFSET_FILL);

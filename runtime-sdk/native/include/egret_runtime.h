@@ -19,6 +19,8 @@ int32_t egret_chunk_encode_base64(const uint8_t *source, size_t length,
 
 /* Highest project packet version supported by this binary; callable before creating a renderer. */
 uint32_t egret_renderer_project_frame_version(void);
+/* Highest portable World3D profile supported by this GLES binary, independent of the host opt-in. */
+uint32_t egret_renderer_portable_world_version(void);
 
 /* Calls are serialized on the owning GL thread with its GLES 3 context current.
  * abandon is the sole exception: after context loss it frees CPU state only.

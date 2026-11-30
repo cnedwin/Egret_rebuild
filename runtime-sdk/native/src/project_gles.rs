@@ -167,8 +167,17 @@ impl ProjectPipeline {
         glClearColor(decode_srgb(r) as f32 * alpha, decode_srgb(g) as f32 * alpha, decode_srgb(b) as f32 * alpha, alpha);
         if let Some(scene) = world {
             let Some(pipeline) = &mut self.world else { return false; };
+            glDepthMask(TRUE);
             glClear(COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT);
-            if !pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, self.target, physical) { return false; }
+            let rendered = pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, self.target, physical);
+            // Even a refused/missing draw must not leak its blend and depth
+            // writes into the HUD or the next clear of this reusable target.
+            glDepthMask(TRUE);
+            glDisable(DEPTH_TEST);
+            glDisable(BLEND);
+            glFrontFace(CCW);
+            glDisable(CULL_FACE);
+            if !rendered { return false; }
         } else {
             glClear(COLOR_BUFFER_BIT);
         }
