@@ -28,10 +28,18 @@ pub struct EgretWorld3D {
     depth_write: Vec<bool>,
     material_modes: Vec<(i32, f32)>,
     lighting: Option<EgretLighting3D>,
+    ibl:Option<EgretIbl3D>,
+    ibl_materials:Vec<(f32,u32)>,
     tiled_caches:[TiledCache;2],
     tiled_views:[Option<EgretTiledLights3D>;2],
     draw_fog: Vec<bool>,
     shadow: Option<EgretShadow3D>,
+    advanced_shadow:Option<EgretAdvancedShadow3D>,
+    advanced_shadow_tiles:Vec<EgretAdvancedShadowTile3D>,
+    advanced_shadow_masks:Vec<u8>,
+    uv_transforms:Vec<Option<[f32;6]>>,
+    billboard_rows:Vec<Option<EgretBillboard3D>>,
+    billboard_bases:[Option<[f32;9]>;2],
     draw_shadow: Vec<u8>,
     surface_maps: Vec<Option<EgretSurfaceMaps3D>>,
     reflection: Option<EgretReflection3D>,
@@ -86,6 +94,12 @@ pub struct EgretLighting3D {
     points: [[f32; 7]; 8],
 }
 
+/// Fixed ABI descriptor for the current owned IBL scene. Faces are page slots in +X/-X/+Y/-Y/+Z/-Z order.
+#[repr(C)]
+pub struct EgretIbl3D{
+    cube_id:u32,cube_version:u32,edge:u32,flags:u32,scene_intensity:f32,faces:[u32;6],
+}
+
 /// The direct shadow tile is independent of the existing lighting descriptor.
 #[repr(C)]
 pub struct EgretShadow3D {
@@ -95,6 +109,22 @@ pub struct EgretShadow3D {
     normal_bias: f32,
     radius: f32,
 }
+
+/// Independent SHD2 receiver selection; tiles and draw masks are borrowed separately.
+#[repr(C)]
+pub struct EgretAdvancedShadow3D {
+    kind:u32,atlas_size:u32,tile_count:u32,main_point_index:u32,mirror_point_index:u32,
+    camera_near:f32,cascade_splits:[f32;4],view_depth_plane:[f32;4],blend:f32,
+}
+
+#[repr(C)]
+pub struct EgretAdvancedShadowTile3D {
+    matrix:[f32;16],bias:f32,normal_bias:f32,radius_pixels:f32,
+}
+
+/// Independent scalar state of a camera-facing surface.
+#[repr(C)]
+pub struct EgretBillboard3D { rotation:f32,flags:u32 }
 
 /// Current physical-view point table and camera-specific direct selection.
 #[repr(C)]
@@ -176,7 +206,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 12 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 16 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -351,6 +381,42 @@ pub unsafe extern "C" fn egret_world3d_get_shadow(world: *const EgretWorld3D) ->
     world.as_ref().and_then(|state| state.shadow.as_ref()).map_or(std::ptr::null(), |shadow| shadow)
 }
 
+/// Borrow the current SHD2 header, NULL on absence or refusal.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_advanced_shadow(world:*const EgretWorld3D)->*const EgretAdvancedShadow3D {
+    world.as_ref().and_then(|state|state.advanced_shadow.as_ref()).map_or(std::ptr::null(),|atlas|atlas)
+}
+
+/// Borrow one canonical tile (0..tile_count).
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_advanced_shadow_tile(world:*const EgretWorld3D,slot:usize)->*const EgretAdvancedShadowTile3D {
+    world.as_ref().and_then(|state|state.advanced_shadow_tiles.get(slot)).map_or(std::ptr::null(),|tile|tile)
+}
+
+/// Returns the current caster mask (0..15), or -1 if SHD2/draw is absent.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_advanced_shadow_mask(world:*const EgretWorld3D,draw:usize)->i32 {
+    world.as_ref().and_then(|state|state.advanced_shadow_masks.get(draw)).map_or(-1,|&mask|i32::from(mask))
+}
+
+/// Borrow a six-float affine in row order (ax,bx,tx,ay,by,ty), NULL for identity.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_uv_transform(world:*const EgretWorld3D,draw:usize)->*const f32 {
+    world.as_ref().and_then(|state|state.uv_transforms.get(draw)).and_then(Option::as_ref).map_or(std::ptr::null(),|affine|affine.as_ptr())
+}
+
+/// Borrow a camera-facing draw descriptor, NULL for ordinary draws.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_billboard(world:*const EgretWorld3D,draw:usize)->*const EgretBillboard3D {
+    world.as_ref().and_then(|state|state.billboard_rows.get(draw)).and_then(Option::as_ref).map_or(std::ptr::null(),|row|row)
+}
+
+/// Borrow the actual main (0) or mirror (1) right/up/back axes.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_billboard_basis(world:*const EgretWorld3D,mirror:u32)->*const f32 {
+    world.as_ref().and_then(|state|state.billboard_bases.get(mirror as usize)).and_then(Option::as_ref).map_or(std::ptr::null(),|basis|basis.as_ptr())
+}
+
 /// Cast (1), receive (2), and shadow-only (8) policies; -1 for absent draw.
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_draw_shadow(world: *const EgretWorld3D, draw_index: usize) -> i32 {
@@ -401,6 +467,20 @@ pub unsafe extern "C" fn egret_world3d_get_draw_fog(world: *const EgretWorld3D, 
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_instance_row_limit(world:*const EgretWorld3D)->u32{world.as_ref().map_or(0,|state|state.instance_row_limit)}
 
+/// Borrowed descriptor valid until the next world decode, reset or destruction.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_ibl(world:*const EgretWorld3D)->*const EgretIbl3D{
+    world.as_ref().and_then(|state|state.ibl.as_ref()).map_or(std::ptr::null(),|p|p)
+}
+/// Copy the current draw's IBL material intensity and reflection declaration.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_ibl_material(world:*const EgretWorld3D,draw:usize,intensity:*mut f32,flags:*mut u32)->i32{
+    if let Some(p)=intensity.as_mut(){*p=0.;}if let Some(p)=flags.as_mut(){*p=0;}
+    let (Some(intensity),Some(flags))=(intensity.as_mut(),flags.as_mut())else{return 1;};
+    let Some((value,bits))=world.as_ref().and_then(|state|state.ibl_materials.get(draw)).copied()else{return 1;};
+    *intensity=value;*flags=bits;0
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_instances(
     world: *const EgretWorld3D, draw_index: usize,
@@ -436,10 +516,13 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
+        state.ibl=None;state.ibl_materials.clear();
         state.tiled_views=[None,None];
         state.tiled_caches=Default::default();
         state.draw_fog.clear();
         state.shadow = None;
+        state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -487,9 +570,12 @@ unsafe fn decode(
         state.depth_write.clear();
         state.material_modes.clear();
         state.lighting = None;
+        state.ibl=None;state.ibl_materials.clear();
         state.tiled_views=[None,None];
         state.draw_fog.clear();
         state.shadow = None;
+        state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -526,7 +612,7 @@ unsafe fn decode(
     if frame.hook_profile||frame.scene_scale.is_some(){return 1;} // Metal does not advertise the GLES scene-scale target.
     let reflection_size=frame.reflection.as_ref().map(|plan|plan.key.size);
     let ssao=frame.depth_post.as_ref().is_some_and(|p|p.ssao_active());
-    if crate::project_target_budget::capacity_with_depth_post_targets([width,height],true,frame.lighting.shadow_size,reflection_size,frame.post.as_ref(),ssao,&[],&[]).is_none() { return 1; }
+    if crate::project_target_budget::capacity_with_depth_post_targets([width,height],true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,&[],&[]).is_none() { return 1; }
     if profile.resident() {
         let base = &state.confirmed;
         if frame.reflection.as_ref().is_some_and(|plan|!plan.update&&base.reflection!=Some(plan.key)){return 4;}
@@ -545,10 +631,11 @@ unsafe fn decode(
         Err(InstanceError::Invalid)=>return 1,
     };
     if frame.draws.iter().any(|d| [d.page,d.emissive_page].iter().any(|&p|!pages.has_world_page(p,false)) || [d.normal_page,d.metal_rough_page,d.occlusion_page].iter().any(|&p|!pages.has_world_page(p,true))) {return 2;}
+    if frame.ibl.as_ref().is_some_and(|plan|plan.faces.iter().any(|&slot|pages.raw_page_size(slot as usize)!=Some([plan.edge,plan.edge]))){return 2;}
     let mut hud = EgretDecoded2D::default();
     if frame.format == crate::world_frame::COMPOSABLE_MAGIC && !frame.overlay.starts_with(b"EGR2") {
         let mut project = EgretProjectFrame2D::default();
-        let status = decode_project_with_post(pages, frame.overlay, width, height, true, frame.lighting.shadow_size,reflection_size,frame.post.as_ref(),ssao, &mut project);
+        let status = decode_project_with_post(pages, frame.overlay, width, height, true, frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao, &mut project);
         if status != 0 { return status; }
         state.project_hud = Some(project);
     } else {
@@ -588,10 +675,32 @@ unsafe fn decode(
             state.tiled_views[1]=Some(tiled_view(&mut state.tiled_caches[1],direct,extra,&plan.view_projection,plan.key.size));
         }
     }
+    if let Some(plan)=&frame.ibl{
+        state.ibl=Some(EgretIbl3D{cube_id:plan.cube_id,cube_version:plan.cube_version,edge:plan.edge,flags:plan.flags,scene_intensity:plan.scene_intensity,faces:plan.faces});
+        state.ibl_materials.extend_from_slice(&plan.materials);
+    }
     state.draw_fog.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 4 != 0));
     if lighting.shadow_size!=0 {
         state.shadow=Some(EgretShadow3D {map_size:lighting.shadow_size,matrix:lighting.shadow_matrix,
             bias:lighting.shadow_params[0],normal_bias:lighting.shadow_params[1],radius:lighting.shadow_params[2]});
+    }
+    if let Some(atlas)=&frame.advanced_shadow {
+        use crate::world_frame::advanced_shadow::AdvancedShadowKind;
+        state.advanced_shadow=Some(EgretAdvancedShadow3D {
+            kind:match atlas.kind{AdvancedShadowKind::Cascade=>1,AdvancedShadowKind::Point=>2},
+            atlas_size:atlas.atlas_size,tile_count:atlas.tiles.len()as u32,
+            main_point_index:atlas.main_point_index.map_or(u32::MAX,|index|index as u32),
+            mirror_point_index:atlas.mirror_point_index.map_or(u32::MAX,|index|index as u32),
+            camera_near:atlas.camera_near,cascade_splits:atlas.cascade_splits,view_depth_plane:atlas.view_depth_plane,blend:atlas.blend,
+        });
+        state.advanced_shadow_tiles.extend(atlas.tiles.iter().map(|tile|EgretAdvancedShadowTile3D{
+            matrix:tile.matrix,bias:tile.bias,normal_bias:tile.normal_bias,radius_pixels:tile.radius_pixels}));
+        state.advanced_shadow_masks.extend(atlas.draws.iter().map(|draw|draw.caster_mask));
+    }
+    if let Some(plan)=&frame.uv_transforms {state.uv_transforms.extend_from_slice(&plan.rows);}
+    if let Some(plan)=&frame.billboards {
+        state.billboard_bases=[Some(plan.main_basis),plan.mirror_basis];
+        state.billboard_rows.extend(plan.rows.iter().map(|row|row.map(|value|EgretBillboard3D{rotation:value.rotation,flags:value.flags})));
     }
     state.draw_shadow.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 11));
     state.depth_post=frame.depth_post.as_ref().map(|p|p.descriptor);
@@ -655,6 +764,33 @@ mod tests {
     use super::*;
     use crate::frame_ffi::{egret_frame2d_create, egret_frame2d_destroy, egret_frame2d_page};
     use crate::world_frame::tests::textured_fixture;
+
+    #[test]
+    fn metal_ibl_descriptor_borrows_only_current_valid_raw_pages(){
+        use crate::world_frame::tests::{batch_packet,ibl_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();
+        let mut out=EgretDecoded3D::default();let batch=batch_packet(38,0,1,17);
+        let bytes=ibl_fixture(38);
+        unsafe{
+            assert_eq!(std::mem::size_of::<EgretIbl3D>(),44);
+            let stage=||{let mut geometry=std::ptr::null();let mut count=0;
+                assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);};
+            let decode=|out:&mut _|egret_world3d_decode_composable_resident(world,pages,bytes.as_ptr(),bytes.len(),144,96,out);
+            for page in [7,8,9,16,17,18,19,20] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            assert!(egret_world3d_get_ibl(world).is_null());stage();assert_eq!(decode(&mut out),2);
+            assert_eq!(egret_frame2d_page(pages,21,1,1),0);stage();assert_eq!(decode(&mut out),2);
+            assert_eq!(crate::frame_ffi::egret_frame2d_world_only_page(pages,21,1),0);stage();assert_eq!(decode(&mut out),2);
+            assert_eq!(egret_frame2d_page(pages,21,2,2),0);stage();assert_eq!(decode(&mut out),0);
+            let d=&*egret_world3d_get_ibl(world);assert_eq!((d.cube_id,d.cube_version,d.edge,d.flags,d.scene_intensity),(101,3,2,15,1.));
+            assert_eq!(d.faces,[16,17,18,19,20,21]);
+            let mut intensity=0.;let mut flags=1;assert_eq!(egret_world3d_get_ibl_material(world,0,&mut intensity,&mut flags),0);assert_eq!((intensity,flags),(2.5,0));
+            assert_eq!(egret_world3d_get_ibl_material(world,1,&mut intensity,&mut flags),1);assert_eq!((intensity,flags),(0.,0));
+            egret_world3d_finish_resident(world,1);assert_eq!(egret_frame2d_page(pages,21,0,0),0);
+            stage();assert_eq!(decode(&mut out),2);assert!(egret_world3d_get_ibl(world).is_null());
+            assert_eq!(egret_world3d_get_ibl_material(world,0,&mut intensity,&mut flags),1);
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
 
     #[test]
     fn metal_row_limit_tracks_only_the_current_accepted_large_profile() {
@@ -835,6 +971,85 @@ mod tests {
         }
     }
 
+    #[test]
+    fn composable_v16_surface_descriptors_are_borrowed_and_clear_on_next_decode(){
+        use crate::world_frame::tests::{batch_packet,composable_surface_extensions_fixture,composable_material_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let packet=composable_surface_extensions_fixture(38,None,1,false);
+        let plain=composable_material_fixture(39,Some(38),0);let batch=batch_packet(38,0,1,17);
+        unsafe{
+            assert_eq!(std::mem::size_of::<EgretBillboard3D>(),8);
+            assert!(egret_world3d_composable_version()>=16);
+            for page in [7,8,9,10]{assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let mut g=std::ptr::null();let mut n=0;
+            assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);
+            let decode=|p:&[u8],out:&mut _|egret_world3d_decode_composable_resident(world,pages,p.as_ptr(),p.len(),320,192,out);
+            assert_eq!(decode(&packet,&mut out),0);
+            assert_eq!(slice::from_raw_parts(egret_world3d_get_uv_transform(world,0),6),&[2.,0.,0.1,0.,1.,0.]);
+            assert!(egret_world3d_get_uv_transform(world,1).is_null());
+            let row=&*egret_world3d_get_billboard(world,2);assert_eq!((row.rotation,row.flags),(0.25,1));
+            assert!(egret_world3d_get_billboard(world,0).is_null());
+            assert_eq!(slice::from_raw_parts(egret_world3d_get_billboard_basis(world,0),9),&[1.,0.,0.,0.,1.,0.,0.,0.,1.]);
+            assert!(egret_world3d_get_billboard_basis(world,1).is_null());assert!(egret_world3d_get_billboard_basis(world,2).is_null());
+            egret_world3d_finish_resident(world,1);
+            assert_eq!(decode(&plain,&mut out),0);
+            assert!(egret_world3d_get_uv_transform(world,0).is_null());assert!(egret_world3d_get_billboard(world,2).is_null());
+            assert!(egret_world3d_get_billboard_basis(world,0).is_null());
+            let mirror=composable_surface_extensions_fixture(40,None,1,true);let batch=batch_packet(40,0,1,17);
+            egret_world3d_finish_resident(world,1);
+            assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);
+            assert_eq!(decode(&mirror,&mut out),0);
+            assert_eq!(slice::from_raw_parts(egret_world3d_get_billboard_basis(world,1),9),&[0.,1.,0.,-1.,0.,0.,0.,0.,1.]);
+            assert_eq!(decode(&mirror[..12],&mut out),1);
+            assert!(egret_world3d_get_uv_transform(world,0).is_null());assert!(egret_world3d_get_billboard_basis(world,1).is_null());
+            egret_world3d_reset_resident(world);assert!(egret_world3d_get_billboard(world,2).is_null());
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
+    #[test]
+    fn composable_v14_borrowed_advanced_atlas_and_masks_clear_and_share_target_budget(){
+        use crate::world_frame::tests::{batch_packet,composable_advanced_shadow_fixture,composable_lighting_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let reset=composable_advanced_shadow_fixture(38,None,1,1);
+        let delta=composable_lighting_fixture(39,Some(38),0);
+        let batch=batch_packet(38,0,1,17);
+        unsafe{
+            assert!(egret_world3d_composable_version()>=14);
+            assert_eq!(std::mem::size_of::<EgretAdvancedShadow3D>(),60);
+            assert_eq!(std::mem::size_of::<EgretAdvancedShadowTile3D>(),76);
+            for page in [7,8,9,10]{assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let stage=||{let mut g=std::ptr::null();let mut n=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);};
+            let decode=|packet:&[u8],width,height,out:&mut _|egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),width,height,out);
+            stage();assert_eq!(decode(&reset,2048,2048,&mut out),1);
+            assert!(egret_world3d_get_advanced_shadow(world).is_null());
+            assert!(egret_world3d_get_advanced_shadow_tile(world,0).is_null());
+            assert_eq!(egret_world3d_get_advanced_shadow_mask(world,0),-1);
+            stage();assert_eq!(decode(&reset,320,192,&mut out),0);
+            let atlas=&*egret_world3d_get_advanced_shadow(world);
+            assert_eq!((atlas.kind,atlas.atlas_size,atlas.tile_count,atlas.main_point_index,atlas.mirror_point_index),(1,1024,2,u32::MAX,u32::MAX));
+            assert_eq!(atlas.cascade_splits,[10.,20.,0.,0.]);
+            let tile=&*egret_world3d_get_advanced_shadow_tile(world,1);
+            assert_eq!(tile.matrix[0],1.);assert_eq!(tile.radius_pixels,2.);
+            assert!(egret_world3d_get_advanced_shadow_tile(world,2).is_null());
+            assert_eq!((0..5).map(|i|egret_world3d_get_advanced_shadow_mask(world,i)).collect::<Vec<_>>(),[3,2,0,0,-1]);
+            assert!(egret_world3d_get_shadow(world).is_null());
+            assert_eq!((0..4).map(|i|egret_world3d_get_draw_shadow(world,i)).collect::<Vec<_>>(),[3,3,2,0]);
+            egret_world3d_finish_resident(world,1);
+            assert_eq!(decode(&delta,320,192,&mut out),0);
+            assert!(egret_world3d_get_advanced_shadow(world).is_null());
+            assert_eq!(egret_world3d_get_advanced_shadow_mask(world,0),-1);
+            egret_world3d_finish_resident(world,1);
+            let point=composable_advanced_shadow_fixture(40,None,1,2);
+            let point_batch=batch_packet(40,0,1,17);let mut g=std::ptr::null();let mut n=0;
+            assert_eq!(egret_world3d_stage_batch(world,point_batch.as_ptr(),point_batch.len(),&mut g,&mut n),0);
+            assert_eq!(decode(&point,320,192,&mut out),0);
+            let atlas=&*egret_world3d_get_advanced_shadow(world);assert_eq!((atlas.kind,atlas.tile_count,atlas.main_point_index),(2,4,0));
+            assert_eq!(decode(&point[..12],320,192,&mut out),1);
+            assert!(egret_world3d_get_advanced_shadow(world).is_null());assert_eq!(egret_world3d_get_advanced_shadow_mask(world,0),-1);
+            egret_world3d_reset_resident(world);assert!(egret_world3d_get_advanced_shadow_tile(world,0).is_null());
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
     #[test]
     fn composable_v3_shadow_descriptor_and_combined_hud_budget_are_bounded() {
         use crate::world_frame::tests::{batch_packet,composable_shadow_fixture,composable_lighting_fixture};

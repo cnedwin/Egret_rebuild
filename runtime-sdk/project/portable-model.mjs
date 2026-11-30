@@ -2,6 +2,7 @@
 import { loadGltf3D } from '@egret/engine/world3d';
 import { readGlbContainer } from './glb-container.mjs';
 import { supportsWorldTexture } from './world3d-frame.mjs';
+import {worldUvTransform} from './world3d-uv-transform.mjs';
 import { IMAGE_HEADER, IMAGE_MAGIC, PORTABLE_IMAGE } from './portable-model-format.mjs';
 
 function unpackImage({ bytes, mimeType, uri }) {
@@ -16,7 +17,8 @@ function unpackImage({ bytes, mimeType, uri }) {
 }
 
 /** Load an offline-prepared model through the host's cancelable, bounded stream. */
-export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onProgress, streamGeometry = false, composableSamplers = false } = {}) {
+export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onProgress, streamGeometry = false, composableSamplers = false, composableUvTransform=false } = {}) {
+  if(typeof composableUvTransform!=='boolean')throw new TypeError('Expected a boolean composableUvTransform option');
   if (!Number.isInteger(firstPage) || firstPage < 1 || firstPage > 255)
     throw new RangeError('Invalid first portable model page');
   if (onProgress !== undefined && typeof onProgress !== 'function') throw new TypeError('Invalid progress callback');
@@ -38,17 +40,21 @@ export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onP
   } });
   try {
     if (signal?.aborted) throw signal.reason;
-    return bindModelPages(model, new Set(decoded.values()), firstPage, streamGeometry,composableSamplers);
+    return bindModelPages(model, new Set(decoded.values()), firstPage, streamGeometry,composableSamplers,composableUvTransform);
   } catch (cause) { model.dispose(); throw cause; }
 }
 
 // Page accessors outlive loading. Keep the input, decoder and abort signal out
 // of their closure so a live model retains only its resources and page table.
-function bindModelPages(model, admitted, firstPage, streamGeometry,composableSamplers) {
-  const usage = new Map();
+function bindModelPages(model, admitted, firstPage, streamGeometry,composableSamplers,composableUvTransform) {
+  const usage = new Map(),transformedBase=new Set();
+  if(composableUvTransform)for(const material of model.materials){
+    worldUvTransform(material);
+    if(material.map?.hasTransform)transformedBase.add(material.map);
+  }
   let disposed = false;
   for (const texture of model.textures) {
-    const color = supportsWorldTexture(texture,'srgb',composableSamplers);
+    const color = supportsWorldTexture(texture,'srgb',composableSamplers,transformedBase.has(texture));
     const data = streamGeometry && supportsWorldTexture(texture,'linear',composableSamplers);
     if (!(color || data) || !admitted.has(texture.source))
       throw new Error('Portable model requires straight sRGB base-color pages with the native texture sampler');

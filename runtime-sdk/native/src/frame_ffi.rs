@@ -98,7 +98,23 @@ pub unsafe extern "C" fn egret_frame2d_decode(
 }
 
 impl EgretFrame2D {
-    pub(crate) fn invalidate_project_masks(&mut self) { self.project.masks.clear(); }
+    pub(crate) fn invalidate_project_masks(&mut self) {
+        // All separately borrowed project metadata expires at the same
+        // decoder/page-generation boundary as the original EGR6 mask API.
+        self.project.masks.clear();
+        self.project.clip_sets.clear();
+        self.project.command_clips.clear();
+        self.project.darks.clear();
+        self.project.material_tints.clear();
+        self.project.tint_modes=0;
+        self.project.effect_clips.clear();
+    }
+
+    /// Only full raw RGBA pages may source an environment cube. Compressed
+    /// world-only slots deliberately have zero dimensions in this registry.
+    pub(crate) fn raw_page_size(&self,slot:usize)->Option<[u32;2]>{
+        self.pages.get(slot).copied().filter(|size|slot!=0&&size[0]!=0&&size[1]!=0)
+    }
 
     pub(crate) fn has_world_page(&self,slot:usize,linear:bool)->bool {
         slot==0 || self.pages.get(slot).is_some_and(|size|size[0]!=0) || self.world_only.get(slot).is_some_and(|roles|*roles & (if linear{2}else{1})!=0)
@@ -114,7 +130,7 @@ pub(crate) fn decode_quads(state: &mut EgretFrame2D, bytes: &[u8], width: u32, h
         return 1;
     }
     let header = match frame::prepare_lit_frame(bytes, &state.pages, &mut state.vertices, &mut state.batches,
-                                                 &mut Vec::new(), &mut Vec::new()) {
+                                                 &mut Vec::new(), &mut Vec::new(),&mut Vec::new()) {
         Ok(header) => header,
         Err(error) => return error as i32,
     };

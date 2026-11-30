@@ -7,7 +7,7 @@ import manifest from 'egret-harmony:assets';
 import networkEnabled from 'egret-harmony:network';
 
 const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave,
-  {networkEnabled,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
+  {networkEnabled,projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,projectTintVersion:globalThis.EgretHarmonyProjectTintVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
     instancedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldInstancingVersion) && globalThis.EgretHarmonyWorldInstancingVersion>=1,
     mixedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldMixedMaterialsVersion) && globalThis.EgretHarmonyWorldMixedMaterialsVersion>=1,
     composableWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=1,
@@ -29,6 +29,10 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     composableCustomPost:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=11,
     compressedEtc2:Number.isInteger(globalThis.EgretHarmonyWorldCompressedEtc2Version)&&globalThis.EgretHarmonyWorldCompressedEtc2Version>=1,
     nativeProgramPrewarm:Number.isInteger(globalThis.EgretHarmonyWorldProgramPrewarmVersion)&&globalThis.EgretHarmonyWorldProgramPrewarmVersion>=1,
+    composableAdvancedShadows:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=14,
+    composableUvTransform:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=15,
+    composableBillboards:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=16,
+    composableIbl:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion)&&globalThis.EgretHarmonyWorldComposableVersion>=13,
     composableSceneScale:Number.isInteger(globalThis.EgretHarmonyWorldSceneScaleVersion)&&globalThis.EgretHarmonyWorldSceneScaleVersion===1},
   globalThis.EgretHarmonyAudio);
 globalThis.EgretHarmonyHasAssets = Object.keys(manifest).length > 0;

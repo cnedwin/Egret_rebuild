@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { frustumFromMatrix, frustumIntersectsSphere, mat4Invert, mat4LookAt, mat4Multiply, mat4Orthographic } from '@egret/engine/world3d';
 
+import {planAdvancedWorldShadows,shadowFogPolicies} from './world3d-advanced-shadows.mjs';
+
 const HEADER = 128, POINT = 28;
 function refuse(reason) { throw new RangeError('Android World3D profile: ' + reason); }
 function store(view, offset, values, nonnegative = false) {
@@ -29,18 +31,19 @@ function shadowMatrix(light) {
 }
 
 /** Record exact camera-selected point lists, not an application-side light budget. */
-export function validateTiledPoints(list) {
+export function validateTiledPoints(list,shadowPoint,allowTiledShadowPoint=false,shadowsDisabled=false) {
   const rangeFits=light=>Number.isFinite(light.range) && light.range>=0 && Number.isFinite(Math.fround(light.range)) && (light.range===0 || Math.fround(light.range)>0);
   if([...list.pointLights,...list.tiledPointLights].some(light=>!rangeFits(light)))refuse('point range cannot be represented in the native light row');
   if(list.stats.lightsDropped || list.pointLights.length>8 || list.tiledPointLights.length>256 ||
       (list.tiledPointLights.length && list.pointLights.length!==8) ||
-      [...list.pointLights,...list.tiledPointLights].some(light=>light.castShadow) ||
+      (!shadowsDisabled&&(list.pointLights.some(light=>light.castShadow&&light!==shadowPoint) ||
+      list.tiledPointLights.some(light=>light.castShadow&&(!allowTiledShadowPoint||light!==shadowPoint)))) ||
       list.tiledPointLights.some(light=>!(light.range>0))) refuse('unsupported tiled lights or point shadows');
 }
 
 /** TIL1 preserves overflow points for the main and, when active, independent mirror camera. */
-export function encodeTiledLightLane(main,mirror) {
-  validateTiledPoints(main);if(mirror)validateTiledPoints(mirror);
+export function encodeTiledLightLane(main,mirror,shadowPoint,mirrorShadows=false,shadowsDisabled=false) {
+  validateTiledPoints(main,shadowPoint,false,shadowsDisabled);if(mirror)validateTiledPoints(mirror,shadowPoint,!mirrorShadows,shadowsDisabled);
   const samePoints=(a,b)=>a.length===b.length && a.every((p,i)=>p===b[i]);
   if(!main.tiledPointLights.length && (!mirror || (!mirror.tiledPointLights.length && samePoints(main.pointLights,mirror.pointLights))))return undefined;
   const lists=[main.tiledPointLights,mirror?.pointLights??[],mirror?.tiledPointLights??[]];
@@ -54,21 +57,22 @@ export function encodeTiledLightLane(main,mirror) {
 }
 
 /** Keep the ordinary envelope unchanged. LIT1 follows its draw table and describes the same game tick. */
-export function planWorldLighting(scene, list, shadows, allowTransparent = false, allowTiled = false) {
+export function planWorldLighting(scene, list, shadows, allowTransparent = false, allowTiled = false, allowAdvancedShadows = false, camera) {
   const fog = scene.fog, points = list.pointLights;
   const sun = list.directionalLights[0], fill = list.directionalLights[1];
   if (fog && fog.kind !== 'exponential') refuse('expected exponential fog');
   if (list.directionalLights.length > 2 || list.spotLights.length || (!allowTiled && list.tiledPointLights.length) ||
       list.stats.lightsDropped || points.length > 8) refuse('unsupported lights');
-  if(allowTiled)validateTiledPoints(list);
+  const activeItems = allowTransparent && list.transparent.length ? [...list.opaque,...list.transparent] : list.opaque;
+  const advancedShadow=allowAdvancedShadows?planAdvancedWorldShadows({list,camera,shadows,items:activeItems}):undefined;
+  if(allowTiled)validateTiledPoints(list,advancedShadow?.pointLight,false,allowAdvancedShadows&&!shadows);
   if (shadows && (!Number.isInteger(shadows.mapSize) || shadows.mapSize < 64 || shadows.mapSize > 2048 ||
       (shadows.mapSize & (shadows.mapSize - 1)) !== 0)) refuse('invalid shadow map size');
-  if (shadows && (fill?.castShadow || points.some(light => light.castShadow))) refuse('only one directional shadow map');
-  const size = shadows && sun?.castShadow && list.shadowCasters.length ? shadows.mapSize : 0;
-  const activeItems = allowTransparent && list.transparent.length ? [...list.opaque,...list.transparent] : list.opaque;
-  if (!fog && !points.length && !size && !fill) return { items: activeItems };
+  if (shadows && !advancedShadow && (fill?.castShadow || points.some(light => light.castShadow))) refuse('only one directional shadow map');
+  const size = !advancedShadow && shadows && sun?.castShadow && list.shadowCasters.length ? shadows.mapSize : 0;
+  if (!fog && !points.length && !size && !fill && !advancedShadow?.bytes) return { items: activeItems, advancedShadow };
 
-  let items = activeItems, active = items.length, casters;
+  let items = advancedShadow?.items??activeItems, active = activeItems.length, casters;
   const matrix = size ? shadowMatrix(sun) : undefined;
   if (matrix) {
     const planes = frustumFromMatrix(new Float32Array(24), matrix);
@@ -123,9 +127,10 @@ export function planWorldLighting(scene, list, shadows, allowTransparent = false
     store(view, offset, light.matrixWorld.subarray(12, 15));
     store(view, offset + 12, [light.range, ...light.color.map(value => value * light.intensity)], true);
   });
-  items.forEach(({mesh, material}, i) => {
-    bytes[flagStart + i] = (casters?.has(mesh) ? 1 : 0) | (size && mesh.receiveShadow ? 2 : 0) |
+  if(advancedShadow)bytes.set(shadowFogPolicies(scene,items),flagStart);
+  else items.forEach(({mesh, material}, i) => {
+    bytes[flagStart + i] = (casters?.has(mesh) && !material.billboard ? 1 : 0) | (size && mesh.receiveShadow ? 2 : 0) |
       (fog && material.fog ? 4 : 0) | (i >= active ? 8 : 0);
   });
-  return {items, bytes};
+  return {items, bytes, advancedShadow};
 }

@@ -151,6 +151,12 @@ declare module '@egret/native-world3d' {
     readonly composableSsao?: true;
     readonly composableCustomPost?: true;
     readonly composableSceneScale?:true;
+    /** Native cubemap environment illumination, composable renderer v13. */
+    readonly composableIbl?:true;
+    /** Native four-tile shadow atlas, compositor v14, requires lighting and shadows. */
+    readonly composableAdvancedShadows?:true;
+    readonly composableUvTransform?:true;
+    readonly composableBillboards?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -198,6 +204,10 @@ declare module '@egret/native-world3d' {
       composableSsao?:boolean;
       composableCustomPost?:boolean;
       composableSceneScale?:boolean;
+      composableIbl?:boolean;
+      composableAdvancedShadows?:boolean;
+      composableUvTransform?:boolean;
+      composableBillboards?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
@@ -222,6 +232,8 @@ declare module '@egret/native-world3d' {
     streamGeometry?:boolean;
     /** Admit non-default bounded UV0 wrap/filter samplers; renderer must also opt into v8. */
     composableSamplers?:boolean;
+    /** Admit base-color UV0 KHR_texture_transform under the v15 profile. */
+    composableUvTransform?:boolean;
   }>):Promise<GltfAsset3D & {readonly pages:readonly PortablePage[]}>;
 }
 
@@ -244,6 +256,7 @@ declare module '@egret/native-engine-project' {
       subtreeEffects?:boolean;
       /** Independent native alpha mask capability, inferred from the host by default. */
       alphaMask?:boolean;
+      affineClip?:boolean;
       /** Render a premultiplied HUD over a separately composed World3D view. */
       transparentStage?:boolean;
     }>

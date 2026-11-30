@@ -41,7 +41,7 @@ int32_t egret_frame2d_decode(EgretFrame2D *decoder, const uint8_t *packet, size_
 
 enum {
     EGRET_2D_ARRAYS = 0, EGRET_2D_INDEXED = 1, EGRET_2D_ENTER = 2, EGRET_2D_EXIT = 3,
-    EGRET_2D_MULTIPLY = 4, EGRET_2D_ADD = 8, EGRET_2D_LINEAR = 16
+    EGRET_2D_MULTIPLY = 4, EGRET_2D_ADD = 8, EGRET_2D_LINEAR = 16, EGRET_2D_SCREEN = 512
 };
 typedef struct {
     uint32_t kind, page, first, count, policy;
@@ -78,6 +78,26 @@ uint32_t egret_frame2d_project_mask_version(void);
 /* Returns NULL for an unmasked/invalid effect. Borrowed until the next decode
  * (including World3D HUD), page registration/replacement/release or destruction. */
 const EgretEffectMask2D *egret_frame2d_get_effect_mask(const EgretFrame2D *decoder, size_t effect_index);
+
+/* EGR7 frame-local affine clipping metadata. The inverse maps physical pixel
+ * centers expressed in logical-stage coordinates to each local half-open
+ * rectangle. The decoder does not establish an actual backend capability. */
+typedef struct {
+    float inverse[6], rect[4];
+} EgretAffineClip2D;
+uint32_t egret_frame2d_project_clip_version(void);
+/* Independent EGR8 decoder metadata. Borrowed until decode, page mutation or destruction; absent count is zero/NULL. */
+uint32_t egret_frame2d_project_tint_version(void);
+/* Bit 0 screen blend, bit 1 actual two-color coefficients. Zero for neutral/retired frames. */
+uint32_t egret_frame2d_project_tint_modes(const EgretFrame2D *decoder);
+typedef struct EgretDarkColor2D { float rgb[3]; } EgretDarkColor2D;
+typedef struct EgretMaterialTint2D { float light[4], dark[3]; } EgretMaterialTint2D;
+const EgretDarkColor2D *egret_frame2d_get_vertex_darks(const EgretFrame2D *decoder, size_t *count);
+const EgretMaterialTint2D *egret_frame2d_get_command_tint(const EgretFrame2D *decoder, size_t command_index);
+/* Return NULL and count=0 for the axis-only path or invalid index. Borrowed
+ * until another decode (including World3D HUD), page mutation or destruction. */
+const EgretAffineClip2D *egret_frame2d_get_command_clips(const EgretFrame2D *decoder, size_t command_index, size_t *count);
+const EgretAffineClip2D *egret_frame2d_get_effect_clips(const EgretFrame2D *decoder, size_t effect_index, size_t *count);
 
 /* Process-lifetime 256 x 256 table. Index by alpha * 256 + straight sRGB code
  * to obtain the encoded premultiplied linear channel used by the Native project renderer. */

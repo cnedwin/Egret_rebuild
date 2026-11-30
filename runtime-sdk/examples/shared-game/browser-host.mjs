@@ -4,6 +4,14 @@ import {createImageData2D} from '@egret/engine';
 import {createPlayerStorage} from '../../project/player-storage.mjs';
 import {createBrowserProjectAssets} from './browser-assets.mjs';
 
+/** The portable encoder and the reference presenter use the same logical buffer aspect. */
+export function drawReferenceWorld(renderer,view,project) {
+  // The game's live camera may change between ticks. Set aspect before each
+  // render, never from CSS display size or the device pixel ratio.
+  view.camera.aspect=project.width/project.height;
+  renderer.render(view.scene,view.camera);
+}
+
 async function readLarge(assets,name,signal) {
   const parts=[];let size=0;
   for await(const part of assets.readChunks(name,signal)) {
@@ -123,7 +131,7 @@ export async function createReferenceBrowserHost(project,signal,base,backend) {
     saveWrite:(key,value)=>{localStorage.setItem(prefix+key,value);return true;},
     saveRemove:key=>{localStorage.removeItem(prefix+key);return true;}
   },signal,'Browser');
-  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.views','ui.alphaMask','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.segmentedGeometry','world3d.composableSsao',...(backend==='webgl2'?['world3d.composableGlslHooks','world3d.composableCustomPost']:[]),...(audio?['audio']:[])];
+  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.views','ui.alphaMask','ui.affineClip','ui.spineTintScreen','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.segmentedGeometry','world3d.composableSsao',...(backend==='webgl2'?['world3d.composableGlslHooks','world3d.composableCustomPost']:[]),...(audio?['audio']:[])];
   // AssetManager passes the DOM-free CancellationSignal contract, not necessarily AbortSignal.
   const checkViewImage=request=>{
     if(signal.aborted)throw signal.reason??new DOMException('Canceled','AbortError');

@@ -22,6 +22,128 @@ const FRAGMENT: &[u8] = b"#version 300 es\nprecision highp float;\n\
 uniform sampler2D page; in vec2 uv; in vec4 color; out vec4 pixel;\n\
 void main(){pixel=texture(page,uv)*color;}\n\0";
 
+// A derived cube belongs to the same EGL generation and immutable page owner
+// as its source faces. The key includes actual slots; replacement is explicitly
+// invalidated before a numeric GL texture name can be recycled.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CubeKey {
+    id: u32,
+    version: u32,
+    edge: u32,
+    flags: u32,
+    faces: [u32; 6],
+}
+impl CubeKey {
+    fn payload(self) -> usize {
+        let face_bytes = if self.flags & 2 != 0 {
+            crate::world_frame::mip_bytes([self.edge, self.edge])
+        } else { self.edge as usize * self.edge as usize * 4 };
+        face_bytes * 6
+    }
+}
+#[derive(Clone, Copy)]
+struct EnvironmentCube { key: CubeKey, texture: u32 }
+impl EnvironmentCube {
+    unsafe fn create(key: CubeKey, sources: [u32; 6]) -> Option<Self> {
+        let mut cube = 0;
+        let mut framebuffers = [0; 2];
+        let (mut read_previous, mut draw_previous) = (0, 0);
+        glGetIntegerv(READ_FRAMEBUFFER_BINDING, &mut read_previous);
+        glGetIntegerv(DRAW_FRAMEBUFFER_BINDING, &mut draw_previous);
+        glGenTextures(1, &mut cube);
+        glGenFramebuffers(2, framebuffers.as_mut_ptr());
+        let [read, draw] = framebuffers;
+        let complete = (|| {
+            if cube == 0 || read == 0 || draw == 0 { return None; }
+            glActiveTexture(TEXTURE0);
+            glBindTexture(TEXTURE_CUBE_MAP, cube);
+            let mag = if key.flags & 4 != 0 { LINEAR_FILTER } else { NEAREST };
+            let min = match (key.flags & 2 != 0, key.flags & 8 != 0) {
+                (true, true) => LINEAR_MIPMAP_LINEAR,
+                (true, false) => NEAREST_MIPMAP_LINEAR,
+                (false, true) => LINEAR_FILTER,
+                (false, false) => NEAREST,
+            };
+            for pname in [TEXTURE_WRAP_S, TEXTURE_WRAP_T, TEXTURE_WRAP_R] {
+                glTexParameteri(TEXTURE_CUBE_MAP, pname, CLAMP_TO_EDGE);
+            }
+            glTexParameteri(TEXTURE_CUBE_MAP, TEXTURE_MAG_FILTER, mag);
+            glTexParameteri(TEXTURE_CUBE_MAP, TEXTURE_MIN_FILTER,
+                if key.flags & 8 != 0 { LINEAR_FILTER } else { NEAREST });
+            let internal = if key.flags & 1 != 0 { SRGB8_ALPHA8 } else { RGBA8 };
+            let edge = key.edge as i32;
+            // Allocate every face first: an incomplete cube must not be used as
+            // the draw attachment on a driver requiring cube completeness.
+            for face in 0..6 {
+                glTexImage2D(TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, internal, edge, edge, 0,
+                    RGBA, UNSIGNED_BYTE, ptr::null());
+            }
+            glBindFramebuffer(READ_FRAMEBUFFER, read);
+            glReadBuffer(COLOR_ATTACHMENT0);
+            glBindFramebuffer(DRAW_FRAMEBUFFER, draw);
+            glDrawBuffers(1, &COLOR_ATTACHMENT0);
+            // Same-format GPU copies retain the source native orientation and
+            // straight alpha. No CPU readback, decode, row flip or resampling.
+            glDisable(SCISSOR_TEST);
+            for (face, source) in sources.into_iter().enumerate() {
+                glFramebufferTexture2D(READ_FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, source, 0);
+                glFramebufferTexture2D(DRAW_FRAMEBUFFER, COLOR_ATTACHMENT0,
+                    TEXTURE_CUBE_MAP_POSITIVE_X + face as u32, cube, 0);
+                if glCheckFramebufferStatus(READ_FRAMEBUFFER) != FRAMEBUFFER_COMPLETE ||
+                    glCheckFramebufferStatus(DRAW_FRAMEBUFFER) != FRAMEBUFFER_COMPLETE { return None; }
+                glBlitFramebuffer(0, 0, edge, edge, 0, 0, edge, edge,COLOR_BUFFER_BIT, NEAREST as u32);
+            }
+            glBindFramebuffer(READ_FRAMEBUFFER, read_previous as u32);
+            glBindFramebuffer(DRAW_FRAMEBUFFER, draw_previous as u32);
+            if key.flags & 2 != 0 { glGenerateMipmap(TEXTURE_CUBE_MAP); }
+            glTexParameteri(TEXTURE_CUBE_MAP, TEXTURE_MIN_FILTER, min);
+            if glGetError() != 0 { return None; }
+            Some(())
+        })();
+        glBindFramebuffer(READ_FRAMEBUFFER, read_previous as u32);
+        glBindFramebuffer(DRAW_FRAMEBUFFER, draw_previous as u32);
+        glBindTexture(TEXTURE_CUBE_MAP, 0);
+        glDeleteFramebuffers(2, framebuffers.as_ptr());
+        if complete.is_none() {
+            glDeleteTextures(1, &cube);
+            return None;
+        }
+        Some(Self { key, texture: cube })
+    }
+    unsafe fn destroy(self) { glDeleteTextures(1, &self.texture); }
+}
+
+// The candidate may be sampled by the current submission, but only the final
+// successful world + HUD resolve publishes it as the resident environment.
+struct PendingEnvironment {
+    texture: u32,
+    staged: Option<EnvironmentCube>,
+}
+impl PendingEnvironment {
+    fn existing(texture:u32) -> Self { Self { texture, staged:None } }
+    unsafe fn commit(mut self,renderer:&mut EgretRenderer){
+        if let Some(cube)=self.staged.take(){
+            renderer.retire_environment_cube();
+            renderer.resident_bytes+=cube.key.payload();
+            renderer.environment_cube=Some(cube);
+        }else if self.texture==0{
+            renderer.retire_environment_cube();
+        }
+    }
+}
+impl Drop for PendingEnvironment {
+    fn drop(&mut self) {
+        if let Some(cube)=self.staged.take(){unsafe{cube.destroy();}}
+    }
+}
+// A separate lazy vertex variant keeps old EGR1–7 programs and streams intact.
+pub(crate) const TINT_VERTEX: &[u8] = b"#version 300 es\n\
+layout(location=0) in vec2 position; layout(location=1) in vec2 texcoord;\n\
+layout(location=2) in vec4 tint; layout(location=3) in vec4 light; layout(location=4) in vec3 dark;\n\
+uniform vec2 size; out vec2 uv; out vec4 color; out vec4 linearLight; out vec3 vertexDark;\n\
+void main(){uv=texcoord;color=tint;linearLight=light;vertexDark=dark;vec2 p=position/size;\n\
+gl_Position=vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);}\n\0";
+
 pub struct EgretRenderer {
     program: u32,
     buffer: u32,
@@ -36,6 +158,7 @@ pub struct EgretRenderer {
     world_textures: [u32; PAGE_SLOTS],
     world_data_textures: [u32; PAGE_SLOTS],
     world_view_bytes:[[usize;2];PAGE_SLOTS],
+    environment_cube: Option<EnvironmentCube>,
     project: Option<ProjectPipeline>,
     prewarm_pending: bool,
     world_uploads: crate::world_gles::WorldUploads,
@@ -47,6 +170,10 @@ pub struct EgretRenderer {
     light_buffer: u32,
     light_bytes: usize,
     light_enabled: bool,
+    darks:Vec<frame::EgretDarkColor2D>,
+    dark_buffer:u32,
+    dark_bytes:usize,
+    dark_enabled:bool,
     batches: Vec<Batch>,
 }
 
@@ -114,7 +241,8 @@ impl EgretRenderer {
             program, buffer: 0, vao: 0, logical_size: -1, texture_limit: 0, buffer_bytes: 0,
             index_buffer: 0, index_bytes: 0,
             lights: Vec::new(), light_buffer: 0, light_bytes: 0, light_enabled: false,
-            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], project: None,prewarm_pending:false,
+            darks:Vec::new(),dark_buffer:0,dark_bytes:0,dark_enabled:false,
+            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], environment_cube:None, project: None,prewarm_pending:false,
             world_uploads: Default::default(),
             textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0,
             vertices: Vec::new(), indices: Vec::new(), batches: Vec::new(),
@@ -140,6 +268,7 @@ impl EgretRenderer {
             glVertexAttribPointer(index, count, ty, norm, stride, offset as *const c_void);
         }
         glVertexAttrib4f(3, 1., 1., 1., 1.);
+        glVertexAttrib4f(4,0.,0.,0.,0.);
         glActiveTexture(TEXTURE0);
         glDisable(DITHER);
         renderer.textures[0] = texture(1, 1, &[255; 4]).unwrap_or(0);
@@ -154,6 +283,7 @@ impl EgretRenderer {
 
     unsafe fn delete_gl(&mut self) {
         self.world_uploads.clear();
+        self.retire_environment_cube();
         if let Some(project) = &self.project { project.destroy(); }
         glDeleteTextures(PAGE_SLOTS as i32, self.textures.as_ptr());
         glDeleteTextures(PAGE_SLOTS as i32, self.world_textures.as_ptr());
@@ -161,6 +291,7 @@ impl EgretRenderer {
         glDeleteBuffers(1, &self.buffer);
         if self.index_buffer != 0 { glDeleteBuffers(1, &self.index_buffer); }
         if self.light_buffer != 0 { glDeleteBuffers(1, &self.light_buffer); }
+        if self.dark_buffer!=0 {glDeleteBuffers(1,&self.dark_buffer);}
         glDeleteVertexArrays(1, &self.vao);
         glUseProgram(0);
         glDeleteProgram(self.program);
@@ -198,6 +329,28 @@ impl EgretRenderer {
         true
     }
 
+    // Nonzero authored dark coefficients are optional. Neutral and screen-only
+    // frames never allocate/upload this stream, and a later legacy frame resets it.
+    unsafe fn upload_darks(&mut self)->bool {
+        let enabled=!self.darks.is_empty();
+        if !enabled&&!self.dark_enabled{return true;}
+        glBindVertexArray(self.vao);
+        if !enabled {
+            glDisableVertexAttribArray(4);glVertexAttrib4f(4,0.,0.,0.,0.);
+        } else {
+            if self.dark_buffer==0 {glGenBuffers(1,&mut self.dark_buffer);if self.dark_buffer==0{return false;}}
+            glBindBuffer(ARRAY_BUFFER,self.dark_buffer);
+            if !self.dark_enabled {glEnableVertexAttribArray(4);glVertexAttribPointer(4,3,FLOAT,FALSE,0,ptr::null());}
+            let bytes=self.darks.len()*size_of::<frame::EgretDarkColor2D>();
+            if bytes>self.dark_bytes {
+                let capacity=bytes.next_power_of_two();glBufferData(ARRAY_BUFFER,capacity as isize,ptr::null(),DYNAMIC_DRAW);
+                if glGetError()!=0{return false;}self.dark_bytes=capacity;
+            }
+            glBufferSubData(ARRAY_BUFFER,0,bytes as isize,self.darks.as_ptr().cast());
+        }
+        self.dark_enabled=enabled;true
+    }
+
     unsafe fn upload_indices(&mut self) -> bool {
         if self.indices.is_empty() { return true; }
         if self.index_buffer == 0 {
@@ -221,6 +374,9 @@ impl EgretRenderer {
 
     // Invalidating one immutable page version invalidates all derived GPU storage.
     unsafe fn release_world_view(&mut self, id: usize) {
+        if self.environment_cube.is_some_and(|cube|cube.key.faces.contains(&(id as u32))) {
+            self.retire_environment_cube();
+        }
         for (role,slot) in [&mut self.world_textures[id], &mut self.world_data_textures[id]].into_iter().enumerate() {
             if *slot != 0 {
                 glDeleteTextures(1, slot);
@@ -229,6 +385,37 @@ impl EgretRenderer {
                 self.world_view_bytes[id][role]=0;
             }
         }
+    }
+
+    unsafe fn retire_environment_cube(&mut self) {
+        if let Some(cube) = self.environment_cube.take() {
+            cube.destroy();
+            self.resident_bytes -= cube.key.payload();
+        }
+    }
+
+    unsafe fn prepare_environment_cube(&self, frame:&crate::world_frame::WorldFrame<'_>) -> Result<PendingEnvironment,i32> {
+        let Some(plan) = frame.ibl.as_ref() else { return Ok(PendingEnvironment::existing(0)); };
+        let key = CubeKey { id:plan.cube_id, version:plan.cube_version, edge:plan.edge, flags:plan.flags, faces:plan.faces };
+        let views = if key.flags & 1 != 0 { &self.world_textures } else { &self.world_data_textures };
+        let mut sources = [0;6];
+        for (i,slot) in key.faces.into_iter().enumerate() {
+            let slot = slot as usize;
+            // ETC2 pages deliberately do not expose an ordinary RGBA extent.
+            // They cannot be silently converted to this first cube profile.
+            if slot == 0 || slot >= PAGE_SLOTS || views[slot] == 0 { return Err(MISSING_PAGE); }
+            if self.page_sizes[slot] != [key.edge, key.edge] { return Err(INVALID); }
+            sources[i] = views[slot];
+        }
+        if let Some(cached) = self.environment_cube.filter(|cube|cube.key == key) {
+            return Ok(PendingEnvironment::existing(cached.texture));
+        }
+        let charge=key.payload();
+        // Retain the previous copy until the six new faces and mip chain are
+        // confirmed. Derived payload consumes the same residency budget.
+        if self.resident_bytes.checked_add(charge).is_none_or(|n|n>MAX_RESIDENT_BYTES) { return Err(INVALID); }
+        let cube=EnvironmentCube::create(key,sources).ok_or(GPU_FAILURE)?;
+        Ok(PendingEnvironment { texture:cube.texture,staged:Some(cube) })
     }
 
     unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32, portable: bool) -> i32 {
@@ -287,12 +474,17 @@ impl EgretRenderer {
             Some(scene)
         } else { None };
         let hud = world.as_ref().map_or(bytes, |frame| frame.overlay);
-        let header = match frame::prepare_lit_frame(hud, &self.page_sizes, &mut self.vertices, &mut self.batches, &mut self.indices, &mut self.lights) {
+        let header = match frame::prepare_lit_frame(hud, &self.page_sizes, &mut self.vertices, &mut self.batches, &mut self.indices, &mut self.lights,&mut self.darks) {
             Ok(header) => header,
             Err(error) => return error as i32,
         };
         if !header.project && self.batches.iter().any(|b| !self.opaque_pages[b.page]) { return INVALID; }
-        if !self.upload_lights() { return GPU_FAILURE; }
+        // Only a fully validated frame may create its derived cube. A valid
+        // non-IBL frame retires that owned storage after successful submission.
+        let environment = if let Some(scene)=&world {
+            match self.prepare_environment_cube(scene) { Ok(texture)=>texture, Err(status)=>return status }
+        } else { PendingEnvironment::existing(0) };
+        if !self.upload_lights() || !self.upload_darks() { return GPU_FAILURE; }
         glBindBuffer(ARRAY_BUFFER, self.buffer);
         let size = self.vertices.len() * size_of::<Vertex>();
         if size > self.buffer_bytes {
@@ -310,14 +502,15 @@ impl EgretRenderer {
                 if !pipeline.prepare_hooks(catalog){return HOOK_COMPILE_FAILED;}
             }
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows) {
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows, environment.texture) {
+                environment.commit(self);
                 0
             } else { GPU_FAILURE };
         }
         let [r, g, b, a] = header.clear.map(|v| v as f32 / 255.0);
         glClearColor(r, g, b, a);
         glClear(COLOR_BUFFER_BIT);
-        if size == 0 { return 0; }
+        if size == 0 { environment.commit(self); return 0; }
         glUseProgram(self.program);
         glBindVertexArray(self.vao);
         glUniform2f(self.logical_size, header.size[0], header.size[1]);
@@ -327,6 +520,7 @@ impl EgretRenderer {
             glDrawArrays(TRIANGLES, batch.first, batch.count);
         }
         // This acknowledges command recording, not GPU completion or presentation.
+        environment.commit(self);
         0
     }
 }

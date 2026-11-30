@@ -29,12 +29,25 @@ typedef struct {
     size_t float_count;
     uint64_t revision;
 } EgretTiledLights3D;
+/* IBL1 scene cube with current immutable face slots and sampler flags. */
+typedef struct { uint32_t cube_id,cube_version,edge,flags; float scene_intensity; uint32_t faces[6]; } EgretIbl3D;
 /* One directional shadow tile; descriptor is independent of direct lighting. */
 typedef struct {
     uint32_t map_size;
     float matrix[16];
     float bias, normal_bias, radius;
 } EgretShadow3D;
+/* SHD2 uses one 2x2 atlas; receiver selection is independent from the depth tiles.
+ * kind: 1=primary directional cascade, 2=tetrahedral point. UINT32_MAX means no point. */
+typedef struct {
+    uint32_t kind,atlas_size,tile_count,main_point_index,mirror_point_index;
+    float camera_near,cascade_splits[4],view_depth_plane[4],blend;
+} EgretAdvancedShadow3D;
+typedef struct {
+    float matrix[16],bias,normal_bias,radius_pixels;
+} EgretAdvancedShadowTile3D;
+/* BIL1 world-space camera-facing surface; flags bit0 enables size attenuation. */
+typedef struct { float rotation; uint32_t flags; } EgretBillboard3D;
 typedef struct {
     uint32_t emissive_page, occlusion_page;
     float occlusion_strength;
@@ -70,7 +83,7 @@ uint32_t egret_world3d_mixed_materials_version(void);
 /* Independent E3DB composable frame ABI admission probe. Version 2 adds
  * LIT1 direct lighting (secondary directional, up to 8 points, fog).
  * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
- * Version 6 adds one planar reflection target and independently ordered draws. */
+ * Version 6 adds one planar reflection target and independently ordered draws; v13 adds IBL; v14 adds bounded SHD2, v15 UVT1 and v16 BIL1. */
 uint32_t egret_world3d_composable_version(void);
 /* Independent E3G2 admission and live transaction payload counters. */
 uint32_t egret_world3d_segmented_geometry_version(void);
@@ -148,6 +161,18 @@ const EgretLighting3D *egret_world3d_get_lighting(const EgretWorld3D *world);
 const EgretTiledLights3D *egret_world3d_get_tiled_lights(const EgretWorld3D *world,uint32_t mirror);
 /* NULL when no directional tile exists, or the view was invalidated. */
 const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
+/* SHD2 descriptors are borrowed until next decode/reset/destroy. Legacy tile is NULL.
+ * Slot coordinates derive from index and atlas_size/2. Absent tile is NULL;
+ * the per-draw caster mask is 0..15, or -1 when SHD2/draw is absent. */
+const EgretAdvancedShadow3D *egret_world3d_get_advanced_shadow(const EgretWorld3D *world);
+const EgretAdvancedShadowTile3D *egret_world3d_get_advanced_shadow_tile(const EgretWorld3D *world,size_t slot);
+int32_t egret_world3d_get_advanced_shadow_mask(const EgretWorld3D *world,size_t draw_index);
+/* Borrow current UVT1 row (ax,bx,tx,ay,by,ty), NULL means identity. */
+const float *egret_world3d_get_uv_transform(const EgretWorld3D *world,size_t draw_index);
+/* Borrow current BIL1 draw state or actual view basis (right/up/back).
+ * mirror is 0 or 1; absent/out-of-range rows or view return NULL. */
+const EgretBillboard3D *egret_world3d_get_billboard(const EgretWorld3D *world,size_t draw_index);
+const float *egret_world3d_get_billboard_basis(const EgretWorld3D *world,uint32_t mirror);
 /* Independent depth writes, returning 1/0 or -1 for an absent draw. */
 int32_t egret_world3d_get_depth_write(const EgretWorld3D *world, size_t draw_index);
 /* Draw policy: 1 casts, 2 receives, 8 shadow-only; -1 absent/invalid. */
@@ -179,6 +204,10 @@ void egret_world3d_reset_resident(EgretWorld3D *world);
  * Decode, reset or destroy invalidates previous descriptors. */
 /* Per-group bound of the successfully decoded current packet; zero on refusal/reset. */
 uint32_t egret_world3d_instance_row_limit(const EgretWorld3D *world);
+/* Borrowed IBL descriptor for the current accepted draw, NULL on refusal or absence. */
+const EgretIbl3D *egret_world3d_get_ibl(const EgretWorld3D *world);
+/* Copies current draw intensity/flags (0 success; 1 absent/refused). */
+int32_t egret_world3d_get_ibl_material(const EgretWorld3D *world,size_t draw,float *intensity,uint32_t *flags);
 const EgretInstance3D *egret_world3d_get_instances(const EgretWorld3D *world, size_t draw_index);
 /* A borrowed array of column-major float32 matrices for this draw. A rigid or
  * absent draw returns NULL and sets count to zero. Every decode (including a

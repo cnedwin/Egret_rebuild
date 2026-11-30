@@ -16,6 +16,9 @@ struct WorldParams {
     uint emissiveMap, occlusionMap, sceneLinear;
     uint mirrorPass;
     float2 reflectionFactors;
+    float4 environment;
+    float4 uvRow0,uvRow1;
+    float4 billboardRight,billboardUp,billboardBack,billboardState;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
@@ -23,7 +26,12 @@ struct WorldLighting {
     uint pointCount;
     uint4 tiledGrid;
 };
-struct WorldShadowParams { float4x4 matrix; float4 factors; };
+struct WorldShadowParams {
+    float4x4 matrices[4];
+    float4 factors[4], rects[4];
+    float4 splits, viewDepthPlane, selection;
+    uint4 info;
+};
 struct WorldVaryings {
     float4 clip [[position]];
     float3 location, normal;
@@ -63,12 +71,29 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
         normal = determinant == 0.0 ? float3(0) :
             (cofactor * inputNormal.x + cross(c, a) * inputNormal.y + cross(a, b) * inputNormal.z) / determinant;
     }
+    // BIL1 uses the actual camera of the current color pass, including the
+    // reflected camera when rendering into a reusable mirror. The original
+    // resident mesh and each instance transform remain unchanged.
+    if (p.billboardState.x > 0.5f) {
+        float4 center=transform[3];
+        float2 scale=float2(length(transform[0].xyz),length(transform[1].xyz));
+        if(p.billboardState.z<0.5f)scale*=-dot(p.billboardBack.xyz,center.xyz-p.eye.xyz*center.w);
+        float2 corner=float2(v[0],v[1])*scale;
+        float c=cos(p.billboardState.y),s=sin(p.billboardState.y);
+        float2 rotated=float2(c*corner.x-s*corner.y,s*corner.x+c*corner.y);
+        world=float4(center.xyz+p.billboardRight.xyz*rotated.x+p.billboardUp.xyz*rotated.y,center.w);
+        normal=p.billboardBack.xyz;
+    }
     float4 clip = p.viewProjection * world;
     // The shared camera projects to GLES [-w,+w]. Metal clips depth at [0,+w].
     clip.z = (clip.z + clip.w) * 0.5;
     float4 tint = p.tint ? float4(v[13],v[14],v[15],v[16]) : float4(1);
     if (p.instanceColors) tint *= colors[instance];
-    return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),tint};
+    // Transform the shared UV0 in the vertex stage so all color/data samples,
+    // normal derivatives and the shadow alpha test use the same authored UV.
+    float2 uv=p.stride>=8?float2(v[6],v[7]):float2(0);
+    if(p.uvRow0.w>0.5f){float3 logical=float3(uv,1);uv=float2(dot(p.uvRow0.xyz,logical),dot(p.uvRow1.xyz,logical));}
+    return {clip,world.xyz,normal,uv,tint};
 }
 // A depth-only pass uses the exact color-pass cutout test. Opaque casters
 // need no color output; masked fragments cannot write shadow depth.
@@ -76,20 +101,56 @@ fragment void worldShadowFragment(WorldVaryings in [[stage_in]],
     texture2d<float> baseMap [[texture(0)]], sampler uvSampler [[sampler(0)]], constant WorldParams &p [[buffer(1)]]) {
     if((p.materialModes&1) && baseMap.sample(uvSampler,in.uv).a*in.tint.a<p.alphaCutoff)discard_fragment();
 }
-static float moonVisibility(float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth) {
-    float4 clip=shadow.matrix*float4(position+n*shadow.factors.y,1);
+static float shadowFactor(uint slot,float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth) {
+    float4 factors=shadow.factors[slot],rect=shadow.rects[slot];
+    float4 clip=shadow.matrices[slot]*float4(position+n*factors.y,1);
     if(clip.w<=0.0f)return 1.0f;
     float3 at=clip.xyz/clip.w*.5f+.5f;
     if(any(at<0.0f)||any(at>1.0f))return 1.0f;
-    // Metal's texture origin is top-left; the shared light projection remains GLES-style.
-    float2 uv=float2(at.x,1.0f-at.y);
+    // Metal's texture origin is top-left, while depth projection is GL.
+    // Clamp all 3x3 comparison taps inside this tile, not the entire atlas.
+    float2 uv=rect.xy+float2(at.x,1.0f-at.y)*rect.zw;
     constexpr sampler compareSampler(coord::normalized,address::clamp_to_edge,filter::linear,compare_func::less_equal);
-    float radius=shadow.factors.z,lit=0;
+    float radius=factors.z,lit=0;
+    // Even a zero-radius comparison uses bilinear hardware filtering.
+    // Protect adjacent atlas tiles by half a texel; the old full tile
+    // retains its original clamp semantics.
+    float margin=shadow.info.x==0?radius:max(radius,0.5f/float(depth.get_width()));
+    float2 lower=rect.xy+margin,upper=rect.xy+rect.zw-margin;
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-        float2 tap=clamp(uv+float2(x,y)*radius,float2(radius),float2(1.0f-radius));
-        lit+=depth.sample_compare(compareSampler,tap,at.z-shadow.factors.x);
+        float2 tap=clamp(uv+float2(x,y)*radius,lower,upper);
+        lit+=depth.sample_compare(compareSampler,tap,at.z-factors.x);
     }
     return lit/9.0f;
+}
+static float directionalVisibility(float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth){
+    if(shadow.info.x==2)return 1.0f; // A point atlas never attenuates the sun.
+    if(shadow.info.x==0)return shadowFactor(0,position,n,shadow,depth);
+    float viewDepth=dot(shadow.viewDepthPlane.xyz,position)+shadow.viewDepthPlane.w;
+    uint count=shadow.info.y,cascade=0;
+    for(uint i=0;i+1<count;i++)if(viewDepth>shadow.splits[i])cascade=i+1;
+    float edge=shadow.splits[cascade];
+    if(viewDepth>=edge)return 1.0f;
+    float visible=shadowFactor(cascade,position,n,shadow,depth);
+    // Match Egret Web's overlap into the following split, fading to
+    // unshadowed beyond the final authored cascade distance.
+    float blend=smoothstep(edge*(1.0f-shadow.selection.x),edge,viewDepth);
+    if(blend>0.0f){
+        float next=cascade+1<count?shadowFactor(cascade+1,position,n,shadow,depth):1.0f;
+        visible=mix(visible,next,blend);
+    }
+    return visible;
+}
+static float pointVisibility(float3 fromLight,float3 position,float3 n,constant WorldShadowParams &shadow,depth2d<float> depth){
+    const float k=0.5773502691896258f;
+    float d0=dot(fromLight,float3(k,k,k)),d1=dot(fromLight,float3(-k,-k,k));
+    float d2=dot(fromLight,float3(-k,k,-k)),d3=dot(fromLight,float3(k,-k,-k));
+    uint face=0;float best=d0;
+    // Strict comparison preserves Web's deterministic tetra face on ties.
+    if(d1>best){best=d1;face=1;}
+    if(d2>best){best=d2;face=2;}
+    if(d3>best)face=3;
+    return shadowFactor(face,position,n,shadow,depth);
 }
 // The same Standard GGX/Schlick direct-light equations as GLES3.
 static float3 directLight(float3 base,float3 diffuse,float roughness,float metallic,
@@ -109,13 +170,13 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
                               texture2d<float> normalMap [[texture(2)]], depth2d<float> shadowDepth [[texture(3)]],
                               texture2d<float> emissionTexture [[texture(4)]], texture2d<float> occlusionTexture [[texture(5)]],
-                              texture2d<float> mirrorTexture [[texture(6)]],
+                              texture2d<float> mirrorTexture [[texture(6)]], texturecube<float> environmentMap [[texture(7)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
                               constant WorldShadowParams &shadow [[buffer(3)]],
                               const device float4 *tiles [[buffer(4)]],
                               sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
                               sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
-                              sampler occlusionSampler [[sampler(5)]]) {
+                              sampler occlusionSampler [[sampler(5)]], sampler environmentSampler [[sampler(7)]]) {
     float4 texel = baseMap.sample(baseSampler, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float alpha = texel.a * in.tint.a;
@@ -144,17 +205,35 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         float3 diffuse = base * (1 - metallic);
         float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(occlusionSampler,in.uv).r,p.occlusionStrength) : 1.0f;
         // Occlusion attenuates indirect illumination only, not sun, fill or point light.
-        result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5)) * occlusion;
+        float3 irradiance=p.ambient.xyz+mix(p.ground.xyz,p.sky.xyz,n.y*0.5+0.5);
+        if(p.environment.x>0.0f)
+            irradiance+=environmentMap.sample(environmentSampler,n,level(p.environment.y)).rgb*p.environment.x;
+        result=diffuse*irradiance*occlusion;
         float3 view=normalize(p.eye.xyz-in.location);
         float roughness=clamp(factors.x,0.045f,1.0f);
-        result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz)*(p.shadowReceiver?moonVisibility(in.location,n,shadow,shadowDepth):1.0f);
+        // Egret's Web PBR indirect lobe: roughness selects the prefiltered
+        // cube level and the same analytical split-sum approximation scales
+        // F0. Declared planar reflection takes the place of specular IBL.
+        if(p.environment.x>0.0f&&p.environment.z==0.0f){
+            float3 reflectedDirection=reflect(-view,n);
+            float nv=max(dot(n,view),0.0f);
+            float3 prefiltered=environmentMap.sample(environmentSampler,reflectedDirection,level(roughness*p.environment.y)).rgb*p.environment.x;
+            float4 r=roughness*float4(-1.0f,-0.0275f,-0.572f,0.022f)+float4(1.0f,0.0425f,1.04f,-0.04f);
+            float a004=min(r.x*r.x,exp2(-9.28f*nv))*r.x+r.y;
+            float2 scaleBias=float2(-1.04f,1.04f)*a004+r.zw;
+            float3 f0=mix(float3(0.04f),base,metallic);
+            result+=prefiltered*(f0*scaleBias.x+scaleBias.y)*occlusion;
+        }
+        result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz)*(p.shadowReceiver?directionalVisibility(in.location,n,shadow,shadowDepth):1.0f);
         result+=directLight(base,diffuse,roughness,metallic,n,view,lights.fillDirection.xyz,lights.fillColor.xyz);
         for (uint i=0;i<lights.pointCount;i++) {
             float3 delta=lights.pointAt[i].xyz-in.location;
             float distance=length(delta),range=lights.pointAt[i].w;
             float weight=range>0.0f?clamp(1.0f-pow(distance/range,4.0f),0.0f,1.0f):1.0f;
+            float visible=p.shadowReceiver&&shadow.info.x==2&&i==shadow.info.z?
+                pointVisibility(-delta,in.location,n,shadow,shadowDepth):1.0f;
             result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(distance,0.0001f),
-                lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
+                lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)))*visible;
         }
         if(lights.tiledGrid.w){
             uint2 at=min(uint2(in.clip.xy/float(lights.tiledGrid.z)),lights.tiledGrid.xy-1);

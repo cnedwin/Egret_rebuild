@@ -86,3 +86,25 @@ test('reference raster paints alphabetic baselines from its exact measured run a
     assert.deepEqual(calls,[['alphabetic','工',2,5,9],['alphabetic','工',2,5,9]]);
   }finally{await adapter.close();if(descriptor)Object.defineProperty(globalThis,'document',descriptor);else delete globalThis.document;}
 });
+
+// The native portable encoder derives camera aspect from the fixed logical
+// project buffer on every capture. The reference renderer must do the same
+// when a game changes cameras, irrespective of the CSS viewport or DPR.
+test('shared browser World3D uses the native logical aspect before every render',async()=>{
+  const {drawReferenceWorld}=await import('./browser-host.mjs');
+  const {Scene3D,createPerspectiveCamera3D,createOrthographicCamera3D}=await import('@egret/engine/world3d');
+  const scene=new Scene3D(),project={width:960,height:540},aspect=project.width/project.height;
+  const expectedPerspective=createPerspectiveCamera3D({fov:49,aspect}),expectedOrtho=createOrthographicCamera3D({height:7,aspect});
+  const perspective=createPerspectiveCamera3D({fov:49}),ortho=createOrthographicCamera3D({height:7,aspect:3});
+  const expected=[expectedPerspective,expectedOrtho,expectedPerspective];let draws=0;
+  const renderer={render(actualScene,camera){
+    assert.equal(actualScene,scene);assert.equal(camera.aspect,aspect);
+    camera.updateProjectionMatrix();expected[draws].updateProjectionMatrix();
+    assert.deepEqual(camera.projectionMatrix,expected[draws].projectionMatrix);draws++;
+  }};
+  drawReferenceWorld(renderer,{scene,camera:perspective},project);
+  drawReferenceWorld(renderer,{scene,camera:ortho},project);
+  perspective.aspect=2;
+  drawReferenceWorld(renderer,{scene,camera:perspective},project);
+  assert.equal(draws,3);
+});

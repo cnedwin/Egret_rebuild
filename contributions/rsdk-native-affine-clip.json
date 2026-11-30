@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/scene/project-clips.mjs",
+      "originRole": "First-party frame-local affine clip table and exact little-endian EGR7 encoder. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip.test.mjs",
+      "originRole": "First-party malformed-packet, caching and actual display-tree affine clip regressions. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_affine_clip.rs",
+      "originRole": "First-party bounded immutable affine clip packet parser and independent shared decoder descriptor. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_clip.frag",
+      "originRole": "First-party lazy GLES shader exact logical-stage half-open rectangle test. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_gles.rs",
+      "originRole": "First-party GLES frame-local clip uniform binder, no native resource ownership changes. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip-probe.mjs",
+      "originRole": "First-party actual public affine display tree and independent analytical pixel oracle. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/scene/project-affine-clip-fixtures.mjs",
+      "originRole": "First-party portable affine clip packet corpus and exact recovery generation for native qualification. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "verification/devices/rsdk-native-affine-clip-20261130.json",
+      "originRole": "First-party hardware receipt from original procedural affine clip fixture."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-affine-clip.md",
+      "originRole": "First-party English native clip API and evidence."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-affine-clip.md",
+      "originRole": "First-party Chinese native clip API and evidence."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-affine-clip.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-affine-clip.md"
+    }
+  ]
+}

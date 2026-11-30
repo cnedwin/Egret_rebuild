@@ -13,6 +13,15 @@ use reflection::ReflectionPlan;
 #[path = "world_tiled_lights.rs"]
 pub(crate) mod tiled_lights;
 use tiled_lights::TiledLights;
+#[path = "world_ibl.rs"]
+pub(crate) mod ibl;
+use ibl::IblPlan;
+#[path = "world_advanced_shadow.rs"]
+pub(crate) mod advanced_shadow;
+use advanced_shadow::AdvancedShadowPlan;
+#[path = "world_surface_extensions.rs"]
+pub(crate) mod surface_extensions;
+use surface_extensions::{UvTransformPlan,BillboardPlan};
 use lighting::Lighting;
 use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
 use crate::world_shader::hooks::{HookCatalog,HookDraw,parse_draws as parse_hook_draws};
@@ -148,6 +157,10 @@ pub(crate) struct WorldFrame<'a> {
     pub post: Option<crate::world_post::WorldPost>,
     pub depth_post: Option<crate::world_depth_post::WorldDepthPost>,
     pub scene_scale: Option<crate::world_post::WorldSceneScale>,
+    pub ibl:Option<IblPlan>,
+    pub advanced_shadow:Option<AdvancedShadowPlan>,
+    pub uv_transforms:Option<UvTransformPlan>,
+    pub billboards:Option<BillboardPlan>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
     pub hook_profile:bool,
@@ -466,6 +479,11 @@ impl<M> StagedMeshes<M> {
 pub(crate) enum DeltaError { MissingBase, OverBudget }
 
 impl<'a> WorldFrame<'a> {
+    /// One full atlas or the legacy directional target, never both.
+    pub(crate) fn shadow_target_size(&self)->u32 {
+        self.advanced_shadow.as_ref().map_or(self.lighting.shadow_size,|plan|plan.atlas_size)
+    }
+
     /// Validate references and the size of the equivalent full packet before issuing any GL calls.
     #[cfg(test)]
     pub fn validate_delta(&self, previous: Option<(u32, u32)>, resident_bytes: impl Fn(u32) -> Option<usize>) -> Result<(), DeltaError> {
@@ -598,7 +616,7 @@ impl<'a> WorldFrame<'a> {
         // and fog lane with one bounded directional shadow tile. Other effect sections remain excluded.
         let composable = magic == COMPOSABLE_MAGIC;
         if !(crate::frame::HEADER_BYTES..=crate::frame::MAX_FRAME_BYTES).contains(&overlay.len())
-            || !matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745)
+            || (!matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745) && !(composable && matches!(word(overlay,0),0x37524745|0x38524745)))
             || word(overlay, 4) != word(bytes, 4) || word(overlay, 16) & 255 != 0 {
             return None;
         }
@@ -606,16 +624,26 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some()||env.advanced_shadow.is_some()||env.uv_transforms.is_some()||env.billboards.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()&&env.advanced_shadow.is_none()&&env.uv_transforms.is_none()&&env.billboards.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
         let hook_block=envelope.as_ref().and_then(|v|v.hook_draws);
         let scene_scale=match envelope.as_ref().and_then(|v|v.scene_scale) {Some(bytes) if post.is_some()=>Some(crate::world_post::WorldSceneScale::parse(bytes)?),Some(_)=>return None,None=>None};
+        let uv_transforms=match envelope.as_ref().and_then(|v|v.uv_transforms){Some(block) if composable=>Some(UvTransformPlan::parse(block,draw_count)?),Some(_)=>return None,None=>None};
+        let billboard_block=envelope.as_ref().and_then(|v|v.billboards);
+        let ibl=match envelope.as_ref().and_then(|v|v.ibl) {Some(bytes) if composable=>Some(IblPlan::parse(bytes,draw_count)?),Some(_)=>return None,None=>None};
         let depth_post=match envelope.as_ref().and_then(|v|v.depth_post) {Some(bytes) if post.is_some()=>Some(crate::world_depth_post::WorldDepthPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
         let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
-        let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
+        let lighting_block=envelope.as_ref().map_or(auxiliary,|v|v.lighting);
+        let (lighting, policies) = Lighting::parse(lighting_block, draw_count)?;
+        let advanced_shadow=match envelope.as_ref().and_then(|v|v.advanced_shadow){
+            Some(block) if composable&&lighting.enabled&&lighting.shadow_size==0&&
+                lighting_block[28..104].iter().all(|&byte|byte==0)&&policies.iter().all(|&flag|flag&!4==0)=>
+                Some(AdvancedShadowPlan::parse(block,draw_count)?),
+            Some(_)=>return None,None=>None,
+        };
         // E3DB maps/reflections share the envelope, not the legacy custom-effect registry.
         let reflection_block=envelope.as_ref().and_then(|v|v.reflection);
         let tiled_block=envelope.as_ref().and_then(|v|v.tiled);
@@ -629,9 +657,14 @@ impl<'a> WorldFrame<'a> {
             Some(block)=>Some(ReflectionPlan::parse(block,id,draw_count)?),
             None=>None,
         };
+        let billboards=match billboard_block{Some(block) if composable=>Some(BillboardPlan::parse(block,draw_count,reflection.is_some())?),Some(_)=>return None,None=>None};
         let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
         let tiled_lights=match tiled_block {Some(block) if composable && lighting.enabled=>Some(TiledLights::parse(block,&lighting.points,reflection.is_some())?),Some(_)=>return None,None=>None};
-        if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0){return None;}
+        if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0&&advanced_shadow.is_none()){return None;}
+        if let Some(shadow)=&advanced_shadow {
+            let mirror_points=tiled_lights.as_ref().and_then(|tiled|tiled.mirror.as_ref()).map(|(direct,_)|direct.as_slice());
+            if !shadow.matches_point_lists(&lighting.points,mirror_points,reflection.as_ref().is_some_and(|plan|plan.shadows)){return None;}
+        }
         let base = if matches!(magic, DELTA_MAGIC | TEXTURED_DELTA_MAGIC | SKIN_DELTA_MAGIC) {
             let (prefix, tail) = rest.split_at_checked(4)?;
             let previous = word(prefix, 0);
@@ -715,7 +748,8 @@ impl<'a> WorldFrame<'a> {
             let (metal_rough_page, normal_page, palette, normal_scale) = if stride == SKIN_STRIDE {
                 (word(d, 96) as usize, word(d, 100) as usize, word(d, 104) as usize, floats(d, 108)?)
             } else { (0, 0, 0, [1.; 2]) };
-            let policy = policies.get(index).copied().unwrap_or(0);
+            let direct_policy=policies.get(index).copied().unwrap_or(0);
+            let policy=advanced_shadow.as_ref().map_or(direct_policy,|plan|plan.draws[index].lighting_policy(direct_policy&4!=0));
             let transparent = flags & 4 != 0;
             let masked = composable && flags & 8 != 0;
             let unlit = composable && flags & 16 != 0;
@@ -725,6 +759,8 @@ impl<'a> WorldFrame<'a> {
             if !albedo.iter().all(|v|(0. ..=if advanced_transparency||hook_block.is_some() {16.} else {1.}).contains(v)) {return None;}
             if composable && ((flags & 128 != 0 && !advanced_transparency) || (advanced_transparency && !transparent) || (masked && transparent) || (additive && !transparent) ||
                 (!masked && !transparent && flags >> 8 != 0)) { return None; }
+            if advanced_shadow.is_some()&&policy&2!=0&&(unlit||
+                (index>=main_count&&!reflection.as_ref().is_some_and(|plan|plan.shadows))){return None;}
             // A reflected-only draw cannot join the main shadow or blend pass.
             if index>=main_count && ((!composable && transparent) || policy&9!=0) {return None;}
             // E3D7/8 allow ordinary blend flags. E3DA adds them to a distinct
@@ -737,6 +773,8 @@ impl<'a> WorldFrame<'a> {
                 (index<main_count && blended_pass && policy & 8 == 0) { return None; }
             if [page, normal_page, metal_rough_page].into_iter().any(|p| p >= crate::frame::PAGE_SLOTS)
                 || palette > palettes.len() { return None; }
+            if uv_transforms.as_ref().is_some_and(|plan|plan.transform(index).is_some()&&page==0){return None;}
+            if billboards.as_ref().is_some_and(|plan|plan.row(index).is_some()&&(flags&1==0||palette!=0||policy&9!=0)){return None;}
             let instance_group=if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {word(d,128)} else {0};
             if instance_group != 0 {
                 // Whole groups retain authored row order; normal-alpha groups require the explicit v9 mode.
@@ -759,7 +797,9 @@ impl<'a> WorldFrame<'a> {
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
         if referenced_groups.len()!=instance_updates.len(){return None;}
+        if ibl.as_ref().is_some_and(|plan|!plan.valid_materials(|i|draws[i].unlit)){return None;}
         let hook_draws=match hook_block{Some(bytes)=>parse_hook_draws(bytes,draws.len(),|i|draws[i].instance_group!=0,lighting.enabled,hook_catalog.as_ref())?,None=>Vec::new()};
+        if billboards.as_ref().is_some_and(|plan|hook_draws.iter().any(|hook|plan.row(hook.draw).is_some())){return None;}
         if draws.iter().enumerate().any(|(i,d)|!d.advanced_transparency&&d.albedo.iter().any(|&v|v>1.)&&hook_draws.binary_search_by_key(&i,|h|h.draw).is_err()){return None;}
         // REF1 has independent camera ordering, with a transparent suffix in v6.
         // No mirror-only draw can cast into the main map or sample its own target.
@@ -770,6 +810,7 @@ impl<'a> WorldFrame<'a> {
                 if d.lighting_policy&8!=0 || (d.transparent&&!composable) || (!d.transparent&&blended) {return None;}
                 blended|=d.transparent;
             }
+            if ibl.as_ref().is_some_and(|ibl|plan.receivers.iter().any(|r|ibl.materials[r.index].1&1==0)){return None;}
             if plan.receivers.iter().any(|r|{
                 let d=&draws[r.index];
                 d.transparent||d.lighting_policy&8!=0 || (composable && (d.unlit||d.alpha_cutoff.is_some()||d.instance_group!=0))
@@ -782,7 +823,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, segmented_geometry, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, post, depth_post, scene_scale, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, depth_post, scene_scale, ibl, advanced_shadow, uv_transforms, billboards, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
@@ -1260,6 +1301,130 @@ pub(crate) mod tests {
         set(&mut no_lit,start+24,0);assert!(WorldFrame::parse(&no_lit).is_none());
     }
 
+    fn advanced_shadow_block(kind:u32, rows:&[u32], mirrored:bool)->Vec<u8> {
+        let tile_count=if kind==1{2}else{4};
+        let mut bytes=vec![0;80+tile_count*80+rows.len()*4];
+        let length=bytes.len()as u32;
+        for (at,value) in [(0,u32::from_le_bytes(*b"SHD2")),(4,length),(8,1024),(12,tile_count as u32),(16,kind),
+            (20,if kind==1{u32::MAX}else{0}),(24,if mirrored{0}else{u32::MAX}),(32,rows.len()as u32)] {set(&mut bytes,at,value);}
+        if kind==1{
+            for (at,value) in [(36,0.5f32),(40,10.),(44,20.),(64,-1.),(72,0.1)]{set(&mut bytes,at,value.to_bits());}
+        }
+        for k in 0..tile_count {
+            let start=80+80*k;
+            for i in [0,5,10,15]{set(&mut bytes,start+4*i,1f32.to_bits());}
+            set(&mut bytes,start+64,0.001f32.to_bits());set(&mut bytes,start+68,0.02f32.to_bits());set(&mut bytes,start+72,2f32.to_bits());
+        }
+        for (i,row) in rows.iter().enumerate(){set(&mut bytes,80+80*tile_count+4*i,*row);}
+        bytes
+    }
+
+    pub(crate) fn composable_advanced_shadow_fixture(id:u32,base:Option<u32>,batches:u32,kind:u32)->Vec<u8>{
+        let mut packet=composable_lighting_fixture(id,base,batches);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let lighting=packet.split_off(packet.len()-160);
+        let shadow=advanced_shadow_block(kind,&[3|16,2|16,16,0],false);
+        let mut fx=vec![0u8;16];fx[..4].copy_from_slice(b"WFX1");set(&mut fx,8,2);
+        for bytes in [&lighting,&shadow]{fx.extend_from_slice(&bytes[..4]);fx.extend((bytes.len()as u32).to_le_bytes());fx.extend_from_slice(bytes);}
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|4);packet.extend(fx);packet.extend(hud);packet
+    }
+
+    #[test]
+    fn composable_advanced_shadows_own_draw_roles_and_refuse_legacy_or_ambiguous_wire(){
+        for kind in [1,2]{
+            let packet=composable_advanced_shadow_fixture(38,None,1,kind);
+            let parsed=WorldFrame::parse(&packet).expect("valid SHD2");
+            assert_eq!(parsed.shadow_target_size(),1024);
+            assert_eq!(parsed.lighting.shadow_size,0);
+            let shadow=parsed.advanced_shadow.as_ref().unwrap();
+            assert_eq!(shadow.tiles.len(),if kind==1{2}else{4});
+            assert_eq!(shadow.draws[0].caster_mask,3);
+            assert_eq!(parsed.draws.iter().map(|d|d.lighting_policy).collect::<Vec<_>>(),[7,3,6,0]);
+            assert!(parsed.draws[0].alpha_cutoff.is_some()&&parsed.draws[0].instance_group!=0);
+            assert!(parsed.draws[1].palette.is_some());
+            let aux=packet.len()-parsed.overlay.len()-(word(&packet,16)>>16)as usize;
+            let lit=aux+24;let block=lit+160+8;let rows=block+80+shadow.tiles.len()*80;
+            for (at,value) in [(0,EFFECT_MAGIC),(lit+8,128),(lit+28,0.001f32.to_bits()),
+                (lit+40,1f32.to_bits()),(rows+8,1),(rows+12,16),(rows+12,32),(rows,0xff)]{
+                let mut bad=packet.clone();set(&mut bad,at,value);
+                assert!(WorldFrame::parse(&bad).is_none(),"SHD2 accepted ambiguous {at}/{value}");
+            }
+            if kind==2{
+                let mut bad=packet.clone();set(&mut bad,block+20,1);
+                assert!(WorldFrame::parse(&bad).is_none(),"point index must exist in direct LIT1");
+                let mut bad=packet.clone();set(&mut bad,block+24,0);
+                assert!(WorldFrame::parse(&bad).is_none(),"mirror index without active mirror shadows");
+            }
+        }
+    }
+
+    #[test]
+    fn composable_point_atlas_mirror_roles_are_checked_against_actual_reflection(){
+        let mut packet=composable_reflection_fixture(38,None,1,true);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let mut fx=packet.split_off(packet.len()-(word(&packet,16)>>16)as usize);
+        let reflection=16+8+164+8;
+        set(&mut fx,reflection+28,3); // actual refreshed reflection with shadow sharing
+        let shadow=advanced_shadow_block(2,&[3|16,0,16,0,16,0],true);
+        set(&mut fx,8,4);fx.extend_from_slice(b"SHD2");fx.extend((shadow.len()as u32).to_le_bytes());let shadow_start=fx.len();fx.extend(shadow);
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|6);
+        let fx_start=packet.len();packet.extend(fx);packet.extend(hud);
+        let parsed=WorldFrame::parse(&packet).unwrap();
+        assert!(parsed.reflection.as_ref().unwrap().shadows);
+        assert_eq!(parsed.advanced_shadow.as_ref().unwrap().mirror_point_index,Some(0));
+        let mut forged=packet.clone();set(&mut forged,fx_start+shadow_start+24,1);
+        assert!(WorldFrame::parse(&forged).is_none());
+        let mut forged=packet.clone();set(&mut forged,fx_start+shadow_start+400+16,1); // mirror-only row cannot cast
+        assert!(WorldFrame::parse(&forged).is_none());
+        let mut forged=packet.clone();set(&mut forged,fx_start+reflection+28,1); // mirror point index now forged
+        assert!(WorldFrame::parse(&forged).is_none());
+    }
+    fn surface_extensions_packet(mut packet:Vec<u8>,mirror:bool,billboard_draw:usize)->Vec<u8>{
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let count=(word(&packet,16)&0xffff)as usize;let length=(word(&packet,16)>>16)as usize;
+        let mut fx=if length==0{let mut v=vec![0;16];v[..4].copy_from_slice(b"WFX1");v}
+            else{packet.split_off(packet.len()-length)};
+        let draws=packet.len()-count*INSTANCE_DRAW_BYTES;
+        let flags=draws+billboard_draw*INSTANCE_DRAW_BYTES+92;
+        let material=word(&packet,flags);set(&mut packet,flags,material|1);
+        let mut uv=vec![0;40];uv[..4].copy_from_slice(b"UVT1");set(&mut uv,4,40);set(&mut uv,8,1);
+        for (i,f) in [2f32,0.,0.1,0.,1.,0.].into_iter().enumerate(){set(&mut uv,16+4*i,f.to_bits());}
+        let mut bil=vec![0;100];bil[..4].copy_from_slice(b"BIL1");set(&mut bil,4,100);set(&mut bil,8,1);set(&mut bil,12,u32::from(mirror));
+        for i in [0,4,8]{set(&mut bil,16+4*i,1f32.to_bits());}
+        if mirror{for (i,f)in[0f32,1.,0.,-1.,0.,0.,0.,0.,1.].into_iter().enumerate(){set(&mut bil,52+4*i,f.to_bits());}}
+        set(&mut bil,88,billboard_draw as u32);set(&mut bil,92,0.25f32.to_bits());set(&mut bil,96,1);
+        let lanes=word(&fx,8);set(&mut fx,8,lanes+2);
+        for block in [&uv,&bil]{fx.extend_from_slice(&block[..4]);fx.extend((block.len()as u32).to_le_bytes());fx.extend_from_slice(block);}
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|count as u32);packet.extend(fx);packet.extend(hud);packet
+    }
+
+    pub(crate) fn composable_surface_extensions_fixture(id:u32,base:Option<u32>,batches:u32,mirror:bool)->Vec<u8>{
+        let packet=if mirror{composable_reflection_fixture(id,base,batches,true)}else{composable_material_fixture(id,base,batches)};
+        surface_extensions_packet(packet,mirror,2)
+    }
+
+    #[test]
+    fn composable_surface_extensions_own_exact_draw_page_and_independent_mirror_basis(){
+        for mirror in [false,true]{
+            let packet=composable_surface_extensions_fixture(38,None,1,mirror);
+            let parsed=WorldFrame::parse(&packet).expect("valid UVT1 and BIL1");
+            let uv=parsed.uv_transforms.as_ref().unwrap();let bil=parsed.billboards.as_ref().unwrap();
+            assert_eq!(uv.transform(0),Some(&[2.,0.,0.1,0.,1.,0.]));assert!(uv.transform(1).is_none());
+            assert!(parsed.draws[0].page!=0);assert!(parsed.draws[2].double_sided&&parsed.draws[2].transparent);
+            assert_eq!(bil.row(2).unwrap().rotation,0.25);assert_eq!(bil.row(2).unwrap().flags,1);
+            assert!(bil.row(1).is_none());assert_eq!(bil.basis(true).is_some(),mirror);
+            let aux=packet.len()-parsed.overlay.len()-(word(&packet,16)>>16)as usize;
+            let draw_start=aux-parsed.draws.len()*INSTANCE_DRAW_BYTES;
+            let bil_start=packet.len()-parsed.overlay.len()-100;
+            for (offset,value) in [(0,EFFECT_MAGIC),(draw_start+88,0),(draw_start+2*INSTANCE_DRAW_BYTES+92,word(&packet,draw_start+2*INSTANCE_DRAW_BYTES+92)&!1),
+                (bil_start+12,u32::from(!mirror)),(bil_start+88,1)]{
+                let mut bad=packet.clone();set(&mut bad,offset,value);
+                assert!(WorldFrame::parse(&bad).is_none(),"surface lane accepted forged {offset}/{value}");
+            }
+        }
+        let advanced=surface_extensions_packet(composable_advanced_shadow_fixture(38,None,1,1),false,0);
+        assert!(WorldFrame::parse(&advanced).is_none(),"camera-facing draw cannot cast into SHD2");
+    }
     pub(crate) fn composable_shadow_fixture(id: u32, base: Option<u32>, batches: u32) -> Vec<u8> {
         let mut packet = composable_lighting_fixture(id, base, batches);
         let hud_len = word(&packet, 8) as usize;
@@ -1447,6 +1612,30 @@ pub(crate) mod tests {
         assert_eq!(resolve_instances(&WorldFrame::parse(&introduce).unwrap(),&shrunken,true),Err(InstanceError::MissingBase));
         let legacy=resident_frame(true,1);
         assert!(resolve_instances(&WorldFrame::parse(&legacy).unwrap(),&grown,false).unwrap().is_empty());
+    }
+
+    pub(crate) fn ibl_fixture(id:u32)->Vec<u8>{
+        let mut frame=instance_fixture(id,None,1,2,0,2,false,0,0);
+        set(&mut frame,0,COMPOSABLE_MAGIC);
+        let mut ibl=Vec::new();
+        for word in [u32::from_le_bytes(*b"IBL1"),68,101,3,2,15,1f32.to_bits(),16,17,18,19,20,21,1,0,2.5f32.to_bits(),0]{ibl.extend(word.to_le_bytes());}
+        let mut aux=Vec::new();for word in [u32::from_le_bytes(*b"WFX1"),(24+ibl.len())as u32,1,0,u32::from_le_bytes(*b"IBL1"),ibl.len()as u32]{aux.extend(word.to_le_bytes());}
+        aux.extend(ibl);
+        let at=frame.len()-24;frame.splice(at..at,aux.clone());set(&mut frame,16,(aux.len()as u32)<<16|1);frame
+    }
+
+    #[test]
+    fn composable_ibl_lane_is_bounded_and_legacy_frames_refuse() {
+        let bytes=ibl_fixture(38);let frame=WorldFrame::parse(&bytes).unwrap();
+        let plan=frame.ibl.as_ref().unwrap();assert_eq!((plan.cube_id,plan.cube_version,plan.edge,plan.flags),(101,3,2,15));
+        assert_eq!(plan.faces,[16,17,18,19,20,21]);assert_eq!(plan.materials,vec![(2.5,0)]);
+        let at=bytes.len()-24-68;
+        for (offset,value) in [(0,0),(4,67),(8,0),(12,0),(16,3),(16,2048),(20,16),(24,f32::NAN.to_bits()),(28,0),(32,256),(52,2),(56,1),(60,17f32.to_bits()),(64,2)]{
+            let mut bad=bytes.clone();set(&mut bad,at+offset,value);assert!(WorldFrame::parse(&bad).is_none(),"offset {offset}");
+        }
+        let mut unlit=bytes.clone();set(&mut unlit,at-24-132+92,16);assert!(WorldFrame::parse(&unlit).is_none());
+        set(&mut unlit,at+60,0);assert!(WorldFrame::parse(&unlit).is_some());
+        let mut legacy=bytes;set(&mut legacy,0,MIXED_MAGIC);assert!(WorldFrame::parse(&legacy).is_none());
     }
 
     #[test]

@@ -39,7 +39,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 12 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 16 }
 /// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}
@@ -305,6 +305,42 @@ struct InstanceDrawCounters { all_calls:u32, all_triangles:u64, instanced_calls:
 #[derive(Default)]
 struct InstanceStatistics { upload_bytes:usize, copy_bytes:usize, draw:InstanceDrawCounters }
 
+// The same UV0 affine is consumed by color and alpha-cutout depth shaders.
+#[derive(Default)]
+pub(super) struct UvTransformUniforms { enabled:i32,rows:[i32;2] }
+impl UvTransformUniforms {
+    pub(super) unsafe fn locate(program:u32)->Self {
+        let loc=|s:&[u8]|glGetUniformLocation(program,s.as_ptr().cast());
+        Self{enabled:loc(b"useUvTransform\0"),rows:[loc(b"uvTransformRow0\0"),loc(b"uvTransformRow1\0")]}
+    }
+    pub(super) fn valid(&self)->bool{self.enabled>=0&&!self.rows.contains(&-1)}
+    pub(super) unsafe fn bind(&self,affine:Option<&[f32;6]>) {
+        glUniform1i(self.enabled,i32::from(affine.is_some()));
+        if let Some(v)=affine{
+            glUniform3f(self.rows[0],v[0],v[1],v[2]);
+            glUniform3f(self.rows[1],v[3],v[4],v[5]);
+        }
+    }
+}
+
+struct BillboardUniforms {state:i32,axes:[i32;3]}
+impl BillboardUniforms{
+    unsafe fn locate(program:u32)->Self{
+        let loc=|s:&[u8]|glGetUniformLocation(program,s.as_ptr().cast());
+        Self{state:loc(b"billboardState\0"),axes:[loc(b"billboardRight\0"),loc(b"billboardUp\0"),loc(b"billboardBack\0")]}
+    }
+    fn valid(&self)->bool{self.state>=0&&!self.axes.contains(&-1)}
+    unsafe fn basis(&self,basis:Option<&[f32;9]>){
+        if let Some(basis)=basis{for (location,axis) in self.axes.into_iter().zip(basis.chunks_exact(3)){
+            glUniform3f(location,axis[0],axis[1],axis[2]);
+        }}
+    }
+    unsafe fn bind(&self,row:Option<crate::world_frame::surface_extensions::BillboardRow>){
+        let (enabled,rotation,attenuation)=row.map_or((0.,0.,0.),|row|(1.,row.rotation,row.flags as f32));
+        glUniform3f(self.state,enabled,rotation,attenuation);
+    }
+}
+
 struct WorldProgram {
     program: u32,
     view_projection: i32,
@@ -323,6 +359,7 @@ struct WorldProgram {
     mirror_pass: i32,
     linear_scene:i32,
     reflection: i32,
+    environment: i32,
     bones: i32,
     skinned: i32,
     use_vertex_color: i32,
@@ -335,6 +372,8 @@ struct WorldProgram {
     occlusion_strength:i32,
     lighting: Option<LightUniforms>,
     custom: [i32;4],
+    uv_transform:UvTransformUniforms,
+    billboard:BillboardUniforms,
 }
 
 struct LightUniforms {
@@ -342,6 +381,8 @@ struct LightUniforms {
     point_count: i32, point_at: [i32; 8], point_color: [i32; 8],
     tiled_grid:i32,
     shadow_matrix: i32, shadow_params: i32, receive_shadow: i32,
+    advanced_shadow: i32, shadow_tile_matrices: [i32;4], shadow_tile_params: [i32;4],
+    cascade_splits: i32, cascade_view_depth: i32, cascade_blend: i32,
 }
 
 enum CustomSource<'a>{Legacy(&'a str),Hooks(&'a HookProgram)}
@@ -381,10 +422,14 @@ impl WorldProgram {
                 fog_density: loc(b"fogDensity\0"), point_count: loc(b"pointCount\0"), point_at: locations("pointAt"),
                 point_color: locations("pointColor"),tiled_grid:loc(b"tiledGrid\0"), shadow_matrix: loc(b"lightMatrix\0"), shadow_params: loc(b"shadowParams\0"),
                 receive_shadow: loc(b"receiveShadow\0"),
+                advanced_shadow:loc(b"advancedShadow\0"),
+                shadow_tile_matrices:std::array::from_fn(|i|loc(format!("shadowTileMatrix[{i}]\0").as_bytes())),
+                shadow_tile_params:std::array::from_fn(|i|loc(format!("shadowTileParams[{i}]\0").as_bytes())),
+                cascade_splits:loc(b"cascadeSplits\0"),cascade_view_depth:loc(b"cascadeViewDepth\0"),cascade_blend:loc(b"cascadeBlend\0"),
             };
             let depth = loc(b"shadowDepth\0");let tiled=loc(b"tiledLights\0");
             if custom.is_none() && ([depth,tiled,u.tiled_grid,u.fill_direction,u.fill_color,u.fog_color,u.fog_density,u.point_count,u.shadow_matrix,
-                u.shadow_params,u.receive_shadow].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1)) {
+                u.shadow_params,u.receive_shadow,u.advanced_shadow,u.cascade_splits,u.cascade_view_depth,u.cascade_blend].contains(&-1) || u.point_at.contains(&-1) || u.point_color.contains(&-1) || u.shadow_tile_matrices.contains(&-1) || u.shadow_tile_params.contains(&-1)) {
                 glDeleteProgram(program);
                 return None;
             }
@@ -393,7 +438,9 @@ impl WorldProgram {
             Some(u)
         } else { None };
         let pipeline = Self { lighting,
+            uv_transform:UvTransformUniforms::locate(program),billboard:BillboardUniforms::locate(program),
             mirror_pass:loc(b"egretMirrorPass\0"),linear_scene:loc(b"egretLinearScene\0"), reflection:loc(b"egretReflection\0"),
+            environment:loc(b"environmentParams\0"),
             custom:std::array::from_fn(|i| if custom.is_some() {loc(format!("uCustom[{i}]\0").as_bytes())} else {-1}),
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
@@ -422,14 +469,16 @@ impl WorldProgram {
         glUseProgram(program);
         let reflection_map=loc(b"egretReflectionMap\0");
         glUniform1i(reflection_map,4);
+        let environment_map=loc(b"environmentMap\0");
+        glUniform1i(environment_map,8);
         let linked_locations = has_required_locations(
             custom.is_some(),
             [pipeline.view_projection, pipeline.model],
             &[pipeline.eye, pipeline.to_sun, pipeline.sun, pipeline.sky, pipeline.ground,
               pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
-              pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map],
+              pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map,pipeline.environment,environment_map],
         );
-        if glGetError() != 0 || !linked_locations {
+        if glGetError() != 0 || !linked_locations || (custom.is_none()&&(!pipeline.uv_transform.valid()||!pipeline.billboard.valid())) {
             glDeleteProgram(program);
             return None;
         }
@@ -608,7 +657,7 @@ impl WorldPipeline {
     pub(super) unsafe fn draw(&mut self, frame: &WorldFrame<'_>, white: u32,
                               pages: &[u32; crate::frame::PAGE_SLOTS], data_pages: &[u32; crate::frame::PAGE_SLOTS],
                               pending: &mut PendingMeshes, rows:&BTreeMap<u32,InstanceRows>, instances:&mut PendingInstances,
-                              color_target: u32, physical: [u32;2]) -> bool {
+                              color_target: u32, physical: [u32;2], environment:u32) -> bool {
         if !self.samplers.prepare(frame){return false;}
         if let Some(catalog)=&frame.shader_catalog { if !self.admit_fragments(catalog) { return false; } }
         let skin = frame.format == SKIN_MAGIC || frame.batches.is_some();
@@ -634,7 +683,7 @@ impl WorldPipeline {
         }
         // Only changed instance streams allocate or copy. Keep the existing
         // shared submission error query after the shadow, world and HUD passes.
-        if lighting.shadow_size > 0 {
+        if frame.shadow_target_size() > 0 {
             let rendered = self.shadow.render(frame, &self.meshes, pending, instances, white, pages,&self.samplers,&self.hook_programs);
             glBindFramebuffer(FRAMEBUFFER, color_target);
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
@@ -653,19 +702,19 @@ impl WorldPipeline {
                 if !self.reflection.begin_update(plan,clear) {return false;}
                 // Never bind the target being written as a sampler, including if a previous
                 // main pass left it on unit four. Mirror geometry has its own explicit order.
-                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan)) {return false;}
+                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan),environment) {return false;}
                 self.reflection.drawn(plan);
             }
             glBindFramebuffer(FRAMEBUFFER,color_target);
             glViewport(0,0,physical[0] as i32,physical[1] as i32);
             if !self.reflection.ready(plan){return false;}
         }
-        self.draw_pass(frame,white,pages,data_pages,pending,instances,None)
+        self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment)
     }
 
     unsafe fn draw_pass(&self,frame:&WorldFrame<'_>,white:u32,
                         pages:&[u32;crate::frame::PAGE_SLOTS],data_pages:&[u32;crate::frame::PAGE_SLOTS],
-                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>)->bool {
+                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>,environment:u32)->bool {
         let mut sampling=self.samplers.bindings();
         let skin=frame.format==SKIN_MAGIC||frame.batches.is_some();
         let lighting=&frame.lighting;
@@ -675,6 +724,9 @@ impl WorldPipeline {
         let plan=frame.reflection.as_ref();
         glActiveTexture(TEXTURE0+4);
         glBindTexture(TEXTURE_2D,if mirror.is_none()&&plan.is_some(){self.reflection.texture()}else{white});
+        glActiveTexture(TEXTURE0+8);
+        glBindSampler(8,0);
+        glBindTexture(TEXTURE_CUBE_MAP,environment);
         glActiveTexture(TEXTURE0);
         let bind_globals = |program:&WorldProgram| {
             glUseProgram(program.program);
@@ -692,10 +744,34 @@ impl WorldPipeline {
                 let [bias, offset, radius] = lighting.shadow_params;
                 glUniform3f(u.shadow_params, bias, offset, radius / lighting.shadow_size.max(1) as f32);
                 glUniformMatrix4fv(u.shadow_matrix, 1, FALSE, lighting.shadow_matrix.as_ptr());
+                // SHD2 never aliases the legacy directional descriptor. The
+                // mirror selects the point row from its own admitted light list.
+                if let Some(plan) = &frame.advanced_shadow {
+                    use crate::world_frame::advanced_shadow::AdvancedShadowKind;
+                    let kind = match plan.kind { AdvancedShadowKind::Cascade=>1., AdvancedShadowKind::Point=>2. };
+                    let point = if mirror.is_some() { plan.mirror_point_index } else { plan.main_point_index };
+                    let inv = 1. / plan.atlas_size as f32;
+                    glUniform4f(u.advanced_shadow, kind, plan.tiles.len() as f32, point.map_or(-1., |row|row as f32), inv);
+                    for (i,tile) in plan.tiles.iter().enumerate() {
+                        glUniformMatrix4fv(u.shadow_tile_matrices[i],1,FALSE,tile.matrix.as_ptr());
+                        glUniform3f(u.shadow_tile_params[i],tile.bias,tile.normal_bias,tile.radius_pixels*inv);
+                    }
+                    let [x,y,z,w]=plan.cascade_splits;
+                    glUniform4f(u.cascade_splits,x,y,z,w);
+                    let [x,y,z,w]=plan.view_depth_plane;
+                    glUniform4f(u.cascade_view_depth,x,y,z,w);
+                    glUniform1f(u.cascade_blend,plan.blend);
+                } else {
+                    // Important on reused programs after removing the shadow or
+                    // falling back to the independently retained LIT1 tile.
+                    glUniform4f(u.advanced_shadow,0.,0.,-1.,0.);
+                }
                 glActiveTexture(TEXTURE0 + 3);
+                glBindSampler(3,0);
                 glBindTexture(TEXTURE_2D, self.shadow.texture);
                 glActiveTexture(TEXTURE0);
             }
+            program.billboard.basis(frame.billboards.as_ref().and_then(|plan|plan.basis(mirror.is_some())));
             glUniform1i(program.mirror_pass,i32::from(mirror.is_some()));
             glUniform1i(program.linear_scene,i32::from(frame.post.is_some()&&mirror.is_none()));
             glUniformMatrix4fv(program.view_projection, 1, FALSE,
@@ -714,6 +790,8 @@ impl WorldPipeline {
         let mut last_opacity = None;
         let mut last_material_mode = None;
         let mut last_reflection = None;
+        let mut last_uv = None;
+        let mut last_billboard = None;
         let mut blending = None;
         let mut depth_write=true;
         let main_count=plan.map_or(frame.draws.len(),|p|p.main_count);
@@ -742,8 +820,14 @@ impl WorldPipeline {
                 prepared
             } else {base_program};
             if active_program!=program.program {
-                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;
+                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;last_uv=None;last_billboard=None;
             }
+            // Reset sparse lanes on every program change and compare the actual
+            // immutable row, avoiding extra per-draw calls for legacy frames.
+            let uv=frame.uv_transforms.as_ref().and_then(|plan|plan.transform(draw_index)).copied();
+            if last_uv!=Some(uv){program.uv_transform.bind(uv.as_ref());last_uv=Some(uv);}
+            let billboard=frame.billboards.as_ref().and_then(|plan|plan.row(draw_index)).copied();
+            if last_billboard!=Some(billboard){program.billboard.bind(billboard);last_billboard=Some(billboard);}
             if let Some(uniforms)=hook.map(|h|&h.uniforms).or_else(||custom.map(|r|&r.uniforms)){
                 for (lane,&location) in program.custom.iter().enumerate() {
                     let v=&uniforms[4*lane..4*lane+4];
@@ -778,6 +862,14 @@ impl WorldPipeline {
                 glUniform2f(program.reflection,strength,distortion);
                 last_reflection=Some((strength,distortion));
             }
+            // The same environment is observed in the reflected and main views;
+            // camera-dependent specular directions use the actual per-view eye.
+            let (scale,max_mip,specular)=frame.ibl.as_ref().map_or((0.,0.,0.),|ibl|{
+                let (material,flags)=ibl.materials[draw_index];
+                (ibl.scene_intensity*material, if ibl.flags&2!=0{ibl.edge.ilog2()as f32}else{0.},
+                    if flags&1==0{1.}else{0.})
+            });
+            glUniform3f(program.environment,scale,max_mip,specular);
             if let Some(u) = &program.lighting {
                 glUniform1i(u.receive_shadow, i32::from(draw.lighting_policy & 2 != 0 && mirror.is_none_or(|p|p.shadows)));
                 glUniform1f(u.fog_density, if draw.lighting_policy & 4 != 0 { lighting.fog_density } else { 0. });
@@ -831,6 +923,8 @@ impl WorldPipeline {
             }
         }
         for unit in [4,5,6,7] {glActiveTexture(TEXTURE0+unit);glBindTexture(TEXTURE_2D,0);}
+        glActiveTexture(TEXTURE0+8);
+        glBindTexture(TEXTURE_CUBE_MAP,0);
         glActiveTexture(TEXTURE0);
         glFrontFace(CCW);
         glDisable(CULL_FACE);

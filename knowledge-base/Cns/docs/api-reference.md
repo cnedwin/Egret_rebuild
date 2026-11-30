@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1633 个导出，其中 41 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1639 个导出，其中 41 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -317,6 +317,7 @@
 | `Camera3D` | 类 | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
 | `CameraHelper3D` | 类 | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | 接口 | A capsule to make: its radius, height and segments. |
+| `cascadeSplits3D` | 函数 | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | 类 | Smooth curve through every control point. |
 | `CatmullRomKind3D` | 类型 | How a Catmull-Rom curve is parameterized between its points. |
 | `CharacterController3D` | 类 | Kinematic capsule that slides along the world instead of being simulated. |
@@ -580,6 +581,7 @@
 | `PlanarReflection3D` | 类 | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | 接口 | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | 接口 | A plane to make: its width and height, and their segments. |
+| `planShadowAtlas3D` | 函数 | Assign shadow-casting lights to quarter tiles of a square atlas and fit their projections to the already collected render list and camera. |
 | `Point2D` | 类型 | A point in 2D as x and y. |
 | `Point3D` | 类型 | A point in 3D as x, y and z. |
 | `PointLightOptions3D` | 接口 | A point light to make: how far it reaches. |
@@ -668,6 +670,10 @@
 | `servePhysics3D` | 函数 | Run a physics world on this end of a port and answer the messages of a PhysicsClient3D. |
 | `setColor3D` | 函数 | Writes a color into a float array as red, green and blue. |
 | `Shading3D` | 类型 | How a material is lit: not at all, Lambert, Phong, physically based, toon, or by a matcap. |
+| `ShadowAtlasPlan3D` | 接口 | Complete frame-local shadow assignment shared by independent rendering backends. |
+| `ShadowAtlasTile3D` | 接口 | A single tile and its bias/filter parameters, independent of the graphics API. |
+| `ShadowCascadePlan3D` | 接口 | Near-to-far split distances and blend policy of the selected directional light. |
+| `ShadowPointPlan3D` | 接口 | The selected direct point light and its consecutive tetrahedral atlas tiles. |
 | `Shape3D` | 类 | A filled outline with optional holes. |
 | `ShapeDefinition3D` | 类型 | The shape of a body: a sphere, box, capsule, plane, convex hull, triangle mesh, or several moving as one. |
 | `Side3D` | 类型 | Which sides of a material's triangles are drawn. |

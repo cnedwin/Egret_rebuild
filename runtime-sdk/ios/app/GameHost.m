@@ -390,9 +390,15 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
     bridge[@"worldSegmentedGeometryVersion"] = ^uint32_t { return egret_world3d_segmented_geometry_version(); };
-    bridge[@"worldComposableVersion"] = ^uint32_t { return egret_world3d_composable_version(); };
+    // Cap the Apple path at implemented composable material features even
+    // if a later shared decoder adds a GLES-only profile.
+    bridge[@"worldComposableVersion"] = ^uint32_t { return MIN(16u,egret_world3d_composable_version()); };
     bridge[@"worldCompressedEtc2Version"]=^uint32_t{GameHost *host=owner;return host&&[MetalFrame supportsCompressedEtc2:host->_device]?1:0;};
     bridge[@"projectMaskVersion"] = ^uint32_t { return egret_frame2d_project_mask_version(); };
+    // This host implements EGR7's per-draw and final-effect affine coverage.
+    bridge[@"projectClipVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_clip_version()); };
+    bridge[@"projectTintVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_tint_version()); };
+    bridge[@"projectFrameVersion"] = ^uint32_t { return egret_frame2d_project_tint_version()>=1 ? 8u : egret_frame2d_project_clip_version()>=1 ? 7u : 6u; };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {

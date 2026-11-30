@@ -28,7 +28,7 @@ export const game = defineSharedGame({
 export const openGame = host => openSharedGame(game, host);
 ```
 
-原生宿主调用可移植的 `openGame` 入口。Android 沿用 `installAndroidPortableProject({ width, height, openGame })` 安装入口；iOS、HarmonyOS 消费清单的 `portableEntry`。浏览器适配器显式提供支持的服务及共享 2D 帧呈现。World3D 定义声明 `world3d`，游戏返回实时 `world3D()` 场景／相机，必要时返回不可变 `worldPages()`。浏览器呈现使用 `world3D: {kind:'browser'}`；原生显式传入 `{kind:'native', compose: view => createPortableWorld3D(view, options)}`。仅 2D 游戏不隐式引入 3D。
+原生宿主调用可移植的 `openGame` 入口。Android 沿用 `installAndroidPortableProject({ width, height, openGame })` 安装入口；iOS、HarmonyOS 消费清单的 `portableEntry`。浏览器适配器显式提供支持的服务及共享 2D 帧呈现。World3D 定义声明 `world3d`，游戏返回实时 `world3D()` 场景／相机，必要时返回不可变 `worldPages()`。浏览器呈现使用 `world3D: {kind:'browser'}`；原生显式传入 `{kind:'native', compose: view => createPortableWorld3D(view, options)}`。仅 2D 游戏不隐式引入 3D。 参考浏览器呈现在每次绘制（包括更换相机）前，和原生编码一样从清单的逻辑宽高设置当前相机宽高比；CSS 显示尺寸和设备像素密度不改变这一投影契约。
 
 通用工厂提供 `update(elapsedMs)`、`input(event)`、`pause()`、`resume()` 和异步 `close()` 钩子。游戏拥有玩法状态，适配器拥有平台 I/O 和呈现。同一最新帧标识重试不重复推进逻辑。关闭后拒绝新捕获，原生恢复句柄随生命周期失效，不继续持有渲染包／几何；打开中取消会回收待完成的 Scope，重开建立独立状态。
 

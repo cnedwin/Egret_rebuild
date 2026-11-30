@@ -8,6 +8,8 @@ use crate::{
     project_color::decode_srgb,
 };
 use std::ptr;
+use super::AffineUniforms;
+use crate::frame::EgretAffineClip2D;
 
 const SHADER: &[u8] = concat!(
     "#version 300 es\n",
@@ -15,6 +17,8 @@ const SHADER: &[u8] = concat!(
     "\0"
 )
 .as_bytes();
+
+const AFFINE_SHADER: &[u8] = concat!("#version 300 es\n#define EGRET_AFFINE_CLIP\n",include_str!("project_affine_clip.frag"),include_str!("project_effect.frag"),"\0").as_bytes();
 
 #[derive(Clone, Copy)]
 pub(super) struct Target {
@@ -82,11 +86,16 @@ struct Program {
     mask_translate: i32,
     mask_rect: i32,
     stage_scale: i32,
+    affine: Option<AffineUniforms>,
 }
 
 impl Program {
-    unsafe fn create() -> Option<Self> {
-        let name = link_program(super::RESOLVE_VERTEX, SHADER)?;
+    unsafe fn create(affine: bool) -> Option<Self> {
+        let name = link_program(super::RESOLVE_VERTEX, if affine {AFFINE_SHADER} else {SHADER})?;
+        let affine_uniforms=if affine {
+            let Some(uniforms)=AffineUniforms::locate(name) else {glDeleteProgram(name);return None;};
+            Some(uniforms)
+        } else {None};
         let uniform = |label: &[u8]| glGetUniformLocation(name, label.as_ptr().cast());
         let p = Self {
             name,
@@ -107,6 +116,7 @@ impl Program {
             mask_translate: uniform(b"maskTranslate\0"),
             mask_rect: uniform(b"maskRect\0"),
             stage_scale: uniform(b"stageScale\0"),
+            affine: affine_uniforms,
         };
         let content = uniform(b"content\0");
         let spread = uniform(b"spreadImage\0");
@@ -163,6 +173,7 @@ impl Program {
 #[derive(Default)]
 pub(super) struct Effects {
     program: Option<Program>,
+    affine_program: Option<Program>,
     targets: Vec<Target>,
 }
 
@@ -171,9 +182,7 @@ impl Effects {
         for t in &self.targets {
             t.destroy();
         }
-        if let Some(p) = &self.program {
-            glDeleteProgram(p.name);
-        }
+        for p in [&self.program,&self.affine_program].into_iter().flatten() {glDeleteProgram(p.name);}
     }
 
     pub unsafe fn trim(&mut self, count: usize) {
@@ -184,16 +193,16 @@ impl Effects {
         }
     }
 
-    pub unsafe fn prepare(&mut self, size: [u32; 2], required: usize) -> bool {
+    pub unsafe fn prepare(&mut self, size: [u32; 2], required: usize, affine: bool) -> bool {
         if required == 0 {
             return true;
         }
         if self.program.is_none() {
-            self.program = Program::create();
+            self.program = Program::create(false);
         }
-        if self.program.is_none() {
-            return false;
-        }
+        if self.program.is_none() {return false;}
+        if affine && self.affine_program.is_none(){self.affine_program=Program::create(true);}
+        if affine && self.affine_program.is_none(){return false;}
         while self.targets.len() < required {
             let Some(t) = Target::create(size) else {
                 return false;
@@ -220,6 +229,7 @@ impl Effects {
         logical: [f32; 2],
         fullscreen_vao: u32,
         mask_texture: Option<u32>,
+        clip_rects: &[EgretAffineClip2D],
     ) {
         let parent = if depth == 0 {
             base
@@ -232,10 +242,8 @@ impl Effects {
             glBindFramebuffer(FRAMEBUFFER, parent);
             return;
         }
-        let p = self
-            .program
-            .as_ref()
-            .expect("effects prepared before drawing");
+        let p = (if clip_rects.is_empty() {&self.program} else {&self.affine_program})
+            .as_ref().expect("effects prepared before drawing");
         glUseProgram(p.name);
         glBindVertexArray(fullscreen_vao);
         glDisable(SCISSOR_TEST);
@@ -301,6 +309,7 @@ impl Effects {
         glScissor(clip[0], clip[1], clip[2], clip[3]);
         glEnable(BLEND);
         glBlendFunc(ONE, ONE_MINUS_SRC_ALPHA);
+        if let Some(affine)=&p.affine {affine.stage(logical,physical);affine.bind(clip_rects);}
         p.pass(3, vertical_radius, parent, source, alpha_texture, mask_texture.unwrap_or(source));
         glActiveTexture(TEXTURE0 + 2);
         glBindTexture(TEXTURE_2D, 0);

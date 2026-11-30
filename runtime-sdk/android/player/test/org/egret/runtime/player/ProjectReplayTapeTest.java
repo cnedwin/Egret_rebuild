@@ -736,6 +736,96 @@ public final class ProjectReplayTapeTest {
         maps.putFloat(mat+16,.5f).putInt(mat+8,256);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putInt(mat+8,11).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
 
+        // IBL1 owns six actual face pages: visit the declared transfer-function
+        // role before native preparation and refuse old compositor binaries.
+        int iblBytes=60+2*8,iblFx=16+8+iblBytes,iblAt=overlay+24;
+        ByteBuffer ibl=ByteBuffer.allocate(composable.limit()+iblFx).order(ByteOrder.LITTLE_ENDIAN);
+        ibl.put(composable.array(),0,overlay).position(overlay+iblFx);
+        ibl.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        ibl.putInt(16,(iblFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,iblFx).putInt(overlay+8,1);
+        ibl.putInt(overlay+16,0x314c4249).putInt(overlay+20,iblBytes);
+        ibl.putInt(iblAt,0x314c4249).putInt(iblAt+4,iblBytes).putInt(iblAt+8,1).putInt(iblAt+12,1)
+            .putInt(iblAt+16,4).putInt(iblAt+20,15).putFloat(iblAt+24,.8f).putInt(iblAt+52,2);
+        for(int i=0;i<6;i++)ibl.putInt(iblAt+28+4*i,21+i);
+        ibl.putFloat(iblAt+60,1).putFloat(iblAt+68,2);
+        int[] iblPages={0,0};WorldProjectPacket.visitTexturePages(ibl,p->iblPages[0]+=p,p->iblPages[1]+=p);
+        require(iblPages[0]==150&&iblPages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(ibl,12));
+        WorldProjectPacket.requireAdvancedTransparency(ibl,13);
+        ibl.putInt(iblAt+20,14);Arrays.fill(iblPages,0);
+        WorldProjectPacket.visitTexturePages(ibl,p->iblPages[0]+=p,p->iblPages[1]+=p);
+        require(iblPages[0]==9&&iblPages[1]==165);
+        ibl.putInt(iblAt+28,0);invalidBatch(()->WorldProjectPacket.visitTexturePages(ibl,p->{}));
+        ibl.putInt(iblAt+28,21).putFloat(iblAt+60,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(ibl,p->{}));
+        ibl.putFloat(iblAt+60,1).putInt(iblAt+72,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(ibl,p->{}));
+        // SHD2 uses the original direct-light lane with no legacy shadow tile,
+        // adds no page visits, and requires the linked compositor revision 14.
+        int shLight=132,shBytes=80+2*80+2*4,shFx=16+8+shLight+8+shBytes;
+        ByteBuffer advancedShadow=ByteBuffer.allocate(composable.limit()+shFx).order(ByteOrder.LITTLE_ENDIAN);
+        advancedShadow.put(composable.array(),0,overlay).position(overlay+shFx);
+        advancedShadow.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        advancedShadow.putInt(16,(shFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,shFx).putInt(overlay+8,2);
+        int shLit=overlay+24,shHead=shLit+shLight,sh=shHead+8;
+        advancedShadow.putInt(overlay+16,0x3154494c).putInt(overlay+20,shLight).putInt(shLit,0x3154494c);
+        advancedShadow.putInt(shHead,0x32444853).putInt(shHead+4,shBytes);
+        advancedShadow.putInt(sh,0x32444853).putInt(sh+4,shBytes).putInt(sh+8,128).putInt(sh+12,2)
+            .putInt(sh+16,1).putInt(sh+20,-1).putInt(sh+24,-1).putInt(sh+32,2)
+            .putFloat(sh+36,.1f).putFloat(sh+40,5).putFloat(sh+44,10).putFloat(sh+64,-1).putFloat(sh+72,.1f);
+        for(int shTile=0;shTile<2;shTile++){
+            int at=sh+80+80*shTile;
+            for(int k=0;k<4;k++)advancedShadow.putFloat(at+20*k,1);
+            advancedShadow.putFloat(at+72,1);
+        }
+        int shRows=sh+80+160;
+        advancedShadow.putInt(shRows,17).putInt(shRows+4,18);
+        int[] shPages={0,0};WorldProjectPacket.visitTexturePages(advancedShadow,p->shPages[0]+=p,p->shPages[1]+=p);
+        require(shPages[0]==9&&shPages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(advancedShadow,13));
+        WorldProjectPacket.requireAdvancedTransparency(advancedShadow,14);
+        advancedShadow.putInt(shRows,16).putInt(shRows+4,16);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putInt(shRows,17).putInt(shRows+4,18).putFloat(sh+64,-2);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putFloat(sh+64,-1).putFloat(shLit+40,1);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putFloat(shLit+40,0);
+        advancedShadow.putInt(shRows,24);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putInt(shRows,17).putInt(sh+8,2560);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        advancedShadow.putInt(sh+8,128).putFloat(sh+44,4);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        // Both surface lanes share existing texture ownership. A v15 renderer
+        // admits transformed UV independently of v16 billboard support.
+        int uvBytes=40,uvFx=16+8+uvBytes,uvAt=overlay+24;
+        ByteBuffer uv=ByteBuffer.allocate(composable.limit()+uvFx).order(ByteOrder.LITTLE_ENDIAN);
+        uv.put(composable.array(),0,overlay).position(overlay+uvFx);
+        uv.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        uv.putInt(16,(uvFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,uvFx).putInt(overlay+8,1);
+        uv.putInt(overlay+16,0x31545655).putInt(overlay+20,uvBytes);
+        uv.putInt(uvAt,0x31545655).putInt(uvAt+4,uvBytes).putInt(uvAt+8,1).putInt(uvAt+12,0)
+          .putFloat(uvAt+16,2).putFloat(uvAt+32,1);
+        int[] surfacePages={0,0};WorldProjectPacket.visitTexturePages(uv,p->surfacePages[0]+=p,p->surfacePages[1]+=p);
+        require(surfacePages[0]==9&&surfacePages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(uv,14));
+        WorldProjectPacket.requireAdvancedTransparency(uv,15);
+        uv.putFloat(uvAt+16,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        uv.putFloat(uvAt+16,2).putFloat(uvAt+20,-0f);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        uv.putFloat(uvAt+20,0).putFloat(uvAt+24,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        uv.putFloat(uvAt+24,0).putInt(uvAt+12,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        int bilBytes=100,bilFx=16+8+bilBytes,bilAt=overlay+24;
+        ByteBuffer bil=ByteBuffer.allocate(composable.limit()+bilFx).order(ByteOrder.LITTLE_ENDIAN);
+        bil.put(composable.array(),0,overlay).position(overlay+bilFx);
+        bil.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        bil.putInt(16,(bilFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,bilFx).putInt(overlay+8,1);
+        bil.putInt(overlay+16,0x314c4942).putInt(overlay+20,bilBytes);
+        bil.putInt(bilAt,0x314c4942).putInt(bilAt+4,bilBytes).putInt(bilAt+8,1)
+          .putFloat(bilAt+16,1).putFloat(bilAt+32,1).putFloat(bilAt+48,1).putFloat(bilAt+92,.25f).putInt(bilAt+96,1);
+        Arrays.fill(surfacePages,0);WorldProjectPacket.visitTexturePages(bil,p->surfacePages[0]+=p,p->surfacePages[1]+=p);
+        require(surfacePages[0]==9&&surfacePages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(bil,15));
+        WorldProjectPacket.requireAdvancedTransparency(bil,16);
+        bil.putInt(bilAt+12,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putInt(bilAt+12,0).putFloat(bilAt+52,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putFloat(bilAt+52,0).putFloat(bilAt+32,-1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putFloat(bilAt+32,1).putFloat(bilAt+92,65537);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putFloat(bilAt+92,.25f).putInt(bilAt+96,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
         // PST1 has no resource page fields. Its exact finite descriptor must
         // be validated before any page transfer, and E3D8 still refuses it.
         int postBytes=48,postFx=16+8+postBytes;
@@ -927,6 +1017,107 @@ public final class ProjectReplayTapeTest {
         require(tape.size()==0);
     }
 
+    private static byte[] affinePacket(int id, boolean effect) {
+        byte[] old = isolatedPacket(id);
+        ByteBuffer b = ByteBuffer.allocate(24 + 52 + 72 + (effect ? 32 + 4 : 0)).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(old,0,24).putInt(0,0x37524745).putInt(20,effect ? 3 : 1);
+        b.putInt(1).putInt(52).putInt(1);
+        for(float f:new float[]{1,-.5f,.25f,1,-2,4,0,0,8,6})b.putFloat(f);
+        if(effect)b.putInt(128).putInt(18).putFloat(0).putFloat(0).putFloat(W).putFloat(H).putFloat(3).putInt(1);
+        b.putInt(256).put(old,56,64).putInt(1);
+        if(effect)b.putInt(129);
+        return b.array();
+    }
+
+    private static void affineReplay(File file) throws Exception {
+        ProjectReplayTape.Recorder rejected=new ProjectReplayTape.Recorder(W,H);
+        byte[] valid=affinePacket(0,false);
+        for(int[] edit:new int[][]{{24,0},{24,129},{28,48},{28,56},{32,0},{32,9},{36,Float.floatToIntBits(Float.NaN)},
+                {68,0},{76,0},{144,0},{144,2},{0,0x36524745}}){
+            byte[] bad=valid.clone();ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(edit[0],edit[1]);
+            reject(()->rejected.add(new PlayerGraphics.Frame(1,bad,Collections.emptyMap())));
+        }
+        byte[] axis=valid.clone();ByteBuffer.wrap(axis).order(ByteOrder.LITTLE_ENDIAN).putInt(40,0).putInt(44,0);
+        reject(()->rejected.add(new PlayerGraphics.Frame(1,axis,Collections.emptyMap())));
+        for(int n=24;n<valid.length;n++){
+            final byte[] truncated=Arrays.copyOf(valid,n);
+            reject(()->rejected.add(new PlayerGraphics.Frame(1,truncated,Collections.emptyMap())));
+        }
+        require(rejected.size()==0);
+        ProjectReplayTape.Recorder tape=new ProjectReplayTape.Recorder(W,H);
+        for(int i=0;i<ProjectReplayTape.FRAMES;i++){
+            byte[] bytes=i%3==2?isolatedPacket(i):affinePacket(i,i%3==1);
+            tape.add(new PlayerGraphics.Frame(3,bytes,Collections.emptyMap()));
+        }
+        tape.write(file);ProjectReplayTape replay=ProjectReplayTape.read(file,W,H);
+        require(Arrays.equals(replay.frame(0,5).bytes,affinePacket(0,false)));
+        require(Arrays.equals(replay.frame(1,5).bytes,affinePacket(1,true)));
+        require(Arrays.equals(replay.frame(2,5).bytes,isolatedPacket(2)));
+        ByteBuffer standalone=ByteBuffer.wrap(valid).order(ByteOrder.LITTLE_ENDIAN);
+        invalidBatch(()->WorldProjectPacket.requireAffineClip(standalone,6,1));
+        invalidBatch(()->WorldProjectPacket.requireAffineClip(standalone,7,0));
+        WorldProjectPacket.requireAffineClip(standalone,7,1);
+        ByteBuffer world=ByteBuffer.allocate(184+valid.length).order(ByteOrder.LITTLE_ENDIAN);
+        world.putInt(0,WorldProjectPacket.COMPOSABLE_STREAM_MAGIC).putInt(8,valid.length).position(184);
+        world.put(valid).putInt(184+16,0);
+        require(WorldProjectPacket.stageOffset(world)==184);
+        invalidBatch(()->WorldProjectPacket.requireAffineClip(world,6,1));
+        invalidBatch(()->WorldProjectPacket.requireAffineClip(world,7,0));
+        WorldProjectPacket.requireAffineClip(world,7,1);
+        world.putInt(0,WorldProjectPacket.MIXED_STREAM_MAGIC);
+        require(WorldProjectPacket.stageOffset(world)==-1);
+        invalidBatch(()->WorldProjectPacket.requireAffineClip(world,7,1));
+    }
+
+    private static byte[] tintPacket(int id,boolean affine){
+        if(affine){
+            byte[] b=affinePacket(id,false);
+            ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).putInt(0,0x38524745).putInt(76,256|512);
+            return b;
+        }
+        byte[] old=isolatedPacket(id);
+        ByteBuffer b=ByteBuffer.allocate(128).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(old,0,24).putInt(0,0x38524745).putInt(20,1);
+        b.putInt(0).putInt(8).putInt(512|2048).put(old,56,64);
+        for(float v:new float[]{1,.5f,1,1,.2f,0,0})b.putFloat(v);
+        return b.array();
+    }
+    private static void spineTintReplay(File file)throws Exception{
+        ProjectReplayTape.Recorder rejected=new ProjectReplayTape.Recorder(W,H);
+        byte[] valid=tintPacket(0,false);
+        for(int[] change:new int[][]{{24,1},{28,4},{32,0},{32,512|2048|4},{32,1024},{100,Float.floatToIntBits(Float.NaN)},{116,Float.floatToIntBits(2f)},{0,0x37524745}}){
+            byte[] bad=valid.clone();ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(change[0],change[1]);
+            reject(()->rejected.add(new PlayerGraphics.Frame(1,bad,Collections.emptyMap())));
+        }
+        for(int n=24;n<valid.length;n++){
+            final byte[] bad=Arrays.copyOf(valid,n);
+            reject(()->rejected.add(new PlayerGraphics.Frame(1,bad,Collections.emptyMap())));
+        }
+        require(rejected.size()==0);
+        ProjectReplayTape.Recorder tape=new ProjectReplayTape.Recorder(W,H);
+        for(int i=0;i<ProjectReplayTape.FRAMES;i++)
+            tape.add(new PlayerGraphics.Frame(7,tintPacket(i,i%2==1),Collections.emptyMap()));
+        tape.write(file);ProjectReplayTape replay=ProjectReplayTape.read(file,W,H);
+        require(Arrays.equals(replay.frame(0,5).bytes,valid));
+        require(Arrays.equals(replay.frame(1,5).bytes,tintPacket(1,true)));
+        ByteBuffer plain=ByteBuffer.wrap(valid).order(ByteOrder.LITTLE_ENDIAN);
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(plain,7,1,1));
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(plain,8,1,0));
+        WorldProjectPacket.requireProjectExtensions(plain,8,0,1);
+        byte[] clipped=tintPacket(0,true);
+        ByteBuffer c=ByteBuffer.wrap(clipped).order(ByteOrder.LITTLE_ENDIAN);
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(c,8,0,1));
+        WorldProjectPacket.requireProjectExtensions(c,8,1,1);
+        ByteBuffer world=ByteBuffer.allocate(184+valid.length).order(ByteOrder.LITTLE_ENDIAN);
+        world.putInt(0,WorldProjectPacket.COMPOSABLE_STREAM_MAGIC).putInt(8,valid.length).position(184);
+        world.put(valid).putInt(184+16,0);
+        require(WorldProjectPacket.stageOffset(world)==184);
+        invalidBatch(()->WorldProjectPacket.requireProjectExtensions(world,8,1,0));
+        WorldProjectPacket.requireProjectExtensions(world,8,0,1);
+        world.putInt(0,WorldProjectPacket.MIXED_STREAM_MAGIC);
+        require(WorldProjectPacket.stageOffset(world)==-1);
+    }
+
     public static void main(String[] args) throws Exception {
         compressedPageAdmission();
         worldOverlay();
@@ -981,6 +1172,8 @@ public final class ProjectReplayTapeTest {
             materialReplay();
             effectReplay(file);
             maskReplay(file);
+            affineReplay(file);
+            spineTintReplay(file);
             expandedBudget();
             residentReplay(file);
             skinnedReplay(file);

@@ -5,7 +5,7 @@ import {createWebGL2Renderer3D} from '@egret/engine/webgl2/world3d';
 import {createWebGPURenderer3D} from '@egret/engine/webgpu/world3d';
 import {openGame} from 'egret-shared:game';
 import project from 'egret-shared:manifest';
-import {createReferenceBrowserHost} from './browser-host.mjs';
+import {createReferenceBrowserHost,drawReferenceWorld} from './browser-host.mjs';
 
 const stage=document.querySelector('#stage'),hud=document.querySelector('#hud'),world=document.querySelector('#world');
 const status=document.querySelector('#status'),start=document.querySelector('#start'),stop=document.querySelector('#stop');
@@ -50,7 +50,7 @@ async function launch() {
     run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href),backend);
     life.signal.throwIfAborted();
     const alpha=worldMode?'premultiplied':'opaque';
-    const effects=project.nativeCapabilities.required.includes('ui.alphaMask');
+    const effects=project.nativeCapabilities.required.some(id=>id==='ui.alphaMask'||id==='ui.affineClip'||id==='ui.spineTintScreen');
     run.hud=backend==='webgpu'?createSharedWebGPUHost({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true}):
       createSharedWebGL2Host({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true});
     await run.hud.start();
@@ -94,7 +94,7 @@ async function launch() {
       try {
         const captured=run.game.capture(frameId++);
         if(run.renderer) {
-          const view=run.game.currentWorld3D();run.renderer.render(view.scene,view.camera);
+          drawReferenceWorld(run.renderer,run.game.currentWorld3D(),project);
           observe.renderer={drawCalls:run.renderer.info.drawCalls,triangles:run.renderer.info.triangles,geometries:run.renderer.info.geometries,textures:run.renderer.info.textures};
         }
         run.hud.renderSharedFrame(captured);observe.frames++;
