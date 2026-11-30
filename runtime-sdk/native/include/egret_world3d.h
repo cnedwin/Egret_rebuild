@@ -84,7 +84,7 @@ uint32_t egret_world3d_mixed_materials_version(void);
 /* Independent E3DB composable frame ABI admission probe. Version 2 adds
  * LIT1 direct lighting (secondary directional, up to 8 points, fog).
  * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
- * Version 6 adds one planar reflection target and independently ordered draws; v13 adds IBL; v14 adds bounded SHD2, v15 UVT1 and v16 BIL1. */
+ * Version 6 adds one planar reflection target and independently ordered draws; v13 adds IBL; v14 adds bounded SHD2, v15 UVT1, v16 BIL1, v17 FOG2 and v18 SKY1. */
 uint32_t egret_world3d_composable_version(void);
 /* Independent E3G2 admission and live transaction payload counters. */
 uint32_t egret_world3d_segmented_geometry_version(void);
@@ -212,6 +212,12 @@ uint32_t egret_world3d_get_reflection_draw(const EgretWorld3D *world,size_t ordi
 const EgretReflectionReceiver3D *egret_world3d_get_reflection_receiver(const EgretWorld3D *world,size_t ordinal);
 /* Five per-use packed sampler codes, borrowed for the current decode. */
 const uint32_t *egret_world3d_get_samplers(const EgretWorld3D *world,size_t draw_index);
+/* V17 linear fog distances; the existing draw policy selects the same LIT1 color.
+ * V18 sky shares the admitted IBL cube and derives exact camera inverse matrices.
+ * Return 1 present, 0 absent (zero output), -1 invalid pointer. */
+typedef struct { float intensity; uint32_t has_mirror; float main_inverse[16],mirror_inverse[16]; } EgretSky3D;
+int32_t egret_world3d_get_linear_fog(const EgretWorld3D *world,float *out_near_far);
+int32_t egret_world3d_get_sky(const EgretWorld3D *world,EgretSky3D *out);
 /* 1 draw participates in the fog, 0 opts out/no LIT1, -1 absent/invalid. */
 int32_t egret_world3d_get_draw_fog(const EgretWorld3D *world, size_t draw_index);
 void egret_world3d_finish_resident(EgretWorld3D *world, uint32_t accepted);

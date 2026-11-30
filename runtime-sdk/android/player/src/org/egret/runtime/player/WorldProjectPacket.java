@@ -294,16 +294,17 @@ final class WorldProjectPacket {
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
             int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1,legacyShadowSize=-1;
-            boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false,legacyShadowZero=false;
-            if(blocks<1 || blocks>14)return -1;
+            boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false,legacyShadowZero=false,iblSeen=false;
+            float litDensity=Float.NaN;
+            if(blocks<1 || blocks>16)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:kind==0x314c4249?13:kind==0x32444853?14:kind==0x31545655?15:kind==0x314c4942?16:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:kind==0x314c4249?13:kind==0x32444853?14:kind==0x31545655?15:kind==0x314c4942?16:kind==0x32474f46?17:kind==0x31594b53?18:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
                     if(!validLighting(data,cursor,cursor+n,count))return -1;
-                    directCount=data.getInt(cursor+4);
+                    directCount=data.getInt(cursor+4);litDensity=data.getFloat(cursor+12);
                     int size=data.getInt(cursor+8);legacyShadowSize=size;
                     legacyShadowZero=true;for(int at=28;at<104;at+=4)legacyShadowZero &= data.getFloat(cursor+at)==0;
                     if(size!=0 && data.getFloat(cursor+36)>size*.5f)return -1;
@@ -319,10 +320,17 @@ final class WorldProjectPacket {
                 else if(order==10 && !validTiledLights(data,cursor,n,directCount,reflected))return -1;
                 else if(order==11 && (!postSeen||!validDepthPost(data,cursor,n)))return -1;
                 else if(order==12 && (!postSeen||!validSceneScale(data,cursor,n)))return -1;
-                else if(order==13 && !validIbl(data,cursor,n,count))return -1;
+                else if(order==13){if(!validIbl(data,cursor,n,count))return -1;iblSeen=true;}
                 else if(order==14 && (directCount<0||legacyShadowSize!=0||!legacyShadowZero||!validAdvancedShadows(data,cursor,n,count,directCount)))return -1;
                 else if(order==15&&!validUvTransform(data,cursor,n,count))return -1;
                 else if(order==16&&!validBillboard(data,cursor,n,count,reflected))return -1;
+                else if(order==17){
+                    if(n!=20||data.getInt(cursor+4)!=20||data.getInt(cursor+16)!=0||litDensity!=0)return -1;
+                    float near=data.getFloat(cursor+8),far=data.getFloat(cursor+12);if(!Float.isFinite(near)||!Float.isFinite(far)||near<0||far<=near)return -1;
+                }else if(order==18){
+                    if(!iblSeen||n!=16||data.getInt(cursor+4)!=16||data.getInt(cursor+12)!=0||(data.getInt(20)&255)!=255)return -1;
+                    float intensity=data.getFloat(cursor+8);if(!Float.isFinite(intensity)||intensity<0||intensity>16)return -1;
+                }
                 hookCatalogSeen |= order==8;hookDrawsSeen |= order==9;
                 cursor+=n;last=order;
             }
@@ -442,13 +450,15 @@ final class WorldProjectPacket {
             throw new IllegalArgumentException("Invalid World3D composable draw table");
         // Capability belongs to the linked native renderer, even for forged
         // direct packets that did not pass through the JS host adapter.
-        if(composableVersion<16&&(data.getInt(16)>>>16)!=0&&data.getInt(end)==0x31584657){
+        if(composableVersion<18&&(data.getInt(16)>>>16)!=0&&data.getInt(end)==0x31584657){
             int blocks=data.getInt(end+8),at=end+16;
             for(int i=0;i<blocks;i++){
                 if(composableVersion<13&&data.getInt(at)==0x314c4249)throw new IllegalArgumentException("World3D IBL requires renderer version 13");
                 if(composableVersion<14&&data.getInt(at)==0x32444853)throw new IllegalArgumentException("World3D advanced shadows require renderer version 14");
                 if(composableVersion<15&&data.getInt(at)==0x31545655)throw new IllegalArgumentException("World3D UV transforms require renderer version 15");
-                if(data.getInt(at)==0x314c4942)throw new IllegalArgumentException("World3D billboards require renderer version 16");
+                if(composableVersion<16&&data.getInt(at)==0x314c4942)throw new IllegalArgumentException("World3D billboards require renderer version 16");
+                if(composableVersion<17&&data.getInt(at)==0x32474f46)throw new IllegalArgumentException("World3D linear fog requires renderer version 17");
+                if(composableVersion<18&&data.getInt(at)==0x31594b53)throw new IllegalArgumentException("World3D sky cube requires renderer version 18");
                 at+=8+data.getInt(at+4);
             }
         }

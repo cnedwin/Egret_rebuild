@@ -28,6 +28,7 @@ struct WorldLighting {
     float4 pointAt[8], pointColor[8];
     uint pointCount;
     uint4 tiledGrid;
+    float4 linearFog;
 };
 struct WorldShadowParams {
     float4x4 matrices[4];
@@ -286,10 +287,12 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         in.location,normalize(in.normal),in.uv,hookUniforms);
     result=customized.rgb;alpha=saturate(customized.a);
 #endif
-    if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
+    if (p.fogEnabled && (lights.linearFog.z>0.0f || lights.fogColorDensity.w>0.0f)) {
         float3 delta=p.eye.xyz-in.location;
         float density=lights.fogColorDensity.w;
-        reflectionVisibility=exp(-density*density*dot(delta,delta));
+        reflectionVisibility=lights.linearFog.z>0.0f
+            ? 1.0f-smoothstep(lights.linearFog.x,lights.linearFog.y,length(delta))
+            : exp(-density*density*dot(delta,delta));
         result=mix(lights.fogColorDensity.xyz,result,reflectionVisibility);
     }
     float3 mapped = (p.mirrorPass || p.sceneLinear) ? result : result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
@@ -298,6 +301,25 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
 #else
     return float4(clamp(mapped + reflected * reflectionVisibility, 0.0f, p.sceneLinear ? 65504.0f : 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
 #endif
+}
+
+// SKY1 uses the same inverse OpenGL-style view projection as the existing
+// engine sky shader; Metal's far clip depth is 1. The background shares IBL.
+struct WorldSkyParams { float4x4 inverseViewProjection; float4 output; };
+struct WorldSkyVaryings { float4 position [[position]]; float3 direction; };
+vertex WorldSkyVaryings worldSkyVertex(uint vertexID [[vertex_id]],constant WorldSkyParams& p [[buffer(0)]]) {
+    float2 corner=float2(float((vertexID<<1)&2u),float(vertexID&2u))*2.0f-1.0f;
+    float4 farPoint=p.inverseViewProjection*float4(corner,1.0f,1.0f);
+    float4 nearPoint=p.inverseViewProjection*float4(corner,-1.0f,1.0f);
+    return {float4(corner,1.0f,1.0f),farPoint.xyz/farPoint.w-nearPoint.xyz/nearPoint.w};
+}
+fragment float4 worldSkyFragment(WorldSkyVaryings in [[stage_in]],constant WorldSkyParams& p [[buffer(0)]],
+                                texturecube<float> environment [[texture(7)]],sampler cubeSampler [[sampler(7)]]) {
+    float3 color=environment.sample(cubeSampler,normalize(in.direction)).rgb*p.output.x*p.output.z;
+    if(p.output.y>1.5f)color=(color*(2.51f*color+0.03f))/(color*(2.43f*color+0.59f)+0.14f);
+    else if(p.output.y>0.5f)color=color/(1.0f+color);
+    // Hardware encodes the sRGB target once; an HDR target retains linear values.
+    return float4(clamp(color,0.0f,1.0f),1.0f);
 }
 
 struct PostVaryings { float4 position [[position]]; float2 at; };

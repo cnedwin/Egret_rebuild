@@ -164,6 +164,8 @@ declare module '@egret/native-world3d' {
     readonly composableAdvancedShadows?:true;
     readonly composableUvTransform?:true;
     readonly composableBillboards?:true;
+    readonly composableLinearFog?:true;
+    readonly composableSkyCube?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -220,6 +222,10 @@ declare module '@egret/native-world3d' {
       composableAdvancedShadows?:boolean;
       composableUvTransform?:boolean;
       composableBillboards?:boolean;
+      /** Linear smoothstep fog uses composable lighting and the existing LIT1 participation. */
+      composableLinearFog?:boolean;
+      /** Visible cube background must share the exact admitted IBL cube. */
+      composableSkyCube?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
