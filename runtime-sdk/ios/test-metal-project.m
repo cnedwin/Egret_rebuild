@@ -152,6 +152,70 @@ static BOOL checkMixed(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// Exercise actual Metal depth writes for alpha cutouts, per-draw blend changes,
+// unlit tone mapping and a transparent advanced UI pass on the same target.
+// Recovery of the previous captured transaction must reproduce exact pixels.
+static BOOL checkComposable(NSString *dir,id<MTLDevice> device) {
+    NSData *json=load(dir,@"world-composable.json"),*alpha=load(dir,@"composable-alpha.rgba");
+    if (!json || alpha.length!=4) return NO;
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if (!frame || !target || cases.count!=3 || ![frame upload:alpha slot:1 width:1 height:1 worldColor:YES]) return NO;
+    for (NSDictionary *test in cases) {
+        NSString *name=test[@"name"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if (!packet || !stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)) {
+            NSLog(@"%@ composable stage refused: %@",name,error);return NO;
+        }
+        if ([test[@"discard"] boolValue]) {
+            int64_t tick=frame.confirmedFrameId;
+            NSData *old=[frame readback:target];
+            NSUInteger resident=frame.residentInstanceBytes;
+            if (![frame discardPreparedWorld:packet target:target error:&error] ||
+                frame.confirmedFrameId!=tick || frame.residentInstanceBytes!=resident ||
+                ![old isEqual:[frame readback:target]]) return NO;
+        }
+        if (![frame draw:packet target:target drawable:nil error:&error]) {
+            NSLog(@"%@ composable draw refused: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if (actual.length!=144*96*4 || frame.instanceGroupCount!=1 || frame.instancedDrawCalls!=1 ||
+            frame.residentMeshCount!=4 || frame.residentInstanceBytes!=128 ||
+            (![test[@"initial"] boolValue] && (frame.wireGeometryBytes || frame.uploadedGeometryBytes ||
+                                               frame.uploadedInstanceBytes || frame.copiedInstanceBytes))) return NO;
+        for (NSArray *probe in test[@"probes"]) {
+            unsigned x=[probe[0] unsignedIntValue],y=[probe[1] unsignedIntValue];
+            const uint8_t *p=(const uint8_t *)actual.bytes+4*(144*y+x);
+            int tolerance=[probe[5] intValue];
+            if (abs(p[2]-[probe[2] intValue])>tolerance || abs(p[1]-[probe[3] intValue])>tolerance ||
+                abs(p[0]-[probe[4] intValue])>tolerance || p[3]!=255) {
+                NSLog(@"%@ expected %@ read RGBA %u,%u,%u,%u",name,probe,p[2],p[1],p[0],p[3]);return NO;
+            }
+        }
+        if ([test[@"recover"] boolValue]) {
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];
+            if (frame.residentMeshCount || frame.residentInstanceBytes || frame.confirmedFrameId!=-1 ||
+                ![frame upload:alpha slot:1 width:1 height:1 worldColor:YES]) return NO;
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if (!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error) ||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error] ||
+                ![actual isEqual:[frame readback:target]] || frame.confirmedFrameId!=tick ||
+                frame.residentMeshCount!=4 || frame.uploadedInstanceBytes!=128 || !frame.wireGeometryBytes) {
+                NSLog(@"%@ composable recovery failed: %@",name,error);return NO;
+            }
+        }
+    }
+    [frame releasePages];
+    if (frame.residentMeshCount || frame.residentInstanceBytes || frame.confirmedFrameId!=-1) return NO;
+    printf("3 Metal composable frames: mask depth, unlit, additive/normal order, EGR6 HUD and same-tick recovery passed\n");
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -203,7 +267,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device)) return 1;
     }
     return 0;
 }

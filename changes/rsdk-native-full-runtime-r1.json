@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK composable resident World3D",
+    "body": "Add independently negotiated E3DB cutout, base-color Unlit, additive and normal transparency, rigid automatic instancing, ordinary skin palette and advanced HUD composition. Retain legacy profile rules and same-tick recovery. Further lighting, FX and device qualification remain separate."
+  },
+  "zh": {
+    "title": "RSDK 可组合原生 World3D",
+    "body": "新增独立协商 E3DB 剪裁透明、基础色 Unlit、叠加及普通透明、刚性自动实例化、普通蒙皮调色板与高级 HUD 合成。保留旧配置及同一时刻恢复，更多光照、特效与设备验收保留。"
+  }
+}

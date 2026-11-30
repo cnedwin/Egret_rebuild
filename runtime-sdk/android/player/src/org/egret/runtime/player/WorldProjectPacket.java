@@ -14,7 +14,7 @@ final class WorldProjectPacket {
     static final int MAGIC = 0x31443345, TEXTURED_MAGIC = 0x32443345;
     static final int DELTA_MAGIC = 0x33443345, TEXTURED_DELTA_MAGIC = 0x34443345;
     static final int SKINNED_MAGIC = 0x35443345, SKINNED_DELTA_MAGIC = 0x36443345;
-    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, INSTANCE_STREAM_MAGIC = 0x39443345, MIXED_STREAM_MAGIC = 0x41443345, BATCH_MAGIC = 0x31473345;
+    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, INSTANCE_STREAM_MAGIC = 0x39443345, MIXED_STREAM_MAGIC = 0x41443345, COMPOSABLE_STREAM_MAGIC = 0x42443345, BATCH_MAGIC = 0x31473345;
     static final int RESIDENT_LIMIT = 16 * 1024 * 1024, MAX_BATCHES = 64;
     private static final int HEADER = 160, DRAW = 88, TEXTURED_DRAW = 96, SKINNED_DRAW = 128;
     private static final int MAX_JOINTS = 56;
@@ -27,7 +27,7 @@ final class WorldProjectPacket {
     }
 
     static boolean isDelta(int format) { return format == DELTA_MAGIC || format == TEXTURED_DELTA_MAGIC || format == SKINNED_DELTA_MAGIC; }
-    static boolean isInstanceStream(int format) { return format == INSTANCE_STREAM_MAGIC || format == MIXED_STREAM_MAGIC; }
+    static boolean isInstanceStream(int format) { return format == INSTANCE_STREAM_MAGIC || format == MIXED_STREAM_MAGIC || format == COMPOSABLE_STREAM_MAGIC; }
     static boolean isStreamed(int format) { return format == STREAM_MAGIC || format == EFFECT_STREAM_MAGIC || isInstanceStream(format); }
     static boolean isSkinned(int format) { return format == SKINNED_MAGIC || format == SKINNED_DELTA_MAGIC || isStreamed(format); }
     static boolean isTextured(int format) { return format == TEXTURED_MAGIC || format == TEXTURED_DELTA_MAGIC || isSkinned(format); }
@@ -126,7 +126,7 @@ final class WorldProjectPacket {
     private static int lightingStart(ByteBuffer data, int hud, int count) {
         int length = data.getInt(16) >>> 16;
         int start = hud - length;
-        if (data.getInt(0) == MIXED_STREAM_MAGIC && length != 0) return -1;
+        if ((data.getInt(0) == MIXED_STREAM_MAGIC || data.getInt(0) == COMPOSABLE_STREAM_MAGIC) && length != 0) return -1;
         if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
                     data.getInt(start+4) != length || data.getInt(start+12) != 0) return -1;

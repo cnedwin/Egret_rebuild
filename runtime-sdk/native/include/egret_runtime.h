@@ -25,6 +25,8 @@ uint32_t egret_renderer_portable_world_version(void);
 uint32_t egret_renderer_world_instancing_version(void);
 /* Independent E3DA simple-light mixed-material protocol. */
 uint32_t egret_renderer_world_mixed_materials_version(void);
+/* Independent E3DB composable material, skin, instance and HUD profile. */
+uint32_t egret_renderer_world_composable_version(void);
 /* Committed instance-store allocation and actual accepted-frame native calls.
  * Upload bytes exclude GPU copies and geometry; copy bytes count GPU buffer
  * copies. Draw/triangle counters include World3D main, shadow and reflection
@@ -64,7 +66,7 @@ int32_t egret_renderer_release(EgretRenderer *renderer, uint32_t page);
  * This describes each logical CPU/GPU copy; it does not estimate driver allocation overhead. */
 size_t egret_renderer_world_geometry_bytes(const EgretRenderer *renderer);
 /* E3G1 stages indexed World3D geometry without drawing or changing the confirmed scene.
- * Call all batches and the matching E3D7/8/9/A once on the same GL thread before swapping.
+ * Call all batches and the matching E3D7/8/9/A/B once on the same GL thread before swapping.
  * Each packet is at most 2 MiB. A lost generation needs all definitions again. */
 int32_t egret_renderer_draw(EgretRenderer *renderer, const uint8_t *frame,
                             size_t length, uint32_t physical_width,
@@ -91,6 +93,10 @@ int32_t egret_renderer_draw_portable_resident(EgretRenderer *renderer, const uin
 int32_t egret_renderer_draw_portable_mixed_resident(EgretRenderer *renderer, const uint8_t *frame,
                                                     size_t length, uint32_t physical_width,
                                                     uint32_t physical_height);
+/* Adds E3DB when its separately negotiated capability is available. */
+int32_t egret_renderer_draw_portable_composable_resident(EgretRenderer *renderer, const uint8_t *frame,
+                                                         size_t length, uint32_t physical_width,
+                                                         uint32_t physical_height);
 
 #ifdef __cplusplus
 }

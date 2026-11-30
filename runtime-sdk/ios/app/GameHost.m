@@ -282,6 +282,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _context[@"EgretApple"] = bridge;
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
+    bridge[@"worldComposableVersion"] = ^uint32_t { return egret_world3d_composable_version(); };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {

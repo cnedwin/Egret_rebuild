@@ -5,7 +5,7 @@ import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
 import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
 // Wire identifiers only; 2D-only games must not load the World3D engine module.
-const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345;
+const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
@@ -51,17 +51,19 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, sharedGameCapabilities = []} = {}) {
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
+  const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable'),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
-      ...(mixedAdmitted ? ['world3d.mixedMaterials'] : [])
+      ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
+      ...(composableAdmitted ? ['world3d.composable'] : [])
     ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
@@ -127,7 +129,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   }
 
   function validateWorldProfile(world) {
-    const combination = world?.instancing === true && world?.transparentMaterials === true;
+    const composable=world?.composableWorld3D===true;
+    if (composable && (!composableAdmitted || world.instancing!==true || world.transparentMaterials!==true || world.mixedMaterials || world.advancedWorld3D ||
+      world.customFragmentPrograms || world.planarReflection || world.requiredPortableWorldVersion ||
+      typeof world.recover!=='function' || typeof world.geometryBatch!=='function'))
+      throw Error(platform+' World3D composable profile is not enabled');
+    const combination = !composable && world?.instancing === true && world?.transparentMaterials === true;
     const mixed = world?.mixedMaterials === true;
     if (world?.instancing === true && !instancedWorld3D)
       throw Error(platform+' World3D instancing is not enabled');
@@ -137,7 +144,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       throw Error(platform+' World3D mixed materials are not enabled for this profile');
     if (world?.advancedWorld3D === true && !advancedWorld3D)
       throw Error(platform+' advanced World3D is not enabled');
-    if (!mixed && world?.transparentMaterials === true && !transparentWorld3D)
+    if (!composable && !mixed && world?.transparentMaterials === true && !transparentWorld3D)
       throw Error(platform+' transparent World3D is not enabled');
     if ((world?.requiredPortableWorldVersion ?? 0)>portableWorldVersion)
       throw Error(platform+' portable World3D effect profile is not enabled');
@@ -147,6 +154,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     const magic=packet instanceof Uint8Array && packet.byteLength>=4
       ? new DataView(packet.buffer,packet.byteOffset,4).getUint32(0,true) : undefined;
     // Probe and adapter flags alone cannot turn a forged packet into a negotiated profile.
+    if ((magic===COMPOSABLE_MAGIC)!==(world.composableWorld3D===true) || (magic===COMPOSABLE_MAGIC && !composableAdmitted))
+      throw Error(platform+' World3D composable packet is not enabled');
     if ((magic===MIXED_MAGIC)!==(world.mixedMaterials===true) ||
         (magic===MIXED_MAGIC && !mixedAdmitted)) throw Error(platform+' World3D mixed material packet is not enabled');
     if (magic===INSTANCE_MAGIC && (!instancedWorld3D || world.instancing!==true))
@@ -247,7 +256,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const transparent = world !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
       const magic = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);
-      const worldEffects = transparent && advancedWorld3D && world.advancedWorld3D === true;
+      const worldEffects = transparent && ((advancedWorld3D && world.advancedWorld3D === true) || (composableAdmitted && world.composableWorld3D === true));
       const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);

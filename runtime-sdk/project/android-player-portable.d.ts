@@ -76,6 +76,8 @@ declare module '@egret/native-world3d' {
     readonly instancing?: true;
     /** E3DA independently negotiated mixed rigid groups and ordinary Standard transparency. */
     readonly mixedMaterials?: true;
+    /** E3DB resident draw, instances, material modes, palettes and advanced HUD lanes. */
+    readonly composableWorld3D?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -94,6 +96,8 @@ declare module '@egret/native-world3d' {
     reflection?:Readonly<{mirror:PlanarReflection3D;plane:ArrayLike<number>;hidden?:readonly Object3D[];refreshToken?:number}>},
     options?:Readonly<{
       skinning?:boolean;
+      /** E3DB is independently negotiated; requires residentGeometry and streamGeometry. */
+      composableWorld3D?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

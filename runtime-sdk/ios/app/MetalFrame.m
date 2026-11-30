@@ -181,6 +181,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 }
 - (void)resetResidency {
     ++_residentGeneration;
+    [_project2D releaseTargets];
     if (_worldDecoder) egret_world3d_reset_resident(_worldDecoder);
     _confirmedFrameId = -1;
     _world = nil;
@@ -241,7 +242,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretDecoded3D world = {0};
     // Rust's validated geometry ranges borrow the original input throughout copying to Metal.
     __attribute__((objc_precise_lifetime)) NSData *source = packet;
-    // World overlays and baseline EGR2 retain their compact quad pipeline.
+    // Standalone advanced UI remains separate; EGR2 keeps the compact quad pipeline.
     if (!isWorld && source.length >= 4 && memcmp(source.bytes,"EGR2",4) != 0) {
         EgretProjectFrame2D project = {0};
         int status = egret_frame2d_decode_project(_decoder,source.bytes,source.length,
@@ -252,20 +253,26 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         }
         if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
         id<MTLCommandBuffer> command = [_queue commandBuffer];
-        if (!_project2D || ![_project2D encode:&project target:target command:command pages:_pages error:error]) return nil;
+        if (!_project2D || ![_project2D encode:&project target:target loadExistingColor:NO command:command pages:_pages error:error]) return nil;
         return command;
     }
-    [_project2D releaseTargets];
+    const EgretProjectFrame2D *projectHUD = NULL;
     int status;
     if (isWorld) {
         if (!_worldDecoder) _worldDecoder = egret_world3d_create();
-        // The E3DA admission path is explicitly versioned: legacy resident
-        // decoders retain their opaque-only profile, and cannot accept this magic.
+        // Distinct decoder entry points preserve legacy material and HUD limits.
         BOOL mixed = source.length >= 4 && !memcmp(source.bytes,"E3DA",4);
-        status = mixed ? egret_world3d_decode_mixed_resident(_worldDecoder,_decoder,source.bytes,source.length,
-                                      (uint32_t)target.width,(uint32_t)target.height,&world)
-                       : egret_world3d_decode_resident(_worldDecoder,_decoder,source.bytes,source.length,
+        BOOL composable = source.length >= 4 && !memcmp(source.bytes,"E3DB",4);
+        if (composable)
+            status = egret_world3d_decode_composable_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
+        else if (mixed)
+            status = egret_world3d_decode_mixed_resident(_worldDecoder,_decoder,source.bytes,source.length,
+                                      (uint32_t)target.width,(uint32_t)target.height,&world);
+        else
+            status = egret_world3d_decode_resident(_worldDecoder,_decoder,source.bytes,source.length,
+                                      (uint32_t)target.width,(uint32_t)target.height,&world);
+        if (!status && composable) projectHUD = egret_world3d_get_project_hud(_worldDecoder);
         scene = world.hud;
     } else {
         status = egret_frame2d_decode(_decoder,source.bytes,source.length,(uint32_t)target.width,
@@ -275,6 +282,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
         return nil;
     }
+    if (!projectHUD) [_project2D releaseTargets];
     // A registered HUD page may lack the sRGB mipmapped World view, even at 1x1.
     // Check its declared usage before we allocate meshes or encode a command.
     for (size_t i = 0; i < world.draw_count; ++i) {
@@ -302,12 +310,20 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         uint8_t format = ((const uint8_t *)source.bytes)[3];
         BOOL delta = format == '3' || format == '4' || format == '6';
         BOOL mixed = format == 'A';
-        BOOL stream = format == '7' || format == '9' || mixed;
+        BOOL composable = format == 'B';
+        BOOL stream = format == '7' || format == '9' || mixed || composable;
         // Rust has checked the streamed header. A reset may only draw definitions in this transaction.
         uint8_t flags = stream ? ((const uint8_t *)source.bytes)[160] : 0;
         if (stream) delta = !(flags & 1);
-        if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed decoder:_worldDecoder
+        if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed composable:composable decoder:_worldDecoder
             target:target command:command pages:_worldPages dataPages:_dataPages clear:clear error:error]) return nil;
+        if (projectHUD) {
+            // The world and every HUD effect share this submission. Begin with
+            // load, not clear, so advanced HUDs preserve previously drawn pixels.
+            if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+            if (!_project2D || ![_project2D encode:projectHUD target:target loadExistingColor:YES command:command pages:_pages error:error]) return nil;
+            return command;
+        }
     }
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder || (scene.vertex_count && !vertices)) {

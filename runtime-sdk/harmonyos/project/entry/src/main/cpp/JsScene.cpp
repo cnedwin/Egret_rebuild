@@ -123,13 +123,15 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         raster_.Install(env_);
 
         audio_.Install(env_, std::move(resources));
-        // Negotiate E3D9/E3DA from the actual linked renderer, not the build profile.
+        // Negotiate E3D9/E3DA/E3DB from the actual linked renderer, not the build profile.
         JSVM_Value global;
         Require(OH_JSVM_GetGlobal(env_, &global), "get instancing capability global");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldInstancingVersion",
                     Number(egret_renderer_world_instancing_version())), "publish instancing capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldMixedMaterialsVersion",
                     Number(egret_renderer_world_mixed_materials_version())), "publish mixed-material capability");
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldComposableVersion",
+                    Number(egret_renderer_world_composable_version())), "publish composable capability");
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -246,9 +248,9 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
         if (recoveryFormat && (std::memcmp(bytes, "E3D", 3) || bytes[3] != recoveryFormat ||
                                Word(bytes + 4) != frameId)) return 1;
         if (std::memcmp(bytes, "E3D7", 4) != 0 && std::memcmp(bytes, "E3D9", 4) != 0 &&
-            std::memcmp(bytes, "E3DA", 4) != 0) return draw(bytes, length);
+            std::memcmp(bytes, "E3DA", 4) != 0 && std::memcmp(bytes, "E3DB", 4) != 0) return draw(bytes, length);
         streamedFormat = bytes[3];
-        if (length < ((streamedFormat == '9' || streamedFormat == 'A') ? 184u : 176u)) return 1;
+        if (length < ((streamedFormat == '9' || streamedFormat == 'A' || streamedFormat == 'B') ? 184u : 176u)) return 1;
         target = Word(bytes + 4);
         flags = Word(bytes + 160);
         previous = Word(bytes + 164);
@@ -272,7 +274,7 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
         if (status) return status;
     }
     return DrawBuffer(packet, [&](const uint8_t* bytes, size_t length) {
-        if (length < ((streamedFormat == '9' || streamedFormat == 'A') ? 184u : 176u) || std::memcmp(bytes, "E3D", 3) ||
+        if (length < ((streamedFormat == '9' || streamedFormat == 'A' || streamedFormat == 'B') ? 184u : 176u) || std::memcmp(bytes, "E3D", 3) ||
             bytes[3] != streamedFormat || Word(bytes + 4) != target ||
             Word(bytes + 160) != flags || Word(bytes + 164) != previous ||
             Word(bytes + 168) != count) return 1;

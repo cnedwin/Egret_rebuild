@@ -157,6 +157,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
 }
 
 - (BOOL)encode:(const EgretProjectFrame2D *)scene target:(id<MTLTexture>)target
+    loadExistingColor:(BOOL)loadExistingColor
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
     if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
     id<MTLBuffer> vertices = nil, indices = nil, lights = nil;
@@ -170,7 +171,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
         return fail(error,@"Cannot allocate project geometry");
     MTLClearColor clear = MTLClearColorMake(linear(scene->clear_rgba[0]),linear(scene->clear_rgba[1]),
                                             linear(scene->clear_rgba[2]),1);
-    id<MTLRenderCommandEncoder> encoder = begin(command,target,MTLLoadActionClear,clear);
+    id<MTLRenderCommandEncoder> encoder = begin(command,target,loadExistingColor ? MTLLoadActionLoad : MTLLoadActionClear,clear);
     NSUInteger depth = 0;
     BOOL bindGeometry = YES;
     for (size_t i=0; encoder && i<scene->command_count; ++i) {

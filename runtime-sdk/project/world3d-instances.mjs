@@ -3,6 +3,7 @@ import {InstancedMesh3D, SkinnedInstancedMesh3D} from '@egret/engine/world3d';
 
 export const INSTANCE_MAGIC=0x39443345; // E3D9
 export const MIXED_MAGIC=0x41443345; // E3DA, independently admitted opaque groups + ordinary alpha draws
+export const COMPOSABLE_MAGIC=0x42443345; // E3DB, composable resident frame with the same independent lanes
 export const INSTANCE_DRAW=132;
 const MAX_GROUPS=64, MAX_ACTIVE_GROUP=4096, MAX_ACTIVE_TOTAL=8192;
 const MATRIX=16, COLOR=4, RECORD=32;

@@ -567,6 +567,30 @@ public final class ProjectReplayTapeTest {
         mixed.putInt(16,2);
         PlayerGraphics.Frame mixedFrame=new PlayerGraphics.Frame(6,mixed.array(),Collections.emptyMap(),WorldProjectPacket.Batches.EMPTY);
         reject(()->recorder.add(mixedFrame));require(recorder.size()==0);
+        // E3DB retains the live streamed geometry contract but permits every
+        // transparent project HUD revision, without admitting advanced lighting.
+        ByteBuffer composable = ByteBuffer.wrap(mixed.array().clone()).order(ByteOrder.LITTLE_ENDIAN);
+        composable.putInt(0,0x42443345);
+        require(WorldProjectPacket.isWorld(0x42443345) && WorldProjectPacket.isStreamed(0x42443345));
+        require(WorldProjectPacket.byteLimit(0x42443345)==WorldProjectPacket.TEXTURED_LIMIT);
+        for(int hudMagic : new int[]{0x32524745,0x33524745,0x34524745,0x35524745,0x36524745}) {
+            composable.putInt(overlay,hudMagic);
+            require(WorldProjectPacket.stageOffset(composable)==overlay && WorldProjectPacket.incremental(composable));
+            int[] componentViews={0,0};
+            WorldProjectPacket.visitTexturePages(composable,page->componentViews[0]+=page,page->componentViews[1]+=page);
+            require(componentViews[0]==9 && componentViews[1]==24);
+        }
+        composable.putInt(overlay+16,255); require(WorldProjectPacket.stageOffset(composable)==-1);
+        composable.putInt(overlay+16,0);
+        composable.putInt(16,(4<<16)|2);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(composable,page->{}));
+        composable.putInt(16,2);
+        instanceReset.putInt(0,0x42443345);
+        require(WorldProjectPacket.recovers(composable,instanceReset) && !WorldProjectPacket.recovers(mixed,instanceReset));
+        shortHeader.putInt(0,0x42443345);
+        invalidBatch(()->WorldProjectPacket.batchCount(shortHeader));
+        PlayerGraphics.Frame composedFrame=new PlayerGraphics.Frame(6,composable.array(),Collections.emptyMap(),WorldProjectPacket.Batches.EMPTY);
+        reject(()->recorder.add(composedFrame));require(recorder.size()==0);
         PlayerGraphics.Frame streamed = new PlayerGraphics.Frame(6, draw.array(), Collections.emptyMap(), packets);
         reject(() -> recorder.add(streamed));
         require(recorder.size() == 0);
