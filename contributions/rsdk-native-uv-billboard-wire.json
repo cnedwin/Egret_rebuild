@@ -1,0 +1,10 @@
+{
+  "schemaVersion":1,
+  "files":[
+    {"path":"runtime-sdk/project/world3d-uv-transform.mjs","originRole":"First-party native UV0 affine capture following Egret Web material semantics; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/project/world3d-billboard.mjs","originRole":"First-party bounded native billboard camera and material wire planning; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/project/world3d-uv-transform.test.mjs","originRole":"First-party affine semantics, sparse ordering and refusal fixtures; Apache-2.0."},
+    {"path":"runtime-sdk/project/world3d-billboard.test.mjs","originRole":"First-party actual engine cameras, Sprite3D and particle geometry admission fixtures; Apache-2.0."}
+  ],
+  "documents":[]
+}
