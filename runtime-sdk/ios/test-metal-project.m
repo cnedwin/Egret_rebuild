@@ -2,6 +2,7 @@
 #import "app/MetalFrame.h"
 #include "egret_world3d.h"
 #include <stdlib.h>
+#include <string.h>
 
 static NSData *load(NSString *dir, NSString *name) {
     return [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:name]];
@@ -948,6 +949,133 @@ static BOOL checkSegmentedGeometry(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL uploadIblPage(MetalFrame *frame,NSString *dir,NSDictionary *page,BOOL wrongRole) {
+    BOOL color=[page[@"worldColor"] boolValue],data=[page[@"worldData"] boolValue];
+    return [frame upload:load(dir,page[@"file"]) slot:[page[@"slot"] unsignedIntegerValue]
+        width:[page[@"width"] unsignedIntegerValue] height:[page[@"height"] unsignedIntegerValue]
+        worldColor:wrongRole?!color:color worldData:wrongRole?!data:data];
+}
+
+static NSUInteger iblPageCharge(NSArray<NSDictionary *> *pages) {
+    NSUInteger total=0;
+    for(NSDictionary *page in pages){
+        NSUInteger width=[page[@"width"] unsignedIntegerValue],height=[page[@"height"] unsignedIntegerValue];
+        NSUInteger level0=width*height*4,chain=0;
+        for(;;){
+            chain+=width*height*4;
+            if(width==1&&height==1)break;
+            width=MAX(1,width/2);height=MAX(1,height/2);
+        }
+        total+=[page[@"worldColor"] boolValue]?chain:level0;
+        if([page[@"worldData"] boolValue])total+=chain;
+    }
+    return total;
+}
+static BOOL checkIbl(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-ibl-composable.json") options:0 error:nil];
+    NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
+    NSArray<NSDictionary *> *cases=manifest[@"cases"];
+    if(!width||!height||!cases.count)return NO;
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if(!frame||!target)return NO;
+    NSMutableArray<NSData *> *images=[NSMutableArray array];
+    for(NSDictionary *test in cases){
+        NSString *name=test[@"name"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        NSUInteger batches=[test[@"batches"] unsignedIntegerValue];
+        if([name isEqualToString:@"ibl-same-slot-replacement"]){
+            // Prepare a different cube version from unchanged published faces,
+            // then abandon the actual encoded command. The acknowledged cube
+            // and visible target must not be replaced until submission.
+            NSMutableData *candidate=[packet mutableCopy];
+            NSData *magic=[@"IBL1" dataUsingEncoding:NSUTF8StringEncoding];
+            NSRange at=[candidate rangeOfData:magic options:0 range:NSMakeRange(0,candidate.length)];
+            // WFX1 has an eight-byte section header followed by the IBL1
+            // payload header, each spelling the capability tag.
+            if(at.location==NSNotFound||at.location+8+60>candidate.length||
+                memcmp((const uint8_t *)candidate.bytes+at.location+8,"IBL1",4))return NO;
+            NSUInteger payload=at.location+8;
+            uint32_t version=0;memcpy(&version,(const uint8_t *)candidate.bytes+payload+12,4);++version;
+            [candidate replaceBytesInRange:NSMakeRange(payload+12,4) withBytes:&version];
+            NSUInteger bytes=frame.residentTexturePayloadBytes,alloc=frame.environmentCubeAllocations;
+            int64_t tick=frame.confirmedFrameId;
+            if(!stageMixedBatches(frame,dir,name,batches,&error)||
+                ![frame discardPreparedWorld:candidate target:target error:&error]||
+                frame.confirmedFrameId!=tick||frame.environmentCubeCount!=1||
+                frame.environmentCubeAllocations!=alloc+1||frame.residentTexturePayloadBytes!=bytes||
+                ![images.lastObject isEqual:[frame readback:target]])return NO;
+        }
+        for(NSNumber *slot in test[@"releases"])
+            if(![frame releasePage:slot.unsignedIntegerValue])return NO;
+        for(NSDictionary *page in test[@"uploads"])
+            if(!uploadIblPage(frame,dir,page,NO))return NO;
+        if(!images.count){
+            NSDictionary *first=test[@"livePages"][0];
+            // The raw RGBA registration alone is not enough: a linear page
+            // must not silently satisfy a declared sRGB cube face.
+            if(!uploadIblPage(frame,dir,first,YES)||!stageMixedBatches(frame,dir,name,batches,&error)||
+                [frame draw:packet target:target drawable:nil error:&error]||
+                frame.confirmedFrameId!=-1||frame.environmentCubeCount)return NO;
+            if(!uploadIblPage(frame,dir,first,NO)||!stageMixedBatches(frame,dir,name,batches,&error)||
+                ![frame discardPreparedWorld:packet target:target error:&error]||
+                frame.confirmedFrameId!=-1||frame.environmentCubeCount)return NO;
+        }
+        // Deriving a cube must neither replay resident geometry nor allocate
+        // another cube when only material/scene factors change.
+        BOOL wantsCube=[test[@"cube"] boolValue],allocates=[test[@"allocatesCube"] boolValue];
+        NSUInteger priorAllocations=frame.environmentCubeAllocations;
+        if(!packet||!stageMixedBatches(frame,dir,name,batches,&error)||
+            ![frame draw:packet target:target drawable:nil error:&error]){
+            NSLog(@"%@ IBL drawing refused: %@",name,error);return NO;
+        }
+        NSUInteger expectedCubeBytes=[test[@"cubeBytes"] unsignedIntegerValue];
+        NSUInteger expectedResidentBytes=iblPageCharge(test[@"livePages"])+expectedCubeBytes;
+        if(frame.environmentCubeCount!=(NSUInteger)wantsCube||frame.environmentCubeBytes!=expectedCubeBytes||
+            frame.residentTexturePayloadBytes!=expectedResidentBytes||
+            frame.environmentCubeAllocations!=priorAllocations+(NSUInteger)allocates||
+            (images.count&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes||frame.uploadedInstanceBytes||frame.copiedInstanceBytes))){
+            NSLog(@"%@ unexpected IBL ownership or geometry replay",name);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if(actual.length!=width*height*4)return NO;
+        const uint8_t *pixels=actual.bytes;
+        for(NSArray *probe in test[@"expected"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue],at=(y*width+x)*4;
+            if(x>=width||y>=height||pixels[at+3]!=255)return NO;
+            for(NSUInteger c=0;c<3;c++)if(abs((int)pixels[at+2-c]-[probe[2+c] intValue])>[probe[5] intValue]){
+                NSLog(@"%@ IBL (%lu,%lu) channel %lu actual %u expected %@",name,(unsigned long)x,(unsigned long)y,
+                    (unsigned long)c,pixels[at+2-c],probe[2+c]);return NO;
+            }
+        }
+        [images addObject:actual];
+        if([test[@"recover"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;
+            [frame releasePages];
+            if(frame.environmentCubeCount||frame.environmentCubeBytes||frame.residentTexturePayloadBytes||frame.residentMeshCount)return NO;
+            for(NSDictionary *page in test[@"livePages"])
+                if(!uploadIblPage(frame,dir,page,NO))return NO;
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                frame.confirmedFrameId!=tick||frame.environmentCubeCount!=(NSUInteger)wantsCube||
+                frame.environmentCubeBytes!=expectedCubeBytes||frame.residentTexturePayloadBytes!=expectedResidentBytes||
+                ![actual isEqual:[frame readback:target]])return NO;
+        }
+    }
+    // The scene's zero intensity and no environment forms must agree even
+    // though the former may retain a live cube. Replacement changes pixels.
+    if(images.count<5||[images[0] isEqual:images[1]]||![images[3] isEqual:images[4]])return NO;
+    [frame releasePages];
+    if(frame.environmentCubeCount||frame.environmentCubeBytes||frame.residentTexturePayloadBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    printf("%lu Metal IBL states: six-face color/linear probes, cube reuse, native replacement, refused role, abandoned submission and fresh residency recovery passed\n",(unsigned long)cases.count);
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -999,7 +1127,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device)) return 1;
     }
     return 0;
 }

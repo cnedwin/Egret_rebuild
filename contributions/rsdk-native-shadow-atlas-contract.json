@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/ShadowPlan3D.ts",
+      "originRole": "First-party extraction of Egret's existing browser shadow planner and matrix/caster calculations, without third-party source. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-shadow-atlas.test.mjs",
+      "originRole": "First-party browser baseline and shared planner behavior fixtures. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-advanced-shadows.mjs",
+      "originRole": "First-party bounded native shadow atlas planning and wire encoding. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-advanced-shadows.test.mjs",
+      "originRole": "First-party native wire and actual shared World3D scene fixtures. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_advanced_shadow.rs",
+      "originRole": "First-party bounded SHD2 native decoder and malformed-wire regressions. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-shadow-atlas-contract.md",
+      "originRole": "First-party English source and wire contract. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-shadow-atlas-contract.md",
+      "originRole": "First-party Chinese source and wire contract. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-shadow-atlas-contract.md",
+      "en": "knowledge-base/en/docs/rsdk-native-shadow-atlas-contract.md"
+    }
+  ]
+}

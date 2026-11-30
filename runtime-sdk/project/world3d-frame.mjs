@@ -2,6 +2,7 @@
 import {encodeWorldPost} from './world3d-post.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
+import {encodeWorldIbl} from './world3d-ibl.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
 import { planWorldLighting, encodeTiledLightLane } from './world3d-lighting.mjs';
@@ -296,7 +297,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false } = {}) {
+  if(typeof composableAdvancedShadows!=='boolean'||(composableAdvancedShadows&&!(composable&&composableLighting&&composableShadows)))reject('advanced shadows require composable lighting and shadows');
+  if(typeof composableIbl!=='boolean'||(composableIbl&&!composable))reject('IBL requires an explicit composable frame');
   if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composable))reject('segmented geometry requires an explicit composable frame');
   const residentLimit=segmentedGeometry?SEGMENT_RESIDENT_LIMIT:RESIDENT_LIMIT;
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
@@ -352,11 +355,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
     if (mixed && h.getUint32(0,true)!==0x32524745) reject('mixed materials require a transparent EGR2 HUD');
     if (
-      scene.environment ||
+      (scene.environment!==undefined&&!composableIbl) ||
       scene.clippingPlanes.length ||
       (scene.background !== undefined && !Array.isArray(scene.background))
     )
-      reject('unsupported scene settings');
+      reject('unsupported scene settings (environment requires IBL opt-in)');
     // The Android view fits its surface to the logical stage. Match the browser
     // host before building the list so culling and drawing use the same lens.
     const width = h.getUint32(8, true),
@@ -399,10 +402,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights);
+    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights,composableAdvancedShadows,camera);
     const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,
       prior:acknowledged ? previous.reflectionState : undefined});
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
+    const advancedShadow=reflected?.advancedShadow??main.advancedShadow,shadowLane=advancedShadow?.bytes;
     let reflectionState=reflected?.state;
     let auxiliary = lighting, lightingBytes = lighting?.byteLength ?? 0;
     if ((mixed || (composable && !composableLighting)) && lightingBytes)
@@ -429,6 +433,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
 
     // Source bytes are carried only when the host has not confirmed this catalog.
     // Recovery keeps the original tick's uniform bytes but restores the full catalog.
+    const iblLane=composableIbl?encodeWorldIbl(scene,items,pages,dataPages):undefined;
     const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages,composableSamplers) : undefined;
     const hookDraws=hookRegistry?.draws(items.length,Boolean(lighting),items.flatMap((item,index)=>item.material.shader?[{index,material:item.material,instance:item.mesh instanceof InstancedMesh3D}]:[]));
     let recoveryAux;
@@ -441,12 +446,12 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
     const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
-    const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane)){
+    const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList,advancedShadow?.pointLight,reflected?.shadows,composableAdvancedShadows&&!shadows) : undefined;
+    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane||iblLane||shadowLane)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
@@ -475,7 +480,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const policyStart=lighting ? 128+new DataView(lighting.buffer,lighting.byteOffset,lighting.byteLength).getUint32(4,true)*28 : 0;
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
-        (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
+        ((advancedShadow?.shadowOnly.has(index)||(lighting&&(lighting[policyStart+index]&8))) && isNativeReflectionMap(item.material)));
       supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency,Boolean(hookRegistry));
       const packed = packGeometry(cache, item.geometry, extended, skinFormat, segmentedGeometry);
       const skeleton = item.mesh.skeleton;

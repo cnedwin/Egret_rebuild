@@ -1,0 +1,3125 @@
+{
+  "schemaVersion": 1,
+  "scope": "Native RSDK IBL capability; original game and general platform parity not established.",
+  "windows": {
+    "scope": "Actual Windows RTX 5090 native GLES3 on ANGLE D3D11, original procedural six-face cube + one instance, no browser or mobile timing claim",
+    "capability": 13,
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "states": [
+      {
+        "name": "ibl-six-direction-srgb",
+        "sha256": "c6bc02ddd0fdc2b4f2e79a966d309f975c2f0c77e8dc9420f80c27aed149252d",
+        "beforeDrawPayload": 888,
+        "afterDrawPayload": 1272,
+        "cubePayload": 384,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              106,
+              38,
+              6,
+              255
+            ],
+            "expected": [
+              106,
+              37,
+              6
+            ],
+            "error": 1,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              76,
+              105,
+              25,
+              255
+            ],
+            "expected": [
+              76,
+              105,
+              25
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              65,
+              52,
+              69,
+              255
+            ],
+            "expected": [
+              65,
+              52,
+              69
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              148,
+              44,
+              52,
+              255
+            ],
+            "expected": [
+              148,
+              44,
+              52
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              35,
+              58,
+              66,
+              255
+            ],
+            "expected": [
+              35,
+              58,
+              66
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              156,
+              94,
+              68,
+              255
+            ],
+            "expected": [
+              156,
+              94,
+              68
+            ],
+            "error": 0,
+            "tolerance": 5
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 64,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      },
+      {
+        "name": "ibl-same-slot-replacement",
+        "sha256": "5acdb8ea4accc6d5cce6cfe1d1674428aa099212184fd2cf0cfa5423a5b1cc59",
+        "beforeDrawPayload": 888,
+        "afterDrawPayload": 1272,
+        "cubePayload": 384,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              39,
+              58,
+              87,
+              255
+            ],
+            "expected": [
+              39,
+              58,
+              86
+            ],
+            "error": 1,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              76,
+              105,
+              25,
+              255
+            ],
+            "expected": [
+              76,
+              105,
+              25
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              65,
+              52,
+              69,
+              255
+            ],
+            "expected": [
+              65,
+              52,
+              69
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              148,
+              44,
+              52,
+              255
+            ],
+            "expected": [
+              148,
+              44,
+              52
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              35,
+              58,
+              66,
+              255
+            ],
+            "expected": [
+              35,
+              58,
+              66
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              156,
+              94,
+              68,
+              255
+            ],
+            "expected": [
+              156,
+              94,
+              68
+            ],
+            "error": 0,
+            "tolerance": 5
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      },
+      {
+        "name": "ibl-material-controls",
+        "sha256": "b7c5d5624c68a5027d81c0e119319c66d2f31a10abee881164e5b13357176531",
+        "beforeDrawPayload": 888,
+        "afterDrawPayload": 1272,
+        "cubePayload": 384,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              39,
+              58,
+              87,
+              255
+            ],
+            "expected": [
+              39,
+              58,
+              86
+            ],
+            "error": 1,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              22,
+              35,
+              5,
+              255
+            ],
+            "expected": [
+              22,
+              35,
+              5
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              65,
+              52,
+              69,
+              255
+            ],
+            "expected": [
+              65,
+              52,
+              69
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              148,
+              44,
+              52,
+              255
+            ],
+            "expected": [
+              148,
+              44,
+              52
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              165,
+              206,
+              186,
+              255
+            ],
+            "expected": [
+              165,
+              206,
+              186
+            ],
+            "error": 0,
+            "tolerance": 3
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      },
+      {
+        "name": "ibl-zero-scene-intensity",
+        "sha256": "153515a9301e67174778e90f8045b0ec414fa828900b69c93cf81234879b20db",
+        "beforeDrawPayload": 1272,
+        "afterDrawPayload": 1272,
+        "cubePayload": 384,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              165,
+              206,
+              186,
+              255
+            ],
+            "expected": [
+              165,
+              206,
+              186
+            ],
+            "error": 0,
+            "tolerance": 3
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      },
+      {
+        "name": "ibl-clear",
+        "sha256": "153515a9301e67174778e90f8045b0ec414fa828900b69c93cf81234879b20db",
+        "beforeDrawPayload": 0,
+        "afterDrawPayload": 0,
+        "cubePayload": 0,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              165,
+              206,
+              186,
+              255
+            ],
+            "expected": [
+              165,
+              206,
+              186
+            ],
+            "error": 0,
+            "tolerance": 3
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      },
+      {
+        "name": "ibl-linear-mips",
+        "sha256": "8c688487ac99f1415f79f73f341d8607cb481adfec2ade238aa6074fe0eab4cb",
+        "beforeDrawPayload": 888,
+        "afterDrawPayload": 1392,
+        "cubePayload": 504,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              143,
+              122,
+              80,
+              255
+            ],
+            "expected": [
+              143,
+              122,
+              80
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              51,
+              63,
+              25,
+              255
+            ],
+            "expected": [
+              51,
+              63,
+              25
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              111,
+              119,
+              116,
+              255
+            ],
+            "expected": [
+              111,
+              119,
+              116
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              183,
+              107,
+              106,
+              255
+            ],
+            "expected": [
+              183,
+              107,
+              106
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              165,
+              206,
+              186,
+              255
+            ],
+            "expected": [
+              165,
+              206,
+              186
+            ],
+            "error": 0,
+            "tolerance": 3
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      },
+      {
+        "name": "ibl-row-orientation",
+        "sha256": "a696bfd74d77d87482b750f4ea63c9528574ce76eaf8a6956a9afbe021320992",
+        "beforeDrawPayload": 888,
+        "afterDrawPayload": 1272,
+        "cubePayload": 384,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              131,
+              115,
+              99,
+              255
+            ],
+            "expected": [
+              131,
+              115,
+              99
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              34,
+              57,
+              42,
+              255
+            ],
+            "expected": [
+              34,
+              57,
+              42
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              110,
+              106,
+              109,
+              255
+            ],
+            "expected": [
+              110,
+              106,
+              109
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              170,
+              89,
+              134,
+              255
+            ],
+            "expected": [
+              170,
+              89,
+              134
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 5
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              165,
+              206,
+              186,
+              255
+            ],
+            "expected": [
+              165,
+              206,
+              186
+            ],
+            "error": 0,
+            "tolerance": 3
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      },
+      {
+        "name": "ibl-final-clear",
+        "sha256": "153515a9301e67174778e90f8045b0ec414fa828900b69c93cf81234879b20db",
+        "beforeDrawPayload": 0,
+        "afterDrawPayload": 0,
+        "cubePayload": 0,
+        "probes": [
+          {
+            "at": [
+              24,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              72,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              120,
+              24
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              24,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              72,
+              72
+            ],
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0
+            ],
+            "error": 0,
+            "tolerance": 2
+          },
+          {
+            "at": [
+              120,
+              72
+            ],
+            "actual": [
+              165,
+              206,
+              186,
+              255
+            ],
+            "expected": [
+              165,
+              206,
+              186
+            ],
+            "error": 0,
+            "tolerance": 3
+          }
+        ],
+        "geometryBytes": 1776,
+        "instanceBytes": 64,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 12,
+        "instanceTriangles": 2
+      }
+    ],
+    "recoveries": [
+      {
+        "name": "ibl-same-slot-replacement",
+        "identical": true,
+        "texturePayload": 1272,
+        "sha256": "5acdb8ea4accc6d5cce6cfe1d1674428aa099212184fd2cf0cfa5423a5b1cc59"
+      },
+      {
+        "name": "ibl-linear-mips",
+        "identical": true,
+        "texturePayload": 1392,
+        "sha256": "8c688487ac99f1415f79f73f341d8607cb481adfec2ade238aa6074fe0eab4cb"
+      },
+      {
+        "name": "ibl-row-orientation",
+        "identical": true,
+        "texturePayload": 1272,
+        "sha256": "a696bfd74d77d87482b750f4ea63c9528574ce76eaf8a6956a9afbe021320992"
+      }
+    ],
+    "refusals": {
+      "missingFace": 2,
+      "wrongRole": 2,
+      "oversizedInitialTargetStatus": 3,
+      "newCandidateReleasedOnFailure": true,
+      "oversizedReplacementTargetStatus": 3,
+      "previousCubeAndSurfaceRetainedOnFailure": true
+    },
+    "retiredGeometryAndTexturePayload": true,
+    "sourceFixture": "runtime-sdk/project/world3d-ibl-fixtures.mjs"
+  },
+  "windowsSource": {
+    "source": [
+      {
+        "bytes": 8268,
+        "file": "runtime-sdk/native/src/gl.rs",
+        "sha256": "a4a34748743b84535fb9271fde43c32e75628dfd86de6f0ce02846aff5352ba7"
+      },
+      {
+        "bytes": 41967,
+        "file": "runtime-sdk/native/src/gles.rs",
+        "sha256": "3dc1d8ce133bef0dc7b08c17ff66342dd2ec8ddd932fd9205bcc1e30387c5f4c"
+      },
+      {
+        "bytes": 14076,
+        "file": "runtime-sdk/native/src/project_gles.rs",
+        "sha256": "6216baf48abc2855fe3d77f1b167757809411e813d6a32ea54740b432c7634ae"
+      },
+      {
+        "bytes": 45242,
+        "file": "runtime-sdk/native/src/world_gles.rs",
+        "sha256": "5f658d806abd5c143de7d966b612965d17e415c04297963386ae50c39d4e9d3d"
+      },
+      {
+        "bytes": 10200,
+        "file": "runtime-sdk/native/src/world_standard.frag",
+        "sha256": "0d14b79e10f0d52a138badb24efb744a04ff43c3f3814c78c507fe330b919020"
+      },
+      {
+        "bytes": 6593,
+        "file": "runtime-sdk/project/world3d-ibl-probe.mjs",
+        "sha256": "9c85a6a255b1a1d00136296647a6d112235c45ae7f1b4697afcb7b6647e5e49e"
+      },
+      {
+        "bytes": 3336,
+        "file": "runtime-sdk/project/world3d-ibl-fixtures.mjs",
+        "sha256": "e6f87ed45a1b76dcc9739c6c18640734f5ed0ca189590974d81c65b99ad1e1fa"
+      },
+      {
+        "bytes": 3172,
+        "file": "runtime-sdk/project/world3d-ibl.mjs",
+        "sha256": "68c3c0e90d1284eca8c1e5aa182899499b909c9f5779fa3c5bbbd29a091fb6a4"
+      },
+      {
+        "bytes": 110506,
+        "file": "runtime-sdk/native/src/world_frame.rs",
+        "sha256": "e0aa994f3f1e018caadd5122a691d533d275354de2acdec85749d36558d918d3"
+      },
+      {
+        "bytes": 1987,
+        "file": "runtime-sdk/native/src/world_ibl.rs",
+        "sha256": "09d920236a7d7a8bb88b98a5657cc048fe6b89c6acc420a23d96f8b755a2db5a"
+      }
+    ],
+    "probe": {
+      "script": "56dbe397a90534a5bdc6284814b2c46d8e12715a7f344a015f0bf60bcbcfcc79",
+      "results": "8140a2a847040feb42e89355acfc8d512ae79a8ae7926f84b780dc2cc24a90a3",
+      "dll": "5e0875becafec6956384720c6cb648d271cebed1870bd6732c94f0e6374b2840"
+    },
+    "fixture": {
+      "manifest": "d6e977cc0353818c49c29b3a85674766f3a3701d388a0eed806f980d353514ee"
+    }
+  },
+  "harmony": {
+    "scope": "Commercial DevEco unsigned ARM64 Release HAP of the shared procedural IBL scenario. Build/package evidence only, not installation or physical rendering.",
+    "buildExitCode": 0,
+    "bundle": "com.egret.runtime.iblv13",
+    "artifact": {
+      "file": "ibl-harmony/entry/build/default/outputs/default/entry-default-unsigned.hap",
+      "bytes": 3564020,
+      "sha256": "9f4162d90571607066c8ced9a6eb26cff35b060ca6c164b5257a9b0a9dd2eb3c",
+      "native": {
+        "entry": "libs/arm64-v8a/libegret_runtime.so",
+        "class": "ELF64",
+        "machine": 183,
+        "bytes": 1739056,
+        "sha256": "6e4aa55ea7bed35aad6ba1e4f16b64d040d2357ce722bcfff9bd0a8b03491f07"
+      }
+    },
+    "copiedSources": [
+      {
+        "source": "runtime-sdk/native/src/gl.rs",
+        "generated": "native-rust/src/gl.rs",
+        "bytes": 8268,
+        "sha256": "a4a34748743b84535fb9271fde43c32e75628dfd86de6f0ce02846aff5352ba7",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/gles.rs",
+        "generated": "native-rust/src/gles.rs",
+        "bytes": 41967,
+        "sha256": "3dc1d8ce133bef0dc7b08c17ff66342dd2ec8ddd932fd9205bcc1e30387c5f4c",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/world_frame.rs",
+        "generated": "native-rust/src/world_frame.rs",
+        "bytes": 110506,
+        "sha256": "e0aa994f3f1e018caadd5122a691d533d275354de2acdec85749d36558d918d3",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/world_ibl.rs",
+        "generated": "native-rust/src/world_ibl.rs",
+        "bytes": 1987,
+        "sha256": "09d920236a7d7a8bb88b98a5657cc048fe6b89c6acc420a23d96f8b755a2db5a",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/world_gles.rs",
+        "generated": "native-rust/src/world_gles.rs",
+        "bytes": 45242,
+        "sha256": "5f658d806abd5c143de7d966b612965d17e415c04297963386ae50c39d4e9d3d",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/project_gles.rs",
+        "generated": "native-rust/src/project_gles.rs",
+        "bytes": 14076,
+        "sha256": "6216baf48abc2855fe3d77f1b167757809411e813d6a32ea54740b432c7634ae",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/world_standard.frag",
+        "generated": "native-rust/src/world_standard.frag",
+        "bytes": 10200,
+        "sha256": "0d14b79e10f0d52a138badb24efb744a04ff43c3f3814c78c507fe330b919020",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/world_ffi.rs",
+        "generated": "native-rust/src/world_ffi.rs",
+        "bytes": 76534,
+        "sha256": "6df1499cfce8aa2ff3ff3c20a559d6f61e217523fd7ea825897951ccf4c551b0",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/include/egret_runtime.h",
+        "generated": "native-rust/include/egret_runtime.h",
+        "bytes": 7873,
+        "sha256": "e924705db46986ec8709dad3749fe994424a0b795ad93fe68dd25a67dcf7254f",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
+        "generated": "entry/src/main/cpp/RuntimeHost.cpp",
+        "bytes": 13351,
+        "sha256": "9418a018ce0a739c3f0326350d6a0b0c09cef3449c43e7024504f772c0014829",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.cpp",
+        "generated": "entry/src/main/cpp/JsScene.cpp",
+        "bytes": 22610,
+        "sha256": "9bb6a67bfc7dafaa174b0d5f44d7103136b2788f5b6bd5349901a0e300ea5a68",
+        "match": true
+      }
+    ],
+    "exactProbeScenarioSha256": "9c85a6a255b1a1d00136296647a6d112235c45ae7f1b4697afcb7b6647e5e49e",
+    "profile": {
+      "platform": "harmonyos",
+      "scriptHost": "JSVM",
+      "renderer": "GLES3",
+      "networkEnabled": false,
+      "advancedWorld3D": true,
+      "nativeWorldVersion": 0,
+      "instancingVersion": 1,
+      "mixedMaterialsVersion": 1,
+      "composableVersion": 13,
+      "composableGlslHooksVersion": 1,
+      "projectMaskVersion": 1,
+      "compressedEtc2Version": 1,
+      "compressedEtc2DeviceConditional": false,
+      "segmentedGeometryVersion": 1
+    },
+    "requiredCapabilities": [
+      "input.touch",
+      "ui",
+      "world3d.composable",
+      "world3d.composableIbl",
+      "world3d.composableReflection"
+    ],
+    "unsupportedRequirements": [],
+    "unsupportedImportCount": 0,
+    "device": {
+      "isolatedQaBundleProvisionUnavailable": true,
+      "installAttempted": false,
+      "foregroundOrSettingsChanged": false
+    },
+    "warning": "Unsigned expected; vendor ArkTS device capacity, targetSdk recommendation, module SemVer and clang argument warnings observed."
+  },
+  "fold7": {
+    "status": "passed",
+    "date": "2026-11-30T12:17:00.25Z",
+    "artifact": {
+      "bytes": 64609383,
+      "sha256": "300fc63488eddaf50010f5cf1d04b390deb7653980e0550d53f21d8f6c125051"
+    },
+    "cases": [
+      {
+        "name": "phase-1",
+        "step": 1,
+        "state": {
+          "name": "ibl-six-direction-srgb",
+          "id": 1,
+          "cube": true,
+          "cubeBytes": 384,
+          "allocatesCube": true,
+          "expected": [
+            [
+              24,
+              24,
+              106,
+              37,
+              6,
+              5
+            ],
+            [
+              72,
+              24,
+              76,
+              105,
+              25,
+              5
+            ],
+            [
+              120,
+              24,
+              65,
+              52,
+              69,
+              5
+            ],
+            [
+              24,
+              72,
+              148,
+              44,
+              52,
+              5
+            ],
+            [
+              72,
+              72,
+              35,
+              58,
+              66,
+              5
+            ],
+            [
+              120,
+              72,
+              156,
+              94,
+              68,
+              5
+            ]
+          ],
+          "recover": false
+        },
+        "contexts": 1,
+        "frames": 204,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 203,
+          "generationSampledUploadedBytes": 64,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 204,
+          "generationSampledWorldDrawCalls": 1224,
+          "generationSampledWorldTriangles": 2448,
+          "generationSampledInstancedTriangles": 408,
+          "generationSampledInstanceSectionWireBytes": 7408,
+          "generationSampledFrames": 204
+        },
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1872,
+        "residentPages": 6,
+        "uploads": 6,
+        "releases": 0,
+        "replacedPages": 0,
+        "screenSha256": "fdc5f97d14fa29c159e74e3e5c637173a7b33138cf1403016e16526ac5ee6530",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "a32729488d53e12cc7b17cced750adbc743f22eded17f07ea4d3d20cb2a7f465",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                106,
+                38,
+                6
+              ],
+              "expected": [
+                106,
+                37,
+                6
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                76,
+                105,
+                25
+              ],
+              "expected": [
+                76,
+                105,
+                25
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                64,
+                52,
+                69
+              ],
+              "expected": [
+                65,
+                52,
+                69
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                148,
+                44,
+                52
+              ],
+              "expected": [
+                148,
+                44,
+                52
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                35,
+                58,
+                66
+              ],
+              "expected": [
+                35,
+                58,
+                66
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                155,
+                94,
+                68
+              ],
+              "expected": [
+                156,
+                94,
+                68
+              ],
+              "delta": 1,
+              "tolerance": 7
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-2",
+        "step": 2,
+        "state": {
+          "name": "ibl-same-slot-replacement",
+          "id": 2,
+          "cube": true,
+          "cubeBytes": 384,
+          "allocatesCube": true,
+          "expected": [
+            [
+              24,
+              24,
+              39,
+              58,
+              86,
+              5
+            ],
+            [
+              72,
+              24,
+              76,
+              105,
+              25,
+              5
+            ],
+            [
+              120,
+              24,
+              65,
+              52,
+              69,
+              5
+            ],
+            [
+              24,
+              72,
+              148,
+              44,
+              52,
+              5
+            ],
+            [
+              72,
+              72,
+              35,
+              58,
+              66,
+              5
+            ],
+            [
+              120,
+              72,
+              156,
+              94,
+              68,
+              5
+            ]
+          ],
+          "recover": true
+        },
+        "contexts": 1,
+        "frames": 1044,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 1034,
+          "generationSampledUploadedBytes": 64,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 420,
+          "generationSampledWorldDrawCalls": 2520,
+          "generationSampledWorldTriangles": 5040,
+          "generationSampledInstancedTriangles": 840,
+          "generationSampledInstanceSectionWireBytes": 15184,
+          "generationSampledFrames": 420
+        },
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1872,
+        "residentPages": 6,
+        "uploads": 7,
+        "releases": 0,
+        "replacedPages": 1,
+        "screenSha256": "75bb6393d9ae2b64c8156971a1c583de8107637c49924f691a2f412a9412b833",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "8d1809e8a8252c7f0a1e3810296f796c09af35cbfbe92d1c358a58bc595be999",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                38,
+                58,
+                87
+              ],
+              "expected": [
+                39,
+                58,
+                86
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                76,
+                105,
+                25
+              ],
+              "expected": [
+                76,
+                105,
+                25
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                64,
+                52,
+                69
+              ],
+              "expected": [
+                65,
+                52,
+                69
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                148,
+                44,
+                52
+              ],
+              "expected": [
+                148,
+                44,
+                52
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                35,
+                58,
+                66
+              ],
+              "expected": [
+                35,
+                58,
+                66
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                155,
+                94,
+                68
+              ],
+              "expected": [
+                156,
+                94,
+                68
+              ],
+              "delta": 1,
+              "tolerance": 7
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-3",
+        "step": 3,
+        "state": {
+          "name": "ibl-material-controls",
+          "id": 3,
+          "cube": true,
+          "cubeBytes": 384,
+          "allocatesCube": true,
+          "expected": [
+            [
+              24,
+              24,
+              39,
+              58,
+              86,
+              5
+            ],
+            [
+              72,
+              24,
+              22,
+              35,
+              5,
+              5
+            ],
+            [
+              120,
+              24,
+              65,
+              52,
+              69,
+              5
+            ],
+            [
+              24,
+              72,
+              148,
+              44,
+              52,
+              5
+            ],
+            [
+              72,
+              72,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              120,
+              72,
+              165,
+              206,
+              186,
+              3
+            ]
+          ],
+          "recover": false
+        },
+        "contexts": 1,
+        "frames": 1894,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 1876,
+          "generationSampledUploadedBytes": 64,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 631,
+          "generationSampledWorldDrawCalls": 3786,
+          "generationSampledWorldTriangles": 7572,
+          "generationSampledInstancedTriangles": 1262,
+          "generationSampledInstanceSectionWireBytes": 22780,
+          "generationSampledFrames": 631
+        },
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1872,
+        "residentPages": 6,
+        "uploads": 7,
+        "releases": 0,
+        "replacedPages": 1,
+        "screenSha256": "be09628e3ed5a0cacd3ffe697139bff6d07ab5c5c2cf181dcb6477099a43e446",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "48a531140db56928e009e464db136f6181ba3261348629fdc4dd520dcbf0f7c0",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                38,
+                58,
+                87
+              ],
+              "expected": [
+                39,
+                58,
+                86
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                22,
+                35,
+                5
+              ],
+              "expected": [
+                22,
+                35,
+                5
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                64,
+                52,
+                69
+              ],
+              "expected": [
+                65,
+                52,
+                69
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                148,
+                44,
+                52
+              ],
+              "expected": [
+                148,
+                44,
+                52
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                165,
+                206,
+                186
+              ],
+              "expected": [
+                165,
+                206,
+                186
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-4",
+        "step": 4,
+        "state": {
+          "name": "ibl-zero-scene-intensity",
+          "id": 4,
+          "cube": true,
+          "cubeBytes": 384,
+          "allocatesCube": false,
+          "expected": [
+            [
+              24,
+              24,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              72,
+              24,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              120,
+              24,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              24,
+              72,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              72,
+              72,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              120,
+              72,
+              165,
+              206,
+              186,
+              3
+            ]
+          ],
+          "recover": false
+        },
+        "contexts": 1,
+        "frames": 2757,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 2727,
+          "generationSampledUploadedBytes": 64,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 841,
+          "generationSampledWorldDrawCalls": 5046,
+          "generationSampledWorldTriangles": 10092,
+          "generationSampledInstancedTriangles": 1682,
+          "generationSampledInstanceSectionWireBytes": 30340,
+          "generationSampledFrames": 841
+        },
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1872,
+        "residentPages": 6,
+        "uploads": 7,
+        "releases": 0,
+        "replacedPages": 1,
+        "screenSha256": "10f026a035426aad568e9f66ba59ed4a22b022c823679ba9d8ab925041c16017",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "558a7ab24acdfcf17d09e58ca8b0de4de828743c6e9e11d510dd5da25238474f",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                165,
+                206,
+                186
+              ],
+              "expected": [
+                165,
+                206,
+                186
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-5",
+        "step": 5,
+        "state": {
+          "name": "ibl-clear",
+          "id": 5,
+          "cube": false,
+          "cubeBytes": 0,
+          "allocatesCube": false,
+          "expected": [
+            [
+              24,
+              24,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              72,
+              24,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              120,
+              24,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              24,
+              72,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              72,
+              72,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              120,
+              72,
+              165,
+              206,
+              186,
+              3
+            ]
+          ],
+          "recover": false
+        },
+        "contexts": 1,
+        "frames": 3630,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 3589,
+          "generationSampledUploadedBytes": 64,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 1051,
+          "generationSampledWorldDrawCalls": 6306,
+          "generationSampledWorldTriangles": 12612,
+          "generationSampledInstancedTriangles": 2102,
+          "generationSampledInstanceSectionWireBytes": 37900,
+          "generationSampledFrames": 1051
+        },
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1872,
+        "residentPages": 0,
+        "uploads": 7,
+        "releases": 6,
+        "replacedPages": 1,
+        "screenSha256": "10f026a035426aad568e9f66ba59ed4a22b022c823679ba9d8ab925041c16017",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "558a7ab24acdfcf17d09e58ca8b0de4de828743c6e9e11d510dd5da25238474f",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                165,
+                206,
+                186
+              ],
+              "expected": [
+                165,
+                206,
+                186
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-6",
+        "step": 6,
+        "state": {
+          "name": "ibl-linear-mips",
+          "id": 6,
+          "cube": true,
+          "cubeBytes": 504,
+          "allocatesCube": true,
+          "expected": [
+            [
+              24,
+              24,
+              143,
+              122,
+              80,
+              5
+            ],
+            [
+              72,
+              24,
+              51,
+              63,
+              25,
+              5
+            ],
+            [
+              120,
+              24,
+              111,
+              119,
+              116,
+              5
+            ],
+            [
+              24,
+              72,
+              183,
+              107,
+              106,
+              5
+            ],
+            [
+              72,
+              72,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              120,
+              72,
+              165,
+              206,
+              186,
+              3
+            ]
+          ],
+          "recover": true
+        },
+        "contexts": 1,
+        "frames": 4478,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 4464,
+          "generationSampledUploadedBytes": 64,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 1261,
+          "generationSampledWorldDrawCalls": 7566,
+          "generationSampledWorldTriangles": 15132,
+          "generationSampledInstancedTriangles": 2522,
+          "generationSampledInstanceSectionWireBytes": 45460,
+          "generationSampledFrames": 1261
+        },
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 1872,
+        "residentPages": 6,
+        "uploads": 13,
+        "releases": 6,
+        "replacedPages": 1,
+        "screenSha256": "22429fa50606a7ad72f3af8654c77aa7abc6312c571c4cde8657803a8356197c",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "3c552c4d2fdf6e8a169051e87b59a16f5439671e34e96e84d1ec61ef455daa98",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                143,
+                122,
+                80
+              ],
+              "expected": [
+                143,
+                122,
+                80
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                51,
+                63,
+                25
+              ],
+              "expected": [
+                51,
+                63,
+                25
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                111,
+                119,
+                115
+              ],
+              "expected": [
+                111,
+                119,
+                116
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                183,
+                107,
+                106
+              ],
+              "expected": [
+                183,
+                107,
+                106
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                165,
+                206,
+                186
+              ],
+              "expected": [
+                165,
+                206,
+                186
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-6-recovery",
+        "step": 6,
+        "state": {
+          "name": "ibl-linear-mips",
+          "id": 6,
+          "cube": true,
+          "cubeBytes": 504,
+          "allocatesCube": true,
+          "expected": [
+            [
+              24,
+              24,
+              143,
+              122,
+              80,
+              5
+            ],
+            [
+              72,
+              24,
+              51,
+              63,
+              25,
+              5
+            ],
+            [
+              120,
+              24,
+              111,
+              119,
+              116,
+              5
+            ],
+            [
+              24,
+              72,
+              183,
+              107,
+              106,
+              5
+            ],
+            [
+              72,
+              72,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              120,
+              72,
+              165,
+              206,
+              186,
+              3
+            ]
+          ],
+          "recover": true
+        },
+        "contexts": 2,
+        "frames": 5001,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 3744,
+        "residentPages": 6,
+        "uploads": 19,
+        "releases": 12,
+        "replacedPages": 1,
+        "screenSha256": "22429fa50606a7ad72f3af8654c77aa7abc6312c571c4cde8657803a8356197c",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "3c552c4d2fdf6e8a169051e87b59a16f5439671e34e96e84d1ec61ef455daa98",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                143,
+                122,
+                80
+              ],
+              "expected": [
+                143,
+                122,
+                80
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                51,
+                63,
+                25
+              ],
+              "expected": [
+                51,
+                63,
+                25
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                111,
+                119,
+                115
+              ],
+              "expected": [
+                111,
+                119,
+                116
+              ],
+              "delta": 1,
+              "tolerance": 7
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                183,
+                107,
+                106
+              ],
+              "expected": [
+                183,
+                107,
+                106
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                165,
+                206,
+                186
+              ],
+              "expected": [
+                165,
+                206,
+                186
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-7",
+        "step": 7,
+        "state": {
+          "name": "ibl-row-orientation",
+          "id": 7,
+          "cube": true,
+          "cubeBytes": 384,
+          "allocatesCube": true,
+          "expected": [
+            [
+              24,
+              24,
+              131,
+              115,
+              99,
+              5
+            ],
+            [
+              72,
+              24,
+              34,
+              57,
+              42,
+              5
+            ],
+            [
+              120,
+              24,
+              110,
+              106,
+              109,
+              5
+            ],
+            [
+              24,
+              72,
+              170,
+              89,
+              134,
+              5
+            ],
+            [
+              72,
+              72,
+              0,
+              0,
+              0,
+              5
+            ],
+            [
+              120,
+              72,
+              165,
+              206,
+              186,
+              3
+            ]
+          ],
+          "recover": true
+        },
+        "contexts": 2,
+        "frames": 5863,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 5842,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 211,
+          "generationSampledWorldDrawCalls": 1266,
+          "generationSampledWorldTriangles": 2532,
+          "generationSampledInstancedTriangles": 422,
+          "generationSampledInstanceSectionWireBytes": 7596,
+          "generationSampledFrames": 211
+        },
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 3744,
+        "residentPages": 6,
+        "uploads": 21,
+        "releases": 12,
+        "replacedPages": 3,
+        "screenSha256": "d79a695c3b4dc806bf585f864c78d1a93b92334a6e380f67b58fad83d4ffdbb4",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "66f07b495df998d79aa4fce9316057d80ef037674e1a041a95a299ffc56fe8a2",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                131,
+                115,
+                99
+              ],
+              "expected": [
+                131,
+                115,
+                99
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                34,
+                57,
+                42
+              ],
+              "expected": [
+                34,
+                57,
+                42
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                110,
+                106,
+                109
+              ],
+              "expected": [
+                110,
+                106,
+                109
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                170,
+                89,
+                134
+              ],
+              "expected": [
+                170,
+                89,
+                134
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 7
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                165,
+                206,
+                186
+              ],
+              "expected": [
+                165,
+                206,
+                186
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ]
+        }
+      },
+      {
+        "name": "phase-8",
+        "step": 8,
+        "state": {
+          "name": "ibl-final-clear",
+          "id": 8,
+          "cube": false,
+          "cubeBytes": 0,
+          "allocatesCube": false,
+          "expected": [
+            [
+              24,
+              24,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              72,
+              24,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              120,
+              24,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              24,
+              72,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              72,
+              72,
+              0,
+              0,
+              0,
+              2
+            ],
+            [
+              120,
+              72,
+              165,
+              206,
+              186,
+              3
+            ]
+          ],
+          "recover": false
+        },
+        "contexts": 2,
+        "frames": 6710,
+        "world": {
+          "residentGpuBytes": 64,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 12,
+          "instancedTriangles": 2,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 6698,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 421,
+          "generationSampledWorldDrawCalls": 2526,
+          "generationSampledWorldTriangles": 5052,
+          "generationSampledInstancedTriangles": 842,
+          "generationSampledInstanceSectionWireBytes": 15156,
+          "generationSampledFrames": 421
+        },
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 3744,
+        "residentPages": 0,
+        "uploads": 21,
+        "releases": 18,
+        "replacedPages": 3,
+        "screenSha256": "035bea3107c80fe0bc3c3315a7e47aad39d8a782250f63a5613d0240002e5a90",
+        "sample": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "558a7ab24acdfcf17d09e58ca8b0de4de828743c6e9e11d510dd5da25238474f",
+          "probes": [
+            {
+              "x": 24,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 72,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 120,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 72,
+              "y": 72,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 120,
+              "y": 72,
+              "actual": [
+                165,
+                206,
+                186
+              ],
+              "expected": [
+                165,
+                206,
+                186
+              ],
+              "delta": 0,
+              "tolerance": 5
+            }
+          ]
+        }
+      }
+    ],
+    "health": [
+      {
+        "at": "2026-11-30T12:17:01.024Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:17:22.407Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:17:44.918Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      }
+    ],
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true,
+      "input": "Android shell injected taps, not human input"
+    },
+    "artifactIdentity": {
+      "script": {
+        "bytes": 503708,
+        "sha256": "7c30128fb76661e0da41935f47a46bc422173ee2fb8845529adb79d0678337bf"
+      },
+      "apk": {
+        "bytes": 64609383,
+        "sha256": "300fc63488eddaf50010f5cf1d04b390deb7653980e0550d53f21d8f6c125051"
+      },
+      "aar": {
+        "bytes": 17746389,
+        "sha256": "3d136553adf73487b8d20ecf095a82b7a9fd60befad52047eddc9c740b85618e"
+      }
+    }
+  },
+  "retainedFailedRuns": [
+    {
+      "scope": "Initial actual Android renderer bridge",
+      "error": "java.lang.IllegalArgumentException: Invalid World3D composable draw table",
+      "fix": "Java WFX1 IBL lane gate, six face texture-role visits, renderer version 13. Actual failing then passing JDK replay regression.",
+      "uploads": 6,
+      "apk": "0fd10a723116618d19f92394a45c6e1d3a2377bf72315a466d0090e1b44411b5",
+      "releases": 6
+    },
+    {
+      "scope": "Rebuilt Android fixture",
+      "fix": "QA-only currentPages callback instead of a fixed initial pages snapshot. Reused identical final AAR.",
+      "before": {
+        "x": 24,
+        "y": 24,
+        "actual": [
+          106,
+          38,
+          6
+        ],
+        "expected": [
+          106,
+          37,
+          6
+        ],
+        "delta": 1,
+        "tolerance": 7
+      },
+      "failure": "AssertionError [ERR_ASSERTION]: phase-2 analytical colors",
+      "apk": "d12fd161ec991abddf5bdb1cb082592dc213adcc41cb06e5cd4c4a3bb9631b78",
+      "after": {
+        "x": 24,
+        "y": 24,
+        "actual": [
+          106,
+          38,
+          6
+        ],
+        "expected": [
+          39,
+          58,
+          86
+        ],
+        "delta": 80,
+        "tolerance": 7
+      }
+    }
+  ],
+  "tests": {
+    "node": 294,
+    "skippedWithoutEsbuild": 6,
+    "rust": 114,
+    "javaReplay": "passed after initially failing IBL Java bridge regression",
+    "review": "common decoder, native GLES/Metal transactional ownership, Java packet gate independently reviewed."
+  }
+}
