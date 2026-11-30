@@ -1,17 +1,68 @@
 // SPDX-License-Identifier: Apache-2.0
 // Browser-only reference adapters. No browser API is installed in a native host.
 import {createImageData2D} from '@egret/engine';
+import {RenderTarget3D,Scene3D,createScreenLayer3D,createOrthographicCamera3D} from '@egret/engine/world3d';
 import {createPlayerStorage} from '../../project/player-storage.mjs';
 import {createBrowserProjectAssets} from './browser-assets.mjs';
 
 /** The portable encoder and the reference presenter use the same logical buffer aspect. */
-export function drawReferenceWorld(renderer,view,project) {
+export function drawReferenceWorld(renderer,view,project,output) {
   // The game's live camera may change between ticks. Set aspect before each
   // render, never from CSS display size or the device pixel ratio.
   view.camera.aspect=project.width/project.height;
+  if(output)return output.render(renderer,view);
   renderer.render(view.scene,view.camera);
+  return {world:{...renderer.info}};
 }
 
+/** This comparison option is not a change to the engine's direct-canvas defaults. */
+export function referenceWorldOutput(value,backend,worldMode) {
+  if(value===null||value===undefined||value==='direct')return 'direct';
+  if(value!=='linear-srgb'||backend!=='webgl2'||!worldMode)
+    throw new RangeError('Reference linear-sRGB output requires a World3D WebGL2 scene');
+  return value;
+}
+
+/** The standard offscreen RGBA8 World3D target is an sRGB attachment. Its
+ * fragment output and blending stay linear just like native GLES, after the
+ * per-material tone map. Resolve through the existing public screen layer
+ * without readback, a second tone map, or a second context.
+ */
+export function createReferenceLinearWorldOutput(project) {
+  const target=new RenderTarget3D(project.width,project.height,{name:'reference-linear-srgb',format:'rgba8',magFilter:'nearest',minFilter:'nearest'});
+  const scene=new Scene3D(),camera=createOrthographicCamera3D({height:2,aspect:project.width/project.height});
+  let layer;
+  try{
+    layer=createScreenLayer3D(target,{order:'underlay',autoUpdate:false,topRowFirst:false});
+    scene.addChild(layer);
+  }catch(error){layer?.dispose();target.dispose();throw error;}
+  return Object.freeze({
+    render(renderer,view){
+      if(renderer.postProcess.enabled)throw Error('Reference linear-sRGB output requires the non-post scene path');
+      if(!renderer.render(view.scene,view.camera,target))throw Error('Reference linear-sRGB scene draw unavailable');
+      const world={...renderer.info};
+      const {toneMapping,shadowsEnabled}=renderer;
+      try{
+        renderer.toneMapping='none';renderer.shadowsEnabled=false;
+        if(!renderer.render(scene,camera))throw Error('Reference linear-sRGB presentation unavailable');
+        return {world,resolve:{...renderer.info}};
+      }finally{renderer.toneMapping=toneMapping;renderer.shadowsEnabled=shadowsEnabled;}
+    },
+    dispose(){try{layer.dispose();}finally{target.dispose();}}
+  });
+}
+
+/** Optional reference-only atlas override; renderer defaults stay unchanged. */
+export function referenceShadowAtlasSize(value) {
+  if(value===null||value===undefined)return undefined;
+  if(!['256','512','1024','2048','4096'].includes(value))throw new RangeError('Choose a supported reference shadow atlas size');
+  return Number(value);
+}
+
+/** Fit the stage to the visible mobile viewport while preserving logical aspect. */
+export function referenceStageHeight(project) {
+  return 'min(100dvh, calc(100vw * '+project.height/project.width+'))';
+}
 async function readLarge(assets,name,signal) {
   const parts=[];let size=0;
   for await(const part of assets.readChunks(name,signal)) {

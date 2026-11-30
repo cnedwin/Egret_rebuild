@@ -147,3 +147,7 @@ The same deterministic raster, original-source/private-asset and hardware-perfor
 The independently negotiated native surface lanes now reach E3DB v16: v15 UV transform and v16 world-space billboards. The bounded shared encoder and decoder reject unsupported stream, sampler, and billboard combinations instead of dropping authored material information. [Native UV and billboard contract](rsdk-native-uv-billboard-contract.md).
 
 The independent project packet profiles now include exact affine rectangle clipping (v7, `ui.affineClip`) and two-color materials plus Screen blend (v8, `ui.spineTintScreen`). Both follow the public captured display tree; EGR8 with a nonempty clip table requires both capability probes. Native GLES3 and Metal retain older packet formats and painter order, with no additional page owner. [Affine clipping](rsdk-native-affine-clip.md) · [Two-color and Screen](rsdk-native-spine-tint.md). These are scoped renderer capabilities, not complete commercial Spine, arbitrary path, static layer, or physical iOS/HarmonyOS acceptance.
+
+## R6 controlled quality and performance
+
+The [native controlled baseline](rsdk-native-performance-baseline.md) records same-source physical Fold7 observations, separate host timing domains, the retained invalid-quality counterexample, and explicit unavailable presented/GPU/energy metrics. It does not qualify the entire original game or all platforms.

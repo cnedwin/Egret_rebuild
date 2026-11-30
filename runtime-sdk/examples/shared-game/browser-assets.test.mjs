@@ -108,3 +108,50 @@ test('shared browser World3D uses the native logical aspect before every render'
   drawReferenceWorld(renderer,{scene,camera:perspective},project);
   assert.equal(draws,3);
 });
+test('reference benchmark quality options are explicit and mobile stage fits dynamic viewport',async()=>{
+  const {referenceShadowAtlasSize,referenceStageHeight}=await import('./browser-host.mjs');
+  assert.equal(referenceShadowAtlasSize(null),undefined);
+  assert.equal(referenceShadowAtlasSize('1024'),1024);
+  for(const invalid of ['0','1024.0','NaN','2049','8192',' 1024'])assert.throws(()=>referenceShadowAtlasSize(invalid),RangeError);
+  assert.equal(referenceStageHeight({width:960,height:540}),'min(100dvh, calc(100vw * 0.5625))');
+});
+
+test('reference linear-sRGB comparison is opt-in, GPU-resolves an owned target, and restores renderer policy',async()=>{
+  const {drawReferenceWorld,referenceWorldOutput,createReferenceLinearWorldOutput}=await import('./browser-host.mjs');
+  const {Scene3D,createPerspectiveCamera3D}=await import('@egret/engine/world3d');
+  assert.equal(referenceWorldOutput(null,'webgl2',true),'direct');
+  assert.equal(referenceWorldOutput('linear-srgb','webgl2',true),'linear-srgb');
+  for(const mode of ['LINEAR','', 'linear'])assert.throws(()=>referenceWorldOutput(mode,'webgl2',true),RangeError);
+  assert.throws(()=>referenceWorldOutput('linear-srgb','webgpu',true),RangeError);
+  assert.throws(()=>referenceWorldOutput('linear-srgb','webgl2',false),RangeError);
+  const project={width:960,height:540};
+  const scene=new Scene3D(),camera=createPerspectiveCamera3D();
+  const output=createReferenceLinearWorldOutput(project);
+  let target,resolveLayer,throwResolve=false,calls=0;
+  const renderer={toneMapping:'aces',shadowsEnabled:true,postProcess:{enabled:false},info:{drawCalls:0,triangles:0},
+    render(s,c,t){
+      calls++;
+      if(s===scene){
+        assert.equal(c,camera);assert.equal(c.aspect,960/540);assert.equal(t.format,'rgba8');
+        assert.equal(t.texture.colorSpace,'srgb');assert.equal(t.width,960);assert.equal(t.height,540);
+        assert.equal(renderer.shadowsEnabled,true);target=t;this.info={drawCalls:5,triangles:22};return true;
+      }
+      assert.equal(t,undefined);assert.equal(renderer.shadowsEnabled,false);
+      assert.equal(renderer.toneMapping,'none');resolveLayer=s.children[0];
+      assert.equal(resolveLayer.texture.source,target);
+      assert.equal(resolveLayer.texture.colorSpace,'srgb');assert.equal(resolveLayer.texture.flipY,false);
+      assert.equal(resolveLayer.material.toneMapped,false);assert.equal(resolveLayer.material.depthWrite,false);
+      if(throwResolve)throw Error('resolve failed');
+      this.info={drawCalls:1,triangles:2};return true;
+    }
+  };
+  const result=drawReferenceWorld(renderer,{scene,camera},project,output);
+  assert.deepEqual(result,{world:{drawCalls:5,triangles:22},resolve:{drawCalls:1,triangles:2}});
+  assert.equal(renderer.shadowsEnabled,true);assert.equal(renderer.toneMapping,'aces');
+  throwResolve=true;assert.throws(()=>drawReferenceWorld(renderer,{scene,camera},project,output),/resolve failed/);
+  assert.equal(renderer.shadowsEnabled,true);assert.equal(renderer.toneMapping,'aces');
+  renderer.postProcess.enabled=true;
+  assert.throws(()=>drawReferenceWorld(renderer,{scene,camera},project,output),/post/i);
+  assert.equal(calls,4);
+  output.dispose();assert(target.isDisposed);assert(resolveLayer.texture.isDisposed);
+});

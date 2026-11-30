@@ -1,0 +1,1865 @@
+{
+  "date": "2026-11-30",
+  "scope": "Controlled same-source FPS representative route, not the full game, not a whole-device energy or GPU presentation benchmark.",
+  "source": {
+    "nativeEngine": "a3f0c15f47de2b32b0e1d95dce7d5c8f94017def",
+    "fpsDemo": "d0e3e2a7fd3683af1646480c60233fcad5bd26b1",
+    "sameGameSourceSha256": "b7e67bb57435e6e87cb1d1ca250ae5844def464b7baf88e1affa816928831912",
+    "nativeGameBundleSha256": "fd8025d4c3f292fc2a871efabdf8362d5631022cc3ab552e7510c258c4fa9515",
+    "browserBundleSha256": "c53adafe8ec81acca28fe24001f4772796b4b04b0cb87833ad1dfce47a635531",
+    "nativeAar": {
+      "bytes": 17776469,
+      "sha256": "350ad843eb72531f40b400077dff1068faff117b78ad7684473dd3f35eee8e36"
+    },
+    "qaApk": {
+      "bytes": 66754014,
+      "sha256": "c74d037471caa8bd4a48264dc7ca8b85619a5e55cc137d13fee8bc3e80e2c47a"
+    },
+    "publicPreparation": {
+      "status": "passed",
+      "sourcePin": "d0e3e2a7fd3683af1646480c60233fcad5bd26b1",
+      "files": [
+        {
+          "name": "barrel.egret-model",
+          "mode": "same bytes",
+          "verified": true,
+          "physicalFixtureSha256": "23510f836af70c272a0b9ebbfc2000bbc75f673aa8184d4cfd956e2bbe57a613",
+          "publicPreparationSha256": "23510f836af70c272a0b9ebbfc2000bbc75f673aa8184d4cfd956e2bbe57a613"
+        },
+        {
+          "name": "asset-models.mjs",
+          "mode": "same bytes",
+          "verified": true,
+          "physicalFixtureSha256": "52d44a380e0d85714a01850c2bc35659f9f8f601aa45a87c656c32a18560667a",
+          "publicPreparationSha256": "52d44a380e0d85714a01850c2bc35659f9f8f601aa45a87c656c32a18560667a"
+        },
+        {
+          "name": "project.json",
+          "mode": "parsed ordered fields",
+          "verified": true,
+          "physicalFixtureSha256": "95fb179cc6502758c3fa34c0cbd6980060c0cd64dbe75dd28b3c6b322ddb7684",
+          "publicPreparationSha256": "deb06d0d961838d0c6a8198b646bb15f2fcd2ddf9cb67cfe7bf98e86d2320977"
+        },
+        {
+          "name": "performance.mjs",
+          "mode": "same executable source ignoring comment lines",
+          "verified": true,
+          "physicalFixtureSha256": "b7e67bb57435e6e87cb1d1ca250ae5844def464b7baf88e1affa816928831912",
+          "publicPreparationSha256": "35dd96e130a16080a4746fc7239ae24f19d47833fbe1b8a55446bebe5372668d"
+        },
+        {
+          "name": "performance-main.mjs",
+          "mode": "same bytes",
+          "verified": true,
+          "physicalFixtureSha256": "a4b7c3a66b3f0fc05ba5594b5a15a1a4ea9dce413b6f65edf06ba6f0188eb62e",
+          "publicPreparationSha256": "a4b7c3a66b3f0fc05ba5594b5a15a1a4ea9dce413b6f65edf06ba6f0188eb62e"
+        }
+      ]
+    }
+  },
+  "quality": {
+    "logicalBuffer": [
+      960,
+      540
+    ],
+    "cameraAspect": 1.7777777777777777,
+    "shadowTexelsPerLight": 512,
+    "browserAtlas": 1024,
+    "nativeShadowTarget": 512,
+    "browserLayers": 2,
+    "nativeLayerTarget": 1,
+    "mainViewDraws": 8,
+    "mainViewTriangles": 189656,
+    "orbitSeconds": 16,
+    "features": [
+      "original FPS barrel GLB",
+      "opaque instancing",
+      "alpha cutout",
+      "transparent and additive materials",
+      "directional and point lighting",
+      "fog",
+      "PBR emission and AO",
+      "directional shadow",
+      "shared HUD"
+    ],
+    "visibleStageFit": true,
+    "crossHostPixelsExact": false,
+    "reason": "Same authored framing/materials/shadow/visibility; direct browser blends tone-mapped encoded RGB, native blends linear values into an SRGB8_ALPHA8 attachment. Not photometrically equal."
+  },
+  "desktop": {
+    "browser": "158.0.4370.45",
+    "physicalGpu": "RTX 5090 Laptop",
+    "rows": [
+      {
+        "backend": "webgl2",
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "status": "passed",
+        "canvas": [
+          [
+            960,
+            540
+          ],
+          [
+            960,
+            540
+          ]
+        ],
+        "mainView": {
+          "drawCalls": 8,
+          "triangles": 189656,
+          "geometries": 6,
+          "textures": 7
+        },
+        "callbackP95Ms": 4.300000000000182,
+        "frameCounterDelta": 694,
+        "elapsedMs": 6001.100000023842
+      },
+      {
+        "backend": "webgpu",
+        "adapter": {
+          "vendor": "nvidia",
+          "architecture": "blackwell"
+        },
+        "status": "passed",
+        "canvas": [
+          [
+            960,
+            540
+          ],
+          [
+            960,
+            540
+          ]
+        ],
+        "mainView": {
+          "drawCalls": 8,
+          "triangles": 189656,
+          "geometries": 6,
+          "textures": 7
+        },
+        "callbackP95Ms": 4.299999999999727,
+        "frameCounterDelta": 1287,
+        "elapsedMs": 6001.5
+      }
+    ],
+    "linearOutput": {
+      "scope": "Physical RTX WebGL2 direct versus optional existing SRGB render target and GPU resolve. No CPU readback or photometric equality claim for every pixel.",
+      "bundleSha256": "44d1532b59789447da9a80b5b5613d29134a1f51e5d0d5ab566e7e3de0f5e4f9",
+      "rows": [
+        {
+          "output": "direct",
+          "status": "passed",
+          "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "renderer": null
+        },
+        {
+          "output": "linear-srgb",
+          "status": "passed",
+          "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "renderer": null
+        }
+      ],
+      "fixedNormalizedProbes": {
+        "hud-green": {
+          "direct": [
+            54,
+            163,
+            73
+          ],
+          "linear-srgb": [
+            54,
+            163,
+            73
+          ],
+          "fold7-browser": [
+            54,
+            163,
+            73
+          ],
+          "fold7-native": [
+            54,
+            163,
+            73
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 0
+        },
+        "background": {
+          "direct": [
+            44,
+            56,
+            69
+          ],
+          "linear-srgb": [
+            44,
+            56,
+            69
+          ],
+          "fold7-browser": [
+            44,
+            56,
+            69
+          ],
+          "fold7-native": [
+            44,
+            56,
+            69
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 0
+        },
+        "pink-panel": {
+          "direct": [
+            255,
+            213,
+            216
+          ],
+          "linear-srgb": [
+            238,
+            186,
+            196
+          ],
+          "fold7-browser": [
+            255,
+            213,
+            217
+          ],
+          "fold7-native": [
+            237,
+            186,
+            195
+          ],
+          "linearVsDirectMax": 27,
+          "linearVsAndroidNativeMax": 1
+        },
+        "white-panel": {
+          "direct": [
+            225,
+            229,
+            236
+          ],
+          "linear-srgb": [
+            225,
+            229,
+            236
+          ],
+          "fold7-browser": [
+            225,
+            229,
+            236
+          ],
+          "fold7-native": [
+            225,
+            229,
+            236
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 0
+        },
+        "blue-panel": {
+          "direct": [
+            204,
+            218,
+            234
+          ],
+          "linear-srgb": [
+            204,
+            218,
+            234
+          ],
+          "fold7-browser": [
+            204,
+            218,
+            234
+          ],
+          "fold7-native": [
+            204,
+            218,
+            234
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 0
+        },
+        "floor-left": {
+          "direct": [
+            224,
+            224,
+            234
+          ],
+          "linear-srgb": [
+            224,
+            224,
+            234
+          ],
+          "fold7-browser": [
+            224,
+            224,
+            234
+          ],
+          "fold7-native": [
+            224,
+            223,
+            234
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 1
+        },
+        "floor-right": {
+          "direct": [
+            239,
+            226,
+            235
+          ],
+          "linear-srgb": [
+            239,
+            226,
+            235
+          ],
+          "fold7-browser": [
+            239,
+            226,
+            235
+          ],
+          "fold7-native": [
+            239,
+            226,
+            235
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 0
+        },
+        "bottom-cyan": {
+          "direct": [
+            57,
+            185,
+            219
+          ],
+          "linear-srgb": [
+            57,
+            185,
+            219
+          ],
+          "fold7-browser": [
+            57,
+            185,
+            219
+          ],
+          "fold7-native": [
+            57,
+            185,
+            219
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 0
+        },
+        "crate-barrel": {
+          "direct": [
+            59,
+            99,
+            143
+          ],
+          "linear-srgb": [
+            59,
+            99,
+            143
+          ],
+          "fold7-browser": [
+            59,
+            100,
+            143
+          ],
+          "fold7-native": [
+            57,
+            98,
+            142
+          ],
+          "linearVsDirectMax": 0,
+          "linearVsAndroidNativeMax": 2
+        }
+      }
+    }
+  },
+  "fold7": {
+    "model": "SM-F966U1",
+    "os": "Android 17",
+    "chrome": "158.0.8127.44",
+    "physical": true,
+    "usbPowered": true,
+    "unattendedInjectedInput": true,
+    "status": "short-paired-complete",
+    "short": [
+      {
+        "phase": "A1",
+        "backend": "browser",
+        "seconds": 45,
+        "frameCounterDelta": 2724,
+        "browserRafP95Ms": 16.69999999999709,
+        "nativeCPU": null,
+        "nativeVm": null,
+        "bridgeGeometryBatchBytes": null,
+        "nativeWorld": null,
+        "packagePssBeforeKiB": 231103,
+        "packagePssAfterKiB": 220545,
+        "thermalBefore": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.7, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=29.9, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=32.0, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.3, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.1, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.0, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.8, mType=4, mName=USB, mStatus=0}"
+        ],
+        "thermalAfter": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.0, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=30.0, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=31.7, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.0, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.2, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.0, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.7, mType=4, mName=USB, mStatus=0}"
+        ],
+        "presentedCount": 0,
+        "presentedP95Ms": null,
+        "traceDrawDelta": 1811,
+        "traceObservedMs": 30022,
+        "frameTimeline": {
+          "status": "unavailable",
+          "traceBytes": 860046,
+          "traceSha256": "747b4f056300ec96a96ef89068d3e48d9a8c242ab8353ff40c7d8eeaa1f045b2",
+          "actualRows": 3615,
+          "sourceDiagnostics": {
+            "actualRows": 3615,
+            "labeledRows": 1807,
+            "anySurfaceViewLabelRows": 0,
+            "targetPackageSubstringRows": 1807,
+            "targetLabeledSurfaceViewRows": 0,
+            "namedProcessRows": 0,
+            "exactTargetProcessOwnerRows": 0,
+            "exactOwnedSurfaceViewRows": 0
+          },
+          "qualificationReasons": [
+            "No actual process-owned SurfaceView for the exact target package in the measurement window.",
+            "No process names were captured for actual timeline rows; strict process ownership cannot be proven.",
+            "Target package-labeled rows exist but none identify a SurfaceView; general activity/display rows were not substituted."
+          ],
+          "presentationIntervals": null
+        }
+      },
+      {
+        "phase": "B1",
+        "backend": "native",
+        "seconds": 45,
+        "frameCounterDelta": 5478,
+        "browserRafP95Ms": null,
+        "nativeCPU": {
+          "scope": "First bounded CPU submission trace at measurement start (30 warmup, up to180 samples), not full-window presentation",
+          "samples": 180,
+          "submittedIntervalUsP95": 9921,
+          "dispatchToEnqueueUsP95": 1685,
+          "enqueueToCallbackUsP95": 1009,
+          "generationUsP95": 1353,
+          "copyUsP95": 38
+        },
+        "nativeVm": {
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "intl": false
+        },
+        "bridgeGeometryBatchBytes": 669492,
+        "nativeWorld": {
+          "residentGpuBytes": 1024,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 2,
+          "worldDrawCalls": 11,
+          "worldTriangles": 379302,
+          "instancedTriangles": 379264,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 2065,
+          "generationSampledUploadedBytes": 1024,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 872,
+          "generationSampledWorldDrawCalls": 4796,
+          "generationSampledWorldTriangles": 165375672,
+          "generationSampledInstancedTriangles": 165359104,
+          "generationSampledInstanceSectionWireBytes": 16720,
+          "generationSampledFrames": 436
+        },
+        "packagePssBeforeKiB": 177971,
+        "packagePssAfterKiB": 206018,
+        "thermalBefore": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.0, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=30.0, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=31.8, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.1, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.3, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.0, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.7, mType=4, mName=USB, mStatus=0}"
+        ],
+        "thermalAfter": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.1, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=30.1, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=31.9, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.2, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.4, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.1, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.8, mType=4, mName=USB, mStatus=0}"
+        ],
+        "presentedCount": 0,
+        "presentedP95Ms": null,
+        "traceDrawDelta": 3625,
+        "traceObservedMs": 30047,
+        "frameTimeline": {
+          "status": "unavailable",
+          "traceBytes": 639436,
+          "traceSha256": "1d06fdbdb885d297ba51a4a80156e988366e047976199b42245ec8c451d52dc5",
+          "actualRows": 3618,
+          "sourceDiagnostics": {
+            "actualRows": 3618,
+            "labeledRows": 1,
+            "anySurfaceViewLabelRows": 0,
+            "targetPackageSubstringRows": 0,
+            "targetLabeledSurfaceViewRows": 0,
+            "namedProcessRows": 0,
+            "exactTargetProcessOwnerRows": 0,
+            "exactOwnedSurfaceViewRows": 0
+          },
+          "qualificationReasons": [
+            "No actual process-owned SurfaceView for the exact target package in the measurement window.",
+            "No process names were captured for actual timeline rows; strict process ownership cannot be proven.",
+            "No target package-labeled SurfaceFrame rows; display timeline alone cannot establish app ownership."
+          ],
+          "presentationIntervals": null
+        }
+      },
+      {
+        "phase": "B2",
+        "backend": "native",
+        "seconds": 45,
+        "frameCounterDelta": 5482,
+        "browserRafP95Ms": null,
+        "nativeCPU": {
+          "scope": "First bounded CPU submission trace at measurement start (30 warmup, up to180 samples), not full-window presentation",
+          "samples": 180,
+          "submittedIntervalUsP95": 9958,
+          "dispatchToEnqueueUsP95": 1765,
+          "enqueueToCallbackUsP95": 1038,
+          "generationUsP95": 1365,
+          "copyUsP95": 70
+        },
+        "nativeVm": {
+          "scriptHost": "trimmed",
+          "vmVersion": "15.8.62.52",
+          "intl": false
+        },
+        "bridgeGeometryBatchBytes": 669492,
+        "nativeWorld": {
+          "residentGpuBytes": 1024,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 2,
+          "worldDrawCalls": 11,
+          "worldTriangles": 379302,
+          "instancedTriangles": 379264,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 2060,
+          "generationSampledUploadedBytes": 1024,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 874,
+          "generationSampledWorldDrawCalls": 4807,
+          "generationSampledWorldTriangles": 165754974,
+          "generationSampledInstancedTriangles": 165738368,
+          "generationSampledInstanceSectionWireBytes": 16756,
+          "generationSampledFrames": 437
+        },
+        "packagePssBeforeKiB": 188785,
+        "packagePssAfterKiB": 214739,
+        "thermalBefore": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.9, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=30.1, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=32.2, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.5, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.5, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.2, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.8, mType=4, mName=USB, mStatus=0}"
+        ],
+        "thermalAfter": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.3, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=30.2, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=32.1, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.4, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.6, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.3, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.8, mType=4, mName=USB, mStatus=0}"
+        ],
+        "presentedCount": 0,
+        "presentedP95Ms": null,
+        "traceDrawDelta": 3628,
+        "traceObservedMs": 30066,
+        "frameTimeline": {
+          "status": "unavailable",
+          "traceBytes": 634637,
+          "traceSha256": "fb24322e9e83a10d4bb60ab50060c5a05ada3daef9d08bc2bfa7339ec69bb5bf",
+          "actualRows": 3619,
+          "sourceDiagnostics": {
+            "actualRows": 3619,
+            "labeledRows": 1,
+            "anySurfaceViewLabelRows": 0,
+            "targetPackageSubstringRows": 0,
+            "targetLabeledSurfaceViewRows": 0,
+            "namedProcessRows": 0,
+            "exactTargetProcessOwnerRows": 0,
+            "exactOwnedSurfaceViewRows": 0
+          },
+          "qualificationReasons": [
+            "No actual process-owned SurfaceView for the exact target package in the measurement window.",
+            "No process names were captured for actual timeline rows; strict process ownership cannot be proven.",
+            "No target package-labeled SurfaceFrame rows; display timeline alone cannot establish app ownership."
+          ],
+          "presentationIntervals": null
+        }
+      },
+      {
+        "phase": "A2",
+        "backend": "browser",
+        "seconds": 45,
+        "frameCounterDelta": 2729,
+        "browserRafP95Ms": 16.70000000001164,
+        "nativeCPU": null,
+        "nativeVm": null,
+        "bridgeGeometryBatchBytes": null,
+        "nativeWorld": null,
+        "packagePssBeforeKiB": 213013,
+        "packagePssAfterKiB": 208027,
+        "thermalBefore": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.3, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=30.2, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=32.1, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.4, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.6, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.3, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.9, mType=4, mName=USB, mStatus=0}"
+        ],
+        "thermalAfter": [
+          "Thermal Status: 0",
+          "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+          "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=32.2, mType=0, mName=AP, mStatus=0}",
+          "Temperature{mValue=30.3, mType=2, mName=BAT, mStatus=0}",
+          "Temperature{mValue=32.0, mType=12, mName=CP, mStatus=0}",
+          "Temperature{mValue=32.3, mType=5, mName=PA, mStatus=0}",
+          "Temperature{mValue=33.6, mType=3, mName=SKIN, mStatus=0}",
+          "Temperature{mValue=30.3, mType=2, mName=SUBBAT, mStatus=0}",
+          "Temperature{mValue=29.9, mType=4, mName=USB, mStatus=0}"
+        ],
+        "presentedCount": 0,
+        "presentedP95Ms": null,
+        "traceDrawDelta": 1820,
+        "traceObservedMs": 30182,
+        "frameTimeline": {
+          "status": "unavailable",
+          "traceBytes": 856394,
+          "traceSha256": "fc50c1cf13fc6f7a555d9e6c4890917c977614b6494244c659aafd0ce61f22d4",
+          "actualRows": 3615,
+          "sourceDiagnostics": {
+            "actualRows": 3615,
+            "labeledRows": 1807,
+            "anySurfaceViewLabelRows": 0,
+            "targetPackageSubstringRows": 1806,
+            "targetLabeledSurfaceViewRows": 0,
+            "namedProcessRows": 0,
+            "exactTargetProcessOwnerRows": 0,
+            "exactOwnedSurfaceViewRows": 0
+          },
+          "qualificationReasons": [
+            "No actual process-owned SurfaceView for the exact target package in the measurement window.",
+            "No process names were captured for actual timeline rows; strict process ownership cannot be proven.",
+            "Target package-labeled rows exist but none identify a SurfaceView; general activity/display rows were not substituted."
+          ],
+          "presentationIntervals": null
+        }
+      }
+    ],
+    "fixedPose": {
+      "browserVisibleViewport": [
+        873.1428833007812,
+        325.3333435058594
+      ],
+      "nativeBuffer": [
+        960,
+        540
+      ],
+      "sameAspect": true,
+      "visualReview": "All authored material setting indicators and complete HUD visible; geometry/framing consistent after projection fix. Normalized ground span agrees within 0.0002, sampled HUD/background/white and blue panels exact; floor/barrel medians differ by at most 2. Pink cutout + additive glow median RGB browser [255,213,217], native [237,186,195]; differing output-space blend policies."
+    },
+    "linearInitialAttempt": {
+      "status": "failed before any cases",
+      "reason": "Chrome USB debugging discovery timeout; original raw result retained, no performance sample accepted."
+    },
+    "sustained": {
+      "status": "passed",
+      "cases": [
+        {
+          "backend": "browser",
+          "seconds": 600,
+          "frameCounterDelta": 36193,
+          "nativeCPU": null,
+          "browserRafP95Ms": 16.69999999999709,
+          "initialPssKiB": 219759,
+          "finalPssKiB": 210546,
+          "memoryTrail": [
+            {
+              "elapsedMs": 611,
+              "pssKiB": 210719,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.3, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.1, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.1, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.4, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.4, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.2, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=29.9, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 808,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 61043,
+              "pssKiB": 210667,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.1, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.2, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=31.9, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.2, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.4, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.2, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=29.9, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 4453,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 121409,
+              "pssKiB": 210430,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.1, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.2, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=31.9, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.2, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.5, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.2, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=29.9, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 8093,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 181864,
+              "pssKiB": 210438,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.1, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.3, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.0, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.3, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.5, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.3, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=29.9, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 11739,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 242105,
+              "pssKiB": 210406,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.2, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.3, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.0, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.3, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.6, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.3, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.0, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 15373,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 302614,
+              "pssKiB": 212467,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.3, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.4, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.1, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.4, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.6, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.4, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.0, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 19022,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 362622,
+              "pssKiB": 214442,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.6, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.4, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.4, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.4, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.0, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 21768,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 422642,
+              "pssKiB": 210262,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.5, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.2, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.5, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.8, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.5, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.1, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 25410,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 482730,
+              "pssKiB": 210238,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.5, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.2, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.5, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.8, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.5, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.1, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 29046,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            },
+            {
+              "elapsedMs": 542920,
+              "pssKiB": 210158,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.5, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.3, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.6, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.8, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.1, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 32687,
+                "renderer": {
+                  "drawCalls": 8,
+                  "triangles": 189656,
+                  "geometries": 6,
+                  "textures": 7
+                }
+              }
+            }
+          ],
+          "geometryBytes": null
+        },
+        {
+          "backend": "native",
+          "seconds": 600,
+          "frameCounterDelta": 72443,
+          "nativeCPU": {
+            "scope": "First bounded CPU submission trace at measurement start (30 warmup, up to180 samples), not full-window presentation",
+            "samples": 180,
+            "submittedIntervalUsP95": 10005,
+            "dispatchToEnqueueUsP95": 1545,
+            "enqueueToCallbackUsP95": 1048,
+            "generationUsP95": 1214,
+            "copyUsP95": 41
+          },
+          "browserRafP95Ms": null,
+          "initialPssKiB": 186138,
+          "finalPssKiB": 186332,
+          "memoryTrail": [
+            {
+              "elapsedMs": 620,
+              "pssKiB": 184669,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.8, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.5, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.3, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.6, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.7, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 1961,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 1960,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 766,
+                  "generationSampledWorldDrawCalls": 4213,
+                  "generationSampledWorldTriangles": 145272666,
+                  "generationSampledInstancedTriangles": 145258112,
+                  "generationSampledInstanceSectionWireBytes": 14812,
+                  "generationSampledFrames": 383
+                }
+              }
+            },
+            {
+              "elapsedMs": 60959,
+              "pssKiB": 195960,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.6, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.4, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.8, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 9240,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 120982,
+              "pssKiB": 207200,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.6, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.8, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.7, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.3, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 14726,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 181123,
+              "pssKiB": 209476,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.7, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.7, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.8, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.7, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.3, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 22038,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 241125,
+              "pssKiB": 211736,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.8, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.7, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.6, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.9, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=33.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.8, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.4, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 29335,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 301201,
+              "pssKiB": 214100,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.8, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.8, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.6, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.9, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=34.0, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.8, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.4, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 36621,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 361282,
+              "pssKiB": 217382,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.8, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.8, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.6, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.9, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=34.0, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.9, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.5, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 43880,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 421351,
+              "pssKiB": 219579,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.8, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.9, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.7, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=32.9, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=34.1, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.9, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.5, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 51154,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 481419,
+              "pssKiB": 221959,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.8, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.9, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.7, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=33.0, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=34.1, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=30.9, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.5, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 58447,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            },
+            {
+              "elapsedMs": 541605,
+              "pssKiB": 202296,
+              "thermal": [
+                "Thermal Status: 0",
+                "Temperature{mValue=31.6, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=44.4, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=41.5, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=41.7, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=31.6, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=30.2, mType=4, mName=USB, mStatus=0}",
+                "Temperature{mValue=37.9, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=32.9, mType=0, mName=AP, mStatus=0}",
+                "Temperature{mValue=30.9, mType=2, mName=BAT, mStatus=0}",
+                "Temperature{mValue=32.7, mType=12, mName=CP, mStatus=0}",
+                "Temperature{mValue=33.0, mType=5, mName=PA, mStatus=0}",
+                "Temperature{mValue=34.1, mType=3, mName=SKIN, mStatus=0}",
+                "Temperature{mValue=31.0, mType=2, mName=SUBBAT, mStatus=0}",
+                "Temperature{mValue=30.6, mType=4, mName=USB, mStatus=0}"
+              ],
+              "observed": {
+                "frames": 65731,
+                "geometryBytes": 669492,
+                "residentPages": 7,
+                "world": {
+                  "residentGpuBytes": 1024,
+                  "uploadedBytes": 0,
+                  "copiedGpuBytes": 0,
+                  "instancedDrawCalls": 2,
+                  "worldDrawCalls": 11,
+                  "worldTriangles": 379302,
+                  "instancedTriangles": 379264,
+                  "instanceSectionWireBytes": 36,
+                  "sampledFrameId": 2012,
+                  "generationSampledUploadedBytes": 1024,
+                  "generationSampledCopiedGpuBytes": 0,
+                  "generationSampledInstancedDrawCalls": 870,
+                  "generationSampledWorldDrawCalls": 4785,
+                  "generationSampledWorldTriangles": 164996370,
+                  "generationSampledInstancedTriangles": 164979840,
+                  "generationSampledInstanceSectionWireBytes": 16684,
+                  "generationSampledFrames": 435
+                }
+              }
+            }
+          ],
+          "geometryBytes": 669492
+        }
+      ],
+      "browserReopen": {
+        "phase": "ready",
+        "frames": 18,
+        "valid": true
+      },
+      "nativeRecovery": {
+        "beforeContexts": 1,
+        "afterContexts": 2,
+        "beforeGeometry": 669492,
+        "afterGeometry": 1338984,
+        "beforeResident": 7,
+        "afterResident": 7,
+        "beforeHash": "561e6e28f7ca9e5c6d5dea89a7088f49e07eee3e44b954a9b26fadc07b48455a",
+        "afterHash": "561e6e28f7ca9e5c6d5dea89a7088f49e07eee3e44b954a9b26fadc07b48455a",
+        "exact": true,
+        "activityExitObserved": true
+      }
+    },
+    "linearShort": {
+      "status": "short-paired-complete",
+      "browserBundleSha256": "44d1532b59789447da9a80b5b5613d29134a1f51e5d0d5ab566e7e3de0f5e4f9",
+      "qaApkSha256": "c74d037471caa8bd4a48264dc7ca8b85619a5e55cc137d13fee8bc3e80e2c47a",
+      "rows": [
+        {
+          "phase": "A1",
+          "backend": "browser",
+          "seconds": 45,
+          "frameCounterDelta": 2720,
+          "browserRafP95Ms": 16.69999999999709,
+          "nativeCPU": null,
+          "nativeVm": null,
+          "renderer": {
+            "drawCalls": 8,
+            "triangles": 189656,
+            "geometries": 7,
+            "textures": 7,
+            "resolveDrawCalls": 1,
+            "resolveTriangles": 2
+          },
+          "packagePssBeforeKiB": 222021,
+          "packagePssAfterKiB": 207441,
+          "presentedP95Ms": null
+        },
+        {
+          "phase": "B1",
+          "backend": "native",
+          "seconds": 45,
+          "frameCounterDelta": 5480,
+          "browserRafP95Ms": null,
+          "nativeCPU": {
+            "scope": "First bounded CPU submission trace at measurement start (30 warmup, up to180 samples), not full-window presentation",
+            "samples": 180,
+            "submittedIntervalUsP95": 9842,
+            "dispatchToEnqueueUsP95": 1346,
+            "enqueueToCallbackUsP95": 1136,
+            "generationUsP95": 940,
+            "copyUsP95": 37
+          },
+          "nativeVm": {
+            "scriptHost": "trimmed",
+            "vmVersion": "15.8.62.52",
+            "intl": false
+          },
+          "renderer": null,
+          "packagePssBeforeKiB": 189545,
+          "packagePssAfterKiB": 217363,
+          "presentedP95Ms": null
+        },
+        {
+          "phase": "B2",
+          "backend": "native",
+          "seconds": 45,
+          "frameCounterDelta": 5474,
+          "browserRafP95Ms": null,
+          "nativeCPU": {
+            "scope": "First bounded CPU submission trace at measurement start (30 warmup, up to180 samples), not full-window presentation",
+            "samples": 180,
+            "submittedIntervalUsP95": 10019,
+            "dispatchToEnqueueUsP95": 1495,
+            "enqueueToCallbackUsP95": 1021,
+            "generationUsP95": 1156,
+            "copyUsP95": 42
+          },
+          "nativeVm": {
+            "scriptHost": "trimmed",
+            "vmVersion": "15.8.62.52",
+            "intl": false
+          },
+          "renderer": null,
+          "packagePssBeforeKiB": 190337,
+          "packagePssAfterKiB": 216491,
+          "presentedP95Ms": null
+        },
+        {
+          "phase": "A2",
+          "backend": "browser",
+          "seconds": 45,
+          "frameCounterDelta": 2724,
+          "browserRafP95Ms": 16.70000000001164,
+          "nativeCPU": null,
+          "nativeVm": null,
+          "renderer": {
+            "drawCalls": 8,
+            "triangles": 189656,
+            "geometries": 7,
+            "textures": 7,
+            "resolveDrawCalls": 1,
+            "resolveTriangles": 2
+          },
+          "packagePssBeforeKiB": 211516,
+          "packagePssAfterKiB": 206296,
+          "presentedP95Ms": null
+        }
+      ],
+      "fixedPose": {
+        "browserVisibleViewport": [
+          873.1428833007812,
+          325.3333435058594
+        ],
+        "nativeBuffer": [
+          960,
+          540
+        ],
+        "sameOutputPolicy": true,
+        "normalizedPixelReview": {
+          "browserBox": [
+            489,
+            228,
+            2007,
+            1080
+          ],
+          "nativeBox": [
+            358,
+            79,
+            2138,
+            1080
+          ],
+          "normalized7pxMedianRGB": {
+            "hud-green": {
+              "browser": [
+                54,
+                163,
+                73
+              ],
+              "native": [
+                54,
+                163,
+                73
+              ],
+              "delta": [
+                0,
+                0,
+                0
+              ]
+            },
+            "background": {
+              "browser": [
+                44,
+                56,
+                69
+              ],
+              "native": [
+                44,
+                56,
+                69
+              ],
+              "delta": [
+                0,
+                0,
+                0
+              ]
+            },
+            "pink-panel": {
+              "browser": [
+                238,
+                186,
+                195
+              ],
+              "native": [
+                237,
+                186,
+                195
+              ],
+              "delta": [
+                1,
+                0,
+                0
+              ]
+            },
+            "white-panel": {
+              "browser": [
+                225,
+                229,
+                236
+              ],
+              "native": [
+                225,
+                229,
+                236
+              ],
+              "delta": [
+                0,
+                0,
+                0
+              ]
+            },
+            "blue-panel": {
+              "browser": [
+                204,
+                218,
+                234
+              ],
+              "native": [
+                204,
+                218,
+                234
+              ],
+              "delta": [
+                0,
+                0,
+                0
+              ]
+            },
+            "floor-left": {
+              "browser": [
+                224,
+                223,
+                234
+              ],
+              "native": [
+                224,
+                223,
+                234
+              ],
+              "delta": [
+                0,
+                0,
+                0
+              ]
+            },
+            "floor-right": {
+              "browser": [
+                239,
+                226,
+                234
+              ],
+              "native": [
+                239,
+                226,
+                235
+              ],
+              "delta": [
+                0,
+                0,
+                1
+              ]
+            },
+            "bottom-cyan": {
+              "browser": [
+                57,
+                185,
+                219
+              ],
+              "native": [
+                57,
+                185,
+                219
+              ],
+              "delta": [
+                0,
+                0,
+                0
+              ]
+            },
+            "crate-barrel": {
+              "browser": [
+                60,
+                100,
+                142
+              ],
+              "native": [
+                57,
+                98,
+                142
+              ],
+              "delta": [
+                3,
+                2,
+                0
+              ]
+            }
+          },
+          "groundSpanAtY83": [
+            [
+              0.04216073781291173,
+              0.9571805006587615
+            ],
+            [
+              0.042134831460674156,
+              0.9573033707865168
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "priorInvalidComparison": {
+    "retained": true,
+    "reason": "Reference aspect was 1 while portable native set 16:9; early default atlas also applied a different per-light resolution. Not accepted as same quality."
+  },
+  "qualification": {
+    "gpuPresentedInterval": "unavailable: direct latency zero and FrameTimeline lacks exact game-owned SurfaceView/display mapping",
+    "gpuExecutionTime": "unavailable",
+    "energy": "unavailable: USB charging, no external whole-device power instrument",
+    "memory": "package PSS snapshots; browser package may include other tabs",
+    "nativeTiming": "first180 CPU successful submit after30 warmup, rearmed after12s warmup, not full-window or display present",
+    "mobileCrossPlatform": "physical signed iOS/Harmony not inferred",
+    "fullGame": "not built or accepted by this evidence"
+  }
+}
