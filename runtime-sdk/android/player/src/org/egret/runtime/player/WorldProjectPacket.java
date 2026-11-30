@@ -149,9 +149,19 @@ final class WorldProjectPacket {
         int offset = data.limit() - length;
         int format = data.getInt(offset);
         if ((offset & 3) != 0 || (data.getInt(0) == MIXED_STREAM_MAGIC && format != 0x32524745) ||
-            (format != 0x32524745 && format != 0x33524745 && format != 0x34524745 && format != 0x35524745 && format != 0x36524745) ||
+            (format != 0x32524745 && format != 0x33524745 && format != 0x34524745 && format != 0x35524745 && format != 0x36524745
+                && !(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && format==0x37524745)) ||
             data.getInt(offset + 4) != data.getInt(4) || (data.getInt(offset + 16) & 255) != 0) return -1;
         return offset;
+    }
+
+    // Capability preflight precedes page upload and geometry staging. The
+    // complete frame remains structurally validated by the shared Rust parser.
+    static void requireAffineClip(ByteBuffer data,int projectVersion,int clipVersion) {
+        int offset=stageOffset(data);
+        if(offset<0)throw new IllegalArgumentException("Invalid World3D project HUD envelope");
+        if(data.getInt(offset)==0x37524745 && (projectVersion<7||clipVersion<1))
+            throw new IllegalArgumentException("Affine project clips require frame version 7 and clip version 1");
     }
 
     // The high half of the original draw count is zero for every pre-lighting frame.

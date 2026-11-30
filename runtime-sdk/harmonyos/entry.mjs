@@ -7,7 +7,7 @@ import manifest from 'egret-harmony:assets';
 import networkEnabled from 'egret-harmony:network';
 
 const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmonySave,
-  {networkEnabled,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
+  {networkEnabled,projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
     instancedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldInstancingVersion) && globalThis.EgretHarmonyWorldInstancingVersion>=1,
     mixedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldMixedMaterialsVersion) && globalThis.EgretHarmonyWorldMixedMaterialsVersion>=1,
     composableWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=1,

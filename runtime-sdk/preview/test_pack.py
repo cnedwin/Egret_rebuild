@@ -72,6 +72,8 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/project/world3d-post.mjs", members)
                     self.assertIn("runtime-sdk/project/world3d-depth-post.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-clips.mjs", members)
+                    self.assertIn("runtime-sdk/scene/project-affine-clip-probe.mjs", members)
+                    self.assertIn("runtime-sdk/scene/project-affine-clip-fixtures.mjs", members)
                     self.assertIn("runtime-sdk/native/src/frame_affine_clip.rs", members)
                     self.assertIn("runtime-sdk/native/src/project_affine_clip.frag", members)
                     self.assertIn("runtime-sdk/native/src/project_affine_gles.rs", members)

@@ -419,3 +419,52 @@ test('all three native hosts gate composable lighting by their renderer version,
     }
   }finally{await Promise.all(runners.map(([session])=>session.close()));}
 });
+
+test('native affine clips require both renderer version seven and the independent clip capability',async()=>{
+  const offered={},sessions=[];
+  const open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
+  for(const [frame,clip] of [[undefined,undefined],[6,1],[7,0],[7,'1'],[7,1]]){
+    const label=String(frame)+'-'+String(clip)+'-'+typeof clip;
+    const probes={...(frame!==undefined&&{projectFrameVersion:()=>frame}),...(clip!==undefined&&{projectClipVersion:()=>clip})};
+    const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+label)},{page(){},releasePage(){},...probes});
+    const i=createIosScene(probes,open('ios'+label));
+    const h=createHarmonySession(open('harmony'+label),{},undefined,{projectFrameVersion:frame,projectClipVersion:clip});
+    sessions.push([a,a.start()],[i,i.start()],[h,h.ready]);
+  }
+  try{
+    await Promise.all(sessions.map(([,ready])=>ready));
+    for(const [name,available] of Object.entries(offered))assert.equal(available.includes('ui.affineClip'),name.endsWith('7-1-number'),name);
+  }finally{await Promise.all(sessions.map(([session])=>session.close()));}
+  let opened=0;
+  const definition=defineSharedGame({width:8,height:8,requires:['ui.affineClip'],create({engine,scope,capabilities}){
+    opened++; assert.equal(capabilities.affineClip,true);
+    const panel=engine.stage.addChild(scope.use(new Sprite()));panel.x=4;panel.rotation=25;panel.clipRect={x:0,y:0,width:4,height:4};
+    panel.graphics.beginFill(0xff0000).drawRect(-3,-3,12,12).endFill(); return {};
+  }});
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:['ui']})),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:['ui.affineClip']});
+  assert.equal(opened,0);
+  const session=await openSharedGame(definition,host(undefined,{sharedGameCapabilities:['ui','ui.affineClip']}));
+  await session.close();assert.equal(opened,1);
+});
+
+test('an E3DB adapter cannot return an affine HUD to a renderer without the actual clip capability',async()=>{
+  const {createAffineClipProbe}=await import('../scene/project-affine-clip-probe.mjs');
+  const {encodeProjectFrame}=await import('../scene/project-frame.mjs');
+  const probe=await createAffineClipProbe('nested');
+  const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1.2}).setPosition(0,0,4).lookAt(0,0,0);
+  scene.addChild(camera);
+  const original=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true});
+  const hud=encodeProjectFrame(probe.capture(true),0,probe.pages,{affineClip:true});
+  const world={...original,encode(_old,pages,epoch,previous,dataPages){return original.encode(hud,pages,epoch,previous,dataPages);}};
+  const captured={...probe.capture(true),commands:[]};
+  for(const enabled of [false,true]){
+    const hostScene=createPortableScene({upload(){return true;},release(){return true;}},async()=>({width:24,height:20,pages:[],capture(){return captured;},world3D:world,close(){}}),'Test',{
+      advanced2D:true,affineClip:enabled,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true,sharedGameCapabilities:['ui.affineClip']});
+    try{
+      await hostScene.start();hostScene.publish();
+      if(enabled)assert.equal(new DataView(hostScene.frame(0,1,-1)).getUint32(0,true),0x42443345);
+      else assert.throws(()=>hostScene.frame(0,1,-1),/affine HUD packet requires/);
+    }finally{await hostScene.close();}
+  }
+  await probe.close();
+});

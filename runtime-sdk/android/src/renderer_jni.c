@@ -38,6 +38,10 @@ JNIEXPORT jint JNICALL METHOD(projectMaskVersionNative)(JNIEnv *env, jclass cls)
     return (jint)egret_renderer_project_mask_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(projectClipVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_project_clip_version();
+}
+
 JNIEXPORT jint JNICALL METHOD(portableWorldVersionNative)(JNIEnv *env, jclass cls) {
     return (jint)egret_renderer_portable_world_version();
 }

@@ -50,7 +50,7 @@ async function launch() {
     run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href),backend);
     life.signal.throwIfAborted();
     const alpha=worldMode?'premultiplied':'opaque';
-    const effects=project.nativeCapabilities.required.includes('ui.alphaMask');
+    const effects=project.nativeCapabilities.required.some(id=>id==='ui.alphaMask'||id==='ui.affineClip');
     run.hud=backend==='webgpu'?createSharedWebGPUHost({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true}):
       createSharedWebGL2Host({canvas:hud,pixelRatio:1,outputAlpha:alpha,enableEffects:effects,enableReadback:true});
     await run.hud.start();

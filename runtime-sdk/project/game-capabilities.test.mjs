@@ -302,3 +302,12 @@ test('iOS exporter stages a canonical network profile only after explicit opt-in
   await assert.rejects(exportGame(invalid,'--network',profile),/canonical HTTPS\/WSS origin/);
   await assert.rejects(access(invalid),{code:'ENOENT'});
 });
+
+test('each source exporter declares the new pair of capabilities for affine native clipping',()=>{
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['ui','ui.affineClip'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);
+    assert.equal(report.profile.projectFrameVersion,7);
+    assert.equal(report.profile.projectClipVersion,1);
+  }
+});

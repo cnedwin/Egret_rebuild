@@ -244,6 +244,7 @@ declare module '@egret/native-engine-project' {
       subtreeEffects?:boolean;
       /** Independent native alpha mask capability, inferred from the host by default. */
       alphaMask?:boolean;
+      affineClip?:boolean;
       /** Render a premultiplied HUD over a separately composed World3D view. */
       transparentStage?:boolean;
     }>
