@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1579 exports; 25 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1580 exports; 25 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -497,6 +497,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `InstanceBlendOptions3D` | interface | How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. |
 | `InstanceClipOptions3D` | interface | How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. |
 | `InstancedMesh3D` | class | Draw one geometry many times in a single call with per-instance transforms and colors. |
+| `isBuiltinWaterMaterial3D` | function | True only for the unmodified first-party water shader source. |
 | `isCompressedPixels3D` | function | Whether a value holds compressed pixels. |
 | `isKtx23D` | function | True when `bytes` starts with the KTX 2.0 file identifier. |
 | `isTexturePixels3D` | function | Whether a value holds plain pixels. |
