@@ -2,7 +2,7 @@
 
 [English](PUBLICATION.md) | 简体中文
 
-公开仓库为 [cnedwin/Egret_rebuild](https://github.com/cnedwin/Egret_rebuild)，main 是集成分支。2026-11-07 复盘采用 main f869b37；[当前能力](knowledge-base/Cns/docs/core-progress.md)和更新日志记录历史 0.61 检查点之后的交付。工作区包仍为 private 0.0.0，Host 协议 1.0。源码公开、干净消费者分发与完整产品发布分别验收。
+公开仓库为 [cnedwin/Egret_rebuild](https://github.com/cnedwin/Egret_rebuild)，`main` 是集成分支。2026 年 11 月 30 日的实现状态审阅基线为 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/tree/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3)。同日稍后 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)与 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)已从 [#642](https://github.com/cnedwin/Egret_rebuild/pull/642)在 GitHub 发布；注册表渠道独立核验。工作区包仍为 private 0.0.0，Host 协议 1.0。[能力总览](knowledge-base/Cns/docs/core-progress.md)和[更新日志](knowledge-base/Cns/CHANGELOG.md)记录源码交付，[发行归档](knowledge-base/Cns/docs/release-archives.md)标识实际发布的包。源码集成、干净消费者分发、原生真机验收与正式产品发布分别验收。
 
 ## 准备贡献
 

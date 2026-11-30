@@ -2,6 +2,8 @@
 
 English | [简体中文](../../Cns/docs/release-archives.md)
 
+**Availability:** GitHub [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) was published on 30 November 2026 from [#642](https://github.com/cnedwin/Egret_rebuild/pull/642). Check npm and GitHub Packages independently before installing a pinned registry version; the first public readback on that date still reported 7.0.3 for the seven engine npm latest tags. GitHub release archives remain usable separately. [Earlier 7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) · [Independent RSDK 1.0.1 source kits](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) · [Current source capability](core-progress.md)
+
 The downloads and install commands below target [Egret Engine 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4). The 2D and 3D browser files, five modular packages and editable starter come from one source commit.
 
 | Use case | Download |

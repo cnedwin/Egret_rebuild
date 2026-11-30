@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/android-native-text-editing.md)
 
 2026-11-07 · One SM-F966U1, device-reported Android 17, Chrome 156.0.8078.79 and Samsung Keyboard 5.9.40.75 · Bounded M3.3 evidence; complete M3/M4 remains OPEN.
 
+**Later status (2026-11-30):** [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) documents actual human Chinese single-line, multiline and cancel entry in the separate Android native RSDK host. That evidence is not browser composition instrumentation; browser IME and other host/input qualification remain under [#89](https://github.com/cnedwin/Egret_rebuild/issues/89). This original browser record is unchanged.
+
 The existing [native editor](native-text-editing.md) was exercised through real input/textarea, admitted paired fonts and the shared renderers. The [machine-readable record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-device/native-text-editing-2026-11-07.json) separates actual software-keyboard observations, controlled calls, final-source lifecycle checks and reused predecessor evidence. Prior Android component and cadence/heap results remain unchanged.
 
 ## Repairs

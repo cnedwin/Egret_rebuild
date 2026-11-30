@@ -2,15 +2,15 @@
 
 English | [简体中文](../../Cns/docs/m2-m4-delivery-plan.md)
 
-Implementation reviewed for 7.0.2 against main [ab1ded6d](https://github.com/cnedwin/Egret_rebuild/commit/ab1ded6d) on November 22, 2026.
+Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The implementation review preceded the same-day [7.0.4 GitHub release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4); registry availability is independent.
 
 ## Purpose and current baseline
 
-Outfit Studio opens an exported project and handles cancellation and retry. Its X-D60/2 and X-MTouch/2 profiles combine a World3D background with a shared 2D foreground. [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) retains remaining scene and editing acceptance. [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) owns fixed performance and lifecycle measurement. [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) owns the release consumer and human contributor walkthrough.
+Outfit Studio opens an exported project and handles cancellation and retry. X-D60/2 and X-MTouch/2 combine a World3D background with a shared 2D foreground; [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) accepted six Windows/Fold7 backend/orientation combinations in [#543](https://github.com/cnedwin/Egret_rebuild/pull/543). [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) owns remaining fixed performance, human-input and lifecycle measurement; [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) owns release consumption and independent contributor handoff.
 
 Make the current shared core usable for animation-rich, complex-interface games, then qualify its complete declared scope. The eleven existing packages remain unchanged. [Current capabilities](core-progress.md) provides the as-built map; [engineering](engineering-plan.md) gives the next complete increments; [M2](m2-spine-content-plan.md), [M3](m3-ui-text-input-plan.md) and [M4](m4-core-acceptance-plan.md) own their detailed contracts.
 
-M1 rendering, WebGL2, manifests and selected recovery are integrated. The fixed Windows E20 run met the Engine and preparation targets in all three states. The Engine median-p95 for static, sparse and full-dirty was 5.0, 5.9 and 5.3 ms against 8 ms. The sparse and full-dirty duration-weighted wall-gap p95 was 17.2 and 17.3 ms against 16.7 ms. GPU time is unmeasured. [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) remains open and D60 remains incomplete. See the [M1.2 evidence](incremental-frame-preparation-evidence.md) for the original batches.
+M1 is accepted for the fixed D60 workload in [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) ([#560](https://github.com/cnedwin/Egret_rebuild/pull/560)). The 15 pairs and 30 foreground windows measured weighted frame-gap p95 of 4.3 / 4.3 / 9.8 ms for static/sparse/full-dirty against 16.7 ms, enclosing preparation/submission p95 of 0.8 / 1.0 / 3.2 ms against 4 ms, and full-dirty Engine CPU p95 of 5.1 ms. Separate GPU and lifecycle observations and prior E20 failures remain in the [M1.2 evidence](incremental-frame-preparation-evidence.md). Mixed workloads and other devices have separate exit criteria.
 
 M2 has PNG, multipage atlas, sequence and font build/runtime paths, optional Spine 4.3.13 JSON and shared display, and compatible sequence state preservation. M3 has managed UI, paragraphs and geometry, font/theme switching, native single/multiline editing, owned layers, and touch and keyboard foundations. M4 has editable Outfit Studio, fixed workloads and scoped physical Android evidence. See [current capabilities](core-progress.md) and the [device report](android-device-validation.md).
 
@@ -18,8 +18,8 @@ M2 has PNG, multipage atlas, sequence and font build/runtime paths, optional Spi
 
 | Entry | First outcome | Remaining dependency |
 | --- | --- | --- |
-| M3.3 #89 with #87/#88 | Complete the declared editing behavior on the delivered native editor, paragraph and focus foundations | Human IME, devices, text references and accessibility still need their respective acceptance |
-| M4.1 #91 | Preserve the shipped Open/cancel/retry route and dual-canvas composition. Qualify the remaining editing and mixed-scene interactions on the fixed profiles. | #92 owns formal timing and integrated lifecycle. |
+| M3.2–M3.4 #88–#90 | Qualify declared text/editing/control behavior on the delivered native editor, paragraph and focus foundations. #87 accepted its declared layout/reflow fixture. | Browser IME, other hosts/keyboards, independent text references and accessibility remain separate. |
+| M4.2/M4.3 #92/#93 | Retain #91 accepted Open/cancel/retry, mixed composition and recovery; qualify remaining integrated performance/lifecycle and release handoff. | Device, content and independent user/consumer evidence. |
 | M2.1–M2.4 #83–#86 | Qualify texture variants and remaining animation semantics on top of the existing Spine atlas, JSON and binary producers, bounded seek and selected playback-preserving replacement. | Authorized exports and independent reference data for each claimed profile. |
 
 Full M4 closure requires the declared functionality, unchanged performance targets and actual device and asset evidence. Optional [World3D](world3d.md) has its own feature and verification scope.
@@ -133,7 +133,7 @@ Retain the D60 engine CPU p95 ≤ 8 ms and preparation ≤ 4 ms targets, frame-i
 
 ## Community task structure
 
-Keep the existing parent Issues [M2 #56](https://github.com/cnedwin/Egret_rebuild/issues/56), [M3 #57](https://github.com/cnedwin/Egret_rebuild/issues/57) and [M4 #58](https://github.com/cnedwin/Egret_rebuild/issues/58). Maintain the existing eleven child Issues, one per complete work package in the three plans. Parent Issues retain prior discussion, track dependencies and link acceptance; they are not competing implementation tasks. M0 #52/#54 and M1 #55 remain open with their real gaps.
+Keep the existing parent Issues [M2 #56](https://github.com/cnedwin/Egret_rebuild/issues/56), [M3 #57](https://github.com/cnedwin/Egret_rebuild/issues/57) and [M4 #58](https://github.com/cnedwin/Egret_rebuild/issues/58). Maintain the existing eleven child Issues, one per complete work package in the three plans. Parent Issues retain prior discussion, track dependencies and link acceptance; they are not competing implementation tasks. M0 #52/#54 retain their open criteria. M1 #55 is closed for the bounded desktop D60 acceptance; the independent mixed and device criteria remain under #92.
 
 Each child Issue contains English followed by Chinese: outcome, scope/non-goals, actual code entry points, dependencies, target interfaces, acceptance cases, current limitations and the review role. A contributor claims a task by commenting with scope and approach; maintainers confirm ownership and conflicts. Do not assign people without agreement. `help wanted` invites participation; it does not mean the architecture work is a good first issue. A newcomer can contribute an authorized fixture, a reproduction or documentation within the same package before owning the whole feature.
 

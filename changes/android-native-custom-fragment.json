@@ -1,5 +1,0 @@
-{
-  "date":"2026-11-30",
-  "en":{"title":"Add an opt-in Android native Standard fragment hook","body":"The v9 portable World3D profile preserves resident geometry and the existing transparent HUD, validates an immutable bounded GLSL catalog, prepares its declared variants before the first opted-in 3D frame and transfers only per-draw IDs and finite uniforms on acknowledged frames. Unsupported stages, hosts and source changes fail closed. Actual device pixels and timing remain separate acceptance evidence."},
-  "zh":{"title":"新增 Android 原生 Standard 材质片元钩子可选配置","body":"v9 便携 World3D 配置维持驻留几何与透明 HUD，校验不可变、有界 GLSL 目录，在首个启用配置的 3D 帧前准备声明变体，并在已确认的普通帧仅传绘制 ID 与有限 uniform。不支持的阶段、宿主及源代码更换均明确拒绝。真机画面与耗时仍为独立验收证据。"}
-}

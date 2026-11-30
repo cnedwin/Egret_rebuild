@@ -2,11 +2,11 @@
 
 [English](../../en/docs/m3-ui-text-input-plan.md) | 中文
 
-架构与交付计划 · 2026-11-14 · 复盘 main [06182ab](https://github.com/cnedwin/Egret_rebuild/commit/06182ab8e6dadbb7a670e10a2d798bea72f5ee39)。父任务为 [#57](https://github.com/cnedwin/Egret_rebuild/issues/57)。保留四个工作包。托管 UI 已接入原生单行与多行编辑及受管弹层，实际 IME、设备和辅助技术资格继续按契约验收。
+架构与交付计划 · 原始基线 2026-11-14；11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 复核状态。父任务 [#57](https://github.com/cnedwin/Egret_rebuild/issues/57) 仍开放，M3.1 [#87](https://github.com/cnedwin/Egret_rebuild/issues/87) 在 [#544](https://github.com/cnedwin/Egret_rebuild/pull/544) 验收五万条变高列表夹具。Android 原生真人中文输入在 [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) 记录；网页／其他宿主 IME、设备和辅助技术仍按原契约验收。
 
 M3 在既有 Engine、显示树、Scope 和资源所有者之上交付可用 UI 系统，包括自动布局、变高虚拟列表、带样式段落文字、指针/键盘输入、焦点、基础原生文字编辑及浏览器无障碍。它不代表完整 EUI/EXML 迁移、所有平台接入或 M4 生产验收完成。
 
-固定 Windows E20 已达到 Engine 与准备目标。M1.2 帧节奏和 D60 仍开放，详见 [M1.2 证据](incremental-frame-preparation-evidence.md)。M3 的独立工作按自身契约推进。
+M1 已按固定 D60 负载在 [#55](https://github.com/cnedwin/Egret_rebuild/issues/55) ([#560](https://github.com/cnedwin/Egret_rebuild/pull/560)) 验收并关闭。15 对、30 个前台时窗中，静态／稀疏／全脏加权帧间隔 p95 为 4.3／4.3／9.8 ms（目标 16.7 ms），包含准备和提交的宿主 p95 为 0.8／1.0／3.2 ms（上限 4 ms），全脏 Engine CPU p95 为 5.1 ms。独立 GPU／生命周期观测及此前 E20 失败仍留在 [M1.2 证据](incremental-frame-preparation-evidence.md) 中。混合负载及其他设备继续独立验收。 M3 独立工作按自身契约推进。
 
 ## 1. 当前实现与计划变化
 

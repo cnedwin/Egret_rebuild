@@ -6,6 +6,7 @@ RSDK **1.0.1** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 ## 获取工具包
 
+GitHub 发行 `rsdk-v1.0.1` 已提供三平台 ZIP 与校验清单。11 月 30 日首次公共 npm 读回时尚未公开这两个 RSDK 包；下文注册表与 GitHub Packages 命令以渠道确实上线指定版本为准。若注册表版本尚未可用，可直接使用 GitHub 发行归档。
 - [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)：下载三个平台归档及 SHA256SUMS。
 - 公共 npm：运行 `npm install --save-exact @egret/rsdk@1.0.1` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.1` 安装启动工具。
 - GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` 安装启动工具。

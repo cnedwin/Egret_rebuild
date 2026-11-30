@@ -2,15 +2,15 @@
 
 [English](../../en/docs/architecture-and-engineering-plan.md) | 中文
 
-2026-11-14 · 当前架构与交付对齐 · M0–M4。
+2026-11-30 · 7.0.4 发行时的实现状态对齐 · M0–M4。原架构与验收标准保留。
 
-复盘 main [06182ab](https://github.com/cnedwin/Egret_rebuild/commit/06182ab8e6dadbb7a670e10a2d798bea72f5ee39) 已有共享 Web 渲染、资源与动画、托管 UI 与文字输入、可编辑换装工作室及可选独立 World3D。[核心能力](core-progress.md)记录实际实现与证据，[工程计划](工程规划.md)给出下一批交付。工作区包为 private 0.0.0。
+主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 已有共享 Web 渲染、资源与动画、托管 UI／文字、可编辑换装工作室、独立 World3D 和选定 Android／iOS／HarmonyOS 原生配置。2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。本次实现状态审阅早于同日的 [7.0.4 GitHub 发行](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)；注册表可用性独立核对。 [核心能力](core-progress.md)记录实际实现与证据，[工程计划](工程规划.md)说明下一批。工作区清单保持 private 0.0.0，发行产物另行版本化。
 
 环境保持 Node 26.7.0、pnpm 11.25.0、TypeScript 7.0.2、PowerShell 7.6.5。当前元数据生成、聚焦开发反馈、正常 hooks 及最终候选完整合并 CI 已实现；下一项核心功能不以前置新增维护自动化为条件。
 
 M0 独立新贡献者演练与剩余权利／设备资格由 [#52](https://github.com/cnedwin/Egret_rebuild/issues/52) 和 [#54](https://github.com/cnedwin/Egret_rebuild/issues/54) 跟踪。 冻结版本在 Windows WebGPU 上达到 D60 桌面渲染目标。混合场景、移动设备及其他宿主的预算仍按各自负载验收。实测提交 `47c5659df0d7`。[D60 桌面成对实测](incremental-frame-preparation-evidence.md) · [结构化实测记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/d60-shared-frame-final-20261128.json)
 
-[M2–M4 路线图](m2-m4-delivery-plan.md)保留十一个工作包和既有验收目标。先推进 [#91](https://github.com/cnedwin/Egret_rebuild/issues/91)，让换装工作室通过既有工程事务在浏览器中打开导出的工程。导入取消或被拒绝时应保留当前场景及其资源租约。选定内容及输入行为就绪，且场景恢复等效混合合成或有经评审的后继档位后，再执行 [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) 的正式验收。[#93](https://github.com/cnedwin/Egret_rebuild/issues/93) 的干净环境交接准备可并行进行。
+[M2–M4 路线图](m2-m4-delivery-plan.md)保留十一个工作包与既有验收目标。#87 和 #91 已分别验收声明的布局／重排及混合场景。[#92](https://github.com/cnedwin/Egret_rebuild/issues/92) 继续固定混合负载、其他必需行为和设备证据；[#93](https://github.com/cnedwin/Egret_rebuild/issues/93) 干净工程交接可并行。保留 #55 固定桌面 D60 已收口的事实，不以重开该任务替代其他负载。
 
 ## 1. 目标、范围与取舍
 

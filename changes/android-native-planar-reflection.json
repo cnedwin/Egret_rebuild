@@ -1,5 +1,0 @@
-{
-  "date": "2026-11-30",
-  "en": {"title":"Add and verify Android native opaque planar reflection", "body":"The opt-in portable World3D v10 profile shares resident geometry and main directional shadows with one bounded mirror target; acknowledged interval reuse, explicit refresh and context recovery retain the existing HUD and packet limits. A procedural Fold7 Release probe changed the main actor while the cached mirror remained unchanged, explicitly refreshed it, then restored an exact 1,781,780-pixel game surface after EGL recreation. The initial fixture failure is retained; full Water3D, GPU timing, physical memory and shadow acceptance remain separate."},
-  "zh": {"title":"新增并验证 Android 原生不透明平面反射", "body":"可选便携 World3D v10 配置使一个有界镜像目标共享驻留几何及主方向光阴影，确认帧间隔复用、显式刷新和上下文恢复维持既有 HUD 与报文上限。Fold7 程序化 Release 探针验证主角改变而缓存镜像保留、显式刷新、EGL 重建后 1,781,780 像素的游戏画面完全一致。保留夹具首次失败；完整 Water3D、GPU 时间、实际显存和真机阴影为独立验收。"}
-}

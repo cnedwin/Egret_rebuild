@@ -2,15 +2,15 @@
 
 English | [中文](../../Cns/docs/architecture-and-engineering-plan.md)
 
-2026-11-14 · Current architecture and delivery alignment · M0–M4.
+2026-11-30 · Implementation-status alignment before 7.0.4 · M0–M4. Original architecture and acceptance criteria retained.
 
-Audited main [06182ab](https://github.com/cnedwin/Egret_rebuild/commit/06182ab8e6dadbb7a670e10a2d798bea72f5ee39) contains shared Web rendering, resources and animation, managed UI and text input, editable Outfit Studio and optional standalone World3D. [Core capabilities](core-progress.md) records implementation and evidence. The [engineering plan](engineering-plan.md) gives the next delivery sequence. Workspace packages are private at 0.0.0.
+Main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) contains shared Web rendering/resources/animation, managed UI/text, editable Outfit Studio, standalone World3D and selected native Android/iOS/HarmonyOS profiles. Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The implementation review preceded the same-day [7.0.4 GitHub release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4); registry availability is independent. [Core capabilities](core-progress.md) records implementation and evidence; [engineering plan](engineering-plan.md) gives the next sequence. Workspace manifests remain private 0.0.0 and release artifacts are versioned separately.
 
 The environment remains Node 26.7.0, pnpm 11.25.0, TypeScript 7.0.2 and PowerShell 7.6.5. Current metadata generation, scoped development feedback, normal hooks and complete final-candidate merge CI are implemented. No new maintenance-automation program is required to start the next core feature.
 
 M0 independent newcomer rehearsal and remaining rights/device qualification are tracked in [#52](https://github.com/cnedwin/Egret_rebuild/issues/52) and [#54](https://github.com/cnedwin/Egret_rebuild/issues/54). The desktop D60 rendering targets passed on the frozen Windows WebGPU pair. Mixed-scene, mobile and other host budgets retain their own workloads. Measured revision `47c5659df0d7`. [D60 paired desktop measurements](incremental-frame-preparation-evidence.md) · [Machine-readable measurements](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/d60-shared-frame-final-20261128.json)
 
-The [M2–M4 roadmap](m2-m4-delivery-plan.md) retains the eleven work packages and acceptance targets. Start with [#91](https://github.com/cnedwin/Egret_rebuild/issues/91), browser opening of an exported Outfit Studio project through the existing project transaction. A canceled or rejected import must preserve the live scene and its resource leases. Run the formal profiles for [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) after the selected content and input behavior is ready and the scene restores equivalent mixed composition or has a reviewed successor profile. Clean-consumer handoff preparation in [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) can proceed in parallel.
+The [M2–M4 roadmap](m2-m4-delivery-plan.md) retains the eleven work packages and acceptance targets. #87 and #91 have accepted their declared layout/reflow and mixed-scene workloads, respectively. Continue [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) with the previously fixed mixed profiles, other required behavior and device evidence. [#93](https://github.com/cnedwin/Egret_rebuild/issues/93) clean-consumer handoff may proceed in parallel. Preserve the #55 desktop D60 closure and do not reopen it to substitute for other workloads.
 
 ## 1. Objectives, scope and tradeoffs
 

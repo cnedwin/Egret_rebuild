@@ -2,7 +2,7 @@
 
 简体中文 | [English](../../en/docs/m2-spine-content-plan.md)
 
-2026-11-22 按主干 [ab1ded6d](https://github.com/cnedwin/Egret_rebuild/commit/ab1ded6d) 复核 7.0.2 的工程进度。
+2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。本次实现状态审阅早于同日的 [7.0.4 GitHub 发行](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)；注册表可用性独立核对。 M2.1–M2.4 仍开放，此次仅对齐状态，未重新验收 Spine 导出物，不替换原证据。
 
 | 工作包 | 已实现 | 剩余 |
 | --- | --- | --- |

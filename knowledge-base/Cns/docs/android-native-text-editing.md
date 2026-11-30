@@ -4,6 +4,8 @@
 
 2026-11-07 · 单台 SM-F966U1，设备报告 Android 17、Chrome 156.0.8078.79、三星键盘 5.9.40.75 · M3.3 有限证据；完整 M3／M4 保持 OPEN。
 
+**2026-11-30 状态更新：** [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) 记录独立 Android 原生 RSDK 宿主下真人中文单行、多行及输入后取消。该证据不是网页组合输入区间采集；网页 IME 与其他宿主／输入资格仍由 [#89](https://github.com/cnedwin/Egret_rebuild/issues/89) 保留。以下原始浏览器记录不变。
+
 本轮通过真实 input／textarea、已准入配对字体和共享渲染器验证既有[原生编辑器](native-text-editing.md)。[机器可读记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-device/native-text-editing-2026-11-07.json)分别标识实际软键盘、受控调用、最终源码生命周期，以及复用的前序证据。此前 Android 组件与回调／内存结果保持不变。
 
 ## 修复内容

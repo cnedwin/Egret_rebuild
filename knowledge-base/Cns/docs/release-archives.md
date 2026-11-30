@@ -2,6 +2,8 @@
 
 [English](../../en/docs/release-archives.md) | 简体中文
 
+**可用性：** GitHub [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)已于 2026 年 11 月 30 日从 [#642](https://github.com/cnedwin/Egret_rebuild/pull/642)发布。安装指定注册表版本前独立核对 npm、GitHub Packages；该日首次公开读回时七个引擎 npm latest 标签仍为 7.0.3，可单独使用 GitHub 发行归档。[历史 7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) · [独立 RSDK 1.0.1 源码工具包](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) · [当前源码能力](core-progress.md)
+
 以下下载与安装命令对应[白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)。2D、3D 浏览器文件、五个模块包及可编辑示例均从同一份源代码构建。
 
 | 开发方式 | 下载 |

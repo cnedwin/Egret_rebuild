@@ -6,6 +6,8 @@ RSDK **1.0.1** is a separately versioned SDK and build toolkit, distributed as t
 
 ## Obtain the toolkit
 
+GitHub Release `rsdk-v1.0.1` is available with the three ZIPs and checksums. The first public npm readback on November 30 did not yet expose the two RSDK npm packages; registry and GitHub Packages installation commands below apply when that channel publishes the pinned version. Use the GitHub release archives directly if a registry version is not available.
+
 - [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1): download the three platform archives and SHA256SUMS.
 - Public npm: install the source archives with `npm install --save-exact @egret/rsdk@1.0.1`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.1`.
 - GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` for the launcher.

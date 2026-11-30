@@ -2,9 +2,13 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Egret Engine 7.0 is an open-source TypeScript game engine for animated 2D games, complex UI and lightweight 3D.** Play games in a browser with WebGPU or WebGL2, or use the Egret Runtime SDK (RSDK) for native mobile packaging. Android has a release player, iOS a Metal host and signing/export path, and HarmonyOS a commercial HAP player with native JSVM, shared GLES3 rendering and a separate OpenHarmony API 20 build target.
+**Egret Engine is an open-source TypeScript game engine for 2D, complex UI, animation and real-time 3D, built for developers and AI coding agents.** Create games for the browser with WebGPU or WebGL2, and use Egret Runtime SDK (RSDK) to bring supported game projects to native mobile applications.
 
-[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Create a game](#run-an-example) · [RSDK 1.0.1 build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) · [Native packaging: Android, iOS and HarmonyOS](knowledge-base/en/docs/native-portable-project.md) · [Android build kit](knowledge-base/en/docs/android-migration-build-kit.md) · [Documentation](DOCUMENTATION.md) · [Project board](https://github.com/users/cnedwin/projects/2)
+[Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Get started](#get-started) · [Documentation](DOCUMENTATION.md) · [Native packaging](knowledge-base/en/docs/runtime-sdk.md) · [RSDK 1.0.1 build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.md) · [Roadmap and community](https://github.com/users/cnedwin/projects/2)
+
+[GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [npm](https://www.npmjs.com/package/@egret/engine) · [egret.com](https://egret.com/) (7.0 website refresh pending)
+
+> **Releases — 30 November 2026:** [Egret Engine 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) and the independent [RSDK 1.0.1 source kits](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) are published on GitHub from [#642](https://github.com/cnedwin/Egret_rebuild/pull/642). Registry versions and tags are separate; check the npm package page for availability. Main may include work beyond the released packages.
 
 ## A note from Edwin / 创始人寄语
 
@@ -16,51 +20,89 @@ Years later, as times change and technology advances, many developers continue t
 
 多年以后，时代变迁，技术革新，依然有很多开发者在鼓励我们。我希望借助 AI 和社区的力量，重建这个游戏引擎。
 
-## Run an example
+## What you can build
 
-With Node.js 26.7.0, extract the [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/latest/download/egret-first-game.zip) and run `npm install`, then `npm start` in that folder. Open `http://127.0.0.1:8000` and click the square. Change `STEP` from 32 to 64 in `main.mjs` and reload to double the distance it moves.
+- **2D games and complex interfaces.** A display tree, sprites, Graphics, text layout, input, animation, texture atlases, a resource system and optional Spine animation. Start quickly with [`play`](knowledge-base/en/docs/play.md).
+- **3D and mixed scenes.** World3D brings mesh and skeletal glTF/GLB models, PBR materials, lighting and shadows, instancing, particles and post-processing to the browser, with a 2D UI overlay. Start with [`play3d`](knowledge-base/en/docs/play3d.md).
+- **AI-assisted creation.** A structured [Agent guide](llms.txt), API examples and gameplay verification help a coding agent build, launch and iterate on a playable game. An all-in-one visual creator is a future product goal.
+- **Native mobile games.** RSDK uses separate script hosts and native rendering, with reusable project, resource and lifecycle contracts. See the [platform status](knowledge-base/en/docs/runtime-sdk.md) for the implemented profiles and their limits.
+- **Existing Egret 5 projects.** [Egret Migrate](tools/egret-migrate/README.md) analyzes a legacy project and selects a compatible migration or native-packaging route. Selected original 5.3 games can run with their original engine modules on Android; unrestricted compatibility is not claimed.
 
-For an existing web page, [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/latest/download/egret-browser.zip) and choose the 2D or 3D engine. In an npm project, run `npm install @egret/engine` to install the public default version, or install the modules by archive URL. [7.0.4 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) · [Installation notes and checksums](knowledge-base/en/docs/release-archives.md) · [Previous 7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) · [Previous RC3 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.1-rc.3)
+Explore the [playable showcase](https://cnedwin.github.io/PortedGamesEgret/) and [game source repository](https://github.com/cnedwin/PortedGamesEgret) for real uses of these capabilities.
 
-For a prebuilt browser bundle from npm, choose `npm install @egret/2d` for 2D or `npm install @egret/3d` for World3D. [Browser bundle guide](knowledge-base/en/docs/single-file.md)
+## Get started
 
-To work on the engine itself:
+### Use the released engine
 
-Use **Node.js 26.7.0** and **pnpm 11.25.0**. Run these commands from the repository root.
+Install the engine modules in an npm project:
 
-    pnpm setup:dev
-    pnpm check:quick
-    pnpm example:browser
+```sh
+npm install @egret/engine
+```
 
-The [starter](examples/starter/README.md) is a small game entry point you can copy. The [setup guide](knowledge-base/en/docs/getting-started.md), [examples](examples/README.md), [public imports](knowledge-base/en/docs/entry-points.md), and [Egret 5 API migration guide](knowledge-base/en/docs/egret-api-migration.md) cover the next steps.
+For prebuilt browser bundles, choose `npm install @egret/2d` for 2D or `npm install @egret/3d` for World3D. The [browser bundle guide](knowledge-base/en/docs/single-file.md) explains their use.
 
-## Choose a development path
+With Node.js 26.7.0, extract the [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/latest/download/egret-first-game.zip). In that folder, run:
 
-- **Browser games.** Use `play` for 2D or `play3d` for World3D. Both support a layered UI. The shared 2D renderer draws sprites, frame animation and optional Spine characters. World3D supports textured glTF/GLB models, lights, shadows and a UI overlay. [2D guide](knowledge-base/en/docs/play.md) · [3D guide](knowledge-base/en/docs/play3d.md) · [Graphics coverage](knowledge-base/en/docs/core-progress.md) · [Windows and Fold7 tests](knowledge-base/en/docs/november-27-claude-hardware.md)
-- **Android apps with RSDK.** Export a Gradle project for arm64, run game code in trimmed V8 and render with Rust/GLES3. Generate a locally signed APK or AAB. The receiver guide covers rebuilding, comparing two releases and preserving a save across an update. The optional streamed Standard profiles add bounded transparent rendering, declared custom fragment hooks and a single planar reflection; the corresponding Fold7 fixtures do not establish general browser-game parity. [Game player](knowledge-base/en/docs/android-project-player.md) · [Advanced graphics and device coverage](knowledge-base/en/docs/native-portable-project.md) · [Packaging and handoff](knowledge-base/en/docs/android-migration-build-kit.md)
-- **Existing Egret 5 games.** Use Egret Migrate to inspect the original project and select a route. Supported projects can migrate to Egret 7 on the web. Selected original 5.3 games can retain their engine modules and run in RSDK on Android. [Egret Migrate](tools/egret-migrate/README.md) · [Compatibility evidence](knowledge-base/en/docs/original5-atlas-verification.md)
-- **Creating with an Agent.** Start with the API index, build a small playable loop, then run the gameplay checker against the first action and restart. The integrated visual creator remains a product goal. [Agent entry point](llms.txt) · [Product requirements](knowledge-base/en/docs/product-requirements.md)
-- **Other hosts.** iOS Metal and HarmonyOS GLES3 share a game entry for textured models, four-weight skeletal animation and a 2D HUD. Games can stream a packaged model, cancel loading and keep progress in private storage. The OpenHarmony API 20 target builds an unsigned arm64 Release HAP containing the playable skinned model. An iPhone 15 Pro Max on iOS 27.2.1 ran seven development-signed fixtures. In the moving-square game, a system tap and drag moved the square, which kept its position after Home and a cold launch. On a Pura 70 Ultra running HarmonyOS 7, a signed commercial HAP completed both portable Fodder Yard encounters, defeat, restart and background recovery. [HarmonyOS device receipt](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-yard-20261130.json). HarmonyOS also has native advanced 2D, optional lit and shadowed mixed World3D, bounded HTTPS/WSS, raster, native text editing and packaged PCM audio. Two development-signed Release games ran on Pura 70 Ultra: the full portable SnowTemple campaign and Lantern Shadows with three act openings. [Release device evidence](verification/devices/harmony-release-games-20261130.json) · [HarmonyOS guide](runtime-sdk/harmonyos/README.md). The WeChat exporter has run on a simulated wx host. [iPhone tests](knowledge-base/en/docs/iphone-safari-device-batches.md) · [Native model guide](knowledge-base/en/docs/native-portable-model.md) · [RSDK platform status](knowledge-base/en/docs/runtime-sdk.md) · [WeChat guide](knowledge-base/en/docs/wechat-minigame.md)
+```sh
+npm install
+npm start
+```
 
-## Development and community
+Open `http://127.0.0.1:8000` and click the square. Change `STEP` from 32 to 64 in `main.mjs` and reload to double the distance it moves.
 
-Find scoped work in the [project board](https://github.com/users/cnedwin/projects/2) or [Issues](https://github.com/cnedwin/Egret_rebuild/issues). Read the [contribution guide](CONTRIBUTING.md) before taking a task. Reproduction cases, translations, examples, and independent device validation are welcome.
+Alternatively, [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/latest/download/egret-browser.zip). See [release archives and checksums](knowledge-base/en/docs/release-archives.md) and [public import paths](knowledge-base/en/docs/entry-points.md).
 
-## Recent deliveries / 最近交付
+### Work on the engine
+
+Use **Node.js 26.7.0** and **pnpm 11.25.0** from the repository root:
+
+```sh
+pnpm setup:dev
+pnpm check:quick
+pnpm example:browser
+```
+
+Copy the [starter](examples/starter/README.md), browse [examples](examples/README.md), or follow the [contributor setup guide](knowledge-base/en/docs/getting-started.md).
+
+## Egret Runtime SDK (RSDK)
+
+RSDK is the native packaging path, separate from browser exports. The shared portable game entry is designed to retain game logic, resources and ownership rules, with explicit platform capabilities. The independently versioned [RSDK 1.0.1 toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) distributes three source/build kits and a verification/extraction launcher; vendor tools and signing are external.
+
+| Target | Current implementation on main | Start here |
+| --- | --- | --- |
+| Android | Rust/GLES3 and trimmed V8; arm64 APK/AAB, native assets, audio, text editing, saves and bounded HTTPS/WSS. Real 2D and 3D game routes run on Fold7; opt-in transparency, fragment shaders and planar reflections have separate device evidence. | [Android player](knowledge-base/en/docs/android-project-player.md) · [Build kit](knowledge-base/en/docs/android-migration-build-kit.md) |
+| iOS | JavaScriptCore, Rust and Metal; Xcode export and development-signed apps. Physical iPhone evidence includes an adapted SnowTemple game and advanced 2D controls. | [iOS build guide](runtime-sdk/ios/README.md) |
+| HarmonyOS | Native JSVM, Rust/GLES3 and DevEco HAP export. Signed HAPs ran the adapted SnowTemple campaign and three Lantern Shadows act openings on Pura 70 Ultra. | [HarmonyOS build guide](runtime-sdk/harmonyos/README.md) |
+
+The browser supports a broader feature set than each native profile today. Native high-frequency gameplay APIs ([#640](https://github.com/cnedwin/Egret_rebuild/issues/640)), instancing ([#641](https://github.com/cnedwin/Egret_rebuild/issues/641)), several advanced materials and effects, and cross-platform feature/device coverage remain roadmap work; these are not release prerequisites for 7.0.4. Native builds and device tests do not by themselves establish store publication or every-game compatibility. [Portable game contract](knowledge-base/en/docs/native-portable-project.md) · [Device evidence and status](knowledge-base/en/docs/core-progress.md) · [Mini-game export](knowledge-base/en/docs/wechat-minigame.md)
+
+## Documentation and community
+
+| I want to… | Start here |
+| --- | --- |
+| Make a 2D or 3D game | [Getting started](knowledge-base/en/docs/getting-started.md) · [2D](knowledge-base/en/docs/play.md) · [3D](knowledge-base/en/docs/play3d.md) |
+| Create with an AI coding agent | [Agent entry](llms.txt) |
+| Package a native game | [RSDK overview](knowledge-base/en/docs/runtime-sdk.md) · [Portable project guide](knowledge-base/en/docs/native-portable-project.md) |
+| Migrate a legacy Egret project | [Egret Migrate](tools/egret-migrate/README.md) |
+| Understand architecture and status | [Documentation index](DOCUMENTATION.md) · [Core progress](knowledge-base/en/docs/core-progress.md) |
+| Contribute | [Contribution guide](CONTRIBUTING.md) · [Issues](https://github.com/cnedwin/Egret_rebuild/issues) · [Project board](https://github.com/users/cnedwin/projects/2) |
+
+We welcome focused implementations, reproducible bug reports, translations, examples and independent device validation. The project board tracks work against documented acceptance criteria; implementation and hardware qualification are distinguished.
+
+## Recent deliveries on main / 最近交付
 
 | PR | Main change | 主要变化 |
 | --- | --- | --- |
-| [#639](https://github.com/cnedwin/Egret_rebuild/pull/639) · [#635](https://github.com/cnedwin/Egret_rebuild/pull/635) | Verify native Android Standard fragment hooks, planar reflection and alpha blending | 验证 Android 原生 Standard 片元钩子、平面反射与透明混合 |
-| [#634](https://github.com/cnedwin/Egret_rebuild/pull/634) · [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) | Qualify two real native Android games and human text input and listening on Fold7 | Fold7 实测两款原生 Android 游戏及真人文字输入与听感 |
-| [#630](https://github.com/cnedwin/Egret_rebuild/pull/630) · [#628](https://github.com/cnedwin/Egret_rebuild/pull/628) | Expand the native HarmonyOS profile and signed device evidence | 扩展鸿蒙原生配置和签名应用真机证据 |
-| [#620](https://github.com/cnedwin/Egret_rebuild/pull/620) · [#618](https://github.com/cnedwin/Egret_rebuild/pull/618) | Deliver iOS native 2D effects and the portable SnowTemple campaign | 交付 iOS 原生 2D 特效及便携版《风雪山神庙》战役 |
-| [#539](https://github.com/cnedwin/Egret_rebuild/pull/539) | Retain original Egret 5 login controls and system text editing in an Android Release APK | 在 Android 发行包中运行旧作原版登录、系统输入和选服界面 |
-| [#537](https://github.com/cnedwin/Egret_rebuild/pull/537) · [#538](https://github.com/cnedwin/Egret_rebuild/pull/538) | Select a migration route and replay a two-player match from a real Egret 5 game | 识别旧工程迁移路径，验证双人联机旧作打完一局并重新发牌 |
-| [#536](https://github.com/cnedwin/Egret_rebuild/pull/536) | Check signing identity and saved progress across a local Android upgrade | 验证 Android 本地签名包覆盖升级与读回存档 |
-| [#535](https://github.com/cnedwin/Egret_rebuild/pull/535) | Check World3D native UI hit areas in a software browser at Fold7 cover-screen dimensions | 在软件浏览器用 Fold7 外屏尺寸核对 World3D 原生 UI 命中区域 |
+| [#635](https://github.com/cnedwin/Egret_rebuild/pull/635) · [#639](https://github.com/cnedwin/Egret_rebuild/pull/639) | Android native transparent materials, bounded custom fragment programs, planar reflection and strict network lifecycle | Android 原生透明材质、自定义片元、平面反射及有界网络生命周期 |
+| [#634](https://github.com/cnedwin/Egret_rebuild/pull/634) · [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) | Android real-game qualification; human Chinese text entry and listening | Android 真实游戏、真人中文输入及听感验收 |
+| [#628](https://github.com/cnedwin/Egret_rebuild/pull/628) · [#630](https://github.com/cnedwin/Egret_rebuild/pull/630) | Commercial HarmonyOS device path and native game profiles | 鸿蒙商业系统真机路径与原生游戏配置 |
+| [#618](https://github.com/cnedwin/Egret_rebuild/pull/618) · [#620](https://github.com/cnedwin/Egret_rebuild/pull/620) | Adapted SnowTemple iOS game and advanced native 2D | iOS 适配版风雪山神庙及高级原生 2D |
+| [#626](https://github.com/cnedwin/Egret_rebuild/pull/626) | Portable Runtime SDK developer build kits | RSDK 开发者构建工具包 |
+| [#612](https://github.com/cnedwin/Egret_rebuild/pull/612) · [#613](https://github.com/cnedwin/Egret_rebuild/pull/613) | UI root commit and list control improvements | UI 根提交与列表控件改进 |
 
 [Full changelog](knowledge-base/en/CHANGELOG.md) · [中文更新日志](knowledge-base/Cns/CHANGELOG.md) · [Earlier preview milestones](https://github.com/cnedwin/Egret_rebuild/blob/ab2527359e475f2f24f6758538d925abcce53846/README.md)
 
 ## License and sources
 
-First-party code and documentation use [Apache-2.0](LICENSE). Third-party libraries, fonts, animation runtimes, and examples retain their own terms. See [NOTICE](NOTICE) and [acknowledgements](ACKNOWLEDGEMENTS.md).
+First-party code and documentation use [Apache-2.0](LICENSE). Third-party libraries, fonts, animation runtimes and examples retain their own terms. See [NOTICE](NOTICE) and [acknowledgements](ACKNOWLEDGEMENTS.md).

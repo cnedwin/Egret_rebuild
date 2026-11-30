@@ -2,11 +2,11 @@
 
 [English](../../en/docs/core-progress.md) | 简体中文
 
-2026 年 11 月 27 日对照主干 [8d162d9c](https://github.com/cnedwin/Egret_rebuild/commit/8d162d9c87f6110d5940a7d576944cddef6edbcf) 复核 7.0.3 的产品能力。本文覆盖公共引擎、开发工具和各端运行时。发行文件、包版本和安装方法见[发行指南](release-archives.md)。
+2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。本次实现状态审阅早于同日的 [7.0.4 GitHub 发行](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)；注册表可用性独立核对。 本文覆盖公共引擎、开发工具和各端运行时。发行文件、包版本和安装方法见[发行指南](release-archives.md)。
 
 ## 团队现在可以交付什么
 
-浏览器是当前覆盖面最广的目标。游戏可组合 2D 动画角色、滚动 UI、原生文字编辑与轻量 World3D。Android 上的 RSDK 可为已支持的场景生成本地签名 APK 和 AAB。老游戏团队可以将业务代码迁到白鹭 7，也可保留原版 5.3 模块，用 Android 播放器运行。选择路径后，需要用实际交付的游戏、资产和宿主服务验收。[游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [RSDK 各平台指南](runtime-sdk.md) · [迁移指南](旧工程迁移.md)
+浏览器是当前覆盖面最广的目标。游戏可组合 2D 动画角色、滚动 UI、原生文字编辑与 World3D。Runtime SDK（RSDK）已支持 Android、iOS 和 HarmonyOS 的选定原生配置及本地打包，三端均有真实设备证据。老游戏团队可将业务代码迁到白鹭 7，也可保留原版 5.3 模块，用 Android 播放器运行。仍需验收实际交付的游戏、资产、宿主服务与发行过程。[游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [RSDK 各平台指南](runtime-sdk.md) · [迁移指南](旧工程迁移.md)
 
 | 领域 | 已有实现 | 仍缺失的能力或验收 |
 | --- | --- | --- |
@@ -14,16 +14,16 @@
 | 资源与构建 | 清单接入、资源租约、取消和 PNG／图集／序列帧／字体的构建与缓存复用。三种 Spine 构建器分别接收图集、JSON 骨骼和有大小限制的二进制骨骼导出物。[Spine 内容管线](spine-content-ingress.md) | 更多纹理与压缩变体、授权的编辑器导出物和独立参考图。11 月真机报告覆盖指定 mipmap 与双页 Spine 用例。[设备记录](november-browser-hardware.md) |
 | 动画 | 显式 Engine 时间、Tween、兼容序列替换和共享渲染器上的可选 Spine 播放。独立播放器支持轨道、队列、组合皮肤和有限播放次数。已支持 RESET 和有界跳转／重放，播放保留替换覆盖选定的进行中混合。 | 独立的选定版本参考、导出器变体及组合动画真机生命周期验收。 [#213](https://github.com/cnedwin/Egret_rebuild/pull/213) · [#218](https://github.com/cnedwin/Egret_rebuild/pull/218) · [#219](https://github.com/cnedwin/Egret_rebuild/pull/219) |
 | UI | 托管布局、变高列表与行焦点、主题／皮肤代次、特效和弹出层／模态层。示例已结合语义投影接入开关、选项组、滑条、标签页、进度条、下拉和多选。 | 选定近期控件、视图和缩放已有双后端真机观测；更广控件类型、辅助技术和完整大场景验收仍待测。[UI 语义](ui-semantics.md) |
-| 文字与字体 | 只读 CanvasKit／SkParagraph 段落、最终行双向排版、换行、对齐／行数限制、多样式、已提交命中／选区／插入点几何及受管字体集合切换、可选原生单／多行编辑及配对浏览器字体 | 真实 IME 资格、必需文字／字体／墨迹的独立参考、传输／启动及 CPU／Wasm／内存资格 |
-| 输入 | 兼容旧鼠标 API、可选多触点路由、键盘／逻辑焦点、响应式示例、移动／动作状态、悬停／滚轮、成组键盘焦点，以及驱动同样按键的[手柄](gamepad.md) | 选定 Fold7 双触点手势通过；更广手势仲裁、真人操作、输入法和无障碍验证仍待测 |
+| 文字与字体 | 只读 CanvasKit／SkParagraph 段落、最终行双向排版、换行、对齐／行数限制、多样式、已提交命中／选区／插入点几何及受管字体切换、可选原生单／多行编辑与配对浏览器字体 | 独立文字／字体／墨迹参考、成本及其他宿主／输入法资格仍开放。选定 Android 原生宿主的真人中文输入已在 [#89](https://github.com/cnedwin/Egret_rebuild/issues/89) 单独记录。 |
+| 输入 | 兼容旧鼠标 API、可选多触点路由、键盘／逻辑焦点、响应式示例、移动／动作状态、悬停／滚轮、成组键盘焦点，以及驱动同样按键的[手柄](gamepad.md) | 选定 Fold7 浏览器双触点手势及原生宿主真人中文输入通过；更广的实体输入、其他输入法、剪贴板和辅助技术验收仍开放。 |
 | 2D 世界 | [相机和视差](camera-2d.md)、按区块绘制的[正交 Tiled 地图](tilemap.md)、[粒子](particles.md)、[位图字体](bitmap-font.md)，以及带传感器、沿墙滑动、距离关节和绳索的[物理系统](physics-2d.md)。 | 角动力学、连续碰撞、等距地图导入和图块动画播放仍待实现。 |
-| 声音 | [可选的 2D 混音器](audio.md)：计入预算的已解码声音、以流播放的长音乐、发声位、带渐变的单首音乐、有名字的音量，以及等待第一次点击、页面隐藏时静音的 Web Audio 后端 | 资源清单中的声音、其他宿主，以及扬声器、手机、Safari 和 Firefox 的验证 |
+| 声音 | [可选的浏览器 2D 混音器](audio.md)支持计入预算的已解码声音、流式长音乐、发声位、带渐变的单首音乐及命名音量；RSDK 各宿主另有原生音频服务 | 浏览器听感及完整原生宿主／音频档位须分别验收。Fold7《灯影·闹天宫》第一幕真人听感通过，未逐项评分、未确认输出路由或测量声学指标。[原生音频记录](runtime-sdk-android-parity.md) |
 | 3D | [可选 World3D](world3d.md)提供独立 WebGL2／WebGPU 渲染器，以及 glTF 实例、光照阴影、后处理、蒙皮、变形和文字。物理预览包含形状扫掠、组合刚体、分片求解和玩法辅助组件。 | 后端功能与验收范围见契约。更广资产、设备与性能资格及统一 2D／3D 创作流程仍待交付。 |
-| Play 与 AI 智能体 | 单次调用的 [Play](play.md) 与 [Play3D](play3d.md)、[单文件](single-file.md)、[智能体接口索引](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt)和无头浏览器玩法检查器。选定示例在 Fold7 的两个浏览器后端均已通关和重开。[真机记录](november-browser-hardware.md) | 实体手柄、真人输入与听音、更多设备以及持续性能仍待验证。 |
-| Android RSDK | 裁剪 V8 与 Rust GLES3 播放器可生成 arm64、目标 API 36 的本地 APK 和 AAB。Fold7 已跑通含 Spine 和滚动 UI 的 2D 关卡、带贴图 GLB 的赛车及 210 帧驾驶录像回放。自制签名样例完成覆盖升级并恢复存档。11 月 28 日的源码构建还在[草料场](android-project-player.md#草料场光照)实测了角色月影和命中点光。[播放器](android-project-player.md) · [构建与交接](android-migration-build-kit.md) | 目前集中于一款手机的选定场景。发行前需验证实际游戏的着色器、其他 GPU 的持续性能、渠道登录／支付回调，以及客户自行构建的升级包。 |
+| Play 与 AI 智能体 | 单次调用的 [Play](play.md) 与 [Play3D](play3d.md)、[单文件](single-file.md)、[智能体接口索引](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt)和无头浏览器玩法检查器。选定示例在 Fold7 的两个浏览器后端均已通关和重开。[真机记录](november-browser-hardware.md) | 统一原生游戏入口、实体输入以及更广设备／持续性能资格仍开放。浏览器宿主 API 不自动存在于原生 VM。 |
+| Android RSDK | 裁剪 V8、Rust GLES3 播放器与本地签名 arm64／目标 API 36 APK、AAB。Fold7 实测选定 Spine／UI、带贴图 GLB 驾驶、《风雪山神庙》及《灯影·闹天宫》路径；后续原生探针通过普通透明混合（v8）、有界 GLSL 片元程序（v9）、一个平面反射目标（v10）、受控 HTTPS／WSS 和真人中文输入／听感检查。[原生能力对齐](runtime-sdk-android-parity.md) · [构建与交接](android-migration-build-kit.md) | 目前集中于一款实体设备；原生实例化、完整 Water3D、更多材质／后处理及浏览器宿主 API 对齐仍开放。发布前需验证其他设备性能、客户自行构建及实际渠道／服务。 |
 | 原版白鹭 5 的 Android 打包 | 同一个 RSDK 用八个 5.3 标签运行了图集／EUI 样例。真实 5.3.10 工程的 Release APK 打开原登录界面，接受系统文字输入，进入选服并在重启后恢复输入。[兼容实测](original5-atlas-verification.md) · [原工程实测](android-migration-build-kit.md) | 提供的构建没有可连接的服务端，缺一张渠道图片，按已有源码编译了 935 个已声明皮肤中的 929 个。完整联网玩法、渠道回调及其他 5.x 工程仍需验证。 |
-| iOS RSDK | JavaScriptCore、Rust EGR2、Metal 在 iOS 26.2 模拟器绘制 40 卡片场景；[PR #584 模拟器复验](https://github.com/cnedwin/Egret_rebuild/actions/runs/46179680109/job/141088843724) 验证受控 UIKit 触点、资源重建与跨进程私有存档。源码还实现具名文本、二进制与分块打包读取。一台搭载 iOS 27.2.1 的 iPhone 15 Pro Max 运行了七个开发签名样例。在移动方块中，系统派发的点按和拖动改变了方块位置，切到主屏幕再返回游戏，以及冷启动后，方块都停在保存的位置。[iPhone 实测](iphone-safari-device-batches.md) · [iOS 说明](runtime-sdk.md) | 真人操作、原生 GPU 持续性能及更多机型和帧配置仍待验收。 |
-| HarmonyOS RSDK | ArkTS Stage/XComponent、JSVM、EGL/GLES3 和共享 Rust EGR2 源码工程；实际 arm64 Rust 交叉构建、裸 VM 脚本与官方原生 API 头文件语法通过。[鸿蒙指南](runtime-sdk-harmonyos.md) | 厂商 HAP 编译、签名及真机暂未验收；存档、通用资源及固定 EGR2 之外的配置尚未支持。 |
+| iOS RSDK | JavaScriptCore／Rust／Metal，独立 EGR2–EGR6、带基础色／法线／金属度粗糙度材质及蒙皮的流式不透明 3D、EGR2 3D HUD、包内资产、私有存档及原生音频。开发签名 iPhone 15 Pro Max 已验证七个样例、高级 2D 和《风雪山神庙》原生适配。[iPhone 实测](iphone-safari-device-batches.md) · [游戏回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/ios-snowtemple-full-game-20261129.json) | 原生网络／编辑器服务、广义高级 3D 光照／HUD、透明、自定义片元、反射、真人听感及更多机型／系统／性能资格仍开放。模拟器与真机证据分开。 |
+| HarmonyOS RSDK | ArkTS Stage/XComponent、JSVM、EGL/GLES3、原生独立 EGR2–EGR6、驻留／流式 3D、可选扩展光照／阴影和透明 HUD、有界资源读取、栅格文字、私有存档、编辑器、PCM 音频及可选 HTTPS／WSS。开发签名 HAP 已在 Pura 70 Ultra（HarmonyOS 7）运行《风雪山神庙》和《灯影·闹天宫》的选定玩法。[真机回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmony-release-games-20261130.json) · [鸿蒙指南](runtime-sdk-harmonyos.md) | OpenHarmony API 20 未签名产物与商用 HAP 实跑的范围不同。Android v8–v10 特效、严格 WSS 重定向隔离、更广音频／输入法、设备矩阵及持续性能仍开放。 |
 | 跨平台便携原生配置 | [同源码触控方块](native-portable-project.md) 的三份生成脚本输出完全相同的 EGR2 数据；独立 Android 移交工具包与 Fold7 签名 APK 操作通过。 | 其他原生图形及宿主能力依平台而异；裸 VM 一致不等于实体设备验收。 |
 | 小游戏宿主 | 微信可导出本地 WebGL2 工程。[微信](wechat-minigame.md) | 微信开发者工具和客户端真机待验，抖音仍规划。 |
 | 工程与迁移工具 | 已有版本化快照与事务、浏览器内编辑工程、Egret Migrate、首次有效操作与重开的试玩验证。联网卡牌旧作的原版与迁移版分别使用相同的本地服务端实现完成五个回合，命令、扣血、胜负和下一局发牌一致。[迁移指南](旧工程迁移.md) · [迁移工具](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) | 对照在 Windows 软件 WebGL2 完成，限于双人玩法。各张卡牌、技能、原版动态桌面皮肤及手机实操仍待覆盖。下一局有客户端退出后，原服务端发生清理错误。通用自动转换、集成编辑器和 Agent 扩展商店仍为产品目标。 |
@@ -146,7 +146,7 @@ M3.3 提供可选原生 input／textarea 编辑，复用已提交文本／选区
 
 ## 现有工作包
 
-M2–M4 的十一个工作包均保留完整验收要求。下表确认已合并能力，不据此宣布整个工作包完成。
+十一个 M2–M4 工作包中，九个仍开放。M3.1 [#87](https://github.com/cnedwin/Egret_rebuild/issues/87) 和 M4.1 [#91](https://github.com/cnedwin/Egret_rebuild/issues/91) 已按声明负载完成验收，不代表父里程碑收口。以下仅按增量实际验收范围记录。
 
 | 工作包／Issue | 已交付基础 | 剩余结果／协调责任 |
 | --- | --- | --- |
@@ -154,11 +154,11 @@ M2–M4 的十一个工作包均保留完整验收要求。下表确认已合并
 | M2.2／[#84](https://github.com/cnedwin/Egret_rebuild/issues/84) | 独立 Spine 实例、轨道／队列、皮肤、有限播放及序列控制；基于有界历史的[分阶段跳转](spine-seek.md)，在原创夹具上带物理时与直接运行相等 | 完整合格语义、独立的物理参考和检查点／动画维护者 |
 | M2.3／[#85](https://github.com/cnedwin/Egret_rebuild/issues/85) | 显式 egret-shared-linear/1 下的共享 Spine 几何 | 完整附件／裁剪／双色／混合／采样参考／渲染维护者 |
 | M2.4／[#86](https://github.com/cnedwin/Egret_rebuild/issues/86) | 可编辑 20-Spine／200-序列示例、RESET、兼容序列状态保留、选定恢复，以及保留播放的 Spine 替换在 Windows 和 Fold7 上的限定验证 | 组合动画生命周期与预算验收／资源动画维护者 |
-| M3.1／[#87](https://github.com/cnedwin/Egret_rebuild/issues/87) | 托管布局、稳定键虚拟化、锚点、焦点／定位、字体／主题整合及有界编辑行保留 | 完整一致 UI 场景／UI 维护者 |
+| M3.1／[#87](https://github.com/cnedwin/Egret_rebuild/issues/87) | 托管布局、稳定键虚拟化、锚点、焦点／定位、字体／主题整合及 Windows WebGPU／WebGL2 五万条变高列表原生编辑重排夹具 | [#544](https://github.com/cnedwin/Egret_rebuild/pull/544) 后验收并关闭；输入法、无障碍与正式帧时仍由各自任务验收。[结果](https://github.com/cnedwin/Egret_rebuild/issues/87#issuecomment-7231703364) |
 | M3.2／[#88](https://github.com/cnedwin/Egret_rebuild/issues/88) | 只读多样式文字、几何和字体代次 | 必需独立参考及 provider 成本／恢复资格／文字维护者 |
-| M3.3／[#89](https://github.com/cnedwin/Egret_rebuild/issues/89) | 触点路由、[悬停与滚轮路由](pointer-hover.md)、键盘／焦点、行整合及原生单／多行纯文本编辑 | 真实 IME／移动键盘、真实鼠标／手写笔／触控板会话、剪贴板及无障碍资格／输入宿主维护者 |
+| M3.3／[#89](https://github.com/cnedwin/Egret_rebuild/issues/89) | 触点路由、[悬停与滚轮](pointer-hover.md)、键盘／焦点、行整合及原生单／多行纯文本编辑；Android RSDK 的选定实体 Fold7 真人中文输入 | 网页 IME、其他键盘／宿主、真人鼠标／手写笔／触控板、剪贴板及无障碍资格／输入宿主维护者 |
 | M3.4／[#90](https://github.com/cnedwin/Egret_rebuild/issues/90) | 遮罩／模糊、主题、社区移动／动作状态，[悬停、开关、多选一、范围、滚动和文本框状态](ui-controls.md)及[它们的常用按键](ui-controls.md#按键)，以及[语义树及其浏览器投射](ui-semantics.md)，它跟随[托管列表的行](ui-semantics.md#托管虚拟列表)，并描述[它的盒与层](ui-semantics.md#托管-ui-的盒与层)。一个[设置界面](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/ui-settings/README.zh-CN.md)把这些与主题、文本框、托管列表和模态层放在一起，另有一个[下拉选择](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/ui-dropdown/README.zh-CN.md)把弹出层锚定在滚动列表的一行上，[带进度条的标签页](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/ui-tabs/README.zh-CN.md)也有了相应的角色。此后又有行菜单、多行选择、带朗读消息的按步数量、作为网格的行囊、可排序的表格和树；[全部界面见索引](ui-examples.md) | 整合场景中的遮罩与模糊组及设备恢复、U 夹具、手势，以及真实辅助技术会话／UI 维护者与现有触摸贡献者 |
-| M4.1／[#91](https://github.com/cnedwin/Egret_rebuild/issues/91) | 可编辑精简与固定 X 换装场景、浏览器内打开已导出工程、双后端计时和有界 Android 证据 | 选定能力覆盖、混合合成评审与正式 X 验收／集成与验收维护者 |
+| M4.1／[#91](https://github.com/cnedwin/Egret_rebuild/issues/91) | 可编辑换装工作室、打开导出工程、重试、混合合成及六组 Windows／Fold7 后端／横竖屏验收 | [#543](https://github.com/cnedwin/Egret_rebuild/pull/543) 后验收并关闭；真人输入、正式混合性能和完整生命周期由 [#92](https://github.com/cnedwin/Egret_rebuild/issues/92) 继续验收。[结果](https://github.com/cnedwin/Egret_rebuild/issues/91#issuecomment-7231519001) |
 | M4.2／[#92](https://github.com/cnedwin/Egret_rebuild/issues/92) | 固定桌面恢复、Android 组件证据及共享裁剪／几何构造的短时对照 | 完整混合生命周期、性能和必需设备验收／性能平台维护者 |
 | M4.3／[#93](https://github.com/cnedwin/Egret_rebuild/issues/93) | 浏览器单文件、npm 格式模块、可编辑入门工程和[干净工程检查](clean-consumer.md)。早期归档已有 Windows 和 Fold7 的限定消费者验证。 | 当前发行归档的浏览器与硬件验证、首次可交互耗时、独立真人演练及完整交接／发布维护者 |
 
@@ -166,7 +166,7 @@ M2–M4 的十一个工作包均保留完整验收要求。下表确认已合并
 
 ## 继续开放的证据
 
-M1.1–M1.5 工程已集成。冻结版本在 Windows WebGPU 上达到 D60 桌面渲染目标。混合场景、移动设备及其他宿主的预算仍按各自负载验收。实测提交 `47c5659df0d7`。[D60 桌面成对实测](incremental-frame-preparation-evidence.md) · [结构化实测记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/d60-shared-frame-final-20261128.json)
+M1.1–M1.5 工程已集成，[#55](https://github.com/cnedwin/Egret_rebuild/issues/55) 在 [#560](https://github.com/cnedwin/Egret_rebuild/pull/560) 后验收并关闭。固定 Windows D60 正式测试覆盖 15 对、30 个前台时窗：加权帧间隔 p95 为 4.3／4.3／9.8 ms，目标 16.7 ms；包含准备与提交的宿主 p95 为 0.8／1.0／3.2 ms，上限 4 ms；全脏 Engine CPU p95 为 5.1 ms。独立 GPU／生命周期证据及早期失败项均保留。混合场景、移动设备及其他宿主预算仍按各自负载验收。实测提交 `47c5659df0d7`。[D60 桌面成对实测](incremental-frame-preparation-evidence.md) · [结构化实测记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/d60-shared-frame-final-20261128.json)
 
 [Android 报告](android-device-validation.md)记录了有限 WebGPU／WebGL2 组件、生命周期与受控恢复，包括 #129 字体注册示例修正和 #130 新增十二个诊断／生命周期用例。历史约 41.4 ms 回调触发条件未复现；精确堆／后备存储观察不能证明物理内存或通用零泄漏验收。已撤回的错误目标启动报告不是 Engine 回归。
 
@@ -176,9 +176,9 @@ M0 的[独立新贡献者演练 #52](https://github.com/cnedwin/Egret_rebuild/is
 
 ## 下一开发阶段
 
-优先选一款真实游戏，由接收方独立交付。使用离线构建工具包，自行签名、安装两个版号，在第二类 GPU 上验证自己的存档和已授权的渠道回调。iOS RSDK 接下来将[单机实测](iphone-safari-device-batches.md)扩展至其他机型、真人操作及持续原生 GPU 负载。浏览器端优先让新贡献者走完创作试玩流程，并补足相关界面的实体手柄／读屏实操，以及独立的动画参考素材。[Android 项目交接](android-migration-build-kit.md) · [RSDK](runtime-sdk.md) · [工程计划](工程规划.md)
+优先建设可复用的原生游戏入口及能力诊断，避免每款游戏另建宿主适配。[社区游戏库 d0e3e2a7](https://github.com/cnedwin/PortedGamesEgret/tree/d0e3e2a7fd3683af1646480c60233fcad5bd26b1) 静态源码复核覆盖 24 款游戏（10 款 World3D）；23 款使用浏览器 DOM、19 款使用 Canvas2D、16 款使用 Fetch，10 款 3D 中 9 款涉及实例化、全部涉及 Bloom。此数据仅说明源码使用，不代表运行验收。因此统一宿主 API、原生实例化和高频材质／特效有较大覆盖价值，未排期的发行后工作由 [#640：统一原生入口](https://github.com/cnedwin/Egret_rebuild/issues/640)、[#641：原生实例化](https://github.com/cnedwin/Egret_rebuild/issues/641)和 [#289](https://github.com/cnedwin/Egret_rebuild/issues/289)跟踪，不是 7.0.4 发行门禁。既有 M2–M4 验收标准保持不变，优先独立游戏交接、更多硬件、创作者输入及动画参考验收。[Android 项目交接](android-migration-build-kit.md) · [工程计划](工程规划.md)
 
-桌面帧节奏与换装工作室的整场景预算分别验收。评估混合场景时复用前述生命周期结果；剩余帧时、GPU 计时和真人输入各自使用对应负载。[桌面帧节奏 #55](https://github.com/cnedwin/Egret_rebuild/issues/55) · [混合场景 #92](https://github.com/cnedwin/Egret_rebuild/issues/92) · [设备实测 #289](https://github.com/cnedwin/Egret_rebuild/issues/289)
+桌面帧节奏与换装工作室的整场景预算分别验收。桌面 D60 已收口；评估混合场景时复用前述生命周期结果；剩余帧时、GPU 计时和真人输入各自使用对应负载。[已验收桌面帧节奏 #55](https://github.com/cnedwin/Egret_rebuild/issues/55) · [混合场景 #92](https://github.com/cnedwin/Egret_rebuild/issues/92) · [设备实测 #289](https://github.com/cnedwin/Egret_rebuild/issues/289)
 
 ## 历史记录
 
