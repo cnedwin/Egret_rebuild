@@ -4,8 +4,11 @@
 use crate::gl::*;
 use crate::gles::link_program;
 use crate::world_shader::{FragmentCatalog, has_required_locations};
-use crate::world_frame::{Geometry, StagedMeshes, WorldFrame, SKIN_MAGIC, SKIN_STRIDE};
+use crate::world_frame::{Geometry, InstanceRows, StagedMeshes, WorldFrame, SKIN_MAGIC, SKIN_STRIDE};
 use std::{collections::BTreeMap, ptr};
+#[path = "world_instance_upload.rs"]
+mod instance_upload;
+use instance_upload::plan_stream;
 #[path = "world_shadow.rs"]
 mod shadow;
 use shadow::ShadowMap;
@@ -22,10 +25,15 @@ pub extern "C" fn egret_renderer_portable_world_version() -> u32 {
     if cfg!(target_os = "android") { 10 } else { 8 }
 }
 
+/// Negotiate E3D9 independently of platform-specific material/effect versions.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_instancing_version() -> u32 { 1 }
+
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
 
 const SKIN_VERTEX: &[u8] = concat!("#version 300 es\n#define EGRET_SKIN_FRAME\n", include_str!("world_standard.vert"), "\0").as_bytes();
+const INSTANCE_VERTEX: &[u8] = concat!("#version 300 es\n#define EGRET_SKIN_FRAME\n#define EGRET_INSTANCE_FRAME\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const SKIN_FRAGMENT: &[u8] = concat!("#version 300 es\n#define EGRET_SKIN_FRAME\n", include_str!("world_standard.frag"), "\0").as_bytes();
 
 const LIT_FRAGMENT: &[u8] = concat!("#version 300 es\n#define EGRET_LIT_FRAME\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -112,6 +120,173 @@ impl Mesh {
     }
 }
 
+#[derive(Clone,Copy)]
+struct InstanceBuffer {
+    name: u32,
+    rows: usize,
+    stride: usize,
+}
+
+#[derive(Clone,Copy)]
+pub(super) struct GpuInstanceGroup {
+    vao: u32,
+    vertex_buffer: u32,
+    index_buffer: u32,
+    matrices: InstanceBuffer,
+    colors: Option<InstanceBuffer>,
+    count: u32,
+}
+
+impl GpuInstanceGroup {
+    fn bytes(&self) -> usize {
+        self.matrices.rows * self.matrices.stride + self.colors.map_or(0,|b|b.rows*b.stride)
+    }
+
+    pub(super) unsafe fn draw(&self, mesh: &Mesh) {
+        glBindVertexArray(self.vao);
+        if self.colors.is_none() { glVertexAttrib4f(12,1.,1.,1.,1.); }
+        glDrawElementsInstanced(TRIANGLES,(mesh.indices.len()/4) as i32,UNSIGNED_INT,ptr::null(),self.count as i32);
+    }
+}
+
+#[derive(Default)]
+pub(super) struct PendingInstances {
+    groups: BTreeMap<u32,GpuInstanceGroup>,
+    buffers: Vec<u32>,
+    vaos: Vec<u32>,
+    pub(super) upload_bytes: usize,
+    pub(super) copy_bytes: usize,
+    stats: InstanceDrawCounters,
+}
+
+impl Drop for PendingInstances {
+    fn drop(&mut self) {
+        // Only newly allocated names belong to the uncommitted transaction.
+        // The already accepted groups remain untouched on any failure.
+        unsafe {
+            if !self.vaos.is_empty() { glDeleteVertexArrays(self.vaos.len() as i32,self.vaos.as_ptr()); }
+            if !self.buffers.is_empty() { glDeleteBuffers(self.buffers.len() as i32,self.buffers.as_ptr()); }
+        }
+    }
+}
+
+impl PendingInstances {
+    pub(super) fn group(&self, id:u32) -> Option<&GpuInstanceGroup> { self.groups.get(&id) }
+
+    pub(super) fn record_draw(&mut self, mesh:&Mesh, group:Option<GpuInstanceGroup>) {
+        let triangles=(mesh.indices.len()/12) as u64 * group.map_or(1,|g|g.count) as u64;
+        self.stats.all_calls+=1;
+        self.stats.all_triangles+=triangles;
+        if group.is_some() {
+            self.stats.instanced_calls+=1;
+            self.stats.instanced_triangles+=triangles;
+        }
+    }
+
+    unsafe fn stream(&mut self, previous:Option<InstanceBuffer>, rows:usize, start:u32, count:u32,
+        stride:usize, values:&[f32]) -> Option<InstanceBuffer> {
+        let prior=previous.filter(|b|b.stride==stride);
+        let plan=plan_stream(prior.map(|b|b.rows),rows,start as usize,count as usize,stride)?;
+        if values.len().checked_mul(4)?!=plan.bytes {return None;}
+        if plan.reuse {return prior;}
+        let mut name=0;
+        glGenBuffers(1,&mut name);
+        if name==0 {return None;}
+        self.buffers.push(name);
+        glBindBuffer(COPY_WRITE_BUFFER,name);
+        glBufferData(COPY_WRITE_BUFFER,plan.bytes as isize,ptr::null(),DYNAMIC_DRAW);
+        if let Some(old)=prior {
+            glBindBuffer(COPY_READ_BUFFER,old.name);
+            for range in plan.copies.iter().filter(|r|!r.is_empty()) {
+                glCopyBufferSubData(COPY_READ_BUFFER,COPY_WRITE_BUFFER,range.start as isize,range.start as isize,range.len() as isize);
+                self.copy_bytes+=range.len();
+            }
+        }
+        if !plan.upload.is_empty() {
+            glBufferSubData(COPY_WRITE_BUFFER,plan.upload.start as isize,plan.upload.len() as isize,
+                values[plan.upload.start/4..plan.upload.end/4].as_ptr().cast());
+            self.upload_bytes+=plan.upload.len();
+        }
+        glBindBuffer(COPY_READ_BUFFER,0);
+        glBindBuffer(COPY_WRITE_BUFFER,0);
+        Some(InstanceBuffer{name,rows,stride})
+    }
+
+    unsafe fn vao(&mut self, mesh:&Mesh, matrices:InstanceBuffer, colors:Option<InstanceBuffer>) -> Option<u32> {
+        let mut vao=0;
+        glGenVertexArrays(1,&mut vao);
+        if vao==0 {return None;}
+        self.vaos.push(vao);
+        glBindVertexArray(vao);
+        glBindBuffer(ARRAY_BUFFER,mesh.vertex_buffer);
+        let stride=mesh.stride as i32;
+        for (slot,lanes,offset,ty) in [(0,3,0usize,FLOAT),(1,3,12,FLOAT)] {
+            glEnableVertexAttribArray(slot);
+            glVertexAttribPointer(slot,lanes,ty,FALSE,stride,offset as *const _);
+        }
+        if mesh.stride>=32 {
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2,2,FLOAT,FALSE,stride,24usize as *const _);
+        }
+        if mesh.stride==SKIN_STRIDE {
+            for (slot,ty,offset) in [(3,UNSIGNED_BYTE,32usize),(4,FLOAT,36),(5,FLOAT,52)] {
+                glEnableVertexAttribArray(slot);
+                glVertexAttribPointer(slot,4,ty,FALSE,stride,offset as *const _);
+            }
+        }
+        glBindBuffer(ELEMENT_ARRAY_BUFFER,mesh.index_buffer);
+        glBindBuffer(ARRAY_BUFFER,matrices.name);
+        for column in 0..4 {
+            let slot=8+column;
+            glEnableVertexAttribArray(slot);
+            glVertexAttribPointer(slot,4,FLOAT,FALSE,64,(column as usize*16) as *const _);
+            glVertexAttribDivisor(slot,1);
+        }
+        if let Some(color)=colors {
+            glBindBuffer(ARRAY_BUFFER,color.name);
+            glEnableVertexAttribArray(12);
+            glVertexAttribPointer(12,4,FLOAT,FALSE,16,ptr::null());
+            glVertexAttribDivisor(12,1);
+        }
+        glBindVertexArray(0);
+        glBindBuffer(ARRAY_BUFFER,0);
+        Some(vao)
+    }
+
+    unsafe fn stage_group(&mut self,id:u32,row:&InstanceRows,previous:Option<GpuInstanceGroup>,mesh:&Mesh) -> Option<()> {
+        let rows=row.count as usize;
+        let matrices=self.stream(previous.map(|g|g.matrices),rows,row.matrix_start,row.matrix_count,64,&row.matrices)?;
+        let colors=if let Some(values)=&row.colors {
+            Some(self.stream(previous.and_then(|g|g.colors),rows,row.color_start,row.color_count,16,values)?)
+        } else {None};
+        let vao=match previous {
+            Some(old) if old.vertex_buffer==mesh.vertex_buffer && old.index_buffer==mesh.index_buffer
+                && old.matrices.name==matrices.name && old.colors.map(|c|c.name)==colors.map(|c|c.name) => old.vao,
+            _=>self.vao(mesh,matrices,colors)?,
+        };
+        self.groups.insert(id,GpuInstanceGroup{vao,vertex_buffer:mesh.vertex_buffer,index_buffer:mesh.index_buffer,
+            matrices,colors,count:row.count});
+        Some(())
+    }
+}
+
+unsafe fn retire_instance_groups(old:&BTreeMap<u32,GpuInstanceGroup>,next:&BTreeMap<u32,GpuInstanceGroup>) {
+    for (&id,g) in old {
+        let keep=next.get(&id);
+        if keep.is_none_or(|n|n.vao!=g.vao) {glDeleteVertexArrays(1,&g.vao);}
+        if keep.is_none_or(|n|n.matrices.name!=g.matrices.name) {glDeleteBuffers(1,&g.matrices.name);}
+        if let Some(color)=g.colors {
+            if keep.and_then(|n|n.colors).is_none_or(|n|n.name!=color.name) {glDeleteBuffers(1,&color.name);}
+        }
+    }
+}
+
+#[derive(Default)]
+struct InstanceDrawCounters { all_calls:u32, all_triangles:u64, instanced_calls:u32, instanced_triangles:u64 }
+
+#[derive(Default)]
+struct InstanceStatistics { upload_bytes:usize, copy_bytes:usize, draw:InstanceDrawCounters }
+
 struct WorldProgram {
     program: u32,
     view_projection: i32,
@@ -146,7 +321,7 @@ struct LightUniforms {
 }
 
 impl WorldProgram {
-    unsafe fn create(skin: bool, lit: bool, custom: Option<&str>) -> Option<Self> {
+    unsafe fn create(skin: bool, lit: bool, custom: Option<&str>, instanced: bool) -> Option<Self> {
         let fragment = match (skin, lit) {
             (true, true) => SKIN_LIT_FRAGMENT, (true, false) => SKIN_FRAGMENT,
             (false, true) => LIT_FRAGMENT, (false, false) => FRAGMENT,
@@ -158,7 +333,8 @@ impl WorldProgram {
             source.push_str(&include_str!("world_standard.frag").replace("/*EGRET_FRAGMENT_HOOK*/",hook));
             source.push('\0'); source.into_bytes()
         });
-        let program = link_program(if skin { SKIN_VERTEX } else { VERTEX }, owned.as_deref().unwrap_or(fragment))?;
+        let vertex = if instanced { INSTANCE_VERTEX } else if skin { SKIN_VERTEX } else { VERTEX };
+        let program = link_program(vertex, owned.as_deref().unwrap_or(fragment))?;
         let loc = |s: &[u8]| glGetUniformLocation(program, s.as_ptr().cast());
         let lighting = if lit {
             let locations = |name: &str| std::array::from_fn(|i| loc(format!("{name}[{i}]\0").as_bytes()));
@@ -190,8 +366,9 @@ impl WorldProgram {
         if skin {
             let mr = loc(b"metalRoughMap\0");
             let normal = loc(b"normalMap\0");
-            if custom.is_none() && [mr, normal, pipeline.bones, pipeline.skinned, pipeline.use_vertex_color,
-                pipeline.has_metal_rough, pipeline.has_normal, pipeline.normal_scale, pipeline.emissive].contains(&-1) {
+            if custom.is_none() && ([mr, normal, pipeline.use_vertex_color,
+                pipeline.has_metal_rough, pipeline.has_normal, pipeline.normal_scale, pipeline.emissive].contains(&-1)
+                || (!instanced && [pipeline.bones,pipeline.skinned].contains(&-1))) {
                 glDeleteProgram(program);
                 return None;
             }
@@ -219,6 +396,10 @@ impl WorldProgram {
 
 pub(crate) struct WorldPipeline {
     programs: [Option<WorldProgram>; 4],
+    instance_programs: [Option<WorldProgram>; 2],
+    instance_rows: BTreeMap<u32,InstanceRows>,
+    instance_groups: BTreeMap<u32,GpuInstanceGroup>,
+    instance_stats: InstanceStatistics,
     shader_catalog: Option<FragmentCatalog>,
     custom_programs: Vec<WorldProgram>,
     shadow: ShadowMap,
@@ -229,14 +410,16 @@ pub(crate) struct WorldPipeline {
 
 impl WorldPipeline {
     pub fn create() -> Self {
-        Self { programs: Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), meshes: BTreeMap::new(), confirmed: None }
+        Self { programs: Default::default(), instance_programs:Default::default(), instance_rows:BTreeMap::new(),
+            instance_groups:BTreeMap::new(), instance_stats:Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
     pub unsafe fn destroy(&self) {
+        retire_instance_groups(&self.instance_groups,&BTreeMap::new());
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
         self.reflection.destroy();
-        for program in self.programs.iter().flatten().chain(self.custom_programs.iter()) {
+        for program in self.programs.iter().flatten().chain(self.instance_programs.iter().flatten()).chain(self.custom_programs.iter()) {
             glDeleteProgram(program.program);
         }
     }
@@ -254,9 +437,9 @@ impl WorldPipeline {
                 let index=entry.variant as usize;
                 let skin=entry.variant&1!=0; let lit=entry.variant&2!=0;
                 if self.programs[index].is_none() && !bases.iter().any(|(id,_)|*id==index) {
-                    bases.push((index,WorldProgram::create(skin,lit,None)?));
+                    bases.push((index,WorldProgram::create(skin,lit,None,false)?));
                 }
-                staged.push(WorldProgram::create(skin,lit,Some(&entry.source))?);
+                staged.push(WorldProgram::create(skin,lit,Some(&entry.source),false)?);
             }
             Some(())
         })();
@@ -290,7 +473,25 @@ impl WorldPipeline {
         self.meshes.values().map(|m| m.vertices.len() + m.indices.len()).sum()
     }
 
-    pub(super) unsafe fn commit(&mut self, frame: &WorldFrame<'_>, pending: &mut PendingMeshes) {
+    pub(super) fn instance_rows(&self) -> &BTreeMap<u32,InstanceRows> { &self.instance_rows }
+    pub(super) fn instance_bytes(&self) -> usize { self.instance_groups.values().map(|g|g.bytes()).sum() }
+    pub(super) fn instance_upload_bytes(&self) -> usize { self.instance_stats.upload_bytes }
+    pub(super) fn instance_copy_bytes(&self) -> usize { self.instance_stats.copy_bytes }
+    pub(super) fn instance_draw_calls(&self) -> u32 { self.instance_stats.draw.instanced_calls }
+    pub(super) fn draw_calls(&self) -> u32 { self.instance_stats.draw.all_calls }
+    pub(super) fn triangles(&self) -> u64 { self.instance_stats.draw.all_triangles }
+    pub(super) fn instance_triangles(&self) -> u64 { self.instance_stats.draw.instanced_triangles }
+
+    pub(super) unsafe fn commit(&mut self, frame: &WorldFrame<'_>, pending: &mut PendingMeshes,
+        rows:BTreeMap<u32,InstanceRows>, instances:&mut PendingInstances) {
+        // Retire VAOs before their mesh buffers. Accepted groups retain exactly
+        // the new active rows; old generations and rejected GPU names cannot leak.
+        retire_instance_groups(&self.instance_groups,&instances.groups);
+        self.instance_groups=std::mem::take(&mut instances.groups);
+        self.instance_rows=rows;
+        self.instance_stats=InstanceStatistics {upload_bytes:instances.upload_bytes,copy_bytes:instances.copy_bytes,draw:std::mem::take(&mut instances.stats)};
+        instances.vaos.clear();
+        instances.buffers.clear();
         for (id, mesh) in std::mem::take(&mut pending.0) {
             if let Some(retired) = self.meshes.insert(id, mesh) { retired.destroy(); }
         }
@@ -305,20 +506,34 @@ impl WorldPipeline {
 
     pub(super) unsafe fn draw(&mut self, frame: &WorldFrame<'_>, white: u32,
                               pages: &[u32; crate::frame::PAGE_SLOTS], data_pages: &[u32; crate::frame::PAGE_SLOTS],
-                              pending: &mut PendingMeshes, color_target: u32, physical: [u32;2]) -> bool {
+                              pending: &mut PendingMeshes, rows:&BTreeMap<u32,InstanceRows>, instances:&mut PendingInstances,
+                              color_target: u32, physical: [u32;2]) -> bool {
         if let Some(catalog)=&frame.shader_catalog { if !self.admit_fragments(catalog) { return false; } }
         let skin = frame.format == SKIN_MAGIC || frame.batches.is_some();
         let lighting = &frame.lighting;
         let slot = &mut self.programs[usize::from(skin) + 2 * usize::from(lighting.enabled)];
-        if slot.is_none() { *slot = WorldProgram::create(skin, lighting.enabled,None); }
+        if slot.is_none() { *slot = WorldProgram::create(skin, lighting.enabled,None,false); }
         if slot.is_none() {return false;}
+        if !rows.is_empty() {
+            let program=&mut self.instance_programs[usize::from(lighting.enabled)];
+            if program.is_none() { *program=WorldProgram::create(true,lighting.enabled,None,true); }
+            if program.is_none() { return false; }
+        }
         for g in &frame.geometry {
             if self.meshes.get(&g.id).is_some_and(|m| m.stride == g.stride && m.vertices == g.vertices && m.indices == g.indices) { continue; }
             let Some(uploaded) = Mesh::upload(g) else { return false; };
             pending.0.insert(g.id, uploaded);
         }
+        for (&id,row) in rows {
+            let Some(mesh)=pending.0.get(&row.geometry_id).or_else(||self.meshes.get(&row.geometry_id)) else {return false;};
+            let previous=self.instance_groups.get(&id).copied().filter(|_|frame.base.is_some() &&
+                self.instance_rows.get(&id).is_some_and(|old|old.geometry_id==row.geometry_id));
+            if instances.stage_group(id,row,previous,mesh).is_none(){return false;}
+        }
+        // Only changed instance streams allocate or copy. Keep the existing
+        // shared submission error query after the shadow, world and HUD passes.
         if lighting.shadow_size > 0 {
-            let rendered = self.shadow.render(frame, &self.meshes, pending);
+            let rendered = self.shadow.render(frame, &self.meshes, pending, instances);
             glBindFramebuffer(FRAMEBUFFER, color_target);
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
             if !rendered { return false; }
@@ -330,19 +545,19 @@ impl WorldPipeline {
                 if !self.reflection.begin_update(plan,clear) {return false;}
                 // Never bind the target being written as a sampler, including if a previous
                 // main pass left it on unit four. Mirror geometry has its own explicit order.
-                if !self.draw_pass(frame,white,pages,data_pages,pending,Some(plan)) {return false;}
+                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan)) {return false;}
                 self.reflection.drawn(plan);
             }
             glBindFramebuffer(FRAMEBUFFER,color_target);
             glViewport(0,0,physical[0] as i32,physical[1] as i32);
             if !self.reflection.ready(plan){return false;}
         }
-        self.draw_pass(frame,white,pages,data_pages,pending,None)
+        self.draw_pass(frame,white,pages,data_pages,pending,instances,None)
     }
 
     unsafe fn draw_pass(&self,frame:&WorldFrame<'_>,white:u32,
                         pages:&[u32;crate::frame::PAGE_SLOTS],data_pages:&[u32;crate::frame::PAGE_SLOTS],
-                        pending:&PendingMeshes,mirror:Option<&ReflectionPlan>)->bool {
+                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>)->bool {
         let skin=frame.format==SKIN_MAGIC||frame.batches.is_some();
         let lighting=&frame.lighting;
         let Some(base_program)=self.programs[usize::from(skin)+2*usize::from(lighting.enabled)].as_ref() else {return false;};
@@ -399,7 +614,11 @@ impl WorldPipeline {
             }else if records.peek().is_some_and(|record|record.draw==draw_index){records.next()}
             else {None};
             if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
-            let program=if let Some(record)=custom {
+            let program=if draw.instance_group!=0 {
+                if custom.is_some() || draw.palette.is_some() || draw.transparent {return false;}
+                let Some(prepared)=self.instance_programs[usize::from(lighting.enabled)].as_ref() else {return false;};
+                prepared
+            } else if let Some(record)=custom {
                 let Some(prepared)=self.custom_programs.get(record.program as usize-1) else {return false;};
                 prepared
             } else {base_program};
@@ -468,8 +687,15 @@ impl WorldPipeline {
             glUniform3f(program.albedo, draw.albedo[0], draw.albedo[1], draw.albedo[2]);
             glUniform2f(program.surface, draw.roughness, draw.metallic);
             let Some(mesh) = pending.0.get(&draw.geometry).or_else(|| self.meshes.get(&draw.geometry)) else { return false; };
-            glBindVertexArray(mesh.vao);
-            glDrawElements(TRIANGLES, (mesh.indices.len() / 4) as i32, UNSIGNED_INT, ptr::null());
+            if draw.instance_group!=0 {
+                let Some(group)=instances.group(draw.instance_group).copied() else {return false;};
+                group.draw(mesh);
+                instances.record_draw(mesh,Some(group));
+            } else {
+                glBindVertexArray(mesh.vao);
+                glDrawElements(TRIANGLES, (mesh.indices.len() / 4) as i32, UNSIGNED_INT, ptr::null());
+                instances.record_draw(mesh,None);
+            }
         }
         glActiveTexture(TEXTURE0+4);
         glBindTexture(TEXTURE_2D,0);

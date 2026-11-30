@@ -23,17 +23,19 @@ test('native capability declaration is explicit, bounded and unique', () => {
 
 test('target profiles distinguish explicit rendering and network admission', () => {
   const required=['network','host.textEditor','ui.text','world3d.streamGeometry','world3d.advanced',
-    'world3d.transparent','world3d.customFragment','world3d.planarReflection','world3d.instancing'];
+    'world3d.transparent','world3d.customFragment','world3d.planarReflection','world3d.instancing','world3d.future'];
   const metadata={inputs:{}};
   const android=analyzeGameCapabilities({target:'android',required,metafile:metadata});
-  assert.deepEqual(android.unsupportedRequirements,['network','world3d.instancing']);
+    assert.deepEqual(android.unsupportedRequirements,['network','world3d.future']);
+  assert.equal(android.profile.instancingVersion,1);
+  assert.ok(android.available.includes('world3d.instancing'));
   assert.deepEqual(analyzeGameCapabilities({target:'android',required,metafile:metadata,networkEnabled:true}).unsupportedRequirements,
-    ['world3d.instancing']);
+    ['world3d.future']);
   const ios=analyzeGameCapabilities({target:'ios',required,metafile:metadata});
   assert.deepEqual(ios.unsupportedRequirements,['host.textEditor','network','ui.text','world3d.advanced',
-    'world3d.customFragment','world3d.instancing','world3d.planarReflection','world3d.transparent']);
+    'world3d.customFragment','world3d.future','world3d.planarReflection','world3d.transparent']);
   const harmony=analyzeGameCapabilities({target:'harmonyos',required,metafile:metadata,networkEnabled:true,advancedWorld3D:true});
-  assert.deepEqual(harmony.unsupportedRequirements,['world3d.customFragment','world3d.instancing',
+  assert.deepEqual(harmony.unsupportedRequirements,['world3d.customFragment','world3d.future',
     'world3d.planarReflection','world3d.transparent']);
   const oh=analyzeGameCapabilities({target:'openharmony-api20',required,metafile:metadata,advancedWorld3D:false});
   assert.ok(oh.unsupportedRequirements.includes('network'));

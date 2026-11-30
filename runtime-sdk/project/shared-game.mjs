@@ -133,6 +133,7 @@ export async function openSharedGame(definition, host, {
       if (typeof nativeView?.encode !== 'function') throw new TypeError('Invalid native World3D presentation adapter');
       const selected = [
         ['world3d.skinning',nativeView.skinning === true],
+        ['world3d.instancing',nativeView.instancing === true],
         ['world3d.residentGeometry',typeof nativeView.recover === 'function'],
         ['world3d.streamGeometry',typeof nativeView.geometryBatch === 'function'],
         ['world3d.advanced',nativeView.advancedWorld3D === true],
@@ -154,7 +155,7 @@ export async function openSharedGame(definition, host, {
         return nativeView;
       };
       const facade = {};
-      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion']) {
+      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing']) {
         if (nativeView[flag] !== undefined) facade[flag] = nativeView[flag];
       }
       for (const name of ['encode','recover','geometryBatch','trimResidentGeometry']) {

@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-instancing.md",
+      "originRole": "First-party English usage, limits and real device evidence guide for the native instancing contract; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-instancing.md",
+      "originRole": "First-party Chinese usage, limits and real device evidence guide for the native instancing contract; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/instanced-rally/game.mjs",
+      "originRole": "First-party bounded instanced/plain comparison scene reusing the authenticated Rally source and original authored model; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/instanced-rally/main.mjs",
+      "originRole": "First-party Android entry for the shared Rally comparison scene; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/instanced-rally/prepare.mjs",
+      "originRole": "First-party game preparation from byte-pinned existing Rally source, retaining original attribution; no bundled game asset; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/instanced-metal-fixtures.mjs",
+      "originRole": "First-party matched fixture generation using the actual E3D9 encoder and browser World3D interfaces; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_instance_upload.rs",
+      "originRole": "First-party bounded GPU instance-lane copy-on-write upload planning and tests; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-instances.mjs",
+      "originRole": "First-party bounded explicit instancing planner, wire encoding and acknowledged incremental ownership; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-instancing.test.mjs",
+      "originRole": "First-party native instancing protocol, capability, culling and lifecycle regressions; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-instancing-20261130.json",
+      "originRole": "Sanitized first-party observed hardware native GLES3, browser and Fold7 instancing comparison and limits; no private device identifiers or original game assets."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-instancing.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-instancing.md"
+    }
+  ]
+}

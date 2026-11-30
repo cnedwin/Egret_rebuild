@@ -49,13 +49,16 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, sharedGameCapabilities = []} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
-    sharedGameCapabilities:portableSharedGameCapabilities(bridge,sharedGameCapabilities),
+    sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing'),
+      ...(instancedWorld3D ? ['world3d.instancing'] : [])
+    ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
         return paused || lifetime.signal.aborted ? 0 : bridge.audioPlay(path,first,count,loop,gain,pan);
@@ -124,6 +127,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     opening ??= Promise.resolve().then(() => openGame(host)).then(async created => {
       try {
         validateGame(created,platform);
+        if (created.world3D?.instancing === true && !instancedWorld3D)
+          throw Error(platform+' World3D instancing is not enabled');
         if (created.world3D?.advancedWorld3D === true && !advancedWorld3D)
           throw Error(`${platform} advanced World3D is not enabled`);
         if (created.world3D?.transparentMaterials === true && !transparentWorld3D)
@@ -200,6 +205,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
       // A game may expose a different world as it enters a new scene.
       const world = game.world3D;
+      if (world?.instancing === true && !instancedWorld3D)
+        throw Error(platform+' World3D instancing is not enabled');
       if (world?.advancedWorld3D === true && !advancedWorld3D)
         throw Error(`${platform} advanced World3D is not enabled`);
       if (world?.transparentMaterials === true && !transparentWorld3D)
@@ -226,7 +233,14 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
-      if (transparent) return bridgeBuffer(world.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings));
+      if (transparent) {
+        const packet=world.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);
+        if (packet instanceof Uint8Array && packet.byteLength>=4 &&
+            new DataView(packet.buffer,packet.byteOffset,4).getUint32(0,true)===0x39443345 &&
+            (!instancedWorld3D || world.instancing!==true))
+          throw Error(platform+' World3D instancing is not enabled');
+        return bridgeBuffer(packet);
+      }
       return bridgeBuffer(bytes);
     },
     recoverWorldFrame(epoch, frameId) {

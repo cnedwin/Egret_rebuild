@@ -68,6 +68,18 @@ class PreviewKitTest(unittest.TestCase):
                         self.assertIn("runtime-sdk/project/" + file, members)
                     self.assertIn("runtime-sdk/examples/preview-game/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/portable-skin/source.mjs", members)
+                    self.assertIn("runtime-sdk/project/world3d-instances.mjs", members)
+                    self.assertIn("runtime-sdk/examples/rally/source.json", members)
+                    for file in ("prepare.mjs", "game.mjs", "main.mjs"):
+                        self.assertIn("runtime-sdk/examples/instanced-rally/" + file, members)
+                    for file in ("prepare-browser.mjs", "browser.mjs", "browser-host.mjs", "browser-assets.mjs"):
+                        self.assertIn("runtime-sdk/examples/shared-game/" + file, members)
+                    for file in ("DecodeTexture.java", "decode-game-texture.mjs"):
+                        self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
+                    for language in ("en", "Cns"):
+                        for file in ("rsdk-native-instancing.md", "rsdk-shared-game-entry.md",
+                                     "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md"):
+                            self.assertIn("knowledge-base/" + language + "/docs/" + file, members)
                     self.assertIn("examples/play/roll3d.mjs", members)
                     for file in ("prepare.mjs", "main.mjs", "shared.mjs", "hud.mjs"):
                         self.assertIn("runtime-sdk/examples/roll3d/" + file, members)

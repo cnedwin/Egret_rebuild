@@ -21,6 +21,10 @@ typedef struct {
     float world[16], albedo[3], roughness, metallic;
 } EgretDraw3D;
 typedef struct {
+    uint32_t group_id, count, matrix_start, matrix_count, color_start, color_count;
+    const float *matrices, *colors;
+} EgretInstance3D;
+typedef struct {
     uint8_t clear_rgba[4];
     float view_projection[16], eye[3], to_sun[3], sun[3], sky[3], ground[3], ambient[3];
     const EgretGeometry3D *geometries;
@@ -29,6 +33,8 @@ typedef struct {
     EgretDecoded2D hud;
 } EgretDecoded3D;
 
+/* Independent portable E3D9 ABI admission probe. */
+uint32_t egret_world3d_instancing_version(void);
 EgretWorld3D *egret_world3d_create(void);
 void egret_world3d_destroy(EgretWorld3D *world);
 /* Full E3D1/2 with a transparent EGR2 overlay. Pass the existing 2D page registry.
@@ -56,7 +62,7 @@ void egret_world3d_discard_batches(EgretWorld3D *world);
  * sRGB; normal and metallic-roughness use linear data. NULL for an absent draw.
  * The pointer is valid until the next decode or destruction. */
 const EgretMaterial3D *egret_world3d_get_material(const EgretWorld3D *world, size_t draw_index);
-/* Stage one complete or incremental E3D1..6 packet, or finalize an E3D7
+/* Stage one complete or incremental E3D1..6 packet, or finalize an E3D7/E3D9
  * frame after all declared E3G1 batches. A reset publishes only newly
  * staged meshes. An E3D7 delta with the retain bit (2) keeps hidden meshes
  * under the same 16 MiB and 64-definition limits; legacy deltas prune them. Geometry descriptors name
@@ -70,6 +76,13 @@ int32_t egret_world3d_decode_resident(EgretWorld3D *world, EgretFrame2D *pages,
                                      uint32_t height, EgretDecoded3D *out);
 void egret_world3d_finish_resident(EgretWorld3D *world, uint32_t accepted);
 void egret_world3d_reset_resident(EgretWorld3D *world);
+/* E3D9 only. Borrow full contiguous matrix (count*16) and optional color
+ * (count*4) rows, plus independently changed ranges in row units. Colors
+ * are NULL when absent. Ordinary draws return NULL. A rejected decode
+ * exposes no descriptors. Lanes survive finish(0) for the caller's borrowed
+ * lifetime, but only finish(1) publishes them as the next predecessor.
+ * Decode, reset or destroy invalidates previous descriptors. */
+const EgretInstance3D *egret_world3d_get_instances(const EgretWorld3D *world, size_t draw_index);
 /* A borrowed array of column-major float32 matrices for this draw. A rigid or
  * absent draw returns NULL and sets count to zero. Every decode (including a
  * failure) or destroy invalidates all prior palette pointers from this decoder. */

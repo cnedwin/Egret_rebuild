@@ -9,7 +9,7 @@ struct WorldParams {
     uint stride, skinned, tint;
     float4 emissive;
     float2 normalScale;
-    uint metalMap, normalMap;
+    uint metalMap, normalMap, instanced, instanceColors;
 };
 struct WorldVaryings {
     float4 clip [[position]];
@@ -17,9 +17,10 @@ struct WorldVaryings {
     float2 uv;
     float3 tint;
 };
-vertex WorldVaryings worldVertex(uint index [[vertex_id]], const device float *geometry [[buffer(0)]],
-                                 constant WorldParams &p [[buffer(1)]],
-                                 constant float4x4 *bones [[buffer(2)]]) {
+vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                                 const device float *geometry [[buffer(0)]], constant WorldParams &p [[buffer(1)]],
+                                 constant float4x4 *bones [[buffer(2)]], const device float4x4 *matrices [[buffer(3)]],
+                                 const device float4 *colors [[buffer(4)]]) {
     const device float *v = geometry + index * p.stride;
     float4x4 transform = p.model;
     if (p.skinned != 0) {
@@ -30,21 +31,31 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], const device float *g
                       + bones[j[2]] * v[11] + bones[j[3]] * v[12];
         transform = skin * p.model;
     }
+    if (p.instanced) transform = p.model * matrices[instance];
     float4 world = transform * float4(v[0], v[1], v[2], 1);
     float3 a = transform[0].xyz, b = transform[1].xyz, c = transform[2].xyz;
     // The GLES path uses the blended basis for skinning and inverse-transpose for rigid meshes.
     float3 normal = a * v[3] + b * v[4] + c * v[5];
     if (p.skinned == 0) {
+        float3 inputNormal = float3(v[3],v[4],v[5]);
+        if (p.instanced) {
+            // Match the existing browser instance shader: the node inverse-normal
+            // is multiplied by the instance basis, not the combined inverse transpose.
+            float4x4 local = matrices[instance];
+            inputNormal = local[0].xyz*inputNormal.x + local[1].xyz*inputNormal.y + local[2].xyz*inputNormal.z;
+            a = p.model[0].xyz; b = p.model[1].xyz; c = p.model[2].xyz;
+        }
         float3 cofactor = cross(b, c);
         float determinant = dot(a, cofactor);
         normal = determinant == 0.0 ? float3(0) :
-            (cofactor * v[3] + cross(c, a) * v[4] + cross(a, b) * v[5]) / determinant;
+            (cofactor * inputNormal.x + cross(c, a) * inputNormal.y + cross(a, b) * inputNormal.z) / determinant;
     }
     float4 clip = p.viewProjection * world;
     // The shared camera projects to GLES [-w,+w]. Metal clips depth at [0,+w].
     clip.z = (clip.z + clip.w) * 0.5;
-    return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),
-            p.tint ? float3(v[13],v[14],v[15]) : float3(1)};
+    float3 tint = p.tint ? float3(v[13],v[14],v[15]) : float3(1);
+    if (p.instanceColors) tint *= colors[instance].rgb;
+    return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),tint};
 }
 fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_facing]],
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],

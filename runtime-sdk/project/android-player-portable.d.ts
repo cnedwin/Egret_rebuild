@@ -72,6 +72,8 @@ declare module '@egret/native-world3d' {
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
     readonly skinning?: true;
+    /** E3D9 instance-stream profile, negotiated independently of material effects. */
+    readonly instancing?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -90,6 +92,8 @@ declare module '@egret/native-world3d' {
     reflection?:Readonly<{mirror:PlanarReflection3D;plane:ArrayLike<number>;hidden?:readonly Object3D[];refreshToken?:number}>},
     options?:Readonly<{
       skinning?:boolean;
+      /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
+      instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
       residentGeometry?:boolean;
       /** Stage large geometry and rich opaque materials through bounded batches. Requires skinning and residentGeometry. */

@@ -433,6 +433,25 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     public JSONObject getDiagnostics() {
         mainThread();
         try {
+            long[] instance = graphics == null ? null : graphics.sampledWorldInstanceStats;
+            JSONObject instanceMetrics = new JSONObject()
+                .put("residentGpuBytes", instance == null ? -1 : instance[0])
+                .put("uploadedBytes", instance == null ? -1 : instance[1])
+                .put("copiedGpuBytes", instance == null ? -1 : instance[2])
+                .put("instancedDrawCalls", instance == null ? -1 : instance[3])
+                .put("worldDrawCalls", instance == null ? -1 : instance[4])
+                .put("worldTriangles", instance == null ? -1 : instance[5])
+                .put("instancedTriangles", instance == null ? -1 : instance[6])
+                .put("instanceSectionWireBytes", instance == null ? -1 : instance[7])
+                .put("sampledFrameId", instance == null ? -1 : instance[8])
+                .put("generationSampledUploadedBytes", instance == null ? -1 : instance[9])
+                .put("generationSampledCopiedGpuBytes", instance == null ? -1 : instance[10])
+                .put("generationSampledInstancedDrawCalls", instance == null ? -1 : instance[11])
+                .put("generationSampledWorldDrawCalls", instance == null ? -1 : instance[12])
+                .put("generationSampledWorldTriangles", instance == null ? -1 : instance[13])
+                .put("generationSampledInstancedTriangles", instance == null ? -1 : instance[14])
+                .put("generationSampledInstanceSectionWireBytes", instance == null ? -1 : instance[15])
+                .put("generationSampledFrames", instance == null ? -1 : instance[16]);
             return new JSONObject().put("ready", ready).put("foreground", foreground).put("closed", closed)
                 .put("benchmark", benchmark == null ? null : benchmark.diagnostics())
                 .put("lastError", lastError).put("scriptHost", benchmark != null && benchmark.replays() ? "native-replay" : BundledScripts.PROFILE).put("vmVersion", vmVersion).put("intl", vmIntl).put("codeCache", codeCacheStats)
@@ -447,6 +466,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 .put("streamedDrawBridgeBytes", scripts == null ? 0 : scripts.streamedDrawBridgeBytes)
                 .put("largestStreamedDrawBytes", scripts == null ? 0 : scripts.largestStreamedDrawBytes)
                 .put("sampledWorldGeometryBytes", graphics == null ? 0 : graphics.sampledWorldGeometryBytes)
+                .put("worldInstancing", instanceMetrics)
                 .put("abandoned", graphics == null ? 0 : graphics.abandoned).put("audioStarts", audio.starts)
                 .put("audioReleases", audio.releases).put("activeSounds", audio.active())
                 .put("inputEvents", controls == null ? 0 : controls.events).put("editorOpens", controls == null ? 0 : controls.edits)

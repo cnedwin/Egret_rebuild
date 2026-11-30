@@ -90,6 +90,16 @@ jobs:
             node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/yard-project" \
               "${observer[@]}" --out "$RUNNER_TEMP/$profile-scene"
           done
+      - name: Verify matched Metal instance frames when the runner exposes a Metal device
+        run: |
+          metal=$(xcrun swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "unavailable" : "available")')
+          if [[ "$metal" == available ]]; then
+            node runtime-sdk/ios/check-metal-project.mjs
+          elif [[ "$metal" == unavailable ]]; then
+            echo 'Host Metal device unavailable; do not claim the instanced pixel probe ran. iOS build and simulator gates continue.'
+          else
+            echo "Unexpected Metal probe result: $metal" >&2; exit 1
+          fi
       - name: Verify local development packaging and saved yard progression
         run: |
           python3 -B -m unittest discover -s runtime-sdk/ios -p test_package_game.py

@@ -33,6 +33,11 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final java.util.function.IntConsumer prepareWorldView = id -> prepareWorldView(id, false);
     private final java.util.function.IntConsumer prepareDataView = id -> prepareWorldView(id, true);
     private int width, height;
+    private boolean worldInstanceStatsSupported;
+    private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
+    private final long[] worldInstanceTotals = new long[8];
+    // Immutable JNI result, published atomically to the UI diagnostics reader.
+    volatile long[] sampledWorldInstanceStats;
     // Last explicitly sampled vertex/index payload, excluding driver and texture allocations.
     volatile long sampledWorldGeometryBytes = -1;
     volatile int contexts, uploads, releases, abandoned, replacedPages, residentPages;
@@ -126,6 +131,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             context = EGL14.eglGetCurrentContext();
             handle = PlayerGpu.create();
             if (handle == 0) throw new IllegalStateException("Cannot create GLES 3 renderer");
+            worldInstanceStatsSupported = PlayerGpu.worldInstancingVersion() >= 1;
+            Arrays.fill(worldInstanceTotals, 0);
             contexts++;
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
     }
@@ -175,9 +182,32 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 return;
             }
             check(status, "draw", frame.id());
-            if (owner.timing.isEnabled()) sampledWorldGeometryBytes = PlayerGpu.worldGeometryBytes(handle);
+            if (owner.timing.isEnabled()) {
+                sampledWorldGeometryBytes = PlayerGpu.worldGeometryBytes(handle);
+                if (worldInstanceStatsSupported) {
+                    // The successful Rust parse already verified this sidecar length.
+                    int wire = commands.getInt(0) == WorldProjectPacket.INSTANCE_STREAM_MAGIC ? commands.getInt(172) : 0;
+                    long[] sample = PlayerGpu.worldInstanceStats(handle, wire, Integer.toUnsignedLong(frame.id()));
+                    if (sample != null && sample.length == 17) {
+                        // Sum only explicitly sampled, successfully admitted frames. Saturate the
+                        // bounded counters instead of wrapping a long-running diagnostic session.
+                        for (int i = 0; i < 7; i++) {
+                            worldInstanceTotals[i] = addNonnegative(worldInstanceTotals[i], sample[i + 1]);
+                            sample[i + 9] = worldInstanceTotals[i];
+                        }
+                        worldInstanceTotals[7] = addNonnegative(worldInstanceTotals[7], 1);
+                        sample[16] = worldInstanceTotals[7];
+                        sampledWorldInstanceStats = sample;
+                    }
+                    else worldInstanceStatsSupported = false; // An older mismatched library does not block gameplay.
+                }
+            }
             owner.ui.post(() -> owner.drawn(frame.epoch, frame.id()));
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
+    }
+
+    private static long addNonnegative(long previous, long value) {
+        return value < 0 || previous > Long.MAX_VALUE - value ? Long.MAX_VALUE : previous + value;
     }
 
     private void copyCommands(byte[] bytes) {
@@ -206,6 +236,9 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         abandoned++;
         residentPages = 0;
         sampledWorldGeometryBytes = 0;
+        sampledWorldInstanceStats = RETIRED_INSTANCE_STATS;
+        Arrays.fill(worldInstanceTotals, 0);
+        worldInstanceStatsSupported = false;
         Arrays.fill(worldViews, null);
         Arrays.fill(dataViews, null);
         uploaded = Collections.emptyMap();
@@ -215,6 +248,9 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         pending.set(null);
         commands = null;
         sampledWorldGeometryBytes = 0;
+        sampledWorldInstanceStats = RETIRED_INSTANCE_STATS;
+        Arrays.fill(worldInstanceTotals, 0);
+        worldInstanceStatsSupported = false;
         if (handle == 0) return;
         if (context == null || EGL14.EGL_NO_CONTEXT.equals(context) || !context.equals(EGL14.eglGetCurrentContext())) {
             abandon();

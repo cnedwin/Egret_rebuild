@@ -11,6 +11,8 @@ pub const COMPILE_STATUS: u32 = 0x8b81;
 pub const LINK_STATUS: u32 = 0x8b82;
 pub const ARRAY_BUFFER: u32 = 0x8892;
 pub const ELEMENT_ARRAY_BUFFER: u32 = 0x8893;
+pub const COPY_READ_BUFFER: u32 = 0x8f36;
+pub const COPY_WRITE_BUFFER: u32 = 0x8f37;
 pub const UNSIGNED_INT: u32 = 0x1405;
 pub const DYNAMIC_DRAW: u32 = 0x88e8;
 pub const FLOAT: u32 = 0x1406;
@@ -89,11 +91,13 @@ extern "C" {
     pub fn glBindBuffer(target: u32, buffer: u32);
     pub fn glBufferData(target: u32, size: isize, data: *const c_void, usage: u32);
     pub fn glBufferSubData(target: u32, offset: isize, size: isize, data: *const c_void);
+    pub fn glCopyBufferSubData(read_target: u32, write_target: u32, read_offset: isize, write_offset: isize, size: isize);
     pub fn glDeleteBuffers(count: i32, buffers: *const u32);
     pub fn glGenVertexArrays(count: i32, arrays: *mut u32);
     pub fn glBindVertexArray(array: u32);
     pub fn glDeleteVertexArrays(count: i32, arrays: *const u32);
     pub fn glEnableVertexAttribArray(index: u32);
+    pub fn glVertexAttribDivisor(index: u32, divisor: u32);
     pub fn glVertexAttribPointer(index: u32, size: i32, ty: u32, normalized: u8,
                                  stride: i32, offset: *const c_void);
     pub fn glGenTextures(count: i32, textures: *mut u32);
@@ -133,5 +137,6 @@ extern "C" {
     pub fn glClearColor(r: f32, g: f32, b: f32, a: f32);
     pub fn glClear(mask: u32);
     pub fn glDrawArrays(mode: u32, first: i32, count: i32);
+    pub fn glDrawElementsInstanced(mode: u32, count: i32, ty: u32, indices: *const c_void, instance_count: i32);
     pub fn glDrawElements(mode: u32, count: i32, ty: u32, offset: *const c_void);
 }

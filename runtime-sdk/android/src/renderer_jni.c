@@ -38,8 +38,34 @@ JNIEXPORT jint JNICALL METHOD(portableWorldVersionNative)(JNIEnv *env, jclass cl
     return (jint)egret_renderer_portable_world_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(worldInstancingVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_instancing_version();
+}
+
 JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlong handle) {
     return (jlong)egret_renderer_world_geometry_bytes((EgretRenderer *)(intptr_t)handle);
+}
+
+// One bounded sample after the renderer accepts the whole frame. The
+// caller enables diagnostics explicitly; the normal draw path never allocates.
+JNIEXPORT jlongArray JNICALL METHOD(worldInstanceStatsNative)(JNIEnv *env, jclass cls,
+                                                             jlong handle, jint wire_bytes, jlong frame_id) {
+    if (!handle || wire_bytes < 0) return NULL;
+    const EgretRenderer *renderer = (const EgretRenderer *)(intptr_t)handle;
+    const jlong values[] = {
+        (jlong)egret_renderer_world_instance_bytes(renderer),
+        (jlong)egret_renderer_world_instance_upload_bytes(renderer),
+        (jlong)egret_renderer_world_instance_copy_bytes(renderer),
+        (jlong)egret_renderer_world_instanced_draw_calls(renderer),
+        (jlong)egret_renderer_world_draw_calls(renderer),
+        (jlong)egret_renderer_world_triangles(renderer),
+        (jlong)egret_renderer_world_instanced_triangles(renderer),
+        (jlong)wire_bytes, frame_id
+    };
+    // The tail belongs to Java's generation totals and is initially zero.
+    jlongArray result = (*env)->NewLongArray(env, 17);
+    if (result) (*env)->SetLongArrayRegion(env, result, 0, 9, values);
+    return result;
 }
 
 JNIEXPORT jint JNICALL METHOD(prepareWorldPage)(JNIEnv *env, jclass cls, jlong handle, jint page, jobject bytes, jboolean linear_data) {

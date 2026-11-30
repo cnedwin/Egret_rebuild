@@ -4,6 +4,7 @@ import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 import { planWorldLighting } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
+import {INSTANCE_MAGIC,INSTANCE_DRAW,createInstancePlanner,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
 
 // Full packets are self-contained checkpoints. Deltas carry the complete draw list
 // and only reference geometry retained by the acknowledged draw in the same device epoch.
@@ -142,9 +143,11 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap) {
-  if (mesh instanceof InstancedMesh3D || start !== 0 || count !== geometry.index?.count)
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing) {
+  if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
+  if (mesh instanceof InstancedMesh3D && (m.alphaMode !== 'opaque' || m.shader || m.reflectionMap || mesh.skeleton))
+    reject('unsupported instanced material or skinning combination');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
     reject('skinned mesh missing joint or weight attributes');
   // Normal-mapped meshes without authored tangents use the browser's UV derivative basis.
@@ -225,7 +228,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false } = {}) {
+  if (allowInstancing && (!allowStreaming || allowTransparent || customRegistry || allowReflection))
+    reject('instancing requires its explicit streamed opaque profile without custom fragments or planar reflection');
   if (allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
     reject('transparent materials require the advanced streamed profile');
   if (customRegistry && (!advancedStream || !allowStreaming || portableSkin))
@@ -234,9 +239,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const reflectionPlanner=allowReflection ? createWorldReflectionPlanner() : undefined;
   const effectProfile=Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
+  const instances=allowInstancing ? createInstancePlanner() : undefined;
+  const streamFormat=allowInstancing ? INSTANCE_MAGIC : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
-  // This profile draws individual objects and only shares the underlying GPU geometry.
+  // Explicit instance groups are opt-in; do not change ordinary draw ordering via automatic folding.
   list.autoInstanceThreshold = 0;
   let previous;
   let trimRequested = false;
@@ -262,7 +269,21 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       frameId === ((previousFrameId + 1) >>> 0) ? previous.geometry : undefined;
     if (reflection!==undefined && !reflectionPlanner) reject('planar reflection opt-in required');
     camera.aspect = width / height;
+    instances?.validateScene(scene);
     list.build(scene, camera);
+    if (instances) {
+      // RenderList3D can retain a zero-sized group because an empty sphere
+      // bypasses frustum culling. No main or shadow draw owns such a group.
+      for (const rows of [list.opaque,list.transparent]) {
+        for (let i=rows.length-1;i>=0;i--) {
+          if (rows[i].mesh instanceof InstancedMesh3D && rows[i].mesh.count===0) rows.splice(i,1);
+        }
+      }
+      for (let i=list.shadowCasters.length-1;i>=0;i--) {
+        const mesh=list.shadowCasters[i];
+        if (mesh instanceof InstancedMesh3D && mesh.count===0) list.shadowCasters.splice(i,1);
+      }
+    }
     if (
       (!allowTransparent && list.transparent.length) ||
       list.opaque.length + list.transparent.length > 4096
@@ -279,10 +300,10 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
       reject('portable skin profile supports base-color materials and simple lighting');
     // The opt-in general GLES profile can use the same skin-width geometry batches even for rigid meshes.
-    const retainStream = (portableSkin || advancedStream) && allowStreaming;
+    const retainStream = (portableSkin || advancedStream || allowInstancing) && allowStreaming;
     const retainHidden = retainStream && !trimRequested;
-    const continuedStream = retainStream && previous?.epoch === epoch && previous?.format === STREAM_MAGIC;
-    const skinFormat = advancedStream || continuedStream || items.some(({ mesh, material }) =>
+    const continuedStream = retainStream && previous?.epoch === epoch && previous?.format === streamFormat;
+    const skinFormat = allowInstancing || advancedStream || continuedStream || items.some(({ mesh, material }) =>
       mesh.skeleton || material.vertexColors || material.normalMap || material.metallicRoughnessMap ||
       material.emissive.some((component) => component !== 0));
     const extended = skinFormat || items.some(({ material }) => material.map || material.side === 'double');
@@ -299,7 +320,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
-    const drawBytes = skinFormat ? SKINNED_DRAW : extended ? TEXTURED_DRAW : DRAW;
+    const drawBytes = allowInstancing ? INSTANCE_DRAW : skinFormat ? SKINNED_DRAW : extended ? TEXTURED_DRAW : DRAW;
     const palettes = new Map();
     let paletteBytes = 0;
     const limit = extended ? TEXTURED_BYTE_LIMIT : BYTE_LIMIT;
@@ -312,9 +333,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap);
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
+      if (allowInstancing && skeleton && !portableSkin && !advancedStream)
+        reject('ordinary skinning still requires its explicit profile');
       if (skeleton) {
         const count = skeleton.bones.length;
         if (!count || count > MAX_JOINTS || packed.maxJoint >= count) reject('joint outside skin palette');
@@ -338,11 +361,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     }
     size += paletteBytes;
     // Keep a streamed scene in its resident profile when culling briefly shrinks the visible set.
-    const stream = allowStreaming && skinFormat && (advancedStream || size > limit || streamedMaterials ||
-      (tracked && previous?.epoch === epoch && previous.format === STREAM_MAGIC));
+    const stream = allowStreaming && skinFormat && (allowInstancing || advancedStream || size > limit || streamedMaterials ||
+      (tracked && previous?.epoch === epoch && previous.format === streamFormat));
     if (!stream && size > limit) reject('HUD and draws exceed ' + limit + ' frame bytes (' + size + ')');
     if (stream && !tracked) reject('streamed geometry requires a device epoch');
-    let streamBase = previous?.format === STREAM_MAGIC && acknowledged ? previous.retained : undefined;
+    let streamBase = previous?.format === streamFormat && acknowledged ? previous.retained : undefined;
     let retained;
     if (stream) {
       retained = mergeStreamDefinitions(geometryBytes, retainHidden ? streamBase : undefined);
@@ -360,16 +383,21 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       size+=recoveryAux.length-auxiliary.length;
       auxiliary=recoveryAux;lightingBytes=auxiliary.length;reflectionState=reflected?.refreshState;
     }
+    const instanceGroups=instances?.groups(items,previous?.format===streamFormat && acknowledged ? previous.instances : undefined);
+    const instanceSection=instanceGroups && encodeInstanceSection(instanceGroups,streamBase ? previous.instances : undefined);
+    if (instanceSection) size+=4+instanceSection.byteLength;
     const batches = stream ? planBatches(geometryBytes, streamBase) : undefined;
     const delta = !stream && reusedCount > 0;
     const packetSize = stream ? size - totalGeometry + 12 : delta ? size - reusedBytes + 4 : size;
-    if (packetSize > limit || (recoveryAux && packetSize+recoveryAux.length-lightingBytes>limit)) reject('draw/recovery packet exceeds frame budget');
+    const recoverySize=packetSize+(recoveryAux ? recoveryAux.length-lightingBytes : 0)+
+      (instanceSection ? fullInstanceSectionBytes(instanceGroups)-instanceSection.byteLength : 0);
+    if (packetSize > limit || recoverySize > limit) reject('draw/recovery packet exceeds frame budget');
     const bytes = new Uint8Array(packetSize),
       v = new DataView(bytes.buffer);
     const bg = scene.background ?? [0, 0, 0];
     const rgba = ((colorByte(bg[0]) * 256 + colorByte(bg[1])) * 256 + colorByte(bg[2])) * 256 + 255;
     [
-      stream ? (effectProfile ? FX_MAGIC : STREAM_MAGIC) : delta ? (skinFormat ? SKINNED_DELTA_MAGIC : extended ? TEXTURED_DELTA_MAGIC : DELTA_MAGIC) : format,
+      stream ? (allowInstancing ? INSTANCE_MAGIC : effectProfile ? FX_MAGIC : STREAM_MAGIC) : delta ? (skinFormat ? SKINNED_DELTA_MAGIC : extended ? TEXTURED_DELTA_MAGIC : DELTA_MAGIC) : format,
       frameId,
       hud.byteLength,
       stream ? 0 : geometryBytes.size - reusedCount,
@@ -404,6 +432,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     } else if (delta) {
       v.setUint32(offset, previousFrameId, true);
       offset += 4;
+    }
+    if (instanceSection) {
+      v.setUint32(offset,instanceSection.byteLength,true);
+      bytes.set(instanceSection,offset+4);
+      offset+=4+instanceSection.byteLength;
     }
     if (skinFormat) {
       v.setUint32(offset, paletteBytes, true);
@@ -446,12 +479,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
           v.setFloat32(offset + 116 + 4 * lane, emission, true);
         }
       }
+      if (allowInstancing) v.setUint32(offset+128,item.mesh instanceof InstancedMesh3D ? item.mesh.id : 0,true);
       offset += drawBytes;
     }
     if (auxiliary) { bytes.set(auxiliary, offset); offset += lightingBytes; }
     bytes.set(hud, offset);
-    previous = tracked ? {epoch, id: frameId, format: stream ? STREAM_MAGIC : format, geometry: geometryBytes,
-      streamDraw: stream ? bytes : undefined, batches, retained, recoveryAux,reflectionState,recoveryReflectionState:reflected?.refreshState,
+    previous = tracked ? {epoch, id: frameId, format: stream ? streamFormat : format, geometry: geometryBytes,
+      streamDraw: stream ? bytes : undefined, batches, retained, instances:instanceGroups,
+      recoveryAux,reflectionState,recoveryReflectionState:reflected?.refreshState,
       delta: delta ? bytes : undefined, tailOffset, paletteBytes, fullSize: size} : undefined;
     trimRequested = false;
     return bytes;
@@ -482,7 +517,19 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   encode.recover = (epoch, frameId) => {
     if (previous?.streamDraw && previous.epoch === epoch && previous.id === frameId) {
       previous.batches = planBatches(previous.geometry);
-      const source=previous.streamDraw;
+      let source=previous.streamDraw;
+      if (previous.instances) {
+        // Rebuild the sidecar from the original captured active rows, never
+        // from the live mesh (which may have changed after this submission).
+        const oldLength=new DataView(source.buffer,source.byteOffset,source.byteLength).getUint32(172,true);
+        const fullRows=encodeInstanceSection(previous.instances);
+        const replacement=new Uint8Array(source.byteLength-oldLength+fullRows.byteLength);
+        replacement.set(source.subarray(0,172));
+        new DataView(replacement.buffer).setUint32(172,fullRows.byteLength,true);
+        replacement.set(fullRows,176);
+        replacement.set(source.subarray(176+oldLength),176+fullRows.byteLength);
+        source=replacement;
+      }
       const header=new DataView(source.buffer,source.byteOffset,source.byteLength);
       const auxLength=header.getUint32(16,true)>>>16;
       const auxOffset=source.length-header.getUint32(8,true)-auxLength;
