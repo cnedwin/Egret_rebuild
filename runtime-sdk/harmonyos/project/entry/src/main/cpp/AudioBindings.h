@@ -29,6 +29,7 @@ public:
     bool Stop(uint32_t id) { return egret_audio_stop(mixer_, id); }
     bool Alive(uint32_t id) { return egret_audio_alive(mixer_, id); }
     bool Master(float gain) { return egret_audio_master(mixer_, gain); }
+    bool Limiter(bool enabled,float threshold,float knee,float ratio,float attack,float release){return egret_audio_configure_limiter(mixer_,enabled,threshold,knee,ratio,attack,release);}
     EgretAudioStats Stats() { EgretAudioStats result{}; egret_audio_stats(mixer_, &result); return result; }
 private:
     struct Job { uint32_t id, bytes; std::string resource; };
@@ -40,7 +41,7 @@ private:
     std::condition_variable changed_;
     std::deque<Job> jobs_;
     std::thread worker_;
-    JSVM_CallbackStruct callbacks_[6]{};
+    JSVM_CallbackStruct callbacks_[7]{};
     void Work();
     bool Decode(const Job& job);
     static int32_t Write(OH_AudioRenderer*, void*, void*, int32_t);

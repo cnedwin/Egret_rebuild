@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-depth-post.mjs",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-depth-post.test.mjs",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/native/src/world_depth_post.rs",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_post_ssao.frag",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/depth-post-metal-fixtures.mjs",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-depth-post.md",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-depth-post.md",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-depth-post-20261130.json",
+      "originRole": "First-party bounded depth post pipeline and scoped original fixture/evidence; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-depth-post.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-depth-post.md"
+    }
+  ]
+}

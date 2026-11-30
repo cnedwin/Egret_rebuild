@@ -8,7 +8,7 @@ import { workspaceModules } from '../../../tools/pack-single-file.mjs';
 import { ownerRelativePath, samePhysicalPath } from '../../../tools/lib/file-identity.mjs';
 
 import { selectV8Profile } from './v8-profile.mjs';
-import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements} from '../../project/game-capabilities.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements,readNativeFrameRate} from '../../project/game-capabilities.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -82,7 +82,11 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   project = path.resolve(project);
   output = path.resolve(output);
   const desc = JSON.parse(await readFile(await inputFile(project, 'project.json'), 'utf8'));
+  readNativeFrameRate(desc.nativeFrameRate);
   const requirements = readNativeCapabilityRequirements(desc.nativeCapabilities);
+  if(desc.nativeWindowControls!==undefined&&typeof desc.nativeWindowControls!=='boolean')throw Error('Expected nativeWindowControls boolean');
+  if(requirements?.some(id=>id==='host.windowControls'||id==='input.keyboard')&&desc.nativeWindowControls!==true)
+    throw Error('Standalone window/keyboard capability requires nativeWindowControls: true');
   const portableEntry = requirements !== undefined && desc.portableEntry !== undefined
     ? await realpath(await inputFile(project, desc.portableEntry)) : undefined;
   for (const dim of [desc.width, desc.height]) {
@@ -100,6 +104,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   if (desc.orientation !== undefined && desc.orientation !== 'landscape' && desc.orientation !== 'portrait') {
     throw new Error('Project orientation must be landscape or portrait');
   }
+  if (desc.dynamicViewport !== undefined && typeof desc.dynamicViewport !== 'boolean') throw new Error('Expected dynamicViewport boolean');
   if (desc.v8CodeCache !== undefined && typeof desc.v8CodeCache !== 'boolean') throw new Error('Expected v8CodeCache boolean');
   if (desc.v8ScriptMode !== undefined && !['strict','classic'].includes(desc.v8ScriptMode)) {
     throw new Error('Expected strict or classic V8 script mode');
@@ -139,6 +144,10 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   // Match the other portable hosts; the game itself explicitly opts into engine capture.
   workspace.set('@egret/native-engine-project', path.join(root, 'runtime-sdk/project/portable-engine-project.mjs'));
   workspace.set('@egret/native-world3d', path.join(root, 'runtime-sdk/project/portable-world3d.mjs'));
+  workspace.set('@egret/native-audio', path.join(root, 'runtime-sdk/project/native-audio.mjs'));
+  workspace.set('@egret/native-world-pages', path.join(root, 'runtime-sdk/project/native-world-pages.mjs'));
+  workspace.set('@egret/native-atlas-labels', path.join(root, 'runtime-sdk/project/native-atlas-labels.mjs'));
+  workspace.set('@egret/native-ui-host', path.join(root, 'runtime-sdk/project/native-ui-host.mjs'));
   workspace.set('@egret/native-game', path.join(root, 'runtime-sdk/project/shared-game.mjs'));
   workspace.set('@egret/native-assets', path.join(root, 'runtime-sdk/project/native-asset-reader.mjs'));
   workspace.set('@egret/native-play3d-session', path.join(root, 'runtime-sdk/project/native-play3d-session.mjs'));
@@ -175,7 +184,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
     }
     if (requirements !== undefined || capabilityReport) {
       const report = analyzeGameCapabilities({target:'android', required:requirements, metafile:result.metafile,
-        projectRoot:project, workspaceRoot:root, networkEnabled,v8Profile,enforced:requirements!==undefined});
+        projectRoot:project, workspaceRoot:root, networkEnabled,v8Profile,windowControlsEnabled:desc.nativeWindowControls===true,enforced:requirements!==undefined});
       if (portableEntry !== undefined) {
         const included = await includesPortableEntry(result.metafile, project, desc.portableEntry, portableEntry);
         report.androidEntry = {script:entryName,portableEntry:desc.portableEntry,included};

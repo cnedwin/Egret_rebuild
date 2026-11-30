@@ -71,6 +71,6 @@ test('v8 sampler opt-in is gated on actual host and packet',async()=>{
   }finally{await guard.close();}
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
     const report=analyzeGameCapabilities({target,required:['world3d.composableSamplers'],metafile:{inputs:{}}});
-    assert.equal(report.admitted,true,target);assert.equal(report.profile.composableVersion,8);
+    assert.equal(report.admitted,true,target);assert.ok(report.profile.composableVersion>=8);
   }
 });

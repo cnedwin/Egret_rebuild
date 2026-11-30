@@ -32,3 +32,5 @@ node runtime-sdk/project/prepare-portable-glb.mjs --input model.glb --out new.eg
 ## 验证范围
 
 [Windows 记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-samplers-20261130.json)：RTX 5090 Laptop、ANGLE D3D11 GLES3 实际三状态、九个解析像素完全一致。单个图页同时为 Standard 材质基础色／自发光／线性 AO 提供独立采样器，并用于相邻绘制。Clamp/clamp 各向异性 2、镜像＋最近邻＋无 mip 和恢复默认均得到预期像素。初始几何包 948 字节，后续只改采样器为零；驻留 888 字节，三次绘制和六个三角形。两次同刻恢复画面一致，回到 2D 释放几何。Node 265 项通过（2 项可选跳过），Rust 88 项通过，Java 录像／传输通过。托管 Metal 夹具已定义，但本文桌面记录未执行；实体手机与长时性能仍须单独验收。
+
+受保护的 [Apple CI #651](https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010) 另实际通过三个 Metal 采样器状态、九个探针，覆盖逐用途寻址／过滤、各向异性、默认状态、驻留和恢复；实体设备采样性能仍待测。

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/texture_etc2.rs",
+      "originRole": "First-party native bounded ECP1 parser and ABI. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/include/egret_etc2.h",
+      "originRole": "First-party decoder C interface. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/Etc2PagePacket.java",
+      "originRole": "First-party Java snapshot admission. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world-etc2-packet.mjs",
+      "originRole": "First-party JS bounded immutable mip packet. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world-etc2-resource.mjs",
+      "originRole": "First-party direct ETC2 KTX2 admission using existing parser. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world-compressed-etc2.test.mjs",
+      "originRole": "First-party packet, lifecycle and feature negotiation tests. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/etc2-metal-fixtures.mjs",
+      "originRole": "First-party constant ETC2/EAC block generation and scene fixture. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-compressed-etc2.md",
+      "originRole": "First-party English scoped guide. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-compressed-etc2.md",
+      "originRole": "First-party Chinese scoped guide. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-compressed-etc2-20261130.json",
+      "originRole": "First-party scoped real Windows GLES texture and recovery receipts. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-compressed-etc2.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-compressed-etc2.md"
+    }
+  ]
+}

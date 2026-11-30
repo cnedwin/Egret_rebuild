@@ -9,6 +9,7 @@ pub(crate) use project::{decode_project_with_post, EgretProjectFrame2D};
 
 pub struct EgretFrame2D {
     pages: [[u32; 2]; PAGE_SLOTS],
+    world_only:[u8;PAGE_SLOTS],
     vertices: Vec<Vertex>,
     batches: Vec<Batch>,
     draws: Vec<EgretDraw2D>,
@@ -40,6 +41,7 @@ pub struct EgretDecoded2D {
 pub extern "C" fn egret_frame2d_create() -> *mut EgretFrame2D {
     Box::into_raw(Box::new(EgretFrame2D {
         pages: [[0; 2]; PAGE_SLOTS],
+        world_only:[0;PAGE_SLOTS],
         vertices: Vec::new(),
         batches: Vec::new(),
         draws: Vec::new(),
@@ -65,7 +67,16 @@ pub unsafe extern "C" fn egret_frame2d_page(
     }
     state.invalidate_project_masks();
     state.pages[slot as usize] = [width, height];
+    state.world_only[slot as usize]=0;
     0
+}
+
+/// Register a successfully uploaded compressed world page without admitting it as a HUD source.
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_world_only_page(decoder:*mut EgretFrame2D,slot:u32,roles:u32)->i32 {
+    let Some(state)=decoder.as_mut()else{return 1};
+    if !(1..PAGE_SLOTS as u32).contains(&slot)||!(1..=3).contains(&roles){return 1;}
+    state.invalidate_project_masks();state.pages[slot as usize]=[0;2];state.world_only[slot as usize]=roles as u8;0
 }
 
 #[no_mangle]
@@ -89,8 +100,8 @@ pub unsafe extern "C" fn egret_frame2d_decode(
 impl EgretFrame2D {
     pub(crate) fn invalidate_project_masks(&mut self) { self.project.masks.clear(); }
 
-    pub(crate) fn has_page(&self, slot: usize) -> bool {
-        slot == 0 || self.pages.get(slot).is_some_and(|size| size[0] != 0)
+    pub(crate) fn has_world_page(&self,slot:usize,linear:bool)->bool {
+        slot==0 || self.pages.get(slot).is_some_and(|size|size[0]!=0) || self.world_only.get(slot).is_some_and(|roles|*roles & (if linear{2}else{1})!=0)
     }
 }
 
@@ -152,6 +163,13 @@ mod tests {
                 assert_eq!(run(&bytes, &mut out), 2);
                 assert!(out.draws.is_null());
             }
+            assert_eq!(egret_frame2d_world_only_page(state,1,1),0);
+            assert!((*state).has_world_page(1,false));assert!(!(*state).has_world_page(1,true));
+            assert_eq!(run(&bytes,&mut out),2); // Compressed color is never a 2D atlas.
+            assert_eq!(egret_frame2d_world_only_page(state,1,2),0);
+            assert!(!(*state).has_world_page(1,false));assert!((*state).has_world_page(1,true));
+            assert_eq!(egret_frame2d_page(state,1,8,8),0);assert_eq!(run(&bytes,&mut out),0);
+            assert_eq!(egret_frame2d_page(state,1,0,0),0);assert!(!(*state).has_world_page(1,true));
             bytes[3] = b'6';
             assert_eq!(run(&bytes, &mut out), 1);
             egret_frame2d_destroy(state);

@@ -2,13 +2,20 @@
 //! E3D1/2 are self-contained. E3D3/4 add a confirmed predecessor and send
 //! only the changed definitions, with a complete visible draw list and overlay.
 use std::collections::{BTreeMap, BTreeSet};
+#[path = "world_segmented.rs"]
+mod segmented;
+use segmented::{SegmentSequence,SEGMENTED_LIMIT,MAX_SEGMENT_BATCHES};
 #[path = "world_lighting.rs"]
 pub(crate) mod lighting;
 #[path = "world_reflection.rs"]
 pub(crate) mod reflection;
 use reflection::ReflectionPlan;
+#[path = "world_tiled_lights.rs"]
+pub(crate) mod tiled_lights;
+use tiled_lights::TiledLights;
 use lighting::Lighting;
 use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
+use crate::world_shader::hooks::{HookCatalog,HookDraw,parse_draws as parse_hook_draws};
 
 pub(crate) const MAGIC: u32 = u32::from_le_bytes(*b"E3D1");
 pub(crate) const TEXTURED_MAGIC: u32 = u32::from_le_bytes(*b"E3D2");
@@ -31,6 +38,10 @@ const INSTANCE_DRAW_BYTES: usize = 132;
 const MAX_INSTANCE_GROUPS: usize = 64;
 const MAX_INSTANCE_ROWS: u32 = 4096;
 const MAX_TOTAL_INSTANCE_ROWS: u32 = 8192;
+const MAX_LARGE_INSTANCE_ROWS:u32=16384;
+const MAX_TOTAL_LARGE_ROWS:u32=24576;
+const LARGE_INSTANCE_TAG:u32=0x80000000;
+const HDR_INSTANCE_TAG:u32=0x40000000;
 pub(crate) const TEXTURED_LIMIT: usize = 2 * 1024 * 1024;
 const FRAME_HEADER: usize = 160;
 const DRAW_BYTES: usize = 88;
@@ -57,6 +68,8 @@ pub(crate) struct Draw {
     pub alpha_cutoff: Option<f32>,
     pub unlit: bool,
     pub additive: bool,
+    pub advanced_transparency: bool,
+    pub depth_write: bool,
     pub normal_page: usize,
     pub metal_rough_page: usize,
     pub normal_scale: [f32; 2],
@@ -116,6 +129,7 @@ pub(crate) struct WorldFrame<'a> {
     pub format: u32,
     pub batches: Option<u32>,
     pub retain_undrawn: bool,
+    pub segmented_geometry: bool,
     pub palettes: Vec<Vec<[f32; 16]>>,
     pose_bytes: usize,
     pub live_ids: BTreeSet<u32>,
@@ -128,14 +142,21 @@ pub(crate) struct WorldFrame<'a> {
     pub ground: [f32; 3],
     pub ambient: [f32; 3],
     pub lighting: Lighting,
+    pub tiled_lights:Option<TiledLights>,
     pub fx: Option<WorldFxEnvelope<'a>>,
     pub reflection: Option<ReflectionPlan>,
     pub post: Option<crate::world_post::WorldPost>,
+    pub depth_post: Option<crate::world_depth_post::WorldDepthPost>,
+    pub scene_scale: Option<crate::world_post::WorldSceneScale>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
+    pub hook_profile:bool,
+    pub hook_catalog:Option<HookCatalog>,
+    pub hook_draws:Vec<HookDraw>,
     pub geometry: Vec<Geometry<'a>>,
     pub draws: Vec<Draw>,
     pub instance_updates: Vec<InstanceUpdate>,
+    pub large_instance_profile:bool,
     pub overlay: &'a [u8],
 }
 
@@ -149,7 +170,8 @@ pub(crate) struct InstanceUpdate {
     pub matrix_count: u32,
     pub color_start: u32,
     pub color_count: u32,
-    pub particle: bool,
+    pub mode: u32,
+    hdr_opaque:bool,
     matrices: Vec<f32>,
     colors: Option<Vec<f32>>,
 }
@@ -173,9 +195,21 @@ fn valid_range(start: u32, count: u32, active: u32) -> bool {
     (count != 0 || start == 0) && start.checked_add(count).is_some_and(|end| end <= active)
 }
 
+// Validate the newly supplied and fully resolved ranges with the same lane rule.
+fn instance_color_valid(color:&[f32], mode:u32,hdr_opaque:bool)->bool {
+    let maximum=if mode==4 || (hdr_opaque&&mode==0){16.} else {1.};
+    color[..3].iter().all(|v|(0. ..=maximum).contains(v)) && (0. ..=1.).contains(&color[3]) && (mode!=0 || color[3]==1.)
+}
+
 fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<InstanceUpdate>> {
     let (head,tail) = section.split_at_checked(4)?;
-    let groups = word(head,0) as usize;
+    let tag=word(head,0);
+    let large=tag&LARGE_INSTANCE_TAG!=0;
+    let hdr_opaque=tag&HDR_INSTANCE_TAG!=0;
+    if (large||hdr_opaque)&&!composable{return None;}
+    let groups=(tag&!(LARGE_INSTANCE_TAG|HDR_INSTANCE_TAG))as usize;
+    let group_limit=if large{MAX_LARGE_INSTANCE_ROWS}else{MAX_INSTANCE_ROWS};
+    let total_limit=if large{MAX_TOTAL_LARGE_ROWS}else{MAX_TOTAL_INSTANCE_ROWS};
     if groups > MAX_INSTANCE_GROUPS { return None; }
     section = tail;
     let mut result = Vec::with_capacity(groups);
@@ -185,12 +219,12 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
         let (head, tail) = section.split_at_checked(32)?;
         let [group_id, geometry_id, count, flags, matrix_start, matrix_count, color_start, color_count] =
             std::array::from_fn(|i| word(head,i*4));
-        // Bit 1 independently marks a group belonging to the additive pass. Only E3DB can use it.
-        let particle = flags & 2 != 0;
+        // Exclusive mode bits: v5 normalized additive or v9 HDR normal/additive. Only E3DB can use them.
+        let mode=flags&6;
         let colored = flags & 1 != 0;
         total = total.checked_add(count)?;
         if group_id == 0 || geometry_id == 0 || !ids.insert(group_id) ||
-            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > (if composable { 3 } else { 1 }) ||
+            !(1..=group_limit).contains(&count) || total > total_limit || flags > (if composable { 5 } else { 1 }) || mode==6 ||
             !valid_range(matrix_start,matrix_count,count) || !valid_range(color_start,color_count,count) ||
             (!colored && color_count != 0) { return None; }
         let (matrix_bytes, tail) = tail.split_at_checked((matrix_count as usize).checked_mul(64)?)?;
@@ -201,12 +235,12 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
             let mut values=Vec::with_capacity(color_count as usize * 4);
             for row in color_bytes.chunks_exact(16) {
                 let color=floats::<4>(row,0)?;
-                if (!particle && color[3] != 1.) || !color.iter().all(|v|(0. ..=1.).contains(v)) { return None; }
+                if !instance_color_valid(&color,mode,hdr_opaque) {return None;}
                 values.extend(color);
             }
             Some(values)
         } else { None };
-        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,particle,matrices,colors});
+        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,mode,hdr_opaque,matrices,colors});
         section=tail;
     }
     section.is_empty().then_some(result)
@@ -247,9 +281,9 @@ pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,
                 update.color_start,update.color_count,changed,&missing)?),
             None=>None,
         };
-        // A delta may retain earlier RGBA rows. A change back to an opaque or
-        // cutout draw cannot make an earlier fractional particle alpha valid.
-        if !update.particle && colors.as_ref().is_some_and(|rows| rows.iter().skip(3).step_by(4).any(|&a| a != 1.)) {
+        // A delta may retain earlier HDR/fractional rows: changing mode must
+        // not silently relabel any retained row with a stricter range.
+        if colors.as_ref().is_some_and(|rows| rows.chunks_exact(4).any(|color|!instance_color_valid(color,update.mode,update.hdr_opaque))) {
             return Err(InstanceError::Invalid);
         }
         current.insert(update.group_id,InstanceRows {geometry_id:update.geometry_id,count:update.count,
@@ -376,11 +410,12 @@ impl UploadSequence {
 // begins only an empty transaction. Any failure retires the entire candidate.
 pub(crate) struct StagedMeshes<M> {
     sequence: UploadSequence,
+    segments: SegmentSequence,
     pub meshes: BTreeMap<u32, M>,
 }
 
 impl<M> Default for StagedMeshes<M> {
-    fn default() -> Self { Self { sequence: UploadSequence::default(), meshes: BTreeMap::new() } }
+    fn default() -> Self { Self { sequence: UploadSequence::default(), segments:SegmentSequence::default(), meshes: BTreeMap::new() } }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -391,11 +426,23 @@ impl<M> StagedMeshes<M> {
         self.meshes.values().for_each(destroy);
         self.meshes.clear();
         self.sequence = UploadSequence::default();
+        self.segments = SegmentSequence::default();
     }
 
     pub fn stage(&mut self, bytes: &[u8], mut upload: impl FnMut(&Geometry<'_>) -> Option<M>,
                  destroy: impl FnMut(&M)) -> Result<(), StageError> {
         let result = (|| {
+            if bytes.starts_with(b"E3G2") {
+                if self.sequence.total!=0{return Err(StageError::Invalid);}
+                self.segments.append(bytes).ok_or(StageError::Invalid)?;
+                if let Some(complete)=self.segments.completed(){
+                    let (_,definitions)=geometry_list(complete,1,SKIN_STRIDE).ok_or(StageError::Invalid)?;
+                    let geometry=&definitions[0];
+                    self.meshes.insert(geometry.id,upload(geometry).ok_or(StageError::Upload)?);
+                }
+                return Ok(());
+            }
+            if self.segments.active(){return Err(StageError::Invalid);}
             let batch = GeometryBatch::parse(bytes).ok_or(StageError::Invalid)?;
             if !self.sequence.append(&batch) { return Err(StageError::Invalid); }
             for definition in &batch.geometry {
@@ -407,7 +454,12 @@ impl<M> StagedMeshes<M> {
         result
     }
 
-    pub fn complete(&self, frame: &WorldFrame<'_>) -> bool { self.sequence.complete(frame) }
+    pub fn staged_payload_bytes(&self)->usize {self.sequence.bytes+self.segments.bytes()}
+    pub fn assembly_peak_bytes(&self)->usize {self.segments.peak()}
+    pub fn complete(&self, frame: &WorldFrame<'_>) -> bool {
+        if frame.segmented_geometry {self.sequence.total==0&&self.segments.complete(frame)}
+        else {!self.segments.active()&&self.sequence.complete(frame)}
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -428,7 +480,7 @@ impl<'a> WorldFrame<'a> {
             if previous != Some((base, self.format)) { return Err(DeltaError::MissingBase); }
         } else if self.batches.is_none() { return Ok(()); }
         let draw_bytes = match self.format { INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => INSTANCE_DRAW_BYTES, SKIN_MAGIC => SKIN_DRAW_BYTES, TEXTURED_MAGIC => TEXTURED_DRAW_BYTES, _ => DRAW_BYTES };
-        let limit = match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT };
+        let limit = if self.segmented_geometry {SEGMENTED_LIMIT} else {match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT }};
         let mut size = FRAME_HEADER + self.pose_bytes + self.overlay.len() + self.draws.len() * draw_bytes;
         // E3D7 has separate wire and residency limits and never rebuilds an oversized packet.
         if self.batches.is_some() { size = 0; }
@@ -509,6 +561,13 @@ impl<'a> WorldFrame<'a> {
         true
     }
 
+    pub(crate) fn resolve_hooks(&self,existing:Option<&HookCatalog>)->bool {
+        if !self.hook_profile{return true;}
+        if existing.zip(self.hook_catalog.as_ref()).is_some_and(|(old,new)|old!=new){return false;}
+        let Some(catalog)=self.hook_catalog.as_ref().or(existing)else{return false;};
+        self.hook_draws.iter().all(|d|catalog.program(d.id).is_some_and(|p|p.variants&(1<<d.variant)!=0))
+    }
+
     pub fn parse(bytes: &'a [u8]) -> Option<Self> {
         if bytes.len() < FRAME_HEADER || bytes.len() > TEXTURED_LIMIT {
             return None;
@@ -547,14 +606,19 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()) || env.catalog.is_some() || env.fragments.is_some())) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
+        let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
+        let hook_block=envelope.as_ref().and_then(|v|v.hook_draws);
+        let scene_scale=match envelope.as_ref().and_then(|v|v.scene_scale) {Some(bytes) if post.is_some()=>Some(crate::world_post::WorldSceneScale::parse(bytes)?),Some(_)=>return None,None=>None};
+        let depth_post=match envelope.as_ref().and_then(|v|v.depth_post) {Some(bytes) if post.is_some()=>Some(crate::world_depth_post::WorldDepthPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
         let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
         let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
         // E3DB maps/reflections share the envelope, not the legacy custom-effect registry.
         let reflection_block=envelope.as_ref().and_then(|v|v.reflection);
+        let tiled_block=envelope.as_ref().and_then(|v|v.tiled);
         let fx=if magic==EFFECT_MAGIC {envelope} else {None};
         // v3 PCF clamps taps inside the tile. Refuse an inverted clamp range without changing older profiles.
         if composable && lighting.shadow_size != 0 && lighting.shadow_params[2] > lighting.shadow_size as f32 * 0.5 { return None; }
@@ -566,6 +630,7 @@ impl<'a> WorldFrame<'a> {
             None=>None,
         };
         let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
+        let tiled_lights=match tiled_block {Some(block) if composable && lighting.enabled=>Some(TiledLights::parse(block,&lighting.points,reflection.is_some())?),Some(_)=>return None,None=>None};
         if composable && reflection.as_ref().is_some_and(|plan|plan.shadows && lighting.shadow_size==0){return None;}
         let base = if matches!(magic, DELTA_MAGIC | TEXTURED_DELTA_MAGIC | SKIN_DELTA_MAGIC) {
             let (prefix, tail) = rest.split_at_checked(4)?;
@@ -576,13 +641,15 @@ impl<'a> WorldFrame<'a> {
         } else { None };
         let mut batches = None;
         let mut retain_undrawn = false;
+        let mut segmented_geometry = false;
         let base = if matches!(format, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC | COMPOSABLE_MAGIC) {
             let (header, tail) = rest.split_at_checked(12)?;
             let flags = word(header, 0);
             let prior = word(header, 4);
             let count = word(header, 8);
             let reset = flags & 1 != 0;
-            if geometry_count != 0 || flags > 3 || count as usize > MAX_GEOMETRIES ||
+            segmented_geometry=composable&&flags&4!=0;
+            if geometry_count != 0 || flags > if segmented_geometry{7}else{3} || count as usize > if segmented_geometry{MAX_SEGMENT_BATCHES}else{MAX_GEOMETRIES} ||
                 (reset && prior != 0) || (!reset && prior == id) { return None; }
             // Every reset replaces the entire generation, including an opt-in retained reset.
             retain_undrawn = !reset && flags & 2 != 0;
@@ -591,16 +658,24 @@ impl<'a> WorldFrame<'a> {
             if reset { None } else { Some(prior) }
         } else { base };
         if reflection.as_ref().is_some_and(|plan|base.is_none()&&!plan.update){return None;}
+        if hook_block.is_some()&&base.is_none()&&hook_catalog.is_none(){return None;}
+        let mut large_instance_profile=false;
         let instance_updates = if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {
             let (length, tail)=rest.split_at_checked(4)?;
             let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
             rest=tail;
             let updates=parse_instance_updates(instances, composable)?;
+            large_instance_profile=word(instances,0)&LARGE_INSTANCE_TAG!=0;
+            if large_instance_profile {
+                // A small delta must not reserve an unrecoverable full native frame.
+                let full=updates.iter().try_fold(4usize,|bytes,u|bytes.checked_add(32+u.count as usize*if u.colors.is_some(){80}else{64}))?;
+                if bytes.len().checked_sub(instances.len())?.checked_add(full)?>TEXTURED_LIMIT{return None;}
+            }
             if base.is_none() && updates.iter().any(|u| u.matrix_start!=0 || u.matrix_count!=u.count ||
                 (u.colors.is_some() && (u.color_start!=0 || u.color_count!=u.count))) { return None; }
             updates
         } else { Vec::new() };
-        let group_geometry: BTreeMap<u32,(u32,bool)>=instance_updates.iter().map(|u|(u.group_id,(u.geometry_id,u.particle))).collect();
+        let group_geometry: BTreeMap<u32,(u32,u32)>=instance_updates.iter().map(|u|(u.group_id,(u.geometry_id,u.mode))).collect();
         let mut referenced_groups=BTreeSet::new();
         let mut palettes = Vec::new();
         let mut pose_bytes = 0;
@@ -633,7 +708,7 @@ impl<'a> WorldFrame<'a> {
             live_ids.insert(geometry_id);
             if geometry_id == 0 || live_ids.len() > MAX_GEOMETRIES ||
                 (base.is_none() && batches.is_none() && !defined.contains(&geometry_id)) ||
-                !albedo.iter().chain([&roughness, &metallic]).all(|v| (0. ..=1.).contains(v)) {
+                ![roughness,metallic].iter().all(|v| (0. ..=1.).contains(v)) {
                 return None;
             }
             let (page, flags) = if format != MAGIC { (word(d, 88) as usize, word(d, 92)) } else { (0, 0) };
@@ -645,7 +720,10 @@ impl<'a> WorldFrame<'a> {
             let masked = composable && flags & 8 != 0;
             let unlit = composable && flags & 16 != 0;
             let additive = composable && flags & 32 != 0;
-            if composable && (flags & 0xc0 != 0 || (masked && transparent) || (additive && !transparent) ||
+            let advanced_transparency=composable && flags&64!=0;
+            let depth_write=!transparent || (advanced_transparency && flags&128!=0);
+            if !albedo.iter().all(|v|(0. ..=if advanced_transparency||hook_block.is_some() {16.} else {1.}).contains(v)) {return None;}
+            if composable && ((flags & 128 != 0 && !advanced_transparency) || (advanced_transparency && !transparent) || (masked && transparent) || (additive && !transparent) ||
                 (!masked && !transparent && flags >> 8 != 0)) { return None; }
             // A reflected-only draw cannot join the main shadow or blend pass.
             if index>=main_count && ((!composable && transparent) || policy&9!=0) {return None;}
@@ -661,8 +739,9 @@ impl<'a> WorldFrame<'a> {
                 || palette > palettes.len() { return None; }
             let instance_group=if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {word(d,128)} else {0};
             if instance_group != 0 {
-                // Keep normal-alpha groups refused: their individually sorted depth order is not represented.
-                if palette!=0 || (transparent && !additive) || group_geometry.get(&instance_group)!=Some(&(geometry_id,transparent && additive)) {return None;}
+                // Whole groups retain authored row order; normal-alpha groups require the explicit v9 mode.
+                let mode=if advanced_transparency {4} else if transparent && additive {2} else {0};
+                if palette!=0 || (transparent && !additive && !advanced_transparency) || group_geometry.get(&instance_group)!=Some(&(geometry_id,mode)) {return None;}
                 referenced_groups.insert(instance_group);
             }
             let maps=material_rows.as_ref().map_or_else(SurfaceMaps::default,|rows|rows[index]);
@@ -673,13 +752,15 @@ impl<'a> WorldFrame<'a> {
             let opacity = if transparent { material_scalar } else { 1. };
             let alpha_cutoff = masked.then_some(material_scalar);
             draws.push(Draw { geometry: geometry_id, instance_group, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
-                transparent, opacity, alpha_cutoff, unlit, additive,
+                transparent, opacity, alpha_cutoff, unlit, additive, advanced_transparency, depth_write,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
                 emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,sampler_codes,
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
         if referenced_groups.len()!=instance_updates.len(){return None;}
+        let hook_draws=match hook_block{Some(bytes)=>parse_hook_draws(bytes,draws.len(),|i|draws[i].instance_group!=0,lighting.enabled,hook_catalog.as_ref())?,None=>Vec::new()};
+        if draws.iter().enumerate().any(|(i,d)|!d.advanced_transparency&&d.albedo.iter().any(|&v|v>1.)&&hook_draws.binary_search_by_key(&i,|h|h.draw).is_err()){return None;}
         // REF1 has independent camera ordering, with a transparent suffix in v6.
         // No mirror-only draw can cast into the main map or sample its own target.
         if let Some(plan)=&reflection {
@@ -700,11 +781,12 @@ impl<'a> WorldFrame<'a> {
             if !defined.is_subset(&live_ids) { return None; }
         } else { live_ids = defined; }
         Some(Self {
-            id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, post, shader_catalog:None, shader_draws:Vec::new(),
+            id, base, format, batches, retain_undrawn, segmented_geometry, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
+            fx, reflection, post, depth_post, scene_scale, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
+            hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
-            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, overlay,
+            ambient: radiance(bytes, 148)?, geometry, draws, instance_updates, large_instance_profile, overlay,
         })
     }
 }
@@ -872,6 +954,46 @@ pub(crate) mod tests {
 
     // An E3D7 reset is a compact scene description: it cannot become visible
     // until every definition has arrived via ordered, independently bounded batches.
+    #[test]
+    fn segmented_mesh_is_atomic_validated_and_preserves_exact_original_bytes() {
+        const HEADER:usize=32;
+        const PACKET:usize=2*1024*1024;
+        let mut draw=composable_material_fixture(38,None,2);
+        // The composable fixture references one shared geometry ID (17).
+        set(&mut draw,160,7);
+        let frame=WorldFrame::parse(&draw).expect("segmented flag");
+        assert!(frame.segmented_geometry);
+        let vertices=32000u32;
+        let index_count=3u32;
+        let mut original=vec![0u8; vertices as usize*68+index_count as usize*4];
+        let at=vertices as usize*68;
+        original[at+4..at+8].copy_from_slice(&1u32.to_le_bytes());
+        original[at+8..at+12].copy_from_slice(&(vertices-1).to_le_bytes());
+        assert!(original.len()>PACKET);
+        let packets:Vec<Vec<u8>>=original.chunks(PACKET-HEADER).enumerate().map(|(i,chunk)|{
+            let mut p=Vec::new();
+            for w in [u32::from_le_bytes(*b"E3G2"),38,i as u32,2,17,vertices,index_count,(i*(PACKET-HEADER))as u32]{p.extend(w.to_le_bytes());}
+            p.extend(chunk);p
+        }).collect();
+        let mut staged=StagedMeshes::<usize>::default();
+        let mut uploads=0;let mut destroys=0;
+        let mut push=|g:&Geometry<'_>|{uploads+=1;assert_eq!([g.vertices,g.indices].concat(),original);Some(g.vertices.len()+g.indices.len())};
+        assert_eq!(staged.stage(&packets[0],&mut push,|_|{}),Ok(()));
+        assert!(staged.meshes.is_empty());assert!(!staged.complete(&frame));
+        assert_eq!(staged.staged_payload_bytes(),original.len()+12);
+        assert_eq!(staged.assembly_peak_bytes(),original.len()+12);
+        let mut wrong=packets[1].clone();set(&mut wrong,28,0);
+        assert_eq!(staged.stage(&wrong,&mut push,|_|destroys+=1),Err(StageError::Invalid));
+        assert!(staged.meshes.is_empty());assert_eq!(staged.staged_payload_bytes(),0);
+        for p in &packets {assert_eq!(staged.stage(p,&mut push,|_|destroys+=1),Ok(()));}
+        assert!(staged.complete(&frame));
+        assert_eq!(staged.meshes.get(&17),Some(&original.len()));
+        assert_eq!(staged.stage(&packets[1],&mut push,|_|destroys+=1),Err(StageError::Invalid));
+        assert_eq!((uploads,destroys),(1,1));assert!(staged.meshes.is_empty());
+        let mut old=draw.clone();set(&mut old,160,3);assert!(!WorldFrame::parse(&old).unwrap().segmented_geometry);
+        set(&mut draw,168,129);assert!(WorldFrame::parse(&draw).is_none());
+    }
+
     pub(crate) fn batch_packet(target: u32, ordinal: u32, count: u32, geometry_id: u32) -> Vec<u8> {
         let full = pose_fixture(false);
         let mut bytes = Vec::new();
@@ -966,6 +1088,32 @@ pub(crate) mod tests {
         set(&mut opaque,0,COMPOSABLE_MAGIC);
         let frame=WorldFrame::parse(&opaque).unwrap();
         assert_eq!(resolve_instances(&frame,&next,true),Err(InstanceError::Invalid));
+    }
+
+    #[test]
+    fn advanced_transparency_rows_and_depth_flags_require_v9_and_validate_retained_ranges() {
+        let mut reset=instance_fixture(38,None,1,2,0,2,true,0,2);
+        set(&mut reset,0,COMPOSABLE_MAGIC);set(&mut reset,192,5);
+        let draw=reset.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut reset,draw+92,(0xffffff<<8)|4|16|64|128);
+        set(&mut reset,draw+68,4f32.to_bits());set(&mut reset,340,6f32.to_bits());set(&mut reset,352,0.25f32.to_bits());
+        let frame=WorldFrame::parse(&reset).expect("advanced transparent rows");
+        assert!(frame.draws[0].advanced_transparency&&frame.draws[0].depth_write);
+        let first=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(first[&123].colors.as_ref().unwrap()[0],6.);
+        for (at,value) in [(0,MIXED_MAGIC),(192,7),(192,3),(draw+92,(0xffffff<<8)|4|16|128),(draw+92,64),(draw+68,17f32.to_bits()),(340,17f32.to_bits()),(352,1.1f32.to_bits())] {
+            let mut invalid=reset.clone();set(&mut invalid,at,value);assert!(WorldFrame::parse(&invalid).is_none(),"invalid advanced lane {at} {value}");
+        }
+        let mut delta=instance_fixture(39,Some(38),0,2,0,0,true,0,0);
+        set(&mut delta,0,COMPOSABLE_MAGIC);let draw=delta.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut delta,192,5);set(&mut delta,draw+92,(0xffffff<<8)|4|16|32|64);
+        let next=resolve_instances(&WorldFrame::parse(&delta).unwrap(),&first,true).unwrap();
+        assert_eq!(next[&123].colors,first[&123].colors);
+        // A mode switch cannot grandfather HDR or fractional rows into a legacy group.
+        for (flags,draw_flags) in [(1,0),(3,(0xffffff<<8)|4|16|32)] {
+            set(&mut delta,192,flags);set(&mut delta,draw+92,draw_flags);
+            assert_eq!(resolve_instances(&WorldFrame::parse(&delta).unwrap(),&next,true),Err(InstanceError::Invalid));
+        }
     }
 
     // One authored instance group plus two ordinary translucent draws. Ordered
@@ -1088,6 +1236,28 @@ pub(crate) mod tests {
         set(&mut packet, 16, ((lighting.len() as u32) << 16) | 4);
         packet.splice(hud_offset..hud_offset, lighting);
         packet
+    }
+
+    pub(crate) fn composable_tiled_fixture(id:u32,base:Option<u32>,batches:u32)->Vec<u8> {
+        let mut packet=composable_lighting_fixture(id,base,batches);
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let mut lighting=packet.split_off(packet.len()-160);
+        let policy=lighting.split_off(156);let row=lighting[128..].to_vec();
+        for _ in 1..8 {lighting.extend(&row);}
+        lighting.extend(policy);set(&mut lighting,4,8);
+        let mut tile=b"TIL1".to_vec();for v in [1u32,0,0,0] {tile.extend(v.to_le_bytes());}
+        for v in [0f32,0.,2.,3.,1.,0.5,0.] {tile.extend(v.to_le_bytes());}
+        let mut fx=vec![0u8;16];fx[..4].copy_from_slice(b"WFX1");set(&mut fx,8,2);
+        for block in [&lighting,&tile] {fx.extend(&block[..4]);fx.extend((block.len()as u32).to_le_bytes());fx.extend(block);}
+        let len=fx.len()as u32;set(&mut fx,4,len);set(&mut packet,16,(len<<16)|4);packet.extend(fx);packet.extend(hud);packet
+    }
+    #[test]
+    fn composable_tiled_lane_cannot_enter_legacy_or_unlit_wire() {
+        let bytes=composable_tiled_fixture(38,None,1);let frame=WorldFrame::parse(&bytes).unwrap();
+        assert_eq!(frame.lighting.points.len(),8);assert_eq!(frame.tiled_lights.unwrap().main[0],[0.,0.,2.,3.,1.,0.5,0.]);
+        let mut legacy=bytes.clone();set(&mut legacy,0,EFFECT_MAGIC);assert!(WorldFrame::parse(&legacy).is_none());
+        let mut no_lit=bytes.clone();let hud=word(&bytes,8)as usize;let start=bytes.len()-hud-(word(&bytes,16)>>16)as usize;
+        set(&mut no_lit,start+24,0);assert!(WorldFrame::parse(&no_lit).is_none());
     }
 
     pub(crate) fn composable_shadow_fixture(id: u32, base: Option<u32>, batches: u32) -> Vec<u8> {
@@ -1277,6 +1447,48 @@ pub(crate) mod tests {
         assert_eq!(resolve_instances(&WorldFrame::parse(&introduce).unwrap(),&shrunken,true),Err(InstanceError::MissingBase));
         let legacy=resident_frame(true,1);
         assert!(resolve_instances(&WorldFrame::parse(&legacy).unwrap(),&grown,false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn hdr_opaque_instance_profile_never_relaxes_alpha_or_retained_rows() {
+        let mut full=instance_fixture(38,None,1,2,0,2,true,0,2);
+        set(&mut full,0,COMPOSABLE_MAGIC);
+        set(&mut full,212+128,1.3087695f32.to_bits());
+        assert!(WorldFrame::parse(&full).is_none());
+        set(&mut full,176,0x40000001);
+        let frame=WorldFrame::parse(&full).unwrap();
+        let rows=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(rows[&123].colors.as_ref().unwrap()[0],1.3087695);
+        let mut delta=instance_fixture(39,Some(38),0,2,0,0,true,0,0);
+        set(&mut delta,0,COMPOSABLE_MAGIC);
+        assert_eq!(resolve_instances(&WorldFrame::parse(&delta).unwrap(),&rows,true),Err(InstanceError::Invalid));
+        set(&mut delta,176,0x40000001);
+        assert!(resolve_instances(&WorldFrame::parse(&delta).unwrap(),&rows,true).is_ok());
+        set(&mut full,212+128+12,0.99f32.to_bits());
+        assert!(WorldFrame::parse(&full).is_none());
+        set(&mut full,212+128+12,1f32.to_bits());set(&mut full,212+128,16.01f32.to_bits());
+        assert!(WorldFrame::parse(&full).is_none());
+    }
+
+    #[test]
+    fn large_instance_profile_is_explicit_and_bounded() {
+        let mut full=instance_fixture(38,None,1,15100,0,15100,false,0,0);
+        set(&mut full,0,COMPOSABLE_MAGIC);
+        assert!(WorldFrame::parse(&full).is_none());
+        set(&mut full,176,0x80000001);
+        let frame=WorldFrame::parse(&full).expect("v12 accepts bounded full rows");
+        let rows=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(rows[&123].matrices.len(),15100*16);
+        let mut next=instance_fixture(39,Some(38),0,15100,15099,1,false,0,0);
+        set(&mut next,0,COMPOSABLE_MAGIC);set(&mut next,176,0x80000001);
+        assert!(resolve_instances(&WorldFrame::parse(&next).unwrap(),&rows,true).is_ok());
+        set(&mut next,0,MIXED_MAGIC);assert!(WorldFrame::parse(&next).is_none());
+        set(&mut next,0,COMPOSABLE_MAGIC);set(&mut next,188,16385);assert!(WorldFrame::parse(&next).is_none());
+        let mut overflow=instance_fixture(39,Some(38),0,15100,0,0,false,0,0);
+        set(&mut overflow,0,COMPOSABLE_MAGIC);set(&mut overflow,176,0x80000002);
+        let row=overflow[180..212].to_vec();overflow.splice(212..212,row);set(&mut overflow,172,68);
+        set(&mut overflow,212,124);set(&mut overflow,220,9477);
+        assert!(WorldFrame::parse(&overflow).is_none());
     }
 
     #[test]
@@ -1617,6 +1829,28 @@ pub(crate) mod tests {
         assert!(!WorldFrame::parse(&changed).unwrap().resolve_fragments(Some(&catalog)));
         let missing=effect_packet(true,None,1);assert!(!WorldFrame::parse(&missing).unwrap().resolve_fragments(Some(&catalog)));
     }
+    pub(crate) fn composable_hooks_fixture(id:u32,base:Option<u32>,batches:u32)->Vec<u8>{
+        let mut frame=composable_material_fixture(id,base,batches);let hud_len=word(&frame,8)as usize;let hud=frame.split_off(frame.len()-hud_len);
+        let draw=frame.len()-INSTANCE_DRAW_BYTES;set(&mut frame,draw+68,1.3f32.to_bits());
+        let source="vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}";
+        let mut cat=b"HKS1".to_vec();for value in [1u32,0,0,1,1,source.len()as u32,0,0]{cat.extend(value.to_le_bytes());}
+        cat.extend(source.bytes());cat.resize((cat.len()+3)&!3,0);let size=cat.len()as u32;set(&mut cat,8,size);
+        let mut rows=vec![0;88];rows[..4].copy_from_slice(b"HKD1");set(&mut rows,4,4);set(&mut rows,8,1);set(&mut rows,16,3);set(&mut rows,20,1);
+        let mut aux=vec![0;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,if base.is_none(){2}else{1});
+        if base.is_none(){aux.extend(b"HKS1");aux.extend(size.to_le_bytes());aux.extend(cat);}
+        aux.extend(b"HKD1");aux.extend((rows.len()as u32).to_le_bytes());aux.extend(rows);let total=aux.len()as u32;set(&mut aux,4,total);set(&mut frame,16,(total<<16)|4);frame.extend(aux);frame.extend(hud);frame
+    }
+
+    #[test]
+    fn trusted_hook_wire_requires_exact_renderer_catalog_and_only_admits_hdr_on_hooked_draw(){
+        let reset=composable_hooks_fixture(38,None,1);let frame=WorldFrame::parse(&reset).unwrap();assert!(frame.hook_profile);assert!(frame.resolve_hooks(None));
+        assert_eq!(frame.hook_draws[0].draw,3);assert_eq!(frame.hook_draws[0].variant,0);assert_eq!(frame.draws[3].albedo[0],1.3);
+        let delta=composable_hooks_fixture(39,Some(38),0);let current=WorldFrame::parse(&delta).unwrap();assert!(!current.resolve_hooks(None));assert!(current.resolve_hooks(frame.hook_catalog.as_ref()));
+        let at=reset.windows(4).rposition(|p|p==b"HKD1").unwrap();let mut bad=reset.clone();set(&mut bad,at+16,2);assert!(WorldFrame::parse(&bad).is_none(),"unhooked HDR draw");
+        let mut bad=reset.clone();set(&mut bad,at+20,2);assert!(WorldFrame::parse(&bad).is_none(),"undeclared program");
+        let mut bad=reset.clone();set(&mut bad,at+24,f32::NAN.to_bits());assert!(WorldFrame::parse(&bad).is_none());
+    }
+
     pub(crate) fn composable_reflection_fixture(id:u32,base:Option<u32>,batches:u32,refresh:bool) -> Vec<u8> {
         let mut packet=composable_lighting_fixture(id,base,batches);
         let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);

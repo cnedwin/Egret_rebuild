@@ -21,6 +21,14 @@ typedef struct {
     uint32_t point_count;
     float points[8][7]; /* xyz, range, linear rgb; unused rows are zero. */
 } EgretLighting3D;
+/* TIL1 view-specific direct points and physical 512 x 17 RGBA32F tile table. */
+typedef struct {
+    uint32_t tiles_x,tiles_y,tile_size,tiled_count,direct_count;
+    float direct[8][7];
+    const float *texels;
+    size_t float_count;
+    uint64_t revision;
+} EgretTiledLights3D;
 /* One directional shadow tile; descriptor is independent of direct lighting. */
 typedef struct {
     uint32_t map_size;
@@ -64,6 +72,10 @@ uint32_t egret_world3d_mixed_materials_version(void);
  * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
  * Version 6 adds one planar reflection target and independently ordered draws. */
 uint32_t egret_world3d_composable_version(void);
+/* Independent E3G2 admission and live transaction payload counters. */
+uint32_t egret_world3d_segmented_geometry_version(void);
+size_t egret_world3d_staged_geometry_bytes(const EgretWorld3D *world);
+size_t egret_world3d_geometry_assembly_peak(const EgretWorld3D *world);
 EgretWorld3D *egret_world3d_create(void);
 void egret_world3d_destroy(EgretWorld3D *world);
 /* Full E3D1/2 with a transparent EGR2 overlay. Pass the existing 2D page registry.
@@ -91,10 +103,11 @@ void egret_world3d_discard_batches(EgretWorld3D *world);
  * sRGB; normal and metallic-roughness use linear data. NULL for an absent draw.
  * The pointer is valid until the next decode or destruction. */
 const EgretMaterial3D *egret_world3d_get_material(const EgretWorld3D *world, size_t draw_index);
-/* Stage one complete or incremental E3D1..6 packet, or finalize an E3D7/E3D9
- * frame after all declared E3G1 batches. A reset publishes only newly
+/* Stage one complete or incremental E3D1..6 packet, or finalize an E3D7/E3D9/E3DA/E3DB
+ * frame after all declared E3G1 batches or E3DB segmented E3G2 batches. A reset publishes only newly
  * staged meshes. An E3D7 delta with the retain bit (2) keeps hidden meshes
- * under the same 16 MiB and 64-definition limits; legacy deltas prune them. Geometry descriptors name
+ * under the same 16 MiB and 64-definition limits; segmented E3DB expands residency to
+ * 64 MiB while retaining 64 definitions. Legacy deltas prune hidden meshes. Geometry descriptors name
  * only definitions carried by this packet. Every draw, palette and HUD is current.
  * Status 4 requests the equivalent full frame for this tick. The confirmed
  * predecessor survives rejection. Finish with 1 only after successful submission;
@@ -130,14 +143,22 @@ const EgretProjectFrame2D *egret_world3d_get_project_hud(const EgretWorld3D *wor
 /* NULL when no LIT1 is present or the previous view was invalidated. Borrowed
  * until the next decode/reset/destroy. This descriptor has no GPU shadow data. */
 const EgretLighting3D *egret_world3d_get_lighting(const EgretWorld3D *world);
+/* Borrow the current main (0) or mirror (1) TIL1 view until next decode/reset.
+ * NULL when absent. The table can be empty with independent mirror direct points. */
+const EgretTiledLights3D *egret_world3d_get_tiled_lights(const EgretWorld3D *world,uint32_t mirror);
 /* NULL when no directional tile exists, or the view was invalidated. */
 const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
+/* Independent depth writes, returning 1/0 or -1 for an absent draw. */
+int32_t egret_world3d_get_depth_write(const EgretWorld3D *world, size_t draw_index);
 /* Draw policy: 1 casts, 2 receives, 8 shadow-only; -1 absent/invalid. */
 int32_t egret_world3d_get_draw_shadow(const EgretWorld3D *world, size_t draw_index);
 /* Color/data texture slots for a draw; NULL absent, reset or rejection. */
 typedef struct { uint32_t flags,levels; float exposure,threshold,knee,intensity,vignette,brightness,contrast,saturation; } EgretWorldPost;
 /* Borrowed scene-linear post descriptor, null when absent. */
 const EgretWorldPost *egret_world3d_get_post(const EgretWorld3D *world);
+/* Current inverse projection and depth effects, borrowed for this decode. */
+typedef struct { uint32_t flags; float inverse_projection[16],ao[3]; } EgretDepthPost3D;
+const EgretDepthPost3D *egret_world3d_get_depth_post(const EgretWorld3D *world);
 const EgretSurfaceMaps3D *egret_world3d_get_surface_maps(const EgretWorld3D *world,size_t draw_index);
 /* Borrow until the next decode/reset/destroy. Absent descriptors are NULL,
  * invalid mirror draw ordinals return UINT32_MAX. No imported texture ID. */
@@ -156,6 +177,8 @@ void egret_world3d_reset_resident(EgretWorld3D *world);
  * exposes no descriptors. Lanes survive finish(0) for the caller's borrowed
  * lifetime, but only finish(1) publishes them as the next predecessor.
  * Decode, reset or destroy invalidates previous descriptors. */
+/* Per-group bound of the successfully decoded current packet; zero on refusal/reset. */
+uint32_t egret_world3d_instance_row_limit(const EgretWorld3D *world);
 const EgretInstance3D *egret_world3d_get_instances(const EgretWorld3D *world, size_t draw_index);
 /* A borrowed array of column-major float32 matrices for this draw. A rigid or
  * absent draw returns NULL and sets count to zero. Every decode (including a

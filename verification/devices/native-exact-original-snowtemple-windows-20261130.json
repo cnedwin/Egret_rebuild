@@ -1,0 +1,767 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "Actual native GLES rendering of original SnowTemple source-driven frames on Windows hardware",
+  "source": {
+    "repository": "cnedwin/PortedGamesEgret",
+    "path": "SnowTemple",
+    "revision": "8b7db2a36a58499020aa93fe11bbedb29f96dffe",
+    "originalSourceModules": 50,
+    "unchangedSourceModules": 46,
+    "mechanicallyAdaptedHostSeamModules": [
+      "main.mjs",
+      "ui/host.mjs",
+      "view/look.mjs",
+      "view/view.mjs"
+    ],
+    "originalAssetFiles": 57,
+    "preparedExactDialogueAliases": 8
+  },
+  "engine": {
+    "repository": "cnedwin/Egret_rebuild",
+    "revision": "a915a22565608deae7dfc88168cd6a80d5cace71",
+    "execution": "Rust GLES3 via desktop ANGLE; no WebView",
+    "rawPrivateResultSha256": "2cd3b87fbb8c95ca853eb36c68557ab56f2f46d6ba3220e2aa8deb73e735b7e8"
+  },
+  "device": {
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "logicalViewport": [
+      960,
+      540
+    ],
+    "physicalSurface": [
+      1440,
+      810
+    ],
+    "measuredDensityInput": 1.5,
+    "viewportQualification": "controlled explicit native surface dimensions, not a physical phone viewport"
+  },
+  "results": {
+    "profiles": [
+      {
+        "quality": "low",
+        "preparedPrograms": 34,
+        "programCatalogBytes": 13332,
+        "prewarmCpuSingleSampleMs": 2200.497700017877,
+        "frames": [
+          {
+            "name": "initial-loading",
+            "pixelSha256": "9f4ee20c16389f4796af1e600e235642f9181c8b1f744627ad61927a94687e2b",
+            "packetBytes": 704,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": null,
+            "geometryBytes": 0,
+            "instanceBytes": 0,
+            "instanceUploadBytes": 0,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 0,
+            "worldTriangles": 0,
+            "instanceDraws": 0,
+            "instanceTriangles": 0,
+            "drawCpuSingleSampleMs": 14.969300013035536
+          },
+          {
+            "name": "title",
+            "pixelSha256": "c54e6ab8c66aa2e4de3e838a46909b7b6a98e285485e1084facbbb95b47225da",
+            "packetBytes": 583940,
+            "geometryBatchBytes": 28587080,
+            "pageTransferBytes": 20701576,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 28585576,
+            "instanceBytes": 529632,
+            "instanceUploadBytes": 529632,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 61,
+            "worldTriangles": 1067579,
+            "instanceDraws": 7,
+            "instanceTriangles": 395840,
+            "drawCpuSingleSampleMs": 258.73690005391836
+          },
+          {
+            "name": "title-steady",
+            "pixelSha256": "d9e048ddb7818e89a1a205aef9d1d6afbbceaf8eac873dd42086669ec8604e8c",
+            "packetBytes": 127256,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 28585576,
+            "instanceBytes": 529712,
+            "instanceUploadBytes": 86288,
+            "instanceGpuCopyBytes": 272,
+            "worldDraws": 61,
+            "worldTriangles": 1067581,
+            "instanceDraws": 7,
+            "instanceTriangles": 395842,
+            "drawCpuSingleSampleMs": 1.9833000260405242
+          },
+          {
+            "name": "snow-road",
+            "pixelSha256": "27632c0402c8cc26e41635f6fde27d054b8a163f4f141741372b3ad3ad9e698e",
+            "packetBytes": 666052,
+            "geometryBatchBytes": 9329720,
+            "pageTransferBytes": 485216,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 9329016,
+            "instanceBytes": 526160,
+            "instanceUploadBytes": 526160,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 24,
+            "worldTriangles": 234592,
+            "instanceDraws": 6,
+            "instanceTriangles": 55434,
+            "drawCpuSingleSampleMs": 4.3824000167660415
+          },
+          {
+            "name": "snow-road-steady",
+            "pixelSha256": "8b29ebb15e32f1cdf597cfc581fcaf6a5c371e8038cb43c606f0b5b4a985dde6",
+            "packetBytes": 212296,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 9329016,
+            "instanceBytes": 526320,
+            "instanceUploadBytes": 85744,
+            "instanceGpuCopyBytes": 176,
+            "worldDraws": 24,
+            "worldTriangles": 234596,
+            "instanceDraws": 6,
+            "instanceTriangles": 55438,
+            "drawCpuSingleSampleMs": 0.9873000090010464
+          },
+          {
+            "name": "yard-first-combat",
+            "pixelSha256": "82816788ad09fa2fb863deec17284c184c65391cd6f9cb4fb7e80322713df1f9",
+            "packetBytes": 690856,
+            "geometryBatchBytes": 11676176,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 11675280,
+            "instanceBytes": 530000,
+            "instanceUploadBytes": 530000,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 34,
+            "worldTriangles": 324414,
+            "instanceDraws": 7,
+            "instanceTriangles": 55530,
+            "drawCpuSingleSampleMs": 2.6992999482899904
+          },
+          {
+            "name": "yard-first-combat-steady",
+            "pixelSha256": "289bd4818bf7b4fd87851021c901a77aa715002c29468d04c92a65f944d667ee",
+            "packetBytes": 232036,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 11675280,
+            "instanceBytes": 530000,
+            "instanceUploadBytes": 88608,
+            "instanceGpuCopyBytes": 32,
+            "worldDraws": 34,
+            "worldTriangles": 324414,
+            "instanceDraws": 7,
+            "instanceTriangles": 55530,
+            "drawCpuSingleSampleMs": 1.243299979250878
+          },
+          {
+            "name": "scene-plus-open-bag",
+            "pixelSha256": "d2750358213a4ad5b30657ae29250c506f7e13614a7b5ba21e3dd329e0e687af",
+            "packetBytes": 688740,
+            "geometryBatchBytes": 11676176,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 11675280,
+            "instanceBytes": 530320,
+            "instanceUploadBytes": 530320,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 34,
+            "worldTriangles": 324422,
+            "instanceDraws": 7,
+            "instanceTriangles": 55538,
+            "drawCpuSingleSampleMs": 2.959400007966906
+          }
+        ],
+        "restored": [
+          {
+            "name": "title",
+            "pixelSha256": "c54e6ab8c66aa2e4de3e838a46909b7b6a98e285485e1084facbbb95b47225da",
+            "packetBytes": 583940,
+            "geometryBatchBytes": 28587080,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 28585576
+          },
+          {
+            "name": "snow-road-steady",
+            "pixelSha256": "8b29ebb15e32f1cdf597cfc581fcaf6a5c371e8038cb43c606f0b5b4a985dde6",
+            "packetBytes": 666212,
+            "geometryBatchBytes": 9329720,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 9329016
+          },
+          {
+            "name": "yard-first-combat-steady",
+            "pixelSha256": "289bd4818bf7b4fd87851021c901a77aa715002c29468d04c92a65f944d667ee",
+            "packetBytes": 686768,
+            "geometryBatchBytes": 11676176,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 11675280
+          },
+          {
+            "name": "scene-plus-open-bag",
+            "pixelSha256": "d2750358213a4ad5b30657ae29250c506f7e13614a7b5ba21e3dd329e0e687af",
+            "packetBytes": 688740,
+            "geometryBatchBytes": 11676176,
+            "sceneScale": [
+              960,
+              540,
+              1440,
+              810
+            ],
+            "geometryBytes": 11675280
+          }
+        ],
+        "geometryRetiredOnHudOnly": true
+      },
+      {
+        "quality": "mid",
+        "preparedPrograms": 38,
+        "programCatalogBytes": 16776,
+        "prewarmCpuSingleSampleMs": 2883.56789998943,
+        "frames": [
+          {
+            "name": "initial-loading",
+            "pixelSha256": "9f4ee20c16389f4796af1e600e235642f9181c8b1f744627ad61927a94687e2b",
+            "packetBytes": 704,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": null,
+            "geometryBytes": 0,
+            "instanceBytes": 0,
+            "instanceUploadBytes": 0,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 0,
+            "worldTriangles": 0,
+            "instanceDraws": 0,
+            "instanceTriangles": 0,
+            "drawCpuSingleSampleMs": 14.50940000358969
+          },
+          {
+            "name": "title",
+            "pixelSha256": "9134dcdbff9b110c9498597359c0b6effd049393d64a8a742bf3b06558e29798",
+            "packetBytes": 1015288,
+            "geometryBatchBytes": 34042964,
+            "pageTransferBytes": 32104840,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 34041460,
+            "instanceBytes": 956752,
+            "instanceUploadBytes": 956752,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 90,
+            "worldTriangles": 3428386,
+            "instanceDraws": 10,
+            "instanceTriangles": 2097178,
+            "drawCpuSingleSampleMs": 388.00189999165013
+          },
+          {
+            "name": "title-steady",
+            "pixelSha256": "d8c65b49d8bdf54a3e994b01fc61b44ea7233ad772d3c7c603b220b4d8980447",
+            "packetBytes": 127864,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 34041460,
+            "instanceBytes": 956912,
+            "instanceUploadBytes": 86112,
+            "instanceGpuCopyBytes": 48,
+            "worldDraws": 90,
+            "worldTriangles": 3428390,
+            "instanceDraws": 10,
+            "instanceTriangles": 2097182,
+            "drawCpuSingleSampleMs": 2.069300040602684
+          },
+          {
+            "name": "snow-road",
+            "pixelSha256": "f8e32aac6c92b1e54502d29bd7b9cd5a47c0ec89f11bd814db22a3eb42ead126",
+            "packetBytes": 1101980,
+            "geometryBatchBytes": 14842952,
+            "pageTransferBytes": 485216,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 14842088,
+            "instanceBytes": 954112,
+            "instanceUploadBytes": 954112,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 45,
+            "worldTriangles": 2002518,
+            "instanceDraws": 9,
+            "instanceTriangles": 1429336,
+            "drawCpuSingleSampleMs": 5.931299994699657
+          },
+          {
+            "name": "snow-road-steady",
+            "pixelSha256": "0067729cd38e90594085d79193fa67dd296778f5268859d2a1040ea24fe1626f",
+            "packetBytes": 216892,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 14842088,
+            "instanceBytes": 954112,
+            "instanceUploadBytes": 85808,
+            "instanceGpuCopyBytes": 112,
+            "worldDraws": 45,
+            "worldTriangles": 2002518,
+            "instanceDraws": 9,
+            "instanceTriangles": 1429336,
+            "drawCpuSingleSampleMs": 1.1828999849967659
+          },
+          {
+            "name": "yard-first-combat",
+            "pixelSha256": "ac54c4f6d480d54fb2cf219714b3b0751a89ce36836d496e7b8139f9b1563067",
+            "packetBytes": 1125792,
+            "geometryBatchBytes": 21829420,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 21828300,
+            "instanceBytes": 958592,
+            "instanceUploadBytes": 958592,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 62,
+            "worldTriangles": 2296407,
+            "instanceDraws": 10,
+            "instanceTriangles": 1429448,
+            "drawCpuSingleSampleMs": 4.8399000079371035
+          },
+          {
+            "name": "yard-first-combat-steady",
+            "pixelSha256": "be60cb70dac3648ff2005f84cf79c826142e69a3b57f9982641d314d61ad6d18",
+            "packetBytes": 235672,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 21828300,
+            "instanceBytes": 958672,
+            "instanceUploadBytes": 89344,
+            "instanceGpuCopyBytes": 176,
+            "worldDraws": 62,
+            "worldTriangles": 2296409,
+            "instanceDraws": 10,
+            "instanceTriangles": 1429450,
+            "drawCpuSingleSampleMs": 1.8029999919235706
+          },
+          {
+            "name": "scene-plus-open-bag",
+            "pixelSha256": "2208d605bbc33899e756a3a8c8d92ffbde67dc2dd0c4efb81aac6a3c61c1f639",
+            "packetBytes": 1123276,
+            "geometryBatchBytes": 21829420,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 21828300,
+            "instanceBytes": 958512,
+            "instanceUploadBytes": 958512,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 62,
+            "worldTriangles": 2296405,
+            "instanceDraws": 10,
+            "instanceTriangles": 1429446,
+            "drawCpuSingleSampleMs": 6.77979999454692
+          }
+        ],
+        "restored": [
+          {
+            "name": "title",
+            "pixelSha256": "9134dcdbff9b110c9498597359c0b6effd049393d64a8a742bf3b06558e29798",
+            "packetBytes": 1015288,
+            "geometryBatchBytes": 34042964,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 34041460
+          },
+          {
+            "name": "snow-road-steady",
+            "pixelSha256": "0067729cd38e90594085d79193fa67dd296778f5268859d2a1040ea24fe1626f",
+            "packetBytes": 1101980,
+            "geometryBatchBytes": 14842952,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 14842088
+          },
+          {
+            "name": "yard-first-combat-steady",
+            "pixelSha256": "be60cb70dac3648ff2005f84cf79c826142e69a3b57f9982641d314d61ad6d18",
+            "packetBytes": 1121784,
+            "geometryBatchBytes": 21829420,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 21828300
+          },
+          {
+            "name": "scene-plus-open-bag",
+            "pixelSha256": "2208d605bbc33899e756a3a8c8d92ffbde67dc2dd0c4efb81aac6a3c61c1f639",
+            "packetBytes": 1123276,
+            "geometryBatchBytes": 21829420,
+            "sceneScale": [
+              1200,
+              675,
+              1440,
+              810
+            ],
+            "geometryBytes": 21828300
+          }
+        ],
+        "geometryRetiredOnHudOnly": true
+      },
+      {
+        "quality": "high",
+        "preparedPrograms": 38,
+        "programCatalogBytes": 16776,
+        "prewarmCpuSingleSampleMs": 3276.765000016894,
+        "frames": [
+          {
+            "name": "initial-loading",
+            "pixelSha256": "9f4ee20c16389f4796af1e600e235642f9181c8b1f744627ad61927a94687e2b",
+            "packetBytes": 704,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": null,
+            "geometryBytes": 0,
+            "instanceBytes": 0,
+            "instanceUploadBytes": 0,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 0,
+            "worldTriangles": 0,
+            "instanceDraws": 0,
+            "instanceTriangles": 0,
+            "drawCpuSingleSampleMs": 17.109000007621944
+          },
+          {
+            "name": "title",
+            "pixelSha256": "5c870782d206721184cea95f0d7f468fd4daaba3e13bfba5f663a464544180e4",
+            "packetBytes": 1378304,
+            "geometryBatchBytes": 54129108,
+            "pageTransferBytes": 52715912,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 54127252,
+            "instanceBytes": 1319632,
+            "instanceUploadBytes": 1319632,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 91,
+            "worldTriangles": 6524274,
+            "instanceDraws": 10,
+            "instanceTriangles": 4270746,
+            "drawCpuSingleSampleMs": 483.459800016135
+          },
+          {
+            "name": "title-steady",
+            "pixelSha256": "1c0c56e7955471330e378815d5c5f28a4b6e8614ad3b4d4763600235dd82d407",
+            "packetBytes": 127920,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 54127252,
+            "instanceBytes": 1319712,
+            "instanceUploadBytes": 86032,
+            "instanceGpuCopyBytes": 208,
+            "worldDraws": 91,
+            "worldTriangles": 6524276,
+            "instanceDraws": 10,
+            "instanceTriangles": 4270748,
+            "drawCpuSingleSampleMs": 5.906099977437407
+          },
+          {
+            "name": "snow-road",
+            "pixelSha256": "d06df5ada3ad37310eea77d6441c4ef9ee6efd04eb95734a51d8b10a48189984",
+            "packetBytes": 1464456,
+            "geometryBatchBytes": 21161264,
+            "pageTransferBytes": 485216,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 21160304,
+            "instanceBytes": 1317056,
+            "instanceUploadBytes": 1317056,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 42,
+            "worldTriangles": 3577652,
+            "instanceDraws": 9,
+            "instanceTriangles": 2772464,
+            "drawCpuSingleSampleMs": 10.924800008069724
+          },
+          {
+            "name": "snow-road-steady",
+            "pixelSha256": "44d591f36868420454f3e99149cdb958dcfa49acb6f9a143b0a4b05ff1e3cecc",
+            "packetBytes": 216952,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 21160304,
+            "instanceBytes": 1317136,
+            "instanceUploadBytes": 86336,
+            "instanceGpuCopyBytes": 144,
+            "worldDraws": 42,
+            "worldTriangles": 3577654,
+            "instanceDraws": 9,
+            "instanceTriangles": 2772466,
+            "drawCpuSingleSampleMs": 2.5535000022500753
+          },
+          {
+            "name": "yard-first-combat",
+            "pixelSha256": "4dd063de99da0fcdf2da95c408cf53788c756b665160f1e83cf2983fb1b2508f",
+            "packetBytes": 1487172,
+            "geometryBatchBytes": 32936492,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 32935180,
+            "instanceBytes": 1320176,
+            "instanceUploadBytes": 1320176,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 61,
+            "worldTriangles": 4122951,
+            "instanceDraws": 10,
+            "instanceTriangles": 2772542,
+            "drawCpuSingleSampleMs": 8.400999999139458
+          },
+          {
+            "name": "yard-first-combat-steady",
+            "pixelSha256": "d327f4a2dedb9e1973667d2ad7c69cc08353f7e9836f982aa596a3c7616abea5",
+            "packetBytes": 234492,
+            "geometryBatchBytes": 0,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 32935180,
+            "instanceBytes": 1320016,
+            "instanceUploadBytes": 88368,
+            "instanceGpuCopyBytes": 32,
+            "worldDraws": 61,
+            "worldTriangles": 4122947,
+            "instanceDraws": 10,
+            "instanceTriangles": 2772538,
+            "drawCpuSingleSampleMs": 2.2126000258140266
+          },
+          {
+            "name": "scene-plus-open-bag",
+            "pixelSha256": "2b3809387561cc7abb3310665aa51f2722592d700a34ee0dc48f734bbc5045e6",
+            "packetBytes": 1484896,
+            "geometryBatchBytes": 32936492,
+            "pageTransferBytes": 0,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 32935180,
+            "instanceBytes": 1320336,
+            "instanceUploadBytes": 1320336,
+            "instanceGpuCopyBytes": 0,
+            "worldDraws": 61,
+            "worldTriangles": 4122955,
+            "instanceDraws": 10,
+            "instanceTriangles": 2772546,
+            "drawCpuSingleSampleMs": 6.582400004845113
+          }
+        ],
+        "restored": [
+          {
+            "name": "title",
+            "pixelSha256": "5c870782d206721184cea95f0d7f468fd4daaba3e13bfba5f663a464544180e4",
+            "packetBytes": 1378304,
+            "geometryBatchBytes": 54129108,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 54127252
+          },
+          {
+            "name": "snow-road-steady",
+            "pixelSha256": "44d591f36868420454f3e99149cdb958dcfa49acb6f9a143b0a4b05ff1e3cecc",
+            "packetBytes": 1464536,
+            "geometryBatchBytes": 21161264,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 21160304
+          },
+          {
+            "name": "yard-first-combat-steady",
+            "pixelSha256": "d327f4a2dedb9e1973667d2ad7c69cc08353f7e9836f982aa596a3c7616abea5",
+            "packetBytes": 1482924,
+            "geometryBatchBytes": 32936492,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 32935180
+          },
+          {
+            "name": "scene-plus-open-bag",
+            "pixelSha256": "2b3809387561cc7abb3310665aa51f2722592d700a34ee0dc48f734bbc5045e6",
+            "packetBytes": 1484896,
+            "geometryBatchBytes": 32936492,
+            "sceneScale": [
+              1440,
+              810,
+              1440,
+              810
+            ],
+            "geometryBytes": 32935180
+          }
+        ],
+        "geometryRetiredOnHudOnly": true
+      }
+    ],
+    "frames": 24,
+    "recreatedContextPixelMatches": 12,
+    "exactOriginalRoute": [
+      "loading",
+      "title",
+      "opening-cinematic",
+      "road",
+      "first-yard-combat",
+      "bag"
+    ],
+    "sourceControls": "Original title and touch controls drive the actual original rules and GLB character replacement. This is controlled source-driven input, not human physical input."
+  },
+  "caveats": [
+    "Controlled deterministic whole-run text raster was used during packet capture, so native system font quality, text appearance and accessibility are not accepted by this run.",
+    "Native game audio, device input, physical lifecycle and complete game playthrough were not accepted by this Windows packet run.",
+    "Original asset bytes and game screenshots are retained privately; only numeric measurements, fingerprints and provenance are public.",
+    "All CPU timings are single snapshots, not p95 or a comparison. Initial visible title retains substantial unsplit pipeline cost despite actual material prewarm. No GPU timing, display latency or mobile performance claim.",
+    "Two private fixture harness attempts refused the wrong 2D entry and misread the positive preparation count as failure; the final correct entry and count contract were used without changing native renderer or original source."
+  ]
+}

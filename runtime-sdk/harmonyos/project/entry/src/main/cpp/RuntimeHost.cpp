@@ -71,8 +71,9 @@ void RuntimeHost::Pointer(const char* phase, int32_t id, double x, double y) {
         scene_.Pointer(phase, id, x, y);
 }
 
-int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear) {
+int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed) {
     if (!data) return egret_renderer_release(renderer_, slot);
+    if(compressed)return egret_renderer_upload_etc2(renderer_,slot,data,bytes);
     auto status = egret_renderer_upload(renderer_, slot, w, h, data, bytes);
     if (!status && linear) status = egret_renderer_prepare_world_data_page(renderer_, slot, data, bytes);
     if (!status && color) status = egret_renderer_prepare_world_page(renderer_, slot, data, bytes);
@@ -80,8 +81,8 @@ int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint
 }
 
 JsScene::ApplyPage RuntimeHost::PageWriter() {
-    return [this](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear) {
-        return ApplyPage(slot, w, h, data, bytes, color, linear);
+    return [this](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed) {
+        return ApplyPage(slot, w, h, data, bytes, color, linear,compressed);
     };
 }
 
@@ -110,17 +111,19 @@ bool RuntimeHost::Attach() {
         if (!renderer_) throw std::runtime_error("Cannot create Rust renderer");
         ++epoch_;
         presentedWorld_ = -1;
-        if (!scene_.Publish(PageWriter())) {
+        if (ready_ && !scene_.Publish(PageWriter())) {
             Detach();
             if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony atlas recovery exhausted");
             return false;
         }
+        pagesPublished_=ready_;
         return true;
     } catch (...) { Detach(); throw; }
 }
 
 void RuntimeHost::Detach(bool lost) noexcept {
     presentedWorld_ = -1;
+    pagesPublished_=false;
     if (renderer_) {
         // Never issue GL deletion against a different or lost context generation.
         if (!lost && display_ != EGL_NO_DISPLAY && context_ != EGL_NO_CONTEXT && surface_ != EGL_NO_SURFACE &&
@@ -151,15 +154,25 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     last_ = now;
     scene_.Advance(elapsed_);
     ready_ = scene_.Ready(width_, height_);
-    if (!ready_) return false;
-    width = width_; height = height_;
-    if (!surfaceId_) return true;
-    if (!Attach()) return true;
+    const bool preparing=scene_.HasProgramPreparation();
+    if (!ready_&&!preparing) return false;
+    if(ready_){width = width_; height = height_;}
+    if (!surfaceId_) return ready_;
+    if (!Attach()) return ready_;
     if ((eglGetCurrentContext() != context_ || eglGetCurrentSurface(EGL_DRAW) != surface_) &&
         !eglMakeCurrent(display_, surface_, surface_, context_)) {
         Detach(eglGetError() == EGL_CONTEXT_LOST);
         if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony context bind recovery exhausted");
-        return true;
+        return ready_;
+    }
+    // Only a real EGL context can acknowledge a prepared program catalog.
+    if(preparing)scene_.PreparePrograms([this](const uint8_t* data,size_t length){return egret_renderer_prepare_world_programs(renderer_,data,length);});
+    if(!ready_)return false;
+    if(!pagesPublished_){
+        if(!scene_.Publish(PageWriter())){
+            Detach();if(++recoveryFailures_>=3)throw std::runtime_error("Harmony atlas recovery exhausted");return true;
+        }
+        pagesPublished_=true;
     }
     EGLint physicalWidth = 0, physicalHeight = 0;
     if (!eglQuerySurface(display_, surface_, EGL_WIDTH, &physicalWidth) ||
@@ -175,10 +188,10 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     uint32_t resetFlags = 1;
     const auto draw = [&](const uint8_t* bytes, size_t length) {
         // The producer may supply an ID independent of this host's frame clock.
-        if (!(bytes[0] == 'E' && bytes[1] == '3' && bytes[2] == 'G' && bytes[3] == '1')) {
+        if (!(bytes[0] == 'E' && bytes[1] == '3' && bytes[2] == 'G' && (bytes[3] == '1'||bytes[3]=='2'))) {
             candidate = WorldId(bytes, length);
             format = candidate >= 0 ? bytes[3] : 0;
-            if ((format == '7' || format == '9' || format == 'A' || format == 'B') && length >= 164) resetFlags = (bytes[160] & 2u) | 1u;
+            if ((format == '7' || format == '9' || format == 'A' || format == 'B') && length >= 164) resetFlags = (bytes[160] & 6u) | 1u;
         }
         // Standalone advanced 2D uses the shared GLES project executor. Keep
         // World3D and EGR2 on the existing portable-resident profile, with its
@@ -188,6 +201,8 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
             if (bytes[16] != 255) return int32_t{1}; // Opaque standalone target only.
             return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         }
+        if(bytes[0]=='E'&&bytes[1]=='3'&&bytes[2]=='G'&&bytes[3]=='2')
+            return egret_renderer_draw_portable_composable_resident(renderer_,bytes,length,physicalWidth,physicalHeight);
         // E3DB extends the shared material profile, independently of GLES-only advanced effects.
         if (format == 'B' && bytes[0]=='E' && bytes[1]=='3' && bytes[2]=='D')
             return egret_renderer_draw_portable_composable_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
@@ -221,6 +236,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         if (++recoveryFailures_ >= 3) throw std::runtime_error("Harmony GLES recovery exhausted");
         return true;
     }
+    if(drawStatus==5)throw std::runtime_error("Native trusted GLSL hook catalog failed to compile; see renderer diagnostics");
     if (drawStatus != 0) throw std::runtime_error("Rust rejected Harmony frame");
     if (!eglSwapBuffers(display_, surface_)) {
         Detach(eglGetError() == EGL_CONTEXT_LOST);

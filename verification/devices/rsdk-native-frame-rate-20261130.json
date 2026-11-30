@@ -1,0 +1,355 @@
+{
+  "scope": "Same-device composed scene target cadence; not complete game or sustained power. Android candidate differs from final only by resetting a deadline upon context-ready before first submission, and previous independent resource-admission review; these do not alter the tested manifest or render scene.",
+  "AAR": "956a545bbd7aa0762d123bbf1e39d2fd000f9d02247a0f9a8206b6f908af0fed",
+  "rounds": [
+    {
+      "rate": 30,
+      "round": "a",
+      "artifact": {
+        "bytes": 64523147,
+        "sha256": "b854ca4d6b3bc87b57f11d53f08f9f4a2d1b72e6f5f7f7678ed6e85b8c9bf62f"
+      },
+      "device": {
+        "model": "SM-F966U1",
+        "os": "17",
+        "physical": true
+      },
+      "surface": [
+        1502,
+        1001
+      ],
+      "cases": [
+        {
+          "name": "initial",
+          "p95Us": {
+            "submittedIntervalUs": 36080,
+            "dispatchToEnqueueUs": 2549,
+            "enqueueToCallbackUs": 1598,
+            "generationUs": 2126,
+            "copyUs": 44
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "particle-change",
+          "p95Us": {
+            "submittedIntervalUs": 35983,
+            "dispatchToEnqueueUs": 2072,
+            "enqueueToCallbackUs": 1667,
+            "generationUs": 1631,
+            "copyUs": 44
+          },
+          "surfaceSha256": "e92e5b73615b37525bc72e9dcaa923b192a9f6d8203c342c347e10863ca3f1f5",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "clear",
+          "p95Us": {
+            "submittedIntervalUs": 35824,
+            "dispatchToEnqueueUs": 2012,
+            "enqueueToCallbackUs": 1430,
+            "generationUs": 1662,
+            "copyUs": 38
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 4856,
+          "contexts": 2
+        }
+      ],
+      "reuse": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "change": {
+        "pixels": 1503502,
+        "different": 28796,
+        "max": 103,
+        "mean": 0.8990836061408631
+      },
+      "recovery": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "clear": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      }
+    },
+    {
+      "rate": 60,
+      "round": "a",
+      "artifact": {
+        "bytes": 64523143,
+        "sha256": "90213f11fb09e43c4c7793ed57a7ae07312e5c35dd4a736dc58962c8afeb8c86"
+      },
+      "device": {
+        "model": "SM-F966U1",
+        "os": "17",
+        "physical": true
+      },
+      "surface": [
+        1502,
+        1001
+      ],
+      "cases": [
+        {
+          "name": "initial",
+          "p95Us": {
+            "submittedIntervalUs": 19151,
+            "dispatchToEnqueueUs": 2151,
+            "enqueueToCallbackUs": 1379,
+            "generationUs": 1796,
+            "copyUs": 43
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "particle-change",
+          "p95Us": {
+            "submittedIntervalUs": 19147,
+            "dispatchToEnqueueUs": 1915,
+            "enqueueToCallbackUs": 1503,
+            "generationUs": 1559,
+            "copyUs": 42
+          },
+          "surfaceSha256": "e92e5b73615b37525bc72e9dcaa923b192a9f6d8203c342c347e10863ca3f1f5",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "clear",
+          "p95Us": {
+            "submittedIntervalUs": 19164,
+            "dispatchToEnqueueUs": 1843,
+            "enqueueToCallbackUs": 1510,
+            "generationUs": 1548,
+            "copyUs": 35
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 4856,
+          "contexts": 2
+        }
+      ],
+      "reuse": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "change": {
+        "pixels": 1503502,
+        "different": 28796,
+        "max": 103,
+        "mean": 0.8990836061408631
+      },
+      "recovery": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "clear": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      }
+    },
+    {
+      "rate": 60,
+      "round": "b",
+      "artifact": {
+        "bytes": 64523143,
+        "sha256": "90213f11fb09e43c4c7793ed57a7ae07312e5c35dd4a736dc58962c8afeb8c86"
+      },
+      "device": {
+        "model": "SM-F966U1",
+        "os": "17",
+        "physical": true
+      },
+      "surface": [
+        1502,
+        1001
+      ],
+      "cases": [
+        {
+          "name": "initial",
+          "p95Us": {
+            "submittedIntervalUs": 19220,
+            "dispatchToEnqueueUs": 2118,
+            "enqueueToCallbackUs": 1371,
+            "generationUs": 1776,
+            "copyUs": 38
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "particle-change",
+          "p95Us": {
+            "submittedIntervalUs": 18871,
+            "dispatchToEnqueueUs": 1872,
+            "enqueueToCallbackUs": 1460,
+            "generationUs": 1558,
+            "copyUs": 43
+          },
+          "surfaceSha256": "e92e5b73615b37525bc72e9dcaa923b192a9f6d8203c342c347e10863ca3f1f5",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "clear",
+          "p95Us": {
+            "submittedIntervalUs": 19080,
+            "dispatchToEnqueueUs": 1888,
+            "enqueueToCallbackUs": 1447,
+            "generationUs": 1504,
+            "copyUs": 34
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 4856,
+          "contexts": 2
+        }
+      ],
+      "reuse": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "change": {
+        "pixels": 1503502,
+        "different": 28796,
+        "max": 103,
+        "mean": 0.8990836061408631
+      },
+      "recovery": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "clear": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      }
+    },
+    {
+      "rate": 30,
+      "round": "b",
+      "artifact": {
+        "bytes": 64523147,
+        "sha256": "b854ca4d6b3bc87b57f11d53f08f9f4a2d1b72e6f5f7f7678ed6e85b8c9bf62f"
+      },
+      "device": {
+        "model": "SM-F966U1",
+        "os": "17",
+        "physical": true
+      },
+      "surface": [
+        1502,
+        1001
+      ],
+      "cases": [
+        {
+          "name": "initial",
+          "p95Us": {
+            "submittedIntervalUs": 35972,
+            "dispatchToEnqueueUs": 2478,
+            "enqueueToCallbackUs": 1445,
+            "generationUs": 2011,
+            "copyUs": 46
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "particle-change",
+          "p95Us": {
+            "submittedIntervalUs": 35979,
+            "dispatchToEnqueueUs": 2077,
+            "enqueueToCallbackUs": 1446,
+            "generationUs": 1690,
+            "copyUs": 49
+          },
+          "surfaceSha256": "e92e5b73615b37525bc72e9dcaa923b192a9f6d8203c342c347e10863ca3f1f5",
+          "geometryBatchBridgeBytes": 2428,
+          "contexts": 1
+        },
+        {
+          "name": "clear",
+          "p95Us": {
+            "submittedIntervalUs": 35779,
+            "dispatchToEnqueueUs": 1936,
+            "enqueueToCallbackUs": 1431,
+            "generationUs": 1567,
+            "copyUs": 37
+          },
+          "surfaceSha256": "b1d74374a2abbe5f598fa46351a59fa67eee9ab39027e6730759e624b0b92230",
+          "geometryBatchBridgeBytes": 4856,
+          "contexts": 2
+        }
+      ],
+      "reuse": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "change": {
+        "pixels": 1503502,
+        "different": 28796,
+        "max": 103,
+        "mean": 0.8990836061408631
+      },
+      "recovery": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "clear": {
+        "pixels": 1503502,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      }
+    }
+  ],
+  "summary": {
+    "30": {
+      "minP95Us": 35779,
+      "maxP95Us": 36080
+    },
+    "60": {
+      "minP95Us": 18871,
+      "maxP95Us": 19220
+    }
+  },
+  "allMatchingSurfaceHashes": true,
+  "harmonyUnsignedHAP": {
+    "bytes": 3472227,
+    "sha256": "e6a465b9be54e67a80f532c9244f8ed06c43e321202c0cbe1d5f4cc9755cd06a"
+  },
+  "applePreparedFrameRate": "30",
+  "limits": [
+    "No physical iOS or Harmony pacing measurement.",
+    "No energy, thermal or full-game performance claim.",
+    "Cadence is a request locally bounded by display and render availability."
+  ]
+}

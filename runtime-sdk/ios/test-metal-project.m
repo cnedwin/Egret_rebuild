@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "app/MetalFrame.h"
+#include "egret_world3d.h"
 #include <stdlib.h>
 
 static NSData *load(NSString *dir, NSString *name) {
@@ -441,6 +442,74 @@ static BOOL checkPbrMaps(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// Exact raw versus compressed comparisons use independent native world roles.
+static BOOL checkCompressedEtc2(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-etc2.json") options:0 error:nil];
+    NSUInteger size=[manifest[@"size"] unsignedIntegerValue],payload=[manifest[@"compressedPayloadBytes"] unsignedIntegerValue];
+    if(size!=256 || payload!=87408)return NO;
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    NSData *first=load(dir,@"etc2-first.rgba"),*etc2=load(dir,@"etc2-first.ecp");
+    if(!frame||!target||first.length!=size*size*4||etc2.length!=payload+20||
+       ![frame upload:first slot:1 width:size height:size worldColor:YES worldData:YES])return NO;
+    NSUInteger rgbaCharge=frame.residentTexturePayloadBytes;
+    if(![MetalFrame supportsCompressedEtc2:device]){
+        if([frame uploadEtc2:etc2 slot:1]||frame.residentTexturePayloadBytes!=rgbaCharge)return NO;
+        printf("Metal ETC2 unsupported on this device; RGBA fallback retained (no compressed pixel claim)\n");return YES;
+    }
+    NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+    for(NSDictionary *row in manifest[@"cases"]){
+        NSString *name=row[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]),*page=load(dir,row[@"file"]);
+        BOOL compressed=[row[@"compressed"] boolValue];
+        if([name isEqualToString:@"etc2-compressed"]){
+            int64_t oldTick=frame.confirmedFrameId;
+            for(NSString *role in @[@"color",@"data"]){
+                NSData *part=load(dir,[NSString stringWithFormat:@"etc2-first-%@.ecp",role]);
+                if(![frame uploadEtc2:part slot:1]||frame.residentTexturePayloadBytes!=payload||
+                   [frame draw:packet target:target drawable:nil error:&error]||frame.confirmedFrameId!=oldTick)return NO;
+            }
+        }
+        BOOL admitted=compressed?[frame uploadEtc2:page slot:1]:[frame upload:page slot:1 width:size height:size worldColor:YES worldData:YES];
+        NSUInteger charge=compressed?2*payload:rgbaCharge;
+        if(!admitted||frame.residentTexturePayloadBytes!=charge||!packet)return NO;
+        if(compressed && ([frame uploadEtc2:[page subdataWithRange:NSMakeRange(0,page.length-1)] slot:1]||
+           frame.residentTexturePayloadBytes!=charge))return NO;
+        if(!stageMixedBatches(frame,dir,name,[row[@"batches"] unsignedIntegerValue],&error)||
+           ![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ ETC2 drawing refused: %@",name,error);return NO;}
+        NSData *actual=[frame readback:target];
+        if(actual.length!=144*96*4)return NO;
+        images[name]=actual;
+        NSString *reference=row[@"compareTo"];
+        if(reference){
+            NSData *raw=images[reference];const uint8_t *a=actual.bytes,*b=raw.bytes;
+            if(raw.length!=actual.length)return NO;
+            for(NSUInteger i=0;i<actual.length;i++)if(abs((int)a[i]-(int)b[i])>1){
+                NSLog(@"%@ ETC2 differs from RGBA at byte %lu: %u vs %u",name,(unsigned long)i,a[i],b[i]);return NO;
+            }
+        }
+        if(compressed){
+            MetalFrame *fresh=[[MetalFrame alloc] initWithDevice:device error:&error];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(!fresh||![fresh uploadEtc2:page slot:1]||
+               !stageMixedBatches(fresh,dir,full,[row[@"recoveryBatches"] unsignedIntegerValue],&error)||
+               ![fresh draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+               ![actual isEqual:[fresh readback:target]]||![fresh releasePage:1]||fresh.residentTexturePayloadBytes)return NO;
+        }
+    }
+    NSData *base=images[@"etc2-raw"],*replacement=images[@"etc2-new-raw"],*cutout=images[@"etc2-low-alpha"];
+    if([base isEqual:replacement]||[base isEqual:cutout])return NO;
+    if(![frame uploadEtc2:etc2 slot:1]||
+       [frame draw:load(dir,@"etc2-forged-hud.bin") target:target drawable:nil error:&error]||
+       ![frame releasePage:1]||frame.residentTexturePayloadBytes)return NO;
+    [frame releasePages];
+    if(frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    printf("7 Metal ETC2/RGBA states: role checks, replacement, alpha cutout, HUD refusal, exact recovery and release passed\n");return YES;
+}
+
 static BOOL checkComposableParticles(NSString *dir,id<MTLDevice> device) {
     NSData *json=load(dir,@"world-particles-composable.json");
     NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
@@ -672,6 +741,213 @@ static BOOL checkComposedPipeline(NSString *dir,id<MTLDevice> device) {
     printf("3 combined Metal states: LIT1 REF1 MAT1 PST1 SMP1, two instance groups, unchanged EGR6 HUD, reuse and recovery passed\n");return YES;
 }
 
+static BOOL checkComposableTransparency(NSString *dir,id<MTLDevice> device) {
+    NSData *json=load(dir,@"world-transparency-composable.json");
+    NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if(!frame||!target||cases.count!=5)return NO;
+    size_t tested=0;
+    for(NSDictionary *test in cases) {
+        NSString *name=test[@"name"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+            ![frame draw:packet target:target drawable:nil error:&error]){
+            NSLog(@"%@ advanced transparency case failed: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if(actual.length!=144*96*4||frame.instanceGroupCount!=1||frame.instancedDrawCalls!=1||
+            frame.uploadedInstanceBytes!=[test[@"upload"] unsignedIntegerValue]||
+            (tested && (frame.wireGeometryBytes||frame.uploadedGeometryBytes)))return NO;
+        for(NSArray *probe in test[@"probes"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue];
+            if(x>=144||y>=96)return NO;
+            const uint8_t *pixel=(const uint8_t *)actual.bytes+4*(y*144+x);
+            int tolerance=[probe[5] intValue];
+            if(abs(pixel[2]-[probe[2] intValue])>tolerance||abs(pixel[1]-[probe[3] intValue])>tolerance||
+                abs(pixel[0]-[probe[4] intValue])>tolerance||pixel[3]!=255){
+                NSLog(@"%@ advanced transparency expected %@ got RGBA %u %u %u %u",name,probe,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+            }
+            tested++;
+        }
+        if([test[@"recover"] boolValue]){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;
+        }
+    }
+    [frame releasePages];
+    if(frame.residentMeshCount||frame.residentInstanceBytes||frame.confirmedFrameId!=-1)return NO;
+    printf("5 Metal advanced transparency states, %zu probes: normal/additive HDR groups, depth switches, opaque return and recovery passed\n",tested);
+    return YES;
+}
+
+
+static BOOL checkTiledLights(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-tiled-lights-composable.json") options:0 error:nil];
+    NSUInteger w=[manifest[@"width"] unsignedIntegerValue],h=[manifest[@"height"] unsignedIntegerValue];
+    NSArray *suites=manifest[@"suites"];if(w!=145||h!=97||suites.count!=2)return NO;
+    NSUInteger checked=0;
+    for(NSArray *suite in suites) {
+        NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:w height:h mipmapped:NO];
+        desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+        id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary new];
+        if(!frame||!target)return NO;
+        for(NSDictionary *record in suite){
+            NSString *name=record[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+            if(!packet||!stageMixedBatches(frame,dir,name,[record[@"batches"] unsignedIntegerValue],&error)||![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ tiled light refused: %@",name,error);return NO;}
+            NSData *actual=[frame readback:target];if(actual.length!=w*h*4||(images.count&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes)))return NO;
+            NSString *same=record[@"compareTo"],*different=record[@"differenceFrom"];
+            if(same){NSData *old=images[same];if(old.length!=actual.length)return NO;
+                const uint8_t *a=actual.bytes,*b=old.bytes;for(NSUInteger i=0;i<actual.length;i++)if(abs(a[i]-b[i])>1){NSLog(@"%@ differs from direct/mirror equivalent: %lu",name,(unsigned long)i);return NO;}}
+            if(different){NSData *old=images[different];if(old.length!=actual.length)return NO;const uint8_t *a=actual.bytes,*b=old.bytes;NSUInteger changed=0;
+                for(NSUInteger i=0;i<actual.length;i+=4)if(abs(a[i]-b[i])+abs(a[i+1]-b[i+1])+abs(a[i+2]-b[i+2])>3)changed++;
+                if(changed<16)return NO;}
+            images[name]=actual;checked++;
+            if([record[@"recover"] boolValue]){int64_t tick=frame.confirmedFrameId;[frame releasePages];NSString *full=[name stringByAppendingString:@".recover"];
+                if(!stageMixedBatches(frame,dir,full,[record[@"recoveryBatches"] unsignedIntegerValue],&error)||![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;}
+        }
+        [frame releasePages];if(frame.residentMeshCount||frame.residentInstanceBytes||frame.confirmedFrameId!=-1)return NO;
+    }
+    if(checked!=10)return NO;
+    printf("10 Metal tiled point states: direct equivalence, partial tiles, independent mirror lists, recovery and retirement passed\n");return YES;
+}
+
+
+static BOOL checkDepthPost(NSString *dir,id<MTLDevice> device) {
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-depth-post-composable.json") options:0 error:nil];
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];if(cases.count!=6||!frame||!target)return NO;
+    NSMutableArray<NSData *> *images=[NSMutableArray new];
+    for(NSDictionary *record in cases){
+        NSString *name=record[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if([record[@"custom"] boolValue]){
+            if([name isEqualToString:@"depth-custom"]){if([frame draw:packet target:target drawable:nil error:&error])return NO;}
+            continue; // The next ordinary checkpoint must recover after this explicit refusal.
+        }
+        BOOL reset=[name isEqualToString:@"depth-disabled"];
+        NSString *stem=reset?[name stringByAppendingString:@".recover"]:name;
+        if(reset){[frame releasePages];packet=load(dir,[stem stringByAppendingPathExtension:@"bin"]);}
+        if(!packet||!stageMixedBatches(frame,dir,stem,[record[reset?@"recoveryBatches":@"batches"] unsignedIntegerValue],&error)||
+           ![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ depth post: %@",name,error);return NO;}
+        NSData *actual=[frame readback:target];if(actual.length!=144*96*4||frame.postTargetCount!=[record[@"targets"] unsignedIntegerValue])return NO;
+        const uint8_t *p=actual.bytes;size_t at=(8*144+8)*4;if(p[at]!=255||p[at+1]!=0||p[at+2]!=0||p[at+3]!=255)return NO;
+        if(images.count&&!reset&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
+        [images addObject:actual];
+        if([record[@"recover"] boolValue]&&!reset){int64_t tick=frame.confirmedFrameId;[frame releasePages];NSString *full=[name stringByAppendingString:@".recover"];
+          if(!stageMixedBatches(frame,dir,full,[record[@"recoveryBatches"] unsignedIntegerValue],&error)||
+             ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+             frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;}
+    }
+    if(images.count!=4||![images[1] isEqual:images[2]]||![images[0] isEqual:images[3]])return NO;
+    NSUInteger darker=0;const uint8_t *off=images[0].bytes,*on=images[1].bytes;
+    for(NSUInteger i=0;i<144*96;i++)if(off[4*i+1]>on[4*i+1]+2)darker++;
+    if(darker<8)return NO;
+    [frame releasePages];if(frame.postTargetCount||frame.residentMeshCount)return NO;
+    printf("Metal depth SSAO: %lu contact pixels, steady reuse, recovery and explicit GLSL refusal passed\n",(unsigned long)darker);return YES;
+}
+
+
+static BOOL checkLargeInstances(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-large-instance.json") options:0 error:nil];
+    NSUInteger w=[manifest[@"width"] unsignedIntegerValue],h=[manifest[@"height"] unsignedIntegerValue],count=[manifest[@"count"] unsignedIntegerValue];
+    NSArray *cases=manifest[@"cases"];
+    if(w!=144||h!=96||count!=4097||cases.count!=2)return NO;
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:w height:h mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];NSUInteger index=0;
+    if(!frame||!target)return NO;
+    for(NSDictionary *record in cases){
+        NSString *name=record[@"name"];
+        if(!stageMixedBatches(frame,dir,name,[record[@"batches"] unsignedIntegerValue],&error)||
+            ![frame draw:load(dir,[name stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]){NSLog(@"Large group %@ refused: %@",name,error);return NO;}
+        NSData *actual=[frame readback:target];
+        if(actual.length!=w*h*4||frame.instanceGroupCount!=1||frame.residentInstanceBytes!=count*80||
+            frame.uploadedInstanceBytes!=[record[@"upload"] unsignedIntegerValue]||
+            (index&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes)))return NO;
+        const uint8_t *center=(const uint8_t *)actual.bytes+4*((h/2)*w+w/2);
+        if(center[3]!=255||center[0]>2||(index?(center[1]<220||center[2]>2):(center[2]<220||center[1]>2)))return NO;
+        if(index){
+            int64_t tick=frame.confirmedFrameId;[frame releasePages];NSString *full=[name stringByAppendingString:@".recover"];
+            if(!stageMixedBatches(frame,dir,full,[record[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;
+        }
+        index++;
+    }
+    [frame releasePages];if(frame.residentMeshCount||frame.residentInstanceBytes||frame.confirmedFrameId!=-1)return NO;
+    printf("Metal v12 large HDR instance group: 4097 rows, single color delta, pixel recovery and retirement passed\n");return YES;
+}
+
+// E3G2 admits each whole original mesh only after all ordered fragments.
+static BOOL checkSegmentedGeometry(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-segmented.json") options:0 error:nil];
+    NSArray *series=manifest[@"series"];if(series.count!=2||egret_world3d_segmented_geometry_version()!=1)return NO;
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];if(!target)return NO;
+    NSMutableDictionary<NSString*,NSData*> *baseline=[NSMutableDictionary dictionary];
+    for(NSDictionary *row in series){
+        BOOL segmented=[row[@"large"] boolValue];
+        NSArray *cases=row[@"cases"],*batches=row[@"initial"];
+        NSUInteger payload=[row[@"geometryPayloadBytes"] unsignedIntegerValue],largest=[row[@"largestMeshBytes"] unsignedIntegerValue];
+        if(cases.count!=2||(segmented&&(payload<=54000000||payload>64*1024*1024||largest>16*1024*1024||batches.count>128)))return NO;
+        NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc]initWithDevice:device error:&error];if(!frame)return NO;
+        for(NSDictionary *batch in batches) @autoreleasepool {
+            NSData *data=load(dir,batch[@"file"]);
+            if(!data||data.length>2*1024*1024||![frame stageBatch:data error:&error]||frame.residentMeshCount)return NO;
+        }
+        if(frame.stagedGeometryPayloadBytes!=payload||frame.geometryAssemblyPeakBytes!=largest)return NO;
+        NSString *initial=cases[0][@"name"],*motion=cases[1][@"name"];
+        NSData *packet=load(dir,[initial stringByAppendingPathExtension:@"bin"]);
+        if(![frame draw:packet target:target drawable:nil error:&error]||frame.residentMeshCount!=5||
+           frame.stagedGeometryPayloadBytes||frame.instanceGroupCount!=1||frame.instancedDrawCalls!=1)return NO;
+        NSData *first=[frame readback:target];if(first.length!=144*96*4)return NO;
+        if(segmented&&![first isEqual:baseline[@"initial"]])return NO;
+        if(!segmented)baseline[@"initial"]=first;
+        packet=load(dir,[motion stringByAppendingPathExtension:@"bin"]);
+        if(segmented){
+            NSMutableData *incomplete=[load(dir,batches[0][@"file"]) mutableCopy];
+            uint32_t tick=2;[incomplete replaceBytesInRange:NSMakeRange(4,4) withBytes:&tick];
+            NSMutableData *claimed=[packet mutableCopy];uint32_t n=(uint32_t)batches.count;
+            [claimed replaceBytesInRange:NSMakeRange(168,4) withBytes:&n];
+            if(![frame stageBatch:incomplete error:&error]||[frame draw:claimed target:target drawable:nil error:&error]||
+               frame.confirmedFrameId!=1||frame.stagedGeometryPayloadBytes||frame.residentMeshCount!=5||
+               ![first isEqual:[frame readback:target]])return NO;
+        }
+        if(![frame draw:packet target:target drawable:nil error:&error]||
+           frame.wireGeometryBytes||frame.uploadedGeometryBytes||frame.residentMeshCount!=5)return NO;
+        NSData *next=[frame readback:target];
+        if(next.length!=first.length||[next isEqual:first]||(segmented&&![next isEqual:baseline[@"motion"]]))return NO;
+        if(!segmented)baseline[@"motion"]=next;
+        // Recovery changes only the packet target ID. The fixture generator
+        // checks each recovered wire packet against its immutable initial body.
+        [frame releasePages];if(frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+        for(NSDictionary *batch in batches) @autoreleasepool {
+            NSMutableData *data=[load(dir,batch[@"file"]) mutableCopy];
+            uint32_t tick=2;[data replaceBytesInRange:NSMakeRange(4,4) withBytes:&tick];
+            if(![frame stageBatch:data error:&error])return NO;
+        }
+        if(frame.stagedGeometryPayloadBytes!=payload||
+           ![frame draw:load(dir,[motion stringByAppendingString:@".recover.bin"]) target:target drawable:nil error:&error]||
+           frame.confirmedFrameId!=2||![next isEqual:[frame readback:target]])return NO;
+        [frame releasePages];if(frame.residentMeshCount||frame.residentInstanceBytes||frame.stagedGeometryPayloadBytes)return NO;
+    }
+    printf("Metal 54MB segmented mesh fixture: five original geometries, skin/instances, exact control, partial refusal and fresh recovery passed\n");
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -723,7 +999,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device)) return 1;
     }
     return 0;
 }

@@ -1,0 +1,503 @@
+{
+  "scope": "Windows RTX native GLES3 v10 tiled-point direct equivalence, partial tiles, camera-specific reflection and full same-tick recovery. No mobile/Metal device claim.",
+  "renderer": {
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  },
+  "surface": [
+    145,
+    97
+  ],
+  "mirrorSurface": [
+    81,
+    65
+  ],
+  "composableVersion": 10,
+  "frames": [
+    {
+      "name": "tile-direct",
+      "sha256": "241bf1bab953cfa8fa3fe54967bf7fd294373443dc83797aa46facb7e53e8ada",
+      "tiledLane": null,
+      "packetBytes": 500,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-overflow",
+      "sha256": "241bf1bab953cfa8fa3fe54967bf7fd294373443dc83797aa46facb7e53e8ada",
+      "tiledLane": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "packetBytes": 776,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-moved",
+      "sha256": "8d75152f9bb182691e9f68379c3a6c09365ca113913a57d2d22e6dbae01f4436",
+      "tiledLane": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "packetBytes": 776,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-moved-direct",
+      "sha256": "8d75152f9bb182691e9f68379c3a6c09365ca113913a57d2d22e6dbae01f4436",
+      "tiledLane": null,
+      "packetBytes": 500,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-clear",
+      "sha256": "0c7c1a0cfeac41b6cba75c30ca4a54c3181c1e65eacbf3cae4ba11436ca98012",
+      "tiledLane": null,
+      "packetBytes": 340,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-reentry",
+      "sha256": "8d75152f9bb182691e9f68379c3a6c09365ca113913a57d2d22e6dbae01f4436",
+      "tiledLane": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "packetBytes": 776,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-mirror-direct",
+      "sha256": "55557b30af939844e300bed9a9ef76a36bec02c38b58d45d4722fed031a63ce9",
+      "tiledLane": null,
+      "packetBytes": 808,
+      "geometryBatchBytes": 2120,
+      "geometryBytes": 2072,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 26,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-mirror-overflow",
+      "sha256": "55557b30af939844e300bed9a9ef76a36bec02c38b58d45d4722fed031a63ce9",
+      "tiledLane": [
+        9,
+        1,
+        8,
+        9
+      ],
+      "packetBytes": 1760,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 2072,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 26,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-mirror-clear",
+      "sha256": "0c7c1a0cfeac41b6cba75c30ca4a54c3181c1e65eacbf3cae4ba11436ca98012",
+      "tiledLane": [
+        8,
+        1,
+        8,
+        8
+      ],
+      "packetBytes": 1704,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 2072,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 26,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-mirror-reentry",
+      "sha256": "55557b30af939844e300bed9a9ef76a36bec02c38b58d45d4722fed031a63ce9",
+      "tiledLane": [
+        9,
+        1,
+        8,
+        9
+      ],
+      "packetBytes": 1760,
+      "geometryBatchBytes": 0,
+      "geometryBytes": 2072,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 26,
+      "instanceTriangles": 0
+    }
+  ],
+  "comparisons": {
+    "tile-overflow": {
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    "tile-moved": {
+      "maxChannelDifference": 235,
+      "changedComponents": 8689,
+      "differentPixels": 2916
+    },
+    "tile-moved-direct": {
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    "tile-clear": {
+      "maxChannelDifference": 203,
+      "changedComponents": 2858,
+      "differentPixels": 965
+    },
+    "tile-reentry": {
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    "tile-mirror-overflow": {
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    "tile-mirror-clear": {
+      "maxChannelDifference": 239,
+      "changedComponents": 17142,
+      "differentPixels": 5805
+    },
+    "tile-mirror-reentry": {
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    }
+  },
+  "recoveries": [
+    {
+      "name": "tile-overflow",
+      "sha256": "241bf1bab953cfa8fa3fe54967bf7fd294373443dc83797aa46facb7e53e8ada",
+      "packetBytes": 776,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-moved",
+      "sha256": "8d75152f9bb182691e9f68379c3a6c09365ca113913a57d2d22e6dbae01f4436",
+      "packetBytes": 776,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-reentry",
+      "sha256": "8d75152f9bb182691e9f68379c3a6c09365ca113913a57d2d22e6dbae01f4436",
+      "packetBytes": 776,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-mirror-overflow",
+      "sha256": "55557b30af939844e300bed9a9ef76a36bec02c38b58d45d4722fed031a63ce9",
+      "packetBytes": 1760,
+      "geometryBatchBytes": 2120,
+      "geometryBytes": 2072,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 26,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "tile-mirror-reentry",
+      "sha256": "55557b30af939844e300bed9a9ef76a36bec02c38b58d45d4722fed031a63ce9",
+      "packetBytes": 1760,
+      "geometryBatchBytes": 2120,
+      "geometryBytes": 2072,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 3,
+      "instanceDraws": 0,
+      "worldTriangles": 26,
+      "instanceTriangles": 0
+    }
+  ],
+  "retired": true,
+  "sourceIdentities": [
+    {
+      "path": "runtime-sdk/native/src/world_frame.rs",
+      "bytes": 93736,
+      "sha256": "81172c24db064ca9e47fd072924cd2081897880a45c583a35a7e1584ce057c42"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_gles.rs",
+      "bytes": 39252,
+      "sha256": "0fce0c5ea87ef039a81f29a54328dd9b19ace4c9f5fb930cc245567fd0de7bdb"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_shader.rs",
+      "bytes": 17757,
+      "sha256": "ace8a9c2d36a4d5cff0827f9df1c59b7d35eb38f4b0698fc4d19209d174c5b79"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_tiled_lights.rs",
+      "bytes": 8435,
+      "sha256": "f102ca220274c21888619278b4ec18e2048df8099e046eb45c909ae04367cc0c"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_tiled_gles.rs",
+      "bytes": 2420,
+      "sha256": "4067b910b946081f261bb3449786dfaa734cbe84404460e3345bd9fe10944734"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_standard.frag",
+      "bytes": 8867,
+      "sha256": "1efde77fc863faa13111d274957714c75d60278d513d989c1a38ea201d41964e"
+    },
+    {
+      "path": "runtime-sdk/native/src/gl.rs",
+      "bytes": 7559,
+      "sha256": "60803f26eee2a47861458c3bc5e169726ec1f6cd6c8407100eee6978548b1f33"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-frame.mjs",
+      "bytes": 37759,
+      "sha256": "fbe07770f0391639fdc860e2fd3cffe7e2bb52c2bef7604bc9b9ffe80924771c"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-lighting.mjs",
+      "bytes": 7347,
+      "sha256": "4ff8fb4ccf34c6bb23f35754c8cb73eea48a7073d39c26419b012525d186b528"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-reflection.mjs",
+      "bytes": 11103,
+      "sha256": "a1eb3d33ae8ad19f3cba3998c90ebd910228b7e5e1a9c6d7bb22737bca5769db"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-custom-fragment.mjs",
+      "bytes": 8659,
+      "sha256": "266ec0cd277a3f66692254f9f14718b3019ce380981f259e72ac474c07caaa27"
+    },
+    {
+      "path": "runtime-sdk/project/portable-world3d.mjs",
+      "bytes": 9758,
+      "sha256": "308a6cee8501d1a321d02d9dc26022bbae2b701d01bb2396255f8ea12950583f"
+    },
+    {
+      "path": "runtime-sdk/ios/tiled-light-metal-fixtures.mjs",
+      "bytes": 4748,
+      "sha256": "4f35814ec8670379201b7b65036bb7d3dbfe92ec53833c09a611d477b4324745"
+    }
+  ],
+  "testBinary": {
+    "bytes": 5506952,
+    "sha256": "2356060e427949b300283b8da20b81f6cb5b757dfbedd35254f00f2650dce913"
+  },
+  "testedPackets": [
+    {
+      "file": "tile-clear.bin",
+      "bytes": 340,
+      "sha256": "7dba4c81bdc9f2c7760379451bab83fcb9e7f30615fb7b3df76be0f873eb0796"
+    },
+    {
+      "file": "tile-direct.batch0",
+      "bytes": 332,
+      "sha256": "f0b59a15ace9ddba33e464dd3f2e54b0fce27c3d6ccb27ad83bc2f8a36bcdef0"
+    },
+    {
+      "file": "tile-direct.bin",
+      "bytes": 500,
+      "sha256": "8685d06e945a8cbabfe03af21d8059ce4e47770776f3c8f878062499715e426b"
+    },
+    {
+      "file": "tile-mirror-clear.bin",
+      "bytes": 1704,
+      "sha256": "293b7a6a737049a2e1389f2feccecd6c776b1bc1a0522e4e0db1649ebe05b4a9"
+    },
+    {
+      "file": "tile-mirror-direct.batch0",
+      "bytes": 2120,
+      "sha256": "ae04f7932fd9ee411caf70534361bb73113763ff787b6882f37fd2098fd611a4"
+    },
+    {
+      "file": "tile-mirror-direct.bin",
+      "bytes": 808,
+      "sha256": "3e51fd87143a5df9c2079bdab403454886916aae0419b0cdd8bd045e1d0bf713"
+    },
+    {
+      "file": "tile-mirror-overflow.bin",
+      "bytes": 1760,
+      "sha256": "85057b9ce64de59e49303e6956e77ab147958ad5a9745915dd9aba14256279f7"
+    },
+    {
+      "file": "tile-mirror-overflow.recover.batch0",
+      "bytes": 2120,
+      "sha256": "2c34a3a95900b1b1d8cccf929d395a54c98c4c34ec3b4f8da92802060ada263c"
+    },
+    {
+      "file": "tile-mirror-overflow.recover.bin",
+      "bytes": 1760,
+      "sha256": "8d7d6899eabcd6c0ce02546dbcc3ce454dfa7bbf1faf69ad0a2a80a4ab74df0d"
+    },
+    {
+      "file": "tile-mirror-reentry.bin",
+      "bytes": 1760,
+      "sha256": "70fae0b9d2d976c36dd233351b7bb640d26e4fbbdb4396f50642e54a2010f351"
+    },
+    {
+      "file": "tile-mirror-reentry.recover.batch0",
+      "bytes": 2120,
+      "sha256": "7bc5e4b107334141233a2d51858faa8bf329e94b6e39f6ea818555b971e3e6d3"
+    },
+    {
+      "file": "tile-mirror-reentry.recover.bin",
+      "bytes": 1760,
+      "sha256": "c8c6077224d82426673484a38af8862756255ff987bb206480ac68c01c68f3e3"
+    },
+    {
+      "file": "tile-moved-direct.bin",
+      "bytes": 500,
+      "sha256": "2fee5cd26f04a53e90b3c2e39894f50bab71f67b7bcd63cc26532c784dbaaf7b"
+    },
+    {
+      "file": "tile-moved.bin",
+      "bytes": 776,
+      "sha256": "04848e6ff42881b1784a9cc74e6e64d4f84fe5912c586d52d63194d68eb93688"
+    },
+    {
+      "file": "tile-moved.recover.batch0",
+      "bytes": 332,
+      "sha256": "6e979235b6cc9fb88650e6d37620cd2f2c42d7e7990783120d6d9c347301b5a1"
+    },
+    {
+      "file": "tile-moved.recover.bin",
+      "bytes": 776,
+      "sha256": "933265a1b107aba42f7b11a7cf192a5d4f2c5359305c29a8c8fa1a0ba2bdbbe9"
+    },
+    {
+      "file": "tile-overflow.bin",
+      "bytes": 776,
+      "sha256": "a5827cd86d679acd3d6153a4389cdfa549aab32f4df78615c92a604cbad3c1ac"
+    },
+    {
+      "file": "tile-overflow.recover.batch0",
+      "bytes": 332,
+      "sha256": "a18149b07a70bf711e13e63173fd63bb78af594e6185168198fa3fadbc085d72"
+    },
+    {
+      "file": "tile-overflow.recover.bin",
+      "bytes": 776,
+      "sha256": "af927839310986428eadb61516affcd5e5802c8539b2a3bd99946d582164d91f"
+    },
+    {
+      "file": "tile-reentry.bin",
+      "bytes": 776,
+      "sha256": "a7bf01e2be3fa0894208e22f8b5a6d55bf1bd3606514121cfd08a69027ac262e"
+    },
+    {
+      "file": "tile-reentry.recover.batch0",
+      "bytes": 332,
+      "sha256": "ab55d7747f3ea23dbb862015ee9b36d59d9e0142c8717bb73960b69e998567a9"
+    },
+    {
+      "file": "tile-reentry.recover.bin",
+      "bytes": 776,
+      "sha256": "1b60fae56aa3a239083c4ee732e1c061720104830b8a75a3109a54a292b43edb"
+    },
+    {
+      "file": "world-tiled-lights-composable.json",
+      "bytes": 929,
+      "sha256": "d390f23d6492bcdbb4fdaf72c8e5aab3fb12afb848b2ed1201316296e77a64e3"
+    }
+  ],
+  "finalProducerPacketsByteIdentical": true
+}

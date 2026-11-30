@@ -98,6 +98,7 @@ try {
   const raw = path.join(stage, 'entry/src/main/resources/rawfile');
   await mkdir(raw, { recursive: true });
   await stageRawAssets(raw, project?.assets);
+  await writeFile(path.join(raw,'frame-rate.txt'),String(project?.nativeFrameRate??0)+'\n');
   const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'));
   const result = await esbuild.build({
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
@@ -110,8 +111,12 @@ try {
       builder.onResolve({ filter: /^egret-harmony:network$/ }, () => ({ path: 'network-flag', namespace: 'egret-harmony' }));
       builder.onLoad({ filter: /^network-flag$/, namespace: 'egret-harmony' }, () => ({ contents: 'export default ' + Boolean(origins) }));
       builder.onResolve({ filter: /^@egret\/native-world3d$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-world3d.mjs') }));
+      builder.onResolve({filter:/^@egret\/native-world-pages$/}, () => ({path:path.join(root,'runtime-sdk/project/native-world-pages.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-atlas-labels$/}, () => ({path:path.join(root,'runtime-sdk/project/native-atlas-labels.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-ui-host$/}, () => ({path:path.join(root,'runtime-sdk/project/native-ui-host.mjs')}));
       builder.onResolve({ filter: /^@egret\/(android|native)-player-network$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/network.mjs') }));
       builder.onResolve({ filter: /^@egret\/native-engine-project$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-engine-project.mjs') }));
+      builder.onResolve({filter:/^@egret\/native-audio$/}, () => ({path:path.join(root,'runtime-sdk/project/native-audio.mjs')}));
       builder.onResolve({filter:/^@egret\/native-game$/}, () => ({path:path.join(root,'runtime-sdk/project/shared-game.mjs')}));
       builder.onResolve({filter:/^@egret\/native-assets$/}, () => ({path:path.join(root,'runtime-sdk/project/native-asset-reader.mjs')}));
       builder.onResolve({filter:/^@egret\/native-play3d-session$/}, () => ({path:path.join(root,'runtime-sdk/project/native-play3d-session.mjs')}));

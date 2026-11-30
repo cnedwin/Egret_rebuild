@@ -35,7 +35,23 @@ pub(crate) fn capacity_with_post_targets(
     physical:[u32;2], world_depth:bool, shadow_size:u32, reflection:Option<[u32;2]>, post:Option<&crate::world_post::WorldPost>,
     effects:&[ProjectEffect], batches:&[Batch],
 )->Option<(usize,usize)>{
-    if post.is_some()&&!world_depth{return None;}
+    capacity_with_depth_post_targets(physical,world_depth,shadow_size,reflection,post,false,effects,batches)
+}
+
+pub(crate) fn capacity_with_depth_post_targets(
+    physical:[u32;2], world_depth:bool, shadow_size:u32, reflection:Option<[u32;2]>, post:Option<&crate::world_post::WorldPost>,
+    ssao:bool,effects:&[ProjectEffect], batches:&[Batch],
+)->Option<(usize,usize)>{
+    capacity_with_scene_scale(physical,physical,world_depth,shadow_size,reflection,post,ssao,effects,batches)
+}
+
+/// A scaled 3D post pipeline still owns a physical-resolution HUD and output.
+pub(crate) fn capacity_with_scene_scale(
+    physical:[u32;2],scene:[u32;2],world_depth:bool,shadow_size:u32,reflection:Option<[u32;2]>,
+    post:Option<&crate::world_post::WorldPost>,ssao:bool,effects:&[ProjectEffect],batches:&[Batch],
+)->Option<(usize,usize)>{
+    if post.is_some()&&!world_depth || ssao&&post.is_none() || scene!=physical&&post.is_none(){return None;}
+    if scene[0]==0||scene[1]==0||scene[0]>physical[0]||scene[1]>physical[1]{return None;}
     let depth_bytes = u64::from(shadow_size).checked_mul(u64::from(shadow_size))?.checked_mul(4)?;
     let mirror_bytes = match reflection {
         Some([w,h]) if world_depth && (1..=2048).contains(&w) && (1..=2048).contains(&h) => {
@@ -44,8 +60,10 @@ pub(crate) fn capacity_with_post_targets(
         Some(_) => return None,
         None => 0,
     };
-    let post_bytes=match post {Some(value)=>value.target_bytes(physical)?,None=>0};
-    let reserved = depth_bytes.checked_add(mirror_bytes)?.checked_add(post_bytes)?;
+    let post_bytes=match post {Some(value)=>value.target_bytes(scene)?,None=>0};
+    let ao_bytes=if ssao {u64::from(scene[0]).checked_mul(u64::from(scene[1]))?.checked_mul(4)?}else{0};
+    let scale_bytes=if scene!=physical{u64::from(scene[0]).checked_mul(u64::from(scene[1]))?.checked_mul(4)?}else{0};
+    let reserved = depth_bytes.checked_add(mirror_bytes)?.checked_add(post_bytes)?.checked_add(ao_bytes)?.checked_add(scale_bytes)?;
     let plane_bytes = u64::from(physical[0])
         .checked_mul(u64::from(physical[1]))?
         .checked_mul(4)?;
@@ -158,9 +176,25 @@ mod tests {
         for i in 0..7 {batches.push(marker(EFFECT_ENTER,i));groups.push(effect(0.));}
         for i in (0..7).rev(){batches.push(marker(EFFECT_EXIT,i));}
         assert_eq!(capacity_with_post_targets(physical,true,1024,Some(physical),Some(&post),&groups,&batches),Some((7,7)));
+        // The full-size RGBA8 SSAO visibility plane consumes another 4 MiB.
+        assert_eq!(capacity_with_depth_post_targets(physical,true,1024,Some(physical),Some(&post),true,&[],&[]),Some((0,6)));
+        assert_eq!(capacity_with_depth_post_targets(physical,true,1024,Some(physical),Some(&post),true,&groups,&batches),None);
         assert_eq!(capacity_with_post_targets(physical,true,1024,Some([2048,2048]),Some(&post),&groups,&batches),None);
         // Adding blur to the deepest live group would require an eighth plane.
         groups[6]=effect(1.);
         assert_eq!(capacity_with_post_targets(physical,true,1024,Some(physical),Some(&post),&groups,&batches),None);
+    }
+    #[test]
+    fn scaled_post_charges_scene_local_targets_and_full_hud_planes() {
+        let post=crate::world_post::WorldPost{flags:3,levels:3,exposure:1.,threshold:1.,knee:0.25,intensity:0.5,
+            vignette:0.,brightness:1.,contrast:1.,saturation:1.};
+        let physical=[2048,1024];let scene=[1024,512];
+        // The resolve target is distinct from the encoded FXAA input and AO.
+        let charged=post.target_bytes(scene).unwrap()+u64::from(scene[0])*u64::from(scene[1])*8;
+        let plane=u64::from(physical[0])*u64::from(physical[1])*4;
+        let max=((64*1024*1024-charged)/plane)as usize-1;
+        assert_eq!(capacity_with_scene_scale(physical,scene,true,0,None,Some(&post),true,&[],&[]),Some((0,max)));
+        assert_eq!(capacity_with_scene_scale(physical,scene,true,0,None,None,false,&[],&[]),None);
+        assert_eq!(capacity_with_scene_scale(physical,[4096,2048],true,0,None,Some(&post),true,&[],&[]),None);
     }
 }

@@ -25,18 +25,25 @@ final class ProjectAssets {
     final String root;
     private final DebugProjectRevision revision;
     private final Set<String> declaredAssets = new HashSet<>();
-    final int width, height;
+    final int width, height, nativeFrameRate;
     final String entry;
     final Object v8Scripts;
     final boolean codeCache;
     final boolean strictScripts;
     final boolean requiresWasm;
+    final boolean dynamicViewport;
+    final boolean nativeWindowControls;
 
     ProjectAssets(Context context, String root) throws Exception {
         this.assets = context.getAssets();
         this.root = relative(root);
         this.revision = DebugProjectRevision.active(context, this.root);
         JSONObject manifest = new JSONObject(new String(read("project.json", 65536), StandardCharsets.UTF_8));
+        Object requestedRate=manifest.opt("nativeFrameRate");
+        if (!manifest.has("nativeFrameRate")) nativeFrameRate=0;
+        else if (requestedRate instanceof Number && ((Number)requestedRate).doubleValue()==((Number)requestedRate).intValue()
+                && PlayerFramePacer.supports(((Number)requestedRate).intValue())) nativeFrameRate=((Number)requestedRate).intValue();
+        else throw new IOException("Invalid nativeFrameRate");
         Set<String> required = new HashSet<>();
         if (manifest.has("requiredV8Features")) {
             JSONArray features = manifest.getJSONArray("requiredV8Features");
@@ -57,6 +64,13 @@ final class ProjectAssets {
         Object cache = manifest.opt("v8CodeCache");
         if (manifest.has("v8CodeCache") && !(cache instanceof Boolean)) throw new IOException("Expected v8CodeCache boolean");
         codeCache = Boolean.TRUE.equals(cache);
+        Object viewport = manifest.opt("dynamicViewport");
+        if (manifest.has("dynamicViewport") && !(viewport instanceof Boolean))
+            throw new IOException("Expected dynamicViewport boolean");
+        dynamicViewport = Boolean.TRUE.equals(viewport);
+        Object windowControls=manifest.opt("nativeWindowControls");
+        if(manifest.has("nativeWindowControls")&&!(windowControls instanceof Boolean))throw new IOException("Expected nativeWindowControls boolean");
+        nativeWindowControls=Boolean.TRUE.equals(windowControls);
         width = manifest.getInt("width");
         height = manifest.getInt("height");
         if (width < 1 || width > 16384 || height < 1 || height > 16384)

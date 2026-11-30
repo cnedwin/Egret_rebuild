@@ -35,6 +35,27 @@ test('missing actual capabilities refuse before setup, even with a caller claim'
   assert.equal(setup, 0);
 });
 
+test('native PCM dynamics requires a complete actual audio service, not a capability claim',async()=>{
+  let setups=0;
+  const definition=defineSharedGame({width:1,height:1,requires:['audio.nativeDynamics'],create(){setups++;return {};}});
+  const partial={limiter(){return true;}};
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:['audio.nativeDynamics'],audio:partial})),
+    {code:'SHARED_GAME_CAPABILITY_MISSING',missing:['audio.nativeDynamics']});
+  const session=createHarmonySession(async h=>{
+    assert.ok(!h.sharedGameCapabilities.includes('audio.nativeDynamics'));
+    await assert.rejects(openSharedGame(definition,h),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:['audio.nativeDynamics']});
+    return openSharedGame(defineSharedGame({width:1,height:1,requires:['ui'],create(){return {};}}),h);
+  },{},undefined,false,partial);
+  try{await session.ready;}finally{await session.close();}
+  assert.equal(setups,0);
+  const complete={...partial,play(){},gain(){},stop(){},alive(){},master(){}};
+  const accepted=createHarmonySession(async h=>{
+    assert.ok(h.sharedGameCapabilities.includes('audio.nativeDynamics'));
+    return openSharedGame(definition,h);
+  },{},undefined,false,complete);
+  try{await accepted.ready;}finally{await accepted.close();}
+  assert.equal(setups,1);
+});
 test('one captured tick survives presentation retry, pauses, closes once and permits a new game', async () => {
   let now = 10, setup = 0, closed = 0, retired = 0, fail = true;
   const updates = [], events = [], frames = [];
@@ -367,18 +388,18 @@ test('all three native hosts gate composable lighting by their renderer version,
   const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
   const common={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,page(){},releasePage(){}};
   const runners=[];
-  for(const version of [0,1,2,3,4,5,6,7,8]){
+  for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12]){
     const probe=version===0?{}:{worldComposableVersion:()=>version};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+version)},
       {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
     const i=createIosScene({...common,...probe},open('ios'+version));
     const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
-      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8});
+      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableParticles:version>=5,composableReflection:version>=6,composablePost:version>=7,composableSamplers:version>=8,composableAdvancedTransparency:version>=9,composableTiledLights:version>=10,composableSsao:version>=11,composableCustomPost:version>=11,composableLargeInstances:version>=12,composableHdrInstances:version>=12});
     runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
   }
   try{
     await Promise.all(runners.map(([,ready])=>ready));
-    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8]){
+    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6,7,8,9,10,11,12]){
       const capabilities=offered[name+version];
       assert.equal(capabilities.includes('world3d.composable'),version>=1,name+version);
       assert.equal(capabilities.includes('world3d.composableLighting'),version>=2,name+version);
@@ -388,6 +409,12 @@ test('all three native hosts gate composable lighting by their renderer version,
       assert.equal(capabilities.includes('world3d.composableReflection'),version>=6,name+version);
       assert.equal(capabilities.includes('world3d.composablePost'),version>=7,name+version);
       assert.equal(capabilities.includes('world3d.composableSamplers'),version>=8,name+version);
+      assert.equal(capabilities.includes('world3d.composableAdvancedTransparency'),version>=9,name+version);
+      assert.equal(capabilities.includes('world3d.composableTiledLights'),version>=10,name+version);
+      assert.equal(capabilities.includes('world3d.composableLargeInstances'),version>=12,name+version);
+      assert.equal(capabilities.includes('world3d.composableHdrInstances'),version>=12,name+version);
+      assert.equal(capabilities.includes('world3d.composableSsao'),version>=11,name+version);
+      assert.equal(capabilities.includes('world3d.composableCustomPost'),version>=11&&name!=='ios',name+version);
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
     }
   }finally{await Promise.all(runners.map(([session])=>session.close()));}

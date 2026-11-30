@@ -6,6 +6,16 @@ import path from 'node:path';
 import test from 'node:test';
 import { exportProject } from './export-project.mjs';
 
+test('standalone window controls require an explicit boolean opt-in before export',async t=>{
+  const source=await mkdtemp(path.join(os.tmpdir(),'egret-native-window-'));
+  t.after(()=>rm(source,{recursive:true,force:true}));
+  const base={width:320,height:180,entry:'index.html',script:'main.mjs',pages:[],assets:[]};
+  for(const [patch,expected] of [[{nativeWindowControls:'true'},/boolean/],[{nativeCapabilities:{required:['host.windowControls']}},/nativeWindowControls: true/],[{nativeWindowControls:false,nativeCapabilities:{required:['input.keyboard']}},/nativeWindowControls: true/]]){
+    await writeFile(path.join(source,'project.json'),JSON.stringify({...base,...patch}));
+    await assert.rejects(exportProject(source,path.join(source,'out'),'unused'),expected);
+  }
+});
+
 test('project export refuses unsupported page IDs, filename collisions and asset paths before bundling', async t => {
   const project = await mkdtemp(path.join(os.tmpdir(), 'egret-export-test-'));
   t.after(() => rm(project, {recursive:true, force:true}));

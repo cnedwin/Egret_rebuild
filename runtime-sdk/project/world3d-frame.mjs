@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import {encodeWorldPost} from './world3d-post.mjs';
+import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
+import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
-import { planWorldLighting } from './world3d-lighting.mjs';
+import { planWorldLighting, encodeTiledLightLane } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
 import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,isAdditiveParticleMaterial,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
@@ -17,7 +19,7 @@ const MAGIC = 0x31443345,
   SKINNED_DELTA_MAGIC = 0x36443345,
   STREAM_MAGIC = 0x37443345,
   FX_MAGIC = 0x38443345,
-  BATCH_MAGIC = 0x31473345;
+  BATCH_MAGIC = 0x31473345, SEGMENT_MAGIC=0x32473345;
 const HEADER = 160,
   DRAW = 88,
   TEXTURED_DRAW = 96,
@@ -26,7 +28,9 @@ const HEADER = 160,
   BYTE_LIMIT = 360472,
   TEXTURED_BYTE_LIMIT = 2 * 1024 * 1024,
   RESIDENT_LIMIT = 16 * 1024 * 1024,
-  BATCH_HEADER = 24;
+  BATCH_HEADER = 24, SEGMENT_HEADER = 32,
+  SEGMENT_PAYLOAD = TEXTURED_BYTE_LIMIT - SEGMENT_HEADER, SEGMENT_RESIDENT_LIMIT = 64 * 1024 * 1024,
+  MAX_SEGMENT_BATCHES = 128;
 const hudFormats = new Set([0x32524745, 0x33524745, 0x34524745, 0x35524745, 0x36524745]);
 
 function reject(reason) {
@@ -43,7 +47,7 @@ function colorByte(linear) {
   if (!Number.isFinite(linear) || linear < 0 || linear > 1) reject('background component');
   return Math.round(255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055));
 }
-function packGeometry(cache, geometry, texturedFormat, skinFormat) {
+function packGeometry(cache, geometry, texturedFormat, skinFormat, segmented) {
   const stride = skinFormat ? 68 : texturedFormat ? 32 : 24;
   const joints = skinFormat ? geometry.getAttribute('joints') : undefined;
   const weights = skinFormat ? geometry.getAttribute('weights') : undefined;
@@ -94,7 +98,7 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   const length = 12 + positions.count * stride + index.count * 4;
   if (
     length >
-    (skinFormat ? TEXTURED_BYTE_LIMIT - BATCH_HEADER :
+    (segmented ? RESIDENT_LIMIT : skinFormat ? TEXTURED_BYTE_LIMIT - BATCH_HEADER :
       (texturedFormat ? TEXTURED_BYTE_LIMIT : BYTE_LIMIT) - HEADER - (texturedFormat ? TEXTURED_DRAW : DRAW) - 24)
   )
     reject('geometry exceeds frame budget');
@@ -144,10 +148,10 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles, composableAdvancedTransparency,hooked) {
   if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
-  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m))) || m.shader || m.reflectionMap || mesh.skeleton))
+  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m)) && !(composableAdvancedTransparency && m.alphaMode==='blend')) || (m.shader&&!hooked) || m.reflectionMap || mesh.skeleton))
     reject('unsupported instanced material or skinning combination');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
     reject('skinned mesh missing joint or weight attributes');
@@ -160,13 +164,13 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     reject('unsupported alpha mask material');
   if (composable && m.shading==='unlit' && (m.normalMap || m.metallicRoughnessMap || m.emissive.some(x=>x!==0) || m.emissiveMap || m.occlusionMap))
     reject('unlit material requires base-color inputs');
-  if (blended && (!allowTransparent || m.depthWrite || mesh.castShadow ||
+  if (blended && (!allowTransparent || (!composableAdvancedTransparency && m.depthWrite) || typeof m.depthWrite!=='boolean' || mesh.castShadow ||
       !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || m.softness))
-    reject('unsupported transparent Standard material (requires opt-in, depth-write off and castShadow=false)');
+    reject('unsupported transparent Standard material (requires opt-in, enabled depth policy and castShadow=false)');
   if (
     (m.shading !== 'standard' && !(composable && m.shading==='unlit')) ||
     (m.side !== 'front' && m.side !== 'double') ||
-    (!blended && !mask && (m.alphaMode !== 'opaque' || m.opacity !== 1 || !m.depthWrite)) ||
+    (!blended && !mask && (m.alphaMode !== 'opaque' || (!composableAdvancedTransparency && m.opacity !== 1) || !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || !m.depthWrite)) ||
     !m.depthTest ||
     (m.blending !== 'normal' && !(composable && blended && m.blending==='additive')) ||
     !m.toneMapped ||
@@ -175,7 +179,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     (!composablePbrMaps && (m.occlusionMap || m.emissiveMap)) ||
     m.lightMap ||
     m.splat ||
-    (m.shader && !allowCustom) ||
+    (m.shader && !allowCustom && !hooked) ||
     (m.reflectionMap && !allowReflectionMap) ||
     m.sheen ||
     m.transmission ||
@@ -185,7 +189,8 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     m.polygonOffset
   )
     reject('unsupported Standard material');
-  if ([m.roughness, m.metallic, ...m.color].some((x) => !Number.isFinite(x) || x < 0 || x > 1))
+  if ([m.roughness, m.metallic].some((x) => !Number.isFinite(x) || x < 0 || x > 1) ||
+      m.color.some(x=>!Number.isFinite(x) || x<0 || x>((composableAdvancedTransparency && blended)||(hooked&&m.shader)?16:1)))
     reject('invalid material parameters');
 }
 
@@ -255,11 +260,21 @@ function encodeSamplers(items) {
 }
 
 // Batches reference immutable definitions until requested by a host; no combined checkpoint is allocated.
-function planBatches(geometries, acknowledged) {
+function planBatches(geometries, acknowledged, segmented=false) {
   const batches = [];
   let batch;
   for (const [geometry, bytes] of geometries) {
     if (acknowledged?.get(geometry.id) === bytes) continue;
+    if (segmented) {
+      // One exact original definition per sequence; bounded wire chunks do not
+      // rewrite topology, IDs, vertex layout, skin or index order.
+      for(let offset=0;offset<bytes.length-12;offset+=SEGMENT_PAYLOAD) {
+        const length=Math.min(SEGMENT_PAYLOAD,bytes.length-12-offset);
+        batches.push({definition:bytes,offset,length:SEGMENT_HEADER+length});
+      }
+      if(batches.length>MAX_SEGMENT_BATCHES)reject('segmented geometry packet count');
+      continue;
+    }
     if (!batch || batch.length + bytes.length > TEXTURED_BYTE_LIMIT) {
       batch = { length: BATCH_HEADER, definitions: [] };
       batches.push(batch);
@@ -281,7 +296,12 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false } = {}) {
+  if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composable))reject('segmented geometry requires an explicit composable frame');
+  const residentLimit=segmentedGeometry?SEGMENT_RESIDENT_LIMIT:RESIDENT_LIMIT;
+  if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
+  if(typeof composableHdrInstances!=='boolean'||(composableHdrInstances&&!composable))reject('HDR instance colors require an explicit composable frame');
+  if(typeof composableLargeInstances!=='boolean'||(composableLargeInstances&&!composable))reject('large instances require an explicit composable frame');
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
@@ -293,8 +313,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   if (typeof composableReflection!=='boolean' || (composableReflection && (!composable||!allowReflection)))
     reject('composable reflection requires its own admitted lane');
   if (typeof composablePost!=='boolean' || (composablePost && !composable)) reject('composable post requires the composable frame');
+  if (typeof composableSsao!=='boolean' || typeof composableCustomPost!=='boolean' || ((composableSsao||composableCustomPost)&&!composablePost)) reject('depth post requires the composable post frame');
+  if(typeof composableSceneScale!=='boolean'||(composableSceneScale&&!composablePost))reject('scene scale requires composable post');
   if (typeof composableSamplers!=='boolean' || (composableSamplers && !composable))
     reject('composable samplers require the composable frame');
+  if (typeof composableAdvancedTransparency!=='boolean' || (composableAdvancedTransparency && !composable))
+    reject('composable advanced transparency requires the composable frame');
+  if(typeof composableTiledLights!=='boolean' || (composableTiledLights && !composableLighting))
+    reject('composable tiled lights require composable direct lighting');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || (allowReflection&&!composableReflection)))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -308,10 +334,10 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   if (customRegistry && (!advancedStream || !allowStreaming || portableSkin))
     reject('custom fragment materials require the advanced streamed profile');
   if (allowReflection && !composableReflection && (!advancedStream || !allowStreaming || portableSkin)) reject('planar reflection requires the advanced streamed profile');
-  const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection}) : undefined;
+  const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection,tiledLights:composableTiledLights}) : undefined;
   const effectProfile=!composable&&Boolean(customRegistry || allowReflection);
-  const catalog=customRegistry?.catalog();
-  const instances=allowInstancing ? createInstancePlanner(composableParticles) : undefined;
+  const catalog=customRegistry?.catalog(),hookCatalog=hookRegistry?.catalog();
+  const instances=allowInstancing ? createInstancePlanner(composableParticles,composableAdvancedTransparency,composableLargeInstances,composableHdrInstances) : undefined;
   const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
@@ -320,7 +346,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   list.autoInstanceThreshold = composable ? 8 : 0;
   let previous;
   let trimRequested = false;
-  function encode({ scene, camera, shadows, reflection, post }, hud, pages, epoch, previousFrameId, dataPages = pages) {
+  function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
@@ -343,8 +369,16 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       frameId === ((previousFrameId + 1) >>> 0) ? previous.geometry : undefined;
     if (reflection!==undefined && !reflectionPlanner) reject('planar reflection opt-in required');
     if (post!==undefined && !composablePost) reject('scene-linear post opt-in required');
-    const postLane=post===undefined ? undefined : encodeWorldPost(post);
+    if(post!==undefined && (!post||typeof post!=='object'||Array.isArray(post)))reject('invalid post options');
+    if(sceneScale!==undefined&&(!composableSceneScale||post===undefined))reject('scene scale requires its admitted post profile');
+    const sceneScaleLane=sceneScale===undefined?undefined:encodeWorldSceneScale(sceneScale);
+    const {ssao,custom,...basePost}=post??{};
+    if(ssao!==undefined&&!composableSsao)reject('SSAO post opt-in required');
+    if(custom!==undefined&&!composableCustomPost)reject('custom depth post opt-in required');
+    const postLane=post===undefined ? undefined : encodeWorldPost(basePost);
     camera.aspect = width / height;
+    if(ssao!==undefined||custom!==undefined)camera.updateProjectionMatrix();
+    const depthPostLane=encodeWorldDepthPost(camera,ssao,custom);
     instances?.validateScene(scene);
     list.build(scene, camera);
     if (instances) {
@@ -365,7 +399,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const main=planWorldLighting(scene,list,shadows,allowTransparent);
+    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights);
     const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,
       prior:acknowledged ? previous.reflectionState : undefined});
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
@@ -396,6 +430,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     // Source bytes are carried only when the host has not confirmed this catalog.
     // Recovery keeps the original tick's uniform bytes but restores the full catalog.
     const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages,composableSamplers) : undefined;
+    const hookDraws=hookRegistry?.draws(items.length,Boolean(lighting),items.flatMap((item,index)=>item.material.shader?[{index,material:item.material,instance:item.mesh instanceof InstancedMesh3D}]:[]));
     let recoveryAux;
     if (effectProfile) {
       const fragments=customRegistry?.draws(items.length,(skinFormat?1:0)|(lighting?2:0),
@@ -406,11 +441,12 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
     const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane)){
+    const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList) : undefined;
+    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
@@ -420,6 +456,19 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const limit = extended ? TEXTURED_BYTE_LIMIT : BYTE_LIMIT;
     const geometryBytes = new Map();
     let size = HEADER + (skinFormat ? 4 : 0) + drawBytes * items.length + lightingBytes + hud.byteLength;
+    // Refuse an over-budget segmented visible set before allocating any new
+    // packed definition. The legacy profile retains its historical admission.
+    if(segmentedGeometry) {
+      const unique=new Set();let charged=0;
+      for(const {geometry} of items) {
+        if(unique.has(geometry))continue;
+        unique.add(geometry);
+        const length=12+68*(geometry.getAttribute('position')?.count??NaN)+4*(geometry.index?.count??NaN);
+        if(!Number.isSafeInteger(length)||length>RESIDENT_LIMIT)reject('geometry exceeds frame budget');
+        charged+=length;
+        if(unique.size>64||charged>residentLimit)reject('visible geometry exceeds residency budget');
+      }
+    }
     let totalGeometry = 0;
     let reusedCount = 0, reusedBytes = 0;
     const base = previous?.format === format ? acknowledged : undefined;
@@ -427,8 +476,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles);
-      const packed = packGeometry(cache, item.geometry, extended, skinFormat);
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency,Boolean(hookRegistry));
+      const packed = packGeometry(cache, item.geometry, extended, skinFormat, segmentedGeometry);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)
         reject('ordinary skinning still requires its explicit profile');
@@ -444,7 +493,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         const bytes = packed.bytes;
         size += bytes.length;
         totalGeometry += bytes.length;
-        if (totalGeometry > RESIDENT_LIMIT) reject('visible geometry exceeds residency budget');
+        if (totalGeometry > residentLimit) reject('visible geometry exceeds residency budget');
         if (geometryBytes.size >= 64) reject('more than 64 distinct visible geometries in the frame');
         geometryBytes.set(item.geometry, bytes);
         if (base?.get(item.geometry) === bytes) {
@@ -466,7 +515,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if (streamBase && retainHidden && retained !== streamBase) {
         let length = 0;
         for (const definition of retained.values()) length += definition.byteLength;
-        if (retained.size > 64 || length > RESIDENT_LIMIT) {
+        if (retained.size > 64 || length > residentLimit) {
           // Atomic rollover. Reset the receiver to this tick's visible set before acknowledging it.
           streamBase = undefined;
           retained = mergeStreamDefinitions(geometryBytes);
@@ -478,9 +527,9 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       auxiliary=recoveryAux;lightingBytes=auxiliary.length;reflectionState=reflected?.refreshState;
     }
     const instanceGroups=instances?.groups(items,previous?.format===streamFormat && acknowledged ? previous.instances : undefined);
-    const instanceSection=instanceGroups && encodeInstanceSection(instanceGroups,streamBase ? previous.instances : undefined);
+    const instanceSection=instanceGroups && encodeInstanceSection(instanceGroups,streamBase ? previous.instances : undefined,composableLargeInstances,composableHdrInstances);
     if (instanceSection) size+=4+instanceSection.byteLength;
-    const batches = stream ? planBatches(geometryBytes, streamBase) : undefined;
+    const batches = stream ? planBatches(geometryBytes, streamBase, segmentedGeometry) : undefined;
     const delta = !stream && reusedCount > 0;
     const packetSize = stream ? size - totalGeometry + 12 : delta ? size - reusedBytes + 4 : size;
     const recoverySize=packetSize+(recoveryAux ? recoveryAux.length-lightingBytes : 0)+
@@ -519,7 +568,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     vector(v, 148, list.ambient, 3);
     let offset = HEADER;
     if (stream) {
-      v.setUint32(offset, (streamBase ? 0 : 1) | (retainHidden ? 2 : 0), true);
+      v.setUint32(offset, (streamBase ? 0 : 1) | (retainHidden ? 2 : 0) | (segmentedGeometry ? 4 : 0), true);
       v.setUint32(offset + 4, streamBase ? previousFrameId : 0, true);
       v.setUint32(offset + 8, batches.length, true);
       offset += 12;
@@ -564,7 +613,9 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         const alpha = m.alphaMode==='blend' ? 4 | (Math.round(m.opacity * 0xffffff) << 8) :
           composable && m.alphaMode==='mask' ? 8 | (Math.round(m.alphaCutoff*0xffffff)<<8) : 0;
         const modes=composable ? (m.shading==='unlit'?16:0)|(m.blending==='additive'?32:0) : 0;
-        v.setUint32(offset + 92, (m.side === 'double' ? 1 : 0) | (m.vertexColors ? 2 : 0) | alpha | modes, true);
+        // v9 marks every opted-in blended draw; depth writes are not tied to blend mode.
+        const transparency=composableAdvancedTransparency && m.alphaMode==='blend' ? 64|(m.depthWrite?128:0) : 0;
+        v.setUint32(offset + 92, (m.side === 'double' ? 1 : 0) | (m.vertexColors ? 2 : 0) | alpha | modes | transparency, true);
       }
       if (skinFormat) {
         v.setUint32(offset + 96, texturePage(item.material.metallicRoughnessMap, item.geometry, dataPages, 'linear', composableSamplers), true);
@@ -602,6 +653,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const batch = previous.batches[ordinal];
     const bytes = new Uint8Array(batch.length);
     const view = new DataView(bytes.buffer);
+    if(segmentedGeometry) {
+      const original=new DataView(batch.definition.buffer,batch.definition.byteOffset,12);
+      [SEGMENT_MAGIC,frameId,ordinal,previous.batches.length,original.getUint32(0,true),
+        original.getUint32(4,true),original.getUint32(8,true),batch.offset]
+        .forEach((value,index)=>view.setUint32(index*4,value,true));
+      bytes.set(batch.definition.subarray(12+batch.offset,12+batch.offset+batch.length-SEGMENT_HEADER),SEGMENT_HEADER);
+      return bytes;
+    }
     [BATCH_MAGIC, frameId, ordinal, previous.batches.length, batch.definitions.length, SKINNED_MAGIC]
       .forEach((value, index) => view.setUint32(index * 4, value, true));
     let offset = BATCH_HEADER;
@@ -614,13 +673,13 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
 
   encode.recover = (epoch, frameId) => {
     if (previous?.streamDraw && previous.epoch === epoch && previous.id === frameId) {
-      previous.batches = planBatches(previous.geometry);
+      previous.batches = planBatches(previous.geometry,undefined,segmentedGeometry);
       let source=previous.streamDraw;
       if (previous.instances) {
         // Rebuild the sidecar from the original captured active rows, never
         // from the live mesh (which may have changed after this submission).
         const oldLength=new DataView(source.buffer,source.byteOffset,source.byteLength).getUint32(172,true);
-        const fullRows=encodeInstanceSection(previous.instances);
+        const fullRows=encodeInstanceSection(previous.instances,undefined,composableLargeInstances,composableHdrInstances);
         const replacement=new Uint8Array(source.byteLength-oldLength+fullRows.byteLength);
         replacement.set(source.subarray(0,172));
         new DataView(replacement.buffer).setUint32(172,fullRows.byteLength,true);

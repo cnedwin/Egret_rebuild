@@ -250,7 +250,26 @@
   "limits": [
     "Not the complete SnowTemple source or a claim of full RSDK parity.",
     "No sustained thermal/power or paired browser/native FPS claim.",
-    "Physical iPhone and HarmonyOS combined test not run.",
-    "Apple combined native fixture completion pending protected CI."
-  ]
+    "Physical iPhone and HarmonyOS combined test not run."
+  ],
+  "acceptedAppleCi": {
+    "head": "eefeec2a60ded4a7bb21f17365f7654336bd0f85",
+    "mergeCommit": "d458a1b84c8ed79c8125754cd75fea6a7ae2fb57",
+    "run": 46401430184,
+    "job": 141788606010,
+    "url": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010",
+    "environment": "Apple Paravirtual device; iOS 26.2 iPhone 16 simulator",
+    "physicalDevice": false,
+    "combinedMetalStates": 3,
+    "lanes": [
+      "LIT1",
+      "REF1",
+      "MAT1",
+      "PST1",
+      "SMP1"
+    ],
+    "instanceGroups": 2,
+    "hud": "EGR6 unchanged",
+    "mirrorReuseAndRecovery": "passed"
+  }
 }

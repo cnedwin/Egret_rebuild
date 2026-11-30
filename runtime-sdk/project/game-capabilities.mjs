@@ -3,12 +3,19 @@ import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
 const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.alphaMask','images','world3d',
-  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers'];
+  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableSsao','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.segmentedGeometry'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
 const maxRequired = 64;
 const maxFindings = 128;
 const sort = (a,b) => a < b ? -1 : a > b ? 1 : 0;
+
+/** A native cadence request is optional; it never overrides a device's refresh capability. */
+export function readNativeFrameRate(value) {
+  if(value===undefined)return undefined;
+  if(![30,60,90,120].includes(value))throw new TypeError('nativeFrameRate must be 30, 60, 90 or 120');
+  return value;
+}
 
 function requirementList(values) {
   if (!Array.isArray(values) || values.length > maxRequired ||
@@ -27,12 +34,13 @@ export function readNativeCapabilityRequirements(value) {
   return requirementList(value.required);
 }
 
-function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
+function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,windowControlsEnabled) {
   if (!targets.includes(target)) throw Error('Unknown native capability target: '+target);
-  if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean') throw Error('Invalid native capability profile flags');
+  if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean'||typeof windowControlsEnabled!=='boolean') throw Error('Invalid native capability profile flags');
   if (networkEnabled && target === 'openharmony-api20')
     throw Error('Network provider is unavailable for '+target);
   const android = target === 'android';
+  if(windowControlsEnabled&&!android)throw Error('Standalone window controls require Android');
   if (!['standard','trimmed'].includes(v8Profile)) throw Error('Unknown embedded V8 capability profile');
   const harmony = target === 'harmonyos' || target === 'openharmony-api20';
   // This describes the capabilities admitted by the selected source exporter
@@ -46,12 +54,17 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     nativeWorldVersion: android ? 10 : 0,
     instancingVersion:1,
     mixedMaterialsVersion:1,
-    composableVersion:8,
-    projectMaskVersion:1
+    composableVersion:12,
+    composableGlslHooksVersion:android||harmony?1:0,
+    projectMaskVersion:1,
+    compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',
+    segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
   };
   const available = [...shared];
   available.push('host.textEditor');
-  if (android) available.push(...androidEffects);
+  if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
+  if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
+  if (android) available.push(...androidEffects,...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');
   return {profile, available:[...validateSharedGameCapabilities(available)].sort(sort)};
@@ -89,11 +102,11 @@ function isBrowserOnly(specifier, resolved) {
  * host-independent dependency. For opaque copied bundles we warn, not assert.
  */
 export function analyzeGameCapabilities({
-  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,
+  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,windowControlsEnabled=false,
   projectRoot, workspaceRoot, workingDirectory=process.cwd()
 }) {
   const requiredIds = requirementList(required);
-  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile);
+  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile,windowControlsEnabled);
   const unsupportedRequirements = requiredIds.filter(id => !available.includes(id));
   const unsupportedImports=[], potentialBrowserBundles=[];
   let unsupportedImportCount=0, potentialBrowserBundleCount=0;
@@ -112,6 +125,8 @@ export function analyzeGameCapabilities({
       // Its internal engine imports are implementation edges, not the game's
       // use of a browser entry. A direct import from game code is still refused.
       const adapterInternal = /^workspace\/packages\/engine\/dist\//.test(importer) ||
+        (importer === 'workspace/runtime-sdk/project/native-world3d-helpers.mjs' &&
+          ['screen.js','world3d/app3D.js','world3d/post3D.js'].some(name=>resolved==='workspace/packages/engine/dist/web/'+name)) ||
         (importer === 'workspace/runtime-sdk/project/native-play3d-session.mjs' &&
           resolved === 'workspace/packages/engine/dist/web/world3d/BrowserPlay3D.js');
       if (!adapterInternal && isBrowserOnly(specifier,resolved)) {

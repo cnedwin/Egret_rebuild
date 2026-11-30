@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Iterator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.IntConsumer;
@@ -14,8 +16,9 @@ final class WorldProjectPacket {
     static final int MAGIC = 0x31443345, TEXTURED_MAGIC = 0x32443345;
     static final int DELTA_MAGIC = 0x33443345, TEXTURED_DELTA_MAGIC = 0x34443345;
     static final int SKINNED_MAGIC = 0x35443345, SKINNED_DELTA_MAGIC = 0x36443345;
-    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, INSTANCE_STREAM_MAGIC = 0x39443345, MIXED_STREAM_MAGIC = 0x41443345, COMPOSABLE_STREAM_MAGIC = 0x42443345, BATCH_MAGIC = 0x31473345;
+    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, INSTANCE_STREAM_MAGIC = 0x39443345, MIXED_STREAM_MAGIC = 0x41443345, COMPOSABLE_STREAM_MAGIC = 0x42443345, BATCH_MAGIC = 0x31473345, SEGMENT_MAGIC = 0x32473345;
     static final int RESIDENT_LIMIT = 16 * 1024 * 1024, MAX_BATCHES = 64;
+    static final int MAX_SEGMENT_BATCHES = 128, SEGMENT_LIMIT = 64 * 1024 * 1024;
     private static final int HEADER = 160, DRAW = 88, TEXTURED_DRAW = 96, SKINNED_DRAW = 128;
     private static final int MAX_JOINTS = 56;
     private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
@@ -23,9 +26,10 @@ final class WorldProjectPacket {
 
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
     static int byteLimit(int magic) {
-        return (isTextured(magic) || magic == BATCH_MAGIC) ? TEXTURED_LIMIT : PlayerGraphics.MAX_FRAME_BYTES;
+        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : PlayerGraphics.MAX_FRAME_BYTES;
     }
 
+    static boolean isBatch(int format) {return format==BATCH_MAGIC||format==SEGMENT_MAGIC;}
     static boolean isDelta(int format) { return format == DELTA_MAGIC || format == TEXTURED_DELTA_MAGIC || format == SKINNED_DELTA_MAGIC; }
     static boolean isInstanceStream(int format) { return format == INSTANCE_STREAM_MAGIC || format == MIXED_STREAM_MAGIC || format == COMPOSABLE_STREAM_MAGIC; }
     static boolean isStreamed(int format) { return format == STREAM_MAGIC || format == EFFECT_STREAM_MAGIC || isInstanceStream(format); }
@@ -58,7 +62,8 @@ final class WorldProjectPacket {
         if (!isStreamed(data.getInt(0))) return 0;
         if (data.limit() < headerSize(data.getInt(0)) || data.getInt(12) != 0) throw new IllegalArgumentException("Invalid World3D streamed frame");
         int flags = data.getInt(160), count = data.getInt(168);
-        if ((flags & ~3) != 0 || ((flags & 1) != 0 && data.getInt(164) != 0) || count < 0 || count > MAX_BATCHES)
+        boolean segmented=data.getInt(0)==COMPOSABLE_STREAM_MAGIC&&(flags&4)!=0;
+        if ((flags & ~(segmented?7:3)) != 0 || ((flags & 1) != 0 && data.getInt(164) != 0) || count < 0 || count > (segmented?MAX_SEGMENT_BATCHES:MAX_BATCHES))
             throw new IllegalArgumentException("Invalid World3D streamed header");
         return count;
     }
@@ -69,34 +74,62 @@ final class WorldProjectPacket {
         static final byte[][] EMPTY = new byte[0][];
         private byte[][] packets = EMPTY;
         private int target, epoch, received, definitions, bytes;
+        private boolean segmented;
+        private int meshId, vertexCount, indexCount, nextOffset, meshBytes;
+        private final Set<Integer> ids=new HashSet<>();
 
         void clear() {
             packets = EMPTY;
             received = definitions = bytes = 0;
+            segmented=false;meshId=vertexCount=indexCount=nextOffset=meshBytes=0;ids.clear();
         }
 
         void add(int token, ByteBuffer header, byte[] data) {
             int id = header.getInt(4), index = header.getInt(8), count = header.getInt(12), n = header.getInt(16);
-            if (index == 0 && packets.length == 0 && count > 0 && count <= MAX_BATCHES) {
+            boolean segment=header.getInt(0)==SEGMENT_MAGIC;
+            if (index == 0 && packets.length == 0 && count > 0 && count <= (segment?MAX_SEGMENT_BATCHES:MAX_BATCHES)) {
+                segmented=segment;
                 packets = new byte[count][];
                 target = id;
                 epoch = token;
             }
-            if (header.getInt(0) != BATCH_MAGIC || header.getInt(20) != SKINNED_MAGIC ||
-                    data.length <= 24 || data.length > TEXTURED_LIMIT || packets.length == 0 ||
-                    token != epoch || id != target || count != packets.length || index != received || index >= count ||
-                    n < 1 || n > MAX_BATCHES - definitions || data.length - 24 > RESIDENT_LIMIT - bytes) {
-                clear();
-                throw new IllegalArgumentException("Invalid World3D geometry batch sequence");
+            if (!isBatch(header.getInt(0)) || segment!=segmented || data.length <= 24 || data.length > TEXTURED_LIMIT || packets.length == 0 ||
+                    token != epoch || id != target || count != packets.length || index != received || index >= count) invalidBatch();
+            if(segment) visitSegment(header,data.length,index==count-1);
+            else {
+                if(header.getInt(20)!=SKINNED_MAGIC||n<1||n>MAX_BATCHES-definitions||data.length-24>RESIDENT_LIMIT-bytes)invalidBatch();
+                definitions+=n;bytes+=data.length-24;
             }
             packets[received++] = data;
-            definitions += n;
-            bytes += data.length - 24;
+        }
+
+        private void invalidBatch() {
+            clear();throw new IllegalArgumentException("Invalid World3D geometry batch sequence");
+        }
+        // The script port stores individual immutable packets; the Rust GL
+        // owner reconstructs and validates the full vertex/index stream once.
+        private void visitSegment(ByteBuffer h,int length,boolean last) {
+            final int payloadLimit=TEXTURED_LIMIT-32;
+            if(length<36)invalidBatch();
+            int mesh=h.getInt(16),vertices=h.getInt(20),indices=h.getInt(24),offset=h.getInt(28);
+            long total=(long)vertices*68+(long)indices*4;
+            if(mesh==0||vertices<3||indices<3||indices%3!=0||total+12>RESIDENT_LIMIT||offset<0||
+                offset%payloadLimit!=0||offset>=total||length-32!=Math.min((long)payloadLimit,total-offset))invalidBatch();
+            if(offset==0){
+                if(meshBytes!=0||ids.size()>=MAX_BATCHES||ids.contains(mesh)||total+12>SEGMENT_LIMIT-bytes)invalidBatch();
+                ids.add(mesh);meshId=mesh;vertexCount=vertices;indexCount=indices;meshBytes=(int)total;
+                bytes+=(int)total+12;
+            }
+            if(meshBytes==0||meshId!=mesh||vertexCount!=vertices||indexCount!=indices||offset!=nextOffset)invalidBatch();
+            nextOffset+=length-32;
+            if(nextOffset==meshBytes){meshBytes=nextOffset=0;}
+            if(last&&meshBytes!=0)invalidBatch();
         }
 
         byte[][] finish(int token, ByteBuffer draw) {
             int expected = batchCount(draw);
-            if (packets.length != expected || received != expected ||
+            boolean segmentDraw=draw.limit()>=172&&draw.getInt(0)==COMPOSABLE_STREAM_MAGIC&&(draw.getInt(160)&4)!=0;
+            if (packets.length != expected || received != expected || meshBytes!=0 || (expected>0&&segmented!=segmentDraw) ||
                     (expected != 0 && (epoch != token || target != draw.getInt(4)))) {
                 clear();
                 throw new IllegalArgumentException("Incomplete World3D geometry batches");
@@ -123,32 +156,46 @@ final class WorldProjectPacket {
 
     // The high half of the original draw count is zero for every pre-lighting frame.
     // The optional bounded block precedes the HUD and follows the final draw.
+    private static boolean validDepthPost(ByteBuffer data,int at,int bytes){
+        if(bytes<160||data.getInt(at+4)!=bytes)return false;
+        int flags=data.getInt(at+8),n=data.getInt(at+12);
+        return flags>=1&&flags<=3&&n>=0&&n<=8192&&bytes==160+((n+3)&~3)&&((flags&2)!=0)==(n>0)&&data.getInt(at+92)==0;
+    }
     private static int lightingStart(ByteBuffer data, int hud, int count) {
         int length = data.getInt(16) >>> 16;
         int start = hud - length;
         if (data.getInt(0) == MIXED_STREAM_MAGIC && length != 0) return -1;
         if(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && start>=HEADER && length>=4 && data.getInt(start)==0x31584657){
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
-            int blocks=data.getInt(start+8),last=0,cursor=start+16;
-            if(blocks<1 || blocks>5)return -1;
+            int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1;
+            boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false;
+            if(blocks<1 || blocks>10)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
                     if(!validLighting(data,cursor,cursor+n,count))return -1;
+                    directCount=data.getInt(cursor+4);
                     int size=data.getInt(cursor+8);
                     if(size!=0 && data.getFloat(cursor+36)>size*.5f)return -1;
                 }else if(order==4){
                     // Reflection owns a private target, not an imported page.
                     if(!validReflectionEnvelope(data,cursor,n,count))return -1;
+                    reflected=true;
                 }else if(order==5 && !validMaterialMaps(data,cursor,n,count))return -1;
-                else if(order==6 && !validPost(data,cursor,n))return -1;
+                else if(order==6){if(!validPost(data,cursor,n))return -1;postSeen=true;}
                 else if(order==7 && !validSamplers(data,cursor,n,count))return -1;
+                else if(order==8){if(n<16||data.getInt(cursor+4)<1||data.getInt(cursor+4)>16||data.getInt(cursor+8)!=n||data.getInt(cursor+12)!=0)return -1;}
+                else if(order==9&&(n<16||data.getInt(cursor+4)!=count||data.getInt(cursor+8)<0||data.getInt(cursor+8)>count||data.getInt(cursor+12)!=0||16L+72L*data.getInt(cursor+8)!=n))return -1;
+                else if(order==10 && !validTiledLights(data,cursor,n,directCount,reflected))return -1;
+                else if(order==11 && (!postSeen||!validDepthPost(data,cursor,n)))return -1;
+                else if(order==12 && (!postSeen||!validSceneScale(data,cursor,n)))return -1;
+                hookCatalogSeen |= order==8;hookDrawsSeen |= order==9;
                 cursor+=n;last=order;
             }
-            return last>=4 && cursor==hud?start:-1;
+            return last>=4 && !(hookCatalogSeen&&!hookDrawsSeen) && cursor==hud?start:-1;
         }
         if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
             if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
@@ -175,6 +222,19 @@ final class WorldProjectPacket {
         int shadowSize=data.getInt(start+8);
         if (data.getInt(0) == COMPOSABLE_STREAM_MAGIC && shadowSize!=0 && data.getFloat(start+36)>shadowSize*.5f) return -1;
         return start;
+    }
+
+    private static boolean validTiledLights(ByteBuffer data,int start,int length,int direct,boolean reflected){
+        if(length<20 || direct<0)return false;
+        int main=data.getInt(start+4),flags=data.getInt(start+8),mirrorDirect=data.getInt(start+12),mirrorTiled=data.getInt(start+16);
+        if(main<0 || main>256 || flags<0 || flags>1 || (flags==1)!=reflected || mirrorDirect<0 || mirrorDirect>8 || mirrorTiled<0 || mirrorTiled>256 ||
+            (flags==0 && (mirrorDirect!=0 || mirrorTiled!=0)) || (main!=0 && direct!=8) || (mirrorTiled!=0 && mirrorDirect!=8) ||
+            length!=20+28*(main+mirrorDirect+mirrorTiled))return false;
+        for(int row=0;row<main+mirrorDirect+mirrorTiled;row++)for(int lane=0;lane<7;lane++){
+            float n=data.getFloat(start+20+28*row+4*lane);
+            if(!Float.isFinite(n) || (lane>=3 && n<0) || (lane==3 && (row<main || row>=main+mirrorDirect) && n==0))return false;
+        }
+        return true;
     }
 
     private static boolean validMaterialMaps(ByteBuffer data,int start,int length,int count){
@@ -240,6 +300,39 @@ final class WorldProjectPacket {
         return true;
     }
 
+    // Reject v9 marker bytes if the actually linked native renderer is older.
+    // Rust still owns the complete instance/draw relationship and range validation.
+    static void requireAdvancedTransparency(ByteBuffer data,int composableVersion) {
+        if (data.limit()<4 || data.getInt(0)!=COMPOSABLE_STREAM_MAGIC) return;
+        if (data.limit()<184) throw new IllegalArgumentException("Invalid World3D composable envelope");
+        int count=data.getInt(16)&0xffff,hud=stageOffset(data),end=lightingStart(data,hud,count);
+        long start=176L+Integer.toUnsignedLong(data.getInt(172));
+        if(count>PlayerGraphics.MAX_QUADS || start<180 || start>data.limit() || end<HEADER || end-132L*count<start+4)
+            throw new IllegalArgumentException("Invalid World3D composable draw table");
+        int tag=data.getInt(176),groups=tag&0x3fffffff;long cursor=180,total=0,full=4;boolean advanced=false,large=tag<0,hdr=(tag&0x40000000)!=0;
+        if(hdr && composableVersion<12)throw new IllegalArgumentException("World3D HDR instance colors require renderer version 12");
+        if(large && composableVersion<12)throw new IllegalArgumentException("World3D large instances require renderer version 12");
+        if(groups>64)throw new IllegalArgumentException("Invalid World3D instance groups");
+        for(int i=0;i<groups;i++) {
+            if(cursor+32>start)throw new IllegalArgumentException("Invalid World3D instance range");
+            int at=(int)cursor,flags=data.getInt(at+12),rows=data.getInt(at+8);
+            total+=rows;full+=32L+rows*((flags&1)!=0?80L:64L);
+            if(rows<1 || rows>(large?16384:4096) || total>(large?24576:8192))throw new IllegalArgumentException("Invalid World3D instance row budget");
+            if(flags<0 || flags>5)throw new IllegalArgumentException("Invalid World3D instance flags");
+            advanced|=(flags&4)!=0;
+            cursor+=32+64L*Integer.toUnsignedLong(data.getInt(at+20))+16L*Integer.toUnsignedLong(data.getInt(at+28));
+            if(cursor>start)throw new IllegalArgumentException("Invalid World3D instance range");
+        }
+        if(cursor!=start || (large && data.limit()-(start-176)+full>2L*1024*1024))throw new IllegalArgumentException("Invalid World3D instance length");
+        for(int at=end-count*132;at<end;at+=132) {
+            int flags=data.getInt(at+92);
+            if(((flags&128)!=0 && (flags&64)==0) || ((flags&64)!=0 && (flags&4)==0))
+                throw new IllegalArgumentException("Invalid World3D transparency flags");
+            advanced|=(flags&64)!=0;
+        }
+        if(advanced && composableVersion<9)throw new IllegalArgumentException("World3D advanced transparency requires renderer version 9");
+    }
+
     // A single asset may provide both color and data views with different transfer functions.
     static void visitTexturePages(ByteBuffer data, IntConsumer visit) {
         visitTexturePages(data, visit, page -> {});
@@ -276,6 +369,12 @@ final class WorldProjectPacket {
                 cursor+=n;
             }
         }
+    }
+
+    private static boolean validSceneScale(ByteBuffer data,int at,int n){
+        if(n!=24||data.getInt(at+20)!=0)return false;
+        int w=data.getInt(at+4),h=data.getInt(at+8),pw=data.getInt(at+12),ph=data.getInt(at+16);
+        return w>=1&&h>=1&&pw>=1&&ph>=1&&pw<=4096&&ph<=4096&&w<=pw&&h<=ph&&Math.abs((long)w*ph-(long)h*pw)<=pw+ph;
     }
 
     private static boolean validPost(ByteBuffer data,int start,int length){

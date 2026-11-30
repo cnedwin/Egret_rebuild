@@ -6,7 +6,7 @@ import java.nio.ByteBuffer;
 final class PlayerGpu {
     static { System.loadLibrary("egret_player"); }
 
-    static final int MISSING_WORLD_BASE = 4;
+    static final int MISSING_WORLD_BASE = 4, HOOK_COMPILE_FAILED=5;
     static native int projectFrameVersion();
     private static native int projectMaskVersionNative();
     static int projectMaskVersion() {
@@ -29,11 +29,30 @@ final class PlayerGpu {
         try { return worldMixedMaterialsVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
     }
+    private static native int worldSegmentedGeometryVersionNative();
+    static int worldSegmentedGeometryVersion(){try{return worldSegmentedGeometryVersionNative();}catch(UnsatisfiedLinkError ignored){return 0;}}
     private static native int worldComposableVersionNative();
     static int worldComposableVersion() {
         try { return worldComposableVersionNative(); }
         catch (UnsatisfiedLinkError ignored) { return 0; }
     }
+    private static native int worldSceneScaleVersionNative();
+    static int worldSceneScaleVersion(){
+        try{return worldSceneScaleVersionNative();}catch(UnsatisfiedLinkError unavailable){return 0;}
+    }
+    private static native int worldComposableGlslHooksVersionNative();
+    static int worldComposableGlslHooksVersion(){
+        try{return worldComposableGlslHooksVersionNative();}
+        catch(UnsatisfiedLinkError ignored){return 0;}
+    }
+    private static native int worldCompressedEtc2VersionNative();
+    static int worldCompressedEtc2Version(){try{return worldCompressedEtc2VersionNative();}catch(UnsatisfiedLinkError ignored){return 0;}}
+    private static native int worldProgramPrewarmVersionNative();
+    static int worldProgramPrewarmVersion(){
+        try{return worldProgramPrewarmVersionNative();}
+        catch(UnsatisfiedLinkError ignored){return 0;}
+    }
+    static native int prepareWorldPrograms(long handle,ByteBuffer catalog);
     static native long create();
     static native long worldGeometryBytes(long handle);
     private static native long[] worldInstanceStatsNative(long handle, int wireBytes, long frameId);
@@ -43,6 +62,7 @@ final class PlayerGpu {
     }
     static native void destroy(long handle, boolean current);
     static native int upload(long handle, int page, int width, int height, ByteBuffer pixels);
+    static native int uploadEtc2(long handle,int page,ByteBuffer packet);
     static native int prepareWorldPage(long handle, int page, ByteBuffer pixels, boolean linearData);
     static native int release(long handle, int page);
     static native int draw(long handle, ByteBuffer data, int offset, int length, int width, int height);

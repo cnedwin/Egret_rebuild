@@ -2,6 +2,9 @@
 //! CPU validation of the optional native CustomShader3D fragment catalog and draw table.
 //! No shader code is executed here; a GLES host owns compilation and program retirement.
 
+#[path = "world_glsl_hooks.rs"]
+pub(crate) mod hooks;
+
 pub(crate) const MAX_PROGRAMS: usize = 16;
 pub(crate) const MAX_SOURCE_BYTES: usize = 8192;
 const MAX_CATALOG_BYTES: usize = 65536;
@@ -283,7 +286,7 @@ pub(crate) fn fragment_draws(
 const MAX_FX_BYTES: usize = 65532;
 
 /// WFX1 is a typed auxiliary region; legacy frames may pass LIT1 directly.
-/// E3D8 uses shader/reflector sections; E3DB admits LIT1, MAT1 and REF1.
+/// E3D8 retains the legacy shader/reflector envelope; E3DB admits all composable lanes.
 /// REF1 carries an independently validated bounded reflector; earlier profiles refuse E3D8.
 #[derive(Debug, Default)]
 pub(crate) struct WorldFxEnvelope<'a> {
@@ -294,6 +297,11 @@ pub(crate) struct WorldFxEnvelope<'a> {
     pub materials: Option<&'a [u8]>,
     pub post: Option<&'a [u8]>,
     pub samplers: Option<&'a [u8]>,
+    pub hook_catalog:Option<&'a [u8]>,
+    pub hook_draws:Option<&'a [u8]>,
+    pub tiled:Option<&'a [u8]>,
+    pub depth_post: Option<&'a [u8]>,
+    pub scene_scale: Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -307,7 +315,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 7 {
+        if count > 12 {
             return None;
         }
         let mut offset = HEADER;
@@ -323,6 +331,11 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"MAT1" => 5,
                 b"PST1" => 6,
                 b"SMP1" => 7,
+                b"HKS1"=>8,
+                b"HKD1"=>9,
+                b"TIL1" => 10,
+                b"DPT1" => 11,
+                b"RSL1" => 12,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -343,6 +356,11 @@ impl<'a> WorldFxEnvelope<'a> {
                 5 if block.len() >= 8 => result.materials = Some(block),
                 6 if block.len() == 48 => result.post = Some(block),
                 7 if block.len() >= 8 => result.samplers = Some(block),
+                8 if block.len()>=16=>result.hook_catalog=Some(block),
+                9 if block.len()>=16=>result.hook_draws=Some(block),
+                10 if block.len() >= 20 => result.tiled=Some(block),
+                11 if block.len() >= 160 => result.depth_post = Some(block),
+                12 if block.len()==24 => result.scene_scale=Some(block),
                 _ => return None,
             }
             last = order;

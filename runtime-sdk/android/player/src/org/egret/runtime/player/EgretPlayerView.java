@@ -23,6 +23,8 @@ import org.json.JSONTokener;
  * to Android assets. Forward Activity resume, pause and destroy (close) events.
  */
 public final class EgretPlayerView extends FrameLayout implements AutoCloseable {
+    /** Explicitly supplied by the standalone Activity, never assumed for embedded games. */
+    public interface StandaloneWindowOwner { void requestGameReopen(); }
     public interface Listener {
         /** Called once, after the first successful native draw submission. */
         default void onReady() {}
@@ -37,7 +39,9 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     final Handler ui = new Handler(Looper.getMainLooper());
     private final Listener listener;
     final ProjectHostServices hostServices;
+    private final Activity activity;
     private ProjectAssets project;
+    private PlayerFramePacer framePacer;
     ProjectSaveStorage saves;
     private boolean drainingSaves;
     private Runnable closeAfterSaves;
@@ -61,6 +65,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private boolean renderThreadStarted;
     private int contextAtLastReady, lastFrameId;
     private long acknowledgedFrame = -1;
+    private volatile ProjectViewport viewport;
+    private ProjectViewport lastViewport; // UI-thread revision authority
     private PlayerGraphics.Frame rejectedWorldFrame;
     private long foregroundStartNs, elapsedNs, frames;
     private Object projectClose = JSONObject.NULL;
@@ -90,6 +96,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                            java.util.Map<String, ProjectHostServices.Handler> actions, String mode, String expectedDigest) {
         super(activity);
         mainThread();
+        this.activity=activity;
         this.listener = listener != null ? listener : new Listener() {};
         back = new ProjectBack(activity);
         java.util.Map<String, ProjectHostServices.Handler> registered = new java.util.HashMap<>(actions);
@@ -104,12 +111,15 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         registered.put("egret.music.position", music::position);
         registered.put("egret.music.play", (json, reply) -> music.play(project, json, reply));
         registered.put("egret.music.stop", (json, reply) -> { music.stop(); reply.resolve("true"); return null; });
+        registered.put("egret.prepareWorldPrograms", this::prepareWorldPrograms);
+        registered.put("egret.windowControl",this::windowControl);
         hostServices = new ProjectHostServices(registered, task -> ui.post(task), (id, ok) -> {
             if (!ending && scripts != null) scripts.invoke("EgretPlayerProject.hostResult(" + id + "," + ok + ")");
         }, error -> ui.post(() -> notifyError("Channel cleanup failed: " + error.getClass().getSimpleName())));
         setBackgroundColor(Color.BLACK);
         try {
             project = new ProjectAssets(activity, projectAssetDir);
+            framePacer = new PlayerFramePacer(project.nativeFrameRate);
             graphics = new PlayerGraphics(this);
             surface = new GLSurfaceView(activity);
             surface.setEGLContextClientVersion(3);
@@ -118,6 +128,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             surface.setPreserveEGLContextOnPause(false);
             surface.setContentDescription("Egret game");
             controls = new PlayerInput(this, activity, surface, project);
+            if (mode != null && project.dynamicViewport) throw new IllegalArgumentException("A fixed capture benchmark cannot use dynamicViewport");
             if (mode != null) benchmark = new ProjectBenchmark(mode, expectedDigest, activity.getFilesDir(), project.width, project.height);
             if (benchmark != null && benchmark.replays()) {
                 scripts = benchmark.replaySession(this, project);
@@ -138,12 +149,67 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         int availableWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
         int availableHeight = getMeasuredHeight() - getPaddingTop() - getPaddingBottom();
         double scale = Math.min(availableWidth / (double) project.width, availableHeight / (double) project.height);
-        int w = Math.max(1, (int) Math.round(project.width * scale));
-        int h = Math.max(1, (int) Math.round(project.height * scale));
+        // The opt-in responsive profile fills the measured game area. Legacy
+        // fixed games keep their original letterboxed manifest aspect.
+        int w = Math.max(1, project.dynamicViewport ? availableWidth : (int)Math.round(project.width * scale));
+        int h = Math.max(1, project.dynamicViewport ? availableHeight : (int)Math.round(project.height * scale));
         surface.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
     }
 
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        publishViewport();
+    }
+
+    @Override public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
+        android.view.WindowInsets result = super.onApplyWindowInsets(insets);
+        if (project != null && project.dynamicViewport) post(this::publishViewport);
+        return result;
+    }
+
+    private void publishViewport() {
+        if (ending || project == null || !project.dynamicViewport || surface == null || surface.getParent() != this) return;
+        final android.view.WindowInsets root = surface.getRootWindowInsets();
+        if (root == null || surface.getWidth() < 2 || surface.getHeight() < 2 ||
+            surface.getWidth() > 16384 || surface.getHeight() > 16384) {
+            viewport = null;
+            return; // Wait for measured physical layout, not an old projection.
+        }
+        int left, top, right, bottom;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets safe = root.getInsets(android.view.WindowInsets.Type.systemBars() |
+                android.view.WindowInsets.Type.displayCutout());
+            left = safe.left; top = safe.top; right = safe.right; bottom = safe.bottom;
+        } else {
+            left = root.getSystemWindowInsetLeft(); top = root.getSystemWindowInsetTop();
+            right = root.getSystemWindowInsetRight(); bottom = root.getSystemWindowInsetBottom();
+            android.view.DisplayCutout cutout = root.getDisplayCutout();
+            if (cutout != null) {
+                left = Math.max(left, cutout.getSafeInsetLeft()); top = Math.max(top, cutout.getSafeInsetTop());
+                right = Math.max(right, cutout.getSafeInsetRight()); bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+            }
+        }
+        int[] location = new int[2];
+        surface.getLocationInWindow(location);
+        View window = surface.getRootView();
+        float density = surface.getResources().getDisplayMetrics().density;
+        if (window.getWidth() < 1 || window.getHeight() < 1 || !Float.isFinite(density) || density <= 0 || density > 16) {
+            viewport = null;
+            return;
+        }
+        lastViewport = ProjectViewport.measure(lastViewport, surface.getWidth(), surface.getHeight(),
+            density, location[0], location[1],
+            window.getWidth(), window.getHeight(), left, top, right, bottom);
+        viewport = lastViewport;
+        schedule();
+    }
+
+    int projectViewportVersion() { return project != null && project.dynamicViewport ? 1 : 0; }
+    String projectViewport() {
+        ProjectViewport measured = viewport;
+        return projectViewportVersion() == 1 && measured != null ? measured.json : "null";
+    }
     /** Forward Activity.onBackPressed() here on legacy hosts, then delegate to Android if false. */
     public boolean consumeSystemBack() {
         mainThread();
@@ -185,6 +251,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             addView(surface, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER));
         }
         foreground = true;
+        framePacer.reset();
         foregroundStartNs = SystemClock.elapsedRealtimeNanos();
         if (surfacePaused) {
             surface.onResume();
@@ -240,6 +307,93 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     boolean isPlaying() { return foreground && scriptReady && !ending; }
 
+    /** Queue trusted catalog preparation on the same GL owner as subsequent draws. */
+    private Runnable prepareWorldPrograms(String json, ProjectHostServices.Reply reply){
+        final byte[] catalog;
+        try{
+            if(PlayerGpu.worldProgramPrewarmVersion()<1)throw new IllegalArgumentException("Unavailable native program preparation");
+            Object encoded=new JSONObject(json).get("catalog");
+            if(!(encoded instanceof String)||((String)encoded).length()>65500)throw new IllegalArgumentException("Invalid native program catalog");
+            catalog=android.util.Base64.decode((String)encoded,android.util.Base64.NO_WRAP);
+            if(catalog.length>49120)throw new IllegalArgumentException("Native program catalog exceeds host request limit");
+        }catch(JSONException|IllegalArgumentException failure){reply.reject("Invalid native program preparation: "+failure.getMessage());return null;}
+        java.util.concurrent.atomic.AtomicBoolean canceled=new java.util.concurrent.atomic.AtomicBoolean();
+        long deadline=SystemClock.elapsedRealtime()+30000;
+        final int requestedEpoch=epoch;
+        Runnable schedulePrepare=new Runnable(){@Override public void run(){
+            if(canceled.get())return;
+            if(ending||surface==null||requestedEpoch!=epoch){reply.reject("Native program preparation retired");return;}
+            // Script opening can precede Activity attachment; await the real EGL owner.
+            if(!foreground||!gpuReady){
+                if(SystemClock.elapsedRealtime()>=deadline){reply.reject("Native program preparation timed out");return;}
+                ui.postDelayed(this,16);return;
+            }
+            final int token=epoch;
+            surface.queueEvent(()->{
+                if(canceled.get())return;
+                int result=token==epoch?graphics.prepareWorldPrograms(catalog):-1;
+                ui.post(()->{
+                    if(canceled.get())return;
+                    if(result<=0||token!=epoch||ending||!foreground)reply.reject("Native program preparation failed or context retired");
+                    else reply.resolve("{\"preparedPrograms\":"+result+"}");
+                });
+            });
+        }};
+        schedulePrepare.run();
+        return ()->{canceled.set(true);ui.removeCallbacks(schedulePrepare);};
+    }
+
+    int windowControlsVersion(){
+        return project!=null&&project.nativeWindowControls&&activity instanceof StandaloneWindowOwner&&android.os.Build.VERSION.SDK_INT>=30?1:0;
+    }
+
+    /** Window bars and full reopen belong to an opted-in standalone Activity. */
+    @android.annotation.TargetApi(30)
+    private Runnable windowControl(String json,ProjectHostServices.Reply reply){
+        if(windowControlsVersion()!=1||ending){reply.reject("Native standalone window controls unavailable");return null;}
+        final String action;
+        try{Object value=new JSONObject(json).get("action");if(!(value instanceof String))throw new JSONException("Expected action");action=(String)value;}
+        catch(JSONException failure){reply.reject("Invalid window action");return null;}
+        if("reload".equals(action)){
+            // The Activity recreates only after the current scene/save and renderer close.
+            // First the actual VM must consume the acceptance, or teardown could retire it.
+            reply.resolveWhenTaken("{\"accepted\":true}",()->{if(!ending)((StandaloneWindowOwner)activity).requestGameReopen();});return null;
+        }
+        if("focus".equals(action)){
+            surface.setFocusableInTouchMode(true);boolean focused=surface.requestFocus();
+            reply.resolve("{\"focused\":"+(focused&&surface.hasFocus())+"}");return null;
+        }
+        if(!"status".equals(action)&&!"toggle".equals(action)){reply.reject("Unknown native window action");return null;}
+        final android.view.View decor=activity.getWindow().getDecorView();
+        final int bars=android.view.WindowInsets.Type.statusBars()|android.view.WindowInsets.Type.navigationBars();
+        final long deadline=SystemClock.elapsedRealtime()+2500;
+        java.util.concurrent.atomic.AtomicBoolean canceled=new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable observe=new Runnable(){Boolean desired=null;@Override public void run(){
+            if(canceled.get())return;
+            if(ending||activity.isFinishing()||activity.isDestroyed()){reply.reject("Native window retired");return;}
+            android.view.WindowInsets current=decor.getRootWindowInsets();
+            if(current==null){if(SystemClock.elapsedRealtime()>=deadline)reply.reject("Window insets unavailable");else ui.postDelayed(this,16);return;}
+            boolean full=!current.isVisible(android.view.WindowInsets.Type.statusBars())&&!current.isVisible(android.view.WindowInsets.Type.navigationBars());
+            if("toggle".equals(action)&&desired==null){
+                android.view.WindowInsetsController controller=decor.getWindowInsetsController();
+                if(controller==null){reply.reject("Window insets controller unavailable");return;}
+                desired=!full;
+                if(desired){controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);controller.hide(bars);}
+                else controller.show(bars);
+                ui.postDelayed(this,16);return;
+            }
+            if(desired==null||desired==full||SystemClock.elapsedRealtime()>=deadline){
+                reply.resolve("{\"fullscreen\":"+full+",\"matched\":"+(desired==null||desired==full)+"}");
+            }else ui.postDelayed(this,16);
+        }};
+        observe.run();return ()->{canceled.set(true);ui.removeCallbacks(observe);};
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused&&controls!=null)controls.cancelKeys();
+    }
+
     void started() {
         if (ending || scriptReady) return;
         scriptReady = true;
@@ -250,6 +404,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     void surfaceReady(int token) {
         if (ending || token != epoch || surfacePaused) return;
         if (contextAtLastReady != graphics.contexts) {
+            framePacer.reset();
             // Invalidate an outstanding JS or native callback when a context is
             // replaced outside Activity lifecycle (e.g. the window loses EGL).
             if (contextAtLastReady != 0) {
@@ -270,14 +425,17 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     private void schedule() {
-        if (!isPlaying() || !gpuReady || busy || scheduled || (benchmark != null && !benchmark.active())) return;
+        if (!isPlaying() || !gpuReady || busy || scheduled || (benchmark != null && !benchmark.active())
+                || (project.dynamicViewport && viewport == null)) return;
         scheduled = true;
         Choreographer.getInstance().postFrameCallback(tick);
     }
 
     private void tick(long vsyncNs) {
         scheduled = false;
-        if (!isPlaying() || !gpuReady || busy) return;
+        if (!isPlaying() || !gpuReady || busy || (project.dynamicViewport && viewport == null)) return;
+        // Benchmark playback keeps its original deterministic cadence.
+        if (benchmark == null && !framePacer.admit(vsyncNs)) { schedule(); return; }
         busy = true;
         if (benchmark != null && benchmark.redrawTerminal(this)) return;
         double elapsedMs = benchmark != null ? benchmark.elapsedMs() :
@@ -329,6 +487,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         // At most one frame is in flight. Only a successful draw in this epoch can be a delta base.
         acknowledgedFrame = Integer.toUnsignedLong(frameId);
+        if (project.dynamicViewport && scripts != null)
+            scripts.invoke("EgretPlayerProject.confirmFrame(" + acknowledgedFrame + "," + token + ")");
         lastFrameId = frameId;
         frames++;
         if (!ready) {
@@ -454,7 +614,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 .put("generationSampledFrames", instance == null ? -1 : instance[16]);
             return new JSONObject().put("ready", ready).put("foreground", foreground).put("closed", closed)
                 .put("benchmark", benchmark == null ? null : benchmark.diagnostics())
-                .put("lastError", lastError).put("scriptHost", benchmark != null && benchmark.replays() ? "native-replay" : BundledScripts.PROFILE).put("vmVersion", vmVersion).put("intl", vmIntl).put("codeCache", codeCacheStats)
+                .put("lastError", lastError).put("nativeFrameRate", project==null?0:project.nativeFrameRate).put("scriptHost", benchmark != null && benchmark.replays() ? "native-replay" : BundledScripts.PROFILE).put("vmVersion", vmVersion).put("intl", vmIntl).put("codeCache", codeCacheStats)
                 .put("music", music.snapshot()).put("portableAudio", portableAudio.snapshot()).put("timing", timing.snapshot()).put("frames", frames).put("lastFrameId", lastFrameId).put("contexts", graphics == null ? 0 : graphics.contexts)
                 .put("uploads", graphics == null ? 0 : graphics.uploads).put("releases", graphics == null ? 0 : graphics.releases)
                 .put("replacedPages", graphics == null ? 0 : graphics.replacedPages)

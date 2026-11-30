@@ -88,6 +88,7 @@ final class ProjectReplayTape {
                     PlayerGraphics.Page page = entry.getValue();
                     if (slot == null || slot < 1 || slot > 255 || page == null)
                         throw new IOException("Invalid replay page slot");
+                    if(page.etc2Roles!=0)throw new IOException("Recording ETC2 world-only pages is not supported by the RGBA replay format");
                     if (!pages.containsKey(page) && added.put(page, true) == null) {
                         int length = pageLength(page.width, page.height);
                         if (page.data.capacity() != length) throw new IOException("Invalid RGBA storage");

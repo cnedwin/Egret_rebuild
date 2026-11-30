@@ -25,7 +25,7 @@ public:
     void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
-    using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool)>;
+    using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
     bool Publish(const ApplyPage& apply);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);
@@ -34,6 +34,8 @@ public:
     void EditorEvent(uint32_t id, const std::string& type, const std::string& text);
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
+    bool HasProgramPreparation();
+    void PreparePrograms(const std::function<int32_t(const uint8_t*,size_t)>& prepare);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
     int32_t Frame(uint32_t tick, uint32_t epoch, int64_t previous, const ApplyPage& apply, const DrawPacket& draw);
     int32_t RecoverFrame(uint32_t epoch, uint32_t frameId, uint8_t expectedFormat, uint32_t resetFlags, const DrawPacket& draw);

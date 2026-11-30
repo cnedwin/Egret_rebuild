@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/world_tiled_lights.rs",
+      "originRole": "First-party bounded physical tile builder and TIL1 validation; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_tiled_gles.rs",
+      "originRole": "First-party context-owned reusable point-light table; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/tiled-light-metal-fixtures.mjs",
+      "originRole": "First-party direct/overflow, reflection and recovery pixel fixture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-composable-tiled-lights.test.mjs",
+      "originRole": "First-party producer and negotiated host regression; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-composable-tiled-lights.md",
+      "originRole": "First-party English composable tiled light contract; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-composable-tiled-lights.md",
+      "originRole": "First-party Chinese composable tiled light contract; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-composable-tiled-lights-20261130.json",
+      "originRole": "Scoped actual Windows RTX native source-bound measurements; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-tiled-lights.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-tiled-lights.md"
+    }
+  ]
+}

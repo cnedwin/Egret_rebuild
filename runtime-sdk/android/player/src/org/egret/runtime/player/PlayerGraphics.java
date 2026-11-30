@@ -34,6 +34,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final java.util.function.IntConsumer prepareDataView = id -> prepareWorldView(id, true);
     private int width, height;
     private boolean worldInstanceStatsSupported;
+    private int worldComposableVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
     // Immutable JNI result, published atomically to the UI diagnostics reader.
@@ -43,6 +44,13 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     volatile int contexts, uploads, releases, abandoned, replacedPages, residentPages;
 
     PlayerGraphics(EgretPlayerView owner) { this.owner = owner; }
+
+    // Must be called through GLSurfaceView.queueEvent with the current EGL owner.
+    int prepareWorldPrograms(byte[] catalog){
+        if(handle==0 || context==null || !context.equals(EGL14.eglGetCurrentContext()))return -1;
+        ByteBuffer buffer=ByteBuffer.allocateDirect(catalog.length);buffer.put(catalog).flip();
+        return PlayerGpu.prepareWorldPrograms(handle,buffer);
+    }
 
     // Snapshots share immutable pages. A frame always retains the page versions present
     // when its bytes crossed the bridge, even if a later input edits a texture.
@@ -58,7 +66,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 || length > MAX_PAGE_BYTES || encoded == null || encoded.length() != 4 * ((length + 2) / 3))
                 throw new IllegalArgumentException("Invalid RGBA page " + id);
             Page old = current.get(id);
-            long nextSize = size + length - (old == null ? 0 : old.data.capacity());
+            long nextSize = size + length - (old == null ? 0 : old.chargedBytes);
             if (nextSize > MAX_RESIDENT_BYTES) throw new IllegalArgumentException("Page memory budget exceeded");
             byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
             if (bytes.length != length) throw new IllegalArgumentException("RGBA length mismatch");
@@ -68,12 +76,21 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             size = (int) nextSize;
         }
 
+        synchronized boolean publishEtc2(int id,String encoded) {
+            if(retired)return false;
+            if(id<1||id>255||encoded==null||encoded.length()>4*((Etc2PagePacket.MAX_BYTES+2)/3))throw new IllegalArgumentException("Invalid ETC2 page slot or size");
+            byte[] raw=Base64.decode(encoded,Base64.NO_WRAP);Etc2PagePacket info=Etc2PagePacket.parse(raw);
+            Page old=current.get(id);long nextSize=size+(long)info.width*info.height*4-(old==null?0:old.chargedBytes);
+            if(nextSize>MAX_RESIDENT_BYTES)throw new IllegalArgumentException("Page memory budget exceeded");
+            Map<Integer,Page> copy=new HashMap<>(current);copy.put(id,new Page(info.width,info.height,raw,info.roles));
+            current=Collections.unmodifiableMap(copy);size=(int)nextSize;return true;
+        }
         synchronized void release(int id) {
             Page old = current.get(id);
             if (old == null) return;
             Map<Integer, Page> copy = new HashMap<>(current);
             copy.remove(id);
-            size -= old.data.capacity();
+            size -= old.chargedBytes;
             current = Collections.unmodifiableMap(copy);
         }
 
@@ -82,11 +99,13 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     }
 
     static final class Page {
-        final int width, height;
+        final int width, height,etc2Roles,chargedBytes;
         final ByteBuffer data;
-        Page(int width, int height, byte[] bytes) {
+        Page(int width,int height,byte[] bytes){this(width,height,bytes,0);}
+        Page(int width,int height,byte[] bytes,int etc2Roles) {
             this.width = width;
             this.height = height;
+            this.etc2Roles=etc2Roles;chargedBytes=width*height*4;
             data = ByteBuffer.allocateDirect(bytes.length);
             data.put(bytes).flip();
         }
@@ -132,6 +151,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             handle = PlayerGpu.create();
             if (handle == 0) throw new IllegalStateException("Cannot create GLES 3 renderer");
             worldInstanceStatsSupported = PlayerGpu.worldInstancingVersion() >= 1;
+            worldComposableVersion = PlayerGpu.worldComposableVersion();
             Arrays.fill(worldInstanceTotals, 0);
             contexts++;
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
@@ -161,7 +181,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                     int id = entry.getKey();
                     Page page = entry.getValue();
                     if (page == uploaded.get(id)) continue;
-                    check(PlayerGpu.upload(handle, id, page.width, page.height, page.data), "upload", id);
+                    check(page.etc2Roles==0?PlayerGpu.upload(handle,id,page.width,page.height,page.data):PlayerGpu.uploadEtc2(handle,id,page.data), "upload", id);
                     worldViews[id] = dataViews[id] = null;
                     if (uploaded.containsKey(id)) replacedPages++;
                     else residentPages++;
@@ -175,13 +195,14 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 check(PlayerGpu.draw(handle, commands, 0, batch.length, width, height), "stage World3D geometry", frame.id());
             }
             copyCommands(frame.bytes);
+            WorldProjectPacket.requireAdvancedTransparency(commands,worldComposableVersion);
             WorldProjectPacket.visitTexturePages(commands, prepareWorldView, prepareDataView);
             int status = PlayerGpu.draw(handle, commands, 0, frame.bytes.length, width, height);
             if (status == PlayerGpu.MISSING_WORLD_BASE && WorldProjectPacket.incremental(commands)) {
                 owner.ui.post(() -> owner.missingWorldBase(frame));
                 return;
             }
-            check(status, "draw", frame.id());
+            check(status,status==PlayerGpu.HOOK_COMPILE_FAILED?"compile trusted GLSL hook catalog (see renderer diagnostics)":"draw",frame.id());
             if (owner.timing.isEnabled()) {
                 sampledWorldGeometryBytes = PlayerGpu.worldGeometryBytes(handle);
                 if (worldInstanceStatsSupported) {
@@ -222,7 +243,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         Page page = uploaded.get(id);
         if (page == null) throw new IllegalStateException("Missing World3D texture page " + id);
         if (views[id] == page) return;
-        check(PlayerGpu.prepareWorldPage(handle, id, page.data, linearData), "prepare World3D texture", id);
+        if(page.etc2Roles!=0){if((page.etc2Roles&(linearData?2:1))==0)throw new IllegalStateException("Missing ETC2 world texture role "+id);}
+        else check(PlayerGpu.prepareWorldPage(handle, id, page.data, linearData), "prepare World3D texture", id);
         views[id] = page;
     }
 

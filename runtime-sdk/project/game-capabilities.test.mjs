@@ -10,7 +10,19 @@ import {promisify} from 'node:util';
 import {exportProject} from '../android/player/export-project.mjs';
 const run=promisify(execFile);
 
-import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements} from './game-capabilities.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements, readNativeFrameRate} from './game-capabilities.mjs';
+
+test('native frame-rate opt-in admits only supported integer requests',()=>{
+  assert.equal(readNativeFrameRate(undefined),undefined);
+  for(const rate of [30,60,90,120])assert.equal(readNativeFrameRate(rate),rate);
+  for(const rate of [null,0,24,59.94,144,'60',[],{},true])assert.throws(()=>readNativeFrameRate(rate),/nativeFrameRate/);
+});
+test('window and keyboard availability belong only to the explicit standalone Android profile',()=>{
+  const required=['host.windowControls','input.keyboard'],metafile={inputs:{'game.mjs':{imports:[]}}};
+  assert.equal(analyzeGameCapabilities({target:'android',required,metafile}).admitted,false);
+  assert.equal(analyzeGameCapabilities({target:'android',required,metafile,windowControlsEnabled:true}).admitted,true);
+  assert.throws(()=>analyzeGameCapabilities({target:'ios',required,metafile,windowControlsEnabled:true}),/require Android/);
+});
 
 test('native capability declaration is explicit, bounded and unique', () => {
   assert.equal(readNativeCapabilityRequirements(undefined), undefined);
@@ -105,7 +117,7 @@ test('all three exporters admit the narrow native entry and enforce the same str
   t.after(() => rm(directory,{recursive:true,force:true}));
   const project=path.join(directory,'game');
   await mkdir(project);
-  const descriptor={width:64,height:64,entry:'index.html',script:'main.mjs',assets:[],pages:[]};
+  const descriptor={width:64,height:64,entry:'index.html',script:'main.mjs',assets:[],pages:[],nativeFrameRate:30};
   async function writeGame(source, required) {
     const data=required===undefined ? descriptor : {...descriptor,nativeCapabilities:{required}};
     await writeFile(path.join(project,'project.json'),JSON.stringify(data));
@@ -140,6 +152,8 @@ test('all three exporters admit the narrow native entry and enforce the same str
     assert.equal(report.profile.platform,target);
     assert.equal(report.admitted,true,JSON.stringify(report.unsupportedImports));
     assert.deepEqual(report.required,['host.textEditor','ui','ui.text']);
+    if(target==='android')assert.equal(JSON.parse(await readFile(path.join(out,'project.json'),'utf8')).nativeFrameRate,30);
+    else assert.equal(await readFile(path.join(out,target==='ios'?'frame-rate.txt':'entry/src/main/resources/rawfile/frame-rate.txt'),'utf8'),'30\n');
   }
   await writeGame(goodSource,['world3d','world3d.instancing','world3d.mixedMaterials']);
   for (const [target,exportGame] of Object.entries(publicExport)) {

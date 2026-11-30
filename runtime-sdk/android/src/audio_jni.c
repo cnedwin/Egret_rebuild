@@ -156,6 +156,10 @@ JNIEXPORT jboolean JNICALL JNI(gain)(JNIEnv *env, jclass cls, jlong handle, jint
 JNIEXPORT jboolean JNICALL JNI(master)(JNIEnv *env, jclass cls, jlong handle, jfloat value) {
     return egret_audio_master(MIXER(handle), value);
 }
+JNIEXPORT jint JNICALL JNI(limiterVersionNative)(JNIEnv *env,jclass cls){return egret_audio_limiter_version();}
+JNIEXPORT jboolean JNICALL JNI(configureLimiterNative)(JNIEnv *env,jclass cls,jlong handle,jboolean enabled,jfloat threshold,jfloat knee,jfloat ratio,jfloat attack,jfloat release){
+    return egret_audio_configure_limiter(MIXER(handle),enabled,threshold,knee,ratio,attack,release);
+}
 JNIEXPORT void JNICALL JNI(active)(JNIEnv *env, jclass cls, jlong handle, jboolean value) {
     egret_audio_active(MIXER(handle), value);
 }

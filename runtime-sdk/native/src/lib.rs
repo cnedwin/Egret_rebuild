@@ -2,6 +2,7 @@
 //! GLES executor for EGR1 baseline, EGR2/EGR3 quads, and EGR4 indexed textured meshes.
 
 mod chunk_base64;
+mod texture_etc2;
 #[cfg(any(test, target_env = "ohos"))]
 mod save_store;
 #[cfg(any(test, target_env = "ohos"))]
@@ -26,6 +27,7 @@ mod project_gles;
 mod world_frame;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod world_post;
+mod world_depth_post;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), target_env = "ohos"))]
 mod world_shader;
 #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]

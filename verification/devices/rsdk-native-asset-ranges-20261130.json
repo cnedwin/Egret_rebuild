@@ -99,7 +99,18 @@
   "limits": [
     "The measured Android APK is an isolated direct-range fixture, not the full game.",
     "Phone memory and full game load/frames were not measured in this comparison.",
-    "Physical iOS and HarmonyOS native range reads were not exercised.",
-    "The Apple still WebP regression is awaiting protected macOS CI."
-  ]
+    "Physical iOS and HarmonyOS native range reads were not exercised."
+  ],
+  "acceptedAppleCi": {
+    "head": "eefeec2a60ded4a7bb21f17365f7654336bd0f85",
+    "mergeCommit": "d458a1b84c8ed79c8125754cd75fea6a7ae2fb57",
+    "run": 46401430184,
+    "job": 141788606010,
+    "url": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010",
+    "environment": "Apple Paravirtual device; iOS 26.2 iPhone 16 simulator",
+    "physicalDevice": false,
+    "stillWebP": "exact 2x2 RGBA and truncated/animated refusal passed in ImageIO executable",
+    "nativeRange": "iPhone 16 simulator packaged-model native-range retirement and complete retry passed",
+    "bundledChunks": "UTF-8, five chunks, cancellation retry passed"
+  }
 }

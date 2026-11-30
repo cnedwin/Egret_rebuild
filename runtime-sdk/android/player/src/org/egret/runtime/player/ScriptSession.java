@@ -46,7 +46,7 @@ abstract class ScriptSession {
         ByteBuffer header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         byte[][] batches;
         try {
-            if (header.getInt(0) == WorldProjectPacket.BATCH_MAGIC) {
+            if (WorldProjectPacket.isBatch(header.getInt(0))) {
                 geometry.add(epoch, header, bytes);
                 geometryBatchPackets++;
                 geometryBatchBridgeBytes += bytes.length;
@@ -60,7 +60,8 @@ abstract class ScriptSession {
             return;
         }
         int stage = WorldProjectPacket.stageOffset(header);
-        if (bytes.length > WorldProjectPacket.byteLimit(header.getInt(0)) || stage < 0 || header.getInt(stage + 8) != project.width || header.getInt(stage + 12) != project.height) {
+        if (bytes.length > WorldProjectPacket.byteLimit(header.getInt(0)) || stage < 0 || !ProjectViewport.validStage(project.dynamicViewport, project.width, project.height,
+                header.getInt(stage + 8), header.getInt(stage + 12))) {
             owner.reportFailure("Frame dimensions differ from the project stage");
             return;
         }

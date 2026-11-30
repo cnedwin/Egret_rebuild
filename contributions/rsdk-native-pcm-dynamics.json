@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/rsdk-native-pcm-dynamics-20261130.json",
+      "originRole": "First-party physical Fold7 telemetry from independently generated PCM waveform; sanitized numerical and pixel-fingerprint evidence, no game assets."
+    }
+  ],
+  "documents": []
+}

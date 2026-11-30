@@ -20,6 +20,7 @@ final class PlayerPcmAudio {
     private volatile long currentToken;
     private volatile boolean foreground;
     private double masterGain = 1;
+    private float[] dynamics;
     private boolean closed, nativeUnavailable;
 
     /** The class and silent projects need no native audio linkage or allocation. */
@@ -37,6 +38,7 @@ final class PlayerPcmAudio {
                 if (handle == 0) return false;
                 active(handle, foreground);
                 master(handle, (float)masterGain);
+                if(dynamics!=null&&!configureLimiterNative(handle,true,dynamics[0],dynamics[1],dynamics[2],dynamics[3],dynamics[4])){destroy(handle);return false;}
                 mixer = handle;
                 return true;
             } catch (LinkageError | RuntimeException unavailable) {
@@ -128,6 +130,18 @@ final class PlayerPcmAudio {
         finally { lifetime.readLock().unlock(); }
     }
 
+    int limiterVersion(){try{System.loadLibrary("egret_player");return limiterVersionNative();}catch(LinkageError failure){return 0;}}
+    boolean configureLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){
+        if((enabled&&!(threshold>=-100&&threshold<=0&&knee>=0&&knee<=40&&ratio>=1&&ratio<=20&&attack>=0&&attack<=1&&release>=0&&release<=1))||limiterVersion()<1)return false;
+        lifetime.writeLock().lock();
+        try{
+            if(closed||nativeUnavailable)return false;
+            float[] next={(float)threshold,(float)knee,(float)ratio,(float)attack,(float)release};
+            if(mixer!=0&&!configureLimiterNative(mixer,enabled,next[0],next[1],next[2],next[3],next[4]))return false;
+            dynamics=enabled?next:null;return true;
+        }finally{lifetime.writeLock().unlock();}
+    }
+
     void setForeground(boolean value) {
         lifetime.readLock().lock();
         try {
@@ -215,6 +229,8 @@ final class PlayerPcmAudio {
     private static native boolean stop(long mixer, int id);
     private static native boolean gain(long mixer, int id, float value);
     private static native boolean master(long mixer, float value);
+    private static native int limiterVersionNative();
+    private static native boolean configureLimiterNative(long mixer,boolean enabled,float threshold,float knee,float ratio,float attack,float release);
     private static native void active(long mixer, boolean value);
     private static native void clear(long mixer);
     private static native long[] stats(long mixer);

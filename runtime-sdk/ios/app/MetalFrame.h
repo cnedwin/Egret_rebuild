@@ -5,6 +5,7 @@
 @interface MetalFrame : NSObject
 @property(nonatomic,readonly) int64_t confirmedFrameId;
 @property(nonatomic,readonly) NSUInteger residentMeshCount, wireGeometryBytes, uploadedGeometryBytes;
+@property(nonatomic,readonly) NSUInteger stagedGeometryPayloadBytes, geometryAssemblyPeakBytes;
 @property(nonatomic,readonly) NSUInteger postTargetCount, postTargetAllocations;
 @property(nonatomic,readonly) NSUInteger instanceGroupCount, residentInstanceBytes, uploadedInstanceBytes, copiedInstanceBytes, instancedDrawCalls;
 #if EGRET_DUEL_DIAGNOSTICS
@@ -17,6 +18,9 @@
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height
     worldColor:(BOOL)worldColor worldData:(BOOL)worldData;
++ (BOOL)supportsCompressedEtc2:(id<MTLDevice>)device;
+- (BOOL)uploadEtc2:(NSData *)packet slot:(NSUInteger)slot;
+@property(nonatomic,readonly) NSUInteger residentTexturePayloadBytes;
 - (BOOL)stageBatch:(NSData *)packet error:(NSError **)error;
 - (void)discardBatches;
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error;

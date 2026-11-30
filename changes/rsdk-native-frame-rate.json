@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native frame cadence requests",
+    "body": "Allow explicit native frame targets at 30, 60, 90 and 120 without changing defaults; gate Android by actual display timestamps and preserve true device limits. Fold7 same-source ABBA runs validate cadence and pixel/restore consistency."
+  },
+  "zh": {
+    "title": "原生帧节奏目标",
+    "body": "允许显式指定 30、60、90 和 120 帧目标，不更改现有默认行为；Android 使用实际显示时间戳并尊重设备限制。Fold7 同源 ABBA 实测验证节奏、像素及恢复一致。"
+  }
+}

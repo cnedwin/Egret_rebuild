@@ -50,8 +50,40 @@ JNIEXPORT jint JNICALL METHOD(worldMixedMaterialsVersionNative)(JNIEnv *env, jcl
     return (jint)egret_renderer_world_mixed_materials_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(worldSegmentedGeometryVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_segmented_geometry_version();
+}
 JNIEXPORT jint JNICALL METHOD(worldComposableVersionNative)(JNIEnv *env, jclass cls) {
     return (jint)egret_renderer_world_composable_version();
+}
+
+JNIEXPORT jint JNICALL METHOD(worldComposableGlslHooksVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_composable_glsl_hooks_version();
+}
+JNIEXPORT jint JNICALL METHOD(worldCompressedEtc2VersionNative)(JNIEnv *env,jclass cls){
+    return (jint)egret_renderer_world_compressed_etc2_version();
+}
+JNIEXPORT jint JNICALL METHOD(uploadEtc2)(JNIEnv *env,jclass cls,jlong handle,jint page,jobject bytes){
+    if(!bytes||page<=0)return -1;
+    void *data=(*env)->GetDirectBufferAddress(env,bytes);jlong length=(*env)->GetDirectBufferCapacity(env,bytes);
+    if(!data||length<0||(uint64_t)length>SIZE_MAX)return -1;
+    return egret_renderer_upload_etc2((EgretRenderer *)(intptr_t)handle,page,data,(size_t)length);
+}
+
+JNIEXPORT jint JNICALL METHOD(worldProgramPrewarmVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_program_prewarm_version();
+}
+
+JNIEXPORT jint JNICALL METHOD(prepareWorldPrograms)(JNIEnv *env,jclass cls,jlong handle,jobject catalog) {
+    if (!handle || !catalog) return -1;
+    jlong len=(*env)->GetDirectBufferCapacity(env,catalog);
+    void *bytes=(*env)->GetDirectBufferAddress(env,catalog);
+    if (len<0 || len>49120 || (len!=0 && !bytes)) return -1;
+    return egret_renderer_prepare_world_programs((EgretRenderer *)(intptr_t)handle,bytes,(size_t)len);
+}
+
+JNIEXPORT jint JNICALL METHOD(worldSceneScaleVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_scene_scale_version();
 }
 
 JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlong handle) {

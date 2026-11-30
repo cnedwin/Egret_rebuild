@@ -29,6 +29,16 @@ uint32_t egret_renderer_world_instancing_version(void);
 uint32_t egret_renderer_world_mixed_materials_version(void);
 /* Independent E3DB composable material, skin, instance and HUD profile. */
 uint32_t egret_renderer_world_composable_version(void);
+uint32_t egret_renderer_world_program_prewarm_version(void);
+int32_t egret_renderer_prepare_world_programs(EgretRenderer *renderer,const uint8_t *catalog,size_t length);
+uint32_t egret_renderer_world_program_count(const EgretRenderer *renderer);
+/* Independent E3G2 admission and live transaction payload counters. */
+uint32_t egret_renderer_world_segmented_geometry_version(void);
+size_t egret_renderer_world_staged_geometry_bytes(const EgretRenderer *renderer);
+size_t egret_renderer_world_geometry_assembly_peak(const EgretRenderer *renderer);
+/* Separate trusted project GLSL hook compiler capability, GLES only. */
+uint32_t egret_renderer_world_composable_glsl_hooks_version(void);
+uint32_t egret_renderer_world_scene_scale_version(void);
 /* Committed instance-store allocation and actual accepted-frame native calls.
  * Upload bytes exclude GPU copies and geometry; copy bytes count GPU buffer
  * copies. Draw/triangle counters include World3D main, shadow and reflection
@@ -56,6 +66,11 @@ void egret_renderer_abandon(EgretRenderer *renderer);
 int32_t egret_renderer_upload(EgretRenderer *renderer, uint32_t page,
                               uint32_t width, uint32_t height,
                               const uint8_t *rgba, size_t length);
+/* Independent ETC2 RGBA8 world-only page transport, without a 2D slot. */
+uint32_t egret_renderer_world_compressed_etc2_version(void);
+int32_t egret_renderer_upload_etc2(EgretRenderer *renderer,uint32_t page,const uint8_t *packet,size_t length);
+/* Accounted source-format mip and ordinary 2D payloads, not driver memory. */
+size_t egret_renderer_texture_payload_bytes(const EgretRenderer *renderer);
 /* Prepare the repeat/trilinear glTF base-color view for this exact published page
  * generation. Supply the same source bytes as upload. Release/replacement retires both views. */
 int32_t egret_renderer_prepare_world_page(EgretRenderer *renderer, uint32_t page,

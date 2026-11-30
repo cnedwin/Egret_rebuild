@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native World3D advanced transparency",
+    "body": "Add independently negotiated normal/additive instance groups with HDR linear RGB, per-draw depth writes and fade return to opaque, preserving v5 particle rules, ordered rendering and resident recovery."
+  },
+  "zh": {
+    "title": "原生 World3D 高级透明材质",
+    "body": "新增独立协商的普通／加色透明实例组、HDR 线性 RGB、逐绘制深度写入及渐变恢复不透明，保留 v5 粒子规则、绘制顺序和驻留恢复。"
+  }
+}

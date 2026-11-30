@@ -83,7 +83,7 @@ final class PlayerScripts extends ScriptSession {
             + "const hdr=ArrayBuffer.isView(v)?new DataView(v.buffer,v.byteOffset,v.byteLength):new DataView(v);"
             + "if(hdr.getUint32(0,true)===" + WorldProjectPacket.STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.EFFECT_STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.INSTANCE_STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.MIXED_STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.COMPOSABLE_STREAM_MAGIC + "){"
             + "const count=hdr.getUint32(168,true),id=hdr.getUint32(4,true);"
-            + "if(count>" + WorldProjectPacket.MAX_BATCHES + ")throw Error('Invalid batch count');"
+            + "if(count>((hdr.getUint32(0,true)==="+WorldProjectPacket.COMPOSABLE_STREAM_MAGIC+"&&(hdr.getUint32(160,true)&4))?"+WorldProjectPacket.MAX_SEGMENT_BATCHES+":"+WorldProjectPacket.MAX_BATCHES+"))throw Error('Invalid batch count');"
             + "for(let i=0;i<count;i++)send(EgretPlayerProject.worldGeometryBatch(" + epoch + ",id,i));}send(v)");
     }
 
@@ -127,14 +127,26 @@ final class PlayerScripts extends ScriptSession {
             try { pages.publish(id, width, height, rgba); }
             catch (RuntimeException e) { owner.reportFailure("Cannot publish project page: " + e); }
         }
+        @JavascriptInterface public int worldCompressedEtc2Version(){return PlayerGpu.worldCompressedEtc2Version();}
+        @JavascriptInterface public boolean pageEtc2(int id,String packet){
+            if(PlayerGpu.worldCompressedEtc2Version()<1)return false;
+            try{return pages.publishEtc2(id,packet);}catch(RuntimeException refused){return false;}
+        }
         @JavascriptInterface public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @JavascriptInterface public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @JavascriptInterface public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @JavascriptInterface public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @JavascriptInterface public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }
+        @JavascriptInterface public int worldSegmentedGeometryVersion(){return PlayerGpu.worldSegmentedGeometryVersion();}
         @JavascriptInterface public int worldComposableVersion() { return PlayerGpu.worldComposableVersion(); }
+        @JavascriptInterface public int worldComposableGlslHooksVersion(){return PlayerGpu.worldComposableGlslHooksVersion();}
+        @JavascriptInterface public int projectViewportVersion() { return owner.projectViewportVersion(); }
+        @JavascriptInterface public String projectViewport() { return owner.projectViewport(); }
+        @JavascriptInterface public int worldProgramPrewarmVersion(){return PlayerGpu.worldProgramPrewarmVersion();}
+        @JavascriptInterface public int worldSceneScaleVersion(){return PlayerGpu.worldSceneScaleVersion();}
         @JavascriptInterface public void releasePage(int id) { pages.release(id); }
         @JavascriptInterface public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
+        @JavascriptInterface public int windowControlsVersion(){return owner.windowControlsVersion();}
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @JavascriptInterface public String hostTake(int id) { return owner.hostServices.take(id); }
         @JavascriptInterface public String saveRead(String key) { return readSave(key); }
@@ -169,6 +181,8 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
         @JavascriptInterface public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
         @JavascriptInterface public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
+        @JavascriptInterface public int audioLimiterVersion(){return owner.portableAudio.limiterVersion();}
+        @JavascriptInterface public boolean audioLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){return owner.portableAudio.configureLimiter(enabled,threshold,knee,ratio,attack,release);}
         @JavascriptInterface public void started() { owner.ui.post(owner::started); }
         @JavascriptInterface public void failure(String reason) { owner.reportFailure(reason); }
         @JavascriptInterface public void finished(String json) { owner.ui.post(() -> owner.finishClose(json, null)); }

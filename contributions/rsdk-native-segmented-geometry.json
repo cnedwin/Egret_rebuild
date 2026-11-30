@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/world_segmented.rs",
+      "originRole": "First-party bounded native immutable geometry assembly transaction. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/segmented-geometry.test.mjs",
+      "originRole": "First-party host negotiation, exact fragment and bounded producer regression. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/segmented-metal-fixtures.mjs",
+      "originRole": "First-party high-density original synthetic geometry and exact fresh recovery fixture. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-segmented-geometry.md",
+      "originRole": "First-party English scoped guide. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-segmented-geometry.md",
+      "originRole": "First-party Chinese scoped guide. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-segmented-geometry-20261130.json",
+      "originRole": "First-party scoped actual Windows GLES geometric and recovery evidence. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-combined-large-fold7-20261130.json",
+      "originRole": "Sanitized first-party combined synthetic physical Android source-bound renderer evidence; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-segmented-geometry.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-segmented-geometry.md"
+    }
+  ]
+}

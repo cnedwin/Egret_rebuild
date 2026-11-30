@@ -30,10 +30,12 @@ typedef struct {
     vector_float4 fogColorDensity, fillDirection, fillColor;
     vector_float4 pointAt[8], pointColor[8];
     uint32_t pointCount;
+    vector_uint4 tiledGrid;
 } WorldLighting;
 typedef struct { matrix_float4x4 matrix; vector_float4 factors; } WorldShadowParams;
 typedef struct { vector_float4 bloom; uint32_t extract; } PostDownParams;
-typedef struct { vector_float4 grading; vector_float2 finish; uint32_t levels,encodeDisplay; } PostParams;
+typedef struct { matrix_float4x4 inverseProjection; vector_float4 ao; vector_float2 texel; } PostAoParams;
+typedef struct { vector_float4 grading; vector_float2 finish; uint32_t levels,encodeDisplay; vector_float2 texel; uint32_t aoEnabled,padding; } PostParams;
 
 static vector_float4 direction(const float value[3]) {
     return (vector_float4){value[0], value[1], value[2], 0};
@@ -64,10 +66,13 @@ static vector_float4 direction(const float value[3]) {
     id<MTLRenderPipelineState> _postComposeLdrPipeline, _postFxaaPipeline;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
-    id<MTLTexture> _depth, _shadowDepth, _emptyShadow, _reflectionColor, _reflectionDepth, _postScene, _postLdr;
+    id<MTLBuffer> _tiledMain,_tiledMirror;
+    uint64_t _tiledMainRevision,_tiledMirrorRevision;
+    id<MTLTexture> _depth, _shadowDepth, _emptyShadow, _reflectionColor, _reflectionDepth, _postScene, _postLdr, _postAo;
     uint32_t _reflectionId, _reflectionVersion, _reflectionContentFrame, _pendingReflectionContentFrame;
     BOOL _reflectionValid, _pendingReflection;
     NSArray<id<MTLTexture>> *_postPyramid;
+    id<MTLRenderPipelineState> _postAoPipeline;
     NSUInteger _postTargetAllocations;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
@@ -151,7 +156,7 @@ static vector_float4 direction(const float value[3]) {
     return YES;
 }
 
-- (NSUInteger)postTargetCount { return _postScene ? 1+_postPyramid.count+(_postLdr?1:0) : 0; }
+- (NSUInteger)postTargetCount { return _postScene ? 1+_postPyramid.count+(_postLdr?1:0)+(_postAo?1:0) : 0; }
 - (NSUInteger)postTargetAllocations { return _postTargetAllocations; }
 
 - (id<MTLTexture>)newPostTargetWidth:(NSUInteger)width height:(NSUInteger)height format:(MTLPixelFormat)format {
@@ -176,8 +181,10 @@ static vector_float4 direction(const float value[3]) {
     }
     return [_device newRenderPipelineStateWithDescriptor:desc error:error];
 }
-- (BOOL)preparePost:(const EgretWorldPost *)post target:(id<MTLTexture>)target error:(NSError **)error {
-    if(!post){_postScene=nil;_postPyramid=nil;_postLdr=nil;return YES;}
+- (BOOL)preparePost:(const EgretWorldPost *)post depthPost:(const EgretDepthPost3D *)depthPost target:(id<MTLTexture>)target error:(NSError **)error {
+    if(!post){_postScene=nil;_postPyramid=nil;_postLdr=nil;_postAo=nil;return YES;}
+    BOOL aoEnabled=depthPost&&(depthPost->flags&1)&&depthPost->ao[1]>0;
+    if(aoEnabled&&!_postAoPipeline){_postAoPipeline=[self postPipeline:@"worldPostAo" format:MTLPixelFormatRGBA8Unorm additive:NO error:error];if(!_postAoPipeline)return NO;}
     if(!_hdrPipeline){
         MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
         desc.vertexFunction=[_shaderLibrary newFunctionWithName:@"worldVertex"];
@@ -206,12 +213,13 @@ static vector_float4 direction(const float value[3]) {
         if(!_postComposePipeline)return NO;
     }
     if(_postScene && _postScene.width==target.width && _postScene.height==target.height &&
-       _postPyramid.count==levels && (_postLdr!=nil)==fxaa)return YES;
+       _postPyramid.count==levels && (_postLdr!=nil)==fxaa && (_postAo!=nil)==aoEnabled)return YES;
     // Decoder charged the exact scene/depth/pyramid/LDR layout. Release old
     // targets before allocation; submitted buffers retain their own textures.
-    _postScene=nil;_postPyramid=nil;_postLdr=nil;
+    _postScene=nil;_postPyramid=nil;_postLdr=nil;_postAo=nil;
     id<MTLTexture> scene=[self newPostTargetWidth:target.width height:target.height format:MTLPixelFormatRGBA16Float];
     id<MTLTexture> ldr=fxaa?[self newPostTargetWidth:target.width height:target.height format:MTLPixelFormatRGBA8Unorm]:nil;
+    id<MTLTexture> ao=aoEnabled?[self newPostTargetWidth:target.width height:target.height format:MTLPixelFormatRGBA8Unorm]:nil;
     NSMutableArray<id<MTLTexture>> *pyramid=[NSMutableArray new];
     if(scene && (!fxaa || ldr)){
         width=target.width;height=target.height;
@@ -222,11 +230,11 @@ static vector_float4 direction(const float value[3]) {
             [pyramid addObject:level];
         }
     }
-    if(!scene || (fxaa && !ldr) || pyramid.count!=levels){
+    if(!scene || (fxaa && !ldr) || (aoEnabled&&!ao) || pyramid.count!=levels){
         if(error)*error=worldError(@"Cannot allocate bounded World3D post targets");return NO;
     }
-    _postScene=scene;_postLdr=ldr;_postPyramid=[pyramid copy];
-    _postTargetAllocations+=1+levels+(fxaa?1:0);
+    _postScene=scene;_postLdr=ldr;_postAo=ao;_postPyramid=[pyramid copy];
+    _postTargetAllocations+=1+levels+(fxaa?1:0)+(aoEnabled?1:0);
     return YES;
 }
 - (id<MTLRenderCommandEncoder>)postEncoder:(id<MTLTexture>)target load:(BOOL)load command:(id<MTLCommandBuffer>)command {
@@ -236,7 +244,15 @@ static vector_float4 direction(const float value[3]) {
     pass.colorAttachments[0].storeAction=MTLStoreActionStore;
     return [command renderCommandEncoderWithDescriptor:pass];
 }
-- (BOOL)resolvePost:(const EgretWorldPost *)post target:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command error:(NSError **)error {
+- (BOOL)resolvePost:(const EgretWorldPost *)post depthPost:(const EgretDepthPost3D *)depthPost target:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command error:(NSError **)error {
+    if(_postAo && depthPost){
+        id<MTLRenderCommandEncoder> aoEncoder=[self postEncoder:_postAo load:NO command:command];
+        if(!aoEncoder){if(error)*error=worldError(@"Cannot encode World3D ambient occlusion");return NO;}
+        PostAoParams p={0};memcpy(&p.inverseProjection,depthPost->inverse_projection,sizeof(p.inverseProjection));
+        p.ao=(vector_float4){depthPost->ao[0],depthPost->ao[1],depthPost->ao[2],0};p.texel=(vector_float2){1.f/target.width,1.f/target.height};
+        [aoEncoder setRenderPipelineState:_postAoPipeline];[aoEncoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
+        [aoEncoder setFragmentTexture:_depth atIndex:0];[aoEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];[aoEncoder endEncoding];
+    }
     id<MTLTexture> input=_postScene;
     PostDownParams down={.bloom={post->threshold,MIN(post->knee,1.0f),0,0},.extract=1};
     for(id<MTLTexture> level in _postPyramid){
@@ -261,11 +277,13 @@ static vector_float4 direction(const float value[3]) {
     id<MTLRenderCommandEncoder> encoder=[self postEncoder:_postLdr?:target load:NO command:command];
     if(!encoder){if(error)*error=worldError(@"Cannot encode World3D post resolve");return NO;}
     PostParams params={.grading={post->exposure,post->vignette,post->brightness,post->contrast},
-        .finish={post->saturation,post->intensity},.levels=(uint32_t)_postPyramid.count,.encodeDisplay=_postLdr!=nil};
+        .finish={post->saturation,post->intensity},.levels=(uint32_t)_postPyramid.count,.encodeDisplay=_postLdr!=nil,
+        .texel={1.f/target.width,1.f/target.height},.aoEnabled=_postAo!=nil};
     [encoder setRenderPipelineState:_postLdr?_postComposeLdrPipeline:_postComposePipeline];
     [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
     [encoder setFragmentTexture:_postScene atIndex:0];
     [encoder setFragmentTexture:_postPyramid.firstObject?:_postScene atIndex:1];
+    [encoder setFragmentTexture:_postAo?:_postScene atIndex:2];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [encoder endEncoding];
     if(_postLdr){
@@ -461,11 +479,11 @@ static vector_float4 direction(const float value[3]) {
 // drawable can never see an in-place update. Copy only retained ranges on the GPU
 // and stage just the changed float32 lanes from the decoded candidate.
 - (id<MTLBuffer>)instanceLane:(id<MTLBuffer>)old values:(const float *)values count:(NSUInteger)count
-                      stride:(NSUInteger)stride start:(NSUInteger)start changed:(NSUInteger)changed
+                      stride:(NSUInteger)stride maximum:(NSUInteger)maximum start:(NSUInteger)start changed:(NSUInteger)changed
                      command:(id<MTLCommandBuffer>)command
                         blit:(id<MTLBlitCommandEncoder> __strong *)blit
                     uploaded:(NSUInteger *)uploaded copied:(NSUInteger *)copied error:(NSError **)error {
-    if (!values || !count || count > 4096 || start > count || changed > count-start) {
+    if (!values || !count || count > maximum || start > count || changed > count-start) {
         if (error) *error = worldError(@"Invalid World3D instance lane");
         return nil;
     }
@@ -504,15 +522,20 @@ static vector_float4 direction(const float value[3]) {
      dataPages:(NSDictionary<NSNumber *,id<MTLTexture>> *)dataPages clear:(MTLClearColor)clear error:(NSError **)error {
     const EgretWorldPost *post=egret_world3d_get_post(decoder);
     BOOL sceneLinear=post!=NULL;
+    const EgretDepthPost3D *depthPost=egret_world3d_get_depth_post(decoder);
+    // Native Metal shares the depth and SSAO equation, not arbitrary GLSL hooks.
+    if(depthPost&&(depthPost->flags&2)){if(error)*error=worldError(@"Custom GLSL depth post is not supported by Metal");return NO;}
+    BOOL sampleDepth=depthPost&&(depthPost->flags&1)&&depthPost->ao[1]>0;
     const EgretReflection3D *reflection = egret_world3d_get_reflection(decoder);
+    if(!reflection || !egret_world3d_get_tiled_lights(decoder,1))_tiledMirror=nil;
     // Trim all mismatched owners before allocating the newly admitted combined layout.
     if (_reflectionColor && (!reflection || _reflectionId!=reflection->target_id || _reflectionVersion!=reflection->target_version || _reflectionColor.width!=reflection->width || _reflectionColor.height!=reflection->height)) {
         _reflectionColor=nil; _reflectionDepth=nil; _reflectionValid=NO;
     }
-    if(_depth && (_depth.width!=target.width || _depth.height!=target.height))_depth=nil;
+    if(_depth && (_depth.width!=target.width || _depth.height!=target.height || ((_depth.usage&MTLTextureUsageShaderRead)!=0)!=sampleDepth))_depth=nil;
     const EgretShadow3D *desiredShadow=egret_world3d_get_shadow(decoder);
     if(_shadowDepth && (!desiredShadow || _shadowDepth.width!=desiredShadow->map_size))_shadowDepth=nil;
-    if(![self preparePost:post target:target error:error])return NO;
+    if(![self preparePost:post depthPost:depthPost target:target error:error])return NO;
     if ((mixed || composable) && ![self prepareBlendPipeline:NO sceneLinear:sceneLinear error:error]) return NO;
     BOOL mirrorRefresh = reflection && reflection->update;
     if(mirrorRefresh && ![self prepareBlendPipeline:NO sceneLinear:NO error:error])return NO;
@@ -534,7 +557,7 @@ static vector_float4 direction(const float value[3]) {
     if (!_depth || _depth.width != target.width || _depth.height != target.height) {
         MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
              width:target.width height:target.height mipmapped:NO];
-        desc.usage = MTLTextureUsageRenderTarget;
+        desc.usage = MTLTextureUsageRenderTarget | (sampleDepth?MTLTextureUsageShaderRead:0);
         desc.storageMode = MTLStorageModePrivate;
         _depth = [_device newTextureWithDescriptor:desc];
         if (!_depth) { if (error) *error = worldError(@"Cannot allocate World3D depth target"); return NO; }
@@ -561,20 +584,23 @@ static vector_float4 direction(const float value[3]) {
         }
     }
     NSMutableDictionary<NSNumber *, EgretMetalInstances *> *nextInstances = [NSMutableDictionary new];
-    NSUInteger instanceUpload = 0, instanceCopy = 0, instanceDraws = 0;
+    NSUInteger instanceUpload = 0, instanceCopy = 0, instanceDraws = 0, instanceRows=0;
+    NSUInteger rowLimit=egret_world3d_instance_row_limit(decoder),totalLimit=rowLimit==16384?24576:8192;
     id<MTLBlitCommandEncoder> blit = nil;
     for (size_t i = 0; i < world->draw_count; ++i) {
         const EgretInstance3D *group = egret_world3d_get_instances(decoder,i);
         if (!group || nextInstances[@(group->group_id)]) continue;
+        if(group->count>rowLimit || group->count>totalLimit-instanceRows){[blit endEncoding];if(error)*error=worldError(@"World3D instance allocation exceeds decoded budget");return NO;}
+        instanceRows+=group->count;
         EgretMetalInstances *old = delta ? _instances[@(group->group_id)] : nil;
         EgretMetalInstances *candidate = [EgretMetalInstances new];
         candidate.count = group->count;
-        candidate.matrices = [self instanceLane:old.matrices values:group->matrices count:group->count stride:64
+        candidate.matrices = [self instanceLane:old.matrices values:group->matrices count:group->count stride:64 maximum:rowLimit
             start:group->matrix_start changed:group->matrix_count command:command blit:&blit
             uploaded:&instanceUpload copied:&instanceCopy error:error];
         if (!candidate.matrices) { [blit endEncoding]; return NO; }
         if (group->colors) {
-            candidate.colors = [self instanceLane:old.colors values:group->colors count:group->count stride:16
+            candidate.colors = [self instanceLane:old.colors values:group->colors count:group->count stride:16 maximum:rowLimit
                 start:group->color_start changed:group->color_count command:command blit:&blit
                 uploaded:&instanceUpload copied:&instanceCopy error:error];
             if (!candidate.colors) { [blit endEncoding]; return NO; }
@@ -629,7 +655,7 @@ static vector_float4 direction(const float value[3]) {
     pass.colorAttachments[0].clearColor = clear;
     pass.depthAttachment.texture = mirror ? _reflectionDepth : _depth;
     pass.depthAttachment.loadAction = MTLLoadActionClear;
-    pass.depthAttachment.storeAction = MTLStoreActionDontCare;
+    pass.depthAttachment.storeAction = linearPass && sampleDepth ? MTLStoreActionStore : MTLStoreActionDontCare;
     pass.depthAttachment.clearDepth = 1;
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder) { if (error) *error = worldError(@"Cannot encode World3D pass"); return NO; }
@@ -647,22 +673,38 @@ static vector_float4 direction(const float value[3]) {
     params.ambient = direction(world->ambient);
     WorldLighting lights = {0};
     const EgretLighting3D *light = egret_world3d_get_lighting(decoder);
+    const EgretTiledLights3D *tiled=egret_world3d_get_tiled_lights(decoder,mirror?1:0);
     if (light) {
         lights.fogColorDensity = direction(light->fog_color);
         lights.fogColorDensity.w = light->fog_density;
         lights.fillDirection = direction(light->fill_direction);
         lights.fillColor = direction(light->fill_color);
-        lights.pointCount = light->point_count;
+        lights.pointCount = tiled?tiled->direct_count:light->point_count;
+        const float (*points)[7]=tiled?tiled->direct:light->points;
         if (lights.pointCount > 8) {
             [encoder endEncoding];
             if (error) *error = worldError(@"Invalid World3D point light count");
             return NO;
         }
         for (uint32_t i=0;i<lights.pointCount;i++) {
-            lights.pointAt[i] = (vector_float4){light->points[i][0],light->points[i][1],light->points[i][2],light->points[i][3]};
-            lights.pointColor[i] = direction(&light->points[i][4]);
+            lights.pointAt[i] = (vector_float4){points[i][0],points[i][1],points[i][2],points[i][3]};
+            lights.pointColor[i] = direction(&points[i][4]);
         }
     }
+    id<MTLBuffer> table=mirror?_tiledMirror:_tiledMain;
+    uint64_t oldRevision=mirror?_tiledMirrorRevision:_tiledMainRevision;
+    if(tiled && tiled->tiled_count){
+        if(tiled->tiled_count>256 || tiled->float_count!=512*17*4 || !tiled->texels ||
+            !tiled->tiles_x || !tiled->tiles_y || !tiled->tile_size){[encoder endEncoding];if(error)*error=worldError(@"Invalid tiled light descriptor");return NO;}
+        lights.tiledGrid=(vector_uint4){tiled->tiles_x,tiled->tiles_y,tiled->tile_size,tiled->tiled_count};
+        // The queue may still be reading previous table bytes. New revisions
+        // get a new immutable shared buffer instead of mutating in-flight data.
+        if(!table || oldRevision!=tiled->revision){table=[_device newBufferWithBytes:tiled->texels length:tiled->float_count*sizeof(float) options:MTLResourceStorageModeShared];}
+        if(!table){[encoder endEncoding];if(error)*error=worldError(@"Cannot allocate tiled point lights");return NO;}
+    } else table=nil;
+    if(mirror){_tiledMirror=table;_tiledMirrorRevision=tiled?tiled->revision:0;}
+    else {_tiledMain=table;_tiledMainRevision=tiled?tiled->revision:0;}
+    [encoder setFragmentBuffer:table?:_whiteInstanceColor offset:0 atIndex:4];
     [encoder setFragmentBytes:&lights length:sizeof(lights) atIndex:2];
     WorldShadowParams shadowParams={0};
     if(shadow){
@@ -677,6 +719,7 @@ static vector_float4 direction(const float value[3]) {
     int blendMode = 0;
     uint32_t boundSamplers[5]={UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
     const NSUInteger samplerUnits[5]={0,1,2,4,5};
+    int32_t depthWrite = 1;
     const float *lastPose = NULL;
     size_t lastCount = 0;
     size_t receiverOrdinal = 0;
@@ -723,7 +766,12 @@ static vector_float4 direction(const float value[3]) {
             [encoder setRenderPipelineState:linearPass ?
                 (blendMode==2?_hdrAdditivePipeline:blendMode==1?_hdrBlendPipeline:_hdrPipeline) :
                 (blendMode==2?_additivePipeline:blendMode==1?_blendPipeline:_pipeline)];
-            [encoder setDepthStencilState:(blendMode ? _blendDepthState : _depthState)];
+            }
+        int32_t nextDepthWrite=egret_world3d_get_depth_write(decoder,i);
+        if(nextDepthWrite<0){[encoder endEncoding];if(error)*error=worldError(@"Missing World3D depth-write descriptor");return NO;}
+        if(nextDepthWrite!=depthWrite){
+            depthWrite=nextDepthWrite;
+            [encoder setDepthStencilState:(depthWrite ? _depthState : _blendDepthState)];
         }
         params.blendOpacity = blendMode ? opacity : -1;
         EgretMetalMesh *mesh = next[@(draw->geometry)];
@@ -798,7 +846,7 @@ static vector_float4 direction(const float value[3]) {
     }
     [encoder endEncoding];
     }
-    if(post && ![self resolvePost:post target:target command:command error:error])return NO;
+    if(post && ![self resolvePost:post depthPost:depthPost target:target command:command error:error])return NO;
     _pendingMeshes = next;
     _pendingInstances = nextInstances;
     _pendingInstanceUploadBytes = instanceUpload;

@@ -21,6 +21,7 @@ struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
     float4 pointAt[8], pointColor[8];
     uint pointCount;
+    uint4 tiledGrid;
 };
 struct WorldShadowParams { float4x4 matrix; float4 factors; };
 struct WorldVaryings {
@@ -111,6 +112,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               texture2d<float> mirrorTexture [[texture(6)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
                               constant WorldShadowParams &shadow [[buffer(3)]],
+                              const device float4 *tiles [[buffer(4)]],
                               sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
                               sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
                               sampler occlusionSampler [[sampler(5)]]) {
@@ -154,6 +156,17 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
             result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(distance,0.0001f),
                 lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
         }
+        if(lights.tiledGrid.w){
+            uint2 at=min(uint2(in.clip.xy/float(lights.tiledGrid.z)),lights.tiledGrid.xy-1);
+            uint2 head=uint2(tiles[512+at.y*lights.tiledGrid.x+at.x].xy);
+            for(uint k=0;k<32 && k<head.y;k++){
+                uint slot=head.x+k, index=uint(tiles[4608+slot/4][slot%4]);
+                float4 point=tiles[index*2];float3 delta=point.xyz-in.location;
+                float d=length(delta);if(d>=point.w)continue;
+                float weight=clamp(1.0f-pow(d/point.w,4.0f),0.0f,1.0f);
+                result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(d,0.0001f),tiles[index*2+1].rgb*(weight*weight/max(d*d,0.0001f)));
+            }
+        }
         if (p.reflectionFactors.x > 0.0f) {
             // World3D's mirror camera flips screen X; Metal's texture origin
             // is top-left, so invert Y relative to the GLES sampling coordinate.
@@ -182,12 +195,38 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
 
 struct PostVaryings { float4 position [[position]]; float2 at; };
 struct PostDownParams { float4 bloom; uint extract; };
-struct PostParams { float4 grading; float2 finish; uint levels, encodeDisplay; };
+struct PostAoParams { float4x4 inverseProjection; float4 ao; float2 texel; };
+struct PostParams { float4 grading; float2 finish; uint levels, encodeDisplay; float2 texel; uint aoEnabled,padding; };
 
 vertex PostVaryings worldPostVertex(uint vertexID [[vertex_id]]) {
     float2 p=vertexID==0?float2(-1,-1):vertexID==1?float2(3,-1):float2(-1,3);
     // Metal texture rows begin at the top; convert clip space once here.
     return {float4(p,0,1),float2(p.x*.5f+.5f,.5f-p.y*.5f)};
+}
+// Depth values are stored in [0,1], while the camera projection uses [-1,1].
+// Metal's top-down rows invert the vertical coordinate and derivative.
+static float worldRawDepth(depth2d<float> depth,float2 uv){
+    constexpr sampler nearestMap(coord::normalized,address::clamp_to_edge,filter::nearest);
+    float2 size=float2(depth.get_width(),depth.get_height());
+    float2 pixel=clamp(floor(uv*size),float2(0),size-1.0f)+.5f;
+    return depth.sample(nearestMap,pixel/size);
+}
+static float3 worldUnproject(constant PostAoParams &p,float2 uv,float d){
+    float4 v=p.inverseProjection*float4(uv.x*2.0f-1.0f,1.0f-uv.y*2.0f,d*2.0f-1.0f,1.0f);return v.xyz/v.w;
+}
+fragment float4 worldPostAo(PostVaryings in [[stage_in]],depth2d<float> depth [[texture(0)]],constant PostAoParams &params [[buffer(0)]]){
+    float2 at=in.at;float d=worldRawDepth(depth,at);float3 p=worldUnproject(params,at,d);
+    float3 n=normalize(cross(dfdx(p),-dfdy(p)));
+    float noise=fract(52.9829189f*fract(dot(in.position.xy,float2(.06711056f,.00583715f))))*6.2831853f;
+    float2 t=params.texel;
+    float2 stepUV=float2(length(worldUnproject(params,at+float2(t.x,0),d)-p),length(worldUnproject(params,at+float2(0,t.y),d)-p));
+    float2 radiusUv=params.ao.x*t/max(stepUV,float2(.000001f));float occ=0.0f,reach=params.ao.x*params.ao.x;
+    for(int i=0;i<12;i++){
+        float angle=noise+float(i)*2.399963f;float2 uv=at+float2(cos(angle),-sin(angle))*((float(i)+.5f)/12.0f)*radiusUv;
+        float3 v=worldUnproject(params,uv,worldRawDepth(depth,uv))-p;float d2=dot(v,v);
+        occ+=max(dot(n,v)*rsqrt(d2+.000001f)-params.ao.z,0.0f)/(1.0f+d2/reach)*step(d2,reach*4.0f);
+    }
+    float open=clamp(1.0f-params.ao.y*occ/12.0f*2.5f,0.0f,1.0f);if(d>=.99999f)open=1.0f;return float4(float3(open),1);
 }
 // Same five-tap filter and relative soft knee as the engine's World3D post3D.ts.
 fragment float4 worldPostDown(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
@@ -233,11 +272,12 @@ static float3 postDecode(float3 c) {
     return mix(c/12.92f,pow((c+.055f)/1.055f,float3(2.4f)),step(float3(.04045f),c));
 }
 fragment float4 worldPostCompose(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
-                                texture2d<float> bloom [[texture(1)]], constant PostParams &p [[buffer(0)]]) {
+                                texture2d<float> bloom [[texture(1)]], texture2d<float> ao [[texture(2)]], constant PostParams &p [[buffer(0)]]) {
     constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
     float2 at=in.at;
     float4 scene=source.sample(linearMap,at);
     float3 c=scene.rgb;
+    if(p.aoEnabled){float2 t=p.texel*1.5f;c*=.2f*(ao.sample(linearMap,at).r+ao.sample(linearMap,at+t).r+ao.sample(linearMap,at-t).r+ao.sample(linearMap,at+float2(t.x,-t.y)).r+ao.sample(linearMap,at+float2(-t.x,t.y)).r);}
     if(p.levels>0)c+=bloom.sample(linearMap,at).rgb*(p.finish.y/float(p.levels));
     c=postAces(c*p.grading.x*p.grading.z);
     c=mix(float3(postLuminance(c)),c,p.finish.x);

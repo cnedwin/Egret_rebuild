@@ -59,7 +59,7 @@ JSVM_Value Uint(JSVM_Env env, uint32_t number) {
     Check(OH_JSVM_CreateUint32(env, number, &value));
     return value;
 }
-enum class Action { Play, Gain, Stop, Alive, Master, Stats };
+enum class Action { Play, Gain, Stop, Alive, Master, Stats, Limiter };
 template <Action action>
 JSVM_Value JSVM_CDECL AudioCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
     try {
@@ -67,7 +67,7 @@ JSVM_Value JSVM_CDECL AudioCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
         size_t count = 7;
         void* data = nullptr;
         Check(OH_JSVM_GetCbInfo(env, info, &count, args, nullptr, &data));
-        constexpr size_t expected = action == Action::Play ? 7 : action == Action::Gain ? 2 : action == Action::Stats ? 0 : 1;
+        constexpr size_t expected = action == Action::Play ? 7 : action == Action::Gain ? 2 : action == Action::Stats ? 0 : action == Action::Limiter ? 6 : 1;
         if (!data || count != expected) throw std::runtime_error("Invalid Harmony audio arguments");
         auto& audio = *static_cast<AudioBindings*>(data);
         if constexpr (action == Action::Play) {
@@ -79,6 +79,7 @@ JSVM_Value JSVM_CDECL AudioCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
         else if constexpr (action == Action::Stop) return Bool(env, audio.Stop(Integer(env, args[0])));
         else if constexpr (action == Action::Alive) return Bool(env, audio.Alive(Integer(env, args[0])));
         else if constexpr (action == Action::Master) return Bool(env, audio.Master(Scalar(env, args[0], 0)));
+        else if constexpr (action == Action::Limiter) {bool enabled;Check(OH_JSVM_GetValueBool(env,args[0],&enabled));return Bool(env,audio.Limiter(enabled,Number(env,args[1]),Number(env,args[2]),Number(env,args[3]),Number(env,args[4]),Number(env,args[5])));}
         else {
             const EgretAudioStats stats = audio.Stats();
             JSVM_Value object;
@@ -116,10 +117,11 @@ void AudioBindings::Install(JSVM_Env env, HarmonyResources resources) {
     callbacks_[3] = { AudioCall<Action::Alive>, this };
     callbacks_[4] = { AudioCall<Action::Master>, this };
     callbacks_[5] = { AudioCall<Action::Stats>, this };
-    const char* names[] = {"play","gain","stop","alive","master","stats"};
+    callbacks_[6] = { AudioCall<Action::Limiter>, this };
+    const char* names[] = {"play","gain","stop","alive","master","stats","limiter"};
     JSVM_Value object, global;
     Check(OH_JSVM_CreateObject(env, &object));
-    for (size_t i = 0; i < 6; ++i) {
+    for (size_t i = 0; i < 7; ++i) {
         JSVM_Value function;
         Check(OH_JSVM_CreateFunction(env, names[i], JSVM_AUTO_LENGTH, &callbacks_[i], &function));
         Check(OH_JSVM_SetNamedProperty(env, object, names[i], function));

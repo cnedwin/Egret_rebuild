@@ -3,9 +3,28 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarmonySession } from './session.mjs';
 import { openGame } from './examples/advanced-world3d.mjs';
+import {prepareNativeWorldPrograms} from '../project/portable-world3d.mjs';
 
 const packet = value => Buffer.from(value.packet ?? value);
 const magic = bytes => bytes.toString('ascii',0,4);
+test('Harmony program request can finish before the opening layout, cancels late completion and retries',async()=>{
+  let host,prepared;
+  const session=createHarmonySession(async value=>{
+    host=value;prepared=await prepareNativeWorldPrograms(value);
+    return {width:8,height:8,pages:[],capture(){},input(){},close(){}};
+  },{},undefined,{nativeProgramPrewarm:true,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true});
+  try{
+    await Promise.resolve();
+    const [initial]=session.programRequests();assert.equal(initial.data.byteLength,0);
+    assert.equal(session.programResult(initial.id,8),true);
+    await session.ready;assert.deepEqual(prepared,{preparedPrograms:8});
+    const abort=new AbortController();const pending=prepareNativeWorldPrograms(host,undefined,{signal:abort.signal});
+    const [canceled]=session.programRequests();abort.abort(new Error('cancel preparation'));
+    await assert.rejects(pending,/cancel preparation/);assert.equal(session.programResult(canceled.id,8),false);
+    const retry=prepareNativeWorldPrograms(host);const [request]=session.programRequests();
+    assert.equal(session.programResult(request.id,8),true);assert.deepEqual(await retry,{preparedPrograms:8});
+  }finally{await session.close();}
+});
 test('portable hosts decline advanced worlds unless the profile is explicitly enabled',async()=>{
   const session=createHarmonySession(openGame);
   try { await assert.rejects(session.ready,/advanced World3D/); }

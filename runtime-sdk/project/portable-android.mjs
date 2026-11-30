@@ -5,6 +5,7 @@ import { createPortableRasterGlyphs } from './portable-android-text.mjs';
 import { createPlayerRaster } from './player-raster.mjs';
 import { createPortableImages } from './portable-images.mjs';
 import { base64 } from '../scene/commands.mjs';
+import {readAndroidViewport,waitAndroidViewport} from './portable-viewport.mjs';
 
 const nativeServices = [
   'saveRead', 'saveWrite', 'saveRemove',
@@ -34,9 +35,14 @@ function androidImages(native,signal) {
 }
 
 /** Export a portable game through the Android player bridge. Legacy archives keep EGR2. */
-export function createAndroidPortableProject({width,height,openGame},native) {
+export function createAndroidPortableProject({width,height,openGame,dynamicViewport=false},native) {
   if (!dimension(width) || !dimension(height) || typeof openGame !== 'function' || !native)
     throw new TypeError('Invalid Android portable project');
+  if(typeof dynamicViewport!=='boolean')throw TypeError('Invalid Android dynamic viewport option');
+  if(dynamicViewport)readAndroidViewport(native,{allowPending:true});
+  else if(native.projectViewportVersion?.()===1)throw Error('Android dynamicViewport manifest and game definition differ');
+  let viewport;
+  const viewportService=Object.freeze({get current(){return viewport;}});
   const resident = new Set();
   const bridge = {
     upload(slot,w,h,data) {
@@ -54,11 +60,18 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       return true;
     }
   };
+  const compressedVersion=typeof native.worldCompressedEtc2Version==='function'?native.worldCompressedEtc2Version():0;
+  const compressedEtc2=Number.isInteger(compressedVersion)&&compressedVersion>=1&&typeof native.pageEtc2==='function';
+  if(compressedEtc2)bridge.uploadEtc2=(slot,data)=>{
+    const bytes=new Uint8Array(data),encoded=typeof bytes.toBase64==='function'?bytes.toBase64():base64(bytes);
+    if(native.pageEtc2(slot,encoded)!==true)return false;resident.add(slot);return true;
+  };
   for (const key of nativeServices) {
     if (typeof native[key] === 'function') bridge[key] = (...args) => native[key](...args);
   }
   if (audioServices.every(key => typeof native[key] === 'function')) {
     for (const key of audioServices) bridge[key] = (...args) => native[key](...args);
+    if(native.audioLimiterVersion?.()===1&&typeof native.audioLimiter==='function')bridge.audioLimiter=(...args)=>native.audioLimiter(...args);
   }
   if (hostServices.every(key => typeof native[key] === 'function')) {
     for (const key of hostServices) bridge[key] = (...args) => native[key](...args);
@@ -84,6 +97,18 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   const composableReflection=composableWorld3D && composableVersion>=6;
   const composablePost=composableWorld3D && composableVersion>=7;
   const composableSamplers=composableWorld3D && composableVersion>=8;
+  const composableAdvancedTransparency=composableWorld3D && composableVersion>=9;
+  const hookVersion=typeof native.worldComposableGlslHooksVersion==='function'?native.worldComposableGlslHooksVersion():0;
+  const composableGlslHooks=composableWorld3D&&Number.isInteger(hookVersion)&&hookVersion>=1;
+  const composableTiledLights=composableWorld3D && composableVersion>=10;
+  const composableLargeInstances=composableWorld3D&&composableVersion>=12;
+  const composableHdrInstances=composableLargeInstances;
+  const segmentVersion=typeof native.worldSegmentedGeometryVersion==='function'?native.worldSegmentedGeometryVersion():0;
+  const segmentedGeometry=composableWorld3D&&Number.isInteger(segmentVersion)&&segmentVersion>=1;
+  const composableSsao=composablePost && composableVersion>=11;
+  const composableCustomPost=composableSsao;
+  const scaleVersion=typeof native.worldSceneScaleVersion==='function'?native.worldSceneScaleVersion():0;
+  const composableSceneScale=composablePost&&scaleVersion===1;
   const sharedGameCapabilities = [
     ...(worldVersion >= 5 || instancedWorld3D ? ['world3d','world3d.residentGeometry'] : []),
     ...(worldVersion >= 5 ? ['world3d.skinning'] : []),
@@ -92,18 +117,22 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     ...(worldVersion >= 8 ? ['world3d.transparent'] : []),
     ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
-    ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor'] : [])
+    ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor',
+      ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[]),
+      ...(native.windowControlsVersion?.()===1?['host.windowControls','input.keyboard']:[])] : [])
   ];
-  const scene = createPortableScene(bridge,host => {
+  const scene = createPortableScene(bridge,async host => {
+    if(dynamicViewport)viewport=await waitAndroidViewport(native,host.signal);
     const raster = createPlayerRaster(native,host.signal);
     const images = androidImages(native,host.signal);
     return openGame(withSharedGameMedia(host,{
       ...(raster && {raster,text:createPortableRasterGlyphs(raster,host.signal)}),
-      ...(images && {images})
+      ...(images && {images}),
+      ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{advanced2D:advanced,alphaMask,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,sharedGameCapabilities});
-  let opening, retirement, stopped = false, ready = false, tick = 0;
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,segmentedGeometry,sharedGameCapabilities});
+  let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch;
 
   function retire() {
     if (!retirement) {
@@ -133,7 +162,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       if (stopped) return Promise.reject(new Error('Android portable project closed'));
       opening ??= scene.start().then(async layout => {
         if (stopped) return;
-        if (layout.width !== width || layout.height !== height) throw new Error('Portable game and project stage dimensions differ');
+        if (!dynamicViewport && (layout.width !== width || layout.height !== height)) throw new Error('Portable game and project stage dimensions differ');
         if (!scene.publish()) throw new Error('Portable atlas publication failed');
         ready = true;
       }).catch(async error => {
@@ -145,10 +174,23 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     },
     frame(_elapsedMs, epoch, previousFrameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
+      if(dynamicViewport) {
+        if(captureEpoch!==undefined&&epoch!==captureEpoch)scene.retireFrame();
+        captureEpoch=epoch;
+        if(Number.isInteger(previousFrameId)&&previousFrameId>=0)scene.confirmFrame(previousFrameId);
+        const candidate=readAndroidViewport(native);
+        if(candidate.revision!==viewport.revision) {
+          if(candidate.revision<viewport.revision)throw Error('Android viewport revision regressed');
+          const previous=viewport;viewport=candidate;
+          try{scene.resize(candidate);}catch(error){viewport=previous;throw error;}
+        }
+      }
       const packet = scene.frame(tick,epoch,previousFrameId);
       tick = (tick + 1) >>> 0;
       return packet;
     },
+    confirmFrame(frameId,epoch) {return dynamicViewport && ready && !stopped &&
+      (epoch===undefined||epoch===captureEpoch) && scene.confirmFrame(frameId);},
     recoverWorldFrame(epoch, frameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
       return scene.recoverWorldFrame(epoch,frameId);
@@ -159,6 +201,15 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     },
     input(event) {
       if (!ready || stopped || !event) return false;
+      if(event.type==='keyDown'||event.type==='keyUp'){
+        if(native.windowControlsVersion?.()!==1||typeof event.code!=='string'||!/^[A-Za-z0-9]{1,32}$/.test(event.code)||
+          typeof event.key!=='string'||event.key.length>16)return false;
+        const sample=Object.freeze({code:event.code,key:event.key,repeat:event.repeat===true,shiftKey:event.shiftKey===true,
+          ctrlKey:event.ctrlKey===true,altKey:event.altKey===true,metaKey:event.metaKey===true});
+        return scene.keyEvent(event.type==='keyDown'?'down':'up',sample);
+      }
+      // A pending physical layout invalidates positional contacts, not key releases.
+      if(dynamicViewport&&readAndroidViewport(native,{allowPending:true})?.revision!==viewport.revision)return false;
       if (event.type==='editorFocus' || event.type==='editorChange') {
         // Editor sessions already carry shared positive IDs, not MotionEvent IDs.
         if (!Number.isInteger(event.id) || event.id<1 || event.id>0x7fffffff ||
@@ -178,7 +229,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     hostResult(id,ok) {
       if (!stopped) scene.hostResult(id,ok);
     },
-    pause() { if (!stopped) scene.pause(); },
+    pause() { if (!stopped) {if(dynamicViewport)scene.retireFrame();scene.pause();} },
     resume() { if (!stopped) scene.resume(); },
     close: retire
   });
@@ -188,4 +239,28 @@ export function installAndroidPortableProject(definition) {
   const project = createAndroidPortableProject(definition,globalThis.EgretNativePlayer);
   globalThis.EgretPlayerProject = project;
   return project;
+}
+
+/** Actual app-owned Android window services, available only on a standalone opted-in Activity. */
+export async function createAndroidNativeWindow(host){
+  if(!host?.sharedGameCapabilities?.includes('host.windowControls')||typeof host.host?.call!=='function')
+    throw new Error('Native standalone window controls unavailable');
+  const call=action=>host.host.call('egret.windowControl',{action},host.signal);
+  const handlers=new Set();let current,serial=Promise.resolve(),refreshing;
+  async function update(action){
+    const reply=await call(action);
+    if(typeof reply?.fullscreen!=='boolean'||typeof reply.matched!=='boolean')throw new Error('Invalid native window status');
+    if(current!==reply.fullscreen){current=reply.fullscreen;for(const fn of handlers)fn(current);}
+    return current;
+  }
+  function enqueue(action){const next=serial.then(()=>update(action));serial=next.catch(()=>{});return next;}
+  await enqueue('status');
+  if(host.signal?.aborted)throw host.signal.reason;
+  host.signal?.addEventListener('abort',()=>handlers.clear(),{once:true});
+  return Object.freeze({fullscreen:()=>current,toggleFullscreen:()=>enqueue('toggle'),
+    refresh(){if(!refreshing)refreshing=enqueue('status').finally(()=>{refreshing=undefined;});return refreshing;},
+    onFullscreenChange(fn){if(typeof fn!=='function')throw new TypeError('Expected window observer');host.signal?.throwIfAborted();handlers.add(fn);return ()=>handlers.delete(fn);},
+    async focus(){const result=await call('focus');if(typeof result?.focused!=='boolean')throw new Error('Invalid native focus response');return result.focused;},
+    async reload(){const result=await call('reload');if(result?.accepted!==true)throw new Error('Native reopen refused');return true;}
+  });
 }

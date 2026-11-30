@@ -148,6 +148,18 @@ impl ProjectPipeline {
         true
     }
 
+    /// The first source-bearing frame admits every declared program before the visible draw.
+    pub(crate) unsafe fn prepare_hooks(&mut self,catalog:&crate::world_shader::hooks::HookCatalog)->bool{
+        if self.world.is_none(){self.world=Some(WorldPipeline::create());}
+        self.world.as_mut().is_some_and(|world|world.admit_hooks(catalog))
+    }
+
+    pub(crate) unsafe fn prewarm_world_programs(&mut self,catalog:Option<&crate::world_shader::hooks::HookCatalog>)->Option<usize>{
+        if self.world.is_none(){self.world=Some(WorldPipeline::create());}
+        self.world.as_mut()?.prewarm_programs(catalog)
+    }
+    pub(crate) fn world_program_count(&self)->usize{self.world.as_ref().map_or(0,WorldPipeline::program_count)}
+
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>) -> bool {
@@ -155,15 +167,21 @@ impl ProjectPipeline {
         let shadow_size = world.map_or(0, |scene| scene.lighting.shadow_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
         let post=world.and_then(|scene|scene.post.as_ref());
-        let Some((required, maximum)) = crate::project_target_budget::capacity_with_post_targets(
-            physical, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,&header.effects,batches
+        let depth_post=world.and_then(|scene|scene.depth_post.as_ref());
+        let world_size=match world.and_then(|scene|scene.scene_scale.as_ref()){
+            Some(scale)=>match scale.target(physical){Some(size)=>size,None=>return false},
+            None=>physical,
+        };
+        let scaled=world_size!=physical;
+        let Some((required, maximum)) = crate::project_target_budget::capacity_with_scene_scale(
+            physical,world_size, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,depth_post.is_some_and(|p|p.ssao_active()),&header.effects,batches
         ) else { return false; };
         if let Some(pipeline) = &mut self.world { pipeline.trim_targets(shadow_size,mirror); }
         if self.physical != physical { self.effects.trim(0); }
         else { self.effects.trim(maximum); }
-        self.post.trim(physical,post);
+        self.post.trim(world_size,scaled,post,depth_post);
         if !self.resize(physical, world.is_some()&&post.is_none()) || !self.effects.prepare(physical,required) { return false; }
-        if let Some(plan)=post { if !self.post.prepare(physical,plan) {return false;} }
+        if let Some(plan)=post { if !self.post.prepare(world_size,scaled,plan,depth_post) {return false;} }
         if world.is_some() && self.world.is_none() { self.world = Some(WorldPipeline::create()); }
         // Compile the mapped shader only when a quad or mesh first needs atlas mapping.
         let draw = if header.mapped {
@@ -179,9 +197,10 @@ impl ProjectPipeline {
         glClearColor(decode_srgb(r) as f32 * alpha, decode_srgb(g) as f32 * alpha, decode_srgb(b) as f32 * alpha, alpha);
         if let Some(scene) = world {
             let Some(pipeline) = &mut self.world else { return false; };
+            glViewport(0,0,world_size[0] as i32,world_size[1] as i32);
             glDepthMask(TRUE);
             glClear(COLOR_BUFFER_BIT | DEPTH_BUFFER_BIT);
-            let rendered = pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, &instance_rows, &mut pending_instances,color_target,physical);
+            let rendered = pipeline.draw(scene, pages[0], world_pages, data_pages, &mut pending, &instance_rows, &mut pending_instances,color_target,world_size);
             // Even a refused/missing draw must not leak its blend and depth
             // writes into the HUD or the next clear of this reusable target.
             glDepthMask(TRUE);
@@ -190,10 +209,11 @@ impl ProjectPipeline {
             glFrontFace(CCW);
             glDisable(CULL_FACE);
             if !rendered { return false; }
-            if let Some(plan)=post { if !self.post.resolve(plan,self.target,self.resolve_vao){return false;} }
+            if let Some(plan)=post { if !self.post.resolve(plan,depth_post,self.target,physical,self.resolve_vao){return false;} }
         } else {
             glClear(COLOR_BUFFER_BIT);
         }
+        glViewport(0,0,physical[0] as i32,physical[1] as i32);
         glUseProgram(draw.name);
         glBindVertexArray(vao);
         glUniform2f(draw.size, header.size[0], header.size[1]);

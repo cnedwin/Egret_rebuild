@@ -1,0 +1,5 @@
+{
+  "schemaVersion":1,
+  "files":[{"path":"runtime-sdk/project/native-world3d-helpers.mjs","originRole":"First-party explicit bridge for existing host-independent screen, timing and post descriptor functions; Apache-2.0.","criticalComment":true}],
+  "documents":[]
+}

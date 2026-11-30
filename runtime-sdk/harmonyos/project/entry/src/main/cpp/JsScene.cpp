@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "JsScene.h"
 #include "egret_runtime.h"
+#include "egret_etc2.h"
 #include <mutex>
 #include <stdexcept>
 #include <cstring>
@@ -132,8 +133,16 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_instancing_version())), "publish instancing capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldMixedMaterialsVersion",
                     Number(egret_renderer_world_mixed_materials_version())), "publish mixed-material capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSegmentedGeometryVersion",Number(egret_renderer_world_segmented_geometry_version())),"publish segmented geometry capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldComposableVersion",
                     Number(egret_renderer_world_composable_version())), "publish composable capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldComposableGlslHooksVersion",
+                    Number(egret_renderer_world_composable_glsl_hooks_version())),"publish trusted GLSL capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldCompressedEtc2Version",Number(egret_renderer_world_compressed_etc2_version())),"publish ETC2 capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldProgramPrewarmVersion",
+                    Number(egret_renderer_world_program_prewarm_version())),"publish native program preparation capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSceneScaleVersion",
+                    Number(egret_renderer_world_scene_scale_version())),"publish scene scale capability");
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -201,12 +210,21 @@ int32_t JsScene::ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& app
         if (changes && usage("release")) {
             if (uploading || released[slot]) throw std::runtime_error("Invalid Harmony release order");
             released[slot] = true;
-            const auto status = apply(slot, 0, 0, nullptr, 0, false, false);
+            const auto status = apply(slot, 0, 0, nullptr, 0, false, false,false);
             if (status) return status;
             continue;
         }
         if (uploaded[slot]) throw std::runtime_error("Duplicate Harmony page upload");
         uploading = uploaded[slot] = true;
+        if(usage("compressedEtc2")){
+            void* packet=nullptr;size_t length=0;EgretEtc2Info info{};
+            Require(OH_JSVM_GetArraybufferInfo(env_,Get(page,"data"),&packet,&length),"ETC2 page bytes");
+            if(egret_etc2_page_info(static_cast<const uint8_t*>(packet),length,&info)!=0)throw std::runtime_error("Invalid Harmony ETC2 page");
+            const size_t charge=static_cast<size_t>(info.width)*info.height*4;
+            if(charge>MAX_ATLAS_BYTES-total)throw std::runtime_error("Invalid Harmony ETC2 atlas budget");
+            total+=charge;const auto status=apply(slot,info.width,info.height,static_cast<const uint8_t*>(packet),length,(info.roles&1)!=0,(info.roles&2)!=0,true);
+            if(status)return status;continue;
+        }
         const uint32_t w = Unsigned(Get(page, "width")), h = Unsigned(Get(page, "height"));
         const bool worldColor = usage("worldColor"), worldData = usage("worldData");
         void* data = nullptr;
@@ -216,7 +234,7 @@ int32_t JsScene::ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& app
             !data || length != static_cast<size_t>(w) * h * 4 || length > MAX_PAGE_BYTES ||
             length > MAX_ATLAS_BYTES - total) throw std::runtime_error("Invalid Harmony page");
         total += length;
-        const auto status = apply(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData);
+        const auto status = apply(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData,false);
         if (status) return status;
     }
     return 0;
@@ -246,7 +264,7 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
     uint32_t count = 0, target = 0, flags = 0, previous = 0;
     uint8_t streamedFormat = 0;
     const auto headerStatus = DrawBuffer(packet, [&](const uint8_t* bytes, size_t length) {
-        if (std::memcmp(bytes, "E3G1", 4) == 0) return 1;
+        if (std::memcmp(bytes, "E3G1", 4) == 0 || std::memcmp(bytes,"E3G2",4)==0) return 1;
         if (recoveryFormat && (std::memcmp(bytes, "E3D", 3) || bytes[3] != recoveryFormat ||
                                Word(bytes + 4) != frameId)) return 1;
         if (std::memcmp(bytes, "E3D7", 4) != 0 && std::memcmp(bytes, "E3D9", 4) != 0 &&
@@ -257,7 +275,8 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
         flags = Word(bytes + 160);
         previous = Word(bytes + 164);
         count = Word(bytes + 168);
-        if (count > 64 || flags > 3 || (recoveryFormat && flags != resetFlags)) return 1;
+        const bool segmented=streamedFormat=='B'&&(flags&4u)!=0;
+        if (count > (segmented?128u:64u) || flags > (segmented?7u:3u) || (recoveryFormat && flags != resetFlags)) return 1;
         return count ? 0 : draw(bytes, length);
     });
     if (headerStatus || !count) return headerStatus;
@@ -269,7 +288,8 @@ int32_t JsScene::DrawSequence(JSVM_Value packet, uint32_t epoch, uint32_t frameI
         const JSVM_Value args[] = { Number(epoch), Number(target), Number(ordinal) };
         const auto status = DrawBuffer(Call("EgretHarmonyWorldGeometryBatch", args, 3),
             [&](const uint8_t* bytes, size_t length) {
-                if (length < 24 || std::memcmp(bytes, "E3G1", 4) || Word(bytes + 4) != target ||
+                const bool segmented=streamedFormat=='B'&&(flags&4u)!=0;
+                if (length < (segmented?36u:24u) || std::memcmp(bytes, segmented?"E3G2":"E3G1", 4) || Word(bytes + 4) != target ||
                     Word(bytes + 8) != ordinal || Word(bytes + 12) != count) return 1;
                 return draw(bytes, length);
             });
@@ -310,6 +330,30 @@ std::vector<HarmonyAssetRead> JsScene::ReadRequests(uint32_t capacity) {
         result.push_back({ Unsigned(Get(job, "id")), Text(Get(job, "resource")) });
     }
     return result;
+}
+
+bool JsScene::HasProgramPreparation(){
+    Scope active(*this);
+    bool available=false;Require(OH_JSVM_IsFunction(env_,Global("EgretHarmonyProgramRequests"),&available),"program preparation capability");
+    if(!available)return false;
+    uint32_t count=0;Require(OH_JSVM_GetArrayLength(env_,Call("EgretHarmonyProgramRequests"),&count),"program preparation count");
+    if(count>1)throw std::runtime_error("Too many native program preparation requests");
+    return count!=0;
+}
+
+void JsScene::PreparePrograms(const std::function<int32_t(const uint8_t*,size_t)>& prepare){
+    Scope active(*this);
+    JSVM_Value requests=Call("EgretHarmonyProgramRequests");uint32_t count=0;
+    Require(OH_JSVM_GetArrayLength(env_,requests,&count),"program preparation count");
+    if(count==0)return;
+    if(count!=1)throw std::runtime_error("Too many native program preparation requests");
+    JSVM_Value request;Require(OH_JSVM_GetElement(env_,requests,0,&request),"program preparation request");
+    uint32_t id=Unsigned(Get(request,"id"));void* bytes=nullptr;size_t length=0;
+    Require(OH_JSVM_GetArraybufferInfo(env_,Get(request,"data"),&bytes,&length),"program preparation bytes");
+    if(!id||length>49120||(length&&!bytes))throw std::runtime_error("Invalid native program preparation");
+    const int32_t result=prepare(static_cast<const uint8_t*>(bytes),length);
+    const JSVM_Value reply[]={Number(id),Number(result)};Call("EgretHarmonyProgramResult",reply,2);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_),"program preparation completion");
 }
 
 void JsScene::ReadResult(uint32_t id, const uint8_t* data, size_t length) {
