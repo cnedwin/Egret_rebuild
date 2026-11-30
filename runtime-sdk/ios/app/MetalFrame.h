@@ -21,6 +21,11 @@
 + (BOOL)supportsCompressedEtc2:(id<MTLDevice>)device;
 - (BOOL)uploadEtc2:(NSData *)packet slot:(NSUInteger)slot;
 @property(nonatomic,readonly) NSUInteger residentTexturePayloadBytes;
+@property(nonatomic,readonly) NSUInteger residentLayerBytes,readyLayers,layerBakeCount,layerDrawCalls;
+/// Complete and acknowledge one GPU-only retained layer bake/replacement.
+- (BOOL)bakeLayer:(NSData *)packet error:(NSError **)error;
+/// Retire the exact retained layer revision after previous GPU readers finish.
+- (BOOL)releaseLayer:(NSData *)packet error:(NSError **)error;
 - (BOOL)stageBatch:(NSData *)packet error:(NSError **)error;
 - (void)discardBatches;
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error;

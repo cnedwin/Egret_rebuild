@@ -32,7 +32,7 @@ test('native layer encode retains actual transparent EGR bytes; no placements ke
     assert.equal(Buffer.from(bake).subarray(0,4).toString(),'LBK1');
     assert.equal(word(bake,28),3);assert.equal(bake[43],0);
     assert.deepEqual(bake.subarray(24),encodeProjectFrame(f.frame,3,new Map()));
-    const foreground=encodeProjectFrame(f.frame,19,new Map());assert.equal(encodeLayerFrame(foreground,[]),foreground);
+    const foreground=encodeProjectFrame({...f.frame,clearAlpha:1,outputAlpha:'opaque'},19,new Map());assert.equal(encodeLayerFrame(foreground,[]),foreground);
     const frame=encodeLayerFrame(foreground,[{id:9,revision:3,x:-2,y:1,width:8,height:8,
       effect:{bounds:{x:0,y:0,width:2,height:2},multiply:[.5,1,1],add:[0,.2,0]}}]);
     assert.equal(Buffer.from(frame).subarray(0,4).toString(),'LFR1');assert.equal(word(frame,12),1);assert.equal(word(frame,24),9);
@@ -53,7 +53,7 @@ test('native ready state follows actual acknowledged update; placement uses late
     assert.throws(()=>cache.setPlacements([{layer,x:0,y:0,width:8,height:8}]),/ready/);
     await layer.update(f.frame);assert.equal(layer.state,'ready');assert.equal(cache.getStatus().residentBytes,256);
     cache.setPlacements([{layer,x:0,y:0,width:8,height:8}]);assert.equal(cache.revision,1);
-    const foreground=encodeProjectFrame(f.frame,2,new Map());
+    const foreground=encodeProjectFrame({...f.frame,clearAlpha:1,outputAlpha:'opaque'},2,new Map());
     deferred=true;const pending=layer.update(f.frame);assert.equal(layer.state,'ready');assert.equal(cache.getStatus().residentBytes,512);
     assert.equal(word(cache.encodePresentation(foreground),28),1);await assert.rejects(layer.update(f.frame),/pending/);
     wait.shift()();await pending;assert.equal(cache.getStatus().residentBytes,256);
@@ -68,7 +68,7 @@ test('failure keeps old pixels and exact immutable recovery; stale ack cannot pu
   const a=adapter({submitBake:async(packet,context)=>park?await new Promise(resolve=>{resume=()=>resolve(ack(context));}):reject?({id:context.id,revision:0,epoch:context.epoch}):ack(context)});
   try{
     const c=a.controller,l=c.createLayer();await l.update(f.frame);
-    c.setPlacements([{layer:l,x:0,y:0,width:8,height:8}]);const foreground=encodeProjectFrame(f.frame,5,new Map());
+    c.setPlacements([{layer:l,x:0,y:0,width:8,height:8}]);const foreground=encodeProjectFrame({...f.frame,clearAlpha:1,outputAlpha:'opaque'},5,new Map());
     reject=true;await assert.rejects(l.update(f.frame),/acknowledgement/);assert.equal(l.state,'ready');assert.equal(word(c.encodePresentation(foreground),28),1);
     reject=false;park=true;const pending=l.update(f.frame);c.invalidate();assert.equal(l.state,'stale');assert.equal(c.getStatus().residentBytes,0);
     await assert.rejects(pending,/epoch|cancelled/);assert.throws(()=>c.encodePresentation(foreground),/ready/);
@@ -117,6 +117,6 @@ test('failed first use retires its empty native ID before another attempt and pe
     await assert.rejects(layer.update(f.frame),/budget/);assert.equal(cache.getStatus().residentBytes,32*1024*1024);
     assert.throws(()=>cache.setPlacements(Array(1)),/ready/);
     const authored={layer,x:0,y:0,width:1,height:1};cache.setPlacements([authored]);authored.x=900;
-    const packet=cache.encodePresentation(encodeProjectFrame(f.frame,9,new Map()));assert.equal(new DataView(packet.buffer).getFloat32(40,true),0);
+    const packet=cache.encodePresentation(encodeProjectFrame({...f.frame,clearAlpha:1,outputAlpha:'opaque'},9,new Map()));assert.equal(new DataView(packet.buffer).getFloat32(40,true),0);
   }finally{await a.controller.close();await f.close();}
 });

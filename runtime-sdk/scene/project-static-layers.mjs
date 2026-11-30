@@ -72,8 +72,9 @@ export function encodeLayerRelease(id,revision){
  * its painter order remain unchanged, and no world packet is reinterpreted. */
 export function encodeLayerFrame(foreground,placements){
   if(!Array.isArray(placements)||placements.length>NATIVE_LAYER_LIMITS.placements)throw refusal('placement budget');
-  frameHeader(foreground,foregroundFormats);
+  const body=frameHeader(foreground,foregroundFormats);
   if(!placements.length)return foreground;
+  if((body.getUint32(16,true)&255)!==255)throw refusal('opaque standalone 2D foreground required');
   const packet=new Uint8Array(HEADER+ROW*placements.length+foreground.byteLength),v=view(packet);
   [LAYER_FRAME,packet.length,foreground.byteLength,placements.length,0,0].forEach((word,i)=>v.setUint32(i*4,word,true));
   for(const [index,item] of placements.entries()){

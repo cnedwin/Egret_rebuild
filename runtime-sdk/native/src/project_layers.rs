@@ -49,7 +49,7 @@ impl LayerDrawFrame {
         if !format(body,bake){return Err(LayerError::Invalid);}
         let (mut vertices,mut batches,mut indices,mut lights)=(Vec::new(),Vec::new(),Vec::new(),Vec::new());
         let header=frame::prepare_lit_frame(body,pages,&mut vertices,&mut batches,&mut indices,&mut lights)?;
-        if !header.project|| (bake&&(header.clear[3]!=0||!header.effects.is_empty()||!indices.is_empty()||
+        if !header.project||(!bake&&header.clear[3]!=255)|| (bake&&(header.clear[3]!=0||!header.effects.is_empty()||!indices.is_empty()||
             !lights.is_empty()||batches.iter().any(|batch|batch.indexed||batch.policy&(ADD|MULTIPLY)!=0))) {
             return Err(LayerError::Invalid);
         }
@@ -166,6 +166,9 @@ impl LayerLedger {
             .chain(self.retired.values().map(|m|m.bytes)).sum()
     }
     pub fn begin(&mut self,bake:&LayerBake,other_texture_bytes:usize)->Result<LayerMeta>{
+        self.begin_with_limit(bake,other_texture_bytes,MAX_TEXTURE_BYTES)
+    }
+    pub fn begin_with_limit(&mut self,bake:&LayerBake,other_texture_bytes:usize,texture_limit:usize)->Result<LayerMeta>{
         let meta=bake.meta;let key=meta.key;
         if let Some(slot)=self.slots.get(&key.id){
             if slot.pending.is_some(){return Err(LayerError::Pending);}
@@ -175,7 +178,7 @@ impl LayerLedger {
             if self.slots.len()>=MAX_HANDLES{return Err(LayerError::Budget);}
         }
         let peak=self.resident_bytes().checked_add(meta.bytes).ok_or(LayerError::Budget)?;
-        if peak>MAX_LAYER_BYTES||other_texture_bytes.checked_add(peak).ok_or(LayerError::Budget)?>MAX_TEXTURE_BYTES||
+        if peak>MAX_LAYER_BYTES||other_texture_bytes.checked_add(peak).ok_or(LayerError::Budget)?>texture_limit.min(MAX_TEXTURE_BYTES)||
             self.ready_count()+self.pending_count()+self.retired.len()>=MAX_REVISIONS{return Err(LayerError::Budget);}
         self.highest_id=self.highest_id.max(key.id);
         let slot=self.slots.entry(key.id).or_default();slot.last_attempt=key.revision;slot.pending=Some(meta);Ok(meta)

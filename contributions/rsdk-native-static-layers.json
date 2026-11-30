@@ -3,6 +3,9 @@
   "files":[
     {"path":"runtime-sdk/scene/project-static-layers.mjs","originRole":"First-party retained native layer protocol and lifecycle planner based on existing Egret browser layer semantics; Apache-2.0.","criticalComment":true},
     {"path":"runtime-sdk/scene/project-static-layers.test.mjs","originRole":"First-party actual shared frame capture and controlled native ownership contract regression; Apache-2.0."},
+    {"path":"runtime-sdk/scene/project-static-layer-fixtures.mjs","originRole":"First-party real capture, authored procedural colors and GPU retained-layer behavior fixture; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/native/src/project_layer_ffi.rs","originRole":"First-party shared decoder adoption and owner-thread Apple retained-layer ABI; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/native/include/egret_layers2d.h","originRole":"First-party retained target ownership ABI; Apache-2.0.","criticalComment":true},
     {"path":"runtime-sdk/native/src/project_layers.rs","originRole":"First-party native nested project-frame validation, precise placement and bounded retained target ownership ledger; Apache-2.0.","criticalComment":true},
     {"path":"knowledge-base/en/docs/rsdk-native-static-layers.md","originRole":"First-party English scoped protocol and evidence record; Apache-2.0."},
     {"path":"knowledge-base/Cns/docs/rsdk-native-static-layers.md","originRole":"First-party Chinese scoped protocol and evidence record; Apache-2.0."}
