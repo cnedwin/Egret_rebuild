@@ -866,5 +866,18 @@
       }
     ],
     "qualification": "Unsigned commercial ARM64 Release HAP; previous separate signing boundary remains. No install."
+  },
+  "appleCI": {
+    "sourceHead": "3b029dca1e9390dd553be7413782dba0a2b9e4a7",
+    "actualMetal": "Apple Paravirtual device; four composable light states (direct fill/point, draw fog, resident/recovery and zero stale light return) passed",
+    "simulator": "iOS simulator job successful",
+    "physical": false,
+    "ciJob": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46382434271/job/141724478149"
+  },
+  "merge": {
+    "pr": 648,
+    "main": "748503a56d71c9d97330b0352a5cc57c4cf33450",
+    "success": 18,
+    "skipped": 3
   }
 }

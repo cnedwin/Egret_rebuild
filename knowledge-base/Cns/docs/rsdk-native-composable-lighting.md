@@ -41,3 +41,5 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 复跑：node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> --shadow。
 
 [设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-shadow-20261130.json)。Windows RTX 5090 GLES3 实际五状态剪裁阴影：完全剪裁投射者与无投射者一致；可见投射者让 334 个受光像素降低至少 10 RGB 级，完整恢复与清除均一致。初始几何 640 字节、实例 64 字节；之后仅材质或阴影变化不重传。Fold7 实际 FPS Release APK：比较像素改变 35,855 个，恢复和清除一致；含阴影的世界绘制 7→10，三角形 189,654→379,300。无阴影短时提交间隔 p95 8.781 ms、有阴影 9.644 ms，不是成对性能验收。Windows WebGL2 与 WebGPU 阴影开关和清除通过；商用 ARM64 HAP 未签名构建成功（9,382,136 字节）。实体 Apple／鸿蒙未验收，不宣称完整 R2 或原生性能优势。
+
+R2 v2 最终 [Apple CI](https://github.com/cnedwin/Egret_rebuild/actions/runs/46382434271/job/141724478149) 在 Apple Paravirtual Metal 通过四状态组合光照及 iOS 模拟器门禁。[#648](https://github.com/cnedwin/Egret_rebuild/pull/648) 已合入；实体 iPhone 未验收。
