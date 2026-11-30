@@ -27,3 +27,29 @@ cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 Use the existing player diagnostics when recording foreground/background, cancellation, gain/pan, repeated cues and close. Actual physical speaker output, Bluetooth, call/audio-focus interruption, route disconnection and broader handset/audio latency qualification remain separate scopes. AAudio API use was independently implemented against the installed NDK declarations and [Android NDK audio lifecycle documentation](https://developer.android.com/ndk/guides/audio/aaudio/aaudio).
 
 The [30 November Fold7 qualification](runtime-sdk-android-parity.md) records PCM counters for all three Lantern act openings, mute and resume, and settled background callbacks. A listener also gave an overall assessment of Act I on that handset. Output route, acoustic latency and idle power were not measured.
+
+## Shared mixer-shaped adapter (Android, iOS and HarmonyOS)
+
+Native games can opt into the existing core mixer through the source module @egret/native-audio. It is available to the three portable project exporters and Android build kit. Browser projects continue to use their existing BrowserAudio backend; native entry points do not import Web Audio.
+
+The native game passes its portable host to createNativeAudio. Supply the original bus names and volumes, optional explicit PCM bank ranges ({path, first, count}), and an optional alias table mapping a retained compressed source path to a separately prepared, declared PCM16 WAV. Use the output's readBytes and readJson when injecting file access into shared game audio logic, and own output.dispose in the game lifetime. The returned output.mixer is the engine's existing mixer, including named buses, gain automation, music crossfades, looping, initial stereo pan, voice limits, completion promises and release. Host lifecycle and frame ticks advance the transport; the original low-level host.audio API is unchanged.
+
+For example, a packaged game's native adapter can use:
+
+    const output = createNativeAudio(host, {
+      volume: 0.87,
+      buses: [{name:'music',volume:0.42},{name:'effects',volume:0.83}],
+      ranges: [{path:'audio/bank.wav',first:100,count:240}],
+      aliases: {'dialogue/open.mp3':'dialogue/open.wav'}
+    });
+    const sound = await output.mixer.decode(await output.readBytes('dialogue/open.mp3'));
+    output.mixer.play(sound,{bus:'effects',pan:-0.3});
+    // At retirement: output.dispose();
+
+Declare both alias files in the project asset manifest and retain a build-time receipt that identifies the compressed inputs, decoder version, output source hashes and PCM sample format. The alias is an explicit prepared representation of the original asset, not a guessed codec conversion. The native backend verifies complete integer mono/stereo PCM16 WAV metadata, reads chunks through the existing cancellable asset service, compares generated cue samples byte-for-byte against only the declared bank ranges, and refuses unknown, altered or expired source bytes. A read is capped at 16 MiB, indexed banks at 16 MiB and source snapshots at 32 MiB/256 entries. Voice admission remains limited to 24 native voices. No extra decoded copy of a bank is uploaded per cue.
+
+A private qualification used unchanged game audio source and palette with 11 original WAV files, eight original MP3 files, all 66 generated Foley cue ranges and hash-verified prepared dialogue PCM. It exercised score changes, UI and positioned battle effects, all eight dialogue lines, mute, game pause, host suspend/resume and disposal against a deterministic native-host contract double. 23 voices were requested, none refused and none retained at close. Public regression fixtures use independently authored synthetic audio; the original source and audio are not redistributed by this repository.
+
+The current native service schedules volume ramps through frame-observed host calls; sample-accurate Web Audio automation and compressor/limiter DSP are not provided. The adapter reports this, even when a browser limiter configuration is supplied. Arbitrary runtime-synthesized PCM, arbitrary codec decoding, dynamic pan/rate, looping from a nonzero offset and independent mixer transport suspension are outside this admission; whole PCM and exact declared ranges are supported. An asynchronous native playback refusal is observable as a voice ending; the adapter does not assert that the platform's file decoder started successfully merely from metadata admission. Native hardware playback quality, auditory equivalence, interruption behavior and device timing require their own device evidence.
+
+The final local qualification passed 35 native-adapter, portable-scene and shared-game Node regressions. All three source exporters assembled the private audio-only fixture; the Android Release APK also built and passed signature verification using the unchanged retained trimmed-V8 AAR (the adapter introduces no native ABI changes). The iOS and HarmonyOS results here are source/bundle preparation only. This fixture was neither installed on a phone nor a complete native game; neither an audible device result nor end-to-end game parity follows from these builds.

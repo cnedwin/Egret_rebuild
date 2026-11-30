@@ -112,6 +112,7 @@ try {
       builder.onResolve({ filter: /^@egret\/native-world3d$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-world3d.mjs') }));
       builder.onResolve({ filter: /^@egret\/(android|native)-player-network$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/network.mjs') }));
       builder.onResolve({ filter: /^@egret\/native-engine-project$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-engine-project.mjs') }));
+      builder.onResolve({filter:/^@egret\/native-audio$/}, () => ({path:path.join(root,'runtime-sdk/project/native-audio.mjs')}));
       builder.onResolve({filter:/^@egret\/native-game$/}, () => ({path:path.join(root,'runtime-sdk/project/shared-game.mjs')}));
       builder.onResolve({filter:/^@egret\/native-assets$/}, () => ({path:path.join(root,'runtime-sdk/project/native-asset-reader.mjs')}));
       builder.onResolve({filter:/^@egret\/native-play3d-session$/}, () => ({path:path.join(root,'runtime-sdk/project/native-play3d-session.mjs')}));

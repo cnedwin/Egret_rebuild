@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK shared native audio mixer adapter",
+    "body": "Reuses the engine's core mixer over the existing native voice services, with named buses, frame-driven gains and music fades, cancellable package reads, prepared PCM aliases and exact bank cue admission. Adds host lifecycle observation across Android, iOS and HarmonyOS exporters. Keeps browser audio unchanged and reports unsupported Web Audio DSP and device-auditory boundaries."
+  },
+  "zh": {
+    "title": "RSDK 共享原生音频混音器适配器",
+    "body": "在既有原生声部服务上复用引擎核心混音器、命名总线、帧驱动增益与音乐淡变、可取消包内资源读取、预处理 PCM 别名和精确音效库范围。为 Android、iOS 和 HarmonyOS 导出器增加宿主生命周期观察，保持浏览器音频不变，明确不支持的 Web Audio DSP 和设备听感验收边界。"
+  }
+}

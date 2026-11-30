@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/native-audio.mjs",
+      "originRole": "First-party native host backend for the existing Egret audio mixer; bounded exact PCM range admission, prepared asset aliases, native voice lifecycle and frame-observed gain automation. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/native-audio.d.ts",
+      "originRole": "First-party declared native audio adapter options, contract and capability limitations. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/native-audio.test.mjs",
+      "originRole": "First-party synthetic PCM fixture with deterministic native service double exercising core mixer behavior, exact range/alias admission, lifecycle, cancellation, refusal and retirement. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

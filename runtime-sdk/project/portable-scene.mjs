@@ -68,6 +68,18 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   const composableGlslHooksAdmitted=composableAdmitted&&composableGlslHooks===true;
   const tiledLightsAdmitted = composableLightingAdmitted && composableTiledLights === true;
   const lifetime = new AbortController();
+  const audioListeners=new Set(),audioTicks=new Set();
+  let audioRetiring=false,audioFailure;
+  const observeAudio=(listeners,listener)=>{
+    if(typeof listener!=='function') throw TypeError('Expected a native audio observer');
+    lifetime.signal.throwIfAborted();
+    listeners.add(listener);return ()=>listeners.delete(listener);
+  };
+  const notifyAudio=state=>{
+    const failures=[];
+    for(const listener of [...audioListeners]) try {listener(state);} catch(error) {failures.push(error);}
+    if(failures.length) throw new AggregateError(failures,'Native audio lifecycle failed');
+  };
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
@@ -91,9 +103,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       ...(ssaoAdmitted ? ['world3d.composableSsao'] : []),
       ...(customPostAdmitted ? ['world3d.composableCustomPost'] : [])
     ]),
-    ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
+    ...(['audioPlay','audioGain','audioStop','audioAlive','audioMaster'].every(key=>typeof bridge[key]==='function') && {audio:Object.freeze({
+      get state() {return audioRetiring||lifetime.signal.aborted?'closed':paused?'suspended':'running';},
+      subscribe:listener=>observeAudio(audioListeners,listener),
+      onTick:listener=>observeAudio(audioTicks,listener),
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
-        return paused || lifetime.signal.aborted ? 0 : bridge.audioPlay(path,first,count,loop,gain,pan);
+        return paused || audioRetiring || lifetime.signal.aborted ? 0 : bridge.audioPlay(path,first,count,loop,gain,pan);
       },
       gain:(id,value)=>!lifetime.signal.aborted && Boolean(bridge.audioGain(id,value)),
       alive:id=>!lifetime.signal.aborted && Boolean(bridge.audioAlive(id)),
@@ -354,6 +369,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       if (paused || closing) return;
       paused = true;
       const failures = [];
+      try { notifyAudio('suspended'); } catch (error) { failures.push(error); }
       try { cancelTouches(); } catch (error) { failures.push(error); }
       try { game?.pause?.(); } catch (error) { failures.push(error); }
       if (failures.length) throw new AggregateError(failures,`${platform} scene pause failed`);
@@ -362,9 +378,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       if (!paused || closing) return;
       game?.resume?.();
       paused = false;
+      notifyAudio('running');
     },
     frame(index, epoch, previousFrameId) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
+      // A retained rejected capture must not replay audio work for that same tick.
+      if(pendingCapture?.index!==index) for(const listener of [...audioTicks]) listener();
       const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
       // A game may expose a different world as it enters a new scene.
       const world = game.world3D;
@@ -412,7 +431,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       return bridgeBuffer(world.geometryBatch(epoch,frameId,ordinal));
     },
     close() {
-      if (!closing) lifetime.abort();
+      if (!closing && !audioRetiring) {
+        audioRetiring=true;
+        // Let the audio owner stop native voices before invalidating the bridge.
+        try {notifyAudio('closed');} catch(error) {audioFailure=error;}
+        finally {lifetime.abort();}
+      }
       closing ??= Promise.resolve().then(async () => {
         try {
           if (opening) await opening;
@@ -424,7 +448,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
           if (failures.length) throw new AggregateError(failures,`${platform} scene retirement failed`);
           return result;
         } finally {
-          encoder.clear(); resident.clear();
+          encoder.clear(); resident.clear();audioListeners.clear();audioTicks.clear();
           layout = atlas = pendingCapture = game = undefined;
         }
       });
