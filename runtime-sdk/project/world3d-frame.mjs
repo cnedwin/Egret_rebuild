@@ -163,7 +163,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     reject('unlit material requires base-color inputs');
   if (blended && (!allowTransparent || (!composableAdvancedTransparency && m.depthWrite) || typeof m.depthWrite!=='boolean' || mesh.castShadow ||
       !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || m.softness))
-    reject('unsupported transparent material (requires opt-in, enabled depth policy and castShadow=false)');
+    reject('unsupported transparent Standard material (requires opt-in, enabled depth policy and castShadow=false)');
   if (
     (m.shading !== 'standard' && !(composable && m.shading==='unlit')) ||
     (m.side !== 'front' && m.side !== 'double') ||

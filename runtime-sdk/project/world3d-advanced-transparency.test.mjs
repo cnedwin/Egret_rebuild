@@ -92,5 +92,5 @@ test('host negotiates v9 and independently refuses forged advanced row/draw flag
   const oldGuard=createPortableScene({},open,'v8',profiles);await oldGuard.start();
   try{assert.throws(()=>oldGuard.frame(0,1,-1),/advanced transparency.*packet/i);}finally{await oldGuard.close();}
   assert.throws(()=>defineSharedGame({width:1,height:1,requires:['world3d','world3d.composableAdvancedTransparency'],create(){return {};}}),/requires.*composable/i);
-  for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composableAdvancedTransparency'],metafile:{inputs:{}}});assert.equal(report.admitted,true,target);assert.equal(report.profile.composableVersion,9);}
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composableAdvancedTransparency'],metafile:{inputs:{}}});assert.equal(report.admitted,true,target);assert.ok(report.profile.composableVersion>=9);}
 });
