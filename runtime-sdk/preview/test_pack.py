@@ -94,6 +94,9 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertEqual("runtime-sdk/android/player/build-aar.mjs" in members, target == "android")
                     self.assertEqual("runtime-sdk/android/src/audio_jni.c" in members, target == "android")
                     self.assertIn("runtime-sdk/project/portable-run-raster.mjs", members)
+                    self.assertIn("runtime-sdk/project/editor-mailbox.mjs", members)
+                    for item in ("NativeTextEditor.h", "NativeTextEditor.m", "NativeEditorCheck.m"):
+                        self.assertEqual("runtime-sdk/ios/app/" + item in members, target == "ios")
                     for item in ("raster.mjs", "app/RunRaster.h", "app/RunRaster.m", "app/RunRasterBindings.m"):
                         self.assertEqual("runtime-sdk/ios/" + item in members, target == "ios")
                     self.assertEqual("runtime-sdk/ios/package-game.py" in members, target == "ios")

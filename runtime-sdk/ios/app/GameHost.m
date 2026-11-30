@@ -6,6 +6,7 @@
 #import "RunRaster.h"
 #import "ImageDecoder.h"
 #import "GameAudio.h"
+#import "NativeTextEditor.h"
 #if EGRET_DUEL_DIAGNOSTICS
 #import "StreamDuelCheck.h"
 #endif
@@ -79,6 +80,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 @interface GameHost () <MTKViewDelegate>
 - (BOOL)routeContact:(NSString *)phase contact:(NSObject *)contact point:(CGPoint)point;
 - (void)cancelContacts;
+- (void)queueEditorDrain;
+- (void)drainEditor;
 - (void)beginDiagnostics;
 - (BOOL)verifyResidentWorld:(id<MTLTexture>)target originalPixels:(NSData *)pixels;
 @end
@@ -86,6 +89,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     JSContext *_context;
     AssetReads *_assetReads;
     GameAudio *_audio;
+    EgretNativeTextEditor *_editor;
+    BOOL _editorDrainScheduled, _editorCheckPending;
     id<MTLDevice> _device;
     MetalFrame *_frame;
     EgretTouchSurface *_surface;
@@ -138,10 +143,32 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         _surface.delegate = self;
         [self.view insertSubview:_surface belowSubview:_label];
     }
+    __weak GameHost *owner=self;
+    _editor=[[EgretNativeTextEditor alloc] initWithContainer:self.view
+        event:^(uint32_t request, NSString *type, NSString *text) {
+            GameHost *host=owner;
+            if (host && !host->_closed && !host->_suspended)
+                [host->_context[@"EgretIosScene"] invokeMethod:@"editorNativeEvent" withArguments:@[@(request),type,text]];
+        } result:^(uint32_t request, BOOL confirmed, NSString *text) {
+            GameHost *host=owner;
+            if (host && !host->_closed && !host->_suspended)
+                [host->_context[@"EgretIosScene"] invokeMethod:@"editorResult" withArguments:@[@(request),@(confirmed),text]];
+        }];
     [self openScripts];
 }
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [self queueEditorDrain];
+#if EGRET_DUEL_DIAGNOSTICS
+    if (_ready && _diagnose && !_suspended && !_finished && !_receipt[@"nativeEditor"] &&
+        [NSProcessInfo.processInfo.arguments containsObject:@"--egret-editor-check"])
+        [self beginDiagnostics];
+#endif
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    [_editor focusIfNeeded];
     CGRect r = UIEdgeInsetsInsetRect(self.view.bounds,self.view.safeAreaInsets);
     if (!_surface || _stageSize.width <= 0 || _stageSize.height <= 0) return;
     // UIKit may briefly publish an empty safe area during rotation or scene attachment.
@@ -158,7 +185,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _surface.frame = frame;
 }
 - (BOOL)routeContact:(NSString *)phase contact:(NSObject *)contact point:(CGPoint)point {
-    if (!_ready || _suspended || _closed || _finished || _receipt[@"failure"] || !_surface) return NO;
+    if (!_ready || _suspended || _closed || _finished || _receipt[@"failure"] || !_surface || _editor.active) return NO;
     BOOL down = [phase isEqual:@"down"], terminal = [phase isEqual:@"up"] || [phase isEqual:@"cancel"];
     NSNumber *identity = [_touchIds objectForKey:contact];
     CGSize size = _surface.bounds.size;
@@ -177,12 +204,40 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_touchIds removeAllObjects];
     [_context[@"EgretIosScene"] invokeMethod:@"cancelTouches" withArguments:@[]];
 }
+// The bridge may be called from inside JS. Pull on the next main-queue turn
+// so UIKit focus and cancellation cannot reenter a partly updated mailbox.
+- (void)queueEditorDrain {
+    if (_editorDrainScheduled || _closed) return;
+    _editorDrainScheduled=YES;
+    __weak GameHost *owner=self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        GameHost *host=owner;
+        if (!host) return;
+        host->_editorDrainScheduled=NO;
+        [host drainEditor];
+    });
+}
+- (void)drainEditor {
+    if (_closed || _suspended || _receipt[@"failure"] || !_context || !self.view.window) return;
+    JSValue *scene=_context[@"EgretIosScene"];
+    if (!scene.isObject || [scene[@"editorRequests"] isUndefined]) return;
+    JSValue *result=[scene invokeMethod:@"editorRequests" withArguments:@[]];
+    if (!result.isArray) return;
+    NSArray *jobs=result.toArray;
+    for (id job in jobs)
+        if ([job isKindOfClass:NSDictionary.class] && job[@"options"]) { [self cancelContacts]; break; }
+    [_editor applyRequests:jobs];
+    [_editor focusIfNeeded];
+}
+
 - (void)pauseInput {
+    [_editor retire];
     [_touchIds removeAllObjects];
     [_context[@"EgretIosScene"] invokeMethod:@"pause" withArguments:@[]];
 }
 - (void)resumeInput {
     [_context[@"EgretIosScene"] invokeMethod:@"resume" withArguments:@[]];
+    [self queueEditorDrain];
 }
 - (BOOL)verifyInputRouting {
     // Controlled native bridge exercise with the same coordinate and identity path as UITouch.
@@ -219,6 +274,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [json writeToURL:[dir URLByAppendingPathComponent:@"egret-ios-receipt.json"] atomically:YES];
 }
 - (void)fail:(NSString *)reason {
+    [_editor retire];
     _surface.paused = YES;
     [_audio close];
     _receipt[@"failure"] = reason ?: @"Unknown error";
@@ -281,6 +337,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     JSValue *bridge = [JSValue valueWithNewObjectInContext:_context];
     _context[@"EgretNativePlayer"] = bridge;
     _context[@"EgretApple"] = bridge;
+    bridge[@"textEditorVersion"] = ^uint32_t { GameHost *host=owner; return host && host->_editor ? 1 : 0; };
+    bridge[@"editorWake"] = ^{ [owner queueEditorDrain]; };
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
     bridge[@"worldComposableVersion"] = ^uint32_t { return egret_world3d_composable_version(); };
@@ -495,6 +553,26 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)beginDiagnostics {
 #if EGRET_DUEL_DIAGNOSTICS
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--egret-editor-check"] && !_receipt[@"nativeEditor"]) {
+        if (_editorCheckPending || !self.view.window) return;
+        _editorCheckPending=YES;
+        __weak GameHost *owner=self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            GameHost *host=owner;
+            if (!host || host->_closed) return;
+            host->_editorCheckPending=NO;
+            if (host->_suspended) return;
+            NSDictionary *check=EgretCheckNativeEditor(host.view);
+            host->_receipt[@"nativeEditor"]=check;
+            for (NSString *key in check)
+                if (![key isEqual:@"source"] && ![check[key] isEqual:@YES]) {
+                    [host fail:[@"Controlled UIKit editor check failed: " stringByAppendingString:key]];
+                    return;
+                }
+            [host beginDiagnostics];
+        });
+        return;
+    }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"--egret-yard"]) {
         if (!_device || !CGSizeEqualToSize(_stageSize,CGSizeMake(768,432))) { [self fail:@"Wrong native yard surface"]; return; }
         EgretCheckYardChain(self,_device,^(NSDictionary *result,NSError *error) {
@@ -816,6 +894,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _surface.paused = NO;
 }
 - (void)finishDiagnostic:(NSString *)status {
+    [_editor retire];
     _surface.paused = YES;
 #if EGRET_DUEL_DIAGNOSTICS
     NSDictionary *before=(_receipt[@"streamDuel"] || _receipt[@"yard"]) ? [_frame liveWorldResources] : nil;
@@ -927,6 +1006,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)closeGame {
     if (_closed) return;
     _closed = YES;
+    [_editor retire];
     [_audio close];
     [_assetReads close];
     _surface.contact = nil;

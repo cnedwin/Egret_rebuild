@@ -49,7 +49,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     composableVersion:1
   };
   const available = [...shared];
-  if (android || harmony) available.push('host.textEditor');
+  available.push('host.textEditor');
   if (android) available.push(...androidEffects);
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');
