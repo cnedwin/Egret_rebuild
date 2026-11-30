@@ -4,6 +4,10 @@ English | [简体中文](../Cns/CHANGELOG.md)
 
 Earlier version labels identify engineering checkpoints. The workspace packages use the private version `0.0.0`, and the host protocol remains 1.0. Subsystem contracts and evidence describe each checkpoint.
 
+## Prepare Unicode regex literals for trimmed Android V8 — 2026-11-30
+
+Lower supported Unicode property escapes from actual bundled regex literals at build time, preserving the original source and standard-host path. The detached Android build kit now retains the exact locked build-only tool closure and its license/data files; focused semantic and offline export verification are recorded separately from the pending rebuilt-game device checks.
+
 ## Egret Engine 7.0.4 release and installation — 2026-11-30
 
 The release guide pins the 7.0.4 browser distributions and modular archives, keeps the previous stable and candidate links, and records the expanded native host, advanced Android graphics and bounded platform-service evidence without claiming complete browser-to-native compatibility.

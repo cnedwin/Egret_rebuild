@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/android/player/build-kit-dependencies.mjs",
+      "originRole": "First-party bounded installed package closure and detached build-kit source selection. Uses unmodified Node filesystem and module-resolution APIs; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/build-kit-dependencies.test.mjs",
+      "originRole": "First-party package identity, bounded regular-file and exact detached Unicode tool execution regressions; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/trimmed-unicode-regex.mjs",
+      "originRole": "First-party Android build-only literal adapter using pinned unmodified Acorn and regexpu-core. External project source remains unchanged; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/trimmed-unicode-regex.test.mjs",
+      "originRole": "First-party Unicode literal lowering, matching equivalence, untouched-source and size-bound regressions; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-trimmed-unicode.md",
+      "originRole": "First-party English Android build preparation contract, exact dependency disclosure and scoped evidence guide; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-trimmed-unicode.md",
+      "originRole": "First-party Chinese Android build preparation contract, exact dependency disclosure and scoped evidence guide; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/rsdk-trimmed-unicode-offline-20261130.json",
+      "originRole": "Sanitized first-party sealed detached build-kit inventory, semantic tests and historical device refusal boundary; no third-party game assets. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-trimmed-unicode.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-trimmed-unicode.md"
+    }
+  ]
+}

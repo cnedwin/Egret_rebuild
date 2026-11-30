@@ -115,7 +115,16 @@ for (const file of ['v8-dependencies.mjs', 'v8-provenance.json', 'src/chunk_base
   'network/src/org/egret/runtime/network/PlayerNetwork.java']) android.add('runtime-sdk/android/' + file);
 for (const file of ['AndroidManifest.xml', 'app-resources.mjs', 'build-aar.mjs', 'bundle-v8.mjs', 'channel-libraries.mjs',
   'compare-release-apks.mjs', 'create-app.mjs', 'export-project.mjs', 'proguard.txt', 'stage-revision.mjs',
-  'sync-debug.mjs', 'v8-profile.mjs']) android.add('runtime-sdk/android/player/' + file);
+  'sync-debug.mjs', 'v8-profile.mjs', 'pack-build-kit.mjs', 'build-kit-dependencies.mjs',
+  'verify-build-kit.mjs', 'handoff.mjs', 'prepare-original5.mjs', 'original5-abi.mjs']) android.add('runtime-sdk/android/player/' + file);
+// The Android source kit can itself assemble a detached offline receiver kit.
+// Build-only Unicode adapters belong to the Android exporter, not game.js.
+android.add('runtime-sdk/project/trimmed-unicode-regex.mjs');
+android.add('tools/egret-migrate/package.json');
+for (const language of ['en','Cns']) {
+  android.add('knowledge-base/'+language+'/docs/android-migration-build-kit.md');
+  android.add('knowledge-base/'+language+'/docs/rsdk-trimmed-unicode.md');
+}
 for (const file of ['legacy-web.mjs', 'legacy-eui.mjs', 'legacy-bones.mjs'])
   android.add('tools/egret-migrate/' + file);
 

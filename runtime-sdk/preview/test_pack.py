@@ -111,6 +111,15 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertFalse(any(name.endswith(".egret-model") for name in members))
                     self.assertIn("runtime-sdk/android/player/v8/project-bootstrap.js", members)
                     self.assertEqual("runtime-sdk/android/player/build-aar.mjs" in members, target == "android")
+                    for file in ("pack-build-kit.mjs", "build-kit-dependencies.mjs", "verify-build-kit.mjs",
+                                 "handoff.mjs", "prepare-original5.mjs", "original5-abi.mjs"):
+                        self.assertEqual("runtime-sdk/android/player/" + file in members, target == "android")
+                    self.assertEqual("runtime-sdk/project/trimmed-unicode-regex.mjs" in members, target == "android")
+                    self.assertEqual("tools/egret-migrate/package.json" in members, target == "android")
+                    for language in ("en", "Cns"):
+                        for file in ("rsdk-trimmed-unicode.md", "android-migration-build-kit.md"):
+                            self.assertEqual("knowledge-base/" + language + "/docs/" + file in members,
+                                             target == "android")
                     self.assertEqual("runtime-sdk/android/src/audio_jni.c" in members, target == "android")
                     self.assertIn("runtime-sdk/project/portable-run-raster.mjs", members)
                     self.assertIn("runtime-sdk/project/editor-mailbox.mjs", members)

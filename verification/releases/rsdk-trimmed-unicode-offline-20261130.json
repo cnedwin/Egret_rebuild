@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "scope": "Android build-time Unicode regex-literal preparation and detached offline receiver kit; no rebuilt-game physical acceptance",
+  "inputBaseline": "058876c89acb5eb625523ac7b9344f547ae0424a",
+  "environment": {
+    "node": "26.7.0",
+    "platform": "win32",
+    "arch": "x64",
+    "esbuild": "0.28.2"
+  },
+  "focused": {
+    "tests": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "oversizedBeforeParseRefused": true,
+    "trimmedAndStandardExporterContrast": true,
+    "detachedDependencyExecution": true,
+    "expandedOutputBoundRefused": true
+  },
+  "inputSourceHashes": [
+    {
+      "path": "package.json",
+      "sha256": "edf6b37aac5629699684fc5c708261d2ab7b8077d33c02db1de83df49148772e"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "7a927f1fbb29821a0c0253fb2680302f95934ee97e08efd4a8626eff218fd7ab"
+    },
+    {
+      "path": "runtime-sdk/project/trimmed-unicode-regex.mjs",
+      "sha256": "8f66579774af9d696ab4906a51b1efd8b494f072831f04c21743ea5609ffdd0b"
+    },
+    {
+      "path": "runtime-sdk/project/trimmed-unicode-regex.test.mjs",
+      "sha256": "f93d30010505171aaca4665207f8ce23b2a54b63135885df479ad326ead7414c"
+    },
+    {
+      "path": "runtime-sdk/android/player/export-project.mjs",
+      "sha256": "6596fc2fafa11b3f769c4a28c9ebbc9fcbadf696f16f7c810b96c32859708fa7"
+    },
+    {
+      "path": "runtime-sdk/android/player/export-project.test.mjs",
+      "sha256": "fec87c4dc9af61f3d449f9b5de6071aa316d93142426679832b4bfe8acf8049e"
+    },
+    {
+      "path": "runtime-sdk/android/player/build-kit-dependencies.mjs",
+      "sha256": "6833f9d5f9cf72d96d0067f4445d470767cf5eb032c9fbe957398dcb80141fe6"
+    },
+    {
+      "path": "runtime-sdk/android/player/build-kit-dependencies.test.mjs",
+      "sha256": "ea88611e3d76c0662b3c7a40e550ee9e9aa6097f289de7a32fb885fd65e1f161"
+    },
+    {
+      "path": "runtime-sdk/android/player/pack-build-kit.mjs",
+      "sha256": "beeaab3c1cff1374b81e61eaa12eb9e9d07b37f45df2b7b82be6e959ef9e6509"
+    },
+    {
+      "path": "runtime-sdk/preview/sources.mjs",
+      "sha256": "a1e19e2de987c5c245bd2155a028d8bb2bcae1de0726dea0acd762d9b99d0ce9"
+    },
+    {
+      "path": "runtime-sdk/preview/test_pack.py",
+      "sha256": "dd2f9e90d12557f1e50deb7630685f27d080aa638b964324688c1c1c20ca35bd"
+    }
+  ],
+  "packages": [
+    {
+      "name": "acorn",
+      "version": "8.19.0",
+      "license": "MIT",
+      "files": 10,
+      "manifestSha256": "04d6fecaafb5e3d20a38fc3b64fed84bb3830a7759a8c00400ebcb87331fec00",
+      "licenses": [
+        {
+          "file": "LICENSE",
+          "sha256": "76a876cf886ff9be2a8b5e2e86514fed06223c8c9f0c1e9ee9606e93841e00b7"
+        }
+      ]
+    },
+    {
+      "name": "jsesc",
+      "version": "3.1.0",
+      "license": "MIT",
+      "files": 6,
+      "manifestSha256": "6127ab2ccfbf576671dcfedcf2a8d97c9bbb3e5e4cff1274b3210b86a97a287c",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    },
+    {
+      "name": "regenerate",
+      "version": "1.5.0",
+      "license": "MIT",
+      "files": 4,
+      "manifestSha256": "db5da85ac89759ce08f7943ae90ae20e4373302c46c0c92c4af44caa41702267",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    },
+    {
+      "name": "regenerate-unicode-properties",
+      "version": "10.3.0",
+      "license": "MIT",
+      "files": 459,
+      "manifestSha256": "d7b0dd742352879710e4ec6689d1509b117069cd5572cb27e71f823b59510dee",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    },
+    {
+      "name": "regexpu-core",
+      "version": "6.5.3",
+      "license": "MIT",
+      "files": 10,
+      "manifestSha256": "3f95bdf579fbd613ac1b54a47da5f210cd9dd40f6e6cbe26c2abe24a8200712e",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    },
+    {
+      "name": "regjsgen",
+      "version": "0.8.0",
+      "license": "MIT",
+      "files": 4,
+      "manifestSha256": "b76227e3ccb271211f63fd9fc299e745f1ba8f113ca877d691477d37eae8eb07",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "21edea5565f8e8d4a0e548fe741b16f7d642afd8dadafa9dbab4232115abe0ec"
+        }
+      ]
+    },
+    {
+      "name": "regjsparser",
+      "version": "0.13.4",
+      "license": "BSD-2-Clause",
+      "files": 6,
+      "manifestSha256": "b3bcc0f1fe1b2bff20c77743672f9b9fcbc6e68dd81c6d32157a010cdcfa13c0",
+      "licenses": [
+        {
+          "file": "LICENSE.BSD",
+          "sha256": "2d65cdba6e67bd7fa9c59070eb3ef5b65490cf1644560eb30c931a1d364009c2"
+        }
+      ]
+    },
+    {
+      "name": "unicode-canonical-property-names-ecmascript",
+      "version": "2.0.1",
+      "license": "MIT",
+      "files": 4,
+      "manifestSha256": "c3f2949edbb3ea0092d5e633e78200165adcd968d377884a72e384e69f57fa18",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    },
+    {
+      "name": "unicode-match-property-ecmascript",
+      "version": "2.0.0",
+      "license": "MIT",
+      "files": 4,
+      "manifestSha256": "a4f8ce77eb26a57a507acdae01dbcb1f08199eace8ecaf480f768e7306a4ad2b",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    },
+    {
+      "name": "unicode-match-property-value-ecmascript",
+      "version": "2.2.1",
+      "license": "MIT",
+      "files": 5,
+      "manifestSha256": "eb149dbbb32a9493efdb25352598dfda8d98cb10423a3f0d24e1573e472a1e34",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    },
+    {
+      "name": "unicode-property-aliases-ecmascript",
+      "version": "2.2.0",
+      "license": "MIT",
+      "files": 4,
+      "manifestSha256": "90063a1e5021fa989e15e168023a5ef6610c8695b84d76ea1a291301dd4e86da",
+      "licenses": [
+        {
+          "file": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ]
+    }
+  ],
+  "detached": {
+    "verifiedKitFiles": 1813,
+    "kitManifestSHA256": "4dde5671b0fa021d309a0e556efe4d0d434a408d8c0b0b873ac1a6535b056816",
+    "gameBytes": 10445,
+    "gameSHA256": "acdef0321d66d6017edd05f880b02864ae8d6791d6f7835fba0874187c257b54",
+    "regexLiterals": 3,
+    "dependencies": [
+      {
+        "name": "acorn",
+        "kitRelative": "node_modules/acorn/dist/acorn.js"
+      },
+      {
+        "name": "regexpu-core",
+        "kitRelative": "node_modules/regexpu-core/rewrite-pattern.js"
+      }
+    ],
+    "guideFiles": 6,
+    "result": {
+      "han": true,
+      "astral": true,
+      "latin": false,
+      "letters": true,
+      "negated": true
+    },
+    "optionalLegacy": true,
+    "optionalSpine": true,
+    "networkInstallation": false,
+    "copiedAarFixture": {
+      "bytes": 17779503,
+      "sha256": "a5077147fcdf137737a4f8d7624964a65ee6db15c2616e46dd3b7e34c6da5a23",
+      "qualification": "Prior native CBR1 QA artifact copied only as pack input; not evidence for a rebuilt game."
+    }
+  },
+  "earlierPhysicalRefusals": [
+    {
+      "representative": "Nezha market",
+      "device": "Galaxy Z Fold7",
+      "stage": "before first game frame",
+      "error": "Invalid property name in character class"
+    },
+    {
+      "representative": "Peach inspector",
+      "device": "Galaxy Z Fold7",
+      "stage": "before first game frame",
+      "error": "Invalid property name in character class"
+    }
+  ],
+  "boundaries": [
+    "No actual rebuilt APK launch in this receipt. Classic copied scripts, dynamic constructors and broader ICU APIs are not lowered.",
+    "No runtime code, ICU binary or original game sources are redistributed by this feature."
+  ]
+}

@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/android-migration-build-kit.md)
 
-A handoff has three parts: the editable game project, a build kit for the customer's operating system and architecture, and the standalone Gradle application. Keep all three in separate directories. The kit contains the built Egret modules, the 2D and World3D player adapters, the supplied player AAR, the exporter and esbuild 0.28.2. The application owns its Activity, application ID, settings, vendor integrations and signing identity.
+A handoff has three parts: the editable game project, a build kit for the customer's operating system and architecture, and the standalone Gradle application. Keep all three in separate directories. The kit contains the built Egret modules, the 2D and World3D player adapters, the supplied player AAR, the exporter and esbuild 0.28.2, plus the pinned build-only Unicode regex preparation closure. See [trimmed V8 Unicode preparation](rsdk-trimmed-unicode.md). The application owns its Activity, application ID, settings, vendor integrations and signing identity.
 
 ## Prepare the kit
 
