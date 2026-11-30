@@ -16,6 +16,7 @@ struct WorldParams {
     uint emissiveMap, occlusionMap, sceneLinear;
     uint mirrorPass;
     float2 reflectionFactors;
+    float4 environment;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
@@ -109,13 +110,13 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
                               texture2d<float> normalMap [[texture(2)]], depth2d<float> shadowDepth [[texture(3)]],
                               texture2d<float> emissionTexture [[texture(4)]], texture2d<float> occlusionTexture [[texture(5)]],
-                              texture2d<float> mirrorTexture [[texture(6)]],
+                              texture2d<float> mirrorTexture [[texture(6)]], texturecube<float> environmentMap [[texture(7)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
                               constant WorldShadowParams &shadow [[buffer(3)]],
                               const device float4 *tiles [[buffer(4)]],
                               sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
                               sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
-                              sampler occlusionSampler [[sampler(5)]]) {
+                              sampler occlusionSampler [[sampler(5)]], sampler environmentSampler [[sampler(7)]]) {
     float4 texel = baseMap.sample(baseSampler, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float alpha = texel.a * in.tint.a;
@@ -144,9 +145,25 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         float3 diffuse = base * (1 - metallic);
         float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(occlusionSampler,in.uv).r,p.occlusionStrength) : 1.0f;
         // Occlusion attenuates indirect illumination only, not sun, fill or point light.
-        result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5)) * occlusion;
+        float3 irradiance=p.ambient.xyz+mix(p.ground.xyz,p.sky.xyz,n.y*0.5+0.5);
+        if(p.environment.x>0.0f)
+            irradiance+=environmentMap.sample(environmentSampler,n,level(p.environment.y)).rgb*p.environment.x;
+        result=diffuse*irradiance*occlusion;
         float3 view=normalize(p.eye.xyz-in.location);
         float roughness=clamp(factors.x,0.045f,1.0f);
+        // Egret's Web PBR indirect lobe: roughness selects the prefiltered
+        // cube level and the same analytical split-sum approximation scales
+        // F0. Declared planar reflection takes the place of specular IBL.
+        if(p.environment.x>0.0f&&p.environment.z==0.0f){
+            float3 reflectedDirection=reflect(-view,n);
+            float nv=max(dot(n,view),0.0f);
+            float3 prefiltered=environmentMap.sample(environmentSampler,reflectedDirection,level(roughness*p.environment.y)).rgb*p.environment.x;
+            float4 r=roughness*float4(-1.0f,-0.0275f,-0.572f,0.022f)+float4(1.0f,0.0425f,1.04f,-0.04f);
+            float a004=min(r.x*r.x,exp2(-9.28f*nv))*r.x+r.y;
+            float2 scaleBias=float2(-1.04f,1.04f)*a004+r.zw;
+            float3 f0=mix(float3(0.04f),base,metallic);
+            result+=prefiltered*(f0*scaleBias.x+scaleBias.y)*occlusion;
+        }
         result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz)*(p.shadowReceiver?moonVisibility(in.location,n,shadow,shadowDepth):1.0f);
         result+=directLight(base,diffuse,roughness,metallic,n,view,lights.fillDirection.xyz,lights.fillColor.xyz);
         for (uint i=0;i<lights.pointCount;i++) {

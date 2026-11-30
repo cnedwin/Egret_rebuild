@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {Mesh3D,Texture3D,isTexturePixels3D} from '@egret/engine/world3d';
+import {validateIblCube} from './world3d-ibl.mjs';
 
 const COLOR = ['map','emissiveMap'];
 const DATA = ['normalMap','metallicRoughnessMap','occlusionMap'];
@@ -32,7 +33,9 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
       if(texture===undefined)return;
       if(!(texture instanceof Texture3D)||texture.isDisposed||texture.colorSpace!==role)
         throw TypeError('Native world texture must be live with its declared color space');
-      const source=texture.source;
+      addSource(texture.source,texture,role);
+    }
+    function addSource(source,owner,role){
       if(!isTexturePixels3D(source)||!Number.isInteger(source.width)||!Number.isInteger(source.height)||
           source.width<1||source.height<1||source.width>4096||source.height>4096||
           source.data.byteLength!==source.width*source.height*4||source.data.byteLength>16*1024*1024)
@@ -45,8 +48,12 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
         used.set(source,item={source,width:source.width,height:source.height,pixels:source.data,
           worldColor:false,worldData:false,versions:new Map()});
       }
-      item.versions.set(texture,texture.version);
+      item.versions.set(owner,owner.version);
       if(role==='srgb')item.worldColor=true;else item.worldData=true;
+    }
+    if(scene.environment!==undefined){
+      const cube=scene.environment,{faces,colorSpace}=validateIblCube(cube);
+      for(const face of faces)addSource(face,cube,colorSpace);
     }
     scene.traverse(node=>{
       check();
@@ -55,8 +62,8 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
         if(material?.isDisposed)throw Error('A disposed native material remains bound to a mesh');
         for(const slot of COLOR)add(material?.[slot],'srgb');
         for(const slot of DATA)add(material?.[slot],'linear');
-        // Reflection targets, environment maps and unsupported material
-        // samplers have their own render contracts, not arbitrary pixel pages.
+        // Reflection targets and unsupported material samplers retain their
+        // independent render contracts; IBL above owns only the authored cube faces.
       }
     });
     return {used,total};

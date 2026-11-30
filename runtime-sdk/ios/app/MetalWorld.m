@@ -22,6 +22,8 @@ typedef struct {
     uint32_t emissiveMap, occlusionMap, sceneLinear;
     uint32_t mirrorPass;
     vector_float2 reflectionFactors;
+    // xyz: combined intensity, maximum mip, exclude IBL specular.
+    vector_float4 environment;
 } WorldParams;
 
 // Keep the light block independent of draw/instance data. SIMD float4s mirror
@@ -71,6 +73,11 @@ static vector_float4 direction(const float value[3]) {
     id<MTLTexture> _depth, _shadowDepth, _emptyShadow, _reflectionColor, _reflectionDepth, _postScene, _postLdr, _postAo;
     uint32_t _reflectionId, _reflectionVersion, _reflectionContentFrame, _pendingReflectionContentFrame;
     BOOL _reflectionValid, _pendingReflection;
+    id<MTLTexture> _environmentCube, _pendingEnvironmentCube, _emptyEnvironment;
+    id<MTLSamplerState> _environmentSampler, _pendingEnvironmentSampler, _emptyEnvironmentSampler;
+    EgretIbl3D _environmentDescriptor, _pendingEnvironmentDescriptor;
+    NSUInteger _environmentCubeAllocations;
+    BOOL _pendingEnvironmentRemoval;
     NSArray<id<MTLTexture>> *_postPyramid;
     id<MTLRenderPipelineState> _postAoPipeline;
     NSUInteger _postTargetAllocations;
@@ -94,6 +101,22 @@ static vector_float4 direction(const float value[3]) {
     vector_float4 white = {1,1,1,1};
     _whiteInstanceColor = [device newBufferWithBytes:&white length:sizeof(white) options:MTLResourceStorageModeShared];
     if (!_rigidPalette || !_whiteInstanceColor) { if (error) *error = worldError(@"Cannot allocate rigid instance bindings"); return nil; }
+    // Metal's shared World function has a cube binding even when indirect
+    // environment lighting is absent. Bind a renderer-owned black cube.
+    MTLTextureDescriptor *empty=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        size:1 mipmapped:NO];
+    empty.storageMode=MTLStorageModeShared;empty.usage=MTLTextureUsageShaderRead;
+    _emptyEnvironment=[device newTextureWithDescriptor:empty];
+    MTLSamplerDescriptor *sampler=[MTLSamplerDescriptor new];
+    sampler.sAddressMode=sampler.tAddressMode=sampler.rAddressMode=MTLSamplerAddressModeClampToEdge;
+    sampler.minFilter=sampler.magFilter=MTLSamplerMinMagFilterNearest;
+    sampler.mipFilter=MTLSamplerMipFilterNotMipmapped;
+    _emptyEnvironmentSampler=[device newSamplerStateWithDescriptor:sampler];
+    if(!_emptyEnvironment||!_emptyEnvironmentSampler){if(error)*error=worldError(@"Cannot bind empty environment cube");return nil;}
+    const uint8_t black[4]={0,0,0,255};
+    for(NSUInteger face=0;face<6;face++)
+        [_emptyEnvironment replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 slice:face
+            withBytes:black bytesPerRow:4 bytesPerImage:4];
     NSURL *url = [NSBundle.mainBundle URLForResource:@"World" withExtension:@"metal.txt"];
     NSString *source = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:error] : nil;
     if (!source) {
@@ -408,6 +431,102 @@ static vector_float4 direction(const float value[3]) {
     [encoder endEncoding];return YES;
 }
 
+- (NSUInteger)environmentCubeCount { return _environmentCube?1:0; }
+- (NSUInteger)environmentCubeAllocations { return _environmentCubeAllocations; }
+- (NSUInteger)environmentCubeBytes {
+    NSUInteger edge=_environmentCube.width,bytes=0;
+    for(NSUInteger level=0;level<_environmentCube.mipmapLevelCount;level++){
+        bytes+=6*edge*edge*4;edge=MAX(1,edge/2);
+    }
+    return bytes;
+}
+- (void)clearEnvironment {
+    _environmentCube=nil;_environmentSampler=nil;
+    _pendingEnvironmentCube=nil;_pendingEnvironmentSampler=nil;_pendingEnvironmentRemoval=NO;
+    memset(&_environmentDescriptor,0,sizeof(_environmentDescriptor));
+    memset(&_pendingEnvironmentDescriptor,0,sizeof(_pendingEnvironmentDescriptor));
+}
+- (void)invalidateEnvironmentPage:(NSUInteger)slot {
+    // Page identities are native publications, not just JavaScript cube
+    // versions. Do not keep stale face owners alive across slot replacement.
+    for(NSUInteger face=0;face<6;face++)
+        if((_environmentCube&&_environmentDescriptor.faces[face]==slot)||
+            (_pendingEnvironmentCube&&_pendingEnvironmentDescriptor.faces[face]==slot)){
+            [self clearEnvironment];return;
+        }
+}
+- (BOOL)environmentMatches:(const EgretIbl3D *)ibl {
+    return ibl&&_environmentCube&&_environmentDescriptor.cube_id==ibl->cube_id&&
+        _environmentDescriptor.cube_version==ibl->cube_version&&_environmentDescriptor.edge==ibl->edge&&
+        _environmentDescriptor.flags==ibl->flags&&!memcmp(_environmentDescriptor.faces,ibl->faces,sizeof(ibl->faces));
+}
+- (BOOL)canPrepareEnvironment:(const EgretIbl3D *)ibl remainingBytes:(NSUInteger)remaining {
+    if(!ibl)return YES;
+    NSUInteger current=self.environmentCubeBytes;
+    if(current>remaining)return NO;
+    if([self environmentMatches:ibl])return YES;
+    NSUInteger edge=ibl->edge,replacement=0;
+    if(!edge||edge>1024||(edge&(edge-1)))return NO;
+    for(;;){
+        replacement+=6*edge*edge*4;
+        if(!(ibl->flags&2)||edge==1)break;
+        edge/=2;
+    }
+    // Earlier command buffers may retain the previous owner while the new
+    // cube is created. Charge both generations, even though only one is cached.
+    return replacement<=remaining-current;
+}
+- (BOOL)prepareEnvironment:(const EgretIbl3D *)ibl
+        pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages
+    dataPages:(NSDictionary<NSNumber *,id<MTLTexture>> *)dataPages
+       command:(id<MTLCommandBuffer>)command error:(NSError **)error {
+    if(!ibl){_pendingEnvironmentRemoval=YES;return YES;}
+    // Every successful native source publication/retirement invalidates the
+    // cube. Stable identity needs neither new lookups nor GPU copy work.
+    if([self environmentMatches:ibl])return YES;
+    BOOL color=(ibl->flags&1)!=0,mips=(ibl->flags&2)!=0;
+    MTLPixelFormat format=color?MTLPixelFormatRGBA8Unorm_sRGB:MTLPixelFormatRGBA8Unorm;
+    NSDictionary<NSNumber *,id<MTLTexture>> *sourcePages=color?pages:dataPages;
+    // Verify actual uploaded role, format and dimensions. A same-numbered
+    // compressed, retired or HUD page cannot substitute for a raw face.
+    for(NSUInteger face=0;face<6;face++){
+        id<MTLTexture> source=sourcePages[@(ibl->faces[face])];
+        if(!source||source.textureType!=MTLTextureType2D||source.pixelFormat!=format||
+            source.width!=ibl->edge||source.height!=ibl->edge){
+            if(error)*error=worldError(@"Required environment face role or extent is missing");return NO;
+        }
+    }
+    // Keep the previously acknowledged cube through a failed candidate.
+    // MetalFrame has already charged both full chains plus source pages.
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:format
+        size:ibl->edge mipmapped:mips];desc.storageMode=MTLStorageModePrivate;desc.usage=MTLTextureUsageShaderRead;
+    id<MTLTexture> cube=[_device newTextureWithDescriptor:desc];
+    MTLSamplerDescriptor *sampler=[MTLSamplerDescriptor new];
+    sampler.sAddressMode=sampler.tAddressMode=sampler.rAddressMode=MTLSamplerAddressModeClampToEdge;
+    sampler.magFilter=(ibl->flags&4)?MTLSamplerMinMagFilterLinear:MTLSamplerMinMagFilterNearest;
+    sampler.minFilter=(ibl->flags&8)?MTLSamplerMinMagFilterLinear:MTLSamplerMinMagFilterNearest;
+    // Web's nearest spatial sampling with mipmaps also interpolates levels.
+    sampler.mipFilter=mips?MTLSamplerMipFilterLinear:MTLSamplerMipFilterNotMipmapped;
+    id<MTLSamplerState> state=[_device newSamplerStateWithDescriptor:sampler];
+    if(!cube||!state){if(error)*error=worldError(@"Cannot allocate native environment cube");return NO;}
+    ++_environmentCubeAllocations;
+    id<MTLBlitCommandEncoder> blit=[command blitCommandEncoder];
+    if(!blit){if(error)*error=worldError(@"Cannot encode environment faces");return NO;}
+    MTLOrigin origin=MTLOriginMake(0,0,0);
+    MTLSize size=MTLSizeMake(ibl->edge,ibl->edge,1);
+    // Both APIs store cube faces in +X,-X,+Y,-Y,+Z,-Z order. The shared
+    // CPU rows match the original Web cube upload, without Y or alpha conversion.
+    for(NSUInteger face=0;face<6;face++)
+        [blit copyFromTexture:sourcePages[@(ibl->faces[face])] sourceSlice:0 sourceLevel:0
+            sourceOrigin:origin sourceSize:size toTexture:cube destinationSlice:face destinationLevel:0 destinationOrigin:origin];
+    if(cube.mipmapLevelCount>1)[blit generateMipmapsForTexture:cube];
+    [blit endEncoding];
+    // Same ordered command as the World pass. Only accepted submissions
+    // publish this immutable GPU cube to later frames.
+    _pendingEnvironmentCube=cube;_pendingEnvironmentSampler=state;
+    _pendingEnvironmentDescriptor=*ibl;
+    return YES;
+}
 - (NSUInteger)meshCount { return _meshes.count; }
 - (NSUInteger)instanceGroupCount { return _instances.count; }
 - (NSUInteger)residentInstanceBytes {
@@ -422,6 +541,16 @@ static vector_float4 direction(const float value[3]) {
 - (NSArray<NSNumber *> *)lastDefinitions { return _lastDefinitions ?: @[]; }
 #endif
 - (void)finishSubmission:(BOOL)accepted {
+    if(_pendingEnvironmentRemoval&&accepted)[self clearEnvironment];
+    _pendingEnvironmentRemoval=NO;
+    if(_pendingEnvironmentCube){
+        if(accepted){
+            _environmentCube=_pendingEnvironmentCube;_environmentSampler=_pendingEnvironmentSampler;
+            _environmentDescriptor=_pendingEnvironmentDescriptor;
+        }
+        _pendingEnvironmentCube=nil;_pendingEnvironmentSampler=nil;
+        memset(&_pendingEnvironmentDescriptor,0,sizeof(_pendingEnvironmentDescriptor));
+    }
     if (_pendingReflection) {
         _reflectionValid = accepted;
         if (accepted) _reflectionContentFrame = _pendingReflectionContentFrame;
@@ -535,7 +664,9 @@ static vector_float4 direction(const float value[3]) {
     if(_depth && (_depth.width!=target.width || _depth.height!=target.height || ((_depth.usage&MTLTextureUsageShaderRead)!=0)!=sampleDepth))_depth=nil;
     const EgretShadow3D *desiredShadow=egret_world3d_get_shadow(decoder);
     if(_shadowDepth && (!desiredShadow || _shadowDepth.width!=desiredShadow->map_size))_shadowDepth=nil;
+    const EgretIbl3D *ibl=egret_world3d_get_ibl(decoder);
     if(![self preparePost:post depthPost:depthPost target:target error:error])return NO;
+    if(![self prepareEnvironment:ibl pages:pages dataPages:dataPages command:command error:error])return NO;
     if ((mixed || composable) && ![self prepareBlendPipeline:NO sceneLinear:sceneLinear error:error]) return NO;
     BOOL mirrorRefresh = reflection && reflection->update;
     if(mirrorRefresh && ![self prepareBlendPipeline:NO sceneLinear:NO error:error])return NO;
@@ -715,6 +846,9 @@ static vector_float4 direction(const float value[3]) {
     [encoder setFragmentTexture:_shadowDepth?:_emptyShadow atIndex:3];
     // The mirror pass binds the fallback, never the texture it renders into.
     [encoder setFragmentTexture:!mirror && reflection ? _reflectionColor : pages[@0] atIndex:6];
+    id<MTLTexture> environment=ibl?(_pendingEnvironmentCube?:_environmentCube):_emptyEnvironment;
+    [encoder setFragmentTexture:environment atIndex:7];
+    [encoder setFragmentSamplerState:(ibl?(_pendingEnvironmentSampler?:_environmentSampler):_emptyEnvironmentSampler) atIndex:7];
     BOOL paletteBound = NO;
     int blendMode = 0;
     uint32_t boundSamplers[5]={UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
@@ -757,6 +891,15 @@ static vector_float4 direction(const float value[3]) {
             return NO;
         }
         params.materialModes = (uint32_t)modes;
+        params.environment=(vector_float4){0,0,0,0};
+        if(ibl){
+            float strength=0;uint32_t flags=0;
+            if(egret_world3d_get_ibl_material(decoder,i,&strength,&flags)){
+                [encoder endEncoding];if(error)*error=worldError(@"Missing environment material descriptor");return NO;
+            }
+            params.environment=(vector_float4){ibl->scene_intensity*strength,(float)(environment.mipmapLevelCount-1),
+                (flags&1)?1.0f:0.0f,0};
+        }
         params.fogEnabled = light && egret_world3d_get_draw_fog(decoder,i) == 1;
         int nextBlend = blend ? ((modes & 4) ? 2 : 1) : 0;
         if (nextBlend != blendMode) {

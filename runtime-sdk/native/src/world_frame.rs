@@ -13,6 +13,9 @@ use reflection::ReflectionPlan;
 #[path = "world_tiled_lights.rs"]
 pub(crate) mod tiled_lights;
 use tiled_lights::TiledLights;
+#[path = "world_ibl.rs"]
+pub(crate) mod ibl;
+use ibl::IblPlan;
 use lighting::Lighting;
 use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
 use crate::world_shader::hooks::{HookCatalog,HookDraw,parse_draws as parse_hook_draws};
@@ -148,6 +151,7 @@ pub(crate) struct WorldFrame<'a> {
     pub post: Option<crate::world_post::WorldPost>,
     pub depth_post: Option<crate::world_depth_post::WorldDepthPost>,
     pub scene_scale: Option<crate::world_post::WorldSceneScale>,
+    pub ibl:Option<IblPlan>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
     pub hook_profile:bool,
@@ -606,12 +610,13 @@ impl<'a> WorldFrame<'a> {
         let auxiliary=&bytes[draw_end..hud_offset];
         let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
         if let Some(env)=envelope.as_ref() {
-            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
+            if (magic==EFFECT_MAGIC && (env.materials.is_some()||env.post.is_some()||env.samplers.is_some()||env.hook_catalog.is_some()||env.hook_draws.is_some()||env.tiled.is_some()||env.depth_post.is_some()||env.scene_scale.is_some()||env.ibl.is_some())) || (composable && ((env.materials.is_none()&&env.reflection.is_none()&&env.post.is_none()&&env.samplers.is_none()&&env.hook_draws.is_none()&&env.tiled.is_none()&&env.ibl.is_none()) || env.catalog.is_some() || env.fragments.is_some() || (env.hook_catalog.is_some()&&env.hook_draws.is_none()))) {return None;}
         }
         let post=match envelope.as_ref().and_then(|v|v.post) {Some(bytes) if clear[3]==255=>Some(crate::world_post::WorldPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let hook_catalog=match envelope.as_ref().and_then(|v|v.hook_catalog){Some(bytes)=>Some(HookCatalog::parse(bytes)?),None=>None};
         let hook_block=envelope.as_ref().and_then(|v|v.hook_draws);
         let scene_scale=match envelope.as_ref().and_then(|v|v.scene_scale) {Some(bytes) if post.is_some()=>Some(crate::world_post::WorldSceneScale::parse(bytes)?),Some(_)=>return None,None=>None};
+        let ibl=match envelope.as_ref().and_then(|v|v.ibl) {Some(bytes) if composable=>Some(IblPlan::parse(bytes,draw_count)?),Some(_)=>return None,None=>None};
         let depth_post=match envelope.as_ref().and_then(|v|v.depth_post) {Some(bytes) if post.is_some()=>Some(crate::world_depth_post::WorldDepthPost::parse(bytes)?),Some(_)=>return None,None=>None};
         let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
         let sampler_rows=match envelope.as_ref().and_then(|v|v.samplers) {Some(bytes)=>Some(parse_sampler_rows(bytes,draw_count)?),None=>None};
@@ -759,6 +764,7 @@ impl<'a> WorldFrame<'a> {
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
         if referenced_groups.len()!=instance_updates.len(){return None;}
+        if ibl.as_ref().is_some_and(|plan|!plan.valid_materials(|i|draws[i].unlit)){return None;}
         let hook_draws=match hook_block{Some(bytes)=>parse_hook_draws(bytes,draws.len(),|i|draws[i].instance_group!=0,lighting.enabled,hook_catalog.as_ref())?,None=>Vec::new()};
         if draws.iter().enumerate().any(|(i,d)|!d.advanced_transparency&&d.albedo.iter().any(|&v|v>1.)&&hook_draws.binary_search_by_key(&i,|h|h.draw).is_err()){return None;}
         // REF1 has independent camera ordering, with a transparent suffix in v6.
@@ -770,6 +776,7 @@ impl<'a> WorldFrame<'a> {
                 if d.lighting_policy&8!=0 || (d.transparent&&!composable) || (!d.transparent&&blended) {return None;}
                 blended|=d.transparent;
             }
+            if ibl.as_ref().is_some_and(|ibl|plan.receivers.iter().any(|r|ibl.materials[r.index].1&1==0)){return None;}
             if plan.receivers.iter().any(|r|{
                 let d=&draws[r.index];
                 d.transparent||d.lighting_policy&8!=0 || (composable && (d.unlit||d.alpha_cutoff.is_some()||d.instance_group!=0))
@@ -782,7 +789,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, segmented_geometry, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, reflection, post, depth_post, scene_scale, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, post, depth_post, scene_scale, ibl, tiled_lights, shader_catalog:None, shader_draws:Vec::new(),
             hook_profile:hook_block.is_some(),hook_catalog,hook_draws,
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
@@ -1447,6 +1454,30 @@ pub(crate) mod tests {
         assert_eq!(resolve_instances(&WorldFrame::parse(&introduce).unwrap(),&shrunken,true),Err(InstanceError::MissingBase));
         let legacy=resident_frame(true,1);
         assert!(resolve_instances(&WorldFrame::parse(&legacy).unwrap(),&grown,false).unwrap().is_empty());
+    }
+
+    pub(crate) fn ibl_fixture(id:u32)->Vec<u8>{
+        let mut frame=instance_fixture(id,None,1,2,0,2,false,0,0);
+        set(&mut frame,0,COMPOSABLE_MAGIC);
+        let mut ibl=Vec::new();
+        for word in [u32::from_le_bytes(*b"IBL1"),68,101,3,2,15,1f32.to_bits(),16,17,18,19,20,21,1,0,2.5f32.to_bits(),0]{ibl.extend(word.to_le_bytes());}
+        let mut aux=Vec::new();for word in [u32::from_le_bytes(*b"WFX1"),(24+ibl.len())as u32,1,0,u32::from_le_bytes(*b"IBL1"),ibl.len()as u32]{aux.extend(word.to_le_bytes());}
+        aux.extend(ibl);
+        let at=frame.len()-24;frame.splice(at..at,aux.clone());set(&mut frame,16,(aux.len()as u32)<<16|1);frame
+    }
+
+    #[test]
+    fn composable_ibl_lane_is_bounded_and_legacy_frames_refuse() {
+        let bytes=ibl_fixture(38);let frame=WorldFrame::parse(&bytes).unwrap();
+        let plan=frame.ibl.as_ref().unwrap();assert_eq!((plan.cube_id,plan.cube_version,plan.edge,plan.flags),(101,3,2,15));
+        assert_eq!(plan.faces,[16,17,18,19,20,21]);assert_eq!(plan.materials,vec![(2.5,0)]);
+        let at=bytes.len()-24-68;
+        for (offset,value) in [(0,0),(4,67),(8,0),(12,0),(16,3),(16,2048),(20,16),(24,f32::NAN.to_bits()),(28,0),(32,256),(52,2),(56,1),(60,17f32.to_bits()),(64,2)]{
+            let mut bad=bytes.clone();set(&mut bad,at+offset,value);assert!(WorldFrame::parse(&bad).is_none(),"offset {offset}");
+        }
+        let mut unlit=bytes.clone();set(&mut unlit,at-24-132+92,16);assert!(WorldFrame::parse(&unlit).is_none());
+        set(&mut unlit,at+60,0);assert!(WorldFrame::parse(&unlit).is_some());
+        let mut legacy=bytes;set(&mut legacy,0,MIXED_MAGIC);assert!(WorldFrame::parse(&legacy).is_none());
     }
 
     #[test]

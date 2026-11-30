@@ -20,7 +20,7 @@ function decodeProgramCatalog(encoded){
 }
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, alphaMask = false, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, alphaMask = false, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -74,7 +74,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     // and explicit prepared-page paths which still work without Segmenter.
     runRasterAvailable:typeof globalThis.Intl?.Segmenter === 'function'
   })), 'HarmonyOS', {
-    advanced2D:true,alphaMask,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,segmentedGeometry,
+    advanced2D:true,alphaMask,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,segmentedGeometry,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
       ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : []),...(nativeProgramPrewarm?['world3d.nativeProgramPrewarm']:[])]
   });

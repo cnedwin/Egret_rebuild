@@ -151,6 +151,8 @@ declare module '@egret/native-world3d' {
     readonly composableSsao?: true;
     readonly composableCustomPost?: true;
     readonly composableSceneScale?:true;
+    /** Native cubemap environment illumination, composable renderer v13. */
+    readonly composableIbl?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -198,6 +200,7 @@ declare module '@egret/native-world3d' {
       composableSsao?:boolean;
       composableCustomPost?:boolean;
       composableSceneScale?:boolean;
+      composableIbl?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

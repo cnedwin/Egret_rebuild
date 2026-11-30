@@ -15,6 +15,8 @@ uniform bool egretMirrorPass;
 uniform bool egretLinearScene;
 uniform vec2 egretReflection;
 uniform highp sampler2D egretReflectionMap;
+uniform highp samplerCube environmentMap;
+uniform vec3 environmentParams; // intensity, highest mip, specular admission
 #ifdef EGRET_SKIN_FRAME
 in highp vec4 tint;
 uniform highp sampler2D metalRoughMap, normalMap;
@@ -132,7 +134,22 @@ void main() {
     vec3 result = base;
     // Unlit shares the same base-color, emission and output mapping as the browser.
     if (materialMode.y < 0.5) {
-    result = diffuse * (ambient + mix(ground, sky, n.y * 0.5 + 0.5)) * occlusion;
+    vec3 irradiance = ambient + mix(ground, sky, n.y * 0.5 + 0.5);
+    if (environmentParams.x > 0.0)
+        irradiance += textureLod(environmentMap,n,environmentParams.y).rgb * environmentParams.x;
+    result = diffuse * irradiance * occlusion;
+    if(environmentParams.x>0.0 && environmentParams.z>0.0){
+        // Same analytical split-sum approximation as the browser Standard
+        // material; explicitly mapped planar reflections suppress this specular lane.
+        vec3 direction=reflect(-v,n);
+        float nv=max(dot(n,v),0.0);
+        vec3 prefiltered=textureLod(environmentMap,direction,roughness*environmentParams.y).rgb*environmentParams.x;
+        vec4 r=roughness*vec4(-1.0,-0.0275,-0.572,0.022)+vec4(1.0,0.0425,1.04,-0.04);
+        float a004=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;
+        vec2 scaleBias=vec2(-1.04,1.04)*a004+r.zw;
+        vec3 f0=mix(vec3(0.04),base,metallic);
+        result+=prefiltered*(f0*scaleBias.x+scaleBias.y)*occlusion;
+    }
     vec3 moon = directLight(base, diffuse, roughness, metallic, n, v, toSun, sun);
 #ifdef EGRET_LIT_FRAME
     result += moon * moonVisibility(n);

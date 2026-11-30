@@ -120,10 +120,10 @@ export const WORLD_FX_MAX_BYTES = 65532;
 
 /** WFX1 is a typed auxiliary region, not a standalone frame. REF1 is bounded planar reflection (v6 in E3DB); MAT1 is composable-v4+ only. */
 export function encodeWorldFx(blocks) {
-  if (!blocks || typeof blocks!=='object' || Object.keys(blocks).some(key=>!['lighting','catalog','fragments','reflection','materials','post','samplers','hookCatalog','hookDraws','tiled','depthPost','sceneScale'].includes(key)))
+  if (!blocks || typeof blocks!=='object' || Object.keys(blocks).some(key=>!['lighting','catalog','fragments','reflection','materials','post','samplers','hookCatalog','hookDraws','tiled','depthPost','sceneScale','ibl'].includes(key)))
     refuse('unsupported World3D effect block');
   const records=[];let length=HEADER;
-  for(const [key,kind] of [['lighting',LIGHTING],['catalog',CATALOG],['fragments',DRAWS],['reflection',REFLECTION],['materials',MATERIALS],['post',POST],['samplers',0x31504d53],['hookCatalog',HOOK_CATALOG],['hookDraws',HOOK_DRAWS],['tiled',0x314c4954],['depthPost',0x31545044],['sceneScale',0x314c5352]]) {
+  for(const [key,kind] of [['lighting',LIGHTING],['catalog',CATALOG],['fragments',DRAWS],['reflection',REFLECTION],['materials',MATERIALS],['post',POST],['samplers',0x31504d53],['hookCatalog',HOOK_CATALOG],['hookDraws',HOOK_DRAWS],['tiled',0x314c4954],['depthPost',0x31545044],['sceneScale',0x314c5352],['ibl',0x314c4249]]) {
     const bytes=Object.hasOwn(blocks,key) ? blocks[key] : undefined;
     if (bytes===undefined) continue;
     if (!(bytes instanceof Uint8Array) || bytes.length<4 || bytes.length%4 || dataView(bytes).getUint32(0,true)!==kind)
