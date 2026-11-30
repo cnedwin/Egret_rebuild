@@ -355,6 +355,16 @@ impl EgretRenderer {
             Err(error) => return error as i32,
         };
         if !header.project && self.batches.iter().any(|b| !self.opaque_pages[b.page]) { return INVALID; }
+        // Resolve all retained HUD identities against this renderer generation before
+        // GPU work. A stale layer cannot express a lost World3D predecessor.
+        let retained=match world.as_ref().and_then(|scene|scene.layer_placements.as_ref()){
+            Some(rows)=>match project_layers::validate_placements(rows,&self.layers.ledger,header.size,[width,height]){
+                Ok(placements)=>Some(placements),
+                Err(LayerError::MissingLayer|LayerError::MissingPage)=>return MISSING_PAGE,
+                Err(_)=>return INVALID,
+            },
+            None=>None,
+        };
         if !self.upload_lights() { return GPU_FAILURE; }
         glBindBuffer(ARRAY_BUFFER, self.buffer);
         let size = self.vertices.len() * size_of::<Vertex>();
@@ -373,9 +383,15 @@ impl EgretRenderer {
                 if !pipeline.prepare_hooks(catalog){return HOOK_COMPILE_FAILED;}
             }
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,None,None) {
+            let previous=self.layers.draw_calls;
+            let count=retained.as_ref().map_or(0,|placements|placements.len() as u32);
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,None,retained.as_deref().map(|placements|(&mut self.layers,placements))) {
+                self.layers.draw_calls=count;
                 0
-            } else { GPU_FAILURE };
+            } else {
+                self.layers.draw_calls=previous;
+                GPU_FAILURE
+            };
         }
         let [r, g, b, a] = header.clear.map(|v| v as f32 / 255.0);
         glClearColor(r, g, b, a);
@@ -398,7 +414,7 @@ fn layer_status(error:LayerError)->i32{
     match error{LayerError::Invalid=>1,LayerError::MissingLayer|LayerError::MissingPage=>2,LayerError::Stale|LayerError::Pending=>3,LayerError::Budget=>4}
 }
 #[no_mangle]
-pub extern "C" fn egret_renderer_project_layer_version()->u32{1}
+pub extern "C" fn egret_renderer_project_layer_version()->u32{2}
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_bake_layer(ptr:*mut EgretRenderer,bytes:*const u8,length:usize)->i32{
     let Some(renderer)=ptr.as_mut()else{return INVALID;};
@@ -760,7 +776,7 @@ unsafe fn draw_packet(
     if !resident { renderer.world_uploads.clear(); }
     if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
-    if result==0&&!frame.starts_with(b"LFR1"){renderer.layers.draw_calls=0;}
+    if result==0&&!matches!(frame.get(..4),Some(b"LFR1"|b"E3DB")){renderer.layers.draw_calls=0;}
     if resident && result != 0 {
         renderer.world_uploads.clear();
         return result; // Previously presented declared geometry is still the valid predecessor.

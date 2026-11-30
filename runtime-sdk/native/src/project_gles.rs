@@ -245,7 +245,12 @@ impl ProjectPipeline {
             glClear(COLOR_BUFFER_BIT);
         }
         glViewport(0,0,physical[0] as i32,physical[1] as i32);
-        if let Some((layers,placements))=retained{if !layers.composite(placements,physical){return false;}}
+        if let Some((layers,placements))=retained{
+            // World post-processing resolves into the physical HUD target before
+            // these premultiplied layers (and before all dynamic overlay draws).
+            if world.is_some(){glBindFramebuffer(FRAMEBUFFER,self.target);}
+            if !layers.composite(placements,physical){return false;}
+        }
         glUseProgram(draw.name);
         glBindVertexArray(vao);
         glUniform2f(draw.size, header.size[0], header.size[1]);
