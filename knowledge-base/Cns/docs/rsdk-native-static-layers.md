@@ -52,12 +52,12 @@
 
 ### Fold7 Android 签名 Release 真机结果（2026-11-30）
 
-Galaxy Z Fold7（SM-F966U1，Android 17）使用裁剪 V8 + GLES3 的公开独立图层服务通过七个游戏状态与一次新物理上下文重叠恢复，修正后 APK SHA-256 为 `e67df863037ddf3d269c24a07dfc988da9f3fa8c57f296e078b54617878fd0a5`。34 个独立自制像素测点最大通道绝对误差 1/255。原始帧与已释放原始纹理页后的帧逐字节相同，两张重叠缓存图层在新的上下文逐字节恢复。捕获 tick 内发起替换，真正收到原生新修订确认后再使用新摆放；最终图层、恢复字节、句柄与纹理页占用均为零。首个私有 QA APK 在启动时报告 `Missing project method start`，修正了遗漏的 portable installer；保留原失败，不将其视为通过。[独立图层脱敏设备记录](../../../verification/devices/rsdk-native-static-layers-fold7-20261130.json)包含两次尝试。
+Galaxy Z Fold7（SM-F966U1，Android 17）使用裁剪 V8 + GLES3 的公开独立图层服务通过七个游戏状态与一次新物理上下文重叠恢复，修正后 APK SHA-256 为 `e67df863037ddf3d269c24a07dfc988da9f3fa8c57f296e078b54617878fd0a5`。34 个独立自制像素测点最大通道绝对误差 1/255。原始帧与已释放原始纹理页后的帧逐字节相同，两张重叠缓存图层在新的上下文逐字节恢复。捕获 tick 内发起替换，真正收到原生新修订确认后再使用新摆放；最终图层、恢复字节、句柄与纹理页占用均为零。首个私有 QA APK 在启动时报告 `Missing project method start`，修正了遗漏的 portable installer；保留原失败，不将其视为通过。[独立图层脱敏设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-static-layers-fold7-20261130.json)包含两次尝试。
 
-单独签名的 E3DB + LFR2 APK SHA-256 `bf66a1befe0231cab0706b7c58e302be1a054b5e5abf785f9dcaa5e7d7fda22d` 通过五个状态与两次新物理上下文恢复，20 个独立像素测点通道误差为零。捕获 tick 内替换达到确认 2，世界后处理不改变 HUD 的预期画面，两次恢复整图逐字节相同。各稳态步骤的累计世界几何桥接流量不增；每个新上下文准确恢复 332 字节、一个几何包，总计 996 字节、三个包，最后缓存图层、恢复量、句柄和纹理页占用归零。初次私有测试脚本误把未采样的诊断零值与先前采样值比较；用同一 APK 更正脚本，改核对真实累计桥接计数与像素。两次尝试均保存在[混合世界脱敏设备记录](../../../verification/devices/rsdk-native-layered-world-fold7-20261130.json)。
+单独签名的 E3DB + LFR2 APK SHA-256 `bf66a1befe0231cab0706b7c58e302be1a054b5e5abf785f9dcaa5e7d7fda22d` 通过五个状态与两次新物理上下文恢复，20 个独立像素测点通道误差为零。捕获 tick 内替换达到确认 2，世界后处理不改变 HUD 的预期画面，两次恢复整图逐字节相同。各稳态步骤的累计世界几何桥接流量不增；每个新上下文准确恢复 332 字节、一个几何包，总计 996 字节、三个包，最后缓存图层、恢复量、句柄和纹理页占用归零。初次私有测试脚本误把未采样的诊断零值与先前采样值比较；用同一 APK 更正脚本，改核对真实累计桥接计数与像素。两次尝试均保存在[混合世界脱敏设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-layered-world-fold7-20261130.json)。
 
 两次均为实体设备注入触控和亮屏解锁记录。这证明 Android 原生 App 流程，不代表真人触控、GPU 计时、Apple/Harmony 手机实测或完整原版游戏一致；保护分支的 Metal 和源码交叉编译门禁仍保留。
 
 ### 与当前渲染器兼容性
 
-在 #655 基线上整合后，只有 LFR1/LFR2 动态前景可使用 EGR8（须同时满足独立 `ui.spineTintScreen`/裁剪配置）；烘焙仍仅支持普通 source-over 矩形及图片，不烘焙双色或屏幕混合。动态批次跨缓存所有者及 FFI 边界时保留真实逐顶点暗色与材质色彩参数。环境贴图立方体与缓存图层共同计入原 GPU 纹理驻留预算，含暂定替换峰值，不能分别占用未扣除的余额。RTX GLES 集成实测保留原 LFR1、LFR2、CBR1 及 Spine 色彩夹具；新自制 EGR8 动态前景搭配缓存普通矩形的夹具在九项操作中验证独立、混合世界和全新上下文三次呈现，12 项独立探针最大通道误差 1，恢复整图逐字节一致，最终缓存图层归零。保护 Metal 夹具使用同样数据。[集成硬件记录](../../../verification/devices/rsdk-native-layer-coded-integrated-20261130.json)。不代表可烘焙屏幕混合或编码 sRGB 的 CBR1 支持 EGR8。
+在 #655 基线上整合后，只有 LFR1/LFR2 动态前景可使用 EGR8（须同时满足独立 `ui.spineTintScreen`/裁剪配置）；烘焙仍仅支持普通 source-over 矩形及图片，不烘焙双色或屏幕混合。动态批次跨缓存所有者及 FFI 边界时保留真实逐顶点暗色与材质色彩参数。环境贴图立方体与缓存图层共同计入原 GPU 纹理驻留预算，含暂定替换峰值，不能分别占用未扣除的余额。RTX GLES 集成实测保留原 LFR1、LFR2、CBR1 及 Spine 色彩夹具；新自制 EGR8 动态前景搭配缓存普通矩形的夹具在九项操作中验证独立、混合世界和全新上下文三次呈现，12 项独立探针最大通道误差 1，恢复整图逐字节一致，最终缓存图层归零。保护 Metal 夹具使用同样数据。[集成硬件记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-layer-coded-integrated-20261130.json)。不代表可烘焙屏幕混合或编码 sRGB 的 CBR1 支持 EGR8。
