@@ -46,6 +46,17 @@ JNIEXPORT jint JNICALL METHOD(projectTintVersionNative)(JNIEnv *env,jclass cls) 
     return (jint)egret_renderer_project_tint_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(projectLayerVersionNative)(JNIEnv *env,jclass cls){
+    return (jint)egret_renderer_project_layer_version();
+}
+JNIEXPORT jint JNICALL METHOD(layerCommand)(JNIEnv *env,jclass cls,jlong handle,jobject packet,jboolean bake){
+    if(!handle||!packet)return -1;
+    void *bytes=(*env)->GetDirectBufferAddress(env,packet);jlong length=(*env)->GetDirectBufferCapacity(env,packet);
+    if(!bytes||length<16||length>24+24+4096*88)return -1;
+    EgretRenderer *renderer=(EgretRenderer *)(intptr_t)handle;
+    return bake?egret_renderer_bake_layer(renderer,bytes,(size_t)length):egret_renderer_release_layer(renderer,bytes,(size_t)length);
+}
+
 JNIEXPORT jint JNICALL METHOD(portableWorldVersionNative)(JNIEnv *env, jclass cls) {
     return (jint)egret_renderer_portable_world_version();
 }

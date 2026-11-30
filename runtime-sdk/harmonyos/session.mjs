@@ -20,7 +20,7 @@ function decodeProgramCatalog(encoded){
 }
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -28,7 +28,9 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   const network = networkEnabled ? createHarmonyNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
   const editor = createHarmonyEditorMailbox((id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event));
   // The renderer owner takes one catalog per native tick, including while opening.
-  const programJobs=new Map();
+  const programJobs=new Map(),layerJobs=new Map();
+  const layersAdmitted=Number.isInteger(projectLayerVersion)&&projectLayerVersion>=1;
+  let hasLayerOwner=false,layerRestore,knownLayerEpoch;
   const scene = createPortableScene({
     ...reads.bridge,
     hostStart(id,action,json) {
@@ -40,8 +42,17 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       if (network) return network.bridge.hostStart(id,action,json);
       throw Object.assign(Error('This player has no channel service'),{name:'NotSupportedError'});
     },
-    hostCancel(id) { programJobs.delete(id); editor.bridge.hostCancel(id); network?.bridge.hostCancel(id); },
-    hostTake(id) {const job=programJobs.get(id);if(job?.response!==undefined){programJobs.delete(id);return job.response;}return editor.bridge.hostTake(id) ?? network?.bridge.hostTake(id); },
+    ...(layersAdmitted&&{hostStartLayer(id,action,data){
+      if(!['egret.layerBake','egret.layerRelease','egret.layerReady'].includes(action)||layerJobs.size>=8||!(data instanceof ArrayBuffer)||
+        data.byteLength<16||data.byteLength>24+24+4096*88)return false;
+      hasLayerOwner=true;
+      // Borrow the exact page changes staged before this native layer job.
+      // The owner uploads them in order on the same EGL thread before bake.
+      const isReady=action==='egret.layerReady';const pages=isReady?[]:published??[];if(!isReady)published=undefined;
+      layerJobs.set(id,{id,ownerOperation:isReady?2:Number(action==='egret.layerBake'),data,pages,epoch:knownLayerEpoch});return true;
+    }}),
+    hostCancel(id) { programJobs.delete(id);layerJobs.delete(id); editor.bridge.hostCancel(id); network?.bridge.hostCancel(id); },
+    hostTake(id) {const layer=layerJobs.get(id);if(layer?.response!==undefined){layerJobs.delete(id);return layer.response;}const job=programJobs.get(id);if(job?.response!==undefined){programJobs.delete(id);return job.response;}return editor.bridge.hostTake(id) ?? network?.bridge.hostTake(id); },
     ...(saves && {
       saveRead: key => JSON.stringify({ value: saves.read(key) }),
       saveWrite: (key, value) => saves.write(key, value),
@@ -74,7 +85,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     // and explicit prepared-page paths which still work without Segmenter.
     runRasterAvailable:typeof globalThis.Intl?.Segmenter === 'function'
   })), 'HarmonyOS', {
-    advanced2D:true,alphaMask,spineTintScreen:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=8&&Number.isInteger(projectTintVersion)&&projectTintVersion>=1,affineClip:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=7&&Number.isInteger(projectClipVersion)&&projectClipVersion>=1,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,segmentedGeometry,
+    advanced2D:true,alphaMask,staticLayers:layersAdmitted,staticLayersWorldHud:layersAdmitted&&projectLayerVersion>=2,spineTintScreen:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=8&&Number.isInteger(projectTintVersion)&&projectTintVersion>=1,affineClip:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=7&&Number.isInteger(projectClipVersion)&&projectClipVersion>=1,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,segmentedGeometry,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
       ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : []),...(nativeProgramPrewarm?['world3d.nativeProgramPrewarm']:[])]
   });
@@ -83,6 +94,28 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     ready: opening,
     programRequests(){return [...programJobs.values()].filter(job=>job.response===undefined);},
     programResult(id,count){const job=programJobs.get(id);if(!job||job.response!==undefined)return false;const ok=Number.isInteger(count)&&count>=8;job.response=ok?JSON.stringify({preparedPrograms:count}):'Native program preparation failed';scene.hostResult(id,ok);return true;},
+    layerRequests(){return [...layerJobs.values()].filter(job=>job.response===undefined);},
+    layerResult(id,status,epoch){
+      const job=layerJobs.get(id);if(!job||job.response!==undefined)return false;
+      const ok=status===0&&Number.isSafeInteger(epoch)&&epoch>=0&&(job.epoch===undefined||job.epoch===epoch);if(ok)knownLayerEpoch=epoch;
+      job.response=ok?JSON.stringify({epoch}):'Native retained layer command refused';scene.hostResult(id,ok);return true;
+    },
+    layerRestoreState(epoch){
+      if(!hasLayerOwner)return 1;
+      if(knownLayerEpoch!==epoch){
+        // Epoch loss retires queued old jobs, before the owner touches the new context.
+        knownLayerEpoch=epoch;
+        for(const job of [...layerJobs.values()])if(job.response===undefined&&job.epoch!==undefined&&job.epoch!==epoch){
+          job.response='Native retained layer owner changed epoch';scene.hostResult(job.id,false);
+        }
+      }
+      if(layerRestore?.epoch!==epoch){
+        const own={epoch,state:0};layerRestore=own;
+        Promise.resolve().then(()=>scene.restoreLayers(epoch)).then(()=>{if(layerRestore===own)own.state=1;},()=>{if(layerRestore===own)own.state=-1;});
+      }
+      return layerRestore.state===1&&!scene.captureReady()?0:layerRestore.state;
+    },
+    confirmLayerFrame:index=>scene.confirmFrame(index),
     readRequests: reads.pull,
     readResult: reads.deliver,
     editorRequests: editor.pull,
@@ -90,11 +123,11 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     editorEvent: editor.event,
     networkRequests: () => network?.pull() ?? [],
     networkResult: (id, ok, text) => network?.deliver(id, ok, text),
-    pages() {
+    pages(freshDevice=true) {
       if (!layout || closing) throw Error('Harmony session unavailable');
       published = [];
       try {
-        if (!scene.publish()) throw Error('Harmony atlas publication failed');
+        if (!scene.publish(freshDevice)) throw Error('Harmony atlas publication failed');
         return published;
       } finally {
         // JSVM holds the returned array for this upload. The session keeps no
@@ -129,7 +162,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     pause() { editor.pause(); scene.pause(); },
     resume() { editor.resume(); scene.resume(); },
     close() {
-      closing ??= scene.close().finally(() => { editor.close();programJobs.clear();layout = undefined; });
+      closing ??= scene.close().finally(() => { editor.close();programJobs.clear();layerJobs.clear();layerRestore=undefined;layout = undefined; });
       return closing;
     }
   });

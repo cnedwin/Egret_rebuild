@@ -219,3 +219,26 @@ fragment float4 filterFragment(float4 position [[position]], texture2d<float,acc
     }
     return c;
 }
+
+// The retained texture already stores linear-premultiplied color in an
+// sRGB attachment. Sampling recovers it directly; never upload/read it back.
+struct LayerParams {float4 rectangle,bounds,multiply,add;float2 viewport;uint hasEffect,reserved;};
+struct LayerVertexOut {float4 position [[position]];float2 uv;};
+vertex LayerVertexOut retainedLayerVertex(uint index [[vertex_id]],constant LayerParams &params [[buffer(0)]]){
+    constexpr float2 corners[6]={float2(0,0),float2(0,1),float2(1,0),float2(1,0),float2(0,1),float2(1,1)};
+    float2 corner=corners[index];
+    float2 at=(params.rectangle.xy+params.rectangle.zw*corner)/params.viewport;
+    // Metal target rows and draw destinations both start at the top.
+    return {float4(at.x*2-1,1-at.y*2,0,1),corner};
+}
+fragment float4 retainedLayerFragment(LayerVertexOut in [[stage_in]],texture2d<float> layer [[texture(0)]],
+    constant LayerParams &params [[buffer(0)]]){
+    constexpr sampler sampleLayer(coord::normalized,address::clamp_to_edge,filter::nearest);
+    float4 color=layer.sample(sampleLayer,in.uv);
+    if(params.hasEffect&&all(in.position.xy>=params.bounds.xy)&&all(in.position.xy<params.bounds.zw)){
+        // Same bounded linear light operation and half-open pixel-center
+        // bounds as Egret Web; coverage must not change.
+        color.rgb=min(color.rgb*params.multiply.rgb+color.a*params.add.rgb,float3(color.a));
+    }
+    return color;
+}

@@ -106,6 +106,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSUInteger _timerGeneration;
     uint32_t _tick;
     uint32_t _rendererEpoch;
+    BOOL _layerOpeningRenderer,_layerSession;
 #if EGRET_DUEL_DIAGNOSTICS
     NSUInteger _streamBatches, _streamBatchBytes, _largestBatch;
     void (^_yardPresented)(NSArray *);
@@ -399,6 +400,19 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"projectClipVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_clip_version()); };
     bridge[@"projectTintVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_tint_version()); };
     bridge[@"projectFrameVersion"] = ^uint32_t { return egret_frame2d_project_tint_version()>=1 ? 8u : egret_frame2d_project_clip_version()>=1 ? 7u : 6u; };
+    // Actual Metal retained target operations. Do not expose the descriptor
+    // capability if this host has no physical/simulated Metal device.
+    bridge[@"projectLayerVersion"]=^uint32_t{GameHost *host=owner;return host&&host->_device?2u:0u;};
+    bridge[@"layerEnsure"]=^BOOL{GameHost *host=owner;return host&&[host ensureLayerRenderer];};
+    bridge[@"layerEpoch"]=^NSUInteger{GameHost *host=owner;return host?host->_rendererEpoch:0;};
+    bridge[@"layerBake"]=^BOOL(JSValue *value){
+        GameHost *host=owner;NSData *packet=bufferData(value,24+24+4096*88);
+        return host&&host->_frame&&packet&&[host->_frame bakeLayer:packet error:NULL];
+    };
+    bridge[@"layerRelease"]=^BOOL(JSValue *value){
+        GameHost *host=owner;NSData *packet=bufferData(value,16);
+        return host&&host->_frame&&packet&&[host->_frame releaseLayer:packet error:NULL];
+    };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {
@@ -582,11 +596,23 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (error) *error = reason;
     return NO;
 }
+- (BOOL)ensureLayerRenderer {
+    if(_closed||_suspended||!_device)return NO;
+    if(_frame){_layerSession=YES;return YES;}
+    NSError *error=nil;++_rendererEpoch;
+    _frame=[[MetalFrame alloc] initWithDevice:_device error:&error];
+    _layerOpeningRenderer=!_ready&&_frame!=nil;
+    if(_frame)_layerSession=YES;return _frame!=nil;
+}
 - (BOOL)restoreRenderer {
     NSError *error = nil;
-    ++_rendererEpoch;
-    _frame = [[MetalFrame alloc] initWithDevice:_device error:&error];
-    if (!_frame || ![[_context[@"EgretIosScene"] invokeMethod:@"publish" withArguments:@[]] toBool]) {
+    BOOL reuse=_layerOpeningRenderer&&_frame!=nil;_layerOpeningRenderer=NO;
+    if(!reuse){++_rendererEpoch;_frame=[[MetalFrame alloc] initWithDevice:_device error:&error];}
+    JSValue *scene=_context[@"EgretIosScene"];
+    BOOL published=_frame&&[[scene invokeMethod:@"publish" withArguments:@[@(!reuse)]] toBool];
+    JSValue *restore=[scene valueForProperty:@"restoreLayersSync"];
+    BOOL layers=published&&(restore.isUndefined||[[scene invokeMethod:@"restoreLayersSync" withArguments:@[@(_rendererEpoch)]] toBool]);
+    if (!published||!layers) {
         [_frame releasePages];
         _frame = nil;
         [self fail:error.localizedDescription ?: @"Could not restore the scene atlas"];
@@ -992,6 +1018,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {}
 - (void)drawInMTKView:(MTKView *)view {
     if (_closed || _suspended || !_ready) return;
+    JSValue *scene=_context[@"EgretIosScene"];
+    if(_layerSession&&![[scene invokeMethod:@"captureReady" withArguments:@[]] toBool])return;
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!drawable) return;
     uint32_t index = _tick++;
@@ -1001,6 +1029,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         [self fail:error.localizedDescription ?: @"Invalid JavaScriptCore frame"];
         return;
     }
+    if(_layerSession)[scene invokeMethod:@"confirmFrame" withArguments:@[@(index)]];
     if (_awaitingPresentation) {
         _awaitingPresentation = NO;
         // The simulator SDK does not expose the device presentation callback. The verifier reads

@@ -14,6 +14,7 @@ import org.json.JSONObject;
 import com.caoccao.javet.interop.V8Host;
 import com.caoccao.javet.interop.V8Runtime;
 import com.caoccao.javet.values.V8Value;
+import com.caoccao.javet.values.primitive.V8ValueBoolean;
 import com.caoccao.javet.values.reference.V8ValueArrayBuffer;
 import com.caoccao.javet.values.reference.V8ValueDataView;
 import com.caoccao.javet.values.reference.V8ValueObject;
@@ -183,6 +184,12 @@ public final class JavetProjectScripts extends ScriptSession {
             long start = timed ? System.nanoTime() : 0;
             try (V8Value frame = retryId < 0 ? game.invoke("frame", elapsedMs, epoch, (double) previousFrame)
                     : game.invoke("recoverWorldFrame", epoch, (double) retryId)) {
+                if(retryId<0&&frame.isNull()){
+                    try(V8Value deferred=game.invoke("takeDeferredLayerFrame")){
+                        if(!(deferred instanceof V8ValueBoolean)||!((V8ValueBoolean)deferred).getValue())throw new IOException("Unexpected deferred native frame");
+                    }
+                    owner.ui.post(()->owner.deferredLayerFrame(epoch));return;
+                }
                 long produced = timed ? System.nanoTime() : 0;
                 byte[] bytes = copyFrame(frame);
                 ByteBuffer header = ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -323,6 +330,16 @@ public final class JavetProjectScripts extends ScriptSession {
     @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
         @V8Function public int projectTintVersion() { return PlayerGpu.projectTintVersion(); }
+        @V8Function public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
+        @V8Function public int projectLayerTransport(){return 2;}
+        @V8Function public boolean hostStartLayer(int id,String action,V8ValueArrayBuffer packet){
+            if(packet==null)return false;
+            ByteBuffer source=packet.getByteBuffer().duplicate();source.clear();
+            if(source.remaining()<16||source.remaining()>WorldProjectPacket.LAYER_WIRE_LIMIT)return false;
+            byte[] owned=new byte[source.remaining()];source.get(owned);
+            return owner.startLayer(id,action,owned,pages.snapshot());
+        }
+        @V8Function public void layerRecoveryReady(int token,boolean success){owner.ui.post(()->owner.layerRecoveryReady(token,success));}
         @V8Function public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @V8Function public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @V8Function public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }

@@ -4,6 +4,7 @@
 #import "MetalProject2D.h"
 #import "egret_frame2d.h"
 #import "egret_etc2.h"
+#import "egret_layers2d.h"
 #import <simd/simd.h>
 #import <math.h>
 #include <string.h>
@@ -14,6 +15,12 @@ static NSError *failure(NSString *reason) {
 static double linear(uint8_t code) {
     double c = code / 255.0;
     return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+static const NSUInteger TextureBudget=64*1024*1024;
+static BOOL hasLayeredWorldHud(NSData *packet){
+    if(packet.length<172||memcmp(packet.bytes,"E3DB",4)!=0)return NO;
+    const uint8_t *bytes=packet.bytes;uint32_t hud=0;memcpy(&hud,bytes+8,4);
+    return hud>=120&&hud<=packet.length-172&&!memcmp(bytes+packet.length-hud,"LFR2",4);
 }
 static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped) {
     NSUInteger bytes = 0;
@@ -40,6 +47,9 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     NSMutableDictionary<NSNumber *,NSNumber *> *_pageCharges;
     NSUInteger _residentBytes;
     NSUInteger _residentGeneration;
+    EgretLayerCache2D *_layerCache;
+    NSMutableDictionary<NSNumber *,id<MTLTexture>> *_layerTextures;
+    NSUInteger _layerBakeCount,_layerDrawCalls,_encodedLayerPlacements,_layerGeneration;
 #if EGRET_DUEL_DIAGNOSTICS
     NSMutableDictionary<NSNumber *,NSNumber *> *_pageVersions;
     NSUInteger _pageSerial;
@@ -128,7 +138,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         || width*height*4 != rgba.length || rgba.length > 16*1024*1024)
         return NO;
     NSUInteger bytes = pageBytes(width,height,worldColor) + (worldData ? pageBytes(width,height,YES) : 0);
-    if (_residentBytes + _world.environmentCubeBytes + bytes > 64*1024*1024) return NO;
+    if (self.residentTexturePayloadBytes + bytes > TextureBudget) return NO;
     id<MTLTexture> replacement = [self texture:rgba width:width height:height mipmapped:worldColor linearData:NO];
     id<MTLTexture> maps = worldData ? [self texture:rgba width:width height:height mipmapped:YES linearData:YES] : nil;
     if (!replacement || (worldData && !maps) ||
@@ -169,7 +179,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretEtc2Info info={0};
     if(slot<1||slot>255||![MetalFrame supportsCompressedEtc2:_device]||egret_etc2_page_info(packet.bytes,packet.length,&info))return NO;
     NSUInteger bytes=info.payload_bytes*((info.roles&1?1:0)+(info.roles&2?1:0));
-    if(_residentBytes+_world.environmentCubeBytes+bytes>64*1024*1024)return NO;
+    if(self.residentTexturePayloadBytes+bytes>TextureBudget)return NO;
     id<MTLTexture> color=info.roles&1?[self etc2Texture:packet info:info linearData:NO]:nil;
     id<MTLTexture> linearData=info.roles&2?[self etc2Texture:packet info:info linearData:YES]:nil;
     if(((info.roles&1)&&!color)||((info.roles&2)&&!linearData)||egret_frame2d_world_only_page(_decoder,(uint32_t)slot,info.roles))return NO;
@@ -183,7 +193,11 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 #endif
     return YES;
 }
-- (NSUInteger)residentTexturePayloadBytes{return _residentBytes+_world.environmentCubeBytes;}
+- (NSUInteger)residentTexturePayloadBytes{return _residentBytes+self.residentLayerBytes+_world.environmentCubeBytes;}
+- (NSUInteger)residentLayerBytes{return egret_layers2d_resident_bytes(_layerCache);}
+- (NSUInteger)readyLayers{return egret_layers2d_ready_count(_layerCache);}
+- (NSUInteger)layerBakeCount{return _layerBakeCount;}
+- (NSUInteger)layerDrawCalls{return _layerDrawCalls;}
 - (NSUInteger)stagedGeometryPayloadBytes {return egret_world3d_staged_geometry_bytes(_worldDecoder);}
 - (NSUInteger)geometryAssemblyPeakBytes {return egret_world3d_geometry_assembly_peak(_worldDecoder);}
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
@@ -254,21 +268,98 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     [_dataPages removeObjectForKey:key];
     return YES;
 }
+// All reads, draws and bakes use the same command queue. An empty trailing
+// command is a real retirement fence even if a background wait previously
+// discarded the most recent command handle. Never block ordinary presentation.
+- (BOOL)waitLayerReaders:(NSError **)error {
+    id<MTLCommandBuffer> fence=[_queue commandBuffer];
+    if(!fence){if(error)*error=failure(@"Cannot enqueue retained-layer retirement fence");return NO;}
+    [self commitCommand:fence];[fence waitUntilCompleted];
+    if(fence.status!=MTLCommandBufferStatusCompleted){if(error)*error=fence.error;return NO;}
+    return YES;
+}
+- (BOOL)bakeLayer:(NSData *)packet error:(NSError **)error {
+    if(error)*error=nil;
+    if(!_layerCache)_layerCache=egret_layers2d_create();
+    if(!_layerTextures)_layerTextures=[NSMutableDictionary new];
+    EgretLayerBake2D bake={0};EgretProjectFrame2D frame={0};
+    int status=egret_layers2d_begin_bake(_layerCache,_decoder,packet.bytes,packet.length,
+        _residentBytes+_world.environmentCubeBytes,TextureBudget,&bake,&frame);
+    if(status){if(error)*error=[NSError errorWithDomain:@"EgretLayer" code:status userInfo:nil];return NO;}
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:bake.width height:bake.height mipmapped:NO];
+    desc.storageMode=MTLStorageModePrivate;desc.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
+    id<MTLTexture> candidate=[_device newTextureWithDescriptor:desc];
+    if(!_project2D&&candidate)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+    id<MTLCommandBuffer> command=candidate&&_project2D?[_queue commandBuffer]:nil;
+    BOOL accepted=command&&[_project2D encode:&frame decoder:_decoder target:candidate loadExistingColor:NO
+        command:command pages:_pages error:error];
+    if(accepted){
+        // Completion rather than mere submission authorizes publication and
+        // releases all earlier GPU readers of the superseded target.
+        [self commitCommand:command];[command waitUntilCompleted];
+        accepted=command.status==MTLCommandBufferStatusCompleted;
+        if(!accepted&&error)*error=command.error?:failure(@"Retained layer bake did not complete");
+    }else if(error&&!*error)*error=failure(@"Cannot allocate or encode retained GPU layer");
+    EgretLayerKey2D retired={0};status=egret_layers2d_finish_bake(_layerCache,bake.key,accepted?1:0,&retired);
+    if(status){if(error)*error=[NSError errorWithDomain:@"EgretLayer" code:status userInfo:nil];return NO;}
+    if(!accepted)return NO;
+    _layerTextures[@(bake.key.id)]=candidate;
+    if(retired.id&&egret_layers2d_complete_retirement(_layerCache,retired)){
+        if(error)*error=failure(@"Retained layer retirement ledger mismatch");return NO;
+    }
+    ++_layerBakeCount;return YES;
+}
+- (BOOL)releaseLayer:(NSData *)packet error:(NSError **)error {
+    if(packet.length!=16||memcmp(packet.bytes,"LRL1",4)){if(error)*error=failure(@"Invalid retained layer release");return NO;}
+    // A refused or never-admitted first use may still explicitly retire its
+    // empty identity. No native target can be resurrected by a late packet.
+    if(!_layerCache)_layerCache=egret_layers2d_create();
+    uint32_t identifier=0;memcpy(&identifier,(const uint8_t *)packet.bytes+8,sizeof(identifier));
+    if(_layerTextures[@(identifier)]&&![self waitLayerReaders:error])return NO;
+    EgretLayerKey2D retired={0};int status=egret_layers2d_release(_layerCache,packet.bytes,packet.length,&retired);
+    if(status){if(error)*error=[NSError errorWithDomain:@"EgretLayer" code:status userInfo:nil];return NO;}
+    if(retired.id){
+        [_layerTextures removeObjectForKey:@(retired.id)];
+        if(egret_layers2d_complete_retirement(_layerCache,retired)){if(error)*error=failure(@"Retained layer retirement ledger mismatch");return NO;}
+    }
+    return YES;
+}
+- (void)resetLayers {
+    ++_layerGeneration;
+    // Context retirement is the one boundary where all revisions can be
+    // invalidated together. Queue commands also retain their own attachments.
+    if(_layerTextures.count)[self waitLayerReaders:NULL];
+    [_layerTextures removeAllObjects];egret_layers2d_reset(_layerCache);_layerDrawCalls=0;
+}
 - (void)releasePages {
+    [self resetLayers];
     [_project2D releaseTargets];
     for(NSNumber *slot in _pageCharges.allKeys)[self releasePage:slot.unsignedIntegerValue];
     _residentBytes = 0;
     [self resetResidency];
 }
 - (void)dealloc {
+    egret_layers2d_destroy(_layerCache);
     egret_world3d_destroy(_worldDecoder);
     egret_frame2d_destroy(_decoder);
 }
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error {
     BOOL isWorld = packet.length >= 4 && !memcmp(packet.bytes,"E3D",3);
+    BOOL hasLayers=(packet.length>=4&&!memcmp(packet.bytes,"LFR1",4))||hasLayeredWorldHud(packet);
+    _encodedLayerPlacements=0;
     if (!isWorld) [self discardBatches];
     id<MTLCommandBuffer> command = [self encode:packet world:isWorld target:target error:error];
+    if(command&&drawable&&hasLayers){
+        NSUInteger generation=_layerGeneration;__weak MetalFrame *weakSelf=self;
+        [command addCompletedHandler:^(id<MTLCommandBuffer> buffer){
+            if(buffer.status!=MTLCommandBufferStatusError)return;
+            dispatch_async(dispatch_get_main_queue(),^{MetalFrame *owner=weakSelf;
+                if(owner&&owner->_layerGeneration==generation)[owner resetLayers];});
+        }];
+    }
     BOOL accepted = command && [self submit:command world:isWorld drawable:drawable error:error];
+    if(accepted)_layerDrawCalls=_encodedLayerPlacements;
     if (isWorld) {
         if (_worldDecoder) egret_world3d_finish_resident(_worldDecoder,accepted ? 1 : 0);
         [_world finishSubmission:accepted];
@@ -293,6 +384,25 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretDecoded3D world = {0};
     // Rust's validated geometry ranges borrow the original input throughout copying to Metal.
     __attribute__((objc_precise_lifetime)) NSData *source = packet;
+    // A retained frame is standalone and validated by the exact committed
+    // layer revision table before any actual render command is encoded.
+    if(!isWorld&&source.length>=4&&!memcmp(source.bytes,"LFR1",4)){
+        EgretProjectFrame2D project={0};const EgretLayerPlacement2D *placements=NULL;size_t count=0;
+        int status=egret_layers2d_decode_frame(_layerCache,_decoder,source.bytes,source.length,
+            (uint32_t)target.width,(uint32_t)target.height,&project,&placements,&count);
+        if(status){if(error)*error=[NSError errorWithDomain:@"EgretLayer" code:status userInfo:nil];return nil;}
+        NSMutableArray<id<MTLTexture>> *textures=[NSMutableArray arrayWithCapacity:count];
+        for(size_t i=0;i<count;i++){
+            id<MTLTexture> layer=_layerTextures[@(placements[i].key.id)];
+            if(!layer||layer==target){if(error)*error=failure(@"Missing or feedback retained layer target");return nil;}
+            [textures addObject:layer];
+        }
+        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+        id<MTLCommandBuffer> command=[_queue commandBuffer];
+        if(!_project2D||!command||![_project2D encode:&project decoder:_decoder target:target loadExistingColor:NO command:command
+            pages:_pages layerTextures:textures layerPlacements:placements layerCount:count error:error])return nil;
+        _encodedLayerPlacements=count;return command;
+    }
     // Standalone advanced UI remains separate; EGR2 keeps the compact quad pipeline.
     if (!isWorld && source.length >= 4 && memcmp(source.bytes,"EGR2",4) != 0) {
         EgretProjectFrame2D project = {0};
@@ -308,13 +418,18 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         return command;
     }
     const EgretProjectFrame2D *projectHUD = NULL;
+    const EgretLayerPlacement2D *layeredHUD=NULL;size_t layeredCount=0;
+    NSMutableArray<id<MTLTexture>> *layeredTextures=nil;
     int status;
     if (isWorld) {
         if (!_worldDecoder) _worldDecoder = egret_world3d_create();
         // Distinct decoder entry points preserve legacy material and HUD limits.
         BOOL mixed = source.length >= 4 && !memcmp(source.bytes,"E3DA",4);
         BOOL composable = source.length >= 4 && !memcmp(source.bytes,"E3DB",4);
-        if (composable)
+        if(composable&&hasLayeredWorldHud(source))
+            status=egret_world3d_decode_composable_layered_resident(_worldDecoder,_decoder,_layerCache,source.bytes,source.length,
+                                      (uint32_t)target.width,(uint32_t)target.height,&world);
+        else if (composable)
             status = egret_world3d_decode_composable_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
         else if (mixed)
@@ -323,7 +438,19 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         else
             status = egret_world3d_decode_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
-        if (!status && composable) projectHUD = egret_world3d_get_project_hud(_worldDecoder);
+        if(!status&&composable){
+            projectHUD=egret_world3d_get_project_hud(_worldDecoder);
+            layeredHUD=egret_world3d_get_layered_hud(_worldDecoder,&layeredCount);
+            if(layeredCount){
+                if(!projectHUD||!layeredHUD){if(error)*error=failure(@"Missing layered World3D HUD descriptor");return nil;}
+                layeredTextures=[NSMutableArray arrayWithCapacity:layeredCount];
+                for(size_t i=0;i<layeredCount;i++){
+                    id<MTLTexture> layer=_layerTextures[@(layeredHUD[i].key.id)];
+                    if(!layer||layer==target){if(error)*error=failure(@"Missing or feedback retained World3D HUD target");return nil;}
+                    [layeredTextures addObject:layer];
+                }
+            }
+        }
         scene = world.hud;
     } else {
         status = egret_frame2d_decode(_decoder,source.bytes,source.length,(uint32_t)target.width,
@@ -373,7 +500,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         // residency budget. The independent World/HUD attachment budget is
         // still enforced by the decoder; neither one substitutes the other.
         if(!_world)return nil;
-        if(![_world canPrepareEnvironment:egret_world3d_get_ibl(_worldDecoder) remainingBytes:64*1024*1024-_residentBytes]){
+        if(![_world canPrepareEnvironment:egret_world3d_get_ibl(_worldDecoder) remainingBytes:TextureBudget-_residentBytes-self.residentLayerBytes]){
             if(error)*error=failure(@"Metal environment cube exceeds texture residency budget");return nil;
         }
         if (![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed composable:composable decoder:_worldDecoder
@@ -382,7 +509,9 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             // The world and every HUD effect share this submission. Begin with
             // load, not clear, so advanced HUDs preserve previously drawn pixels.
             if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
-            if (!_project2D || ![_project2D encode:projectHUD decoder:_decoder target:target loadExistingColor:YES command:command pages:_pages error:error]) return nil;
+            if (!_project2D || ![_project2D encode:projectHUD decoder:_decoder target:target loadExistingColor:YES command:command pages:_pages
+                layerTextures:layeredTextures layerPlacements:layeredHUD layerCount:layeredCount error:error]) return nil;
+            _encodedLayerPlacements=layeredCount;
             return command;
         }
     }

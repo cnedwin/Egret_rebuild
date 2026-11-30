@@ -232,7 +232,23 @@ pub(crate) fn decode_project_with_post(
         Ok(header) => header,
         Err(error) => {project.darks.clear();return error as i32;},
     };
-    let physical = [width, height];
+    publish_project(state,header,[width,height],world_overlay,shadow_size,reflection,post,ssao,output)
+}
+
+/// Adopt one already validated retained-layer nested frame, preserving the
+/// real clip/material/geometry buffers and applying the original target budget.
+pub(crate) fn adopt_layer_frame(state:&mut EgretFrame2D,frame:crate::project_layers::LayerDrawFrame,
+    physical:[u32;2],output:&mut EgretProjectFrame2D)->i32 {
+    *output=EgretProjectFrame2D::default();state.invalidate_project_masks();
+    if physical.iter().any(|n|!(1..=frame::MAX_DIMENSION).contains(n)){return 1;}
+    state.vertices=frame.vertices;state.batches=frame.batches;
+    state.project.indices=frame.indices;state.project.lights=frame.lights;state.project.darks=frame.darks;
+    publish_project(state,frame.header,physical,false,0,None,None,false,output)
+}
+fn publish_project(state:&mut EgretFrame2D,header:frame::Header,physical:[u32;2],world_overlay:bool,
+    shadow_size:u32,reflection:Option<[u32;2]>,post:Option<&crate::world_post::WorldPost>,ssao:bool,
+    output:&mut EgretProjectFrame2D)->i32 {
+    let project=&mut state.project;
     let Some((required, _)) = project_target_budget::capacity_with_depth_post_targets(
         physical, world_overlay, shadow_size, reflection,post,ssao,&header.effects, &state.batches,
     ) else {project.darks.clear();return 1;};
@@ -246,7 +262,7 @@ pub(crate) fn decode_project_with_post(
     project.command_clips.extend(state.batches.iter().map(|batch|batch.clip_id));
     // Neutral old frames keep the old memory/loop path. Only EGR8 publishes
     // the two-color sidecar and one constant-time backend feature descriptor.
-    if &bytes[..4]==b"EGR8"{
+    if header.two_color||state.batches.iter().any(|batch|batch.policy&frame::SCREEN!=0){
         project.tint_modes=u32::from(state.batches.iter().any(|batch|batch.policy&frame::SCREEN!=0))|2*u32::from(header.two_color);
         if header.two_color{project.material_tints.extend(state.batches.iter().map(|batch|batch.tint));}
     }

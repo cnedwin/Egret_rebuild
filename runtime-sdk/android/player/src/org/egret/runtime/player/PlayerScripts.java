@@ -68,6 +68,7 @@ final class PlayerScripts extends ScriptSession {
         String call = retryId < 0 ? "frame(" + elapsedMs + "," + epoch + "," + previousFrame + ")"
             : "recoverWorldFrame(" + epoch + "," + retryId + ")";
         invoke((timed ? "const begin=performance.now();" : "") + "const v=EgretPlayerProject." + call + ";"
+            + (retryId<0?"if(v===null&&EgretPlayerProject.takeDeferredLayerFrame?.()===true){EgretNativePlayer.deferLayerFrame("+epoch+");}else{":"{")
             + (timed ? "const generation=performance.now()-begin;" : "const generation=-1;")
             + "function send(v){let bytes;if(v instanceof ArrayBuffer)bytes=new Int8Array(v);"
             + "else if(ArrayBuffer.isView(v))bytes=new Int8Array(v.buffer,v.byteOffset,v.byteLength);"
@@ -84,7 +85,7 @@ final class PlayerScripts extends ScriptSession {
             + "if(hdr.getUint32(0,true)===" + WorldProjectPacket.STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.EFFECT_STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.INSTANCE_STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.MIXED_STREAM_MAGIC + "||hdr.getUint32(0,true)===" + WorldProjectPacket.COMPOSABLE_STREAM_MAGIC + "){"
             + "const count=hdr.getUint32(168,true),id=hdr.getUint32(4,true);"
             + "if(count>((hdr.getUint32(0,true)==="+WorldProjectPacket.COMPOSABLE_STREAM_MAGIC+"&&(hdr.getUint32(160,true)&4))?"+WorldProjectPacket.MAX_SEGMENT_BATCHES+":"+WorldProjectPacket.MAX_BATCHES+"))throw Error('Invalid batch count');"
-            + "for(let i=0;i<count;i++)send(EgretPlayerProject.worldGeometryBatch(" + epoch + ",id,i));}send(v)");
+            + "for(let i=0;i<count;i++)send(EgretPlayerProject.worldGeometryBatch(" + epoch + ",id,i));}send(v)}");
     }
 
     // Typed arrays use the device byte order. Rebuild the exact byte slice before the
@@ -136,6 +137,15 @@ final class PlayerScripts extends ScriptSession {
     @JavascriptInterface public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @JavascriptInterface public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
         @JavascriptInterface public int projectTintVersion() { return PlayerGpu.projectTintVersion(); }
+        @JavascriptInterface public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
+        @JavascriptInterface public int projectLayerTransport(){return 1;}
+        @JavascriptInterface public boolean hostStartLayer(int id,String action,String encoded){
+            if(encoded==null||encoded.length()>((WorldProjectPacket.LAYER_WIRE_LIMIT+2)/3)*4)return false;
+            try{return owner.startLayer(id,action,android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP),pages.snapshot());}
+            catch(IllegalArgumentException invalid){return false;}
+        }
+        @JavascriptInterface public void deferLayerFrame(int token){owner.ui.post(()->owner.deferredLayerFrame(token));}
+        @JavascriptInterface public void layerRecoveryReady(int token,boolean success){owner.ui.post(()->owner.layerRecoveryReady(token,success));}
         @JavascriptInterface public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @JavascriptInterface public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @JavascriptInterface public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }

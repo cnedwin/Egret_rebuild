@@ -29,6 +29,9 @@ typedef struct {
 } ClipParams;
 _Static_assert(sizeof(ClipParams)==332,"Metal affine clip uniform block layout");
 
+typedef struct {vector_float4 rectangle,bounds,multiply,add;vector_float2 viewport;uint32_t hasEffect,reserved;} LayerParams;
+_Static_assert(sizeof(LayerParams)==80 && sizeof(EgretLayerPlacement2D)==72,"Metal retained layer uniform layout");
+
 enum { Normal, Add, Multiply, Screen, Replace };
 enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
 
@@ -92,7 +95,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     id<MTLDevice> _device;
     id<MTLLibrary> _library;
     id<MTLBuffer> _premultipliedCodes;
-    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite;
+    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite, _layers;
     NSMutableArray<id<MTLTexture>> *_planes;
 }
 
@@ -205,8 +208,20 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
 }
 
 - (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
-    loadExistingColor:(BOOL)loadExistingColor
-       command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
+    loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
+    pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
+    return [self encode:scene decoder:decoder target:target loadExistingColor:loadExistingColor command:command
+          pages:pages layerTextures:nil layerPlacements:NULL layerCount:0 error:error];
+}
+- (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
+    pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
+    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count error:(NSError **)error {
+    if(count){
+        if((loadExistingColor&&scene->clear_rgba[3]!=0)||!placements||count!=layers.count||count>512)return fail(error,@"Invalid retained layer placements");
+        if(!_layers)_layers=pipeline(_device,_library,@"retainedLayerVertex",@"retainedLayerFragment",Normal,error);
+        if(!_layers)return NO;
+    }
     if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
     size_t darkCount=0;
     const EgretDarkColor2D *darkSource=egret_frame2d_get_vertex_darks(decoder,&darkCount);
@@ -235,9 +250,26 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
         length:scene->vertex_count*sizeof(*scene->lights) options:MTLResourceStorageModeShared];
     if ((scene->vertex_count && !vertices) || (scene->index_count && !indices) || (scene->lights && !lights))
         return fail(error,@"Cannot allocate project geometry");
-    MTLClearColor clear = MTLClearColorMake(linear(scene->clear_rgba[0]),linear(scene->clear_rgba[1]),
-                                            linear(scene->clear_rgba[2]),1);
+    double alpha=scene->clear_rgba[3]/255.0;
+    MTLClearColor clear = MTLClearColorMake(linear(scene->clear_rgba[0])*alpha,linear(scene->clear_rgba[1])*alpha,
+                                            linear(scene->clear_rgba[2])*alpha,alpha);
     id<MTLRenderCommandEncoder> encoder = begin(command,target,loadExistingColor ? MTLLoadActionLoad : MTLLoadActionClear,clear);
+    if(count&&encoder){
+        [encoder setRenderPipelineState:_layers];
+        [encoder setScissorRect:(MTLScissorRect){0,0,target.width,target.height}];
+        for(size_t i=0;i<count;i++){
+            const EgretLayerPlacement2D *row=&placements[i];
+            LayerParams p={.viewport={(float)target.width,(float)target.height},.hasEffect=row->has_effect};
+            memcpy(&p.rectangle,row->rectangle,sizeof(row->rectangle));
+            memcpy(&p.bounds,row->edges,sizeof(row->edges));
+            memcpy(&p.multiply,row->multiply,sizeof(row->multiply));
+            memcpy(&p.add,row->add,sizeof(row->add));
+            [encoder setVertexBytes:&p length:sizeof(p) atIndex:0];
+            [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
+            [encoder setFragmentTexture:layers[i] atIndex:0];
+            [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+        }
+    }
     NSUInteger depth = 0;
     BOOL bindGeometry = YES;
     const EgretAffineClip2D *lastClips=NULL;

@@ -72,6 +72,13 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/project/world3d-post.mjs", members)
                     self.assertIn("runtime-sdk/project/world3d-depth-post.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-clips.mjs", members)
+                    self.assertIn("runtime-sdk/scene/project-static-layers.mjs", members)
+                    self.assertIn("runtime-sdk/scene/project-static-layer-fixtures.mjs", members)
+                    self.assertIn("runtime-sdk/scene/project-layer-worldhud-fixtures.mjs", members)
+                    self.assertIn("runtime-sdk/native/src/project_layers.rs", members)
+                    self.assertIn("runtime-sdk/native/src/project_layer_ffi.rs", members)
+                    self.assertIn("runtime-sdk/native/src/project_layer_gles.rs", members)
+                    self.assertIn("runtime-sdk/native/include/egret_layers2d.h", members)
                     self.assertIn("runtime-sdk/scene/project-affine-clip-probe.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-affine-clip-fixtures.mjs", members)
                     self.assertIn("runtime-sdk/scene/project-spine-tint-probe.mjs", members)
@@ -99,7 +106,7 @@ class PreviewKitTest(unittest.TestCase):
                         self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
                     for language in ("en", "Cns"):
                         for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-composable-particles.md","rsdk-native-composable-reflection.md","rsdk-native-composable-samplers.md","rsdk-native-advanced-transparency.md","rsdk-native-glsl-hooks.md", "rsdk-native-composable-tiled-lights.md","rsdk-native-depth-post.md","rsdk-native-large-instances.md","rsdk-native-compressed-etc2.md","rsdk-native-segmented-geometry.md","rsdk-native-ui-host.md","runtime-sdk-android-portable-audio.md","rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
-                                     "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md", "native-network-production.md"):
+                                     "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md", "native-network-production.md","rsdk-native-static-layers.md"):
                             self.assertIn("knowledge-base/" + language + "/docs/" + file, members)
                     self.assertIn("examples/play/roll3d.mjs", members)
                     for file in ("prepare.mjs", "main.mjs", "shared.mjs", "hud.mjs"):

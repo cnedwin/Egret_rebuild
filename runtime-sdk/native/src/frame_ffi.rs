@@ -5,7 +5,7 @@ use std::slice;
 
 #[path = "project_frame_ffi.rs"]
 mod project;
-pub(crate) use project::{decode_project_with_post, EgretProjectFrame2D};
+pub(crate) use project::{adopt_layer_frame,decode_project_with_post, EgretProjectFrame2D};
 
 pub struct EgretFrame2D {
     pages: [[u32; 2]; PAGE_SLOTS],
@@ -98,6 +98,7 @@ pub unsafe extern "C" fn egret_frame2d_decode(
 }
 
 impl EgretFrame2D {
+    pub(crate) fn page_sizes(&self)->&[[u32;2];PAGE_SLOTS]{&self.pages}
     pub(crate) fn invalidate_project_masks(&mut self) {
         // All separately borrowed project metadata expires at the same
         // decoder/page-generation boundary as the original EGR6 mask API.

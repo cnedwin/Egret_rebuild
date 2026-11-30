@@ -82,6 +82,12 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const advanced = Number.isInteger(frameVersion) && frameVersion>=6;
   const maskVersion=typeof native.projectMaskVersion==='function' ? native.projectMaskVersion() : 0;
   const alphaMask=advanced && Number.isInteger(maskVersion) && maskVersion>=1;
+  const layerVersion=typeof native.projectLayerVersion==='function'?native.projectLayerVersion():0;
+  const layerTransport=typeof native.projectLayerTransport==='function'?native.projectLayerTransport():0;
+  const staticLayers=advanced&&Number.isInteger(layerVersion)&&layerVersion>=1&&[1,2].includes(layerTransport)&&
+    ['hostStartLayer','hostCancel','hostTake','layerRecoveryReady'].every(key=>typeof native[key]==='function');
+  if(staticLayers)bridge.hostStartLayer=(id,action,packet)=>native.hostStartLayer(id,action,
+    layerTransport===2?packet:base64(new Uint8Array(packet)));
   const clipVersion=typeof native.projectClipVersion==='function' ? native.projectClipVersion() : 0;
   const tintVersion=typeof native.projectTintVersion==='function' ? native.projectTintVersion():0;
   const spineTintScreen=Number.isInteger(frameVersion)&&frameVersion>=8&&Number.isInteger(tintVersion)&&tintVersion>=1;
@@ -139,9 +145,9 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       ...(images && {images}),
       ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,segmentedGeometry,sharedGameCapabilities});
-  let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch;
+  let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
 
   function retire() {
     if (!retirement) {
@@ -181,12 +187,17 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       });
       return opening;
     },
+    restoreLayers(epoch){return scene.restoreLayers(epoch);},
     frame(_elapsedMs, epoch, previousFrameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
-      if(dynamicViewport) {
+      deferredLayerFrame=false;
+      if(scene.hasStaticLayers()||dynamicViewport) {
         if(captureEpoch!==undefined&&epoch!==captureEpoch)scene.retireFrame();
         captureEpoch=epoch;
         if(Number.isInteger(previousFrameId)&&previousFrameId>=0)scene.confirmFrame(previousFrameId);
+      }
+      if(!scene.captureReady()){deferredLayerFrame=true;return null;}
+      if(dynamicViewport){
         const candidate=readAndroidViewport(native);
         if(candidate.revision!==viewport.revision) {
           if(candidate.revision<viewport.revision)throw Error('Android viewport revision regressed');
@@ -198,7 +209,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       tick = (tick + 1) >>> 0;
       return packet;
     },
-    confirmFrame(frameId,epoch) {return dynamicViewport && ready && !stopped &&
+    takeDeferredLayerFrame(){const value=deferredLayerFrame;deferredLayerFrame=false;return value;},
+    confirmFrame(frameId,epoch) {return (dynamicViewport||scene.hasStaticLayers()) && ready && !stopped &&
       (epoch===undefined||epoch===captureEpoch) && scene.confirmFrame(frameId);},
     recoverWorldFrame(epoch, frameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');

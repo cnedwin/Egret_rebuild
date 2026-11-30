@@ -31,6 +31,8 @@ import {writeIblFixtures} from '../project/world3d-ibl-fixtures.mjs';
 import {writeAdvancedShadowFixtures} from '../project/world3d-advanced-shadow-fixtures.mjs';
 import {writeWorldSurfaceFixtures} from '../project/world3d-surface-fixtures.mjs';
 import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
+import {writeStaticLayerFixtures} from '../scene/project-static-layer-fixtures.mjs';
+import {writeLayeredWorldFixtures} from '../scene/project-layer-worldhud-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -200,6 +202,8 @@ if (import.meta.main) {
     // actual independent packets and probes in separate corpus directories.
     const spineTintDir=join(dir,'spine-tint');
     mkdirSync(spineTintDir); await writeSpineTintFixtures(spineTintDir);
+    await writeStaticLayerFixtures(dir);
+    await writeLayeredWorldFixtures(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});
