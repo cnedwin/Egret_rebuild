@@ -277,7 +277,7 @@ impl<'a> WorldFrame<'a> {
     }
 
     fn portable_layout(&self) -> bool {
-        !self.lighting.enabled && self.reflection.is_none() && self.fx.is_none() && self.overlay.starts_with(b"EGR2")
+        self.fx.is_none() && !self.lighting.enabled && self.overlay.starts_with(b"EGR2")
             && self.draws.iter().all(|d| !d.transparent)
             && (self.batches.is_some() || self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
                 && d.metal_rough_page == 0 && d.emissive == [0.; 3]))
@@ -945,7 +945,9 @@ pub(crate) mod tests {
     fn effect_frames_keep_geometry_format_and_resolve_exact_catalog_before_native_draw() {
         let source="vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}";
         let full=effect_packet(true,Some(source),1);let mut scene=WorldFrame::parse(&full).unwrap();
-        assert_eq!(scene.format,RESIDENT_MAGIC);assert!(scene.resolve_fragments(None));
+        assert_eq!(scene.format,RESIDENT_MAGIC);
+        assert_eq!(scene.validate_portable_resident(None, |_| None, |_| None, std::iter::empty()), Err(1));
+        assert!(scene.resolve_fragments(None));
         let catalog=scene.shader_catalog.unwrap();assert_eq!(scene.shader_draws[0].uniforms[0],0.75);
         let incremental=effect_packet(false,None,1);let mut next=WorldFrame::parse(&incremental).unwrap();
         assert!(!next.resolve_fragments(None));assert!(next.resolve_fragments(Some(&catalog)));

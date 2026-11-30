@@ -18,7 +18,9 @@ use crate::project_color::decode_srgb;
 /// The Android portable adapter negotiates this GLES packet/material profile
 /// independently of the 2D packet revision. No GL context is required.
 #[no_mangle]
-pub extern "C" fn egret_renderer_portable_world_version() -> u32 { 10 }
+pub extern "C" fn egret_renderer_portable_world_version() -> u32 {
+    if cfg!(target_os = "android") { 10 } else { 8 }
+}
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
