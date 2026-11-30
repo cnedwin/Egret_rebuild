@@ -298,7 +298,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     id<MTLTexture> candidate=[_device newTextureWithDescriptor:desc];
     if(!_project2D&&candidate)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
     id<MTLCommandBuffer> command=candidate&&_project2D?[_queue commandBuffer]:nil;
-    BOOL accepted=command&&[_project2D encode:&frame decoder:_decoder target:candidate loadExistingColor:NO
+    BOOL accepted=command&&[_project2D encodeRetained:&frame decoder:_decoder target:candidate
         command:command pages:_pages error:error];
     if(accepted){
         // Completion rather than mere submission authorizes publication and
@@ -636,6 +636,10 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 }
 - (NSData *)readbackRetainedLayer:(NSUInteger)identifier {
     id<MTLTexture> texture=_layerTextures[@(identifier)];
+    return texture?[self readback:texture]:nil;
+}
+- (NSData *)readbackProjectPage:(NSUInteger)slot {
+    id<MTLTexture> texture=_pages[@(slot)];
     return texture?[self readback:texture]:nil;
 }
 - (NSData *)readback:(id<MTLTexture>)target {

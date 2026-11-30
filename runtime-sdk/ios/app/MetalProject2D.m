@@ -99,13 +99,13 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
 - (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
     pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
-    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count codedOutput:(BOOL)coded error:(NSError **)error;
+    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count codedOutput:(BOOL)coded retainedBake:(BOOL)baking error:(NSError **)error;
 @end
 @implementation MetalProject2D {
     id<MTLDevice> _device;
     id<MTLLibrary> _library;
     id<MTLBuffer> _premultipliedCodes;
-    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite, _layers,_codedDraw;
+    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite, _layers,_codedDraw,_retainedNearest;
     NSMutableArray<id<MTLTexture>> *_planes;
 }
 
@@ -228,17 +228,22 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
     pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
     layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count error:(NSError **)error {
     return [self encode:scene decoder:decoder target:target loadExistingColor:loadExistingColor command:command pages:pages
-        layerTextures:layers layerPlacements:placements layerCount:count codedOutput:NO error:error];
+        layerTextures:layers layerPlacements:placements layerCount:count codedOutput:NO retainedBake:NO error:error];
 }
 - (BOOL)encodeCoded:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
     return [self encode:scene decoder:decoder target:target loadExistingColor:NO command:command pages:pages
-        layerTextures:nil layerPlacements:NULL layerCount:0 codedOutput:YES error:error];
+        layerTextures:nil layerPlacements:NULL layerCount:0 codedOutput:YES retainedBake:NO error:error];
+}
+- (BOOL)encodeRetained:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
+    return [self encode:scene decoder:decoder target:target loadExistingColor:NO command:command pages:pages
+        layerTextures:nil layerPlacements:NULL layerCount:0 codedOutput:NO retainedBake:YES error:error];
 }
 - (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
     pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages layerTextures:(NSArray<id<MTLTexture>> *)layers
-    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count codedOutput:(BOOL)coded error:(NSError **)error {
+    layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count codedOutput:(BOOL)coded retainedBake:(BOOL)baking error:(NSError **)error {
     if(coded){
         if(count||loadExistingColor||scene->effect_count||scene->auxiliary_count||target.pixelFormat!=MTLPixelFormatBGRA8Unorm)
             return fail(error,@"Invalid native coded UI target");
@@ -256,6 +261,13 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
     if(darkSource&&darkCount!=scene->vertex_count)return fail(error,@"Invalid decoded vertex dark lane");
     uint32_t tintModes=egret_frame2d_project_tint_modes(decoder);
     BOOL twoColor=(tintModes&2)!=0,hasScreen=(tintModes&1)!=0;
+    // Plain retained nearest quads do not need the projected light/atlas
+    // varyings. The compact vertex path keeps the same canonical PMA recipe.
+    const BOOL compactBake=baking&&!scene->lights&&!scene->effect_count&&!twoColor&&!hasScreen;
+    if(compactBake&&!_retainedNearest){
+        _retainedNearest=pipeline(_device,_library,@"quadVertex",@"retainedNearestFragment",Normal,error);
+        if(!_retainedNearest)return NO;
+    }
     // Keep old neutral Metal pipelines unchanged. Compile only the new
     // explicitly used mode(s), before submitting any project render pass.
     if(twoColor){
@@ -352,7 +364,10 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
         }
         int blend = draw->policy & EGRET_2D_SCREEN ? Screen : (draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal));
         if(coded&&(draw->policy&~EGRET_2D_LINEAR)){[encoder endEncoding];return fail(error,@"Coded UI only admits normal source-over");}
-        [encoder setRenderPipelineState:coded?_codedDraw:(twoColor?_tintDraw[blend]:_draw[blend])];
+        size_t clipCount=0;
+        const EgretAffineClip2D *clipSet=egret_frame2d_get_command_clips(decoder,i,&clipCount);
+        const BOOL compact=compactBake&&draw->kind==0&&draw->policy==0&&draw->turn<0&&clipCount==0;
+        [encoder setRenderPipelineState:compact?_retainedNearest:(coded?_codedDraw:(twoColor?_tintDraw[blend]:_draw[blend]))];
         if(twoColor){
             const EgretMaterialTint2D neutral={{1,1,1,1},{0,0,0}};
             const EgretMaterialTint2D *tint=egret_frame2d_get_command_tint(decoder,i);
@@ -364,8 +379,6 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
         memcpy(&p.logicalTrim,draw->logical_trim,sizeof(p.logicalTrim));
         [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
         [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
-        size_t clipCount=0;
-        const EgretAffineClip2D *clipSet=egret_frame2d_get_command_clips(decoder,i,&clipCount);
         // Axis-only frames bind a zero stack once per render pass. Adjacent
         // draws sharing one immutable EGR7 set reuse the same uniform binding.
         if(clipSet!=lastClips||clipCount!=lastClipCount){
