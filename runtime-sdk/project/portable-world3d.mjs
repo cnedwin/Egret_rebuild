@@ -13,7 +13,7 @@ const STREAM_FRAME = 0x37443345, EFFECT_STREAM_FRAME = 0x38443345;
 const PORTABLE_HUD = 0x32524745;
 
 /** Opt in per game. A 2D-only bundle never needs to import the World3D renderer. */
-export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms } = {}) {
+export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false } = {}) {
   if (typeof currentView !== 'function') throw new TypeError('Expected a portable World3D view callback');
   if (typeof skinning !== 'boolean') throw new TypeError('Expected a boolean portable skinning option');
   if (typeof residentGeometry !== 'boolean') throw new TypeError('Expected a boolean residentGeometry option');
@@ -22,16 +22,18 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('transparentMaterials requires advancedWorld3D, residentGeometry and streamGeometry');
   if (typeof streamGeometry !== 'boolean' || (streamGeometry && !(residentGeometry && (skinning || advancedWorld3D))))
     throw new TypeError('streamGeometry requires both residentGeometry and either skinning or advancedWorld3D');
+  if (typeof planarReflection!=='boolean' || (planarReflection && !(advancedWorld3D && residentGeometry && streamGeometry)))
+    throw new TypeError('planarReflection requires advancedWorld3D, residentGeometry and streamGeometry');
   if (customFragmentPrograms!==undefined && !(advancedWorld3D && residentGeometry && streamGeometry))
     throw new TypeError('customFragmentPrograms requires advancedWorld3D, residentGeometry and streamGeometry');
   const customRegistry=customFragmentPrograms===undefined ? undefined : createPortableFragmentRegistry(customFragmentPrograms);
   const compose = createWorldProjectEncoder({portableSkin:skinning && !advancedWorld3D, allowStreaming:streamGeometry,
-    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry});
+    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection});
   let recoverable = false, streamed = false;
   return Object.freeze({
     ...(advancedWorld3D && {advancedWorld3D:true}),
     ...(transparentMaterials && {transparentMaterials:true}),
-    ...(customRegistry && {requiredPortableWorldVersion:9}),
+    ...((customRegistry || planarReflection) && {requiredPortableWorldVersion:planarReflection ? 10 : 9}),
     encode(hud, pages, epoch, previousFrameId, dataPages) {
       recoverable = false;
       streamed = false;
@@ -45,7 +47,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
       const format = header.getUint32(0, true);
       const delta = residentGeometry && (format === SOLID_DELTA || format === TEXTURED_DELTA || ((skinning || advancedWorld3D) && format === SKINNED_DELTA));
       const full = format === SOLID_FRAME || format === TEXTURED_FRAME || ((skinning || advancedWorld3D) && format === SKINNED_FRAME);
-      const stream = streamGeometry && format === (customRegistry ? EFFECT_STREAM_FRAME : STREAM_FRAME);
+      const stream = streamGeometry && format === ((customRegistry || planarReflection) ? EFFECT_STREAM_FRAME : STREAM_FRAME);
       if ((!full && !delta && !stream) || (!advancedWorld3D && header.getUint32(16, true) >>> 16))
         throw new RangeError('Portable World3D accepts full static E3D1/E3D2, opt-in E3D5 skinning and their acknowledged deltas, without extended lighting');
       streamed = stream;

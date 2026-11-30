@@ -3,6 +3,7 @@ import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
 import { planWorldLighting } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
+import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
 
 // Full packets are self-contained checkpoints. Deltas carry the complete draw list
 // and only reference geometry retained by the acknowledged draw in the same device epoch.
@@ -141,7 +142,7 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap) {
   if (mesh instanceof InstancedMesh3D || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
@@ -167,7 +168,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     m.lightMap ||
     m.splat ||
     (m.shader && !allowCustom) ||
-    m.reflectionMap ||
+    (m.reflectionMap && !allowReflectionMap) ||
     m.sheen ||
     m.transmission ||
     m.clearcoat ||
@@ -224,11 +225,14 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false } = {}) {
   if (allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
     reject('transparent materials require the advanced streamed profile');
   if (customRegistry && (!advancedStream || !allowStreaming || portableSkin))
     reject('custom fragment materials require the advanced streamed profile');
+  if (allowReflection && (!advancedStream || !allowStreaming || portableSkin)) reject('planar reflection requires the advanced streamed profile');
+  const reflectionPlanner=allowReflection ? createWorldReflectionPlanner() : undefined;
+  const effectProfile=Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
   const cache = new WeakMap(),
     list = new RenderList3D();
@@ -236,7 +240,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   list.autoInstanceThreshold = 0;
   let previous;
   let trimRequested = false;
-  function encode({ scene, camera, shadows }, hud, pages, epoch, previousFrameId, dataPages = pages) {
+  function encode({ scene, camera, shadows, reflection }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
@@ -251,6 +255,12 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const width = h.getUint32(8, true),
       height = h.getUint32(12, true);
     if (!width || width > 16384 || !height || height > 16384) reject('HUD dimensions');
+    const frameId = h.getUint32(4, true);
+    const tracked = Number.isSafeInteger(epoch) && epoch >= 0;
+    // Only an acknowledged predecessor establishes geometry and mirror content.
+    const acknowledged = tracked && previous?.epoch === epoch && previous.id === previousFrameId &&
+      frameId === ((previousFrameId + 1) >>> 0) ? previous.geometry : undefined;
+    if (reflection!==undefined && !reflectionPlanner) reject('planar reflection opt-in required');
     camera.aspect = width / height;
     list.build(scene, camera);
     if (
@@ -258,7 +268,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const {items, bytes: lighting} = planWorldLighting(scene, list, shadows, allowTransparent);
+    const main=planWorldLighting(scene,list,shadows,allowTransparent);
+    const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,
+      prior:acknowledged ? previous.reflectionState : undefined});
+    const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
+    let reflectionState=reflected?.state;
     let auxiliary = lighting, lightingBytes = lighting?.byteLength ?? 0;
     const streamedMaterials = portableSkin && items.some(({ material }) => material.vertexColors ||
       material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
@@ -273,20 +287,17 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       material.emissive.some((component) => component !== 0));
     const extended = skinFormat || items.some(({ material }) => material.map || material.side === 'double');
     const format = skinFormat ? SKINNED_MAGIC : extended ? TEXTURED_MAGIC : MAGIC;
-    const frameId = h.getUint32(4, true);
-    const tracked = Number.isSafeInteger(epoch) && epoch >= 0;
-    // The Java player permits one frame in flight. Encoding or enqueueing alone does not establish residency.
-    const acknowledged = tracked && previous?.epoch === epoch && previous.id === previousFrameId &&
-      frameId === ((previousFrameId + 1) >>> 0) ? previous.geometry : undefined;
+
     // Source bytes are carried only when the host has not confirmed this catalog.
     // Recovery keeps the original tick's uniform bytes but restores the full catalog.
     let recoveryAux;
-    if (customRegistry) {
-      const fragments=customRegistry.draws(items.length,(skinFormat?1:0)|(lighting?2:0),
+    if (effectProfile) {
+      const fragments=customRegistry?.draws(items.length,(skinFormat?1:0)|(lighting?2:0),
         items.flatMap((item,index)=>item.material.shader ? [{index,material:item.material}] : []));
-      recoveryAux=encodeWorldFx({lighting,catalog,fragments});
-      auxiliary=acknowledged ? encodeWorldFx({lighting,fragments}) : recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,catalog,fragments,reflection:reflected?.refreshBlock});
+      auxiliary=acknowledged ? encodeWorldFx({lighting,fragments,reflection:reflected?.block}) : recoveryAux;
       lightingBytes=auxiliary.length;
+      if(!acknowledged)reflectionState=reflected?.refreshState;
     }
     const drawBytes = skinFormat ? SKINNED_DRAW : extended ? TEXTURED_DRAW : DRAW;
     const palettes = new Map();
@@ -297,8 +308,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     let totalGeometry = 0;
     let reusedCount = 0, reusedBytes = 0;
     const base = previous?.format === format ? acknowledged : undefined;
-    for (const item of items) {
-      supportedDraw(item,allowTransparent,Boolean(customRegistry));
+    const policyStart=lighting ? 128+new DataView(lighting.buffer,lighting.byteOffset,lighting.byteLength).getUint32(4,true)*28 : 0;
+    for (const [index,item] of items.entries()) {
+      const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
+        (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
       if (skeleton) {
@@ -342,9 +356,9 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         }
       }
     }
-    if (customRegistry && !streamBase && auxiliary!==recoveryAux) {
+    if (effectProfile && !streamBase && auxiliary!==recoveryAux) {
       size+=recoveryAux.length-auxiliary.length;
-      auxiliary=recoveryAux;lightingBytes=auxiliary.length;
+      auxiliary=recoveryAux;lightingBytes=auxiliary.length;reflectionState=reflected?.refreshState;
     }
     const batches = stream ? planBatches(geometryBytes, streamBase) : undefined;
     const delta = !stream && reusedCount > 0;
@@ -355,7 +369,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const bg = scene.background ?? [0, 0, 0];
     const rgba = ((colorByte(bg[0]) * 256 + colorByte(bg[1])) * 256 + colorByte(bg[2])) * 256 + 255;
     [
-      stream ? (customRegistry ? FX_MAGIC : STREAM_MAGIC) : delta ? (skinFormat ? SKINNED_DELTA_MAGIC : extended ? TEXTURED_DELTA_MAGIC : DELTA_MAGIC) : format,
+      stream ? (effectProfile ? FX_MAGIC : STREAM_MAGIC) : delta ? (skinFormat ? SKINNED_DELTA_MAGIC : extended ? TEXTURED_DELTA_MAGIC : DELTA_MAGIC) : format,
       frameId,
       hud.byteLength,
       stream ? 0 : geometryBytes.size - reusedCount,
@@ -437,7 +451,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (auxiliary) { bytes.set(auxiliary, offset); offset += lightingBytes; }
     bytes.set(hud, offset);
     previous = tracked ? {epoch, id: frameId, format: stream ? STREAM_MAGIC : format, geometry: geometryBytes,
-      streamDraw: stream ? bytes : undefined, batches, retained, recoveryAux,
+      streamDraw: stream ? bytes : undefined, batches, retained, recoveryAux,reflectionState,recoveryReflectionState:reflected?.refreshState,
       delta: delta ? bytes : undefined, tailOffset, paletteBytes, fullSize: size} : undefined;
     trimRequested = false;
     return bytes;
@@ -474,10 +488,12 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       const auxOffset=source.length-header.getUint32(8,true)-auxLength;
       const full=previous.recoveryAux;
       const bytes=full && full.length!==auxLength ? new Uint8Array(source.length+full.length-auxLength) : source.slice();
-      if (full && full.length!==auxLength) {
+      if (full) {
+        // A reuse-only REF1 can have the same byte count as its refresh; replace it even then.
         bytes.set(source.subarray(0,auxOffset));bytes.set(full,auxOffset);
         bytes.set(source.subarray(auxOffset+auxLength),auxOffset+full.length);
         new DataView(bytes.buffer).setUint32(16,(full.length<<16)|(header.getUint32(16,true)&0xffff),true);
+        previous.reflectionState=previous.recoveryReflectionState;
       }
       const view = new DataView(bytes.buffer);
       view.setUint32(160, view.getUint32(160,true) | 1, true);

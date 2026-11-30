@@ -65,7 +65,7 @@ declare module '@egret/android-player-portable' {
 }
 
 declare module '@egret/native-world3d' {
-  import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D } from '@egret/engine/world3d';
+  import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D } from '@egret/engine/world3d';
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
@@ -81,7 +81,8 @@ declare module '@egret/native-world3d' {
     trimResidentGeometry?():void;
   }
   /** Composite a native World3D view with the game's transparent HUD. Older hosts require EGR2. */
-  export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D;shadows?:{mapSize?:number}},
+  export function createPortableWorld3D(currentView:()=>{scene:Scene3D;camera:Camera3D;shadows?:{mapSize?:number};
+    reflection?:Readonly<{mirror:PlanarReflection3D;plane:ArrayLike<number>;hidden?:readonly Object3D[];refreshToken?:number}>},
     options?:Readonly<{
       skinning?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
@@ -94,6 +95,8 @@ declare module '@egret/native-world3d' {
       transparentMaterials?:boolean;
       /** Android v9: immutable Standard GLSL fragment hooks with native skin/lit variant flags. */
       customFragmentPrograms?:readonly Readonly<{shader:CustomShader3D;variants:readonly (0|1|2|3)[]}>[];
+      /** Android v10: one opaque planar target with explicit update/reuse and borrowed main shadows. */
+      planarReflection?:boolean;
     }>):PortableWorldView;
   /** Keep this owner alive while its fixed pages are in use; dispose it when the view closes. */
   export function loadPortableGlb(assets:PlayerAssets,path:string,options?:Readonly<{
