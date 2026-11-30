@@ -634,6 +634,10 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     }
     return YES;
 }
+- (NSData *)readbackRetainedLayer:(NSUInteger)identifier {
+    id<MTLTexture> texture=_layerTextures[@(identifier)];
+    return texture?[self readback:texture]:nil;
+}
 - (NSData *)readback:(id<MTLTexture>)target {
     NSUInteger row = ((target.width * 4 + 255) / 256) * 256;
     id<MTLBuffer> copy = [_device newBufferWithLength:row*target.height options:MTLResourceStorageModeShared];

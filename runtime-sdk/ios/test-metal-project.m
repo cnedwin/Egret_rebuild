@@ -1392,6 +1392,22 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
             NSLog(@"%@ retained layer status mismatch: accepted %d, bytes %lu, ready %lu: %@",name,actual,
                 (unsigned long)frame.residentLayerBytes,(unsigned long)frame.readyLayers,error);return NO;
         }
+        // Isolate the real bake attachment from placement. The asymmetric
+        // 2x2 page has four distinct quadrants with partial/zero alpha; every
+        // 4x4 retained texel must agree before any scaled presentation.
+        if([name isEqualToString:@"bake-a1"]){
+            NSData *baked=[frame readbackRetainedLayer:1];
+            if(baked.length!=4*4*4)return NO;
+            const int expected[4][4]={{255,0,0,255},{0,188,0,128},{0,0,255,255},{0,0,0,0}};
+            for(NSUInteger y=0;y<4;y++)for(NSUInteger x=0;x<4;x++){
+                const int *want=expected[(y/2)*2+x/2];
+                const uint8_t *pixel=(const uint8_t *)baked.bytes+4*(y*4+x);
+                if(abs(pixel[2]-want[0])>1||abs(pixel[1]-want[1])>1||abs(pixel[0]-want[2])>1||pixel[3]!=want[3]){
+                    NSLog(@"Retained bake attachment at (%lu,%lu) expected %d,%d,%d,%d got %u,%u,%u,%u",
+                        (unsigned long)x,(unsigned long)y,want[0],want[1],want[2],want[3],pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+                }
+            }
+        }
         if([op isEqualToString:@"releasePage"]&&frame.residentTexturePayloadBytes!=frame.residentLayerBytes)return NO;
         if([op isEqualToString:@"draw"]){
             // Test-only readback verifies actual retained GPU output, including

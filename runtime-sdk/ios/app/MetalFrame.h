@@ -34,6 +34,8 @@
 /// Diagnostic: encode a real World and HUD, then abandon this command without submitting its replacements.
 - (BOOL)discardPreparedWorld:(NSData *)packet target:(id<MTLTexture>)target error:(NSError **)error;
 - (NSData *)readback:(id<MTLTexture>)target;
+/// Test-only: inspect an already completed retained bake without invoking its placement pipeline.
+- (NSData *)readbackRetainedLayer:(NSUInteger)identifier;
 /// Wait only for scheduling when retiring the foreground queue. No pending command returns NotEnqueued.
 - (MTLCommandBufferStatus)waitForLastScheduledCommand;
 - (void)releasePages;
