@@ -9,11 +9,16 @@ use std::{collections::BTreeMap, ptr};
 #[path = "world_shadow.rs"]
 mod shadow;
 use shadow::ShadowMap;
+#[path = "world_reflection_target.rs"]
+mod reflection_target;
+use reflection_target::ReflectionTarget;
+use crate::world_frame::reflection::ReflectionPlan;
+use crate::project_color::decode_srgb;
 
 /// The Android portable adapter negotiates this GLES packet/material profile
 /// independently of the 2D packet revision. No GL context is required.
 #[no_mangle]
-pub extern "C" fn egret_renderer_portable_world_version() -> u32 { 9 }
+pub extern "C" fn egret_renderer_portable_world_version() -> u32 { 10 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -119,6 +124,8 @@ struct WorldProgram {
     surface: i32,
     has_map: i32,
     blend_opacity: i32,
+    mirror_pass: i32,
+    reflection: i32,
     bones: i32,
     skinned: i32,
     use_vertex_color: i32,
@@ -170,6 +177,7 @@ impl WorldProgram {
             Some(u)
         } else { None };
         let pipeline = Self { lighting,
+            mirror_pass:loc(b"egretMirrorPass\0"), reflection:loc(b"egretReflection\0"),
             custom:std::array::from_fn(|i| if custom.is_some() {loc(format!("uCustom[{i}]\0").as_bytes())} else {-1}),
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
@@ -189,7 +197,10 @@ impl WorldProgram {
             glUniform1i(mr, 1);
             glUniform1i(normal, 2);
         }
-        if [pipeline.view_projection, pipeline.model, pipeline.eye, pipeline.to_sun,
+        glUseProgram(program);
+        let reflection_map=loc(b"egretReflectionMap\0");
+        glUniform1i(reflection_map,4);
+        if [pipeline.mirror_pass,pipeline.reflection,reflection_map,pipeline.view_projection, pipeline.model, pipeline.eye, pipeline.to_sun,
             pipeline.sun, pipeline.sky, pipeline.ground, pipeline.ambient, pipeline.albedo,
             pipeline.surface, pipeline.has_map, pipeline.blend_opacity].contains(&-1) || glGetError() != 0 {
             glDeleteProgram(program);
@@ -204,18 +215,20 @@ pub(crate) struct WorldPipeline {
     shader_catalog: Option<FragmentCatalog>,
     custom_programs: Vec<WorldProgram>,
     shadow: ShadowMap,
+    reflection: ReflectionTarget,
     meshes: BTreeMap<u32, Mesh>,
     pub(super) confirmed: Option<(u32, u32)>,
 }
 
 impl WorldPipeline {
     pub fn create() -> Self {
-        Self { programs: Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), meshes: BTreeMap::new(), confirmed: None }
+        Self { programs: Default::default(), shader_catalog:None, custom_programs:Vec::new(), shadow: Default::default(), reflection:Default::default(), meshes: BTreeMap::new(), confirmed: None }
     }
 
     pub unsafe fn destroy(&self) {
         for mesh in self.meshes.values() { mesh.destroy(); }
         self.shadow.destroy();
+        self.reflection.destroy();
         for program in self.programs.iter().flatten().chain(self.custom_programs.iter()) {
             glDeleteProgram(program.program);
         }
@@ -249,7 +262,10 @@ impl WorldPipeline {
         self.shader_catalog=Some(catalog.clone());
         true
     }
-    pub(super) unsafe fn trim_shadow(&mut self, size: u32) { self.shadow.trim(size); }
+    pub(super) unsafe fn trim_targets(&mut self, size: u32, reflection:Option<&ReflectionPlan>) {
+        self.shadow.trim(size);
+        self.reflection.trim(reflection);
+    }
 
     pub(super) fn mesh_joints(&self, id: u32) -> Option<usize> {
         self.meshes.get(&id).map(|m| m.required_joints)
@@ -276,6 +292,7 @@ impl WorldPipeline {
             if !live { mesh.destroy(); }
             live
         });
+        if let Some(plan)=&frame.reflection {self.reflection.commit(plan);}
         self.confirmed = Some((frame.id, frame.format));
     }
 
@@ -287,7 +304,7 @@ impl WorldPipeline {
         let lighting = &frame.lighting;
         let slot = &mut self.programs[usize::from(skin) + 2 * usize::from(lighting.enabled)];
         if slot.is_none() { *slot = WorldProgram::create(skin, lighting.enabled,None); }
-        let Some(base_program) = slot.as_ref() else { return false; };
+        if slot.is_none() {return false;}
         for g in &frame.geometry {
             if self.meshes.get(&g.id).is_some_and(|m| m.stride == g.stride && m.vertices == g.vertices && m.indices == g.indices) { continue; }
             let Some(uploaded) = Mesh::upload(g) else { return false; };
@@ -299,6 +316,33 @@ impl WorldPipeline {
             glViewport(0, 0, physical[0] as i32, physical[1] as i32);
             if !rendered { return false; }
         }
+        if let Some(plan)=&frame.reflection {
+            if plan.update {
+                let [r,g,b,a]=frame.clear;
+                let clear=[decode_srgb(r) as f32,decode_srgb(g) as f32,decode_srgb(b) as f32,f32::from(a)/255.];
+                if !self.reflection.begin_update(plan,clear) {return false;}
+                // Never bind the target being written as a sampler, including if a previous
+                // main pass left it on unit four. Mirror geometry has its own explicit order.
+                if !self.draw_pass(frame,white,pages,data_pages,pending,Some(plan)) {return false;}
+                self.reflection.drawn(plan);
+            }
+            glBindFramebuffer(FRAMEBUFFER,color_target);
+            glViewport(0,0,physical[0] as i32,physical[1] as i32);
+            if !self.reflection.ready(plan){return false;}
+        }
+        self.draw_pass(frame,white,pages,data_pages,pending,None)
+    }
+
+    unsafe fn draw_pass(&self,frame:&WorldFrame<'_>,white:u32,
+                        pages:&[u32;crate::frame::PAGE_SLOTS],data_pages:&[u32;crate::frame::PAGE_SLOTS],
+                        pending:&PendingMeshes,mirror:Option<&ReflectionPlan>)->bool {
+        let skin=frame.format==SKIN_MAGIC||frame.batches.is_some();
+        let lighting=&frame.lighting;
+        let Some(base_program)=self.programs[usize::from(skin)+2*usize::from(lighting.enabled)].as_ref() else {return false;};
+        let plan=frame.reflection.as_ref();
+        glActiveTexture(TEXTURE0+4);
+        glBindTexture(TEXTURE_2D,if mirror.is_none()&&plan.is_some(){self.reflection.texture()}else{white});
+        glActiveTexture(TEXTURE0);
         let bind_globals = |program:&WorldProgram| {
             glUseProgram(program.program);
             if let Some(u) = &program.lighting {
@@ -318,9 +362,11 @@ impl WorldPipeline {
                 glBindTexture(TEXTURE_2D, self.shadow.texture);
                 glActiveTexture(TEXTURE0);
             }
-            glUniformMatrix4fv(program.view_projection, 1, FALSE, frame.view_projection.as_ptr());
+            glUniform1i(program.mirror_pass,i32::from(mirror.is_some()));
+            glUniformMatrix4fv(program.view_projection, 1, FALSE,
+                mirror.map_or(&frame.view_projection,|p|&p.view_projection).as_ptr());
             for (location, value) in [
-                (program.eye, frame.eye), (program.to_sun, frame.to_sun), (program.sun, frame.sun),
+                (program.eye, mirror.map_or(frame.eye,|p|p.eye)), (program.to_sun, frame.to_sun), (program.sun, frame.sun),
                 (program.sky, frame.sky), (program.ground, frame.ground), (program.ambient, frame.ambient),
             ] { glUniform3f(location, value[0], value[1], value[2]); }
         };
@@ -331,18 +377,27 @@ impl WorldPipeline {
         glCullFace(BACK);
         let mut last_palette = None;
         let mut last_opacity = None;
+        let mut last_reflection = None;
         let mut blending = false;
+        let main_count=plan.map_or(frame.draws.len(),|p|p.main_count);
+        // Avoid allocations for the main ordered range and the stored mirror index list.
+        let draw_count=mirror.map_or(main_count,|p|p.mirror_draws.len());
         let mut records=frame.shader_draws.iter().peekable();
         let mut active_program=0;
-        for (draw_index,draw) in frame.draws.iter().enumerate() {
-            let custom=if records.peek().is_some_and(|record|record.draw==draw_index) {records.next()} else {None};
-            if draw.lighting_policy & 8 != 0 { continue; }
+        for at in 0..draw_count {
+            let draw_index=mirror.map_or(at,|p|p.mirror_draws[at]);
+            let draw=&frame.draws[draw_index];
+            if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
+            let custom=if mirror.is_some() {
+                frame.shader_draws.binary_search_by_key(&draw_index,|record|record.draw).ok().map(|index|&frame.shader_draws[index])
+            }else if records.peek().is_some_and(|record|record.draw==draw_index){records.next()}
+            else {None};
             let program=if let Some(record)=custom {
                 let Some(prepared)=self.custom_programs.get(record.program as usize-1) else {return false;};
                 prepared
             } else {base_program};
             if active_program!=program.program {
-                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;
+                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_reflection=None;
             }
             if let Some(record)=custom {
                 for (lane,&location) in program.custom.iter().enumerate() {
@@ -363,8 +418,14 @@ impl WorldPipeline {
                 glUniform1f(program.blend_opacity, opacity);
                 last_opacity = Some(opacity);
             }
+            let receiver=if mirror.is_none(){plan.and_then(|p|p.receiver(draw_index))}else{None};
+            let (strength,distortion)=receiver.map_or((0.,0.),|r|(r.strength,r.distortion));
+            if last_reflection!=Some((strength,distortion)){
+                glUniform2f(program.reflection,strength,distortion);
+                last_reflection=Some((strength,distortion));
+            }
             if let Some(u) = &program.lighting {
-                glUniform1i(u.receive_shadow, i32::from(draw.lighting_policy & 2 != 0));
+                glUniform1i(u.receive_shadow, i32::from(draw.lighting_policy & 2 != 0 && mirror.is_none_or(|p|p.shadows)));
                 glUniform1f(u.fog_density, if draw.lighting_policy & 4 != 0 { lighting.fog_density } else { 0. });
             }
             // Browser World3D reverses winding only for mirrored rigid nodes. A
@@ -403,6 +464,9 @@ impl WorldPipeline {
             glBindVertexArray(mesh.vao);
             glDrawElements(TRIANGLES, (mesh.indices.len() / 4) as i32, UNSIGNED_INT, ptr::null());
         }
+        glActiveTexture(TEXTURE0+4);
+        glBindTexture(TEXTURE_2D,0);
+        glActiveTexture(TEXTURE0);
         glFrontFace(CCW);
         glDisable(CULL_FACE);
         glDisable(DEPTH_TEST);

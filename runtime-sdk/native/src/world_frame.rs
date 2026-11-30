@@ -4,6 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "world_lighting.rs"]
 pub(crate) mod lighting;
+#[path = "world_reflection.rs"]
+pub(crate) mod reflection;
+use reflection::ReflectionPlan;
 use lighting::Lighting;
 use crate::world_shader::{WorldFxEnvelope, FragmentCatalog, FragmentDraw, fragment_draws};
 
@@ -73,6 +76,7 @@ pub(crate) struct WorldFrame<'a> {
     pub ambient: [f32; 3],
     pub lighting: Lighting,
     pub fx: Option<WorldFxEnvelope<'a>>,
+    pub reflection: Option<ReflectionPlan>,
     pub shader_catalog: Option<FragmentCatalog>,
     pub shader_draws: Vec<FragmentDraw>,
     pub geometry: Vec<Geometry<'a>>,
@@ -273,7 +277,7 @@ impl<'a> WorldFrame<'a> {
     }
 
     fn portable_layout(&self) -> bool {
-        !self.lighting.enabled && self.overlay.starts_with(b"EGR2")
+        !self.lighting.enabled && self.reflection.is_none() && self.fx.is_none() && self.overlay.starts_with(b"EGR2")
             && self.draws.iter().all(|d| !d.transparent)
             && (self.batches.is_some() || self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
                 && d.metal_rough_page == 0 && d.emissive == [0.; 3]))
@@ -362,6 +366,11 @@ impl<'a> WorldFrame<'a> {
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
         let mut rest = bytes.get(FRAME_HEADER..draw_offset)?;
         let id = word(bytes, 4);
+        let reflection=match fx.as_ref().and_then(|v|v.reflection) {
+            Some(block)=>Some(ReflectionPlan::parse(block,id,draw_count)?),
+            None=>None,
+        };
+        let main_count=reflection.as_ref().map_or(draw_count,|plan|plan.main_count);
         let base = if matches!(magic, DELTA_MAGIC | TEXTURED_DELTA_MAGIC | SKIN_DELTA_MAGIC) {
             let (prefix, tail) = rest.split_at_checked(4)?;
             let previous = word(prefix, 0);
@@ -385,6 +394,7 @@ impl<'a> WorldFrame<'a> {
             rest = tail;
             if reset { None } else { Some(prior) }
         } else { base };
+        if reflection.as_ref().is_some_and(|plan|base.is_none()&&!plan.update){return None;}
         let mut palettes = Vec::new();
         let mut pose_bytes = 0;
         if stride == SKIN_STRIDE {
@@ -423,6 +433,8 @@ impl<'a> WorldFrame<'a> {
             } else { (0, 0, 0, [1.; 2]) };
             let policy = policies.get(index).copied().unwrap_or(0);
             let transparent = flags & 4 != 0;
+            // A reflected-only draw cannot join the main shadow or blend pass.
+            if index>=main_count && (transparent || policy&9!=0) {return None;}
             // v8 extends only E3D7 flags. The packet still has the same
             // geometry batches and size; unmarked and older formats reject
             // opacity bits, and a shadow-only draw never enters the blend pass.
@@ -430,7 +442,7 @@ impl<'a> WorldFrame<'a> {
                 if format != RESIDENT_MAGIC || flags & 0xf8 != 0 || policy & 9 != 0 { return None; }
                 blended_pass = true;
             } else if flags > (if stride == SKIN_STRIDE { 3 } else { 1 }) ||
-                (blended_pass && policy & 8 == 0) { return None; }
+                (index<main_count && blended_pass && policy & 8 == 0) { return None; }
             if [page, normal_page, metal_rough_page].into_iter().any(|p| p >= crate::frame::PAGE_SLOTS)
                 || palette > palettes.len() { return None; }
             let opacity = if transparent { (flags >> 8) as f32 / 0xff_ffff as f32 } else { 1. };
@@ -440,6 +452,12 @@ impl<'a> WorldFrame<'a> {
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
+        // Reflection references have already been range checked. They must
+        // never sample their own target, blend, or name a hidden receiver.
+        if let Some(plan)=&reflection {
+            if plan.mirror_draws.iter().any(|&index|draws[index].transparent) ||
+                plan.receivers.iter().any(|r|draws[r.index].lighting_policy&8!=0) {return None;}
+        }
         // Full packets historically allow a definition with no draw. A delta is bounded by
         // its complete visible set: unused definitions cannot leave hidden resident meshes.
         if base.is_some() || batches.is_some() {
@@ -447,7 +465,7 @@ impl<'a> WorldFrame<'a> {
         } else { live_ids = defined; }
         Some(Self {
             id, base, format, batches, retain_undrawn, live_ids, palettes, pose_bytes: pose_bytes + lighting_bytes, lighting,
-            fx, shader_catalog:None, shader_draws:Vec::new(),
+            fx, reflection, shader_catalog:None, shader_draws:Vec::new(),
             clear, view_projection: floats(bytes, 24)?, eye: floats(bytes, 88)?, to_sun: floats(bytes, 100)?,
             sun: radiance(bytes, 112)?, sky: radiance(bytes, 124)?, ground: radiance(bytes, 136)?,
             ambient: radiance(bytes, 148)?, geometry, draws, overlay,
@@ -935,5 +953,33 @@ pub(crate) mod tests {
         let changed=effect_packet(true,Some("vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return vec4(1.);}"),1);
         assert!(!WorldFrame::parse(&changed).unwrap().resolve_fragments(Some(&catalog)));
         let missing=effect_packet(true,None,1);assert!(!WorldFrame::parse(&missing).unwrap().resolve_fragments(Some(&catalog)));
+    }
+    #[test]
+    fn reflected_only_opaque_draw_can_follow_main_transparent_without_joining_main_pass() {
+        let mut frame=resident_frame(true,0);
+        let hud=frame.split_off(frame.len()-24);
+        let start=frame.len()-SKIN_DRAW_BYTES;
+        set(&mut frame,start+92,0x80000004);
+        let mut mirror=frame[start..].to_vec();
+        set(&mut mirror,92,0);
+        frame.extend(mirror);
+        let mut reflection=vec![0;144];
+        reflection[..4].copy_from_slice(b"REF1");
+        for (at,value) in [(4,144),(8,7),(16,64),(20,32),(24,word(&frame,4)),(28,1),(32,1),(36,1),(40,1),(128,1),(132,0),(136,1f32.to_bits())] {
+            set(&mut reflection,at,value);
+        }
+        let mut aux=vec![0;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,1);
+        aux.extend_from_slice(b"REF1");aux.extend_from_slice(&144u32.to_le_bytes());aux.extend(reflection);
+        let len=aux.len();set(&mut aux,4,len as u32);frame.extend(aux);frame.extend(hud);
+        set(&mut frame,0,EFFECT_MAGIC);set(&mut frame,16,((len as u32)<<16)|2);
+        let parsed=WorldFrame::parse(&frame).expect("valid mirror-only opaque geometry");
+        assert!(parsed.draws[0].transparent && !parsed.draws[1].transparent);
+        assert!(!parsed.supports_portable());
+        let mut bad=frame.clone();set(&mut bad,start+SKIN_DRAW_BYTES+92,0x80000004);
+        assert!(WorldFrame::parse(&bad).is_none(),"the mirror profile is opaque-only");
+        let mut bad=frame.clone();let reflected_header=start+2*SKIN_DRAW_BYTES+24;
+        set(&mut bad,reflected_header+24,word(&frame,4).wrapping_sub(1));
+        set(&mut bad,reflected_header+28,0);
+        assert!(WorldFrame::parse(&bad).is_none(),"an initial or recovery frame must refresh its target");
     }
 }
