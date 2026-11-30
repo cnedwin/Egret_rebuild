@@ -52,6 +52,13 @@ test('linear fog and shared sky cube exporters declare independent v17/v18 lanes
     assert.ok(report.profile.composableVersion>=version,target);
   }
 });
+test('native source exporters recognize the typed water profile only on its implemented host',()=>{
+  for(const target of ['android','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['world3d.composableWater'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);assert.ok(report.profile.composableVersion>=19,target);
+  }
+  assert.equal(analyzeGameCapabilities({target:"ios",required:["world3d.composableWater"],metafile:{inputs:{}}}).admitted,false);
+});
 test('native capability declaration is explicit, bounded and unique', () => {
   assert.equal(readNativeCapabilityRequirements(undefined), undefined);
   assert.deepEqual(readNativeCapabilityRequirements({required:['world3d','ui']}), ['ui','world3d']);

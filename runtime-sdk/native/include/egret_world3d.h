@@ -48,6 +48,12 @@ typedef struct {
     float matrix[16],bias,normal_bias,radius_pixels;
 } EgretAdvancedShadowTile3D;
 /* BIL1 world-space camera-facing surface; flags bit0 enables size attenuation. */
+/* Built-in water scene resources; borrowed metadata never transfers GPU ownership. */
+typedef struct { uint32_t opaque_count,row_count,mirror_tone; float mirror_exposure,view[16],inverse_projection[16]; } EgretWater3D;
+typedef struct { float transmission,ior,thickness,attenuation_distance,softness,attenuation[3],uniforms[16]; } EgretWaterDraw3D;
+const EgretWater3D* egret_world3d_get_water(const EgretWorld3D* world);
+const EgretWaterDraw3D* egret_world3d_get_water_draw(const EgretWorld3D* world,size_t draw);
+
 typedef struct { float rotation; uint32_t flags; } EgretBillboard3D;
 typedef struct {
     uint32_t emissive_page, occlusion_page;

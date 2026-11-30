@@ -1,0 +1,426 @@
+{
+  "renderer": {
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+  },
+  "states": [
+    {
+      "name": "water-original",
+      "sha256": "77741aba3c5b92c0607d56d28e8645cb0beedd9d246c4e36dbe0ad4d850c94d6",
+      "row": {
+        "name": "water-original",
+        "batches": 1,
+        "bytes": 1320,
+        "waterRows": 1,
+        "mirrorTone": 1,
+        "reflectionUpdate": true,
+        "recover": false
+      },
+      "geometryBytes": 105732,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 9,
+      "instanceDraws": 0,
+      "worldTriangles": 2144,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-steady",
+      "sha256": "77741aba3c5b92c0607d56d28e8645cb0beedd9d246c4e36dbe0ad4d850c94d6",
+      "row": {
+        "name": "water-steady",
+        "batches": 0,
+        "bytes": 1320,
+        "waterRows": 1,
+        "mirrorTone": 1,
+        "reflectionUpdate": false,
+        "recover": false
+      },
+      "geometryBytes": 105732,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 5,
+      "instanceDraws": 0,
+      "worldTriangles": 2096,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-wave",
+      "sha256": "846eb13df8ab04d95c5eb408cace64f28c2c20fe65165ef10def1fcf98c12262",
+      "row": {
+        "name": "water-wave",
+        "batches": 0,
+        "bytes": 1320,
+        "waterRows": 1,
+        "mirrorTone": 1,
+        "reflectionUpdate": false,
+        "recover": true,
+        "recoveryBatches": 1
+      },
+      "geometryBytes": 105732,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 5,
+      "instanceDraws": 0,
+      "worldTriangles": 2096,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-under-transparent",
+      "sha256": "846eb13df8ab04d95c5eb408cace64f28c2c20fe65165ef10def1fcf98c12262",
+      "row": {
+        "name": "water-under-transparent",
+        "batches": 1,
+        "bytes": 1456,
+        "waterRows": 1,
+        "mirrorTone": 1,
+        "reflectionUpdate": true,
+        "recover": false
+      },
+      "geometryBytes": 107508,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 11,
+      "instanceDraws": 0,
+      "worldTriangles": 2168,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-front-transparent",
+      "sha256": "f14324d8035263a1128f088cc64327a601b8fea84eaa2cb81c6e35fd0ce103f7",
+      "row": {
+        "name": "water-front-transparent",
+        "batches": 1,
+        "bytes": 1456,
+        "waterRows": 1,
+        "mirrorTone": 1,
+        "reflectionUpdate": false,
+        "recover": false
+      },
+      "geometryBytes": 109284,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 6,
+      "instanceDraws": 0,
+      "worldTriangles": 2108,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-opaque-replacement",
+      "sha256": "84390cf720e22fc0ba3c97f784205a0c1940d22d7808063ba8e9c1c9ade57a36",
+      "row": {
+        "name": "water-opaque-replacement",
+        "batches": 0,
+        "bytes": 1320,
+        "waterRows": 1,
+        "mirrorTone": 1,
+        "reflectionUpdate": false,
+        "recover": false
+      },
+      "geometryBytes": 109284,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 5,
+      "instanceDraws": 0,
+      "worldTriangles": 2096,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-mirror-none",
+      "sha256": "2f94ecc675ac5b4f248ca01745d55855979005ef882c759e8af29124502a58b3",
+      "row": {
+        "name": "water-mirror-none",
+        "batches": 0,
+        "bytes": 1320,
+        "waterRows": 1,
+        "mirrorTone": 0,
+        "reflectionUpdate": true,
+        "recover": true,
+        "recoveryBatches": 1
+      },
+      "geometryBytes": 109284,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 9,
+      "instanceDraws": 0,
+      "worldTriangles": 2144,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-hdr",
+      "sha256": "bb1de4cba23a5716c12b5adc08c6b5d6c18ad25f2e41172bb95750385bb72039",
+      "row": {
+        "name": "water-hdr",
+        "batches": 1,
+        "bytes": 1376,
+        "waterRows": 1,
+        "mirrorTone": 1,
+        "reflectionUpdate": true,
+        "recover": true,
+        "recoveryBatches": 1
+      },
+      "geometryBytes": 105732,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 9,
+      "instanceDraws": 0,
+      "worldTriangles": 2144,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-cleared",
+      "sha256": "9724b6cfdb88d29aca2a8d168831bda4798ee59c0fdaff5e8e7f56f421d148ea",
+      "row": {
+        "name": "water-cleared",
+        "batches": 1,
+        "bytes": 808,
+        "waterRows": 0,
+        "mirrorTone": 0,
+        "reflectionUpdate": null,
+        "recover": true,
+        "recoveryBatches": 1
+      },
+      "geometryBytes": 7104,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 4,
+      "instanceDraws": 0,
+      "worldTriangles": 48,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-copy-control",
+      "sha256": "a5c8d89305e223e8995cd240bc02e15628d45ceac388155ec3cddfa4d3e14944",
+      "row": {
+        "name": "water-copy-control",
+        "batches": 1,
+        "bytes": 1024,
+        "waterRows": 1,
+        "mirrorTone": 0,
+        "reflectionUpdate": null,
+        "recover": false
+      },
+      "geometryBytes": 103956,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 4,
+      "instanceDraws": 0,
+      "worldTriangles": 2084,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-copy-hidden-blend",
+      "sha256": "a5c8d89305e223e8995cd240bc02e15628d45ceac388155ec3cddfa4d3e14944",
+      "row": {
+        "name": "water-copy-hidden-blend",
+        "batches": 1,
+        "bytes": 1156,
+        "waterRows": 1,
+        "mirrorTone": 0,
+        "reflectionUpdate": null,
+        "recover": false
+      },
+      "geometryBytes": 105732,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 5,
+      "instanceDraws": 0,
+      "worldTriangles": 2096,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-copy-hidden-blend-color",
+      "sha256": "a5c8d89305e223e8995cd240bc02e15628d45ceac388155ec3cddfa4d3e14944",
+      "row": {
+        "name": "water-copy-hidden-blend-color",
+        "batches": 0,
+        "bytes": 1156,
+        "waterRows": 1,
+        "mirrorTone": 0,
+        "reflectionUpdate": null,
+        "recover": false
+      },
+      "geometryBytes": 105732,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 5,
+      "instanceDraws": 0,
+      "worldTriangles": 2096,
+      "instanceTriangles": 0
+    },
+    {
+      "name": "water-copy-opaque-color",
+      "sha256": "898ee195ab650a4f9f1a2c6c88b5b5f96bf47b14ef1c7269c255644b84aa5882",
+      "row": {
+        "name": "water-copy-opaque-color",
+        "batches": 0,
+        "bytes": 1024,
+        "waterRows": 1,
+        "mirrorTone": 0,
+        "reflectionUpdate": null,
+        "recover": true,
+        "recoveryBatches": 1
+      },
+      "geometryBytes": 105732,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 4,
+      "instanceDraws": 0,
+      "worldTriangles": 2084,
+      "instanceTriangles": 0
+    }
+  ],
+  "comparisons": [
+    {
+      "from": "water-original",
+      "to": "water-steady",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "from": "water-steady",
+      "to": "water-wave",
+      "maxChannelDifference": 213,
+      "changedComponents": 11758,
+      "differentPixels": 4132
+    },
+    {
+      "from": "water-wave",
+      "to": "water-under-transparent",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "from": "water-wave",
+      "to": "water-front-transparent",
+      "maxChannelDifference": 55,
+      "changedComponents": 234,
+      "differentPixels": 78
+    },
+    {
+      "from": "water-wave",
+      "to": "water-opaque-replacement",
+      "maxChannelDifference": 181,
+      "changedComponents": 16607,
+      "differentPixels": 5546
+    },
+    {
+      "from": "water-opaque-replacement",
+      "to": "water-mirror-none",
+      "maxChannelDifference": 6,
+      "changedComponents": 617,
+      "differentPixels": 252
+    },
+    {
+      "from": "water-mirror-none",
+      "to": "water-hdr",
+      "maxChannelDifference": 116,
+      "changedComponents": 39410,
+      "differentPixels": 13789
+    },
+    {
+      "from": "water-hdr",
+      "to": "water-cleared",
+      "maxChannelDifference": 172,
+      "changedComponents": 19931,
+      "differentPixels": 9258
+    },
+    {
+      "from": "water-copy-control",
+      "to": "water-copy-hidden-blend",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "from": "water-copy-hidden-blend",
+      "to": "water-copy-hidden-blend-color",
+      "maxChannelDifference": 0,
+      "changedComponents": 0,
+      "differentPixels": 0
+    },
+    {
+      "from": "water-copy-control",
+      "to": "water-copy-opaque-color",
+      "maxChannelDifference": 181,
+      "changedComponents": 16777,
+      "differentPixels": 5599
+    }
+  ],
+  "recoveries": [
+    {
+      "name": "water-wave",
+      "pixelComparison": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "sha256": "846eb13df8ab04d95c5eb408cace64f28c2c20fe65165ef10def1fcf98c12262"
+    },
+    {
+      "name": "water-mirror-none",
+      "pixelComparison": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "sha256": "2f94ecc675ac5b4f248ca01745d55855979005ef882c759e8af29124502a58b3"
+    },
+    {
+      "name": "water-hdr",
+      "pixelComparison": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "sha256": "bb1de4cba23a5716c12b5adc08c6b5d6c18ad25f2e41172bb95750385bb72039"
+    },
+    {
+      "name": "water-cleared",
+      "pixelComparison": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "sha256": "9724b6cfdb88d29aca2a8d168831bda4798ee59c0fdaff5e8e7f56f421d148ea"
+    },
+    {
+      "name": "water-copy-opaque-color",
+      "pixelComparison": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "sha256": "898ee195ab650a4f9f1a2c6c88b5b5f96bf47b14ef1c7269c255644b84aa5882"
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": "Original procedural GLES3 fixture, Rally lake parameter provenance only; not a complete game or a physical mobile run.",
+  "sourceBase": "0be70cab3c8169daecdbcf25b4148be99b815e1b",
+  "rallyParameterReference": "c278063ab478378f4cd9bcfd83439e41910195ec: Rally/src/scenery.mjs",
+  "fixtureSourceIdentity": {
+    "packetManifest": "40251C2E712CBAB8F90ED70BF31C50CE2D275F3740AE9DD7295E237D2DC8729E",
+    "probeModule": "A08A74F49C32D82BC1FDCCB3A9491266469F0ADAC395A15256F813705A647397",
+    "dll": "5DAA5D624969459385B1B495BDA6396DC24816BD0DC6B6CA10DA2908C53FC0CD"
+  },
+  "fixtureFailuresPreserved": [
+    "First private driver advanced from an unsubmitted full recovery and correctly refused stale ancestry (status4).",
+    "A relation test initially called the box factory with an unsupported size property instead of width/height/depth; the default-sized transparent geometry protruded outside the water. Corrected fixture preserved original renderer semantics."
+  ]
+}

@@ -82,7 +82,7 @@ function sameLights(a,b,tiledLights=false) {
 }
 function sameConfig(a,b) {
   return a&&a.scene===b.scene&&a.target===b.target&&a.targetVersion===b.targetVersion&&
-    a.layerMask===b.layerMask&&a.shadows===b.shadows&&a.shadowSize===b.shadowSize&&a.shadowKind===b.shadowKind&&a.clipBias===b.clipBias&&a.interval===b.interval&&
+    a.tone===b.tone&&a.exposure===b.exposure&&a.layerMask===b.layerMask&&a.shadows===b.shadows&&a.shadowSize===b.shadowSize&&a.shadowKind===b.shadowKind&&a.clipBias===b.clipBias&&a.interval===b.interval&&
     a.refreshToken===b.refreshToken&&same(a.size,b.size)&&same(a.plane,b.plane)&&same(a.hidden,b.hidden);
 }
 function policyOffset(bytes) {return 128+new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(4,true)*28;}
@@ -102,19 +102,20 @@ function sameDraw(a,b) {
 /** Capture a single planar reflector without mutating the main scene's visibility,
  * draw order or lighting. Only an acknowledged previous state may authorize reuse.
  * The refresh block is the same original tick for native geometry recovery. */
-export function createWorldReflectionPlanner({composable=false,tiledLights=false}={}) {
+export function createWorldReflectionPlanner({composable=false,tiledLights=false,water=false}={}) {
   // Separate camera-specific collectors own independent automatic groups; explicitly
   // authored draw identities can still share resident geometry, palettes and rows.
   const mirrorList=new RenderList3D();mirrorList.autoInstanceThreshold=composable?8:0;
-  return function planWorldReflection({scene,camera,descriptor,main,frameId,prior}) {
+  return function planWorldReflection({scene,camera,descriptor,main,frameId,prior,mainExposure=1}) {
     const mainItems=main.items,lighting=main.bytes,advancedShadow=main.advancedShadow,receivers=[];
     if(descriptor===undefined) return {items:mainItems,lighting,advancedShadow,receivers:new Set()};
     const {mirror,plane,hidden=[],refreshToken=0}=descriptor??{};
     if(!(mirror instanceof PlanarReflection3D)||!supportedTarget(mirror.target)||mirror.texture!==mirror.target.texture||
-       mirror.toneMapping!=='none'||!Number.isSafeInteger(mirror.interval)||mirror.interval<1||typeof mirror.shadows!=='boolean'||
+       (!water ? mirror.toneMapping!=='none' : ![undefined,'none','aces','reinhard'].includes(mirror.toneMapping))||!Number.isSafeInteger(mirror.interval)||mirror.interval<1||typeof mirror.shadows!=='boolean'||
        !Number.isFinite(mirror.clipBias)||!u32(refreshToken)||!vector(plane,4)||!Array.isArray(hidden)||
        new Set(hidden).size!==hidden.length||hidden.some(node=>!(node instanceof Object3D)||!descendant(node,scene)))
       refuse('unsupported reflector or target configuration');
+    const mode=water?(mirror.toneMapping??'aces'):'none',tone={mode: mode==='none'?0:mode==='aces'?1:2, exposure:mode==='none'?1:mainExposure};
     const mainCount=mainItems.length,start=lighting?policyOffset(lighting):0;
     const shadowOnly=index=>Boolean(advancedShadow?.shadowOnly.has(index)||(lighting&&(lighting[start+index]&8)));
     for(let index=0;index<mainCount;index++) {
@@ -144,6 +145,7 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
     for(const item of mirrorItems) {
       if(composable&&item.mesh instanceof InstancedMesh3D&&item.mesh.count===0)continue;
       if(item.material.reflectionMap&&!isDisabledReflection(item.material))refuse('reflection target feedback in mirror draw');
+      if(water&&(item.material.transmission>0||item.material.softness>0))refuse('transmitting water cannot sample its own mirror');
       const existing=ordinary.get(item.mesh)?.find(entry=>sameDraw(entry.item,item));
       if(existing)mirrorDraws.push(existing.index);
       else {mirrorDraws.push(mainCount+mirrorOnly.length);mirrorOnly.push(item);}
@@ -153,7 +155,7 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
       new DataView(lighting.buffer,lighting.byteOffset,lighting.byteLength).getUint32(8,true):0;
     const shadows=Boolean(mirror.shadows&&shadowSize);
     const extendedShadow=extendAdvancedWorldShadows(advancedShadow,{items,mirrorShadows:shadows,mirrorPoints:mirrorList.pointLights});
-    const config={scene,target,targetVersion:target.version,size,layerMask:pass.layerMask>>>0,shadows,shadowSize,shadowKind:advancedShadow?.bytes?advancedShadow.kind:undefined,
+    const config={scene,tone:tone.mode,exposure:tone.exposure,target,targetVersion:target.version,size,layerMask:pass.layerMask>>>0,shadows,shadowSize,shadowKind:advancedShadow?.bytes?advancedShadow.kind:undefined,
       clipBias:mirror.clipBias,interval:mirror.interval,refreshToken,plane:Array.from(plane),hidden:[...hidden]};
     const update=!(sameConfig(prior?.config,config)&&prior.age+1<mirror.interval);
     const state={config,age:update?0:prior.age+1,contentFrame:update?frameId:prior.contentFrame};
@@ -163,6 +165,6 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
     const block=encodeReflectionPlan({...common,contentFrame:state.contentFrame,update});
     const refreshBlock=update?block:encodeReflectionPlan({...common,contentFrame:frameId,update:true});
     return {items,lighting:extendLighting(scene,lighting,mainCount,mirrorOnly,shadows&&!advancedShadow),advancedShadow:extendedShadow,receivers:new Set(receivers.map(r=>r.index)),
-      block,refreshBlock,state,refreshState,shadows,mirrorCamera:mirror.camera,pointList:tiledLights?mirrorList:undefined};
+      block,refreshBlock,state,refreshState,shadows,tone,mirrorCamera:mirror.camera,pointList:tiledLights?mirrorList:undefined};
   };
 }

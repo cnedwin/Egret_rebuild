@@ -300,6 +300,7 @@ export {
   Water3D,
   createWater3D,
   createWaterMaterial3D,
+  isBuiltinWaterMaterial3D,
   type PlanarReflectionPass3D,
   type ReflectionRenderer3D,
   type WaterOptions3D

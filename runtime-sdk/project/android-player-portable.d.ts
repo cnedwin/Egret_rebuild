@@ -163,6 +163,7 @@ declare module '@egret/native-world3d' {
     readonly composableBillboards?:true;
     readonly composableLinearFog?:true;
     readonly composableSkyCube?:true;
+    readonly composableWater?:true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -221,6 +222,7 @@ declare module '@egret/native-world3d' {
       composableLinearFog?:boolean;
       /** Visible cube background must share the exact admitted IBL cube. */
       composableSkyCube?:boolean;
+      composableWater?:boolean;
       /** Bounded rigid InstancedMesh3D groups with separate acknowledged matrix/color updates. Requires residentGeometry and streamGeometry. */
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */

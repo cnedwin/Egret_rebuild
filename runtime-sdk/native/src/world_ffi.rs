@@ -3,7 +3,7 @@
 use crate::frame::MAX_DIMENSION;
 use crate::project_layer_ffi::{EgretLayerCache2D,EgretLayerPlacement2D};
 use crate::project_layers::LayerError;
-use crate::frame_ffi::{decode_project_profile,decode_project_with_post, decode_quads, EgretDecoded2D, EgretFrame2D, EgretProjectFrame2D};
+use crate::frame_ffi::{decode_project_world_budget, decode_quads, EgretDecoded2D, EgretFrame2D, EgretProjectFrame2D};
 use crate::world_frame::{Geometry, InstanceError, InstanceRows, StagedMeshes, WorldFrame, TEXTURED_LIMIT, resolve_instances};
 use std::{collections::BTreeMap, slice};
 use crate::world_frame::tiled_lights::{TiledCache,Point};
@@ -44,6 +44,8 @@ pub struct EgretWorld3D {
     uv_transforms:Vec<Option<[f32;6]>>,
     billboard_rows:Vec<Option<EgretBillboard3D>>,
     billboard_bases:[Option<[f32;9]>;2],
+    water:Option<crate::world_frame::water::WaterDescriptor3D>,
+    water_rows:BTreeMap<usize,crate::world_frame::water::WaterDraw3D>,
     draw_shadow: Vec<u8>,
     surface_maps: Vec<Option<EgretSurfaceMaps3D>>,
     reflection: Option<EgretReflection3D>,
@@ -211,7 +213,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 18 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 19 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -431,6 +433,16 @@ pub unsafe extern "C" fn egret_world3d_get_uv_transform(world:*const EgretWorld3
     world.as_ref().and_then(|state|state.uv_transforms.get(draw)).and_then(Option::as_ref).map_or(std::ptr::null(),|affine|affine.as_ptr())
 }
 
+/// Borrow immutable current water scene and exact draw rows. Absent after refusal/retirement.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_water(world:*const EgretWorld3D)->*const crate::world_frame::water::WaterDescriptor3D{
+    world.as_ref().and_then(|state|state.water.as_ref()).map_or(std::ptr::null(),|item|item)
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_water_draw(world:*const EgretWorld3D,draw:usize)->*const crate::world_frame::water::WaterDraw3D{
+    world.as_ref().and_then(|state|state.water_rows.get(&draw)).map_or(std::ptr::null(),|item|item)
+}
+
 /// Borrow a camera-facing draw descriptor, NULL for ordinary draws.
 #[no_mangle]
 pub unsafe extern "C" fn egret_world3d_get_billboard(world:*const EgretWorld3D,draw:usize)->*const EgretBillboard3D {
@@ -548,7 +560,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.draw_fog.clear();
         state.shadow = None;
         state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
-        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;state.water=None;state.water_rows.clear();
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -601,7 +613,7 @@ unsafe fn decode(
         state.draw_fog.clear();
         state.shadow = None;
         state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
-        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;state.water=None;state.water_rows.clear();
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -646,7 +658,8 @@ unsafe fn decode(
     if frame.hook_profile||frame.scene_scale.is_some(){return 1;} // Metal does not advertise the GLES scene-scale target.
     let reflection_size=frame.reflection.as_ref().map(|plan|plan.key.size);
     let ssao=frame.depth_post.as_ref().is_some_and(|p|p.ssao_active());
-    if crate::project_target_budget::capacity_with_depth_post_targets([width,height],true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,&[],&[]).is_none() { return 1; }
+    let Some(water_bytes)=frame.water.as_ref().map_or(Some(0),|plan|plan.extra_bytes([width,height],frame.post.is_some()))else{return 1;};
+    if crate::project_target_budget::capacity_with_scene_readback([width,height],[width,height],true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,&[],&[],0,water_bytes).is_none() { return 1; }
     if profile.resident() {
         let base = &state.confirmed;
         if frame.reflection.as_ref().is_some_and(|plan|!plan.update&&base.reflection!=Some(plan.key)){return 4;}
@@ -670,9 +683,7 @@ unsafe fn decode(
     let mut project_hud=None;
     if frame.format == crate::world_frame::COMPOSABLE_MAGIC && (!frame.overlay.starts_with(b"EGR2")||!layered_hud.is_empty()||frame.coded_hud) {
         let mut project = EgretProjectFrame2D::default();
-        let status = if frame.coded_hud{
-            decode_project_profile(pages,frame.overlay,width,height,true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,2,&mut project)
-        }else{decode_project_with_post(pages,frame.overlay,width,height,true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,&mut project)};
+        let status=decode_project_world_budget(pages,frame.overlay,width,height,true,frame.shadow_target_size(),reflection_size,frame.post.as_ref(),ssao,if frame.coded_hud{2}else{0},water_bytes,&mut project);
         if status != 0 { return status; }
         project_hud=Some(project);
     } else {
@@ -740,6 +751,7 @@ unsafe fn decode(
         state.billboard_bases=[Some(plan.main_basis),plan.mirror_basis];
         state.billboard_rows.extend(plan.rows.iter().map(|row|row.map(|value|EgretBillboard3D{rotation:value.rotation,flags:value.flags})));
     }
+    if let Some(plan)=&frame.water{state.water=Some(plan.desc);state.water_rows=plan.rows.clone();}
     state.draw_shadow.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 11));
     state.depth_post=frame.depth_post.as_ref().map(|p|p.descriptor);
     state.post=frame.post;
@@ -983,6 +995,30 @@ mod tests {
             assert_eq!((*egret_world3d_get_tiled_lights(world,0)).revision,rev);
             assert_eq!(egret_world3d_decode_composable_resident(world,pages,delta.as_ptr(),0,320,192,&mut out),1);
             assert!(egret_world3d_get_tiled_lights(world,0).is_null());
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
+
+
+    #[test]
+    fn water_ffi_lifetime_and_unconfirmed_mirror_tone_are_checked(){
+        use crate::world_frame::tests::{batch_packet,composable_water_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let reset=composable_water_fixture(38,None,1,true,1);let stale=composable_water_fixture(39,Some(38),0,false,0);
+        let batch=batch_packet(38,0,1,17);
+        unsafe{
+            assert_eq!(std::mem::size_of::<crate::world_frame::water::WaterDescriptor3D>(),144);
+            assert_eq!(std::mem::size_of::<crate::world_frame::water::WaterDraw3D>(),96);
+            for page in [7,8,9,10]{assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let mut g=std::ptr::null();let mut n=0;
+            assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);
+            let decode=|p:&[u8],out:&mut _|egret_world3d_decode_composable_resident(world,pages,p.as_ptr(),p.len(),320,192,out);
+            assert_eq!(decode(&reset,&mut out),0);
+            let plan=&*egret_world3d_get_water(world);assert_eq!((plan.opaque_count,plan.row_count,plan.mirror_tone),(3,1,1));
+            assert_eq!((*egret_world3d_get_water_draw(world,3)).uniforms[0],2.25);
+            assert!(egret_world3d_get_water_draw(world,2).is_null());egret_world3d_finish_resident(world,1);
+            assert_eq!(decode(&stale,&mut out),4);assert!(egret_world3d_get_water(world).is_null());
+            egret_world3d_reset_resident(world);assert!(egret_world3d_get_water_draw(world,3).is_null());
             egret_world3d_destroy(world);egret_frame2d_destroy(pages);
         }
     }
