@@ -3,6 +3,8 @@ import {encodeWorldPost} from './world3d-post.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
 import {encodeWorldIbl} from './world3d-ibl.mjs';
+import {encodeWorldUvTransforms} from './world3d-uv-transform.mjs';
+import {encodeWorldBillboards} from './world3d-billboard.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
 import { planWorldLighting, encodeTiledLightLane } from './world3d-lighting.mjs';
@@ -149,7 +151,7 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat, segmented) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles, composableAdvancedTransparency,hooked) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composablePbrMaps, composableParticles, composableAdvancedTransparency,hooked,composableBillboards) {
   if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
   if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m)) && !(composableAdvancedTransparency && m.alphaMode==='blend')) || (m.shader&&!hooked) || m.reflectionMap || mesh.skeleton))
@@ -165,7 +167,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     reject('unsupported alpha mask material');
   if (composable && m.shading==='unlit' && (m.normalMap || m.metallicRoughnessMap || m.emissive.some(x=>x!==0) || m.emissiveMap || m.occlusionMap))
     reject('unlit material requires base-color inputs');
-  if (blended && (!allowTransparent || (!composableAdvancedTransparency && m.depthWrite) || typeof m.depthWrite!=='boolean' || mesh.castShadow ||
+  if (blended && (!allowTransparent || (!composableAdvancedTransparency && m.depthWrite) || typeof m.depthWrite!=='boolean' || (mesh.castShadow&&!(composableBillboards&&m.billboard)) ||
       !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || m.softness))
     reject('unsupported transparent Standard material (requires opt-in, enabled depth policy and castShadow=false)');
   if (
@@ -185,7 +187,7 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
     m.sheen ||
     m.transmission ||
     m.clearcoat ||
-    m.billboard ||
+    (m.billboard&&!composableBillboards) ||
     m.screenSpace ||
     m.polygonOffset
   )
@@ -196,7 +198,8 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
 }
 
 // Default state encodes as zero; only an opted-in native draw can name a
-// different sampler. UV transforms, orientation and coordinate set remain strict.
+// different sampler. Base UV transforms require their own independent admission;
+// orientation and coordinate set remain strict.
 function samplerCode(map) {
   const wrap=['repeat','clamp','mirror'],s=wrap.indexOf(map.wrapS),t=wrap.indexOf(map.wrapT);
   const {magFilter:mag,minFilter:min,mipmaps,anisotropy}=map;
@@ -205,17 +208,17 @@ function samplerCode(map) {
     (anisotropy>1&&(mag!=='linear'||min!=='linear'||!mipmaps)))return undefined;
   return s|(t<<2)|(mag==='nearest'?16:0)|(min==='nearest'?32:0)|(!mipmaps?64:0)|((anisotropy-1)<<7);
 }
-export function supportsWorldTexture(map, colorSpace, allowSamplers=false) {
+export function supportsWorldTexture(map, colorSpace, allowSamplers=false,allowUvTransform=false) {
   const code=samplerCode(map);
   return !map.isDisposed && map.colorSpace === colorSpace && !map.flipY &&
-    map.channel === 0 && !map.hasTransform && (allowSamplers ? code!==undefined : code===0);
+    map.channel === 0 && (!map.hasTransform||allowUvTransform) && (allowSamplers ? code!==undefined : code===0);
 }
 
 // Image identity is shared with the 2D page registry. A replacement invalidates the
 // old binding even when the numerical page ID is immediately reused.
-function texturePage(map, geometry, pages, colorSpace, allowSamplers=false) {
+function texturePage(map, geometry, pages, colorSpace, allowSamplers=false,allowUvTransform=false) {
   if (!map) return 0;
-  if (!supportsWorldTexture(map, colorSpace, allowSamplers)) reject('unsupported texture sampler');
+  if (!supportsWorldTexture(map, colorSpace, allowSamplers,allowUvTransform)) reject('unsupported texture sampler');
   if (!geometry.getAttribute('uv')) reject('texture requires UVs');
   const page = pages?.get(map.source);
   if (!Number.isInteger(page) || page < 1 || page > 255) reject('texture has no live page');
@@ -297,7 +300,9 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false } = {}) {
+  if(typeof composableUvTransform!=='boolean'||(composableUvTransform&&!composable))reject('UV transform requires an explicit composable frame');
+  if(typeof composableBillboards!=='boolean'||(composableBillboards&&!composable))reject('billboards require an explicit composable frame');
   if(typeof composableAdvancedShadows!=='boolean'||(composableAdvancedShadows&&!(composable&&composableLighting&&composableShadows)))reject('advanced shadows require composable lighting and shadows');
   if(typeof composableIbl!=='boolean'||(composableIbl&&!composable))reject('IBL requires an explicit composable frame');
   if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composable))reject('segmented geometry requires an explicit composable frame');
@@ -434,6 +439,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     // Source bytes are carried only when the host has not confirmed this catalog.
     // Recovery keeps the original tick's uniform bytes but restores the full catalog.
     const iblLane=composableIbl?encodeWorldIbl(scene,items,pages,dataPages):undefined;
+    const uvTransformLane=composableUvTransform?encodeWorldUvTransforms(items):undefined;
+    const billboardLane=composableBillboards?encodeWorldBillboards(items,camera,reflected?.mirrorCamera):undefined;
     const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages,composableSamplers) : undefined;
     const hookDraws=hookRegistry?.draws(items.length,Boolean(lighting),items.flatMap((item,index)=>item.material.shader?[{index,material:item.material,instance:item.mesh instanceof InstancedMesh3D}]:[]));
     let recoveryAux;
@@ -447,11 +454,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     }
     const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
     const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList,advancedShadow?.pointLight,reflected?.shadows,composableAdvancedShadows&&!shadows) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane||iblLane||shadowLane)){
+    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane||iblLane||shadowLane||uvTransformLane||billboardLane)){
       // Reuse frames retain their acknowledged mirror key; a full recovery
       // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane}):recoveryAux;
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane}):recoveryAux;
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
@@ -481,7 +488,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         ((advancedShadow?.shadowOnly.has(index)||(lighting&&(lighting[policyStart+index]&8))) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency,Boolean(hookRegistry));
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency,Boolean(hookRegistry),composableBillboards);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat, segmentedGeometry);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)
@@ -610,7 +617,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       v.setFloat32(offset + 80, item.material.roughness, true);
       v.setFloat32(offset + 84, item.material.metallic, true);
       if (extended) {
-        v.setUint32(offset + 88, texturePage(item.material.map, item.geometry, pages, 'srgb', composableSamplers), true);
+        v.setUint32(offset + 88, texturePage(item.material.map, item.geometry, pages, 'srgb', composableSamplers,composableUvTransform), true);
         // v8 reserves flag bit 2 for normal blending and high 24 bits for
         // UNORM opacity in E3D7/E3D8 and the independently admitted E3DA.
         // Existing opaque draws keep their bytes.

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {Texture3D,createStandardMaterial3D,createUnlitMaterial3D} from '@egret/engine/world3d';
+import {Texture3D,Mesh3D,Scene3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createUnlitMaterial3D} from '@egret/engine/world3d';
 import {UVT1,worldUvTransform,encodeWorldUvTransforms} from './world3d-uv-transform.mjs';
+
+import {createPortableWorld3D} from './portable-world3d.mjs';
+import {createNativeWorldPageRegistry} from './native-world-pages.mjs';
 
 const image={width:2,height:2,data:new Uint8Array(16)};
 const color=()=>new Texture3D(image);
@@ -78,4 +81,41 @@ test('UVT1 rejects nonfinite input and bounded row overflow without mutating the
   assert.throws(()=>encodeWorldUvTransforms(Array(1025).fill({material})),/row budget/i);
   assert.equal(rows(encodeWorldUvTransforms(Array(1024).fill({material}))).length,1024);
   assert.equal(map.repeat[0],2);
+});
+
+const opts={composableWorld3D:true,residentGeometry:true,streamGeometry:true};
+function hud(id){const b=new Uint8Array(24),v=new DataView(b.buffer);[0x32524745,id,320,192,0,0].forEach((n,i)=>v.setUint32(i*4,n,true));return b;}
+function uvLane(packet){
+  const v=new DataView(packet.buffer,packet.byteOffset,packet.byteLength),n=v.getUint32(16,true)>>>16,base=packet.length-v.getUint32(8,true)-n;
+  if(!n||v.getUint32(base,true)!==0x31584657)return undefined;
+  for(let at=base+16;at<base+n;){const kind=v.getUint32(at,true),size=v.getUint32(at+4,true);if(kind===UVT1)return packet.slice(at+8,at+8+size);at+=8+size;}
+}
+test('actual E3DB UVT1 keeps the original page/geometry, captures updates, and preserves prior profiles',()=>{
+  const map=color(),normal=linear(),material=createStandardMaterial3D({map,normalMap:normal});
+  const scene=new Scene3D(),camera=createPerspectiveCamera3D().setPosition(0,0,6);
+  scene.addChild(new Mesh3D(createBoxGeometry3D(),material));
+  const registry=createNativeWorldPageRegistry(),pages=registry.capture(scene);
+  const colorPages=new Map(pages.filter(p=>p.worldColor).map(p=>[p.source,p.slot]));
+  const dataPages=new Map(pages.filter(p=>p.worldData).map(p=>[p.source,p.slot]));
+  const current=()=>({scene,camera});
+  const legacy=createPortableWorld3D(current,opts),world=createPortableWorld3D(current,{...opts,composableUvTransform:true});
+  assert.equal(world.composableUvTransform,true);
+  assert.deepEqual(world.encode(hud(0),colorPages,1,-1,dataPages),legacy.encode(hud(0),colorPages,1,-1,dataPages));
+  assert.throws(()=>createPortableWorld3D(current,{...opts,composableWorld3D:false,composableUvTransform:true}),/UV transform/i);
+  assert.throws(()=>createPortableWorld3D(current,{...opts,composableUvTransform:1}),/UV transform/i);
+  map.offset.set([.25,-.1]);map.repeat.set([1.5,2]);map.rotation=.5;
+  assert.throws(()=>legacy.encode(hud(1),colorPages,1,0,dataPages),/texture sampler/);
+  const packet=world.encode(hud(1),colorPages,1,0,dataPages),lane=uvLane(packet);
+  assert.ok(lane);
+  assert.equal(new DataView(packet.buffer).getUint32(168,true),0);
+  assert.deepEqual(rows(lane)[0].slice(1),Array.from(worldUvTransform(material)));
+  map.offset[0]=.5;
+  assert.deepEqual(uvLane(world.recover(1,1)),lane);
+  assert.equal(registry.capture(scene),pages,'a UV-only change does not replace the image slot');
+  const next=world.encode(hud(2),colorPages,1,1,dataPages);
+  assert.equal(new DataView(next.buffer).getUint32(168,true),0);
+  assert.notDeepEqual(uvLane(next),lane);
+  normal.offset[0]=.2;
+  assert.throws(()=>world.encode(hud(3),colorPages,1,2,dataPages),/secondary.*transform/i);
+  registry.dispose();
 });

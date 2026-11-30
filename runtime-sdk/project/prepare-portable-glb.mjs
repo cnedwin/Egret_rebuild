@@ -12,7 +12,34 @@ const align4 = value => Math.ceil(value / 4) * 4;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 function invalid(message) { throw new Error('Portable model: ' + message); }
 
-function unpack(input,composableSamplers) {
+const UV_TRANSFORM='KHR_texture_transform';
+const finiteFloat=value=>typeof value==='number'&&Number.isFinite(Math.fround(value));
+function validateTextureTransforms(doc,admitted) {
+  const extensions=list=>list===undefined||Array.isArray(list)&&list.every(name=>admitted&&name===UV_TRANSFORM);
+  if(!extensions(doc.extensionsUsed)||!extensions(doc.extensionsRequired))
+    invalid('glTF extensions are outside the portable preparation profile');
+  for(const material of doc.materials??[]) {
+    const pbr=material.pbrMetallicRoughness,base=pbr?.baseColorTexture;
+    for(const info of [pbr?.metallicRoughnessTexture,material.normalTexture,material.emissiveTexture,material.occlusionTexture])
+      if(info?.extensions&&Object.hasOwn(info.extensions,UV_TRANSFORM))invalid('independent secondary-map transform is not admitted');
+    if(base?.extensions===undefined)continue;
+    if(!base.extensions||typeof base.extensions!=='object'||Array.isArray(base.extensions))
+      invalid('glTF extensions are outside the portable preparation profile');
+    const names=Object.keys(base.extensions);
+    if(!names.length)continue;
+    if(!admitted||names.some(name=>name!==UV_TRANSFORM))invalid('glTF extensions are outside the portable preparation profile');
+    const transform=base.extensions[UV_TRANSFORM];
+    if(!transform||typeof transform!=='object'||Array.isArray(transform)||
+        Object.keys(transform).some(key=>!['offset','scale','rotation','texCoord'].includes(key))||
+        ['offset','scale'].some(key=>transform[key]!==undefined&&(!Array.isArray(transform[key])||transform[key].length!==2||!transform[key].every(finiteFloat)))||
+        (transform.rotation!==undefined&&!finiteFloat(transform.rotation)))invalid('invalid base-color texture transform');
+    if(transform.texCoord!==undefined&&transform.texCoord!==0)invalid('base-color texture transform requires UV0');
+    const channel=transform.texCoord??base.texCoord??0;
+    if(channel!==0)invalid('base-color texture transform requires UV0');
+  }
+}
+
+function unpack(input,composableSamplers,composableUvTransform) {
   if (input.length < 28 || input.length > MAX_GLB_BYTES || input.readUInt32LE() !== 0x46546c67 ||
       input.readUInt32LE(4) !== 2 || input.readUInt32LE(8) !== input.length ||
       input.readUInt32LE(16) !== 0x4e4f534a) invalid('expected a GLB 2.0 JSON/BIN container up to 8 MiB');
@@ -28,8 +55,8 @@ function unpack(input,composableSamplers) {
     invalid('expected one internal binary buffer and mesh geometry');
   // A compressed geometry extension may address byte ranges outside its own bufferView.
   // The first portable compiler relocates ordinary bufferViews only.
-  if (doc.extensionsUsed?.length || doc.extensionsRequired?.length ||
-      doc.bufferViews.some(view => view.extensions !== undefined) ||
+  validateTextureTransforms(doc,composableUvTransform);
+  if (doc.bufferViews.some(view => view.extensions !== undefined) ||
       doc.meshes.some(mesh => mesh.primitives?.some(p => p.extensions !== undefined)))
     invalid('glTF extensions are outside the portable preparation profile');
   // Dropping an additional influence changes the mesh's deformation.
@@ -77,11 +104,12 @@ function imagePayload(input, mimeType, remaining, decodeJpeg) {
 }
 
 /** Decode embedded images offline. A supplied JPEG decoder must respect the remaining RGBA byte budget. */
-export function preparePortableGlb(source, {decodeJpeg,composableSamplers=false} = {}) {
+export function preparePortableGlb(source, {decodeJpeg,composableSamplers=false,composableUvTransform=false} = {}) {
+  if(typeof composableUvTransform!=='boolean')invalid('expected boolean composableUvTransform option');
   if(typeof composableSamplers!=='boolean')invalid('expected boolean composableSamplers option');
   if (!(source instanceof Uint8Array) || source.byteLength > MAX_GLB_BYTES) invalid('expected at most 8 MiB of GLB bytes');
   const input = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
-  const { doc, binary } = unpack(input,composableSamplers);
+  const { doc, binary } = unpack(input,composableSamplers,composableUvTransform);
   const images = new Map();
   for (const image of doc.images ?? []) {
     if ((image.mimeType !== 'image/png' && !(image.mimeType === 'image/jpeg' && typeof decodeJpeg === 'function')) || image.uri !== undefined ||
@@ -151,7 +179,7 @@ export async function preparePortableGlbFile(input, output, options) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const { values } = parseArgs({ options: { input: { type: 'string' }, out: { type: 'string' }, 'composable-samplers': {type:'boolean'} } });
-  if (!values.input || !values.out) throw new Error('Usage: prepare-portable-glb --input model.glb --out new.egret-model [--composable-samplers]');
-  console.log(JSON.stringify(await preparePortableGlbFile(values.input, values.out,{composableSamplers:values['composable-samplers']===true}), null, 2));
+  const { values } = parseArgs({ options: { input: { type: 'string' }, out: { type: 'string' }, 'composable-samplers': {type:'boolean'}, 'composable-uv-transform': {type:'boolean'} } });
+  if (!values.input || !values.out) throw new Error('Usage: prepare-portable-glb --input model.glb --out new.egret-model [--composable-samplers] [--composable-uv-transform]');
+  console.log(JSON.stringify(await preparePortableGlbFile(values.input, values.out,{composableSamplers:values['composable-samplers']===true,composableUvTransform:values['composable-uv-transform']===true}), null, 2));
 }

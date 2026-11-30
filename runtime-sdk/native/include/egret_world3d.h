@@ -46,6 +46,8 @@ typedef struct {
 typedef struct {
     float matrix[16],bias,normal_bias,radius_pixels;
 } EgretAdvancedShadowTile3D;
+/* BIL1 world-space camera-facing surface; flags bit0 enables size attenuation. */
+typedef struct { float rotation; uint32_t flags; } EgretBillboard3D;
 typedef struct {
     uint32_t emissive_page, occlusion_page;
     float occlusion_strength;
@@ -81,7 +83,7 @@ uint32_t egret_world3d_mixed_materials_version(void);
 /* Independent E3DB composable frame ABI admission probe. Version 2 adds
  * LIT1 direct lighting (secondary directional, up to 8 points, fog).
  * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
- * Version 6 adds one planar reflection target and independently ordered draws; v13 adds IBL; v14 adds bounded SHD2. */
+ * Version 6 adds one planar reflection target and independently ordered draws; v13 adds IBL; v14 adds bounded SHD2, v15 UVT1 and v16 BIL1. */
 uint32_t egret_world3d_composable_version(void);
 /* Independent E3G2 admission and live transaction payload counters. */
 uint32_t egret_world3d_segmented_geometry_version(void);
@@ -165,6 +167,12 @@ const EgretShadow3D *egret_world3d_get_shadow(const EgretWorld3D *world);
 const EgretAdvancedShadow3D *egret_world3d_get_advanced_shadow(const EgretWorld3D *world);
 const EgretAdvancedShadowTile3D *egret_world3d_get_advanced_shadow_tile(const EgretWorld3D *world,size_t slot);
 int32_t egret_world3d_get_advanced_shadow_mask(const EgretWorld3D *world,size_t draw_index);
+/* Borrow current UVT1 row (ax,bx,tx,ay,by,ty), NULL means identity. */
+const float *egret_world3d_get_uv_transform(const EgretWorld3D *world,size_t draw_index);
+/* Borrow current BIL1 draw state or actual view basis (right/up/back).
+ * mirror is 0 or 1; absent/out-of-range rows or view return NULL. */
+const EgretBillboard3D *egret_world3d_get_billboard(const EgretWorld3D *world,size_t draw_index);
+const float *egret_world3d_get_billboard_basis(const EgretWorld3D *world,uint32_t mirror);
 /* Independent depth writes, returning 1/0 or -1 for an absent draw. */
 int32_t egret_world3d_get_depth_write(const EgretWorld3D *world, size_t draw_index);
 /* Draw policy: 1 casts, 2 receives, 8 shadow-only; -1 absent/invalid. */
