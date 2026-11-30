@@ -173,6 +173,7 @@ test('Android renderer v6 publishes advanced 2D and 3D portable frames without a
   const calls = [];
   const native = {
     projectFrameVersion: () => 6,
+    portableWorldVersion: () => 7,
     page(slot,width,height,pixels) { calls.push(['upload',slot]); assert.equal(Buffer.from(pixels,'base64').length,width*height*4); },
     releasePage(slot) { calls.push(['release',slot]); }
   };
@@ -212,7 +213,7 @@ test('Android renderer v6 publishes advanced 2D and 3D portable frames without a
     assert.deepEqual(calls,[['upload',1],['upload',2],['upload',3]]);
   } finally { await world.close(); }
   assert.deepEqual(calls.slice(-3),[['release',1],['release',2],['release',3]]);
-  const old = createAndroidPortableProject({width:192,height:128,openGame:open3D},{...native,projectFrameVersion:()=>5});
+  const old = createAndroidPortableProject({width:192,height:128,openGame:open3D},{...native,portableWorldVersion:undefined});
   try { await assert.rejects(old.start(),error=>/advanced World3D/.test(error.errors?.[0]?.message ?? error.message)); }
   finally { await old.close().catch(()=>{}); }
 });

@@ -107,6 +107,8 @@ final class ProjectPortableAudio {
     }
 
     private synchronized boolean admitPcm(Voice voice, int id) {
+        // A canceled or failed staged voice may still have populated the native cache.
+        trimCache(MAX_CACHE_BYTES - pcm.cachedBytes());
         if (!current(voice)) {
             if (id > 0) pcm.stop(id);
             return true;
@@ -114,7 +116,6 @@ final class ProjectPortableAudio {
         if (id <= 0) return false;
         if (!pcm.commit(id, voice.gain)) { pcm.stop(id); return false; }
         voice.pcmId = id;
-        trimCache(MAX_CACHE_BYTES - pcm.cachedBytes());
         voice.prepared = true;
         voice.started = true;
         starts++;
