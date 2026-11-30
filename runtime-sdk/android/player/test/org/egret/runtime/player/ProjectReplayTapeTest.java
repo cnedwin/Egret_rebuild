@@ -876,7 +876,21 @@ public final class ProjectReplayTapeTest {
         require(WorldProjectPacket.stageOffset(world) == -1);
     }
 
+    private static void compressedPageAdmission() throws Exception {
+        byte[] raw=ByteBuffer.allocate(36).order(ByteOrder.LITTLE_ENDIAN).putInt(0x31504345).putInt(1).putInt(1).putInt(1).putInt(3).array();
+        Etc2PagePacket parsed=Etc2PagePacket.parse(raw);require(parsed.width==1&&parsed.height==1&&parsed.roles==3);
+        for(int[] change:new int[][]{{0,1},{4,0},{8,4097},{12,2},{16,0},{16,4}}){
+            byte[] bad=raw.clone();ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(change[0],change[1]);
+            try {Etc2PagePacket.parse(bad);throw new AssertionError("Invalid compressed page accepted");}catch(IllegalArgumentException expected){}
+        }
+        PlayerGraphics.Page page=new PlayerGraphics.Page(1,1,raw,3);
+        ProjectReplayTape.Recorder tape=new ProjectReplayTape.Recorder(W,H);
+        reject(()->tape.add(new PlayerGraphics.Frame(1,packet(0,0),Collections.singletonMap(9,page))));
+        require(tape.size()==0);
+    }
+
     public static void main(String[] args) throws Exception {
+        compressedPageAdmission();
         worldOverlay();
         texturedWorldOverlay();
         lightTableSurvivesReplay();

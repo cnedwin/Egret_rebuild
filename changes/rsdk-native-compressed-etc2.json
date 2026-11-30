@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native ETC2 compressed world textures",
+    "body": "Add independent opt-in native ETC2 RGBA8/EAC authored full mip upload, bounded direct KTX2 admission and immutable recovery for world-only sRGB/linear pages. Keep RGBA, 2D and older capability contracts unchanged."
+  },
+  "zh": {
+    "title": "原生 ETC2 压缩世界纹理",
+    "body": "新增独立协商的原生 ETC2 RGBA8/EAC 自带完整 mip 上传、有界直接 KTX2 准入及世界专用颜色/线性纹理页不可变恢复，保留 RGBA、2D 和既有能力契约。"
+  }
+}

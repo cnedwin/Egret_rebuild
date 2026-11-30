@@ -58,6 +58,11 @@ void egret_renderer_abandon(EgretRenderer *renderer);
 int32_t egret_renderer_upload(EgretRenderer *renderer, uint32_t page,
                               uint32_t width, uint32_t height,
                               const uint8_t *rgba, size_t length);
+/* Independent ETC2 RGBA8 world-only page transport, without a 2D slot. */
+uint32_t egret_renderer_world_compressed_etc2_version(void);
+int32_t egret_renderer_upload_etc2(EgretRenderer *renderer,uint32_t page,const uint8_t *packet,size_t length);
+/* Accounted source-format mip and ordinary 2D payloads, not driver memory. */
+size_t egret_renderer_texture_payload_bytes(const EgretRenderer *renderer);
 /* Prepare the repeat/trilinear glTF base-color view for this exact published page
  * generation. Supply the same source bytes as upload. Release/replacement retires both views. */
 int32_t egret_renderer_prepare_world_page(EgretRenderer *renderer, uint32_t page,

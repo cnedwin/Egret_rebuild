@@ -4,6 +4,7 @@ import { createPortableFragmentRegistry } from './world3d-custom-fragment.mjs';
 import {createComposableGlslRegistry} from './world3d-glsl-hooks.mjs';
 import { INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC } from './world3d-instances.mjs';
 export { loadPortableGlb } from './portable-model.mjs';
+export {createPortableCompressedPage,loadPortableKtx2Page} from './world-etc2-resource.mjs';
 
 const SOLID_FRAME = 0x31443345;
 const TEXTURED_FRAME = 0x32443345;

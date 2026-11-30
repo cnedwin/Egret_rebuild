@@ -390,6 +390,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
     bridge[@"worldComposableVersion"] = ^uint32_t { return egret_world3d_composable_version(); };
+    bridge[@"worldCompressedEtc2Version"]=^uint32_t{GameHost *host=owner;return host&&[MetalFrame supportsCompressedEtc2:host->_device]?1:0;};
     bridge[@"projectMaskVersion"] = ^uint32_t { return egret_frame2d_project_mask_version(); };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"diagnostics"] = @(_diagnose);
@@ -449,6 +450,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host = owner;
         if (host) [host->_timers removeObjectForKey:@(identifier)];
     };
+    bridge[@"uploadEtc2"]=^BOOL(int slot,JSValue *data){GameHost *host=owner;NSData *packet=bufferData(data,6*1024*1024);return host&&host->_frame&&packet&&[host->_frame uploadEtc2:packet slot:slot];};
     bridge[@"upload"] = ^BOOL(int slot, int width, int height, JSValue *data, BOOL worldColor, BOOL worldData) {
         GameHost *host = owner;
         NSData *pixels = bufferData(data,16*1024*1024);

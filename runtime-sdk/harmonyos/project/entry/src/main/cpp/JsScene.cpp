@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "JsScene.h"
 #include "egret_runtime.h"
+#include "egret_etc2.h"
 #include <mutex>
 #include <stdexcept>
 #include <cstring>
@@ -136,6 +137,7 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_composable_version())), "publish composable capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldComposableGlslHooksVersion",
                     Number(egret_renderer_world_composable_glsl_hooks_version())),"publish trusted GLSL capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldCompressedEtc2Version",Number(egret_renderer_world_compressed_etc2_version())),"publish ETC2 capability");
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -203,12 +205,21 @@ int32_t JsScene::ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& app
         if (changes && usage("release")) {
             if (uploading || released[slot]) throw std::runtime_error("Invalid Harmony release order");
             released[slot] = true;
-            const auto status = apply(slot, 0, 0, nullptr, 0, false, false);
+            const auto status = apply(slot, 0, 0, nullptr, 0, false, false,false);
             if (status) return status;
             continue;
         }
         if (uploaded[slot]) throw std::runtime_error("Duplicate Harmony page upload");
         uploading = uploaded[slot] = true;
+        if(usage("compressedEtc2")){
+            void* packet=nullptr;size_t length=0;EgretEtc2Info info{};
+            Require(OH_JSVM_GetArraybufferInfo(env_,Get(page,"data"),&packet,&length),"ETC2 page bytes");
+            if(egret_etc2_page_info(static_cast<const uint8_t*>(packet),length,&info)!=0)throw std::runtime_error("Invalid Harmony ETC2 page");
+            const size_t charge=static_cast<size_t>(info.width)*info.height*4;
+            if(charge>MAX_ATLAS_BYTES-total)throw std::runtime_error("Invalid Harmony ETC2 atlas budget");
+            total+=charge;const auto status=apply(slot,info.width,info.height,static_cast<const uint8_t*>(packet),length,(info.roles&1)!=0,(info.roles&2)!=0,true);
+            if(status)return status;continue;
+        }
         const uint32_t w = Unsigned(Get(page, "width")), h = Unsigned(Get(page, "height"));
         const bool worldColor = usage("worldColor"), worldData = usage("worldData");
         void* data = nullptr;
@@ -218,7 +229,7 @@ int32_t JsScene::ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& app
             !data || length != static_cast<size_t>(w) * h * 4 || length > MAX_PAGE_BYTES ||
             length > MAX_ATLAS_BYTES - total) throw std::runtime_error("Invalid Harmony page");
         total += length;
-        const auto status = apply(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData);
+        const auto status = apply(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData,false);
         if (status) return status;
     }
     return 0;

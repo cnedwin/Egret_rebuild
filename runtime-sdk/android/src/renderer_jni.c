@@ -57,6 +57,15 @@ JNIEXPORT jint JNICALL METHOD(worldComposableVersionNative)(JNIEnv *env, jclass 
 JNIEXPORT jint JNICALL METHOD(worldComposableGlslHooksVersionNative)(JNIEnv *env, jclass cls) {
     return (jint)egret_renderer_world_composable_glsl_hooks_version();
 }
+JNIEXPORT jint JNICALL METHOD(worldCompressedEtc2VersionNative)(JNIEnv *env,jclass cls){
+    return (jint)egret_renderer_world_compressed_etc2_version();
+}
+JNIEXPORT jint JNICALL METHOD(uploadEtc2)(JNIEnv *env,jclass cls,jlong handle,jint page,jobject bytes){
+    if(!bytes||page<=0)return -1;
+    void *data=(*env)->GetDirectBufferAddress(env,bytes);jlong length=(*env)->GetDirectBufferCapacity(env,bytes);
+    if(!data||length<0||(uint64_t)length>SIZE_MAX)return -1;
+    return egret_renderer_upload_etc2((EgretRenderer *)(intptr_t)handle,page,data,(size_t)length);
+}
 
 JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlong handle) {
     return (jlong)egret_renderer_world_geometry_bytes((EgretRenderer *)(intptr_t)handle);

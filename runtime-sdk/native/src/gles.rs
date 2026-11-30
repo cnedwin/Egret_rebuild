@@ -35,6 +35,7 @@ pub struct EgretRenderer {
     opaque_pages: [bool; PAGE_SLOTS],
     world_textures: [u32; PAGE_SLOTS],
     world_data_textures: [u32; PAGE_SLOTS],
+    world_view_bytes:[[usize;2];PAGE_SLOTS],
     project: Option<ProjectPipeline>,
     world_uploads: crate::world_gles::WorldUploads,
     page_sizes: [[u32; 2]; PAGE_SLOTS],
@@ -112,7 +113,7 @@ impl EgretRenderer {
             program, buffer: 0, vao: 0, logical_size: -1, texture_limit: 0, buffer_bytes: 0,
             index_buffer: 0, index_bytes: 0,
             lights: Vec::new(), light_buffer: 0, light_bytes: 0, light_enabled: false,
-            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], project: None,
+            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], project: None,
             world_uploads: Default::default(),
             textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0,
             vertices: Vec::new(), indices: Vec::new(), batches: Vec::new(),
@@ -219,11 +220,12 @@ impl EgretRenderer {
 
     // Invalidating one immutable page version invalidates all derived GPU storage.
     unsafe fn release_world_view(&mut self, id: usize) {
-        for slot in [&mut self.world_textures[id], &mut self.world_data_textures[id]] {
+        for (role,slot) in [&mut self.world_textures[id], &mut self.world_data_textures[id]].into_iter().enumerate() {
             if *slot != 0 {
                 glDeleteTextures(1, slot);
                 *slot = 0;
-                self.resident_bytes -= crate::world_frame::mip_bytes(self.page_sizes[id]);
+                self.resident_bytes -= self.world_view_bytes[id][role];
+                self.world_view_bytes[id][role]=0;
             }
         }
     }
@@ -379,6 +381,47 @@ pub unsafe extern "C" fn egret_renderer_upload(
     0
 }
 
+/// GLES3 guarantees ETC2/EAC color and linear data formats. Independent from frame version.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_compressed_etc2_version()->u32{1}
+
+unsafe fn etc2_texture(info:&crate::texture_etc2::EgretEtc2Info,packet:&[u8],linear:bool)->Option<u32>{
+    let mut name=0;glGenTextures(1,&mut name);if name==0{return None;}
+    glActiveTexture(TEXTURE0);glBindTexture(TEXTURE_2D,name);
+    for (key,value) in [(TEXTURE_MAG_FILTER,LINEAR_FILTER),(TEXTURE_MIN_FILTER,LINEAR_MIPMAP_LINEAR),(TEXTURE_WRAP_S,REPEAT),(TEXTURE_WRAP_T,REPEAT)] {glTexParameteri(TEXTURE_2D,key,value);}
+    // Upload every authored level unchanged. A world-only page has no RGBA
+    // staging texture, alpha premultiplication or generated mip chain.
+    let format=if linear{ETC2_RGBA8}else{ETC2_SRGBA8};
+    for (level,(width,height,bytes)) in info.levels(packet).enumerate(){
+        glCompressedTexImage2D(TEXTURE_2D,level as i32,format,width as i32,height as i32,0,bytes.len()as i32,bytes.as_ptr().cast());
+    }
+    if glGetError()!=0{glDeleteTextures(1,&name);return None;}
+    Some(name)
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_upload_etc2(ptr:*mut EgretRenderer,page:u32,packet:*const u8,length:usize)->i32{
+    let Some(renderer)=ptr.as_mut()else{return INVALID};let id=page as usize;
+    if id==0||id>=PAGE_SLOTS||packet.is_null()||length>crate::texture_etc2::MAX_PACKET_BYTES{return INVALID;}
+    let packet=slice::from_raw_parts(packet,length);let Some(info)=crate::texture_etc2::parse(packet)else{return INVALID};
+    let charge=info.payload_bytes*(info.roles.count_ones()as usize);
+    if info.width>renderer.texture_limit||info.height>renderer.texture_limit||renderer.resident_bytes+charge>MAX_RESIDENT_BYTES{return INVALID;}
+    let mut candidate=[0u32;2];
+    for role in 0..2 {if info.roles&(1<<role)!=0 {
+        match etc2_texture(&info,packet,role==1){Some(name)=>candidate[role]=name,None=>{glDeleteTextures(2,candidate.as_ptr());return GPU_FAILURE;}}
+    }}
+    // The old page and both world roles remain live until all allocations succeed.
+    renderer.release_world_view(id);glDeleteTextures(1,&renderer.textures[id]);renderer.textures[id]=0;
+    let [w,h]=renderer.page_sizes[id];renderer.resident_bytes-=w as usize*h as usize*4;renderer.page_sizes[id]=[0;2];
+    renderer.world_textures[id]=candidate[0];renderer.world_data_textures[id]=candidate[1];
+    renderer.world_view_bytes[id]=candidate.map(|n|if n==0{0}else{info.payload_bytes});
+    renderer.resident_bytes+=charge;0
+}
+/// Sum of committed page/mip payloads; excludes backend allocation overhead and transient work.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_texture_payload_bytes(ptr:*const EgretRenderer)->usize{
+    ptr.as_ref().map_or(0,|r|r.resident_bytes)
+}
+
 /// Prepare the native sRGB view from the original immutable bytes of a published page.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_prepare_world_page(
@@ -425,6 +468,7 @@ unsafe fn prepare_world_view(
         return GPU_FAILURE;
     }
     views[id] = name;
+    renderer.world_view_bytes[id][usize::from(linear_data)]=mip_bytes;
     renderer.resident_bytes += mip_bytes;
     0
 }
@@ -435,7 +479,7 @@ pub unsafe extern "C" fn egret_renderer_release(ptr: *mut EgretRenderer, page: u
     let index = page as usize;
     if index == 0 || index >= PAGE_SLOTS { return INVALID; }
     let name = renderer.textures[index];
-    if name == 0 { return MISSING_PAGE; }
+    if name == 0 && renderer.world_textures[index]==0 && renderer.world_data_textures[index]==0 { return MISSING_PAGE; }
     glDeleteTextures(1, &name);
     renderer.release_world_view(index);
     renderer.textures[index] = 0;

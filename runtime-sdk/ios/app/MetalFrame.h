@@ -17,6 +17,9 @@
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height
     worldColor:(BOOL)worldColor worldData:(BOOL)worldData;
++ (BOOL)supportsCompressedEtc2:(id<MTLDevice>)device;
+- (BOOL)uploadEtc2:(NSData *)packet slot:(NSUInteger)slot;
+@property(nonatomic,readonly) NSUInteger residentTexturePayloadBytes;
 - (BOOL)stageBatch:(NSData *)packet error:(NSError **)error;
 - (void)discardBatches;
 - (BOOL)draw:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable error:(NSError **)error;

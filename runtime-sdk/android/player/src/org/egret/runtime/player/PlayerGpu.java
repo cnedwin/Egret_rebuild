@@ -39,6 +39,8 @@ final class PlayerGpu {
         try{return worldComposableGlslHooksVersionNative();}
         catch(UnsatisfiedLinkError ignored){return 0;}
     }
+    private static native int worldCompressedEtc2VersionNative();
+    static int worldCompressedEtc2Version(){try{return worldCompressedEtc2VersionNative();}catch(UnsatisfiedLinkError ignored){return 0;}}
     static native long create();
     static native long worldGeometryBytes(long handle);
     private static native long[] worldInstanceStatsNative(long handle, int wireBytes, long frameId);
@@ -48,6 +50,7 @@ final class PlayerGpu {
     }
     static native void destroy(long handle, boolean current);
     static native int upload(long handle, int page, int width, int height, ByteBuffer pixels);
+    static native int uploadEtc2(long handle,int page,ByteBuffer packet);
     static native int prepareWorldPage(long handle, int page, ByteBuffer pixels, boolean linearData);
     static native int release(long handle, int page);
     static native int draw(long handle, ByteBuffer data, int offset, int length, int width, int height);

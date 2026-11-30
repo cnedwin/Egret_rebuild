@@ -71,8 +71,9 @@ void RuntimeHost::Pointer(const char* phase, int32_t id, double x, double y) {
         scene_.Pointer(phase, id, x, y);
 }
 
-int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear) {
+int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed) {
     if (!data) return egret_renderer_release(renderer_, slot);
+    if(compressed)return egret_renderer_upload_etc2(renderer_,slot,data,bytes);
     auto status = egret_renderer_upload(renderer_, slot, w, h, data, bytes);
     if (!status && linear) status = egret_renderer_prepare_world_data_page(renderer_, slot, data, bytes);
     if (!status && color) status = egret_renderer_prepare_world_page(renderer_, slot, data, bytes);
@@ -80,8 +81,8 @@ int32_t RuntimeHost::ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint
 }
 
 JsScene::ApplyPage RuntimeHost::PageWriter() {
-    return [this](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear) {
-        return ApplyPage(slot, w, h, data, bytes, color, linear);
+    return [this](uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed) {
+        return ApplyPage(slot, w, h, data, bytes, color, linear,compressed);
     };
 }
 

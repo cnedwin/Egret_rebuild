@@ -64,7 +64,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/preview-game/project.json", members)
                     for file in ("shared-game.mjs", "shared-game.d.ts", "shared-game-capabilities.mjs",
                                  "game-capabilities.mjs", "native-play3d-session.mjs", "native-play3d-session.d.ts",
-                                 "portable-engine-project.mjs", "native-asset-reader.mjs", "native-assets.d.ts", "network.mjs", "network-profile.mjs", "network-mailbox.mjs", "world3d-glsl-hooks.mjs"):
+                                 "portable-engine-project.mjs","world-etc2-packet.mjs","world-etc2-resource.mjs", "native-asset-reader.mjs", "native-assets.d.ts", "network.mjs", "network-profile.mjs", "network-mailbox.mjs", "world3d-glsl-hooks.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)
                     self.assertIn("runtime-sdk/examples/preview-game/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/portable-skin/source.mjs", members)
@@ -88,7 +88,7 @@ class PreviewKitTest(unittest.TestCase):
                     for file in ("DecodeTexture.java", "decode-game-texture.mjs"):
                         self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
                     for language in ("en", "Cns"):
-                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-composable-particles.md","rsdk-native-composable-reflection.md","rsdk-native-composable-samplers.md","rsdk-native-advanced-transparency.md","rsdk-native-glsl-hooks.md", "rsdk-native-composable-tiled-lights.md","rsdk-native-depth-post.md","rsdk-native-large-instances.md","rsdk-native-ui-host.md","runtime-sdk-android-portable-audio.md","rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
+                        for file in ("rsdk-native-instancing.md", "rsdk-native-mixed-materials.md", "rsdk-native-full-runtime.md", "rsdk-native-composable-lighting.md", "rsdk-native-composable-particles.md","rsdk-native-composable-reflection.md","rsdk-native-composable-samplers.md","rsdk-native-advanced-transparency.md","rsdk-native-glsl-hooks.md", "rsdk-native-composable-tiled-lights.md","rsdk-native-depth-post.md","rsdk-native-large-instances.md","rsdk-native-compressed-etc2.md","rsdk-native-ui-host.md","runtime-sdk-android-portable-audio.md","rsdk-native-alpha-mask.md", "rsdk-shared-game-entry.md",
                                      "android-project-player.md", "native-portable-project.md", "runtime-sdk-harmonyos.md", "native-network-production.md"):
                             self.assertIn("knowledge-base/" + language + "/docs/" + file, members)
                     self.assertIn("examples/play/roll3d.mjs", members)

@@ -127,6 +127,11 @@ final class PlayerScripts extends ScriptSession {
             try { pages.publish(id, width, height, rgba); }
             catch (RuntimeException e) { owner.reportFailure("Cannot publish project page: " + e); }
         }
+        @JavascriptInterface public int worldCompressedEtc2Version(){return PlayerGpu.worldCompressedEtc2Version();}
+        @JavascriptInterface public boolean pageEtc2(int id,String packet){
+            if(PlayerGpu.worldCompressedEtc2Version()<1)return false;
+            try{return pages.publishEtc2(id,packet);}catch(RuntimeException refused){return false;}
+        }
         @JavascriptInterface public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @JavascriptInterface public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @JavascriptInterface public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
