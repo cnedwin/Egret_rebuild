@@ -49,12 +49,15 @@ endforeach()
 if(EXISTS "${EGRET_SCENE_DIR}/spine-core-4.3.13.LICENSE")
   list(APPEND resources "${EGRET_SCENE_DIR}/spine-core-4.3.13.LICENSE")
 endif()
+if(EXISTS "${EGRET_SCENE_DIR}/network-profile.json")
+  list(APPEND resources "${EGRET_SCENE_DIR}/network-profile.json")
+endif()
 file(GLOB asset_resources "${EGRET_SCENE_DIR}/asset-*.data")
 list(APPEND resources ${asset_resources})
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/RunRaster.m app/RunRasterBindings.m app/MetalFrame.m app/MetalWorld.m
-  app/NativeTextEditor.m app/GameAudio.m app/AssetReads.m app/ImageDecoder.m app/MetalProject2D.m ${resources})
+  app/NativeTextEditor.m app/NativeNetwork.m app/GameAudio.m app/AssetReads.m app/ImageDecoder.m app/MetalProject2D.m ${resources})
 # The playable device application uses the same production renderer as the
 # simulator. Only the simulator and explicitly configured QA bundle carry its duel oracle.
 string(TOLOWER "${CMAKE_OSX_SYSROOT}" egret_apple_sdk)
@@ -75,6 +78,6 @@ set_target_properties(EgretPlayer PROPERTIES
   XCODE_GENERATE_SCHEME YES)
 target_compile_definitions(EgretPlayer PRIVATE EGRET_QA_RECEIPT=$<BOOL:${EGRET_QA_RECEIPT}>)
 target_include_directories(EgretPlayer PRIVATE "../native/include")
-target_link_libraries(EgretPlayer PRIVATE "${EGRET_RUST_LIBRARY}" "-framework AVFoundation" "-framework UIKit" "-framework Foundation"
+target_link_libraries(EgretPlayer PRIVATE "${EGRET_RUST_LIBRARY}" "-framework AVFoundation" "-framework UIKit" "-framework Foundation" "-framework CoreFoundation"
   "-framework Accelerate" "-framework ImageIO" "-framework CoreText" "-framework CoreGraphics" "-framework QuartzCore" "-framework JavaScriptCore" "-framework Metal" "-framework MetalKit" "-framework Security"
   "-framework CoreFoundation" "-liconv")

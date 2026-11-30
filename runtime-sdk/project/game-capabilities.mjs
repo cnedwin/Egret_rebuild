@@ -30,7 +30,7 @@ export function readNativeCapabilityRequirements(value) {
 function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
   if (!targets.includes(target)) throw Error('Unknown native capability target: '+target);
   if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean') throw Error('Invalid native capability profile flags');
-  if (networkEnabled && (target === 'ios' || target === 'openharmony-api20'))
+  if (networkEnabled && target === 'openharmony-api20')
     throw Error('Network provider is unavailable for '+target);
   const android = target === 'android';
   if (!['standard','trimmed'].includes(v8Profile)) throw Error('Unknown embedded V8 capability profile');

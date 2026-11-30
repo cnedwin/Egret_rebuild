@@ -7,11 +7,13 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {readProject, stageAssets, writeReferenceAssets} from './packaged-assets.mjs';
+import {readNetworkProfile} from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}}});
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}}});
 if (values['observe-project'] && !values.project) throw Error('A QA checkpoint requires --project');
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
+const network = values.network ? await readNetworkProfile(values.network) : undefined;
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
 const project=values.project ? await readProject(path.resolve(values.project)) : undefined;
@@ -33,6 +35,7 @@ try {
         ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));
       if (values['observe-project']) builder.onResolve({filter:/^egret-ios:observed-game$/}, () => ({path:gameEntry}));
       builder.onResolve({filter:/^@egret\/native-world3d$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-world3d.mjs')}));
+      builder.onResolve({filter:/^@egret\/(android|native)-player-network$/}, () => ({path:path.join(root,'runtime-sdk/project/network.mjs')}));
       builder.onResolve({filter:/^@egret\/native-engine-project$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-engine-project.mjs')}));
       builder.onResolve({filter:/^@egret\/native-game$/}, () => ({path:path.join(root,'runtime-sdk/project/shared-game.mjs')}));
       builder.onResolve({filter:/^@egret\/native-play3d-session$/}, () => ({path:path.join(root,'runtime-sdk/project/native-play3d-session.mjs')}));
@@ -45,7 +48,7 @@ try {
     }}]});
   if (project?.capabilities !== undefined || values['capability-report']) {
     const report=analyzeGameCapabilities({target:'ios',required:project?.capabilities,metafile:result.metafile,
-      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,enforced:project?.capabilities!==undefined});
+      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(network),enforced:project?.capabilities!==undefined});
     if (project?.capabilities !== undefined) enforceGameCapabilities(report);
     await writeFile(path.join(stage,'native-capabilities.json'),JSON.stringify(report,null,2)+'\n');
   }
@@ -64,6 +67,8 @@ try {
   await writeFile(path.join(stage,'bootstrap.js'),bootstrap);
   if (!values.entry && !project) await writeReferenceAssets(stage);
   else await stageAssets(stage,project?.assets);
+  // Apple permits explicit refusal of WebSocket handshake redirects; publish a strict runtime profile.
+  if (network) await writeFile(path.join(stage,'network-profile.json'),JSON.stringify({schemaVersion:2,origins:network.origins,webSocketRedirects:'reject'})+'\n');
   if (project?.orientation) await writeFile(path.join(stage,'orientation.txt'),project.orientation+'\n');
   await rename(stage,target);
 } finally { await rm(stage,{recursive:true,force:true}); }

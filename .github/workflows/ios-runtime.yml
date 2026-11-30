@@ -118,6 +118,8 @@ jobs:
           "$RUNNER_TEMP/glyphs"
           xcrun clang -Wall -Werror -fobjc-arc -framework Foundation -framework CoreText -framework CoreGraphics -framework ImageIO -framework Accelerate -framework JavaScriptCore runtime-sdk/ios/test-run-raster.m runtime-sdk/ios/app/RunRaster.m runtime-sdk/ios/app/RunRasterBindings.m runtime-sdk/ios/app/ImageDecoder.m -o "$RUNNER_TEMP/run-raster"
           "$RUNNER_TEMP/run-raster"
+          xcrun clang -Wall -Werror -fobjc-arc -framework Foundation -framework CoreFoundation runtime-sdk/ios/test-native-network.m runtime-sdk/ios/app/NativeNetwork.m -o "$RUNNER_TEMP/native-network"
+          "$RUNNER_TEMP/native-network"
           node "$game/prepare-portable-duel.mjs" "$source" "$project" --full
           node "$game/check-full-project.mjs" "$project" "$source"
           node "$game/check-full-game.mjs" "$project" "$source" "$bundler"

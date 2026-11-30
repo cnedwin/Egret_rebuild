@@ -265,7 +265,7 @@ const image = host.raster.drawText(280, 48, [{
 
 在 `openSharedGame` 或 `openEngineProject` 的初始化中，可用 `services.raster.acquireText(width, height, runs)` 复用既有租约式文字图页缓存，游戏使用 Bitmap，在替换或关闭时释放租约，而不是维护第二套纹理。PNG 通过 `loadPng(path, width, height, signal)` 复用清单分块读取和 `host.images` 的 ImageIO 解码器，编码数据上限 8 MiB，解码尺寸需与请求一致。绘制最多 1,048,576 像素、各轴不超过 4,096；每次不超过 256 个文字段，单段不超过 4,096 个 UTF-16 单元（文字与字体族合计 43,690 单元）。显式取消或场景关闭时拒绝新栅格操作，终止待完成文件读取。
 
-各平台和系统版本的实际字体与 Unicode 实现可能不同。这项能力不声明可选 Paragraph 的完整几何／字体集合服务或网络能力，也不嵌入外部字体或 WebView。集中 JS 测试覆盖能力协商、非法 UTF-16、所有权、取消及真实共享游戏图页租约。macOS 的 iOS CI 编译 `test-run-raster.m` 与生产 CoreText／JavaScriptCore 绑定源码，验证实际塑形、回退、描边、书写素和 RGBA 像素；不能将其当作实体 iPhone 验收。
+各平台和系统版本的实际字体与 Unicode 实现可能不同。这项能力不声明可选 Paragraph 的完整几何／字体集合服务，也不嵌入外部字体或 WebView。集中 JS 测试覆盖能力协商、非法 UTF-16、所有权、取消及真实共享游戏图页租约。macOS 的 iOS CI 编译 `test-run-raster.m` 与生产 CoreText／JavaScriptCore 绑定源码，验证实际塑形、回退、描边、书写素和 RGBA 像素；不能将其当作实体 iPhone 验收。
 ## 原生单行与多行文字编辑
 
 在既有跨平台原生游戏内，使用与 Android、HarmonyOS 相同的 `services.editText(options, signal)` 契约。游戏必须依赖编辑能力时，在 `nativeCapabilities.required` 声明 `host.textEditor`。iOS 仅在实际原生编辑版本及请求唤醒桥存在时公布此能力；旧二进制拒绝该能力。
@@ -279,9 +279,27 @@ const result = await services.editText({
 if (result.status === 'confirmed') saveName(result.text);
 ```
 
-UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。安全区域与键盘约束随视口变化调整。单行回车确认；多行回车插入换行；两种布局均有独立的完成和取消按钮。标记态输入法候选不被过滤，也不会发布为已提交文字；候选存在时按完成只提交候选，再次明确操作才确认对话框。支持 `inputMode: 'tel'`、`digitsOnly` 及 1–8192 UTF-16 单位上限。新请求替换旧请求；切后台取消，Abort 或关闭时移除面板并拒绝迟到回调。不增加网络服务，不改变完整文字段栅格契约。
+UIKit 面板使用 UITextField 或 UITextView、系统键盘和原生选区。安全区域与键盘约束随视口变化调整。单行回车确认；多行回车插入换行；两种布局均有独立的完成和取消按钮。标记态输入法候选不被过滤，也不会发布为已提交文字；候选存在时按完成只提交候选，再次明确操作才确认对话框。支持 `inputMode: 'tel'`、`digitsOnly` 及 1–8192 UTF-16 单位上限。新请求替换旧请求；切后台取消，Abort 或关闭时移除面板并拒绝迟到回调。编辑不依赖网络服务，不改变完整文字段栅格契约。
 
 Node 回归覆盖已有公共接口、取消、替换、回调顺序、UTF-16 及能力握手。iOS 模拟器参考应用两次启动均运行受控 UIKit 检查，涵盖实际首响应者、文字和选区、标记态抑制与提交、确认和取消、数字输入及过期控件。其 `nativeEditor` 回执是 `verify-simulator.py` 的必须条件，测试与生产环境使用同一 UIKit 所有者。模拟器与实体 iPhone 的结果需分别记录；真人中文输入法、实体键盘及真实 iPhone 布局仍需单独验收。
+
+## 可选原生 HTTPS 与二进制 WSS
+
+应用默认离线。仅在需要时，使用明确网络源配置准备同一个游戏：
+
+```json
+{"schemaVersion":2,"origins":["https://api.example.invalid","wss://socket.example.invalid"],"webSocketRedirects":"reject"}
+```
+
+```bash
+node runtime-sdk/ios/prepare.mjs --project "$GAME" --esbuild "$BUNDLER" --network ./network.json --out "$OUT/network-scene"
+```
+
+签名 IPA 工具 `package-game.py` 同样接收 `--network`；准备阶段生成严格的规范配置，签名归档检查核对实际打包字节。源码导出仅在选择配置时报告 `network`，运行时再检查实际原生提供者版本及唤醒、关闭回调。iOS 对版本 1、2 的输入均严格拒绝 WSS 跳转。使用 `@egret/native-player-network` 的 `createPlayerNetwork`，传入原有 `host.host` 和生命周期信号，协议限制见[共享 HTTP 与 WSS 契约](../../knowledge-base/Cns/docs/native-network-production.md)。
+
+原生提供者为临时 Foundation NSURLSession，使用系统 TLS 信任，不保存 Cookie、凭据或缓存。HTTPS 返回状态及允许的响应头元数据，拒绝自动跳转；原始请求及响应数据不超过 32 KiB、同时最多四个 HTTP 请求、12 秒截止。WSS 支持二进制数据，八个分包的有界队列、一个活跃逻辑套接字、确认后消费、独立取消及正常 1000 关闭（2 秒截止）。HTTPS/WSS 都拒绝不在打包源配置的协议、主机或端口。Apple 任务委托在 WebSocket 握手完成前拒绝所有跳转，即使目标也是许可源。不引入浏览器 fetch、WebView 或自定义 TLS 信任。
+
+Node 测试核对共享请求邮箱、实际开启与离线拒绝的导出。iOS CI 还编译生产 Foundation 提供者并执行受控原生检查：NSURLProtocol 驱动 HTTPS 响应、取消和上限；受控 WebSocket 任务驱动真实所有者及跳转委托、确认消费、正常关闭和迟到回调。此检查未连接真实 TLS 服务，也不等于已签名 iPhone 验收。实际 TLS/WSS 握手、跳转目标零访问和设备生命周期仍待受控真机运行。[Apple WebSocket 任务契约](https://developer.apple.com/documentation/foundation/urlsessionwebsockettask) · [跳转委托](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:))。
 
 ## 原生接口
 

@@ -265,7 +265,7 @@ const image = host.raster.drawText(280, 48, [{
 
 Within `openSharedGame` or `openEngineProject` setup, `services.raster.acquireText(width, height, runs)` reuses the existing leased text-page cache. The game uses a Bitmap and releases its lease at replacement/close, not a second texture store. PNG assets use `loadPng(path, width, height, signal)` through the manifest chunk reader and the same ImageIO decoder as `host.images`, with an 8 MiB encoded limit and exact requested dimensions. The raster limit is 1,048,576 pixels, 4,096 per axis, at most 256 runs and 4,096 UTF-16 units per run (43,690 combined text/family units). Explicit cancellation or scene close refuses new raster operations and aborts pending file reads.
 
-Native font choice and Unicode implementation can differ by platform and OS version. This service does not yet advertise the full optional Paragraph geometry/font-set provider or network support. It does not embed external fonts or a WebView. The focused JS tests exercise capability negotiation, invalid UTF-16, ownership, cancellation and actual shared-game page leases. On macOS, the iOS workflow compiles `test-run-raster.m` and the same production CoreText/JavaScriptCore binding files to check real shaping, fallback, outline, graphemes and RGBA pixels. These are not physical iPhone qualification.
+Native font choice and Unicode implementation can differ by platform and OS version. This service does not yet advertise the full optional Paragraph geometry/font-set provider support. It does not embed external fonts or a WebView. The focused JS tests exercise capability negotiation, invalid UTF-16, ownership, cancellation and actual shared-game page leases. On macOS, the iOS workflow compiles `test-run-raster.m` and the same production CoreText/JavaScriptCore binding files to check real shaping, fallback, outline, graphemes and RGBA pixels. These are not physical iPhone qualification.
 ## Native single-line and multiline editing
 
 Within an existing shared native game, use the same `services.editText(options, signal)` contract as Android and HarmonyOS. Declare `host.textEditor` in `nativeCapabilities.required` when the game cannot run without it. The iOS host only advertises the capability when its native editor version and request wake bridge are present; older binaries refuse it.
@@ -279,9 +279,27 @@ const result = await services.editText({
 if (result.status === 'confirmed') saveName(result.text);
 ```
 
-The UIKit overlay uses UITextField or UITextView, the system keyboard and native selection. Its safe-area and keyboard constraints adapt to viewport changes. Return confirms single-line input; multiline Return inserts a newline, with explicit Done and Cancel buttons in both layouts. Marked IME text is not filtered or sent as a committed change. Done while marked commits the candidate first, leaving confirmation for another explicit action. Options include `inputMode: 'tel'`, `digitsOnly`, and a UTF-16 limit of 1–8192. A second request retires the first; backgrounding cancels, and abort/close remove the overlay and refuse late callbacks. This does not add a network provider or change whole-run text rendering.
+The UIKit overlay uses UITextField or UITextView, the system keyboard and native selection. Its safe-area and keyboard constraints adapt to viewport changes. Return confirms single-line input; multiline Return inserts a newline, with explicit Done and Cancel buttons in both layouts. Marked IME text is not filtered or sent as a committed change. Done while marked commits the candidate first, leaving confirmation for another explicit action. Options include `inputMode: 'tel'`, `digitsOnly`, and a UTF-16 limit of 1–8192. A second request retires the first; backgrounding cancels, and abort/close remove the overlay and refuse late callbacks. Editing does not require a network provider or change whole-run text rendering.
 
 The focused JS regressions exercise the shared API, cancellation, replacements, callback ordering, UTF-16 limits and capability handshake. The iOS simulator reference app runs a controlled UIKit check on both launches for actual first responder, text/selection changes, marked-text suppression/commit, confirm/cancel, digits-only input and stale controls. Its `nativeEditor` receipt is required by `verify-simulator.py`. The source and test runner are shared with the production UIKit owner; simulator or physical iPhone results must be recorded separately. Human Chinese IME, direct hardware keyboard operation and physical iPhone layout testing remain separate acceptance.
+
+## Opt-in native HTTPS and binary WSS
+
+The app is offline by default. Prepare the same game with an explicit network origin profile only when needed:
+
+```json
+{"schemaVersion":2,"origins":["https://api.example.invalid","wss://socket.example.invalid"],"webSocketRedirects":"reject"}
+```
+
+```bash
+node runtime-sdk/ios/prepare.mjs --project "$GAME" --esbuild "$BUNDLER" --network ./network.json --out "$OUT/network-scene"
+```
+
+The signed IPA helper `package-game.py` accepts the same `--network` flag. Preparation stages a strict, canonical profile; the signed archive checker confirms the packaged resource bytes. The source exporter reports `network` only with the profile selected; the running host separately checks the actual provider version, wake and close callbacks. Both schema 1 and 2 inputs on iOS use strict rejection of WSS redirects. Use `createPlayerNetwork` from `@egret/native-player-network` with the ordinary `host.host` and lifetime signal. Consult [the shared HTTP and WSS contract](../../knowledge-base/en/docs/native-network-production.md) for options and protocol limits.
+
+The provider is an ephemeral Foundation NSURLSession with standard OS TLS trust, no cookies, persistent credentials or cache. HTTPS returns status and allowlisted headers, refuses automatic HTTP redirects and caps raw request/response data at 32 KiB, four in-flight HTTP requests and 12 seconds. WSS accepts binary messages with a bounded eight-packet queue, one live logical socket, acknowledged packet ownership, independent cancellation, and a graceful 1000 close with a two-second deadline. Both HTTPS and WSS reject destinations outside the packaged scheme/host/port profile. The Apple task delegate refuses all redirect proposals before the WebSocket handshake; even another allowed origin is not followed. No browser fetch, WebView or custom TLS trust is introduced.
+
+The Node tests verify the shared mailbox and actual profile-enabled and offline-refused exporter. The iOS workflow also compiles the production Foundation provider and runs a controlled native check: NSURLProtocol drives HTTPS response/cancel/bounds, and a controlled WebSocket task drives actual owner, redirect-delegate, ACK, graceful-close and stale callback logic. This does not connect to a real TLS service or qualify a signed iPhone; actual TLS/WSS handshakes, redirected endpoint zero-access and lifecycle observations still need a controlled device run. See [Apple's WebSocket task contract](https://developer.apple.com/documentation/foundation/urlsessionwebsockettask) and [redirection delegate](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:)).
 
 ## Native boundary
 
