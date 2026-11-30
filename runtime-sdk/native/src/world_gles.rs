@@ -502,6 +502,25 @@ impl WorldPipeline {
         self.hook_programs=staged;self.hook_catalog=Some(catalog.clone());true
     }
 
+    /// The GL owner prepares only program objects, never a drawable or geometry.
+    pub(crate) unsafe fn prewarm_programs(&mut self,catalog:Option<&HookCatalog>)->Option<usize>{
+        if let Some(catalog)=catalog{if !self.admit_hooks(catalog){return None;}}
+        for index in 0..4{
+            if self.programs[index].is_none(){self.programs[index]=WorldProgram::create(index&1!=0,index&2!=0,None,false);}
+            self.programs[index].as_ref()?;
+        }
+        for index in 0..2{
+            if self.instance_programs[index].is_none(){self.instance_programs[index]=WorldProgram::create(true,index!=0,None,true);}
+            self.instance_programs[index].as_ref()?;
+        }
+        if !self.shadow.prewarm_programs(){return None;}
+        Some(self.program_count())
+    }
+    pub(crate) fn program_count(&self)->usize{
+        self.programs.iter().flatten().count()+self.instance_programs.iter().flatten().count()+self.shadow.program_count()+
+            self.hook_programs.iter().map(|row|row.color.iter().flatten().count()+row.shadow.iter().flatten().count()).sum::<usize>()
+    }
+
     /// Compile every admitted variant during the first opted-in frame. Later draws
     /// can only reference this immutable context-owned table, never link on demand.
     unsafe fn admit_fragments(&mut self, catalog: &FragmentCatalog) -> bool {

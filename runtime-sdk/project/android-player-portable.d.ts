@@ -87,11 +87,12 @@ declare module '@egret/android-player-portable' {
 declare module '@egret/native-world3d' {
   import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D,CompressedPixels3D,TextureColorSpace3D } from '@egret/engine/world3d';
   import type { PlayerAssets } from '@egret/android-player-project';
-  import type { PortablePage,PortableCompressedPage } from '@egret/android-player-portable';
+  import type { PortablePage,PortableCompressedPage,PortableHost } from '@egret/android-player-portable';
   /** Explicit world-only ETC2 RGBA8 full-mip page. Requires negotiated world3d.compressedEtc2. */
   export function createPortableCompressedPage(slot:number,source:CompressedPixels3D,roles:Readonly<{worldColor:true;worldData?:boolean}>|Readonly<{worldColor?:false;worldData:true}>):PortableCompressedPage;
   /** Direct ETC2 KTX2 only, no transcoder or implicit RGBA fallback. */
   export function loadPortableKtx2Page(assets:PlayerAssets,path:string,options:Readonly<{slot:number;signal?:AbortSignal}> & (Readonly<{worldColor:true;worldData?:boolean}>|Readonly<{worldColor?:false;worldData:true}>)):Promise<Readonly<{page:PortableCompressedPage;source:CompressedPixels3D;colorSpace:TextureColorSpace3D}>>;
+  export function prepareNativeWorldPrograms(host:PortableHost,declarations?:ReadonlyArray<{shader:CustomShader3D,variants?:readonly number[]}>,options?:Readonly<{signal?:AbortSignal}>):Promise<Readonly<{preparedPrograms:number}>>;
   /** Native scene-linear post parameters; the transparent 2D HUD is composed afterwards. */
   export interface NativeWorldPostOptions {
     readonly exposure?: number;

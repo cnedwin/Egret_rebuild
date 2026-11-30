@@ -1,17 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {InstancedMesh3D,Mesh3D,Scene3D,Texture3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createUnlitMaterial3D,createDirectionalLight3D,createPointLight3D} from '@egret/engine/world3d';
-import {createPortableWorld3D,loadPortableGlb} from './portable-world3d.mjs';
+import {InstancedMesh3D,Mesh3D,Scene3D,Texture3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createUnlitMaterial3D,createDirectionalLight3D,createPointLight3D,createCustomShader3D} from '@egret/engine/world3d';
+import {createPortableWorld3D,loadPortableGlb,prepareNativeWorldPrograms} from './portable-world3d.mjs';
 import {makePennantGlb} from '../examples/portable-skin/source.mjs';
 import {preparePortableGlb} from './prepare-portable-glb.mjs';
 import {createPortableScene} from './portable-scene.mjs';
 import {createEngine} from '@egret/engine';
 import {analyzeGameCapabilities} from './game-capabilities.mjs';
+import {createComposableGlslRegistry} from './world3d-glsl-hooks.mjs';
 
 const E3DB=0x42443345;
 const options={composableWorld3D:true,instancing:true,transparentMaterials:true,residentGeometry:true,streamGeometry:true};
 const mode={mask:8,unlit:16,additive:32,blend:4};
+test('native program preparation is an independently negotiated host action',async()=>{
+  const missing={sharedGameCapabilities:[],host:{call(){throw Error('must not call old host');}}};
+  await assert.rejects(prepareNativeWorldPrograms(missing),/prewarm/);
+  const calls=[],signal=new AbortController().signal;
+  const host={sharedGameCapabilities:['world3d.nativeProgramPrewarm'],host:{async call(action,data,received){calls.push([action,data,received]);return {preparedPrograms:8};}}};
+  assert.deepEqual(await prepareNativeWorldPrograms(host,undefined,{signal}),{preparedPrograms:8});
+  assert.deepEqual(calls,[['egret.prepareWorldPrograms',{catalog:''},signal]]);
+  const fixture=[{shader:createCustomShader3D({key:'warm-test',glsl:'vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}'}),variants:[0]}];
+  const inherited=Object.getOwnPropertyDescriptor(Uint8Array.prototype,'toBase64');
+  try{
+    Object.defineProperty(Uint8Array.prototype,'toBase64',{value:undefined,configurable:true});
+    await prepareNativeWorldPrograms(host,fixture);
+    assert.deepEqual(new Uint8Array(Buffer.from(calls.at(-1)[1].catalog,'base64')),createComposableGlslRegistry(fixture).catalog());
+  }finally{if(inherited)Object.defineProperty(Uint8Array.prototype,'toBase64',inherited);else delete Uint8Array.prototype.toBase64;}
+  host.host.call=async()=>({preparedPrograms:0});await assert.rejects(prepareNativeWorldPrograms(host),/Invalid native program preparation/);
+});
 function hud(id,magic=0x32524745) {
   const data=new Uint8Array(24),v=new DataView(data.buffer);
   [magic,id,160,120,0,0].forEach((word,index)=>v.setUint32(4*index,word,true));

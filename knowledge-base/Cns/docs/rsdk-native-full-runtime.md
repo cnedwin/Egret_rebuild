@@ -88,3 +88,11 @@ E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性�
 ### v6–v8 已接纳的 Apple 执行证据
 
 已合并 [PR #651 的 Apple 门禁](https://github.com/cnedwin/Egret_rebuild/actions/runs/46401430184/job/141788606010) 在对应提交上验证 5 个可组合反射状态（8,552 个变化像素）、9 个场景线性 HDR 后处理状态（普通／加法 HDR、调色、泛光、HUD 隔离、目标复用、尺寸切换和恢复）、3 个采样器状态／9 个探针、以及 3 个同时携带 LIT1 REF1 MAT1 PST1 SMP1、两个实例组和不变 EGR6 HUD 的 Metal 组合状态。iOS 26.2 iPhone 16 模拟器完成 JavaScriptCore、Rust 解码、Metal 像素、释放和重建。以上为托管原生与模拟器结果，不代表实体 iPhone 性能或验收，后续 v9–v12 契约另行验证。
+
+## R6 原生材质程序预准备
+
+独立协商 `world3d.nativeProgramPrewarm` 的 Android 与鸿蒙 GLES 宿主支持从 `@egret/native-world3d` 调用 `await prepareNativeWorldPrograms(host, declarations, {signal})`。组合世界编码器须使用同一不可变着色程序声明。不传声明时准备八个原生材质／实例和阴影程序。借用既有可取消宿主具名动作，接纳最长 49,120 字节的有界 Base64 目录，在真实当前 GLES 所有者上编译，包括游戏打开期间。只有已经准备但尚未持有场景数据的程序所有者可以跨 Loading UI 帧保留；一旦真实绘制世界，退出世界即按既有语义释放。上下文丢失后失效。返回数量是已驻留的材质／阴影程序，不涵盖全部 GPU 管线，准备不提交或确认可见帧。Metal 不声明任意 GLSL 预准备。GLES 对脚本调用者异步，但不保证 GPU 驱动并行链接。
+
+Windows RTX 5090 Laptop/ANGLE 自制 hook 夹具独立上下文冷／热／热／冷提交分别为 840.42／65.38／66.66／820.15 ms。准备本身分别需 1,011.60 和 1,018.27 ms；四轮画面一致，已准备的 22 个材质／阴影程序在首次绘制期间不增加。首轮暴露 Loading HUD 会提前释放目录的缺陷，修正后世界退出复验程序、几何和实例均归零。私有原版《风雪山神庙》目录（16,776 字节，七组声明）在不含几何时编译 38 个程序耗时 2,715.90 ms；不分发原作源码。以上为局部 CPU 调用时长；提前准备更多变体增加总工作量，不宣称点击到首帧或整游戏性能提升。
+
+实体 Fold7 独立裁剪 V8 GLES3 夹具通过异步动作报告 12 个已准备程序、234 ms 准备请求。输入、复用、后台恢复和清除通过：1,503,502 个像素中变更 28,769，其他对照精确一致。前两次在绘制前失败，裁剪 V8 缺少浏览器 `btoa`；改用便携编码并补回归后通过。鸿蒙邮箱回归覆盖布局就绪前准备、取消及重试，商用 SDK Release 未签名 HAP 构建通过；实体鸿蒙时长及 iOS 原生管线准备度分别验收。[证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-program-prewarm-20261130.json)。

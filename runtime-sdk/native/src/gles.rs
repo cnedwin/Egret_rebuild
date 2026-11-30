@@ -37,6 +37,7 @@ pub struct EgretRenderer {
     world_data_textures: [u32; PAGE_SLOTS],
     world_view_bytes:[[usize;2];PAGE_SLOTS],
     project: Option<ProjectPipeline>,
+    prewarm_pending: bool,
     world_uploads: crate::world_gles::WorldUploads,
     page_sizes: [[u32; 2]; PAGE_SLOTS],
     resident_bytes: usize,
@@ -113,7 +114,7 @@ impl EgretRenderer {
             program, buffer: 0, vao: 0, logical_size: -1, texture_limit: 0, buffer_bytes: 0,
             index_buffer: 0, index_bytes: 0,
             lights: Vec::new(), light_buffer: 0, light_bytes: 0, light_enabled: false,
-            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], project: None,
+            opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], project: None,prewarm_pending:false,
             world_uploads: Default::default(),
             textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0,
             vertices: Vec::new(), indices: Vec::new(), batches: Vec::new(),
@@ -333,6 +334,35 @@ impl EgretRenderer {
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_create() -> *mut EgretRenderer {
     EgretRenderer::create().map_or(ptr::null_mut(), |r| Box::into_raw(Box::new(r)))
+}
+
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_program_prewarm_version()->u32{1}
+
+/// Compiles material and shadow programs on the current renderer's GL thread.
+/// A successful result is context-owned and never acknowledges a visible frame.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_prepare_world_programs(ptr:*mut EgretRenderer,bytes:*const u8,len:usize)->i32{
+    let Some(renderer)=ptr.as_mut()else{return -1;};
+    if len>49_120 || (len!=0&&bytes.is_null()){return -1;}
+    let catalog=if len==0{None}else{
+        let Some(catalog)=crate::world_shader::hooks::HookCatalog::parse(core::slice::from_raw_parts(bytes,len))else{return -1;};
+        Some(catalog)
+    };
+    if renderer.project.is_none(){renderer.project=ProjectPipeline::create();}
+    let Some(project)=renderer.project.as_mut()else{return -1;};
+    let Some(count)=project.prewarm_world_programs(catalog.as_ref())else{return -1;};
+    // Loading UI is allowed to present before the first World3D frame. Only an
+    // empty, explicitly prepared program owner may outlive those HUD-only draws.
+    if project.world.as_ref().is_some_and(|world|world.confirmed.is_none()&&world.resident_bytes()==0&&world.instance_bytes()==0){
+        renderer.prewarm_pending=true;
+    }
+    count as i32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_program_count(ptr:*const EgretRenderer)->u32{
+    ptr.as_ref().and_then(|renderer|renderer.project.as_ref()).map_or(0,|project|project.world_program_count() as u32)
 }
 
 #[no_mangle]
@@ -634,7 +664,9 @@ unsafe fn draw_packet(
         if result != 0 {
             if let Some(world) = &mut project.world { world.confirmed = None; }
         } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) {
-            if let Some(retired) = project.world.take() { retired.destroy(); }
+            if !renderer.prewarm_pending{if let Some(retired) = project.world.take() { retired.destroy(); }}
+        }else{
+            renderer.prewarm_pending=false;
         }
     }
     result

@@ -138,6 +138,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldComposableGlslHooksVersion",
                     Number(egret_renderer_world_composable_glsl_hooks_version())),"publish trusted GLSL capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldCompressedEtc2Version",Number(egret_renderer_world_compressed_etc2_version())),"publish ETC2 capability");
+        Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldProgramPrewarmVersion",
+                    Number(egret_renderer_world_program_prewarm_version())),"publish native program preparation capability");
         JSVM_Script script = nullptr;
         JSVM_Value result;
         bool rejected = false;
@@ -323,6 +325,30 @@ std::vector<HarmonyAssetRead> JsScene::ReadRequests(uint32_t capacity) {
         result.push_back({ Unsigned(Get(job, "id")), Text(Get(job, "resource")) });
     }
     return result;
+}
+
+bool JsScene::HasProgramPreparation(){
+    Scope active(*this);
+    bool available=false;Require(OH_JSVM_IsFunction(env_,Global("EgretHarmonyProgramRequests"),&available),"program preparation capability");
+    if(!available)return false;
+    uint32_t count=0;Require(OH_JSVM_GetArrayLength(env_,Call("EgretHarmonyProgramRequests"),&count),"program preparation count");
+    if(count>1)throw std::runtime_error("Too many native program preparation requests");
+    return count!=0;
+}
+
+void JsScene::PreparePrograms(const std::function<int32_t(const uint8_t*,size_t)>& prepare){
+    Scope active(*this);
+    JSVM_Value requests=Call("EgretHarmonyProgramRequests");uint32_t count=0;
+    Require(OH_JSVM_GetArrayLength(env_,requests,&count),"program preparation count");
+    if(count==0)return;
+    if(count!=1)throw std::runtime_error("Too many native program preparation requests");
+    JSVM_Value request;Require(OH_JSVM_GetElement(env_,requests,0,&request),"program preparation request");
+    uint32_t id=Unsigned(Get(request,"id"));void* bytes=nullptr;size_t length=0;
+    Require(OH_JSVM_GetArraybufferInfo(env_,Get(request,"data"),&bytes,&length),"program preparation bytes");
+    if(!id||length>49120||(length&&!bytes))throw std::runtime_error("Invalid native program preparation");
+    const int32_t result=prepare(static_cast<const uint8_t*>(bytes),length);
+    const JSVM_Value reply[]={Number(id),Number(result)};Call("EgretHarmonyProgramResult",reply,2);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_),"program preparation completion");
 }
 
 void JsScene::ReadResult(uint32_t id, const uint8_t* data, size_t length) {

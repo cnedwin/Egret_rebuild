@@ -6,6 +6,31 @@ import { INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC } from './world3d-instances
 export { loadPortableGlb } from './portable-model.mjs';
 export {createPortableCompressedPage,loadPortableKtx2Page} from './world-etc2-resource.mjs';
 
+function catalogBase64(bytes){
+  if(typeof bytes.toBase64==='function')return bytes.toBase64();
+  // Trimmed/native JS hosts do not necessarily expose browser btoa.
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let encoded='';
+  for(let i=0;i<bytes.length;i+=3){
+    const a=bytes[i],b=bytes[i+1]??0,c=bytes[i+2]??0;
+    encoded+=alphabet[a>>2]+alphabet[(a&3)<<4|b>>4]+(i+1<bytes.length?alphabet[(b&15)<<2|c>>6]:'=')+(i+2<bytes.length?alphabet[c&63]:'=');
+  }
+  return encoded;
+}
+
+/** Optional actual native warmup. The same declarations must be passed to the frame encoder. */
+export async function prepareNativeWorldPrograms(host,declarations,{signal}={}){
+  if(!host?.sharedGameCapabilities?.includes('world3d.nativeProgramPrewarm')||typeof host.host?.call!=='function')
+    throw new Error('Native World3D program prewarm unavailable');
+  signal?.throwIfAborted();
+  const bytes=declarations===undefined?new Uint8Array():createComposableGlslRegistry(declarations).catalog();
+  if(bytes.length>49120)throw new RangeError('Native prewarm catalog exceeds 49,120 bytes');
+  const result=await host.host.call('egret.prepareWorldPrograms',{catalog:catalogBase64(bytes)},signal);
+  if(!Number.isInteger(result?.preparedPrograms)||result.preparedPrograms<8||result.preparedPrograms>72)
+    throw new Error('Invalid native program preparation response');
+  return Object.freeze({preparedPrograms:result.preparedPrograms});
+}
+
 const SOLID_FRAME = 0x31443345;
 const TEXTURED_FRAME = 0x32443345;
 const SOLID_DELTA = 0x33443345;

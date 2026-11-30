@@ -154,6 +154,12 @@ impl ProjectPipeline {
         self.world.as_mut().is_some_and(|world|world.admit_hooks(catalog))
     }
 
+    pub(crate) unsafe fn prewarm_world_programs(&mut self,catalog:Option<&crate::world_shader::hooks::HookCatalog>)->Option<usize>{
+        if self.world.is_none(){self.world=Some(WorldPipeline::create());}
+        self.world.as_mut()?.prewarm_programs(catalog)
+    }
+    pub(crate) fn world_program_count(&self)->usize{self.world.as_ref().map_or(0,WorldPipeline::program_count)}
+
     pub(crate) unsafe fn render(&mut self, header: &Header, physical: [u32; 2], vao: u32,
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>) -> bool {

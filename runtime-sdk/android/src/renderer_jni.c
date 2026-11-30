@@ -67,6 +67,18 @@ JNIEXPORT jint JNICALL METHOD(uploadEtc2)(JNIEnv *env,jclass cls,jlong handle,ji
     return egret_renderer_upload_etc2((EgretRenderer *)(intptr_t)handle,page,data,(size_t)length);
 }
 
+JNIEXPORT jint JNICALL METHOD(worldProgramPrewarmVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_world_program_prewarm_version();
+}
+
+JNIEXPORT jint JNICALL METHOD(prepareWorldPrograms)(JNIEnv *env,jclass cls,jlong handle,jobject catalog) {
+    if (!handle || !catalog) return -1;
+    jlong len=(*env)->GetDirectBufferCapacity(env,catalog);
+    void *bytes=(*env)->GetDirectBufferAddress(env,catalog);
+    if (len<0 || len>49120 || (len!=0 && !bytes)) return -1;
+    return egret_renderer_prepare_world_programs((EgretRenderer *)(intptr_t)handle,bytes,(size_t)len);
+}
+
 JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlong handle) {
     return (jlong)egret_renderer_world_geometry_bytes((EgretRenderer *)(intptr_t)handle);
 }

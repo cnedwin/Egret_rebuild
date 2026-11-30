@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/rsdk-native-program-prewarm-20261130.json",
+      "originRole": "Sanitized first-party native RTX and physical Fold7 prewarm evidence, source hash only for private original program catalog."
+    }
+  ],
+  "documents": []
+}

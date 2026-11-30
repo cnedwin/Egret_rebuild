@@ -6,23 +6,42 @@ import { createHarmonyMedia } from './raster.mjs';
 import { createHarmonyEditorMailbox } from './editor-mailbox.mjs';
 import { withSharedGameMedia } from '../project/shared-game-capabilities.mjs';
 
+function decodeProgramCatalog(encoded){
+  if(typeof encoded!=='string'||encoded.length>65500||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
+    throw new TypeError('Invalid native program catalog');
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',padding=encoded.endsWith('==')?2:encoded.endsWith('=')?1:0;
+  const bytes=new Uint8Array(encoded.length/4*3-padding);
+  if(bytes.length>49120)throw new RangeError('Native program catalog exceeds host request limit');
+  for(let i=0,o=0;i<encoded.length;i+=4){
+    const a=alphabet.indexOf(encoded[i]),b=alphabet.indexOf(encoded[i+1]),c=Math.max(0,alphabet.indexOf(encoded[i+2])),d=Math.max(0,alphabet.indexOf(encoded[i+3]));
+    bytes[o++]=a<<2|b>>4;if(o<bytes.length)bytes[o++]=b<<4|c>>2;if(o<bytes.length)bytes[o++]=c<<6|d;
+  }
+  return bytes.buffer;
+}
+
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, alphaMask = false, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, alphaMask = false, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
   const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
   const network = networkEnabled ? createHarmonyNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
   const editor = createHarmonyEditorMailbox((id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event));
+  // The renderer owner takes one catalog per native tick, including while opening.
+  const programJobs=new Map();
   const scene = createPortableScene({
     ...reads.bridge,
     hostStart(id,action,json) {
+      if(action==='egret.prepareWorldPrograms'){
+        if(!nativeProgramPrewarm||programJobs.size!==0)return false;
+        programJobs.set(id,{id,data:decodeProgramCatalog(JSON.parse(json).catalog)});return true;
+      }
       if (action==='egret.editText') return editor.bridge.hostStart(id,action,json);
       if (network) return network.bridge.hostStart(id,action,json);
       throw Object.assign(Error('This player has no channel service'),{name:'NotSupportedError'});
     },
-    hostCancel(id) { editor.bridge.hostCancel(id); network?.bridge.hostCancel(id); },
-    hostTake(id) { return editor.bridge.hostTake(id) ?? network?.bridge.hostTake(id); },
+    hostCancel(id) { programJobs.delete(id); editor.bridge.hostCancel(id); network?.bridge.hostCancel(id); },
+    hostTake(id) {const job=programJobs.get(id);if(job?.response!==undefined){programJobs.delete(id);return job.response;}return editor.bridge.hostTake(id) ?? network?.bridge.hostTake(id); },
     ...(saves && {
       saveRead: key => JSON.stringify({ value: saves.read(key) }),
       saveWrite: (key, value) => saves.write(key, value),
@@ -56,11 +75,13 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   })), 'HarmonyOS', {
     advanced2D:true,alphaMask,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
-      ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : [])]
+      ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : []),...(nativeProgramPrewarm?['world3d.nativeProgramPrewarm']:[])]
   });
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,
+    programRequests(){return [...programJobs.values()].filter(job=>job.response===undefined);},
+    programResult(id,count){const job=programJobs.get(id);if(!job||job.response!==undefined)return false;const ok=Number.isInteger(count)&&count>=8;job.response=ok?JSON.stringify({preparedPrograms:count}):'Native program preparation failed';scene.hostResult(id,ok);return true;},
     readRequests: reads.pull,
     readResult: reads.deliver,
     editorRequests: editor.pull,
@@ -107,7 +128,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     pause() { editor.pause(); scene.pause(); },
     resume() { editor.resume(); scene.resume(); },
     close() {
-      closing ??= scene.close().finally(() => { editor.close(); layout = undefined; });
+      closing ??= scene.close().finally(() => { editor.close();programJobs.clear();layout = undefined; });
       return closing;
     }
   });

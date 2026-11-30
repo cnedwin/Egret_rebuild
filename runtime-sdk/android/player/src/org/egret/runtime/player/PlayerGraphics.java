@@ -45,6 +45,13 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
 
     PlayerGraphics(EgretPlayerView owner) { this.owner = owner; }
 
+    // Must be called through GLSurfaceView.queueEvent with the current EGL owner.
+    int prepareWorldPrograms(byte[] catalog){
+        if(handle==0 || context==null || !context.equals(EGL14.eglGetCurrentContext()))return -1;
+        ByteBuffer buffer=ByteBuffer.allocateDirect(catalog.length);buffer.put(catalog).flip();
+        return PlayerGpu.prepareWorldPrograms(handle,buffer);
+    }
+
     // Snapshots share immutable pages. A frame always retains the page versions present
     // when its bytes crossed the bridge, even if a later input edits a texture.
     static final class Pages {
