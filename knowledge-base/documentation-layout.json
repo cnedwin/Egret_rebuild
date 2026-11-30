@@ -843,8 +843,8 @@
       "action": "move-pair",
       "previousZhSha256": "372e5b07d4980eb45d8338424c8d970b7725e324e6b3397916944b0529c55ec7",
       "previousEnSha256": "ed88646659467d718a30c3bfff14b41c28debbcb786e7bf816ee68819f612887",
-      "currentZhSha256": "9c19c24f96b4aa37748668e775e25e74ae08de365888074b52e452e85a14c460",
-      "currentEnSha256": "1ce40791f070eaaa5a41c83e9bb645b989a0bece03430e20aa6429796297aef1",
+      "currentZhSha256": "298b3a818a0315f71e764d0993a7f9a41fd71afb28a0d9dcf09db0f46cc88d4d",
+      "currentEnSha256": "72f46c4bb8c2a12b99ba7698c95d303c7d326538929236426034378033d7baa7",
       "currentEngineeringPreview": "0.61.0"
     },
     {

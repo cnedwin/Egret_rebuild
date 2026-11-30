@@ -1002,8 +1002,8 @@
       "zh": "knowledge-base/Cns/README.md",
       "en": "knowledge-base/en/README.md",
       "kind": "public_reading",
-      "enSha256": "1ce40791f070eaaa5a41c83e9bb645b989a0bece03430e20aa6429796297aef1",
-      "zhSha256": "9c19c24f96b4aa37748668e775e25e74ae08de365888074b52e452e85a14c460"
+      "enSha256": "72f46c4bb8c2a12b99ba7698c95d303c7d326538929236426034378033d7baa7",
+      "zhSha256": "298b3a818a0315f71e764d0993a7f9a41fd71afb28a0d9dcf09db0f46cc88d4d"
     },
     {
       "zh": "knowledge-base/Cns/templates/ADR决策记录.md",
@@ -1907,29 +1907,29 @@
       "en": "knowledge-base/en/docs/m2-m4-delivery-plan.md",
       "zh": "knowledge-base/Cns/docs/m2-m4-delivery-plan.md",
       "kind": "public_reading",
-      "enSha256": "abbc1461059bd236ba2867e7aa83288e659ed6fe632cf92fafc28b8bb67bde7b",
-      "zhSha256": "921bd304205e27b7601e7416eaccc0751e88d84e0bca1e9f67417aa1d02b76ea"
+      "enSha256": "0e411a9f952960c762b2d25ed2e80d08fb72ef1c92480fd919d2f2dc10c58675",
+      "zhSha256": "163f4d60b68c6f24d35385a9d8155982d02defc721e990b9ce420bfaabbcf6ce"
     },
     {
       "en": "knowledge-base/en/docs/m2-spine-content-plan.md",
       "zh": "knowledge-base/Cns/docs/m2-spine-content-plan.md",
       "kind": "public_reading",
-      "enSha256": "3ad755bd72e2110c30676b06980165e237e9d155fe7b8dddd42840a18cc050b0",
-      "zhSha256": "dfdffc30e3884fb3336af57150c07f7f251a96b76c6c39d8b29ce365a0962b7d"
+      "enSha256": "55402cbc966db21b69c4a82573a00f1ee7a5b9942c8ff3583eb970d5d2027568",
+      "zhSha256": "dfbf2e5ba022992a9cad6312ed87ee4afa141c99a8aff17c9e31179c961cf496"
     },
     {
       "en": "knowledge-base/en/docs/m3-ui-text-input-plan.md",
       "zh": "knowledge-base/Cns/docs/m3-ui-text-input-plan.md",
       "kind": "public_reading",
-      "enSha256": "5e609cd3ea1587087803a9265dbbbeb5e95e28941a248eb138f4991fb4de156a",
-      "zhSha256": "cac27604468060964001585720742f688d5abb7309dd2fa91dbea2fbb18e2cdb"
+      "enSha256": "c5ba3903d4ca44ab10134635d5a636cd6193d8923225bcb1ba6583f8b9b0fa60",
+      "zhSha256": "3038f660a6ca8903641f4265486574189229e613efc1c34b0e0b3fefb2132e4a"
     },
     {
       "en": "knowledge-base/en/docs/m4-core-acceptance-plan.md",
       "zh": "knowledge-base/Cns/docs/m4-core-acceptance-plan.md",
       "kind": "public_reading",
-      "enSha256": "4452195d753865940f2cfe8f3801c6e0aaad41d03607fcbed3062f49879d10bc",
-      "zhSha256": "abcff0156c55e2c86e03d534da078fb2b61ccfd8e34f9638739769ad71ad4e9c"
+      "enSha256": "10759234b998d7fb46d8d19593692b5c22d20565c05039e641cfc404c954f149",
+      "zhSha256": "75a0e04aac57f4d9661170b089ae418e3ec66404a6e1332f61db1297cddefb4c"
     },
     {
       "en": "knowledge-base/en/docs/multi-pointer-input.md",
@@ -2229,8 +2229,8 @@
       "en": "knowledge-base/en/docs/android-device-validation.md",
       "zh": "knowledge-base/Cns/docs/android-device-validation.md",
       "kind": "public_reading",
-      "enSha256": "0c30850b1a3ec162645ca95c7ee3db2192925182ae6addef25beab589619feb7",
-      "zhSha256": "c187f02cf67120427708ca486f3936b189a23a196fdecfc3d52ee1b10f514f0d"
+      "enSha256": "f9816ee643d9a49d8b89b08ef0a6cdb092c0b9708fb8e291cee917aff1f5c6fe",
+      "zhSha256": "1c68ed1e85a913e10a7a0b9381e24e407d0a340fda774ad9f9f54964d634ed95"
     },
     {
       "en": "knowledge-base/en/docs/native-text-editing.md",
@@ -2250,8 +2250,8 @@
       "en": "knowledge-base/en/docs/android-native-text-editing.md",
       "zh": "knowledge-base/Cns/docs/android-native-text-editing.md",
       "kind": "public_reading",
-      "enSha256": "4d51bb4a229abb983303526b4a63c2562e26626fd42c4ade5715c86064857700",
-      "zhSha256": "79d36573c978a4052f23c0f7ae1b2acf4de54ae1629d62f5109f69e413b3a2ac"
+      "enSha256": "85acb80ea1e54ab44faa339877bb1e9205f037917043d9a67a4adf8057f75326",
+      "zhSha256": "a9b2fcf57d6e2503233262d415725cae7089700e05117ba4b3b1e3a08921c5d1"
     },
     {
       "en": "knowledge-base/en/docs/ui-layers.md",
@@ -2684,8 +2684,8 @@
       "en": "knowledge-base/en/docs/release-archives.md",
       "zh": "knowledge-base/Cns/docs/release-archives.md",
       "kind": "public_reading",
-      "enSha256": "ee199984a7f5fd5bc83d7008df3b3c3e881ffce91b6e9d04155ad84ed9a5da91",
-      "zhSha256": "cecdce659715396f4e769208d9c06e954cdb2a2a1b528a459e6824e7abe99d92"
+      "enSha256": "350452e7f0a7663b5d8a0f960a09aa138a672dacca76981ad9f2188869a873ad",
+      "zhSha256": "c973ee1f61abd96c646cf00e4bad4ae3b32b40513c0689e4bae92d1a0dd22d52"
     },
     {
       "en": "knowledge-base/en/docs/agent-bench.md",
@@ -2733,15 +2733,15 @@
       "en": "knowledge-base/en/docs/android-project-player.md",
       "zh": "knowledge-base/Cns/docs/android-project-player.md",
       "kind": "public_reading",
-      "enSha256": "e9603310ccc41145f060f731bdc57103e3b68472ca88d4c234d2d8d4f0c2fbdd",
-      "zhSha256": "4d01391e9998893183615f9b8ba83fb1b3c044d4e06a4df21327e9e75196b4f5"
+      "enSha256": "23df7b0f839deb6879e77a94f54bc323e99b4493b82b90035b607575b1393053",
+      "zhSha256": "9310a3cae86b5ff04a5ed04347f17696fb9b7a3e7725dde66eedc0142d8afdcd"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk.md",
       "zh": "knowledge-base/Cns/docs/runtime-sdk.md",
       "kind": "public_reading",
-      "enSha256": "0818700ded4a81c33406fd1756d03f430a79965fc2c0f2ef97394a508e4e6e6e",
-      "zhSha256": "4a5eae48d787292d781ed474de481b0aadb9664a92ff7ad07ff173aef486e889"
+      "enSha256": "81a9464132132fa6dec2448f7580656a0889d232f6561c4089edb2e2f3e7bdca",
+      "zhSha256": "7e52141998c8de41bc4878759382fc11cad19c372d953468d054a06aaa90e130"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk-fold7.md",
@@ -2873,8 +2873,8 @@
       "en": "knowledge-base/en/docs/android-migration-build-kit.md",
       "zh": "knowledge-base/Cns/docs/android-migration-build-kit.md",
       "kind": "public_reading",
-      "enSha256": "639cce55420c5bfe474b2ccfc08d65f054bd1a0d7c7f002bb11c6be38bbf43bc",
-      "zhSha256": "fbab4ce6cc918312472164d5099fb605f5462a5e62c20b282843b68615b5fe9a"
+      "enSha256": "7990705a786c359e49533463ec334a89bd65411d1f5919e17d7a27e24700366f",
+      "zhSha256": "ffbda330f9263b791d44614275109f689f69629b3f678bb6c8a42d480ea8da70"
     },
     {
       "en": "knowledge-base/en/docs/classic-game-android.md",
@@ -2887,8 +2887,8 @@
       "en": "runtime-sdk/android/network/README.md",
       "zh": "runtime-sdk/android/network/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "aa937c82901c38a05b5801ef8bd91dcc3431aebb5699da7486d265c22834ca2a",
-      "zhSha256": "6e16087f33de7d2f0828ff3e0f83bbd6c620b6b96d375a8090f2b097384714ee"
+      "enSha256": "d601830aa0eb3400a66fb25040f82e304a0875e5d60ff7f0c86c7f4a83472fda",
+      "zhSha256": "08c716d0281645f2529273ae56186628fde0f6bfde1c41860f49b737e00bd738"
     },
     {
       "en": "tools/egret-migrate/compat/README.md",
@@ -2915,8 +2915,8 @@
       "en": "knowledge-base/en/docs/native-portable-project.md",
       "zh": "knowledge-base/Cns/docs/native-portable-project.md",
       "kind": "public_reading",
-      "enSha256": "f08089d87aa3d6635348b71bf9ac2ef58b116a2911a0508bfa2892556be365ed",
-      "zhSha256": "9350d184a3e1deecf89ad58196ae9ccb87e17522cb57a6e24404820d7c450e3b"
+      "enSha256": "6db7d0b612864b23646b4107d9d52160a9e8b82bed1417b2e1f8c1449a968134",
+      "zhSha256": "7b376a824ba88273e357848fa961c6bc3e9899802c940f71de7e4ddb82c8c466"
     },
     {
       "en": "knowledge-base/en/docs/november-27-claude-hardware.md",
@@ -2957,8 +2957,8 @@
       "en": "runtime-sdk/harmonyos/README.md",
       "zh": "runtime-sdk/harmonyos/README.zh-CN.md",
       "kind": "public_reading",
-      "enSha256": "683e94b43062cb57d19cb031218fff7befd1471894085a9314c85a8af494e7ed",
-      "zhSha256": "fa9acd4b6718499fe6ec930d891aa3eaa9759ef4c7f7d4d664f73fafbb5b3f53"
+      "enSha256": "d81fafd5eb3a0848f26f7f69dcd1f9a3758fae33df5d189482cab4cd3b0154b2",
+      "zhSha256": "94c6e7cd4070cad0d5cc572d36a0446bea0d9795cc6f36aa7d13c88b9392b2ca"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk-harmonyos.md",
@@ -3041,8 +3041,8 @@
       "en": "knowledge-base/en/docs/runtime-sdk-harmony-lantern-audio.md",
       "zh": "knowledge-base/Cns/docs/runtime-sdk-harmony-lantern-audio.md",
       "kind": "public_reading",
-      "enSha256": "1bd081acb612aecb02ee9acdfba857ee0b11fba78a3a86482252330ba3ef44cd",
-      "zhSha256": "494bf7a248a5c4bc6c689cfdc5305eab1fe30605a855d522ca42110925eb7ed5"
+      "enSha256": "862ce933e9b8e18782cd7843f3c9c2ab55b8600d3fa39a897c5789f5869127df",
+      "zhSha256": "1fd39208794a19966b8b94d14d7b9c7e8a04991f787fae9def00f8a45b107938"
     },
     {
       "en": "knowledge-base/en/docs/runtime-sdk-harmony-audio.md",
@@ -3076,64 +3076,8 @@
       "en": "knowledge-base/en/docs/rsdk-developer-preview.md",
       "zh": "knowledge-base/Cns/docs/rsdk-developer-preview.md",
       "kind": "public_reading",
-      "enSha256": "a690402ac3fbe87669ad6d11bb2953e884784c4f5ab95c705e27168b8da34b32",
-      "zhSha256": "fb36e865c9229ded819bbd464a2c2c3db4b1fd1a7237f462c648b0b7f0622541"
-    },
-    {
-      "en": "knowledge-base/en/docs/runtime-sdk-native-planar-reflection.md",
-      "zh": "knowledge-base/Cns/docs/runtime-sdk-native-planar-reflection.md",
-      "kind": "public_reading",
-      "enSha256": "d49dfe2a49a720c01bcbb6e3772c1b7b15feb925013359651cabe7dc2d734835",
-      "zhSha256": "a0937664eb53fb443da915d8fd21d3e5fbb831946552c387ad74a679c0abaef7"
-    },
-    {
-      "en": "knowledge-base/en/docs/runtime-sdk-android-parity.md",
-      "zh": "knowledge-base/Cns/docs/runtime-sdk-android-parity.md",
-      "kind": "public_reading",
-      "enSha256": "de8f3acd74b109747a2095c75f627d27c6f603721f1bfc9f5abc1afc2814c2fe",
-      "zhSha256": "36b826e39497d68e3e721a945d56ff98a07704b2399e53bb4d6fce38418e4e8a"
-    },
-    {
-      "en": "knowledge-base/en/docs/runtime-sdk-android-portable-audio.md",
-      "zh": "knowledge-base/Cns/docs/runtime-sdk-android-portable-audio.md",
-      "kind": "public_reading",
-      "enSha256": "c4b3b276901aca91ee3bcdd36b83026026a14277f562eb8bf136e55d1e5b0818",
-      "zhSha256": "7367e29dff50e8861e76ad974035f472b3cce66d89b3bae7362c7f639fa0e3b0"
-    },
-    {
-      "en": "knowledge-base/en/docs/native-network-production.md",
-      "zh": "knowledge-base/Cns/docs/native-network-production.md",
-      "kind": "public_reading",
-      "enSha256": "f0ffe943079609f5f56cb0f87717a46fb3a4699f479aee2ee4db2f388a1cc406",
-      "zhSha256": "3b75fb26e50b95fca4a75f637275c6430e9d198d33c5b92a9d1ae7745af8143c"
-    },
-    {
-      "en": "knowledge-base/en/docs/runtime-sdk-native-custom-fragment.md",
-      "zh": "knowledge-base/Cns/docs/runtime-sdk-native-custom-fragment.md",
-      "kind": "public_reading",
-      "enSha256": "c21b69c284322d1be3100cdae1f0ac1dd9e8dd730b7aad30b480976bc6753a5e",
-      "zhSha256": "f5d2ed9efd4c10e1865a23ea6f30b244c44946d401b343f9129d41b2d2085845"
-    },
-    {
-      "en": "tools/rsdk-distribution/README.md",
-      "zh": "tools/rsdk-distribution/README.zh-CN.md",
-      "kind": "public_reading",
-      "enSha256": "d302ea6e7493025703f80f50f71f9eb52165b700f4a0cbc94c22da81a5552f69",
-      "zhSha256": "4a58725fa8f7a22ad480b70f98f71b1ef553f793fd75763a82230fd9e7d71ffd"
-    },
-    {
-      "en": "tools/rsdk-distribution/build-tools/README.md",
-      "zh": "tools/rsdk-distribution/build-tools/README.zh-CN.md",
-      "kind": "public_reading",
-      "enSha256": "3ee3542189b8ae489a4870a6955bf80537cbfd0700be63fbe74f4f30caad09e1",
-      "zhSha256": "978cc557a6a9dcf75a975c64134cb3d5c14994237a68fc0d06ca256d152bd42a"
-    },
-    {
-      "en": "knowledge-base/en/docs/rsdk-shared-game-entry.md",
-      "zh": "knowledge-base/Cns/docs/rsdk-shared-game-entry.md",
-      "kind": "public_reading",
-      "enSha256": "5c289e441dbd06535eae18d356e630d59df9bb5fdf1cc37a14daa05c47b974d5",
-      "zhSha256": "754fafdb2fcb20893e02696b80196b9475f363b74fbed4b6a3ad75dc2d939244"
+      "enSha256": "bd35d1e37673b537f4d321070171fe9587e6a3d492e8b22a5bcd74a16ecb411f",
+      "zhSha256": "e00fe313b855f153b3923a1be64d6f5cbe092acc1e11e4df3eb2d07f980c6721"
     }
   ],
   "registries": [
@@ -5499,7 +5443,7 @@
     },
     {
       "path": "runtime-sdk/native/src/project_target_budget.rs",
-      "sha256": "a763317db1c42031a6044d6d829da85e5e8d8cdbecfd19eb8e1505c606a55372"
+      "sha256": "31ad4fa5938cf00639340c99156d4b72ea4c490c1e527b8d847666fad58488ca"
     },
     {
       "path": "runtime-sdk/scene/project-effects.mjs",
@@ -5811,7 +5755,7 @@
     },
     {
       "path": "runtime-sdk/ios/scene.mjs",
-      "sha256": "9ee6d4be0531c19a2010ae32ad11808f03df8e45e2cb0c9d3bc71349c81826b9"
+      "sha256": "bd7774eff1cbcc6c5ffd5db52c06a3743d40cb750a2fa14bd2d0bf49e242832f"
     },
     {
       "path": "runtime-sdk/native/src/frame_ffi.rs",
@@ -5827,7 +5771,7 @@
     },
     {
       "path": "runtime-sdk/ios/packaged-assets.mjs",
-      "sha256": "5056a297679183ead3675451f10afd38079e7da60f6a9ad8b3fa61de57c81bb7"
+      "sha256": "379577cd0672d3fc6cec27bf7ca1b548e70c2446939a105db87696641129d78b"
     },
     {
       "path": "runtime-sdk/ios/asset-example.mjs",
@@ -5955,11 +5899,11 @@
     },
     {
       "path": "runtime-sdk/project/portable-scene.mjs",
-      "sha256": "4c71afecd43fc9e06e981d9eac39581a3fb9eba818fc15826fcca18e7f1f5087"
+      "sha256": "7d8f582f22502a3f08181c74476222e1321012bbd3bfd651d2c99af1aad66088"
     },
     {
       "path": "runtime-sdk/project/portable-android.mjs",
-      "sha256": "3986722e8b44744fbff2b8083cc245048b89ab431237cc5a02cf497a8564c303"
+      "sha256": "9e9c5c185b993b1fca0808eeef292b874a51dcd9aea34993177f4713fbe81337"
     },
     {
       "path": "runtime-sdk/project/check-portable-bundles.mjs",
@@ -6131,7 +6075,7 @@
     },
     {
       "path": "runtime-sdk/harmonyos/session.mjs",
-      "sha256": "2c9a781ff5ad4a10d514eef48ca81a40fecc72f8043f7bdd97a38a0d4a33adf6"
+      "sha256": "26e02f91f971e7872ba85133412f497b4583e8056c1644c96de600e44eab8fdd"
     },
     {
       "path": "examples/play/verify-input-ownership.mjs",
@@ -6879,7 +6823,7 @@
     },
     {
       "path": "runtime-sdk/examples/lantern-shadows/prepare-portable.mjs",
-      "sha256": "18c9d2e41ea23a1a849951b830e862ea3cf7ba65b3e6d5c942bd51b78726284c"
+      "sha256": "88c4750bdf2213dd7863a19d59b14e2675462eb2a3c45e478d9ee4b547919e08"
     },
     {
       "path": "runtime-sdk/harmonyos/project/commercial-sdk.mjs",
@@ -6887,11 +6831,11 @@
     },
     {
       "path": "runtime-sdk/project/portable-engine-project.mjs",
-      "sha256": "2e310c20b0aedf87576bcfbfc8ec9560bf51ef60a956ba14920173234f67c1d4"
+      "sha256": "c6136f1aef12820ed7179a04925247f9652bc67ed146bbcb8bb15d0dd781247a"
     },
     {
       "path": "runtime-sdk/native/src/audio_mixer.rs",
-      "sha256": "d59449ae00e1feab882b92d166fb2ba06870f8e8933949b06f1b255fa65191c4"
+      "sha256": "338c8c0b6edd4e1dec887a512a6343099706214bc93d61fcbf1c58854782f082"
     },
     {
       "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/AudioBindings.cpp",
@@ -6907,7 +6851,7 @@
     },
     {
       "path": "runtime-sdk/harmonyos/network/NetworkProvider.ets",
-      "sha256": "f53ef3ac712fb48d0a8488d70180428230bedf309f9002d8fd94c36b63e67726"
+      "sha256": "4137a23ac0ad38ef804889fa84c29b5b71f13c01a2a5886fb303c2f6879db0cf"
     },
     {
       "path": "runtime-sdk/harmonyos/examples/network-probe.mjs",
@@ -6915,7 +6859,7 @@
     },
     {
       "path": "runtime-sdk/project/network-profile.mjs",
-      "sha256": "b3e3a30201abed91aba2adfb8fe4bcccbf13d463e99fa86208979b1b7ca2aa49"
+      "sha256": "82967f9106e45a4ecae7733d363c011e146989f6ea13d8a07653d4087b47767b"
     },
     {
       "path": "runtime-sdk/examples/snowtemple/prepare-harmony-audio.mjs",
@@ -6951,7 +6895,7 @@
     },
     {
       "path": "runtime-sdk/ios/images.mjs",
-      "sha256": "59d0ab4ef30df5d1144eef167ef755b8484a2eaf856f87085690c42632e8f9be"
+      "sha256": "352ef5ff67591ee7bfcf940be423ecdd50b97038c1bedd90173bbb25570898b2"
     },
     {
       "path": "runtime-sdk/native/src/project_frame_ffi.rs",
@@ -7363,15 +7307,15 @@
     },
     {
       "path": "runtime-sdk/preview/pack.py",
-      "sha256": "1cbbcb32674fc6311c07949e86b26a769fba43ceac929e7fcd6bc1654bb39d89"
+      "sha256": "255d5d3f96b177174d19819e9d12ed5693a15a442ea52999e7ce20eb7c39f316"
     },
     {
       "path": "runtime-sdk/preview/sources.mjs",
-      "sha256": "0643005301d8fef5f5537a012eba922f3ddb35aa1b12350fb629193649f63998"
+      "sha256": "9fd4e51f3af8c90de3b201f7966cc0348a7cc5d2992897b30645a2084a6d8aa3"
     },
     {
       "path": "runtime-sdk/preview/verify.mjs",
-      "sha256": "4de8beadfc5bd7bf9c07019626007312de13b33a01838419b0870507014729dd"
+      "sha256": "2335f92cab9f8d63f792bc1178b440feb644f36cb577df2b3df3d004682e1b28"
     },
     {
       "path": "packages/engine/src/kit/saveShape.ts",
@@ -7844,86 +7788,6 @@
     {
       "path": "packages/engine/web/platform/BrowserFileExchange.ts",
       "sha256": "5c91c45ab24499978db74989bba5446ad0fe1792bd1478e1b6cce40c3470cd6b"
-    },
-    {
-      "path": "runtime-sdk/project/portable-images.mjs",
-      "sha256": "f253c03012878d64b1ddd4980e2c4e6c89d9284da7754e7aa5b1982ff1cbfffc"
-    },
-    {
-      "path": "runtime-sdk/android/src/audio_jni.c",
-      "sha256": "c8576ccb116416ebab8ad9fdaf057fc145a1fa1cd2d838c57ea0981faf48a486"
-    },
-    {
-      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerPcmAudio.java",
-      "sha256": "fd3b43fa2c0c05a885749b2d0badb9033be49c67603b030d75dfffa1cdb18f66"
-    },
-    {
-      "path": "runtime-sdk/native/src/world_reflection.rs",
-      "sha256": "135cd6a05c6eb336b88ac0a8e7bb11ad4256276151078ced210bb4776c0b09f3"
-    },
-    {
-      "path": "runtime-sdk/native/src/world_reflection_target.rs",
-      "sha256": "a4a7a15424c19552af2dae608dcf05e37f8f120f7eb3e60d1081269bb360b5b7"
-    },
-    {
-      "path": "runtime-sdk/project/world3d-custom-fragment.mjs",
-      "sha256": "e0c96067de759e214b17621d6412a8d32d60a6fea8fde2f5c7a3753fe9467558"
-    },
-    {
-      "path": "runtime-sdk/native/src/world_shader.rs",
-      "sha256": "8f1bfbad5cc761686525574dfa8978ec4e965dea425f0e60823f2b2fd6cb9ebc"
-    },
-    {
-      "path": "runtime-sdk/project/world3d-reflection.mjs",
-      "sha256": "cf726ace21448be24f1b93cda13f3afe49631079532e9721022504c669652bbe"
-    },
-    {
-      "path": "tools/pack-rsdk-release.mjs",
-      "sha256": "1dd0ced23aa0a59acf8cbcab5876d4fbda5dac7a8a7dbc79adeef0d44e404460"
-    },
-    {
-      "path": "tools/rsdk-distribution/kit.mjs",
-      "sha256": "d293a62192e598e35a87567a089ba532af2b767bc6b2d9c25db70dfc7654840e"
-    },
-    {
-      "path": "tools/rsdk-distribution/extract.py",
-      "sha256": "427baa9abed57a2bd3d99ffb3920f276cab6b05f1e8b31c0add939dd01764f39"
-    },
-    {
-      "path": "runtime-sdk/examples/roll3d/shared.mjs",
-      "sha256": "a261de32b80706123f7f5a8cf9b2042f22098f24ea2806ce279cb416a8730bda"
-    },
-    {
-      "path": "runtime-sdk/examples/shared-game/browser-assets.mjs",
-      "sha256": "c2d1e00e0edb8a8e1ee972c701ac368fd56c05b14e5337100d76a774ab62c7e4"
-    },
-    {
-      "path": "runtime-sdk/examples/shared-game/browser-host.mjs",
-      "sha256": "dcd05000bc9463a5d58778c0588cda971936e6ce36eb851d1cca816a8ae97f44"
-    },
-    {
-      "path": "runtime-sdk/examples/shared-game/browser.mjs",
-      "sha256": "7c4e3ff10083a2b78afe3c51d3b9f88c5058705a2879d81cbb49cf9e64fcef29"
-    },
-    {
-      "path": "runtime-sdk/examples/shared-game/prepare-browser.mjs",
-      "sha256": "dfef2f73b9e5247f38efd4ad1cc246641d505d518e7f6066c49390f787b75d58"
-    },
-    {
-      "path": "runtime-sdk/project/game-capabilities.mjs",
-      "sha256": "4fd75e1bb8a77ec2e892578c313d1a40621a59fd12f166adc6ce5a9e6c90924f"
-    },
-    {
-      "path": "runtime-sdk/project/native-play3d-session.mjs",
-      "sha256": "6d22e0657e6a2f4372e607e4332c59db6c7418a53616e372754c12dbf5572e76"
-    },
-    {
-      "path": "runtime-sdk/project/shared-game-capabilities.mjs",
-      "sha256": "0a267c93da30e87cb5c6351b92f486ec5f63f4241dd490fc57a1b693d40cec28"
-    },
-    {
-      "path": "runtime-sdk/project/shared-game.mjs",
-      "sha256": "d99d981d18ee94a9ba8e4c702eecffae233c40c5950cb768d78c5ee55c75bbf9"
     }
   ],
   "historicalSemanticReview": {
