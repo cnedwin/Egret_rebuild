@@ -1,0 +1,39 @@
+{
+  "repository": "https://github.com/cnedwin/PortedGamesEgret",
+  "commit": "d0e3e2a7fd3683af1646480c60233fcad5bd26b1",
+  "path": "FPS",
+  "files": {
+    "src/asset-models.mjs": {
+      "size": 10756,
+      "sha256": "e0445a73dbcd492aad0721532faf927f576768bf2a6604483177c8c8c73e3c94"
+    },
+    "src/scenery.mjs": {
+      "size": 52975,
+      "sha256": "280e2bb6f32368cb342f99fdac1e3fd23fcacfdc0f20d61696af92525b372d99"
+    },
+    "assets/models/index.json": {
+      "size": 3272,
+      "sha256": "ca519bca15244a523765df6f5d5703fd262edaa755a97dd3905ef0558001fac3"
+    },
+    "assets/models/barrel.glb": {
+      "size": 764216,
+      "sha256": "c6a8dd6ca24bffc879c775b3104d66ab6ae866a1b7b1922b0d3d1e4a23abd3ef"
+    },
+    "assets/models/README.md": {
+      "size": 4555,
+      "sha256": "9b5d7bc47ee59cf8113ae04a39b3bf910414f6f66c48bac3dd4c0e4cd3b7ce41"
+    },
+    "assets/models/scene-art-provenance.json": {
+      "size": 11871,
+      "sha256": "fb24436464adfb077f16a10c70165a17f29a9a2ae47365d9a6b088d42c3b43b2"
+    },
+    "README.md": {
+      "size": 32361,
+      "sha256": "a051467ad31a8ed4bd5a7aa072146e58f456305af04066341f84912f20b3b814"
+    },
+    "vendor/LICENSE": {
+      "size": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+  }
+}

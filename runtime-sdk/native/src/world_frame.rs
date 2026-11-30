@@ -19,6 +19,7 @@ pub(crate) const SKIN_DELTA_MAGIC: u32 = u32::from_le_bytes(*b"E3D6");
 pub(crate) const RESIDENT_MAGIC: u32 = u32::from_le_bytes(*b"E3D7");
 pub(crate) const EFFECT_MAGIC: u32 = u32::from_le_bytes(*b"E3D8");
 pub(crate) const INSTANCED_MAGIC: u32 = u32::from_le_bytes(*b"E3D9");
+pub(crate) const MIXED_MAGIC: u32 = u32::from_le_bytes(*b"E3DA");
 const GEOMETRY_BATCH_MAGIC: u32 = u32::from_le_bytes(*b"E3G1");
 const GEOMETRY_LIMIT: usize = 16 * 1024 * 1024;
 pub(crate) const SKIN_STRIDE: usize = 68;
@@ -91,7 +92,7 @@ pub(crate) struct WorldFrame<'a> {
     pub overlay: &'a [u8],
 }
 
-// E3D9 has a separate bounded instance lane; matrices and colors are row ranges
+// E3D9 and E3DA have a separate bounded instance lane; matrices and colors are row ranges
 // of the acknowledged preceding draw, never an expansion of mesh definitions.
 pub(crate) struct InstanceUpdate {
     pub group_id: u32,
@@ -370,8 +371,8 @@ impl<'a> WorldFrame<'a> {
         if let Some(base) = self.base {
             if previous != Some((base, self.format)) { return Err(DeltaError::MissingBase); }
         } else if self.batches.is_none() { return Ok(()); }
-        let draw_bytes = match self.format { INSTANCED_MAGIC => INSTANCE_DRAW_BYTES, SKIN_MAGIC => SKIN_DRAW_BYTES, TEXTURED_MAGIC => TEXTURED_DRAW_BYTES, _ => DRAW_BYTES };
-        let limit = match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT };
+        let draw_bytes = match self.format { INSTANCED_MAGIC | MIXED_MAGIC => INSTANCE_DRAW_BYTES, SKIN_MAGIC => SKIN_DRAW_BYTES, TEXTURED_MAGIC => TEXTURED_DRAW_BYTES, _ => DRAW_BYTES };
+        let limit = match self.format { MAGIC => crate::frame::MAX_FRAME_BYTES, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC => GEOMETRY_LIMIT, _ => TEXTURED_LIMIT };
         let mut size = FRAME_HEADER + self.pose_bytes + self.overlay.len() + self.draws.len() * draw_bytes;
         // E3D7 has separate wire and residency limits and never rebuilds an oversized packet.
         if self.batches.is_some() { size = 0; }
@@ -396,7 +397,7 @@ impl<'a> WorldFrame<'a> {
 
     fn portable_layout(&self) -> bool {
         self.fx.is_none() && !self.lighting.enabled && self.overlay.starts_with(b"EGR2")
-            && self.draws.iter().all(|d| !d.transparent)
+            && (self.format == MIXED_MAGIC || self.draws.iter().all(|d| !d.transparent))
             && (self.batches.is_some() || self.draws.iter().all(|d| !d.vertex_colors && d.normal_page == 0
                 && d.metal_rough_page == 0 && d.emissive == [0.; 3]))
     }
@@ -460,7 +461,7 @@ impl<'a> WorldFrame<'a> {
             TEXTURED_MAGIC | TEXTURED_DELTA_MAGIC => (32, TEXTURED_DRAW_BYTES, TEXTURED_MAGIC),
             SKIN_MAGIC | SKIN_DELTA_MAGIC => (SKIN_STRIDE, SKIN_DRAW_BYTES, SKIN_MAGIC),
             RESIDENT_MAGIC | EFFECT_MAGIC => (SKIN_STRIDE, SKIN_DRAW_BYTES, RESIDENT_MAGIC),
-            INSTANCED_MAGIC => (SKIN_STRIDE, INSTANCE_DRAW_BYTES, INSTANCED_MAGIC),
+            INSTANCED_MAGIC | MIXED_MAGIC => (SKIN_STRIDE, INSTANCE_DRAW_BYTES, magic),
             _ => return None,
         };
         let geometry_count = word(bytes, 12) as usize;
@@ -473,6 +474,9 @@ impl<'a> WorldFrame<'a> {
         }
         let hud_offset = bytes.len().checked_sub(word(bytes, 8) as usize)?;
         let overlay = &bytes[hud_offset..];
+        // E3DA v1 is the common simple-light profile, independent of the
+        // advanced GLES-only lighting/FX and advanced HUD revisions.
+        if magic==MIXED_MAGIC && (lighting_bytes!=0 || !overlay.starts_with(b"EGR2")) { return None; }
         if !(crate::frame::HEADER_BYTES..=crate::frame::MAX_FRAME_BYTES).contains(&overlay.len())
             || !matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745)
             || word(overlay, 4) != word(bytes, 4) || word(overlay, 16) & 255 != 0 {
@@ -499,7 +503,7 @@ impl<'a> WorldFrame<'a> {
         } else { None };
         let mut batches = None;
         let mut retain_undrawn = false;
-        let base = if matches!(format, RESIDENT_MAGIC | INSTANCED_MAGIC) {
+        let base = if matches!(format, RESIDENT_MAGIC | INSTANCED_MAGIC | MIXED_MAGIC) {
             let (header, tail) = rest.split_at_checked(12)?;
             let flags = word(header, 0);
             let prior = word(header, 4);
@@ -514,7 +518,7 @@ impl<'a> WorldFrame<'a> {
             if reset { None } else { Some(prior) }
         } else { base };
         if reflection.as_ref().is_some_and(|plan|base.is_none()&&!plan.update){return None;}
-        let instance_updates = if magic==INSTANCED_MAGIC {
+        let instance_updates = if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC) {
             let (length, tail)=rest.split_at_checked(4)?;
             let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
             rest=tail;
@@ -530,6 +534,8 @@ impl<'a> WorldFrame<'a> {
         if stride == SKIN_STRIDE {
             let (length, content) = rest.split_at_checked(4)?;
             let count = word(length, 0) as usize;
+            // Mixed profile v1 is rigid; even an unused palette is not admitted.
+            if magic==MIXED_MAGIC && count!=0 { return None; }
             let (definitions, mut pose) = content.split_at_checked(content.len().checked_sub(count)?)?;
             rest = definitions;
             pose_bytes = count + 4;
@@ -565,17 +571,17 @@ impl<'a> WorldFrame<'a> {
             let transparent = flags & 4 != 0;
             // A reflected-only draw cannot join the main shadow or blend pass.
             if index>=main_count && (transparent || policy&9!=0) {return None;}
-            // v8 extends only E3D7 flags. The packet still has the same
-            // geometry batches and size; unmarked and older formats reject
-            // opacity bits, and a shadow-only draw never enters the blend pass.
+            // E3D7/8 allow ordinary blend flags. E3DA adds them to a distinct
+            // instanced stream; E3D9 retains its opaque-only contract.
+            // A shadow-only draw never enters the blend pass.
             if transparent {
-                if format != RESIDENT_MAGIC || flags & 0xf8 != 0 || policy & 9 != 0 { return None; }
+                if !matches!(format,RESIDENT_MAGIC|MIXED_MAGIC) || flags & 0xf8 != 0 || policy & 9 != 0 { return None; }
                 blended_pass = true;
             } else if flags > (if stride == SKIN_STRIDE { 3 } else { 1 }) ||
                 (index<main_count && blended_pass && policy & 8 == 0) { return None; }
             if [page, normal_page, metal_rough_page].into_iter().any(|p| p >= crate::frame::PAGE_SLOTS)
                 || palette > palettes.len() { return None; }
-            let instance_group=if magic==INSTANCED_MAGIC {word(d,128)} else {0};
+            let instance_group=if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC) {word(d,128)} else {0};
             if instance_group != 0 {
                 if group_geometry.get(&instance_group)!=Some(&geometry_id) || transparent || palette!=0 {return None;}
                 referenced_groups.insert(instance_group);
@@ -827,6 +833,66 @@ pub(crate) mod tests {
         set(&mut hud, 4, id);
         bytes.extend(hud);
         bytes
+    }
+
+    // One authored instance group plus two ordinary translucent draws. Ordered
+    // draws deliberately share geometry so the mixed frame cannot fake work by
+    // expanding the instance group to individual copies.
+    pub(crate) fn mixed_material_fixture(id: u32, base: Option<u32>, batches:u32) -> Vec<u8> {
+        let mut bytes=instance_fixture(id,base,batches,2,0,if base.is_none(){2}else{0},true,0,if base.is_none(){2}else{0});
+        set(&mut bytes,0,u32::from_le_bytes(*b"E3DA"));
+        let hud=bytes.split_off(bytes.len()-24);
+        let start=bytes.len()-INSTANCE_DRAW_BYTES;
+        let mut draw=bytes[start..].to_vec();
+        set(&mut draw,128,0); // The blended pass never owns instance rows.
+        set(&mut draw,92,(0x7fffffu32<<8)|4);
+        set(&mut draw,88,7);
+        bytes.extend_from_slice(&draw);
+        set(&mut draw,92,(0x3fffffu32<<8)|4);
+        set(&mut draw,88,8);
+        bytes.extend_from_slice(&draw);
+        bytes.extend(hud);
+        set(&mut bytes,16,3);
+        bytes
+    }
+
+    #[test]
+    fn mixed_materials_preserve_depth_order_ordinary_alpha_and_instance_ownership() {
+        let reset=mixed_material_fixture(38,None,1);
+        let f=WorldFrame::parse(&reset).expect("mixed simple profile");
+        assert_eq!(f.format,u32::from_le_bytes(*b"E3DA"));
+        assert_eq!(f.draws.iter().map(|d|(d.instance_group,d.transparent)).collect::<Vec<_>>(),
+            [(123,false),(0,true),(0,true)]);
+        assert!((f.draws[1].opacity-0.5).abs()<1e-6);
+        assert!((f.draws[2].opacity-0.25).abs()<1e-6);
+        let rows=resolve_instances(&f,&BTreeMap::new(),false).unwrap();
+        let next=mixed_material_fixture(39,Some(38),0);
+        let d=WorldFrame::parse(&next).unwrap();
+        assert_eq!(resolve_instances(&d,&rows,true).unwrap()[&123].matrices,rows[&123].matrices);
+        assert_eq!(d.validate_delta(Some((38,u32::from_le_bytes(*b"E3D9"))), |_|Some(12)),Err(DeltaError::MissingBase));
+        assert!(d.validate_delta(Some((38,u32::from_le_bytes(*b"E3DA"))), |_|Some(12)).is_ok());
+
+        let first=reset.len()-24-3*INSTANCE_DRAW_BYTES;
+        let mut old=reset.clone();
+        set(&mut old,0,u32::from_le_bytes(*b"E3D9"));
+        assert!(WorldFrame::parse(&old).is_none(),"legacy E3D9 keeps its opaque-only contract");
+        for (offset,value) in [
+            (first+92,4|(0xffffff<<8)), // Blend one instance, forbidden.
+            (first+INSTANCE_DRAW_BYTES+128,123), // Blended draw borrows group, forbidden.
+            (first+2*INSTANCE_DRAW_BYTES+92,0), // Opaque after transparent, forbidden.
+            (first+INSTANCE_DRAW_BYTES+92,0x8|4), // Reserved blend flag, forbidden.
+        ] {
+            let mut bad=reset.clone();
+            set(&mut bad,offset,value);
+            assert!(WorldFrame::parse(&bad).is_none(),"offset {offset}");
+        }
+        let mut advanced=reset.clone();
+        let hud=advanced.len()-24;
+        set(&mut advanced,hud,0x33524745);
+        assert!(WorldFrame::parse(&advanced).is_none(),"advanced HUD is outside the mixed profile");
+        let mut lighting=reset.clone();
+        set(&mut lighting,16,(4<<16)|3);
+        assert!(WorldFrame::parse(&lighting).is_none(),"lighting extension is outside the mixed profile");
     }
 
     #[test]

@@ -71,6 +71,8 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   const advancedWorld = worldVersion >= 7;
   const instanceVersion=typeof native.worldInstancingVersion==='function' ? native.worldInstancingVersion() : 0;
   const instancedWorld3D=advanced && Number.isInteger(instanceVersion) && instanceVersion>=1;
+  const mixedVersion=typeof native.worldMixedMaterialsVersion==='function' ? native.worldMixedMaterialsVersion() : 0;
+  const mixedWorld3D=instancedWorld3D && Number.isInteger(mixedVersion) && mixedVersion>=1;
   const sharedGameCapabilities = [
     ...(worldVersion >= 5 || instancedWorld3D ? ['world3d','world3d.residentGeometry'] : []),
     ...(worldVersion >= 5 ? ['world3d.skinning'] : []),
@@ -89,7 +91,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(images && {images})
     }));
   },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,sharedGameCapabilities});
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

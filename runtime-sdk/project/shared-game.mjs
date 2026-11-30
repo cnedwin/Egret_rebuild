@@ -131,13 +131,22 @@ export async function openSharedGame(definition, host, {
     if (world3D?.kind === 'native') {
       nativeView = world3D.compose(currentWorld3D);
       if (typeof nativeView?.encode !== 'function') throw new TypeError('Invalid native World3D presentation adapter');
+      const mixed=nativeView.mixedMaterials===true;
+      if (mixed !== (nativeView.instancing===true && nativeView.transparentMaterials===true) ||
+          (mixed && (nativeView.skinning || nativeView.advancedWorld3D || nativeView.customFragmentPrograms ||
+            nativeView.planarReflection || nativeView.requiredPortableWorldVersion ||
+            typeof nativeView.recover!=='function' || typeof nativeView.geometryBatch!=='function')))
+        throw new TypeError('Invalid native world3d.mixedMaterials adapter profile');
+      if (mixed && !gameDefinition.requires.includes('world3d.mixedMaterials'))
+        throw new TypeError('Shared game requires an explicit world3d.mixedMaterials declaration');
       const selected = [
         ['world3d.skinning',nativeView.skinning === true],
         ['world3d.instancing',nativeView.instancing === true],
+        ['world3d.mixedMaterials',mixed],
         ['world3d.residentGeometry',typeof nativeView.recover === 'function'],
         ['world3d.streamGeometry',typeof nativeView.geometryBatch === 'function'],
         ['world3d.advanced',nativeView.advancedWorld3D === true],
-        ['world3d.transparent',nativeView.transparentMaterials === true],
+        ['world3d.transparent',nativeView.transparentMaterials === true && !mixed],
         ['world3d.customFragment',nativeView.customFragmentPrograms === true],
         ['world3d.planarReflection',nativeView.planarReflection === true]
       ];
@@ -155,7 +164,7 @@ export async function openSharedGame(definition, host, {
         return nativeView;
       };
       const facade = {};
-      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing']) {
+      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing','mixedMaterials']) {
         if (nativeView[flag] !== undefined) facade[flag] = nativeView[flag];
       }
       for (const name of ['encode','recover','geometryBatch','trimResidentGeometry']) {

@@ -72,8 +72,10 @@ declare module '@egret/native-world3d' {
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
     readonly skinning?: true;
-    /** E3D9 instance-stream profile, negotiated independently of material effects. */
+    /** Opaque instance groups (E3D9, or the independently admitted E3DA mixed profile). */
     readonly instancing?: true;
+    /** E3DA independently negotiated mixed rigid groups and ordinary Standard transparency. */
+    readonly mixedMaterials?: true;
     readonly advancedWorld3D?: true;
     readonly customFragmentPrograms?: true;
     readonly planarReflection?: true;
@@ -96,11 +98,13 @@ declare module '@egret/native-world3d' {
       instancing?:boolean;
       /** Share unchanged geometry across draws accepted by the same native device generation. */
       residentGeometry?:boolean;
-      /** Stage large geometry and rich opaque materials through bounded batches. Requires skinning and residentGeometry. */
+      /** Stage large geometry and rich materials through bounded batches. Requires residentGeometry and an explicit world profile. */
       streamGeometry?:boolean;
       /** Opt into advanced lighting and transparent EGR3–6 HUDs on compatible native renderers. */
       advancedWorld3D?:boolean;
-      /** Android v8 only: normal alpha-blended Standard materials with depth writes disabled and no cast shadows. */
+      /** Ordinary normal alpha-blended Standard materials with depth writes disabled and no cast shadows.
+       * Alone this is the Android v8+ advanced streamed profile; combined with instancing it selects the
+       * independently negotiated E3DA simple rigid profile (no advanced lighting, effects or skinning). */
       transparentMaterials?:boolean;
       /** Android v9: immutable Standard GLSL fragment hooks with native skin/lit variant flags. */
       customFragmentPrograms?:readonly Readonly<{shader:CustomShader3D;variants:readonly (0|1|2|3)[]}>[];

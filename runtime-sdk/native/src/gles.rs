@@ -228,7 +228,7 @@ impl EgretRenderer {
 
     unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32, portable: bool) -> i32 {
         let mut instance_rows = BTreeMap::new();
-        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9")) {
+        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA")) {
             let Some(mut scene) = crate::world_frame::WorldFrame::parse(bytes) else { return INVALID; };
             let world = self.project.as_ref().and_then(|p| p.world.as_ref());
             let inherit = scene.batches.is_none() || scene.base.is_some();
@@ -250,7 +250,7 @@ impl EgretRenderer {
                 if (scene.format == crate::world_frame::SKIN_MAGIC || scene.batches.is_some()) &&
                     !scene.valid_palettes(mesh_joints) { return INVALID; }
             }
-            if scene.format==crate::world_frame::INSTANCED_MAGIC {
+            if matches!(scene.format,crate::world_frame::INSTANCED_MAGIC|crate::world_frame::MIXED_MAGIC) {
                 let empty=BTreeMap::new();
                 // Geometry and instances must share the same confirmed predecessor.
                 // Resolve and validate every active lane before allocating GPU names.
@@ -497,6 +497,14 @@ pub unsafe extern "C" fn egret_renderer_draw_portable_resident(
     draw_packet(ptr, bytes, length, width, height, DrawProfile::PortableResident)
 }
 
+/// E3DA only extends the negotiated resident portable profile, not the legacy entry.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_draw_portable_mixed_resident(
+    ptr:*mut EgretRenderer, bytes:*const u8, length:usize, width:u32, height:u32,
+) -> i32 {
+    draw_packet(ptr,bytes,length,width,height,DrawProfile::PortableMixedResident)
+}
+
 /// Release only uploads from an interrupted VM-to-GPU transaction.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_discard_world_batches(renderer: *mut EgretRenderer) {
@@ -504,7 +512,10 @@ pub unsafe extern "C" fn egret_renderer_discard_world_batches(renderer: *mut Egr
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum DrawProfile { Android, PortableFull, PortableResident }
+enum DrawProfile { Android, PortableFull, PortableResident, PortableMixedResident }
+impl DrawProfile {
+    fn resident(self)->bool { matches!(self,Self::PortableResident|Self::PortableMixedResident) }
+}
 
 unsafe fn draw_packet(
     ptr: *mut EgretRenderer, bytes: *const u8, length: usize, width: u32, height: u32, profile: DrawProfile,
@@ -527,7 +538,8 @@ unsafe fn draw_packet(
     if portable {
         let allowed = match frame.get(..4) {
             Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
-            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D9") => profile == DrawProfile::PortableResident,
+            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D9") => profile.resident(),
+            Some(b"E3DA") => profile==DrawProfile::PortableMixedResident,
             _ => false,
         };
         if !allowed { renderer.world_uploads.clear(); return INVALID; }
@@ -541,9 +553,9 @@ unsafe fn draw_packet(
         // No framebuffer clear, draw, resolve or predecessor publication for a batch.
         return 0;
     }
-    let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9");
+    let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9") || frame.starts_with(b"E3DA");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
     if resident && result != 0 {
         renderer.world_uploads.clear();
@@ -551,11 +563,11 @@ unsafe fn draw_packet(
     }
     // A refused portable packet did not replace the last presented mesh set.
     // A GPU failure invalidates the generation and is handled by the host.
-    if profile == DrawProfile::PortableResident && result != 0 && result != GPU_FAILURE { return result; }
+    if profile.resident() && result != 0 && result != GPU_FAILURE { return result; }
     if let Some(project) = &mut renderer.project {
         if result != 0 {
             if let Some(world) = &mut project.world { world.confirmed = None; }
-        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9")) {
+        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA")) {
             if let Some(retired) = project.world.take() { retired.destroy(); }
         }
     }

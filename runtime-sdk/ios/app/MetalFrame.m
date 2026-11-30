@@ -259,7 +259,12 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     int status;
     if (isWorld) {
         if (!_worldDecoder) _worldDecoder = egret_world3d_create();
-        status = egret_world3d_decode_resident(_worldDecoder,_decoder,source.bytes,source.length,
+        // The E3DA admission path is explicitly versioned: legacy resident
+        // decoders retain their opaque-only profile, and cannot accept this magic.
+        BOOL mixed = source.length >= 4 && !memcmp(source.bytes,"E3DA",4);
+        status = mixed ? egret_world3d_decode_mixed_resident(_worldDecoder,_decoder,source.bytes,source.length,
+                                      (uint32_t)target.width,(uint32_t)target.height,&world)
+                       : egret_world3d_decode_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
         scene = world.hud;
     } else {
@@ -296,11 +301,12 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
                                                 linear(world.clear_rgba[2]),1);
         uint8_t format = ((const uint8_t *)source.bytes)[3];
         BOOL delta = format == '3' || format == '4' || format == '6';
-        BOOL stream = format == '7' || format == '9';
-        // Rust has checked the streamed E3D7/E3D9 header. A reset may only draw definitions in this transaction.
+        BOOL mixed = format == 'A';
+        BOOL stream = format == '7' || format == '9' || mixed;
+        // Rust has checked the streamed header. A reset may only draw definitions in this transaction.
         uint8_t flags = stream ? ((const uint8_t *)source.bytes)[160] : 0;
         if (stream) delta = !(flags & 1);
-        if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) decoder:_worldDecoder
+        if (!_world || ![_world encode:&world delta:delta streamed:stream retainHidden:((flags & 2) != 0) mixed:mixed decoder:_worldDecoder
             target:target command:command pages:_worldPages dataPages:_dataPages clear:clear error:error]) return nil;
     }
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];

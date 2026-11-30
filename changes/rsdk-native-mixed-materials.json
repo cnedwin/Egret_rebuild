@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK native mixed World3D materials",
+    "body": "Add independently negotiated E3DA combining opaque rigid instancing with ordinary Standard straight-alpha materials, preserved ordering, geometry/instance deltas and same-tick recovery on shared GLES3 and Metal. The pinned FPS model comparison covers Windows hardware browser/native paths and Fold7; iOS/HarmonyOS physical qualification and additional effects remain separate."
+  },
+  "zh": {
+    "title": "RSDK 原生 World3D 混合材质",
+    "body": "新增独立协商 E3DA，组合刚性不透明实例与普通 Standard 直通 Alpha 材质，保持绘制次序、几何／实例增量与同一时刻恢复，接入共用 GLES3 和 Metal。固定 FPS 模型对照覆盖 Windows 硬件浏览器／原生路径与 Fold7；iOS／HarmonyOS 实体验收及更多特效分别保留。"
+  }
+}

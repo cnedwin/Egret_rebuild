@@ -4,6 +4,8 @@
 
 [Issue #641](https://github.com/cnedwin/Egret_rebuild/issues/641) 在 7.0.4 发行后的 Runtime SDK 源码中新增有界的显式实例化配置。底层执行原生索引实例化绘制，而非把每个副本展开成独立绘制。不代表自动实例化、浏览器全部材质能力对等，也不能追溯为已发行 RSDK 1.0.1 归档的功能。
 
+独立协商的 [E3DA 混合材质配置](rsdk-native-mixed-materials.md)使共用简单光照场景可同时绘制不透明实例及普通刚性 Standard 透明网格；E3D9 本身仍为不透明配置，包格式及准入规则不变。
+
 ## 使用显式配置
 
 继续使用引擎公开的 `InstancedMesh3D`：每个网格复用一套几何／材质，以 `count` 指定活跃前缀，使用网格 API 更新变换与颜色。共用模型仍由 Scope 管理；通过[统一游戏入口](rsdk-shared-game-entry.md)持有场景、相机并执行清理。

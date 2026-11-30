@@ -8,11 +8,13 @@ import {withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
 export function createIosScene(bridge,openGame) {
   const instanceVersion=typeof bridge.worldInstancingVersion==='function' ? bridge.worldInstancingVersion() : 0;
   const instancedWorld3D=Number.isInteger(instanceVersion) && instanceVersion>=1;
+  const mixedVersion=typeof bridge.worldMixedMaterialsVersion==='function' ? bridge.worldMixedMaterialsVersion() : 0;
+  const mixedWorld3D=instancedWorld3D && Number.isInteger(mixedVersion) && mixedVersion>=1;
   return createPortableScene(bridge,host => {
     const text = createGlyphRasterizer(bridge,host.signal);
     const images = createIosImages(bridge,host.signal);
     return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images})}));
-  },'iOS',{advanced2D:true,instancedWorld3D,sharedGameCapabilities:[
+  },'iOS',{advanced2D:true,instancedWorld3D,mixedWorld3D,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry'
   ]});
 }

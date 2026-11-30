@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/mixed-fps/source.json",
+      "originRole": "Byte-pinned original FPS game input inventory for the owner-authorized neutral scene assets and original placement logic; original ownership retained."
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/prepare.mjs",
+      "originRole": "First-party deterministic preparation of pinned FPS rigid model and placement code, retains original notices; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/game.mjs",
+      "originRole": "First-party bounded native/browser mixed-material comparison using the original FPS barrel art and placement, new procedural alpha signs; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/main.mjs",
+      "originRole": "First-party Android entry for shared FPS mixed-material fixture; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/mixed-metal-fixtures.mjs",
+      "originRole": "First-party E3DA real encoder fixtures with sorted blend, occlusion, alpha and transactional recovery probes; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-mixed-materials.test.mjs",
+      "originRole": "First-party independent negotiated mixed profile, strict wire and recovery compatibility regressions; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-mixed-materials.md",
+      "originRole": "First-party English scoped mixed-material SDK reference and validation guide; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-mixed-materials.md",
+      "originRole": "First-party Chinese scoped mixed-material SDK reference and validation guide; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-mixed-materials-20261130.json",
+      "originRole": "Sanitized first-party actual Windows/Fold7 hardware comparison, package identities and platform acceptance limits."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-mixed-materials.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-mixed-materials.md"
+    }
+  ]
+}

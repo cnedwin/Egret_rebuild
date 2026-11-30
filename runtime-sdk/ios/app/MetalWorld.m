@@ -15,6 +15,7 @@ typedef struct {
     vector_float4 emissive;
     vector_float2 normalScale;
     uint32_t metalMap, normalMap, instanced, instanceColors;
+    float blendOpacity; // Negative means opaque, matching GLES3.
 } WorldParams;
 
 static vector_float4 direction(const float value[3]) {
@@ -39,8 +40,9 @@ static vector_float4 direction(const float value[3]) {
 
 @implementation MetalWorld {
     id<MTLDevice> _device;
-    id<MTLRenderPipelineState> _pipeline;
-    id<MTLDepthStencilState> _depthState;
+    id<MTLLibrary> _shaderLibrary;
+    id<MTLRenderPipelineState> _pipeline, _blendPipeline;
+    id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
     id<MTLTexture> _depth;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
@@ -71,6 +73,7 @@ static vector_float4 direction(const float value[3]) {
     }
     id<MTLLibrary> shaders = [device newLibraryWithSource:source options:nil error:error];
     if (!shaders) return nil;
+    _shaderLibrary = shaders;
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
     descriptor.vertexFunction = [shaders newFunctionWithName:@"worldVertex"];
     descriptor.fragmentFunction = [shaders newFunctionWithName:@"worldFragment"];
@@ -87,6 +90,36 @@ static vector_float4 direction(const float value[3]) {
         return nil;
     }
     return self;
+}
+
+// Only a mixed-profile frame needs this pipeline. Keep opaque-only startup
+// costs unchanged. The fragment color is straight alpha in a linear sRGB target.
+- (BOOL)prepareBlendPipeline:(NSError **)error {
+    if (_blendPipeline && _blendDepthState) return YES;
+    MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
+    descriptor.vertexFunction = [_shaderLibrary newFunctionWithName:@"worldVertex"];
+    descriptor.fragmentFunction = [_shaderLibrary newFunctionWithName:@"worldFragment"];
+    MTLRenderPipelineColorAttachmentDescriptor *color = descriptor.colorAttachments[0];
+    color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+    color.blendingEnabled = YES;
+    color.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+    color.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    color.sourceAlphaBlendFactor = MTLBlendFactorOne;
+    color.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    descriptor.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
+    id<MTLRenderPipelineState> pipeline = [_device newRenderPipelineStateWithDescriptor:descriptor error:error];
+    if (!pipeline) return NO;
+    MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
+    depth.depthCompareFunction = MTLCompareFunctionLessEqual;
+    depth.depthWriteEnabled = NO;
+    id<MTLDepthStencilState> state = [_device newDepthStencilStateWithDescriptor:depth];
+    if (!state) {
+        if (error) *error = worldError(@"Cannot allocate blended World3D depth state");
+        return NO;
+    }
+    _blendPipeline = pipeline;
+    _blendDepthState = state;
+    return YES;
 }
 
 - (NSUInteger)meshCount { return _meshes.count; }
@@ -193,9 +226,10 @@ static vector_float4 direction(const float value[3]) {
     return next;
 }
 - (BOOL)encode:(const EgretDecoded3D *)world delta:(BOOL)delta streamed:(BOOL)streamed retainHidden:(BOOL)retainHidden
-       decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
+         mixed:(BOOL)mixed decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages
      dataPages:(NSDictionary<NSNumber *,id<MTLTexture>> *)dataPages clear:(MTLClearColor)clear error:(NSError **)error {
+    if (mixed && ![self prepareBlendPipeline:error]) return NO;
     if (!_depth || _depth.width != target.width || _depth.height != target.height) {
         MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
              width:target.width height:target.height mipmapped:NO];
@@ -268,11 +302,26 @@ static vector_float4 direction(const float value[3]) {
     params.sky = direction(world->sky);
     params.ground = direction(world->ground);
     params.ambient = direction(world->ambient);
-    BOOL paletteBound = NO;
+    BOOL paletteBound = NO, blending = NO;
     const float *lastPose = NULL;
     size_t lastCount = 0;
     for (size_t i = 0; i < world->draw_count; i++) {
         const EgretDraw3D *draw = &world->draws[i];
+        float opacity = 1;
+        int32_t blend = mixed ? egret_world3d_get_blend(decoder,i,&opacity) : 0;
+        if (blend < 0) {
+            [encoder endEncoding];
+            if (error) *error = worldError(@"Missing mixed World3D blend descriptor");
+            return NO;
+        }
+        if ((blend == 1) != blending) {
+            // Preserve the decoded order. Opaque instances fill depth; ordinary
+            // transparent draws test it but never prevent a farther layer blending.
+            blending = blend == 1;
+            [encoder setRenderPipelineState:(blending ? _blendPipeline : _pipeline)];
+            [encoder setDepthStencilState:(blending ? _blendDepthState : _depthState)];
+        }
+        params.blendOpacity = blending ? opacity : -1;
         EgretMetalMesh *mesh = next[@(draw->geometry)];
         const EgretMaterial3D *m = egret_world3d_get_material(decoder,i);
         params.tint = m->vertex_colors;

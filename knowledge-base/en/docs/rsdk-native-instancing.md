@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/rsdk-native-instancing.md)
 
 [Issue #641](https://github.com/cnedwin/Egret_rebuild/issues/641) adds a bounded explicitly authored instancing profile to the post-7.0.4 Runtime SDK source. The renderer now submits native instanced indexed draws rather than flattening each copy into an independent draw. This is not a claim of automatic instancing, complete browser material parity, or support in already released RSDK 1.0.1 archives.
 
+The separately negotiated [E3DA mixed-material profile](rsdk-native-mixed-materials.md) extends common simple-light scenes with ordinary transparent rigid Standard draws alongside opaque instances. E3D9 itself remains opaque, with unchanged wire and admission rules.
+
 ## Use the explicit profile
 
 Continue using the engine's public `InstancedMesh3D`: reuse one geometry/material per mesh, set `count` to the active prefix, and update transforms and colors through the mesh API. Use the existing resource Scope for the shared model and the [shared game entry](rsdk-shared-game-entry.md) to own the scene, camera and teardown.

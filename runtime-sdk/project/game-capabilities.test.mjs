@@ -139,6 +139,16 @@ test('all three exporters admit the narrow native entry and enforce the same str
     assert.equal(report.admitted,true,JSON.stringify(report.unsupportedImports));
     assert.deepEqual(report.required,['ui']);
   }
+  await writeGame(goodSource,['world3d','world3d.instancing','world3d.mixedMaterials']);
+  for (const [target,exportGame] of Object.entries(publicExport)) {
+    const out=path.join(directory,'mixed-'+target);
+    await exportGame(out);
+    const report=JSON.parse(await readFile(path.join(out,'native-capabilities.json'),'utf8'));
+    assert.equal(report.admitted,true);
+    assert.equal(report.profile.mixedMaterialsVersion,1);
+    assert.deepEqual(report.required,['world3d','world3d.instancing','world3d.mixedMaterials']);
+    if(target!=='android')assert.ok(!report.available.includes('world3d.transparent'));
+  }
   await writeGame(browserSource,['ui']);
   for (const [target,exportGame] of Object.entries(publicExport)) {
     const out=path.join(directory,'refused-'+target);

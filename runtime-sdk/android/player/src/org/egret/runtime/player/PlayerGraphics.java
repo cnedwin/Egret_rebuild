@@ -186,7 +186,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 sampledWorldGeometryBytes = PlayerGpu.worldGeometryBytes(handle);
                 if (worldInstanceStatsSupported) {
                     // The successful Rust parse already verified this sidecar length.
-                    int wire = commands.getInt(0) == WorldProjectPacket.INSTANCE_STREAM_MAGIC ? commands.getInt(172) : 0;
+                    int wire = WorldProjectPacket.isInstanceStream(commands.getInt(0)) ? commands.getInt(172) : 0;
                     long[] sample = PlayerGpu.worldInstanceStats(handle, wire, Integer.toUnsignedLong(frame.id()));
                     if (sample != null && sample.length == 17) {
                         // Sum only explicitly sampled, successfully admitted frames. Saturate the

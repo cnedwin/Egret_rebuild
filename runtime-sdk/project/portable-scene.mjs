@@ -4,6 +4,8 @@ import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
 import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
+// Wire identifiers only; 2D-only games must not load the World3D engine module.
+const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345;
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
@@ -49,15 +51,17 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, sharedGameCapabilities = []} = {}) {
+  const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing'),
-      ...(instancedWorld3D ? ['world3d.instancing'] : [])
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials'),
+      ...(instancedWorld3D ? ['world3d.instancing'] : []),
+      ...(mixedAdmitted ? ['world3d.mixedMaterials'] : [])
     ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
@@ -122,19 +126,40 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     return true;
   }
 
+  function validateWorldProfile(world) {
+    const combination = world?.instancing === true && world?.transparentMaterials === true;
+    const mixed = world?.mixedMaterials === true;
+    if (world?.instancing === true && !instancedWorld3D)
+      throw Error(platform+' World3D instancing is not enabled');
+    if (mixed !== combination || (mixed && (!mixedAdmitted || world.skinning || world.advancedWorld3D ||
+        world.customFragmentPrograms || world.planarReflection || world.requiredPortableWorldVersion ||
+        typeof world.recover!=='function' || typeof world.geometryBatch!=='function')))
+      throw Error(platform+' World3D mixed materials are not enabled for this profile');
+    if (world?.advancedWorld3D === true && !advancedWorld3D)
+      throw Error(platform+' advanced World3D is not enabled');
+    if (!mixed && world?.transparentMaterials === true && !transparentWorld3D)
+      throw Error(platform+' transparent World3D is not enabled');
+    if ((world?.requiredPortableWorldVersion ?? 0)>portableWorldVersion)
+      throw Error(platform+' portable World3D effect profile is not enabled');
+  }
+  function guardedWorldPacket(world,packet) {
+    validateWorldProfile(world);
+    const magic=packet instanceof Uint8Array && packet.byteLength>=4
+      ? new DataView(packet.buffer,packet.byteOffset,4).getUint32(0,true) : undefined;
+    // Probe and adapter flags alone cannot turn a forged packet into a negotiated profile.
+    if ((magic===MIXED_MAGIC)!==(world.mixedMaterials===true) ||
+        (magic===MIXED_MAGIC && !mixedAdmitted)) throw Error(platform+' World3D mixed material packet is not enabled');
+    if (magic===INSTANCE_MAGIC && (!instancedWorld3D || world.instancing!==true))
+      throw Error(platform+' World3D instancing is not enabled');
+    return bridgeBuffer(packet);
+  }
+
   async function start() {
     if (closing) throw new Error(`${platform} scene closed`);
     opening ??= Promise.resolve().then(() => openGame(host)).then(async created => {
       try {
         validateGame(created,platform);
-        if (created.world3D?.instancing === true && !instancedWorld3D)
-          throw Error(platform+' World3D instancing is not enabled');
-        if (created.world3D?.advancedWorld3D === true && !advancedWorld3D)
-          throw Error(`${platform} advanced World3D is not enabled`);
-        if (created.world3D?.transparentMaterials === true && !transparentWorld3D)
-          throw Error(`${platform} transparent World3D is not enabled`);
-        if ((created.world3D?.requiredPortableWorldVersion ?? 0)>portableWorldVersion)
-          throw Error(platform+' portable World3D effect profile is not enabled');
+        validateWorldProfile(created.world3D);
         layout = {width:created.width,height:created.height};
         atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform);
         pagesDirty = Boolean(created.currentPages);
@@ -205,14 +230,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
       // A game may expose a different world as it enters a new scene.
       const world = game.world3D;
-      if (world?.instancing === true && !instancedWorld3D)
-        throw Error(platform+' World3D instancing is not enabled');
-      if (world?.advancedWorld3D === true && !advancedWorld3D)
-        throw Error(`${platform} advanced World3D is not enabled`);
-      if (world?.transparentMaterials === true && !transparentWorld3D)
-        throw Error(`${platform} transparent World3D is not enabled`);
-      if ((world?.requiredPortableWorldVersion ?? 0)>portableWorldVersion)
-        throw Error(platform+' portable World3D effect profile is not enabled');
+      validateWorldProfile(world);
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
       if (game.currentPages) {
         try {
@@ -235,11 +253,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if (transparent) {
         const packet=world.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);
-        if (packet instanceof Uint8Array && packet.byteLength>=4 &&
-            new DataView(packet.buffer,packet.byteOffset,4).getUint32(0,true)===0x39443345 &&
-            (!instancedWorld3D || world.instancing!==true))
-          throw Error(platform+' World3D instancing is not enabled');
-        return bridgeBuffer(packet);
+        return guardedWorldPacket(world,packet);
       }
       return bridgeBuffer(bytes);
     },
@@ -248,12 +262,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         throw new Error(`${platform} recovery frame unavailable`);
       // The encoder retains immutable definitions and draws for the rejected
       // tick. Retrying must not advance animation or dispatch input again.
-      return bridgeBuffer(game.world3D.recover(epoch, frameId));
+      const world=game.world3D;
+      validateWorldProfile(world);
+      return guardedWorldPacket(world,world.recover(epoch, frameId));
     },
     worldGeometryBatch(epoch, frameId, ordinal) {
       if (!game || paused || closing || typeof game.world3D?.geometryBatch !== 'function')
         throw new Error(`${platform} geometry batch unavailable`);
-      return bridgeBuffer(game.world3D.geometryBatch(epoch,frameId,ordinal));
+      const world=game.world3D;
+      validateWorldProfile(world);
+      return bridgeBuffer(world.geometryBatch(epoch,frameId,ordinal));
     },
     close() {
       if (!closing) lifetime.abort();
