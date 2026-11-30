@@ -10,8 +10,9 @@ const root = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
 fingerprintFile(root, 'kit.json');
 const manifest = JSON.parse(readFileSync(path.join(root, 'kit.json'), 'utf8'));
 if (manifest.schemaVersion !== 1 || !['android', 'ios', 'harmonyos'].includes(manifest.platform)
-    || typeof manifest.version !== 'string' || !Array.isArray(manifest.files) || !manifest.files.length)
-  throw Error('Invalid preview manifest');
+    || typeof manifest.version !== 'string' || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit)
+    || !Array.isArray(manifest.files) || !manifest.files.length)
+  throw Error('Invalid SDK kit manifest');
 const expected = new Set();
 const content = createHash('sha256');
 for (const file of manifest.files) {
@@ -31,5 +32,5 @@ function checkEntries(prefix) {
   }
 }
 checkEntries('');
-console.log(JSON.stringify({ platform: manifest.platform, version: manifest.version,
+console.log(JSON.stringify({ platform: manifest.platform, version: manifest.version, sourceCommit: manifest.sourceCommit,
   contentSha256: manifest.contentSha256, verifiedFiles: expected.size }));

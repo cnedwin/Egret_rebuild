@@ -1,8 +1,24 @@
-# Android, iOS and HarmonyOS RSDK developer preview
+# Android, iOS and HarmonyOS RSDK 1.0.1 build toolkit
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **0.1.0-preview.1** can be assembled as three source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine version.
+RSDK **1.0.1** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of Egret Engine 7.0.4. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+
+## Obtain the toolkit
+
+- [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1): download the three platform archives and SHA256SUMS.
+- Public npm: install the source archives with `npm install --save-exact @egret/rsdk@1.0.1`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.1`.
+- GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` for the launcher.
+
+The SDK package carries all three platform ZIPs and checksum manifest as ordinary files. The separate build-tools package pins the matching SDK package from the same registry and provides the `egret-rsdk` launcher. Use Node.js 26.7.0 and Python 3 on PATH (`python` on Windows or `python3` on Unix). For example, after installing the build-tools package in a project:
+
+```sh
+npx --no-install egret-rsdk list
+npx --no-install egret-rsdk verify android
+npx --no-install egret-rsdk extract android ./android-kit
+```
+
+Select `android`, `ios` or `harmonyos` for the target; extraction requires a new output directory. The launcher lists, verifies and extracts the source kits. It does not build or install apps, provision devices, install vendor toolchains, or sign an application. After extraction, continue with the selected platform kit’s build scripts and instructions. You can also verify and extract release ZIPs manually using the steps below.
 
 ## Assemble the local source kits
 
@@ -22,7 +38,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-0.1.0-preview.1.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.1.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts
@@ -39,7 +55,7 @@ ANDROID_ID=org.egret.example.preview
 node runtime-sdk/examples/preview-game/prepare.mjs "$GAME"
 ```
 
-The source verifier checks the extracted files against `kit.json` before installing dependencies. The example preparer generates the skinned model locally and writes the playable project into `$GAME`. To package another game, point `GAME` at its directory containing `project.json`, the game module and its declared assets. The three hosts share an `openGame(host)` implementation and game assets within the capabilities of their native profiles. The Android entry installs that implementation into its player. [Portable game contract](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/native-portable-project.md)
+The source verifier checks the extracted files against `kit.json` before installing dependencies; the manifest records the exact source commit independently of the SDK version. The example preparer generates the skinned model locally and writes the playable project into `$GAME`. To package another game, point `GAME` at its directory containing `project.json`, the game module and its declared assets. The three hosts share an `openGame(host)` implementation and game assets within the capabilities of their native profiles. The Android entry installs that implementation into its player. [Portable game contract](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/native-portable-project.md)
 
 ## Prepare the full SnowTemple campaign
 
@@ -110,7 +126,7 @@ xcrun devicectl device install app --device "$DEVICE" "$OUT/install/Payload/Egre
 xcrun devicectl device process launch --device "$DEVICE" "$EGRET_BUNDLE_ID"
 ```
 
-Keep `$OUT/device/package-receipt.json` with the tested IPA. The packager verifies the archive and exported app, development grants, signer, arm64 executable and staged game resources. It records the IPA digest. The iOS distribution scope for this preview is local development installation on registered devices. TestFlight and App Store distribution require a separate signing and upload workflow.
+Keep `$OUT/device/package-receipt.json` with the tested IPA. The packager verifies the archive and exported app, development grants, signer, arm64 executable and staged game resources. It records the IPA digest. The iOS distribution scope for this toolkit is local development installation on registered devices. TestFlight and App Store distribution require a separate signing and upload workflow.
 
 ## Build a commercial HarmonyOS HAP
 
@@ -146,6 +162,6 @@ The sample exercises baked Chinese labels, UI action and scroll routing, 2D sequ
 
 ## Sources and notices
 
-The preview kits carry the shared example source and its procedural model generator. Prepare full game projects from a separate checkout of the game repository at the intended revision. Keep their game assets and generated install packages in the local build directory. Preserve the licenses and notices from the game and player. First-party kit code and Wind Pennant use Apache-2.0. The player builds include applicable notices for the rendering predicate library and selected Android runtime. Signing keys belong to the application owner.
+The SDK kits carry the shared example source and its procedural model generator. Prepare full game projects from a separate checkout of the game repository at the intended revision. Keep their game assets and generated install packages in the local build directory. Preserve the licenses and notices from the game and player. First-party kit code and Wind Pennant use Apache-2.0. The player builds include applicable notices for the rendering predicate library and selected Android runtime. Signing keys belong to the application owner.
 
 The Android kit includes the portable image helper, generic network and engine-entry aliases, native PCM JNI transport and the Lantern portable preparer. See the [signed Android game and hardware qualification](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/runtime-sdk-android-parity.md) and [Android audio contract](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/runtime-sdk-android-portable-audio.md) for the tested profile and its limits.

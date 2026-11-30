@@ -11,8 +11,8 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "0.1.0-preview.1"
-README = """# Egret Runtime SDK developer preview
+VERSION = "1.0.1"
+README = """# Egret Runtime SDK build toolkit 1.0.1
 
 [Build and run the shared game](knowledge-base/en/docs/rsdk-developer-preview.md) · [构建并运行共用示例](knowledge-base/Cns/docs/rsdk-developer-preview.md)
 """.encode("utf-8")
@@ -48,14 +48,14 @@ def blobs_for(inventory):
     return blobs
 
 
-def write_zip(output, target, files, blobs):
+def write_zip(output, target, files, blobs, commit):
     payload = {item["path"]: (int(item["mode"], 8), blobs[item["oid"]]) for item in files}
     payload["README.md"] = (0o100644, README)
     members = [{"path": name, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
                for name, (_, raw) in sorted(payload.items())]
     content = "".join(f"{item['sha256']}  {item['path']}\n" for item in members).encode("utf-8")
     manifest = {"schemaVersion": 1, "version": VERSION, "platform": target,
-                "contentSha256": hashlib.sha256(content).hexdigest(), "files": members}
+                "sourceCommit": commit, "contentSha256": hashlib.sha256(content).hexdigest(), "files": members}
     payload["kit.json"] = (0o100644, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     filename = f"egret-rsdk-{target}-{VERSION}.zip"
     # STORE keeps these small source archives byte-identical across host zlib versions.
@@ -72,7 +72,7 @@ def write_zip(output, target, files, blobs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="new output directory")
-    parser.add_argument("--revision", default="HEAD", help="commit containing the preview sources")
+    parser.add_argument("--revision", default="HEAD", help="commit containing the SDK toolkit sources")
     args = parser.parse_args()
     target = args.out.absolute()
     if target.exists() or target.is_symlink():
@@ -85,7 +85,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=target.parent) as stage:
         output = Path(stage) / "kits"
         output.mkdir()
-        sums = "".join(write_zip(output, platform, files, blobs) for platform, files in sorted(inventory.items()))
+        sums = "".join(write_zip(output, platform, files, blobs, commit) for platform, files in sorted(inventory.items()))
         (output / "SHA256SUMS").write_bytes(sums.encode("ascii"))
         output.rename(target)
     print(f"RSDK {VERSION} source commit {commit}\n{sums}", end="")

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    { "path": ".github/workflows/rsdk-release.yml", "originRole": "First-party RSDK immutable release and GitHub Packages build, publication and clean-consumer verification workflow; Apache-2.0." },
+    { "path": "tools/pack-rsdk-release.mjs", "originRole": "First-party packer for exact native source kits and the matching independently versioned RSDK registry archives; Apache-2.0.", "criticalComment": true },
+    { "path": "tools/rsdk-distribution/README.md", "originRole": "First-party English guide for the source kit registry package; Apache-2.0." },
+    { "path": "tools/rsdk-distribution/README.zh-CN.md", "originRole": "First-party Chinese guide for the source kit registry package; Apache-2.0." },
+    { "path": "tools/rsdk-distribution/build-tools/README.md", "originRole": "First-party English guide for the matching kit verifier and extractor package; Apache-2.0." },
+    { "path": "tools/rsdk-distribution/build-tools/README.zh-CN.md", "originRole": "First-party Chinese guide for the matching kit verifier and extractor package; Apache-2.0." },
+    { "path": "tools/rsdk-distribution/kit.mjs", "originRole": "First-party safe, explicit local source kit selection and verification launcher; Apache-2.0.", "criticalComment": true },
+    { "path": "tools/rsdk-distribution/extract.py", "originRole": "First-party bounded source kit verifier and regular-file-only ZIP extractor; Apache-2.0.", "criticalComment": true },
+    { "path": "tests/publication/rsdk-release.test.mjs", "originRole": "First-party source kit registry packaging, contents and refusal regression tests; Apache-2.0." }
+  ],
+  "documents": [
+    { "en": "tools/rsdk-distribution/README.md", "zh": "tools/rsdk-distribution/README.zh-CN.md" },
+    { "en": "tools/rsdk-distribution/build-tools/README.md", "zh": "tools/rsdk-distribution/build-tools/README.zh-CN.md" }
+  ]
+}
