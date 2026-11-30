@@ -10,9 +10,7 @@ typedef struct {
     float opacity;
     int32_t turn;
     uint32_t linearFilter,codedOutput;
-    vector_float2 pageSize,reserved;
 } ProjectDraw;
-_Static_assert(sizeof(ProjectDraw)==64,"Metal project sample parameter layout");
 
 typedef struct {
     int32_t operation, radius, dx, dy;
@@ -361,13 +359,10 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
             [encoder setFragmentBytes:tint?:&neutral length:sizeof(neutral) atIndex:3];
         }
         [encoder setScissorRect:scissor(draw->scissor)];
-        id<MTLTexture> page=pages[@(draw->page)];
-        if(!page){[encoder endEncoding];return fail(error,@"Missing resident project page");}
-        ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR,.codedOutput=coded?1u:0u,
-            .pageSize={(float)page.width,(float)page.height}};
+        ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR,.codedOutput=coded?1u:0u};
         memcpy(&p.region,draw->region,sizeof(p.region));
         memcpy(&p.logicalTrim,draw->logical_trim,sizeof(p.logicalTrim));
-        [encoder setFragmentTexture:page atIndex:0];
+        [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
         [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
         size_t clipCount=0;
         const EgretAffineClip2D *clipSet=egret_frame2d_get_command_clips(decoder,i,&clipCount);

@@ -596,13 +596,9 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         const EgretDraw2D *draw = &scene.draws[i];
         if (!draw->scissor[2] || !draw->scissor[3]) continue;
         [encoder setScissorRect:(MTLScissorRect){draw->scissor[0],draw->scissor[1],draw->scissor[2],draw->scissor[3]}];
-        id<MTLTexture> page=_pages[@(draw->page)];
-        if(!page){[encoder endEncoding];if(error)*error=failure(@"Missing resident quad page");return nil;}
-        struct { vector_float4 region; float opacity,padding; vector_float2 pageSize; } params = {
-            {draw->region[0], draw->region[1], draw->region[2], draw->region[3]}, draw->opacity,0,
-            {(float)page.width,(float)page.height}};
-        _Static_assert(sizeof(params)==32,"Metal quad sample parameter layout");
-        [encoder setFragmentTexture:page atIndex:0];
+        struct { vector_float4 region; float opacity; } params = {
+            {draw->region[0], draw->region[1], draw->region[2], draw->region[3]}, draw->opacity};
+        [encoder setFragmentTexture:_pages[@(draw->page)] atIndex:0];
         [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
     }
