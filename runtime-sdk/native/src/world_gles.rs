@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Opaque indexed World3D meshes in the project player's context. Resource
+//! Indexed World3D meshes in the project player's context. Resource
 //! names belong to this EGL generation, and geometry is shared by its draws.
 use crate::gl::*;
 use crate::gles::link_program;
@@ -8,6 +8,11 @@ use std::{collections::BTreeMap, ptr};
 #[path = "world_shadow.rs"]
 mod shadow;
 use shadow::ShadowMap;
+
+/// The Android portable adapter negotiates this GLES packet/material profile
+/// independently of the 2D packet revision. No GL context is required.
+#[no_mangle]
+pub extern "C" fn egret_renderer_portable_world_version() -> u32 { 8 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -112,6 +117,7 @@ struct WorldProgram {
     albedo: i32,
     surface: i32,
     has_map: i32,
+    blend_opacity: i32,
     bones: i32,
     skinned: i32,
     use_vertex_color: i32,
@@ -157,7 +163,7 @@ impl WorldProgram {
         let pipeline = Self { lighting,
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
-            ambient: loc(b"ambient\0"), albedo: loc(b"albedo\0"), surface: loc(b"surface\0"), has_map: loc(b"hasMap\0"),
+            ambient: loc(b"ambient\0"), albedo: loc(b"albedo\0"), surface: loc(b"surface\0"), has_map: loc(b"hasMap\0"), blend_opacity: loc(b"blendOpacity\0"),
             bones: loc(b"bones[0]\0"), skinned: loc(b"skinned\0"), use_vertex_color: loc(b"useVertexColor\0"),
             has_metal_rough: loc(b"hasMetalRough\0"), has_normal: loc(b"hasNormal\0"), normal_scale: loc(b"normalScale\0"), emissive: loc(b"emissive\0"),
         };
@@ -175,7 +181,7 @@ impl WorldProgram {
         }
         if [pipeline.view_projection, pipeline.model, pipeline.eye, pipeline.to_sun,
             pipeline.sun, pipeline.sky, pipeline.ground, pipeline.ambient, pipeline.albedo,
-            pipeline.surface, pipeline.has_map].contains(&-1) || glGetError() != 0 {
+            pipeline.surface, pipeline.has_map, pipeline.blend_opacity].contains(&-1) || glGetError() != 0 {
             glDeleteProgram(program);
             return None;
         }
@@ -277,11 +283,27 @@ impl WorldPipeline {
         ] { glUniform3f(location, value[0], value[1], value[2]); }
         glDisable(BLEND);
         glEnable(DEPTH_TEST);
+        glDepthMask(TRUE);
         glDepthFunc(LEQUAL);
         glCullFace(BACK);
         let mut last_palette = None;
+        let mut last_opacity = None;
+        let mut blending = false;
         for draw in &frame.draws {
             if draw.lighting_policy & 8 != 0 { continue; }
+            if draw.transparent && !blending {
+                // All opaque draws have already filled the depth buffer.
+                // Transparent draws keep that depth test, but never write to it.
+                glEnable(BLEND);
+                glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA);
+                glDepthMask(FALSE);
+                blending = true;
+            }
+            let opacity = if draw.transparent { draw.opacity } else { -1. };
+            if last_opacity != Some(opacity) {
+                glUniform1f(program.blend_opacity, opacity);
+                last_opacity = Some(opacity);
+            }
             if let Some(u) = &program.lighting {
                 glUniform1i(u.receive_shadow, i32::from(draw.lighting_policy & 2 != 0));
                 glUniform1f(u.fog_density, if draw.lighting_policy & 4 != 0 { lighting.fog_density } else { 0. });
@@ -325,6 +347,8 @@ impl WorldPipeline {
         glFrontFace(CCW);
         glDisable(CULL_FACE);
         glDisable(DEPTH_TEST);
+        glDepthMask(TRUE);
+        glDisable(BLEND);
         // ProjectPipeline owns the submission error query after the HUD and resolve.
         true
     }

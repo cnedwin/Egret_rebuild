@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "verification/devices/android-rsdk-transparency-20261130.json",
+      "originRole": "Original de-identified Fold7 native transparency probe evidence: authored color/depth samples, stage pixel recovery, package/source fingerprints; no private screenshots or signer inputs."
+    }
+  ]
+}

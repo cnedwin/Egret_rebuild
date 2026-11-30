@@ -54,6 +54,32 @@ world3D: createPortableWorld3D(() => ({ scene, camera, shadows }), {
 
 该有界配置通过共用编码器处理扩展光照、材质贴图、雾、阴影和透明 EGR3–6 HUD。Android 从 World3D 数据包解析颜色／数据贴图视图。几何分批、已确认的前置帧、设备恢复及替换图集槽的释放仍采用现有所有权约定。
 
+#### 混合透明标准材质（Android v8）
+
+Android GLES 原生二进制上报便携世界能力版本 8 时，在既有 E3D7 分批几何配置上支持常规 Alpha 混合。需主动启用：
+
+```js
+const glass = createStandardMaterial3D({
+  color: 0x81cfff, opacity: 0.5, alphaMode: 'blend',
+  depthTest: true, depthWrite: false
+});
+const pane = new Mesh3D(geometry, glass);
+pane.castShadow = false;
+pane.receiveShadow = true;
+const world3D = createPortableWorld3D(() => ({ scene, camera, shadows }), {
+  advancedWorld3D: true, residentGeometry: true, streamGeometry: true,
+  transparentMaterials: true
+});
+```
+
+保留不透明物体及仅阴影绘制的深度缓冲和方向光阴影行为。可见透明物体在不透明物体之后按既有渲染列表排序（显式 renderOrder 优先，其次物体深度由远及近、稳定网格身份），使用不透明场景深度测试但不写入深度，按需接收不透明物体的阴影。混合时使用直通线性颜色，Alpha 来自材质不透明度、基础色贴图与顶点色。HUD 在两段场景绘制之后合成。排序以物体为单位而非逐三角形，不提供相交透明几何的无序相关透明技术。
+
+E3D7 材质标记使用第 2 位表示常规混合，高 24 位记录归一化不透明度；绘制记录大小及分批几何保持不变，不透明帧保留原字节。旧版、缺失或不匹配的 Android 原生能力、iOS 便携 Metal 入口和 HarmonyOS 便携会话均拒绝此配置。裁切透明、其他混合方式、写深度的透明物体、透明投影、定制着色器、软深度效果、透射和反射贴图尚不在本配置范围。原有直接 World3D 播放器沿用原材质配置，本能力使用便携入口。
+
+Node 专项回归检查绘制顺序、贴图／顶点色标记、不透明阴影接收、几何不变、准确恢复和宿主准入。Rust 解析器检查保留位、显式混合标记、不透明先于可见透明、阴影职责和 Metal 便携解码器拒绝。可复跑 `node --test runtime-sdk/project/world3d-project.test.mjs runtime-sdk/project/portable-android.test.mjs runtime-sdk/project/portable-world3d.test.mjs runtime-sdk/project/portable-stream.test.mjs runtime-sdk/harmonyos/advanced-world3d.test.mjs` 与 `cargo test --manifest-path runtime-sdk/native/Cargo.toml --locked --offline`。Android arm64 Rust 和裁剪 V8 AAR 也已构建；这些结果不等同实体 GPU 像素一致性或帧时收益验收。
+
+2026-11-30，签名的裁剪 V8 原生探针在实体 Galaxy Z Fold7（Android 17/API 37）运行。逻辑坐标 (85,75) 交换显式对象顺序后，叠层 RGB 从 (124,0,170) 变为 (170,0,124)；两层均可见，后画的较远透明层仍能混合。较近不透明遮挡保持 (0,232,0)。仅材质透明、叠加纹理及顶点 Alpha 的样本分别为 (210,210,210)、(154,154,154)、(112,112,112)，十个固定采样全部精确匹配。换序未新增几何批次。EGL 新上下文恢复后，1,669,668 个舞台像素完全一致，探针正常重开。[真机回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-rsdk-transparency-20261130.json)。该夹具不代表实机阴影像素、浏览器／原生像素逐点对照、逐三角排序或性能验收。
+
 便携宿主通过 `host.raster` 使用现有 Android 底层栅格能力（须原生端具备该能力），包括文字测量、墨迹边界、字素切分、文字绘制和清单内 PNG 读取。`host.text.rasterizeGlyphs` 保持不变。新版图像桥支持 `host.images.decode(bytes)` 解码 PNG、JPEG 或 WebP，编码数据不超过 16 MiB、宽高各不超过 4096、解码像素不超过 4,194,304。JPEG 应用方向信息，输出直通 sRGB RGBA。只解码入参所选的字节范围，关闭后原生服务和图页均拒绝继续使用。通过 `host.images.page(slot, image)` 或 `host.images.updateRegion(oldPage, x, y, patch)` 和 `currentPages()` 发布不可变图页的新版本。图像解码沿用 Android 平台解码器，不建立第二套纹理缓存。这是同步资源准备流程，不应在每帧使用。
 
 `host.host.call('egret.editText', { text, editorId, multiline })` 复用现有 Activity 编辑器和宿主服务生命周期。游戏的 `input(event)` 可收到相同正整数编辑会话 ID 的 `editorFocus` 和 `editorChange`，不转换为触点 ID。关闭取消未完成的请求，忽略关闭后的回调及暂停期间的编辑事件。具体宿主服务取决于平台和工程配置。
