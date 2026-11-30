@@ -31,6 +31,10 @@
     {
       "path": "knowledge-base/Cns/docs/rsdk-native-shadow-atlas-contract.md",
       "originRole": "First-party Chinese source and wire contract. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-shadow-atlas-20261130.json",
+      "originRole": "First-party hardware measurements and bounded original procedural fixture evidence, without third-party game assets."
     }
   ],
   "documents": [
