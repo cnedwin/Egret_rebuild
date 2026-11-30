@@ -18,6 +18,6 @@ GLES 将已编码的预乘 UI 绘至独立物理 RGBA8 目标。混合场景读�
 
 ### Fold7 Android 真机验收（2026-11-30）
 
-真实裁剪 V8 + GLES3 签名 Release 夹具（源码 `ac40df95`，APK SHA-256 `36d2c2e8342b683b81f839efef69ca31dbcc841390a3c45bd21bcd68309a0ff2`）在 Galaxy Z Fold7 SM-F966U1 Android 17 通过。九次采集包含七种状态：默认独立线性、独立编码合成、EGR5 逐顶点光色、编码混合世界 HUD、后处理世界对照、后处理编码 HUD、重新进入线性世界；以及两次新上下文恢复。16 个独立 RGB 断言全部准确（最大通道误差为零）；两个原本未知的后处理世界对照像素只记录采样，不当作独立断言。两次 GPU 上下文恢复的画面哈希均逐字节一致，四次亮屏解锁健康检查通过。手机配置切换使用新游戏会话，同一原生所有者的重复切换由另一次 RTX 夹具支持。完整逐点数据见[脱敏真机记录](../../../verification/devices/rsdk-native-coded-ui-fold7-20261130.json)。注入操作和有限自制夹具不代表真人输入、完整游戏视觉/听感一致、持续帧时或 iPhone/鸿蒙手机实测。
+真实裁剪 V8 + GLES3 签名 Release 夹具（源码 `ac40df95`，APK SHA-256 `36d2c2e8342b683b81f839efef69ca31dbcc841390a3c45bd21bcd68309a0ff2`）在 Galaxy Z Fold7 SM-F966U1 Android 17 通过。九次采集包含七种状态：默认独立线性、独立编码合成、EGR5 逐顶点光色、编码混合世界 HUD、后处理世界对照、后处理编码 HUD、重新进入线性世界；以及两次新上下文恢复。16 个独立 RGB 断言全部准确（最大通道误差为零）；两个原本未知的后处理世界对照像素只记录采样，不当作独立断言。两次 GPU 上下文恢复的画面哈希均逐字节一致，四次亮屏解锁健康检查通过。手机配置切换使用新游戏会话，同一原生所有者的重复切换由另一次 RTX 夹具支持。完整逐点数据见[脱敏真机记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-coded-ui-fold7-20261130.json)。注入操作和有限自制夹具不代表真人输入、完整游戏视觉/听感一致、持续帧时或 iPhone/鸿蒙手机实测。
 
-#655 基线集成后，同一 RTX 渲染器保留独立 EGR8 Spine 色彩及 LFR1/LFR2 路径，并重新通过原编码配置夹具、两次拒绝、切回线性及 4096 方形附件预算拒绝。CBR1 继续拒绝 EGR8 和缓存层封套；另行验证的 EGR8 动态前景与图层叠加并非 CBR1 组合。[集成 RTX 记录](../../../verification/devices/rsdk-native-layer-coded-integrated-20261130.json)。
+#655 基线集成后，同一 RTX 渲染器保留独立 EGR8 Spine 色彩及 LFR1/LFR2 路径，并重新通过原编码配置夹具、两次拒绝、切回线性及 4096 方形附件预算拒绝。CBR1 继续拒绝 EGR8 和缓存层封套；另行验证的 EGR8 动态前景与图层叠加并非 CBR1 组合。[集成 RTX 记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-layer-coded-integrated-20261130.json)。
