@@ -13,6 +13,9 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Future;
@@ -25,7 +28,11 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 import org.egret.runtime.player.ProjectHostServices;
 import org.egret.runtime.player.ProjectHostServices.Reply;
+import org.java_websocket.WebSocket;
 import org.java_websocket.client.WebSocketClient;
+import org.java_websocket.exceptions.InvalidDataException;
+import org.java_websocket.exceptions.InvalidHandshakeException;
+import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.handshake.ServerHandshake;
 import org.json.JSONException;
@@ -36,6 +43,13 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
     public static final String ACTION = "network.request";
     private static final int BYTE_LIMIT = 32 * 1024;
     private static final int TIMEOUT_MS = 12000;
+    private static final Set<String> HTTP_METHODS = new HashSet<>(java.util.Arrays.asList("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"));
+    private static final Set<String> REQUEST_HEADERS = new HashSet<>(java.util.Arrays.asList("accept", "accept-language", "authorization",
+        "cache-control", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "x-request-id", "x-api-key"));
+    private static final String[] RESPONSE_HEADERS = {"content-type", "content-length", "content-language", "etag", "last-modified",
+        "cache-control", "location", "retry-after", "www-authenticate"};
+    private static final int HEADER_VALUE_LIMIT = 2048;
+    private static final int HEADER_TOTAL_LIMIT = 4096;
     private final Set<String> origins = new HashSet<>();
     private final Set<Socket> liveTransports = new HashSet<>();
     private final Set<HttpCall> requests = new HashSet<>();
@@ -67,10 +81,55 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
     }
 
     private URI endpoint(String value, String scheme) {
+        if (value.length() > 2048) throw new IllegalArgumentException("Invalid network endpoint");
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c <= 0x20 || c == '\\') throw new IllegalArgumentException("Invalid network endpoint");
+        }
         URI uri = URI.create(value);
         if (!scheme.equals(uri.getScheme()) || !origins.contains(origin(uri)))
             throw new IllegalArgumentException("Network origin is not enabled");
         return uri;
+    }
+
+    private static String checkedHeader(Object value) {
+        if (!(value instanceof String)) throw new IllegalArgumentException("Invalid HTTP header");
+        String text = (String)value;
+        if (text.length() > HEADER_VALUE_LIMIT || !text.matches("[ -~]*"))
+            throw new IllegalArgumentException("Invalid or oversized HTTP header");
+        return text;
+    }
+
+    private static Map<String, String> requestHeaders(JSONObject value) throws JSONException {
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (!value.has("headers")) return headers;
+        JSONObject source = value.getJSONObject("headers");
+        int total = 0;
+        for (Iterator<String> fields = source.keys(); fields.hasNext();) {
+            String field = fields.next();
+            String name = field.toLowerCase(Locale.ROOT);
+            if (!REQUEST_HEADERS.contains(name) || headers.containsKey(name))
+                throw new IllegalArgumentException("Unsupported HTTP request header");
+            String text = checkedHeader(source.get(field));
+            total += name.length() + text.length();
+            if (total > HEADER_TOTAL_LIMIT) throw new IllegalArgumentException("HTTP headers exceed limit");
+            headers.put(name, text);
+        }
+        return headers;
+    }
+
+    private static JSONObject responseHeaders(HttpsURLConnection connection) throws JSONException {
+        JSONObject headers = new JSONObject();
+        int total = 0;
+        for (String name : RESPONSE_HEADERS) {
+            String field = connection.getHeaderField(name);
+            if (field == null) continue;
+            String text = checkedHeader(field);
+            total += name.length() + text.length();
+            if (total > HEADER_TOTAL_LIMIT) throw new IllegalArgumentException("HTTP headers exceed limit");
+            headers.put(name, text);
+        }
+        return headers;
     }
 
     private static byte[] decode(String encoded) {
@@ -89,6 +148,10 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
         try {
             JSONObject value = new JSONObject(input);
             String op = value.getString("op");
+            if (op.equals("capabilities")) {
+                reply.resolve("{\"httpMethods\":[\"GET\",\"HEAD\",\"POST\",\"PUT\",\"DELETE\",\"OPTIONS\"],\"httpHeaders\":true,\"webSocket\":true,\"webSocketRedirects\":\"reject\"}");
+                return null;
+            }
             if (op.equals("http")) {
                 HttpCall request = new HttpCall(endpoint(value.getString("url"), "https"), value, reply);
                 requests.add(request);
@@ -146,6 +209,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
     private final class HttpCall implements Runnable {
         final URI endpoint;
         final String method, contentType;
+        final Map<String, String> headers;
         final byte[] body;
         final Reply reply;
         HttpsURLConnection current;
@@ -156,11 +220,13 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             this.endpoint = endpoint;
             this.reply = reply;
             method = value.optString("method", "GET");
-            if (!method.equals("GET") && !method.equals("POST")) throw new IllegalArgumentException();
+            if (!HTTP_METHODS.contains(method)) throw new IllegalArgumentException();
             body = value.has("body") ? decode(value.getString("body")) : null;
-            if (body != null && !method.equals("POST")) throw new IllegalArgumentException();
+            if (body != null && !method.equals("POST") && !method.equals("PUT")) throw new IllegalArgumentException();
             contentType = value.optString("contentType", "application/octet-stream");
-            if (!contentType.matches("[a-zA-Z0-9.+-]+/[a-zA-Z0-9.+-]+")) throw new IllegalArgumentException();
+            if (contentType.length() > 128 || !contentType.matches("[a-zA-Z0-9.+-]+/[a-zA-Z0-9.+-]+(?:;[ ]*[A-Za-z0-9.+-]+=[A-Za-z0-9.+-]+)*"))
+                throw new IllegalArgumentException();
+            headers = requestHeaders(value);
         }
 
         void cancel() {
@@ -189,6 +255,8 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
                 connection.setInstanceFollowRedirects(false);
                 connection.setUseCaches(false);
                 connection.setRequestMethod(method);
+                for (Map.Entry<String, String> field : headers.entrySet())
+                    connection.setRequestProperty(field.getKey(), field.getValue());
                 if (body != null) {
                     connection.setDoOutput(true);
                     connection.setRequestProperty("Content-Type", contentType);
@@ -197,7 +265,9 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
                 }
                 int status = connection.getResponseCode();
                 byte[] bytes;
-                try (InputStream input = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
+                if (status < 100 || status > 599) throw new IOException("Invalid HTTP response status");
+                try (InputStream input = method.equals("HEAD") || status == 204 || status == 304 ? null :
+                        status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     byte[] chunk = new byte[4096];
                     int count;
@@ -208,8 +278,11 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
                     bytes = out.toByteArray();
                 }
                 synchronized (PlayerNetwork.this) {
-                    if (!canceled && !closed) reply.resolve(data("{\"status\":" + status + ",\"body\":\"", bytes));
+                    if (!canceled && !closed) reply.resolve(new JSONObject().put("status", status)
+                        .put("body", Base64.getEncoder().encodeToString(bytes)).put("headers", responseHeaders(connection)).toString());
                 }
+            } catch (JSONException failure) {
+                synchronized (PlayerNetwork.this) { if (!canceled && !closed) reply.reject("NETWORK_HTTP_FAILED"); }
             } catch (IOException | RuntimeException failure) {
                 synchronized (PlayerNetwork.this) { if (!canceled && !closed) reply.reject("NETWORK_HTTP_FAILED"); }
             } finally {
@@ -235,7 +308,10 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             opening = reply;
             setDnsResolver(uri -> {
                 synchronized (PlayerNetwork.this) {
-                    if (ended || closed) throw new java.net.UnknownHostException("Connection canceled");
+                    // The pinned client owns one endpoint for this connection.
+                    // Even a future resolver call cannot dial a redirected URI.
+                    if (ended || closed || !target.equals(uri))
+                        throw new java.net.UnknownHostException("Connection canceled or endpoint changed");
                 }
                 return java.net.InetAddress.getByName(uri.getHost());
             });
@@ -244,6 +320,14 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
         @Override public void run() {
             try { super.run(); }
             finally { synchronized (PlayerNetwork.this) { liveTransports.remove(this); } }
+        }
+
+        @Override public void onWebsocketHandshakeReceivedAsClient(WebSocket connection, ClientHandshake request,
+                ServerHandshake response) throws InvalidDataException {
+            // Only a switching-protocols response may admit a game socket.
+            // A Location header or another HTTP status is never a new dial instruction.
+            if (response.getHttpStatus() != 101) throw new InvalidHandshakeException("Expected HTTP 101");
+            super.onWebsocketHandshakeReceivedAsClient(connection, request, response);
         }
 
         @Override public void onOpen(ServerHandshake ignored) {

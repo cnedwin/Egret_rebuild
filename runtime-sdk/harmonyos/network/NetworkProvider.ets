@@ -3,10 +3,17 @@ import { http, webSocket } from '@kit.NetworkKit';
 import { util, url } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import type { BusinessError } from '@kit.BasicServicesKit';
-import { networkOrigins } from './NetworkOrigins';
+import { networkOrigins, networkWssStrict } from './NetworkOrigins';
 
 const LIMIT = 32 * 1024;
 const TIMEOUT = 12000;
+const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'];
+const REQUEST_HEADERS = ['accept', 'accept-language', 'authorization', 'cache-control', 'if-match', 'if-none-match',
+  'if-modified-since', 'if-unmodified-since', 'x-request-id', 'x-api-key'];
+const RESPONSE_HEADERS = ['content-type', 'content-length', 'content-language', 'etag', 'last-modified',
+  'cache-control', 'location', 'retry-after', 'www-authenticate'];
+const HEADER_VALUE_LIMIT = 2048;
+const HEADER_TOTAL_LIMIT = 4096;
 
 interface NetworkJob {
   id: number;
@@ -19,15 +26,23 @@ interface NetworkRequest {
   url?: string;
   method?: string;
   contentType?: string;
+  headers?: Record<string, string>;
   body?: string;
   sequence?: number;
 }
 interface NetworkReply {
+  headers?: Record<string, string>;
   status?: number;
   body?: string;
   done?: boolean;
   sequence?: number;
   code?: number;
+}
+interface NetworkCapabilities {
+  httpMethods: string[];
+  httpHeaders: boolean;
+  webSocket: boolean;
+  webSocketRedirects: string;
 }
 type Reply = (id: number, ok: boolean, text: string) => void;
 type Cancel = () => void;
@@ -59,6 +74,57 @@ function toBase64(value: ArrayBuffer): string {
 }
 
 function result(value: NetworkReply): string { return JSON.stringify(value); }
+
+function checkedHeader(value: string): string {
+  if (typeof value !== 'string' || value.length > HEADER_VALUE_LIMIT || !/^[ -~]*$/.test(value))
+    throw new Error('NETWORK_INVALID_REQUEST');
+  return value;
+}
+
+function requestHeaders(source?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (source === undefined) return headers;
+  if (source === null || typeof source !== 'object' || Array.isArray(source)) throw new Error('NETWORK_INVALID_REQUEST');
+  let total = 0;
+  for (const field of Object.keys(source)) {
+    const name = field.toLowerCase();
+    if (!REQUEST_HEADERS.includes(name) || headers[name] !== undefined) throw new Error('NETWORK_INVALID_REQUEST');
+    const value = checkedHeader(source[field]);
+    total += name.length + value.length;
+    if (total > HEADER_TOTAL_LIMIT) throw new Error('NETWORK_INVALID_REQUEST');
+    headers[name] = value;
+  }
+  return headers;
+}
+
+function responseHeaders(source: Object): Record<string, string> {
+  const fields = source as Record<string, string | string[]>;
+  const headers: Record<string, string> = {};
+  let total = 0;
+  for (const field of Object.keys(fields)) {
+    const name = field.toLowerCase();
+    if (!RESPONSE_HEADERS.includes(name)) continue;
+    const raw = fields[field];
+    const value = checkedHeader(Array.isArray(raw) ? (raw as string[]).join(', ') : raw as string);
+    if (headers[name] !== undefined) throw new Error('NETWORK_HTTP_FAILED');
+    total += name.length + value.length;
+    if (total > HEADER_TOTAL_LIMIT) throw new Error('NETWORK_HTTP_FAILED');
+    headers[name] = value;
+  }
+  return headers;
+}
+
+function requestMethod(value: string): http.RequestMethod {
+  switch (value) {
+    case 'GET': return http.RequestMethod.GET;
+    case 'HEAD': return http.RequestMethod.HEAD;
+    case 'POST': return http.RequestMethod.POST;
+    case 'PUT': return http.RequestMethod.PUT;
+    case 'DELETE': return http.RequestMethod.DELETE;
+    case 'OPTIONS': return http.RequestMethod.OPTIONS;
+    default: throw new Error('NETWORK_INVALID_REQUEST');
+  }
+}
 
 // The diagnostic contains a fixed stage name and platform code. Do not log
 // requests, credentials, URLs, message contents or vendor error messages.
@@ -281,10 +347,22 @@ export class NetworkProvider {
     this.pending.set(id, () => {});
     try {
       const call = JSON.parse(json) as NetworkRequest;
+      if (call.op === 'capabilities') {
+        const capabilities: NetworkCapabilities = { httpMethods: HTTP_METHODS, httpHeaders: true,
+          webSocket: !networkWssStrict, webSocketRedirects: networkWssStrict ? 'unavailable' : 'platform-default' };
+        this.finish(id, true, JSON.stringify(capabilities));
+        return;
+      }
       if (call.op === 'http') { this.httpRequest(id, call); return; }
       const socketId = call.id ?? 0;
       if (!Number.isInteger(socketId) || socketId < 1 || socketId > 0x7fffffff) throw new Error('NETWORK_INVALID_REQUEST');
-      if (call.op === 'open') { this.openSocket(id, socketId, endpoint(call.url ?? '', 'wss')); return; }
+      if (call.op === 'open') {
+        // No documented NetworkKit option can enforce a final WSS origin
+        // before the vendor handshake. Strict projects must fail closed.
+        if (networkWssStrict) { this.finish(id, false, 'NETWORK_WSS_REDIRECT_POLICY_UNAVAILABLE'); return; }
+        this.openSocket(id, socketId, endpoint(call.url ?? '', 'wss'));
+        return;
+      }
       const socket = this.socket;
       if (call.op === 'close') {
         if (socket && socket.id === socketId) socket.release('NETWORK_SOCKET_CLOSED');
@@ -307,17 +385,19 @@ export class NetworkProvider {
     if (this.requests.size >= 4) { this.finish(id, false, 'NETWORK_BACKPRESSURE'); return; }
     const target = endpoint(call.url ?? '', 'https');
     const method = call.method ?? 'GET';
-    if (method !== 'GET' && method !== 'POST') throw new Error('NETWORK_INVALID_REQUEST');
+    if (!HTTP_METHODS.includes(method)) throw new Error('NETWORK_INVALID_REQUEST');
     const mime = call.contentType ?? 'application/octet-stream';
-    if (typeof mime !== 'string' || !/^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+$/.test(mime)) throw new Error('NETWORK_INVALID_REQUEST');
+    if (typeof mime !== 'string' || mime.length > 128 || !/^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+(?:;[ ]*[A-Za-z0-9.+-]+=[A-Za-z0-9.+-]+)*$/.test(mime)) throw new Error('NETWORK_INVALID_REQUEST');
     const data = call.body === undefined ? undefined : fromBase64(call.body);
-    if (data !== undefined && method !== 'POST') throw new Error('NETWORK_INVALID_REQUEST');
+    if (data !== undefined && method !== 'POST' && method !== 'PUT') throw new Error('NETWORK_INVALID_REQUEST');
+    const header = requestHeaders(call.headers);
+    if (data !== undefined) header['content-type'] = mime;
     const options: http.HttpRequestOptions = {
-      method: method === 'GET' ? http.RequestMethod.GET : http.RequestMethod.POST,
+      method: requestMethod(method),
       expectDataType: http.HttpDataType.ARRAY_BUFFER,
       usingCache: false, connectTimeout: TIMEOUT, readTimeout: TIMEOUT,
       maxLimit: LIMIT, maxRedirects: 0, remoteValidation: 'system',
-      header: { 'Content-Type': mime },
+      header,
       extraData: data
     };
     const request = http.createHttp();
@@ -331,8 +411,12 @@ export class NetworkProvider {
       request.request(target, options).then(response => {
         if (!this.requests.has(id)) return;
         try {
-          if (!(response.result instanceof ArrayBuffer)) throw new Error('NETWORK_HTTP_FAILED');
-          this.finish(id, true, result({ status: response.responseCode, body: toBase64(response.result) }));
+          const status = response.responseCode;
+          if (!Number.isInteger(status) || status < 100 || status > 599) throw new Error('NETWORK_HTTP_FAILED');
+          const empty = method === 'HEAD' || status === 204 || status === 304;
+          const body = empty ? '' : response.result instanceof ArrayBuffer ? toBase64(response.result) : '';
+          if (!empty && !(response.result instanceof ArrayBuffer)) throw new Error('NETWORK_HTTP_FAILED');
+          this.finish(id, true, result({ status, body, headers: responseHeaders(response.header) }));
         } catch { this.finish(id, false, 'NETWORK_HTTP_FAILED'); }
       }).catch(() => this.finish(id, false, 'NETWORK_HTTP_FAILED')).finally(cleanup);
     } catch {

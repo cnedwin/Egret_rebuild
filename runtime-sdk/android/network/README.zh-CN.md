@@ -56,7 +56,7 @@ try {
 }
 ```
 
-`request` 支持 GET 和 POST。POST 可提供 `bytes: Uint8Array` 和 `application/json` 等 MIME 类型。响应包含 HTTP 状态和原始字节，包括 HTTP 错误正文。每个正文或消息上限为 32 KiB。每个会话最多同时处理四个 HTTPS 请求、一个活动 WSS 连接、八个待取接收帧和一个等待读取。前一发送帧仍在缓冲时，新发送会收到背压错误。接收队列溢出会关闭当前连接，防止静默丢包或乱序。
+`request` 支持 GET、HEAD、POST、PUT、DELETE、OPTIONS。POST、PUT 可提供 `bytes: Uint8Array` 和 `application/json` 等 MIME 类型。响应包含 HTTP 状态和原始字节，包括 HTTP 错误正文及限定的响应头。严格配置、请求头白名单与能力查询参见[原生 HTTP 与 WSS 策略](../../../knowledge-base/Cns/docs/native-network-production.md)。每个正文或消息上限为 32 KiB。每个会话最多同时处理四个 HTTPS 请求、一个活动 WSS 连接、八个待取接收帧和一个等待读取。前一发送帧仍在缓冲时，新发送会收到背压错误。接收队列溢出会关闭当前连接，防止静默丢包或乱序。
 
 取消尚在等待的读取会撤销该次等待。宿主会保留队首消息，直到 JavaScript 收到消息并确认序号。取消与到包同时发生时，下次读取仍能取到这条消息。重新连接会得到新句柄，旧句柄无法通过新连接发送。关闭视图会回收全部在途工作。发送成功表示已进入本地发送队列；背包、支付等业务仍由原游戏的服务端确认。
 

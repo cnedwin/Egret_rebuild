@@ -41,6 +41,9 @@ public final class PlayerNetworkTest {
     private static Answer begin(PlayerNetwork network, String op, int id, String... fields) {
         JSONObject value = new JSONObject().put("op", op).put("id", id);
         for (int index = 0; index < fields.length; index += 2) value.put(fields[index], fields[index + 1]);
+        return begin(network, value);
+    }
+    private static Answer begin(PlayerNetwork network, JSONObject value) {
         Answer answer = new Answer();
         answer.cancel = network.begin(value.toString(), answer);
         return answer;
@@ -61,12 +64,22 @@ public final class PlayerNetworkTest {
         ExecutorService serverWorkers = Executors.newCachedThreadPool();
         http.setExecutor(serverWorkers);
         http.setHttpsConfigurator(new HttpsConfigurator(serverContext));
-        AtomicInteger redirected = new AtomicInteger();
+        AtomicInteger redirected = new AtomicInteger(), socketOpenCount = new AtomicInteger();
         CountDownLatch slowEntered = new CountDownLatch(1), slowRelease = new CountDownLatch(1);
         http.createContext("/echo", exchange -> {
             byte[] bytes = exchange.getRequestBody().readAllBytes();
             exchange.sendResponseHeaders(200, bytes.length);
             try (OutputStream out = exchange.getResponseBody()) { out.write(bytes); }
+        });
+        http.createContext("/conditional", exchange -> {
+            if (!exchange.getRequestMethod().equals("PUT") || !"Bearer synthetic".equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                    || !"\"v6\"".equals(exchange.getRequestHeaders().getFirst("If-Match"))) {
+                exchange.sendResponseHeaders(400, -1); exchange.close(); return;
+            }
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().add("ETag", "\"v7\"");
+            exchange.getResponseHeaders().add("Set-Cookie", "ignored=1");
+            exchange.sendResponseHeaders(204, -1); exchange.close();
         });
         http.createContext("/redirect", exchange -> {
             exchange.getResponseHeaders().add("Location", "/unexpected");
@@ -82,7 +95,7 @@ public final class PlayerNetworkTest {
         CountDownLatch wsStarted = new CountDownLatch(1), burstSent = new CountDownLatch(1);
         WebSocketServer ws = new WebSocketServer(new InetSocketAddress("localhost", 0), 1) {
             @Override public void onStart() { wsStarted.countDown(); }
-            @Override public void onOpen(WebSocket connection, ClientHandshake handshake) { }
+            @Override public void onOpen(WebSocket connection, ClientHandshake handshake) { socketOpenCount.incrementAndGet(); }
             @Override public void onError(WebSocket connection, Exception error) { }
             @Override public void onClose(WebSocket connection, int code, String reason, boolean remote) { }
             @Override public void onMessage(WebSocket connection, String text) { throw new AssertionError("Expected binary"); }
@@ -101,13 +114,41 @@ public final class PlayerNetworkTest {
         String web = "https://localhost:" + http.getAddress().getPort();
         String gateway = "wss://localhost:" + ws.getPort();
         String badHttps = web.replace("localhost", "127.0.0.1"), badWss = gateway.replace("localhost","127.0.0.1");
+        String redirectSocket = "wss://localhost:" + http.getAddress().getPort();
+        http.createContext("/ws-redirect", exchange -> {
+            exchange.getResponseHeaders().add("Location", gateway);
+            exchange.sendResponseHeaders(302, -1); exchange.close();
+        });
+        // Both origins are enabled; no HTTP redirect is an instruction to dial a
+        // different endpoint. The test uses only locally owned TLS listeners.
+        try (PlayerNetwork strict = new PlayerNetwork(List.of(redirectSocket, gateway))) {
+            check(begin(strict, "open", 1, "url", redirectSocket + "/ws-redirect").get().startsWith("!"),
+                "WSS redirect refused");
+            check(socketOpenCount.get() == 0, "redirect did not open destination");
+        }
         byte[] payload = new byte[]{0, -1, 1, -128, 42};
         String packet = Base64.getEncoder().encodeToString(payload);
         try (PlayerNetwork net = new PlayerNetwork(List.of(web, gateway, badHttps, badWss))) {
             String reply = begin(net, "http", 0, "url", web + "/echo", "method", "POST", "body", packet).get();
             JSONObject response = new JSONObject(reply);
             check(response.getInt("status") == 200 && Arrays.equals(payload, Base64.getDecoder().decode(response.getString("body"))), "HTTPS payload");
-            check(new JSONObject(begin(net, "http", 0, "url", web+"/redirect").get()).getInt("status") == 302 && redirected.get() == 0, "redirect not followed");
+            JSONObject redirectedResponse = new JSONObject(begin(net, "http", 0, "url", web+"/redirect").get());
+            check(redirectedResponse.getInt("status") == 302 && redirected.get() == 0
+                && redirectedResponse.getJSONObject("headers").getString("location").equals("/unexpected"), "redirect not followed");
+            JSONObject capability = new JSONObject(begin(net, "capabilities", 0).get());
+            check(capability.getString("webSocketRedirects").equals("reject"), "strict capability");
+            JSONObject put = new JSONObject().put("op", "http").put("url", web + "/conditional").put("method","PUT")
+                .put("body",packet).put("contentType","application/json; charset=utf-8").put("headers",
+                    new JSONObject().put("Authorization","Bearer synthetic").put("If-Match","\"v6\""));
+            JSONObject putResponse = new JSONObject(begin(net, put).get());
+            check(putResponse.getInt("status") == 204 && putResponse.getString("body").isEmpty()
+                && putResponse.getJSONObject("headers").getString("etag").equals("\"v7\"")
+                && !putResponse.getJSONObject("headers").has("set-cookie"), "PUT and bounded response headers");
+            JSONObject headResponse = new JSONObject(begin(net,"http",0,"url",web+"/echo","method","HEAD").get());
+            check(headResponse.getInt("status") == 200 && headResponse.getString("body").isEmpty(), "HEAD response");
+            JSONObject badHeader = new JSONObject().put("op","http").put("url",web+"/echo")
+                .put("headers",new JSONObject().put("Host","localhost"));
+            check(begin(net,badHeader).get().equals("!NETWORK_INVALID_REQUEST"), "transport-owned header rejected");
             check(begin(net,"http",0,"url","http://localhost/test").get().startsWith("!"), "cleartext refused");
             check(begin(net,"http",0,"url","https://unlisted.invalid/test").get().startsWith("!"), "unlisted origin refused");
             check(begin(net,"http",0,"url",badHttps+"/echo").get().startsWith("!"), "HTTPS hostname mismatch");

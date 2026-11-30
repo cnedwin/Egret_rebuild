@@ -35,3 +35,29 @@ test('a canceled handshake sends cleanup only for its own connection', async () 
   await assert.rejects(network.connect('wss://test.invalid', lifetime.signal), {name:'AbortError'});
   assert.deepEqual(calls.map(({op,id})=>[op,id]), [['open',calls[0].id],['close',calls[0].id]]);
 });
+
+test('production HTTP admits only declared methods and application headers', async () => {
+  const calls = [];
+  const network = createPlayerNetwork({ async call(_, value) {
+    calls.push(value);
+    if (value.op === 'capabilities') return {
+      httpMethods: ['GET','HEAD','POST','PUT','DELETE','OPTIONS'], httpHeaders: true,
+      webSocket: true, webSocketRedirects: 'reject'
+    };
+    return { status: 304, body: '', headers: { etag: '"v7"', location: '/new' } };
+  }});
+  assert.equal((await network.capabilities()).webSocketRedirects, 'reject');
+  const result = await network.request('https://unit.invalid', {
+    method: 'PUT', bytes: Uint8Array.of(1), contentType: 'application/json; charset=utf-8',
+    headers: { Authorization: 'Bearer synthetic', 'If-Match': '"v6"' }
+  });
+  assert.deepEqual(calls.at(-1).headers, { authorization: 'Bearer synthetic', 'if-match': '"v6"' });
+  assert.deepEqual(result, { status:304, bytes: new Uint8Array(), headers: { etag:'"v7"', location:'/new' } });
+  for (const options of [
+    {method:'TRACE'}, {method:'GET',bytes:new Uint8Array()},
+    {headers:{Host:'unit.invalid'}}, {headers:{Authorization:'a\r\nb'}},
+    {headers:{Accept:'text/plain',accept:'application/json'}},
+    {headers:{Authorization:'a'.repeat(2049)}}
+  ]) await assert.rejects(network.request('https://unit.invalid', options), TypeError);
+  assert.equal(calls.length, 2);
+});

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Bounded native HTTP metadata and explicit WSS redirect policy",
+    "body": "Extend the common Android and HarmonyOS native HTTP API with HEAD, PUT, DELETE, OPTIONS, bounded application request headers, selected response headers and capability reporting. Android enforces switching-protocols status and the original WSS endpoint. Version 2 strict profiles fail closed on HarmonyOS WSS until the platform can enforce no redirects; version 1 preserves existing direct endpoint behavior with an explicit capability boundary."
+  },
+  "zh": {
+    "title": "有界原生 HTTP 元数据与显式 WSS 跳转策略",
+    "body": "Android 与 HarmonyOS 共同原生 HTTP 接口补齐 HEAD、PUT、DELETE、OPTIONS、有界应用请求头、限定响应头及能力查询。Android 严格检查协议升级状态及原始 WSS 端点。版本 2 严格配置在鸿蒙支持明确禁跳转前失败关闭 WSS；版本 1 保留原有直连端点行为并明确能力边界。"
+  }
+}

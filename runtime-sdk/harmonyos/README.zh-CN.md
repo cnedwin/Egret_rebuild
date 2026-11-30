@@ -84,9 +84,9 @@ export async function openGame(host) {
 }
 ```
 
-鸿蒙打包也支持原 Android 导入名称 `@egret/android-player-network`。HTTPS GET/POST、二进制 WSS 收发、主动关闭和数据包确认统一使用现有 JavaScript 客户端。单次数据上限 32 KiB，支持四个并发 HTTP 请求、一个 WebSocket、八帧待收数据，以及各一个等待收发请求。JSVM 不依赖浏览器，每项异步操作分配独立编号，退出游戏时取消待处理工作。取消接收时，已到达的数据在确认前仍可读取。
+鸿蒙打包也支持原 Android 导入名称 `@egret/android-player-network`。HTTPS GET、HEAD、POST、PUT、DELETE、OPTIONS 与二进制 WSS 收发、主动关闭和数据包确认统一使用现有 JavaScript 客户端。单次数据上限 32 KiB，支持四个并发 HTTP 请求、一个 WebSocket、八帧待收数据，以及各一个等待收发请求。JSVM 不依赖浏览器，每项异步操作分配独立编号，退出游戏时取消待处理工作。取消接收时，已到达的数据在确认前仍可读取。
 
-HTTPS 通过 `maxRedirects:0` 拒绝重定向，系统可能返回重定向上限错误。系统 WebSocket 连接检查初始 WSS 源和服务器证书，但目前的 WebSocket API 未提供禁用重定向或检查最终源的选项。商业设备上的 WSS 重定向隔离仍待校验，应用应使用直接连接的可信 WSS 服务。当前网络配置尚未开放明文协议、浏览器 fetch、自定义 HTTP 头、任意 TCP/UDP 及渠道 SDK。
+HTTPS 通过 `maxRedirects:0` 拒绝重定向，系统可能返回重定向上限错误。系统 WebSocket 连接检查初始 WSS 源和服务器证书，但目前的 WebSocket API 未提供禁用重定向或检查最终源的选项。商业设备上的 WSS 重定向隔离仍待校验，版本 1 配置保留直接连接可信 WSS 服务的既有行为，并报告平台默认跳转行为。版本 2 严格配置在能够证明禁跳转前，会在打开系统传输前拒绝 WSS。支持限定 HTTP 请求及响应头，参见[生产网络契约](../../knowledge-base/Cns/docs/native-network-production.md)。不开放明文协议、浏览器 fetch、任意 TCP/UDP 或渠道 SDK。
 
 商业 HarmonyOS 26.0.1 SDK 已完成编译和打包。行为测试使用实际 ArkTS 提供者代码并替换系统传输层，覆盖请求校验、队列、错误、取消、确认及过期句柄。搭载 HarmonyOS 7 的 Pura 70 Ultra 已用开发签名 HAP 收到 HTTPS 200 响应并逐字节回显 WSS 的三个二进制字节，同时拒绝未许可源、通过派发前取消。第一次 Postman 公共 WSS 端点在手机上失败；Windows Node 26 发送相同二进制消息对照时连接异常关闭。替换成有公开文档的回显端点后，两端均通过。[真机证据](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/harmonyos-network-20261130.json)。
 
