@@ -387,11 +387,11 @@ impl WorldPipeline {
         for at in 0..draw_count {
             let draw_index=mirror.map_or(at,|p|p.mirror_draws[at]);
             let draw=&frame.draws[draw_index];
-            if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
             let custom=if mirror.is_some() {
                 frame.shader_draws.binary_search_by_key(&draw_index,|record|record.draw).ok().map(|index|&frame.shader_draws[index])
             }else if records.peek().is_some_and(|record|record.draw==draw_index){records.next()}
             else {None};
+            if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
             let program=if let Some(record)=custom {
                 let Some(prepared)=self.custom_programs.get(record.program as usize-1) else {return false;};
                 prepared

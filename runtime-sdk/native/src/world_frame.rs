@@ -455,8 +455,8 @@ impl<'a> WorldFrame<'a> {
         // Reflection references have already been range checked. They must
         // never sample their own target, blend, or name a hidden receiver.
         if let Some(plan)=&reflection {
-            if plan.mirror_draws.iter().any(|&index|draws[index].transparent) ||
-                plan.receivers.iter().any(|r|draws[r.index].lighting_policy&8!=0) {return None;}
+            if plan.mirror_draws.iter().any(|&index|draws[index].transparent||draws[index].lighting_policy&8!=0) ||
+                plan.receivers.iter().any(|r|draws[r.index].transparent||draws[r.index].lighting_policy&8!=0) {return None;}
         }
         // Full packets historically allow a definition with no draw. A delta is bounded by
         // its complete visible set: unused definitions cannot leave hidden resident meshes.
@@ -959,25 +959,44 @@ pub(crate) mod tests {
         let mut frame=resident_frame(true,0);
         let hud=frame.split_off(frame.len()-24);
         let start=frame.len()-SKIN_DRAW_BYTES;
-        set(&mut frame,start+92,0x80000004);
-        let mut mirror=frame[start..].to_vec();
-        set(&mut mirror,92,0);
+        let mut translucent=frame[start..].to_vec();
+        set(&mut translucent,92,0x80000004);
+        let mirror=frame[start..].to_vec();
+        frame.extend(translucent);
         frame.extend(mirror);
         let mut reflection=vec![0;144];
         reflection[..4].copy_from_slice(b"REF1");
-        for (at,value) in [(4,144),(8,7),(16,64),(20,32),(24,word(&frame,4)),(28,1),(32,1),(36,1),(40,1),(128,1),(132,0),(136,1f32.to_bits())] {
+        for (at,value) in [(4,144),(8,7),(16,64),(20,32),(24,word(&frame,4)),(28,1),(32,2),(36,1),(40,1),(128,2),(132,0),(136,1f32.to_bits())] {
             set(&mut reflection,at,value);
         }
         let mut aux=vec![0;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,1);
         aux.extend_from_slice(b"REF1");aux.extend_from_slice(&144u32.to_le_bytes());aux.extend(reflection);
         let len=aux.len();set(&mut aux,4,len as u32);frame.extend(aux);frame.extend(hud);
-        set(&mut frame,0,EFFECT_MAGIC);set(&mut frame,16,((len as u32)<<16)|2);
+        set(&mut frame,0,EFFECT_MAGIC);set(&mut frame,16,((len as u32)<<16)|3);
         let parsed=WorldFrame::parse(&frame).expect("valid mirror-only opaque geometry");
-        assert!(parsed.draws[0].transparent && !parsed.draws[1].transparent);
+        assert!(!parsed.draws[0].transparent && parsed.draws[1].transparent && !parsed.draws[2].transparent);
         assert!(!parsed.supports_portable());
-        let mut bad=frame.clone();set(&mut bad,start+SKIN_DRAW_BYTES+92,0x80000004);
+        let mut bad=frame.clone();set(&mut bad,start+2*SKIN_DRAW_BYTES+92,0x80000004);
         assert!(WorldFrame::parse(&bad).is_none(),"the mirror profile is opaque-only");
-        let mut bad=frame.clone();let reflected_header=start+2*SKIN_DRAW_BYTES+24;
+        let mut bad_receiver=frame.clone();
+        set(&mut bad_receiver,start+3*SKIN_DRAW_BYTES+24+132,1);
+        assert!(WorldFrame::parse(&bad_receiver).is_none(),"transparent main draw cannot receive a mirror");
+        // Existing main-only caster metadata may not be reused as a visible mirror draw.
+        let aux_start=start+3*SKIN_DRAW_BYTES;
+        let mut bad_shadow=frame[..aux_start].to_vec();
+        let mut auxiliary=frame[aux_start..frame.len()-24].to_vec();
+        set(&mut auxiliary,24+32,3);
+        let mut lit=vec![0;132];lit[..4].copy_from_slice(b"LIT1");
+        set(&mut lit,8,64);lit[130]=9;
+        let mut lighting=b"LIT1".to_vec();
+        lighting.extend_from_slice(&132u32.to_le_bytes());lighting.extend(lit);
+        auxiliary.splice(16..16,lighting);
+        set(&mut auxiliary,8,2);let aux_len=auxiliary.len();
+        set(&mut auxiliary,4,aux_len as u32);
+        bad_shadow.extend(auxiliary);bad_shadow.extend(&frame[frame.len()-24..]);
+        set(&mut bad_shadow,16,((aux_len as u32)<<16)|3);
+        assert!(WorldFrame::parse(&bad_shadow).is_none(),"main shadow-only draw is not visible in a mirror");
+        let mut bad=frame.clone();let reflected_header=start+3*SKIN_DRAW_BYTES+24;
         set(&mut bad,reflected_header+24,word(&frame,4).wrapping_sub(1));
         set(&mut bad,reflected_header+28,0);
         assert!(WorldFrame::parse(&bad).is_none(),"an initial or recovery frame must refresh its target");
