@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {Bitmap,Sprite} from '@egret/engine';
+import {Bitmap,Sprite,gameDragRuntime} from '@egret/engine';
 import {createParagraphCache} from '@egret/engine/paragraph';
 import {createNativeParagraphProvider} from './native-paragraph-provider.mjs';
 import {createNativeViewConfirm} from './native-view-confirm.mjs';
@@ -8,7 +8,7 @@ import {createPlayViewSession,pointerTapActivation,clippedDisplayRect} from '@eg
 const abort=()=>Object.assign(new Error('Native view was retired'),{name:'AbortError'});
 
 /** Native provider adapter, sharing the browser's view planner, painting and focus/scroll state. */
-export function createNativeGameViews({engine,atlas,scope,screen,interactive,pointer,semantics,loadTexture,onError,createEditor,raster,onParagraphRaster,allowConfirm=false}) {
+export function createNativeGameViews({engine,atlas,scope,screen,interactive,pointer,semantics,loadTexture,onError,createEditor,raster,onParagraphRaster,allowConfirm=false,allowDragAndDrop=false}) {
   const ui=scope.use(new Sprite());
   engine.stage.addChild(ui);
   const texts=new Set();
@@ -114,21 +114,60 @@ export function createNativeGameViews({engine,atlas,scope,screen,interactive,poi
   const session=createPlayViewSession(game,{failed,semantics:()=>semantics,
     uiScale:()=>screen().scale,createEditor,paragraphModule:()=>import('@egret/engine/paragraph'),
     ...(allowConfirm&&{createDialogs:context=>(dialogs=createNativeViewConfirm(context,{screen,raster}))})});
-  let closed=false;
+  let closed=false,glass;
+  const dragOwners=new Set(),ghostHelpers=new Set();
+  function requireDrag(){check();if(!allowDragAndDrop)throw Object.assign(Error('Native drag/drop requires ui.dragAndDrop admission'),{name:'NotSupportedError'});}
+  function targetAt(node,x,y){
+    if(!interactive()||!session.isInteractivePart(node)||!node.hitArea)return false;
+    const {width,height}=screen();if(x<0||y<0||x>=width||y>=height)return false;
+    const inside=(area,point)=>area.width>0&&area.height>0&&point.x>=area.x&&point.y>=area.y&&point.x<area.x+area.width&&point.y<area.y+area.height;
+    try{
+      if(!inside(node.hitArea,node.globalToLocal(x,y)))return false;
+      // Respect actual transformed ancestor clips, not a bounding-box approximation of rotated/scrolled items.
+      for(let at=node;at;at=at.parent){if(at.isDisposed||!at.visible||at.alpha===0)return false;if(at.clipRect&&!inside(at.clipRect,at.globalToLocal(x,y)))return false;if(at===engine.stage)return true;}
+    }catch{}
+    return false;
+  }
+  function dragAndDrop(){
+    requireDrag();if(dragOwners.size>=16)throw RangeError('Too many native drag/drop owners');
+    if(!glass){glass=scope.use(new Sprite());glass.touchEnabled=false;glass.touchChildren=false;engine.stage.addChild(glass);}
+    const made=gameDragRuntime.createDragAndDrop({engine,scope,input:pointer,layer:glass,ignoreAdditionalContacts:true,
+      sourceAllowed:node=>interactive()&&session.isInteractivePart(node),targetAt});
+    const guarded=callback=>(...args)=>{try{return callback(...args);}catch(cause){failed(cause);}};
+    const ghosts=new Set();let retired=false;
+    const adapter=Object.freeze({
+      source(node,options){if(retired)throw Error('Native drag/drop owner retired');if(!node?.hitArea||!options||typeof options.data!=='function'||(options.ghost!==undefined&&typeof options.ghost!=='function'))throw TypeError('Native drag source requires a named authored hit area and data');
+        return made.source({node,data:options.data,...(options.ghost&&{ghost:data=>{const sprite=options.ghost(data);if(!sprite||typeof sprite!== 'object')throw TypeError('Native drag ghost');
+          if(ghostHelpers.has(sprite)&&!ghosts.has(sprite)){if(ghosts.size>=32)throw RangeError('Too many retained drag ghosts');ghosts.add(sprite);}return sprite;}})});},
+      target(node,options){if(retired)throw Error('Native drag/drop owner retired');if(!node?.hitArea||!options||typeof options.drop!=='function'||(options.accepts!==undefined&&typeof options.accepts!=='function')||(options.hover!==undefined&&typeof options.hover!=='function'))throw TypeError('Native drop target requires an authored hit area and drop');
+        return made.target({node,drop:guarded(options.drop),...(options.accepts&&{accepts:options.accepts}),...(options.hover&&{hover:guarded(options.hover)})});},
+      get dragging(){return made.dragging;},sync:()=>made.sync(),dispose(){if(retired)return;retired=true;dragOwners.delete(adapter);try{made.dispose();}finally{for(const node of ghosts){ghostHelpers.delete(node);if(!node.isDisposed)node.dispose();}ghosts.clear();}}
+    });dragOwners.add(adapter);return adapter;
+  }
   function check(){if(closed)throw Error('Native view owner closed');if(errors.length)throw errors.shift();}
   return Object.freeze({
+    dragAndDrop,
+    sprite(draw,layer){requireDrag();const node=scope.use(game.sprite(draw,layer));ghostHelpers.add(node);return node;},
+    text(words,options){requireDrag();return scope.use(game.text(words,options));},
     confirm(message,options){check();if(!dialogs)throw Object.assign(Error('Native confirm requires ui.confirm admission'),{name:'NotSupportedError'});return dialogs.confirm(message,options);},
     show(description,options={}){
       check();
       if(typeof raster?.graphemes==="function")paragraphCache??=createParagraphCache(engine.assets,{provider:createNativeParagraphProvider(raster,{signal:scope.signal,onRaster:onParagraphRaster})});
       return session.view(description,{...options,paragraphCache:options.paragraphCache??paragraphCache});
     },
-    tick(seconds=0){check();session.tick(seconds);for(const text of texts)text.sync();semantics.publish();check();},
-    arrange(){check();session.arrange();for(const text of texts)text.sync();semantics.publish();check();},
+    tick(seconds=0){check();session.tick(seconds);for(const owner of dragOwners)owner.sync();for(const text of texts)text.sync();semantics.publish();check();},
+    arrange(){check();session.arrange();for(const owner of dragOwners)owner.sync();for(const text of texts)text.sync();semantics.publish();check();},
     capturesTarget(target){if(session.modalActive)return true;for(let node=target;node;node=node.parent)if(node===ui)return true;return false;},
     keyDown(sample){check();return session.keyDown(sample,false);},
     padButtons(pressed){check();return session.padButtons(pressed,false);},
     wheel(x,y,delta,mode=0){check();return session.wheel(x,y,delta,mode);},
-    dispose(){if(closed)return;closed=true;session.reset();paragraphCache?.dispose();if(!ui.isDisposed)ui.dispose();texts.clear();}
+    dispose(){
+      if(closed)return;closed=true;const failures=[];
+      const cleanup=action=>{try{action();}catch(cause){failures.push(cause);}};
+      for(const owner of [...dragOwners])cleanup(()=>owner.dispose());
+      cleanup(()=>session.reset());cleanup(()=>paragraphCache?.dispose());
+      cleanup(()=>{if(glass&&!glass.isDisposed)glass.dispose();});cleanup(()=>{if(!ui.isDisposed)ui.dispose();});
+      ghostHelpers.clear();texts.clear();if(failures.length)throw new AggregateError(failures,'Native view disposal failed');
+    }
   });
 }

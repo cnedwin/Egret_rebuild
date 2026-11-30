@@ -641,3 +641,11 @@ test('native confirm requires explicit views and actual host measurement admissi
   await assert.rejects(openSharedGame(definition,host(undefined,{...common,raster,sharedGameCapabilities:required.filter(x=>x!=='ui.confirm')})),e=>e.missing?.includes('ui.confirm'));assert.equal(opened,0);
   const live=await openSharedGame(definition,host(undefined,{...common,raster,sharedGameCapabilities:required}));await live.close();assert.equal(opened,1);
 });
+
+test('native drag/drop explicitly requires ui.views plus actual host raster/media',async()=>{
+ assert.throws(()=>defineSharedGame({width:1,height:1,requires:['ui.dragAndDrop'],create(){return {};}}),/ui.dragAndDrop requires ui.views/);
+ const required=['ui','ui.text','ui.views','ui.dragAndDrop','assets','input.touch'];let opened=0;const def=defineSharedGame({width:1,height:1,requires:required,create({views}){opened++;assert.equal(typeof views.dragAndDrop,'function');return {};}});
+ const common={assets:{readText(){},readBytes(){},async *readChunks(){}},images:{decode(){}}},raster={loadPng(){},measureText(){return[];},measureTextInk(){return[];},graphemes(){return[];},drawText(){}};
+ await assert.rejects(openSharedGame(def,host(undefined,{...common,raster,sharedGameCapabilities:required.filter(x=>x!=='ui.dragAndDrop')})),e=>e.missing?.includes('ui.dragAndDrop'));assert.equal(opened,0);
+ const live=await openSharedGame(def,host(undefined,{...common,raster,sharedGameCapabilities:required}));await live.close();assert.equal(opened,1);
+});

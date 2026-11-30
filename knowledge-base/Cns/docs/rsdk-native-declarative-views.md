@@ -55,3 +55,28 @@ node runtime-sdk/examples/shared-game/prepare-browser.mjs --project runtime-sdk/
 与 `ui.views` 一同声明独立 `ui.confirm` 能力后，可调用 `await views.confirm(message, { yes, no, title, skin, noColor, initialFocus: 'no' })`。默认初始焦点为 `yes`；需要谨慎的游戏操作可显式聚焦 `no`。确认框复用 Play 的同一纯布局、宿主整段文字真实测量及字素分段、实际模态焦点／滚动／输入会话，以及最多 32 个问题的有界 FIFO 队列。非法测量仅拒绝自己的轮次。重排先建立新确认框再关闭旧框，在新布局允许时保留焦点和滚动。游戏关闭时所有待答问题返回 false，旧确认框不能迟到挂回。旧能力配置拒绝该操作。原生屏幕描述仅有视图到逻辑舞台的缩放，并未提供独立 CSS／DP 投影；确认框只转换一次。固定原生逻辑屏幕方案并不证明实体触控尺寸。直接原生 UI 宿主通过 `allowConfirm: true` 启用。
 
 真实来源路线补充而不替代自制样板。读取 [PortedGamesEgret c278063a](https://github.com/cnedwin/PortedGamesEgret/tree/c278063ab478378f4cd9bcfd83439e41910195ec) 并逐个核对 11 个源模块的 Git Blob 身份。私有适配使用哪吒闹海原集市构建器和业务规则，以及桃溪县令原详情构建器、未改的县城 UI 包装和原空地构建／操作函数切片，以宿主文字测量替代 DOM Canvas。本仓库未打包原游戏代码和美术。在 Windows RTX 实体 GPU 浏览器测试中，两个后端各跑通 9 个原集市状态（67 标签、单图集，锁定、购买、滚动 97 单位、刷新保留锁定商品、装备／详情、下一波；珍珠 120→101，标签释放至 0，再重开）。两个后端各跑通 5 个桃溪状态（112 标签、单图集，滚动约 415.67 单位并返回，执行原民居营建操作；钱 720→660、木 200→188，1 个营建任务，标签释放至 0 并重开）。同一原集市的出售路线在两个后端额外验证：购买第二件法宝（珍珠 120→105）、实际确认框默认取消焦点（显示模态后 70 标签）、取消时不改变状态，重新确认后执行原规则（剩 1 件法宝、珍珠 111，模态关闭回到 67 标签），重开恢复初始状态。采用浏览器注入输入而非真人。原集市／详情的裁剪 V8 Release APK 另行构建并签名，手机实测如取得另记。本证据不代表性能验收。[绑定来源的 Windows／构建记录](../../../verification/devices/rsdk-native-original-ui-windows-20261130.json)。原拖放、占用地块建筑预览、完整游戏路线及真人／系统输入未包含在上述结论内。
+## 拖放
+
+与 `ui.views` 同时声明 `ui.dragAndDrop`。原生拖放复用既有路由后的 PointerInput，一个所有者只归属一个来源和触点。来源及目标为具有已声明命中区的命名视图显示部件；放置时目标仍须启用、可见、属于活跃模态层，并位于舞台及每级变换后的祖先裁剪内；多个目标重合时优先最内层可接受目标。松手到外部、取消、打开冲突模态、暂停、隐藏／移除来源或关闭游戏，均退出拖放而不触发放置。其它触点不得接管或松开原触点的拖放。原浏览器 `@egret/engine/web/gestures` 沿用既有根入口访问同一共享函数；原公开 `DragAndDrop` 契约保持不变，原生适配仅增加视图策略而不建立第二个输入路由。
+
+```js
+const drag = views.dragAndDrop();
+const offSource = drag.source(market.get('item'), {
+  data: () => selectedItem,
+  ghost(item) {
+    const sprite = views.sprite();
+    views.text(item.name, { layer: sprite, size: 18, align: 'center' });
+    return sprite;
+  }
+});
+const offTarget = drag.target(market.get('slot'), {
+  accepts: item => canMerge(item),
+  drop: item => merge(item)
+});
+// 替换部件时撤销原注册；关闭时退役所有者。
+offSource(); offTarget(); drag.dispose();
+```
+
+拖影位于界面上方且不参与命中；可复用拖影及文字仍归既有 Scope／图集所有，关闭所有者时释放，已脱离场景的拖影暂停栅格。原生宿主最多准入 16 个拖放所有者、每个 32 个保留的辅助拖影，共用所有者最多 4096 个来源及 4096 个目标注册。旧／未声明原生能力的配置拒绝该调用。此范围不包含任意 DOM 拖放数据、自由场景目标或平台无障碍拖放手势。
+
+以上一证据固定的源版本原封不动运行哪吒原集市界面（包括原注册、悬停、拖影及合成规则），Windows Edge RTX WebGL2、WebGPU 各实跑六个状态：基础 67 标签，真实注入触点拖影保持期间 68 个标签、两件同类乾坤圈；松手到可接受槽位后只余一个二阶乾坤圈（内部 tier 索引 1）、`merges=1`，珍珠仍为 105；关闭重开恢复初始珍珠 120 与一件法宝。仅类型兼容修订后的最终浏览器包字节完全相同，已目检截图。参见[真实来源路线脱敏记录](../../../verification/devices/rsdk-native-original-dnd-windows-20261130.json)。补充而不替代此前有界出售与详情操作；不代表移动真机或完整游戏验收。

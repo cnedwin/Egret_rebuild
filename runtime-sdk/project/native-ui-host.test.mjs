@@ -211,3 +211,23 @@ test('native confirm uses logical view-to-stage scale once, not a fabricated sec
     controller.abort();assert.equal(await pending,false);
   }finally{ui.dispose();await engine.dispose();}
 });
+
+test('native view drag uses the existing routed contact, real ghost, clips, modal and lifetime',async()=>{
+ const engine=await createEngine({host:captureHost()}),controller=new AbortController(),ui=createNativeUiHost({engine,host:fakeServices(controller.signal),screen:screen(320,180),allowDragAndDrop:true});
+ const {game}=ui;let taps=0,drags=[],hover=[],ghost;
+ try{
+   const base=game.show({root:{type:'panel',width:320,height:180,children:[{type:'button',name:'a',text:'甲',x:10,y:10,width:45,height:45},{type:'button',name:'b',text:'乙',x:70,y:10,width:45,height:45},{type:'button',name:'c',text:'目标',x:150,y:10,width:45,height:45},{type:'panel',name:'clip',x:210,y:10,width:45,height:40,scroll:'vertical',children:[{type:'button',name:'hidden',text:'裁掉',x:0,y:55,width:45,height:45}]}]}},{bind:Object.fromEntries(['a','b','c','hidden'].map(name=>[name,{tap(){taps++;}}]))});
+   const dnd=game.dragAndDrop(),remove=dnd.source(base.get('a'),{data:()=> 'a',ghost(){ghost=game.sprite(g=>g.beginFill(0xffff00).drawRect(-8,-8,16,16).endFill());game.text('宝',{size:16,layer:ghost});return ghost;}});dnd.source(base.get('b'),{data:()=> 'b'});
+   const target=name=>dnd.target(base.get(name),{drop:data=>drags.push([name,data]),hover:(data,over)=>hover.push([name,data,over])});target('c');target('hidden');
+   const event=(type,id,x,y)=>ui.input({type,id,x,y});
+   event('down',1,20,20);event('up',1,20,20);assert.equal(taps,1);
+   event('down',1,20,20);event('move',1,165,25);assert.equal(dnd.dragging,'a');assert(ghost.parent);
+   event('down',2,80,20);event('move',2,165,25);event('up',2,165,25);assert.equal(dnd.dragging,'a');assert.deepEqual(drags,[]);
+   event('up',1,165,25);assert.deepEqual(drags,[['c','a']]);assert.equal(dnd.dragging,undefined);assert.equal(ghost.parent,undefined);
+   event('down',1,20,20);event('move',1,230,80);event('up',1,230,80);assert.deepEqual(drags,[['c','a']]);
+   event('down',1,20,20);event('move',1,165,25);assert.equal(dnd.dragging,'a');const modal=game.show({label:'Drag interruption',modal:true,root:{type:'panel',width:150,height:100,anchor:'center',children:[{type:'button',name:'close',text:'关闭',width:80,height:45}] }},{bind:{close:{tap(){}}}});ui.updateViews(0);assert.equal(dnd.dragging,undefined);event('up',1,165,25);assert.deepEqual(drags,[['c','a']]);modal.close();
+   event('down',1,20,20);event('move',1,165,25);ui.setInteractive(false);assert.equal(dnd.dragging,undefined);ui.setInteractive(true);event('up',1,165,25);assert.deepEqual(drags,[['c','a']]);
+   event('down',1,20,20);event('move',1,165,25);remove();assert.equal(dnd.dragging,undefined);assert.equal(ghost.parent,undefined);event('up',1,165,25);
+   base.close();dnd.dispose();await new Promise(resolve=>setTimeout(resolve,0));ui.capture();assert.equal(ui.snapshot().labels.labels,0);assert.equal(ui.currentPages().length,0);
+ }finally{ui.dispose();await engine.dispose();}
+});

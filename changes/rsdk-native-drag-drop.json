@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Shared native view drag and drop",
+    "body": "Retains the browser gesture entry and extracts its drag/drop owner into the existing pointer session. Explicit native ui.dragAndDrop enables named view parts, clips, modal and lifecycle rules, retained ghost text and drop callbacks. Original Nezha market drag-to-merge verified on both Windows hardware browser backends."
+  },
+  "zh": {
+    "title": "原生共享视图拖放",
+    "body": "保留浏览器手势入口，在既有指针会话抽取统一拖放所有者。显式准入 ui.dragAndDrop，提供命名视图部件、裁剪、模态和生命周期规则、拖影文字及放置回调。哪吒原集市拖放合成通过 Windows 实体 GPU 双浏览器后端实测。"
+  }
+}

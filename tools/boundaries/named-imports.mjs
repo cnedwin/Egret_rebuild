@@ -998,17 +998,20 @@ Object.assign(m15DeepClauses, {
     { 'operation': 'import', 'kind': 'type', 'members': ['BrowserTextInput'], 'target': '@egret/engine/web/text-input' }
   ]
 });
-// Gestures are made of the engine's root entry: its timer and its types.
+// Gestures reuse the timer and the one shared drag/drop owner from the Engine root.
 Object.assign(m15DeepClauses, {
   'packages/engine/web/gestures.ts': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['after'], 'target': '@egret/engine' },
-    { 'operation': 'import', 'kind': 'type', 'members': ['Delayed', 'Engine'], 'target': '@egret/engine' }
+    { operation: 'import', kind: 'value', members: ['after', 'gameDragRuntime'], target: '@egret/engine' },
+    { operation: 'import', kind: 'type', members: ['Delayed', 'Engine'], target: '@egret/engine' },
+    { operation: 'export', kind: 'type', members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'], target: '@egret/engine' }
   ],
   'packages/engine/dist/web/gestures.js': [
-    { 'operation': 'import', 'kind': 'value', 'members': ['after'], 'target': '@egret/engine' }
+    { operation: 'import', kind: 'value', members: ['after', 'gameDragRuntime'], target: '@egret/engine' }
   ],
   'packages/engine/dist/web/gestures.d.ts': [
-    { 'operation': 'import', 'kind': 'type', 'members': ['Engine'], 'target': '@egret/engine' }
+    { operation: 'import', kind: 'value', members: ['gameDragRuntime'], target: '@egret/engine' },
+    { operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' },
+    { operation: 'export', kind: 'type', members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'], target: '@egret/engine' }
   ]
 });
 for (const [file, clauses] of Object.entries({

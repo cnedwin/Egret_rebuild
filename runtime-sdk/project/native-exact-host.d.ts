@@ -38,11 +38,11 @@ declare module '@egret/native-atlas-labels' {
   }>;
 }
 declare module '@egret/native-ui-host' {
-  import type {Engine,Scope,AssetLease,Texture,ImageData2D} from '@egret/engine';
+  import type {Engine,Scope,AssetLease,Texture,ImageData2D,DisplayObject,Sprite,Graphics} from '@egret/engine';
   import type {KeyboardSample,KeyboardInput,PointerInput} from '@egret/engine/input';
   import type {createUiSemantics} from '@egret/engine/ui/semantics';
   import type {ViewDescription,ViewSkin} from '@egret/engine/ui/view';
-  import type {PlayView,PlayViewOptions,GameViewEditor} from '@egret/engine/ui/view-session';
+  import type {PlayView,PlayViewOptions,GameViewEditor,GameViewText,GameViewTextOptions} from '@egret/engine/ui/view-session';
   import type {PortableHost,PortablePage} from '@egret/android-player-portable';
   import type {NativeAtlasLabel,NativeAtlasLimits,NativeLabelStyle} from '@egret/native-atlas-labels';
   export type NativeUiScreen=Readonly<{
@@ -53,13 +53,18 @@ declare module '@egret/native-ui-host' {
     /** Defaults to yes; destructive game actions can opt into no. */
     readonly initialFocus?:'yes'|'no';
   }
+  export interface NativeViewDragAndDrop<T> {
+    source(node:DisplayObject,options:{data:()=>T|undefined;ghost?:(data:T)=>DisplayObject}):()=>void;
+    target(node:DisplayObject,options:{drop:(data:T)=>void;accepts?:(data:T)=>boolean;hover?:(data:T,over:boolean)=>void}):()=>void;
+    readonly dragging:T|undefined;dispose():void;
+  }
   export interface NativeUiContact {
     type:'down'|'move'|'up'|'cancel';id:number;x:number;y:number;
     pointerType?:'mouse'|'pen'|'touch';buttons?:number;timestamp?:number;
   }
   export function createNativeUiHost(options:Readonly<{
     engine:Engine;host:PortableHost;screen:NativeUiScreen;scope?:Scope;clock?:()=>number;
-    firstImageSlot?:number;lastImageSlot?:number;labelOptions?:NativeAtlasLimits;allowConfirm?:boolean;
+    firstImageSlot?:number;lastImageSlot?:number;labelOptions?:NativeAtlasLimits;allowConfirm?:boolean;allowDragAndDrop?:boolean;
     decodeImage?:(bytes:Uint8Array,signal:AbortSignal)=>ImageData2D|Promise<ImageData2D>;
     onViewError?:(cause:unknown)=>void;createViewEditor?:(width:number,height:number,onError:(cause:unknown)=>void)=>GameViewEditor;
   }>):Readonly<{
@@ -73,6 +78,9 @@ declare module '@egret/native-ui-host' {
       loadTexture(path:string):Promise<AssetLease<Texture>>;
       show<S>(description:ViewDescription,options?:PlayViewOptions<S>):PlayView<S>;
       confirm(message:string,options?:NativeConfirmOptions):Promise<boolean>;
+      dragAndDrop<T>():NativeViewDragAndDrop<T>;
+      sprite(draw?:(graphics:Graphics)=>void,layer?:Sprite):Sprite;
+      text(words:string|number,options?:GameViewTextOptions):GameViewText;
     }>;
     input(event:NativeUiContact):boolean;routeInput(event:NativeUiContact):boolean;resize(screen:NativeUiScreen):boolean;
     setInteractive(active:boolean):void;dispatchKey(type:'down'|'up',sample:KeyboardSample):boolean;
