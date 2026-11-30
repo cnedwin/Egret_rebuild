@@ -34,6 +34,7 @@ public final class WebViewFrameTransportTest {
         worldBudget(WorldProjectPacket.SKINNED_DELTA_MAGIC, WorldProjectPacket.TEXTURED_LIMIT);
         worldBudget(WorldProjectPacket.INSTANCE_STREAM_MAGIC, WorldProjectPacket.TEXTURED_LIMIT);
         worldBudget(0x41443345, WorldProjectPacket.TEXTURED_LIMIT);
+        worldBudget(0x42443345, WorldProjectPacket.TEXTURED_LIMIT);
         worldBudget(WorldProjectPacket.DELTA_MAGIC, PlayerGraphics.MAX_FRAME_BYTES);
         if (PlayerScripts.unpackCommandWords(null) != null
                 || PlayerScripts.unpackCommandWords(new int[5]) != null

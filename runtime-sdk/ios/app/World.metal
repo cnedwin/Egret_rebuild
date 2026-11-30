@@ -10,7 +10,8 @@ struct WorldParams {
     float4 emissive;
     float2 normalScale;
     uint metalMap, normalMap, instanced, instanceColors;
-    float blendOpacity;
+    float blendOpacity, alphaCutoff;
+    uint materialModes;
 };
 struct WorldVaryings {
     float4 clip [[position]];
@@ -64,42 +65,49 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
     float4 texel = baseMap.sample(repeatMap, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
-    float3 n = normalize(in.normal) * (front ? 1.0f : -1.0f);
-    float2 factors = float2(p.albedoRoughness.w,p.metallic);
-    if (p.metalMap) factors *= metalRough.sample(repeatMap,in.uv).gb;
-    if (p.normalMap) {
-        // GLES differentiates upwards in window coordinates. Metal's raster rows grow downwards.
-        float2 a = dfdx(in.uv), b = -dfdy(in.uv);
-        float3 x = cross(-dfdy(in.location),n), y = cross(n,dfdx(in.location));
-        float3 tangent = x*a.x+y*b.x, bitangent = x*a.y+y*b.y;
-        float magnitude = max(dot(tangent,tangent),dot(bitangent,bitangent));
-        float3 texel = normalMap.sample(repeatMap,in.uv).xyz*2-1;
-        if (magnitude > 0) {
-            float2 xy = texel.xy*p.normalScale*rsqrt(magnitude);
-            n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
+    float alpha = texel.a * in.tint.a;
+    if ((p.materialModes & 1) && alpha < p.alphaCutoff) discard_fragment();
+    float3 result = base;
+    // Unlit still respects the material color, texture, vertex/instance color,
+    // emission and the existing tone-mapping contract, but ignores the lights.
+    if ((p.materialModes & 2) == 0) {
+        float3 n = normalize(in.normal) * (front ? 1.0f : -1.0f);
+        float2 factors = float2(p.albedoRoughness.w,p.metallic);
+        if (p.metalMap) factors *= metalRough.sample(repeatMap,in.uv).gb;
+        if (p.normalMap) {
+            // GLES differentiates upwards in window coordinates. Metal's raster rows grow downwards.
+            float2 a = dfdx(in.uv), b = -dfdy(in.uv);
+            float3 x = cross(-dfdy(in.location),n), y = cross(n,dfdx(in.location));
+            float3 tangent = x*a.x+y*b.x, bitangent = x*a.y+y*b.y;
+            float magnitude = max(dot(tangent,tangent),dot(bitangent,bitangent));
+            float3 texel = normalMap.sample(repeatMap,in.uv).xyz*2-1;
+            if (magnitude > 0) {
+                float2 xy = texel.xy*p.normalScale*rsqrt(magnitude);
+                n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
+            }
         }
-    }
-    float metallic = factors.y;
-    float3 diffuse = base * (1 - metallic);
-    float3 result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5));
-    float nl = max(dot(n, p.toSun.xyz), 0.0f);
-    if (nl > 0) {
-        float3 view = normalize(p.eye.xyz - in.location);
-        float3 halfVector = normalize(p.toSun.xyz + view);
-        float nv = max(dot(n, view), 0.0001f);
-        float nh = max(dot(n, halfVector), 0.0f);
-        float vh = max(dot(view, halfVector), 0.0f);
-        float roughness = clamp(factors.x, 0.045f, 1.0f);
-        float a = roughness * roughness, a2 = a * a;
-        float denom = nh * nh * (a2 - 1) + 1;
-        // GGX distribution multiplied by pi, using the Android standard-material light units.
-        float specular = a2 / (denom * denom);
-        float visibility = 0.5 / max(nl * sqrt(nv*nv*(1-a2) + a2) + nv * sqrt(nl*nl*(1-a2) + a2), 0.0001f);
-        float3 f0 = mix(float3(0.04), base, metallic);
-        float3 fresnel = f0 + (1-f0) * pow(1-vh, 5.0f);
-        result += (diffuse * (1-fresnel) + specular * visibility * fresnel) * p.sun.xyz * nl;
+        float metallic = factors.y;
+        float3 diffuse = base * (1 - metallic);
+        result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5));
+        float nl = max(dot(n, p.toSun.xyz), 0.0f);
+        if (nl > 0) {
+            float3 view = normalize(p.eye.xyz - in.location);
+            float3 halfVector = normalize(p.toSun.xyz + view);
+            float nv = max(dot(n, view), 0.0001f);
+            float nh = max(dot(n, halfVector), 0.0f);
+            float vh = max(dot(view, halfVector), 0.0f);
+            float roughness = clamp(factors.x, 0.045f, 1.0f);
+            float a = roughness * roughness, a2 = a * a;
+            float denom = nh * nh * (a2 - 1) + 1;
+            // GGX distribution multiplied by pi, using the Android standard-material light units.
+            float specular = a2 / (denom * denom);
+            float visibility = 0.5 / max(nl * sqrt(nv*nv*(1-a2) + a2) + nv * sqrt(nl*nl*(1-a2) + a2), 0.0001f);
+            float3 f0 = mix(float3(0.04), base, metallic);
+            float3 fresnel = f0 + (1-f0) * pow(1-vh, 5.0f);
+            result += (diffuse * (1-fresnel) + specular * visibility * fresnel) * p.sun.xyz * nl;
+        }
     }
     result += p.emissive.rgb;
     float3 mapped = result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
-    return float4(clamp(mapped, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : texel.a * in.tint.a * p.blendOpacity);
+    return float4(clamp(mapped, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
 }

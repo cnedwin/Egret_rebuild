@@ -33,6 +33,10 @@ pub extern "C" fn egret_renderer_world_instancing_version() -> u32 { 1 }
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
+/// Composable E3DB capability is independent of advanced GLES-only effects.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 1 }
+
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
 
@@ -305,6 +309,7 @@ struct WorldProgram {
     surface: i32,
     has_map: i32,
     blend_opacity: i32,
+    material_mode: i32,
     mirror_pass: i32,
     reflection: i32,
     bones: i32,
@@ -364,6 +369,7 @@ impl WorldProgram {
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
             ambient: loc(b"ambient\0"), albedo: loc(b"albedo\0"), surface: loc(b"surface\0"), has_map: loc(b"hasMap\0"), blend_opacity: loc(b"blendOpacity\0"),
+            material_mode: loc(b"materialMode\0"),
             bones: loc(b"bones[0]\0"), skinned: loc(b"skinned\0"), use_vertex_color: loc(b"useVertexColor\0"),
             has_metal_rough: loc(b"hasMetalRough\0"), has_normal: loc(b"hasNormal\0"), normal_scale: loc(b"normalScale\0"), emissive: loc(b"emissive\0"),
         };
@@ -388,7 +394,7 @@ impl WorldProgram {
             [pipeline.view_projection, pipeline.model],
             &[pipeline.eye, pipeline.to_sun, pipeline.sun, pipeline.sky, pipeline.ground,
               pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
-              pipeline.mirror_pass, pipeline.reflection, reflection_map],
+              pipeline.material_mode, pipeline.mirror_pass, pipeline.reflection, reflection_map],
         );
         if glGetError() != 0 || !linked_locations {
             glDeleteProgram(program);
@@ -603,8 +609,9 @@ impl WorldPipeline {
         glCullFace(BACK);
         let mut last_palette = None;
         let mut last_opacity = None;
+        let mut last_material_mode = None;
         let mut last_reflection = None;
-        let mut blending = false;
+        let mut blending = None;
         let main_count=plan.map_or(frame.draws.len(),|p|p.main_count);
         // Avoid allocations for the main ordered range and the stored mirror index list.
         let draw_count=mirror.map_or(main_count,|p|p.mirror_draws.len());
@@ -627,7 +634,7 @@ impl WorldPipeline {
                 prepared
             } else {base_program};
             if active_program!=program.program {
-                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_reflection=None;
+                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;
             }
             if let Some(record)=custom {
                 for (lane,&location) in program.custom.iter().enumerate() {
@@ -635,13 +642,19 @@ impl WorldPipeline {
                     if location>=0 { glUniform4f(location,v[0],v[1],v[2],v[3]); }
                 }
             }
-            if draw.transparent && !blending {
-                // All opaque draws have already filled the depth buffer.
-                // Transparent draws keep that depth test, but never write to it.
+            if draw.transparent && blending != Some(draw.additive) {
+                // Opaque and cutout draws fill depth first. All transparent draws retain
+                // depth testing but never write depth. Additive preserves destination alpha.
                 glEnable(BLEND);
-                glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA);
+                if draw.additive { glBlendFuncSeparate(SRC_ALPHA, ONE, 0, ONE); }
+                else { glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA); }
                 glDepthMask(FALSE);
-                blending = true;
+                blending = Some(draw.additive);
+            }
+            let material_mode = (draw.alpha_cutoff.unwrap_or(-1.), draw.unlit);
+            if last_material_mode != Some(material_mode) {
+                glUniform2f(program.material_mode, material_mode.0, if material_mode.1 { 1. } else { 0. });
+                last_material_mode = Some(material_mode);
             }
             let opacity = if draw.transparent { draw.opacity } else { -1. };
             if last_opacity != Some(opacity) {

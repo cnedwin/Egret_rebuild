@@ -16,6 +16,8 @@ typedef struct {
     vector_float2 normalScale;
     uint32_t metalMap, normalMap, instanced, instanceColors;
     float blendOpacity; // Negative means opaque, matching GLES3.
+    float alphaCutoff;
+    uint32_t materialModes;
 } WorldParams;
 
 static vector_float4 direction(const float value[3]) {
@@ -41,7 +43,7 @@ static vector_float4 direction(const float value[3]) {
 @implementation MetalWorld {
     id<MTLDevice> _device;
     id<MTLLibrary> _shaderLibrary;
-    id<MTLRenderPipelineState> _pipeline, _blendPipeline;
+    id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
     id<MTLTexture> _depth;
@@ -92,10 +94,10 @@ static vector_float4 direction(const float value[3]) {
     return self;
 }
 
-// Only a mixed-profile frame needs this pipeline. Keep opaque-only startup
-// costs unchanged. The fragment color is straight alpha in a linear sRGB target.
-- (BOOL)prepareBlendPipeline:(NSError **)error {
-    if (_blendPipeline && _blendDepthState) return YES;
+// Only opted-in blended frames need these pipelines. The fragment color uses
+// straight alpha in a linear sRGB target, with independent RGB and alpha factors.
+- (BOOL)prepareBlendPipeline:(BOOL)additive error:(NSError **)error {
+    if ((additive ? _additivePipeline : _blendPipeline) && _blendDepthState) return YES;
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
     descriptor.vertexFunction = [_shaderLibrary newFunctionWithName:@"worldVertex"];
     descriptor.fragmentFunction = [_shaderLibrary newFunctionWithName:@"worldFragment"];
@@ -103,22 +105,24 @@ static vector_float4 direction(const float value[3]) {
     color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
     color.blendingEnabled = YES;
     color.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-    color.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-    color.sourceAlphaBlendFactor = MTLBlendFactorOne;
-    color.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    color.destinationRGBBlendFactor = additive ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
+    color.sourceAlphaBlendFactor = additive ? MTLBlendFactorZero : MTLBlendFactorOne;
+    color.destinationAlphaBlendFactor = additive ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
     descriptor.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
     id<MTLRenderPipelineState> pipeline = [_device newRenderPipelineStateWithDescriptor:descriptor error:error];
     if (!pipeline) return NO;
-    MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
-    depth.depthCompareFunction = MTLCompareFunctionLessEqual;
-    depth.depthWriteEnabled = NO;
-    id<MTLDepthStencilState> state = [_device newDepthStencilStateWithDescriptor:depth];
-    if (!state) {
-        if (error) *error = worldError(@"Cannot allocate blended World3D depth state");
-        return NO;
+    if (!_blendDepthState) {
+        MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
+        depth.depthCompareFunction = MTLCompareFunctionLessEqual;
+        depth.depthWriteEnabled = NO;
+        _blendDepthState = [_device newDepthStencilStateWithDescriptor:depth];
+        if (!_blendDepthState) {
+            if (error) *error = worldError(@"Cannot allocate blended World3D depth state");
+            return NO;
+        }
     }
-    _blendPipeline = pipeline;
-    _blendDepthState = state;
+    if (additive) _additivePipeline = pipeline;
+    else _blendPipeline = pipeline;
     return YES;
 }
 
@@ -226,10 +230,25 @@ static vector_float4 direction(const float value[3]) {
     return next;
 }
 - (BOOL)encode:(const EgretDecoded3D *)world delta:(BOOL)delta streamed:(BOOL)streamed retainHidden:(BOOL)retainHidden
-         mixed:(BOOL)mixed decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
+         mixed:(BOOL)mixed composable:(BOOL)composable decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages
      dataPages:(NSDictionary<NSNumber *,id<MTLTexture>> *)dataPages clear:(MTLClearColor)clear error:(NSError **)error {
-    if (mixed && ![self prepareBlendPipeline:error]) return NO;
+    if ((mixed || composable) && ![self prepareBlendPipeline:NO error:error]) return NO;
+    if (composable && !_additivePipeline) {
+        // Lazily prepare this additional pipeline before starting a render pass.
+        for (size_t i=0; i<world->draw_count; ++i) {
+            float cutoff = 0;
+            int32_t modes = egret_world3d_get_material_modes(decoder,i,&cutoff);
+            if (modes < 0) {
+                if (error) *error = worldError(@"Missing composable World3D material descriptor");
+                return NO;
+            }
+            if (modes & 4) {
+                if (![self prepareBlendPipeline:YES error:error]) return NO;
+                break;
+            }
+        }
+    }
     if (!_depth || _depth.width != target.width || _depth.height != target.height) {
         MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
              width:target.width height:target.height mipmapped:NO];
@@ -302,26 +321,36 @@ static vector_float4 direction(const float value[3]) {
     params.sky = direction(world->sky);
     params.ground = direction(world->ground);
     params.ambient = direction(world->ambient);
-    BOOL paletteBound = NO, blending = NO;
+    BOOL paletteBound = NO;
+    int blendMode = 0;
     const float *lastPose = NULL;
     size_t lastCount = 0;
     for (size_t i = 0; i < world->draw_count; i++) {
         const EgretDraw3D *draw = &world->draws[i];
         float opacity = 1;
-        int32_t blend = mixed ? egret_world3d_get_blend(decoder,i,&opacity) : 0;
+        int32_t blend = (mixed || composable) ? egret_world3d_get_blend(decoder,i,&opacity) : 0;
         if (blend < 0) {
             [encoder endEncoding];
-            if (error) *error = worldError(@"Missing mixed World3D blend descriptor");
+            if (error) *error = worldError(@"Missing World3D blend descriptor");
             return NO;
         }
-        if ((blend == 1) != blending) {
-            // Preserve the decoded order. Opaque instances fill depth; ordinary
-            // transparent draws test it but never prevent a farther layer blending.
-            blending = blend == 1;
-            [encoder setRenderPipelineState:(blending ? _blendPipeline : _pipeline)];
-            [encoder setDepthStencilState:(blending ? _blendDepthState : _depthState)];
+        params.alphaCutoff = 0;
+        int32_t modes = composable ? egret_world3d_get_material_modes(decoder,i,&params.alphaCutoff) : 0;
+        if (modes < 0) {
+            [encoder endEncoding];
+            if (error) *error = worldError(@"Missing composable World3D material descriptor");
+            return NO;
         }
-        params.blendOpacity = blending ? opacity : -1;
+        params.materialModes = (uint32_t)modes;
+        int nextBlend = blend ? ((modes & 4) ? 2 : 1) : 0;
+        if (nextBlend != blendMode) {
+            // Preserve painter order, including switches between the two
+            // transparent modes. Surviving cutout fragments still write depth.
+            blendMode = nextBlend;
+            [encoder setRenderPipelineState:(blendMode == 2 ? _additivePipeline : blendMode == 1 ? _blendPipeline : _pipeline)];
+            [encoder setDepthStencilState:(blendMode ? _blendDepthState : _depthState)];
+        }
+        params.blendOpacity = blendMode ? opacity : -1;
         EgretMetalMesh *mesh = next[@(draw->geometry)];
         const EgretMaterial3D *m = egret_world3d_get_material(decoder,i);
         params.tint = m->vertex_colors;

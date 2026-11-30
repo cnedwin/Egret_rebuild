@@ -228,7 +228,7 @@ impl EgretRenderer {
 
     unsafe fn draw(&mut self, bytes: &[u8], width: u32, height: u32, portable: bool) -> i32 {
         let mut instance_rows = BTreeMap::new();
-        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA")) {
+        let world = if matches!(bytes.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) {
             let Some(mut scene) = crate::world_frame::WorldFrame::parse(bytes) else { return INVALID; };
             let world = self.project.as_ref().and_then(|p| p.world.as_ref());
             let inherit = scene.batches.is_none() || scene.base.is_some();
@@ -250,7 +250,7 @@ impl EgretRenderer {
                 if (scene.format == crate::world_frame::SKIN_MAGIC || scene.batches.is_some()) &&
                     !scene.valid_palettes(mesh_joints) { return INVALID; }
             }
-            if matches!(scene.format,crate::world_frame::INSTANCED_MAGIC|crate::world_frame::MIXED_MAGIC) {
+            if matches!(scene.format,crate::world_frame::INSTANCED_MAGIC|crate::world_frame::MIXED_MAGIC|crate::world_frame::COMPOSABLE_MAGIC) {
                 let empty=BTreeMap::new();
                 // Geometry and instances must share the same confirmed predecessor.
                 // Resolve and validate every active lane before allocating GPU names.
@@ -505,6 +505,14 @@ pub unsafe extern "C" fn egret_renderer_draw_portable_mixed_resident(
     draw_packet(ptr,bytes,length,width,height,DrawProfile::PortableMixedResident)
 }
 
+/// E3DB opt-in entry for portable hosts; older portable entries refuse the new protocol.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_draw_portable_composable_resident(
+    ptr:*mut EgretRenderer, bytes:*const u8, length:usize, width:u32, height:u32,
+) -> i32 {
+    draw_packet(ptr,bytes,length,width,height,DrawProfile::PortableComposableResident)
+}
+
 /// Release only uploads from an interrupted VM-to-GPU transaction.
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_discard_world_batches(renderer: *mut EgretRenderer) {
@@ -512,9 +520,9 @@ pub unsafe extern "C" fn egret_renderer_discard_world_batches(renderer: *mut Egr
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum DrawProfile { Android, PortableFull, PortableResident, PortableMixedResident }
+enum DrawProfile { Android, PortableFull, PortableResident, PortableMixedResident, PortableComposableResident }
 impl DrawProfile {
-    fn resident(self)->bool { matches!(self,Self::PortableResident|Self::PortableMixedResident) }
+    fn resident(self)->bool { matches!(self,Self::PortableResident|Self::PortableMixedResident|Self::PortableComposableResident) }
 }
 
 unsafe fn draw_packet(
@@ -539,7 +547,8 @@ unsafe fn draw_packet(
         let allowed = match frame.get(..4) {
             Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
             Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D9") => profile.resident(),
-            Some(b"E3DA") => profile==DrawProfile::PortableMixedResident,
+            Some(b"E3DA") => matches!(profile, DrawProfile::PortableMixedResident | DrawProfile::PortableComposableResident),
+            Some(b"E3DB") => profile==DrawProfile::PortableComposableResident,
             _ => false,
         };
         if !allowed { renderer.world_uploads.clear(); return INVALID; }
@@ -553,9 +562,9 @@ unsafe fn draw_packet(
         // No framebuffer clear, draw, resolve or predecessor publication for a batch.
         return 0;
     }
-    let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9") || frame.starts_with(b"E3DA");
+    let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9") || frame.starts_with(b"E3DA") || frame.starts_with(b"E3DB");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
     if resident && result != 0 {
         renderer.world_uploads.clear();
@@ -567,7 +576,7 @@ unsafe fn draw_packet(
     if let Some(project) = &mut renderer.project {
         if result != 0 {
             if let Some(world) = &mut project.world { world.confirmed = None; }
-        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA")) {
+        } else if !matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) {
             if let Some(retired) = project.world.take() { retired.destroy(); }
         }
     }

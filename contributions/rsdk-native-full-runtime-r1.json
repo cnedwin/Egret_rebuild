@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable.mjs",
+      "originRole": "First-party composable extension of existing authenticated FPS fixture; original procedural texture, Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-main.mjs",
+      "originRole": "First-party Android entry for composable FPS comparison; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-composable.test.mjs",
+      "originRole": "First-party protocol, shared capability, automatic instance and recovery regressions; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/composable-metal-fixtures.mjs",
+      "originRole": "First-party original device-independent E3DB analytical pixel and recovery fixture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-full-runtime.md",
+      "originRole": "First-party English implementation contract and roadmap; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-full-runtime.md",
+      "originRole": "First-party Chinese implementation contract and roadmap; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-full-runtime-r1-20261130.json",
+      "originRole": "Sanitized scoped actual Windows hardware and Fold7 native and browser evidence with package identity and explicit platform limitations."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-full-runtime.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-full-runtime.md"
+    }
+  ]
+}

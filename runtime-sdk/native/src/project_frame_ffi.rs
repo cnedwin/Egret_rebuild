@@ -49,7 +49,7 @@ pub struct EgretEffect2D {
 #[derive(Default)]
 pub struct EgretProjectFrame2D {
     logical_size: [f32; 2],
-    clear_rgba: [u8; 4],
+    pub(crate) clear_rgba: [u8; 4],
     auxiliary_count: u32,
     vertices: *const Vertex,
     lights: *const [f32; 4],
@@ -58,7 +58,7 @@ pub struct EgretProjectFrame2D {
     effects: *const EgretEffect2D,
     vertex_count: usize,
     index_count: usize,
-    command_count: usize,
+    pub(crate) command_count: usize,
     effect_count: usize,
 }
 
@@ -129,7 +129,22 @@ pub unsafe extern "C" fn egret_frame2d_decode_project(
         return 1;
     }
     let bytes = slice::from_raw_parts(packet, length);
-    if &bytes[..4] == b"EGR1" || bytes[16] != 255 { return 1; }
+    decode_project(state, bytes, width, height, false, output)
+}
+
+/// A world overlay shares the frame buffers and target budget with standalone
+/// project rendering, but loads the existing world color instead of clearing it.
+pub(crate) fn decode_project(
+    state: &mut EgretFrame2D, bytes: &[u8], width: u32, height: u32,
+    world_overlay: bool, output: &mut EgretProjectFrame2D,
+) -> i32 {
+    *output = EgretProjectFrame2D::default();
+    if !(frame::HEADER_BYTES..=frame::MAX_FRAME_BYTES).contains(&bytes.len())
+        || !(1..=frame::MAX_DIMENSION).contains(&width)
+        || !(1..=frame::MAX_DIMENSION).contains(&height)
+        || &bytes[..4] == b"EGR1" || bytes[16] != if world_overlay { 0 } else { 255 } {
+        return 1;
+    }
     let project = &mut state.project;
     let header = match frame::prepare_lit_frame(bytes, &state.pages, &mut state.vertices,
         &mut state.batches, &mut project.indices, &mut project.lights) {
@@ -138,7 +153,7 @@ pub unsafe extern "C" fn egret_frame2d_decode_project(
     };
     let physical = [width, height];
     let Some((required, _)) = project_target_budget::capacity_with_shadow(
-        physical, false, 0, &header.effects, &state.batches,
+        physical, world_overlay, 0, &header.effects, &state.batches,
     ) else { return 1; };
     project.commands.clear();
     project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));

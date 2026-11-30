@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createWorldProjectEncoder } from './world3d-frame.mjs';
 import { createPortableFragmentRegistry } from './world3d-custom-fragment.mjs';
-import { INSTANCE_MAGIC,MIXED_MAGIC } from './world3d-instances.mjs';
+import { INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC } from './world3d-instances.mjs';
 export { loadPortableGlb } from './portable-model.mjs';
 
 const SOLID_FRAME = 0x31443345;
@@ -14,7 +14,14 @@ const STREAM_FRAME = 0x37443345, EFFECT_STREAM_FRAME = 0x38443345;
 const PORTABLE_HUD = 0x32524745;
 
 /** Opt in per game. A 2D-only bundle never needs to import the World3D renderer. */
-export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false } = {}) {
+export function createPortableWorld3D(currentView, { skinning = false, residentGeometry = false, streamGeometry = false, advancedWorld3D = false, transparentMaterials = false, customFragmentPrograms, planarReflection = false, instancing = false, composableWorld3D = false } = {}) {
+  if (typeof instancing!=='boolean' || typeof transparentMaterials!=='boolean') throw new TypeError('Expected boolean world material options');
+  if (typeof composableWorld3D!=='boolean') throw new TypeError('Expected boolean composableWorld3D option');
+  if (composableWorld3D) {
+    if (!residentGeometry || !streamGeometry || advancedWorld3D || customFragmentPrograms!==undefined || planarReflection)
+      throw new TypeError('composable World3D requires resident streamed geometry without advanced effects');
+    instancing=true;transparentMaterials=true;
+  }
   if (typeof currentView !== 'function') throw new TypeError('Expected a portable World3D view callback');
   if (typeof skinning !== 'boolean') throw new TypeError('Expected a boolean portable skinning option');
   if (typeof residentGeometry !== 'boolean') throw new TypeError('Expected a boolean residentGeometry option');
@@ -22,12 +29,12 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('instancing requires both residentGeometry and streamGeometry');
   if (typeof advancedWorld3D !== 'boolean') throw new TypeError('Expected a boolean advancedWorld3D option');
   if (typeof transparentMaterials !== 'boolean') throw new TypeError('Expected a boolean transparentMaterials option');
-  const mixedMaterials = instancing && transparentMaterials;
+  const mixedMaterials = !composableWorld3D && instancing && transparentMaterials;
   if (mixedMaterials && (advancedWorld3D || skinning || customFragmentPrograms!==undefined || planarReflection))
     throw new TypeError('mixed materials require simple rigid lighting without advanced lighting or effects');
   if (instancing && (customFragmentPrograms!==undefined || planarReflection))
     throw new TypeError('instancing requires the separate profile without custom fragments or planar reflection');
-  if (!mixedMaterials && transparentMaterials && !(advancedWorld3D && residentGeometry && streamGeometry))
+  if (!composableWorld3D && !mixedMaterials && transparentMaterials && !(advancedWorld3D && residentGeometry && streamGeometry))
     throw new TypeError('transparentMaterials requires advancedWorld3D, residentGeometry and streamGeometry');
   if (typeof streamGeometry !== 'boolean' || (streamGeometry && !(residentGeometry && (skinning || advancedWorld3D || instancing))))
     throw new TypeError('streamGeometry requires both residentGeometry and one of skinning, advancedWorld3D or instancing');
@@ -37,12 +44,13 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     throw new TypeError('customFragmentPrograms requires advancedWorld3D, residentGeometry and streamGeometry');
   const customRegistry=customFragmentPrograms===undefined ? undefined : createPortableFragmentRegistry(customFragmentPrograms);
   const compose = createWorldProjectEncoder({portableSkin:skinning && !advancedWorld3D, allowStreaming:streamGeometry,
-    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection,allowInstancing:instancing});
+    advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection,allowInstancing:instancing,composable:composableWorld3D});
   let recoverable = false, streamed = false;
   return Object.freeze({
     ...(skinning && {skinning:true}),
     ...(instancing && {instancing:true}),
     ...(mixedMaterials && {mixedMaterials:true}),
+    ...(composableWorld3D && {composableWorld3D:true}),
     ...(advancedWorld3D && {advancedWorld3D:true}),
     ...(customRegistry && {customFragmentPrograms:true}),
     ...(planarReflection && {planarReflection:true}),
@@ -52,7 +60,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
       recoverable = false;
       streamed = false;
       const magic = hud instanceof Uint8Array && hud.byteLength >= 24 && new DataView(hud.buffer,hud.byteOffset,4).getUint32(0,true);
-      if (magic !== PORTABLE_HUD && !(advancedWorld3D && [0x33524745,0x34524745,0x35524745,0x36524745].includes(magic)))
+      if (magic !== PORTABLE_HUD && !((advancedWorld3D || composableWorld3D) && [0x33524745,0x34524745,0x35524745,0x36524745].includes(magic)))
         throw new RangeError('Portable World3D requires a transparent EGR2 HUD (or an advanced opt-in)');
       // Only a host that confirms the previous draw in this device generation
       // may reference its geometry. A legacy host still receives full frames.
@@ -61,7 +69,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
       const format = header.getUint32(0, true);
       const delta = residentGeometry && (format === SOLID_DELTA || format === TEXTURED_DELTA || ((skinning || advancedWorld3D) && format === SKINNED_DELTA));
       const full = format === SOLID_FRAME || format === TEXTURED_FRAME || ((skinning || advancedWorld3D) && format === SKINNED_FRAME);
-      const stream = streamGeometry && format === (instancing ? (mixedMaterials ? MIXED_MAGIC : INSTANCE_MAGIC) : (customRegistry || planarReflection) ? EFFECT_STREAM_FRAME : STREAM_FRAME);
+      const stream = streamGeometry && format === (composableWorld3D ? COMPOSABLE_MAGIC : instancing ? (mixedMaterials ? MIXED_MAGIC : INSTANCE_MAGIC) : (customRegistry || planarReflection) ? EFFECT_STREAM_FRAME : STREAM_FRAME);
       if ((!full && !delta && !stream) || (!advancedWorld3D && header.getUint32(16, true) >>> 16))
         throw new RangeError(instancing ? 'Portable World3D instancing requires its declared streamed profile without unadmitted lighting'
           : 'Portable World3D accepts full static E3D1/E3D2, opt-in E3D5 skinning and their acknowledged deltas, without extended lighting');

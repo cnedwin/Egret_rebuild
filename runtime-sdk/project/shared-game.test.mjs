@@ -271,3 +271,33 @@ test('native adapter opts into additional capabilities only when its host admitt
   await game.close();
   assert.equal(closed,2);
 });
+
+test('composable shared games refuse legacy capability before factory and retire their native encoder', async()=>{
+  let opened=0,closed=0;
+  const definition=defineSharedGame({width:8,height:8,requires:['world3d','world3d.composable'],create({scope}){
+    opened++;
+    const scene=scope.use(new Scene3D()),camera=createPerspectiveCamera3D({near:.1,far:10,fov:60});
+    scene.addChild(camera);
+    return {world3D:()=>({scene,camera}),close(){closed++;}};
+  }});
+  const options={world3D:{kind:'native',compose:view=>createPortableWorld3D(view,{
+    composableWorld3D:true,residentGeometry:true,streamGeometry:true
+  })}};
+  const older=['world3d','world3d.instancing','world3d.residentGeometry','world3d.streamGeometry','world3d.mixedMaterials'];
+  await assert.rejects(openSharedGame(definition,host(undefined,{sharedGameCapabilities:older}),options),{
+    code:'SHARED_GAME_CAPABILITY_MISSING',missing:['world3d.composable']
+  });
+  assert.equal(opened,0);
+  const newer=[...older,'world3d.composable'];
+  const session=await openSharedGame(definition,host(undefined,{sharedGameCapabilities:newer}),options);
+  const adapter=session.world3D;
+  assert.equal(adapter.composableWorld3D,true);
+  const hud=new Uint8Array(24),header=new DataView(hud.buffer);
+  [0x32524745,0,8,8,0,0].forEach((word,i)=>header.setUint32(i*4,word,true));
+  const packet=adapter.encode(hud,new Map(),1,-1);
+  assert.equal(new DataView(packet.buffer).getUint32(0,true),0x42443345);
+  assert.equal(new DataView(adapter.recover(1,0).buffer).getUint32(0,true),0x42443345);
+  await session.close();
+  assert.throws(()=>adapter.recover(1,0),/closed/);
+  assert.equal(opened,1);assert.equal(closed,1);
+});

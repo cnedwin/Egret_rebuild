@@ -19,6 +19,7 @@
       streamed:(BOOL)streamed
   retainHidden:(BOOL)retainHidden
          mixed:(BOOL)mixed
+    composable:(BOOL)composable
        decoder:(const EgretWorld3D *)decoder
         target:(id<MTLTexture>)target
        command:(id<MTLCommandBuffer>)command

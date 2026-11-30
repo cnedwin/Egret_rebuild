@@ -214,3 +214,30 @@ test('moving square reads its saved position before creating an engine owner',as
   });
   await assert.rejects(openMovingSquare(host),error => error===failure);
 });
+
+// The new frame profile requires its own host negotiation. A legacy E3DA host
+// must not receive composable packets simply because it supports instances.
+test('iOS exposes composable World3D only after the native capability handshake',async () => {
+  const bridge={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1};
+  for(const [version,expect] of [[undefined,false],[0,false],[1.5,false],[1,true],[2,true]]) {
+    let caps;
+    const scene=createIosScene({...bridge,...(version!==undefined && {worldComposableVersion:()=>version})},
+      async host => {
+        caps=host.sharedGameCapabilities;
+        return {width:80,height:60,pages:[],capture(){},close(){}};
+      });
+    await scene.start();
+    assert.equal(caps.includes('world3d.composable'),expect,'native composable revision '+version);
+    await scene.close();
+  }
+  for(const legacy of [{worldInstancingVersion:()=>0},{worldMixedMaterialsVersion:()=>0}]) {
+    let caps;
+    const scene=createIosScene({...bridge,...legacy,worldComposableVersion:()=>1},async host=>{
+      caps=host.sharedGameCapabilities;
+      return {width:80,height:60,pages:[],capture(){},close(){}};
+    });
+    await scene.start();
+    assert.equal(caps.includes('world3d.composable'),false);
+    await scene.close();
+  }
+});

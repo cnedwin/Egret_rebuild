@@ -4,7 +4,7 @@ import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 import { planWorldLighting } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
-import {INSTANCE_MAGIC,MIXED_MAGIC,INSTANCE_DRAW,createInstancePlanner,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
+import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
 
 // Full packets are self-contained checkpoints. Deltas carry the complete draw list
 // and only reference geometry retained by the acknowledged draw in the same device epoch.
@@ -143,10 +143,10 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable) {
   if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
-  if (mesh instanceof InstancedMesh3D && (m.alphaMode !== 'opaque' || m.shader || m.reflectionMap || mesh.skeleton))
+  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask')) || m.shader || m.reflectionMap || mesh.skeleton))
     reject('unsupported instanced material or skinning combination');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
     reject('skinned mesh missing joint or weight attributes');
@@ -154,15 +154,20 @@ function supportedDraw({ mesh, material: m, geometry, start, count }, allowTrans
   if (m.normalMap && geometry.getAttribute('tangent')) reject('authored tangents with a normal map');
   if (m.vertexColors && !geometry.getAttribute('color')) reject('missing vertex color attribute');
   const blended=m.alphaMode === 'blend';
+  const mask=composable && m.alphaMode === 'mask';
+  if (mask && (!Number.isFinite(m.alphaCutoff) || m.alphaCutoff<0 || m.alphaCutoff>1 || m.opacity!==1 || !m.depthWrite))
+    reject('unsupported alpha mask material');
+  if (composable && m.shading==='unlit' && (m.normalMap || m.metallicRoughnessMap || m.emissive.some(x=>x!==0)))
+    reject('unlit material requires base-color inputs');
   if (blended && (!allowTransparent || m.depthWrite || mesh.castShadow ||
       !Number.isFinite(m.opacity) || m.opacity<0 || m.opacity>1 || m.softness))
     reject('unsupported transparent Standard material (requires opt-in, depth-write off and castShadow=false)');
   if (
-    m.shading !== 'standard' ||
+    (m.shading !== 'standard' && !(composable && m.shading==='unlit')) ||
     (m.side !== 'front' && m.side !== 'double') ||
-    (!blended && (m.alphaMode !== 'opaque' || m.opacity !== 1 || !m.depthWrite)) ||
+    (!blended && !mask && (m.alphaMode !== 'opaque' || m.opacity !== 1 || !m.depthWrite)) ||
     !m.depthTest ||
-    m.blending !== 'normal' ||
+    (m.blending !== 'normal' && !(composable && blended && m.blending==='additive')) ||
     !m.toneMapped ||
     m.flatShading ||
     m.wireframe ||
@@ -228,14 +233,16 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false } = {}) {
-  const mixed = allowInstancing && allowTransparent;
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false } = {}) {
+  if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || allowReflection))
+    reject('composable frame requires resident instance and material lanes without advanced effects');
+  const mixed = !composable && allowInstancing && allowTransparent;
   // A distinct wire profile lets old native decoders keep E3D9 opaque-only.
   if (mixed && (advancedStream || portableSkin || customRegistry || allowReflection || !allowStreaming))
     reject('mixed materials require the simple rigid streamed profile without advanced lighting or effects');
   if (allowInstancing && (!allowStreaming || customRegistry || allowReflection))
     reject('instancing requires its explicit streamed profile without custom fragments or planar reflection');
-  if (!mixed && allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
+  if (!composable && !mixed && allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
     reject('transparent materials require the advanced streamed profile');
   if (customRegistry && (!advancedStream || !allowStreaming || portableSkin))
     reject('custom fragment materials require the advanced streamed profile');
@@ -244,11 +251,12 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const effectProfile=Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
   const instances=allowInstancing ? createInstancePlanner() : undefined;
-  const streamFormat=allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
+  const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
-  // Explicit instance groups are opt-in; do not change ordinary draw ordering via automatic folding.
-  list.autoInstanceThreshold = 0;
+  // New composable frames reuse the browser collector's bounded automatic batches.
+  // Legacy profiles preserve their explicit-group behavior.
+  list.autoInstanceThreshold = composable ? 8 : 0;
   let previous;
   let trimRequested = false;
   function encode({ scene, camera, shadows, reflection }, hud, pages, epoch, previousFrameId, dataPages = pages) {
@@ -300,10 +308,10 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
     let reflectionState=reflected?.state;
     let auxiliary = lighting, lightingBytes = lighting?.byteLength ?? 0;
-    if (mixed && lightingBytes) reject('mixed materials require simple lighting without an advanced envelope');
+    if ((mixed || composable) && lightingBytes) reject('mixed/composable materials require simple lighting without an advanced envelope');
     const streamedMaterials = portableSkin && items.some(({ material }) => material.vertexColors ||
       material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
-    if (portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
+    if (!composable && portableSkin && (lightingBytes || (streamedMaterials && !allowStreaming)))
       reject('portable skin profile supports base-color materials and simple lighting');
     // The opt-in general GLES profile can use the same skin-width geometry batches even for rigid meshes.
     const retainStream = (portableSkin || advancedStream || allowInstancing) && allowStreaming;
@@ -339,7 +347,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing);
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)
@@ -472,8 +480,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         // v8 reserves flag bit 2 for normal blending and high 24 bits for
         // UNORM opacity in E3D7/E3D8 and the independently admitted E3DA.
         // Existing opaque draws keep their bytes.
-        const alpha = item.material.alphaMode==='blend' ? 4 | (Math.round(item.material.opacity * 0xffffff) << 8) : 0;
-        v.setUint32(offset + 92, (item.material.side === 'double' ? 1 : 0) | (item.material.vertexColors ? 2 : 0) | alpha, true);
+        const m=item.material;
+        const alpha = m.alphaMode==='blend' ? 4 | (Math.round(m.opacity * 0xffffff) << 8) :
+          composable && m.alphaMode==='mask' ? 8 | (Math.round(m.alphaCutoff*0xffffff)<<8) : 0;
+        const modes=composable ? (m.shading==='unlit'?16:0)|(m.blending==='additive'?32:0) : 0;
+        v.setUint32(offset + 92, (m.side === 'double' ? 1 : 0) | (m.vertexColors ? 2 : 0) | alpha | modes, true);
       }
       if (skinFormat) {
         v.setUint32(offset + 96, texturePage(item.material.metallicRoughnessMap, item.geometry, dataPages, 'linear'), true);

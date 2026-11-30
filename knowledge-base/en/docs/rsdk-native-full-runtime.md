@@ -1,0 +1,60 @@
+# RSDK Native Full Runtime
+
+[简体中文](../../Cns/docs/rsdk-native-full-runtime.md)
+
+Native games should retain the gameplay and image quality of the shared Egret 7 project. Native renderers are not required to reproduce arbitrary browser globals. Compare image quality, interaction, memory, frame pacing and power on the same device before claiming a native advantage.
+
+## Delivery order
+
+| Package | Deliverable | Dependency |
+| --- | --- | --- |
+| R1 | Composable resident frame, high-frequency material modes, ordinary skin palettes and advanced HUD | E3DA baseline |
+| R2 | Textured PBR, dynamic lights, fog, shadows and skinning in the same scene | R1 |
+| R3 | Native paragraph text, complex UI, animation, clipping, effects and platform editing | R1; parallel with R2 |
+| R4 | HDR, environment lighting, particles, post-processing, reflections and explicit portable shader contracts | R2 and relevant R3 composition |
+| R5 | Shared lifecycle, host services, resource loading and release packaging | R1; staged alongside R2–R4 |
+| R6 | Residency/copy reductions, compressed resources, asynchronous preparation, pacing and measured quality tiers | Qualified preceding slices |
+
+This is a delivery plan, not a current availability table. Platform and device evidence is version-specific; source admission, compilation, simulator, host GPU and physical phone results are distinct.
+
+## R1: composable resident frame
+
+E3DB reuses the bounded E3DA streamed geometry and instance lanes, independent palette data, ordered draw list and transparent HUD. It does not introduce a new protocol for each material combination. E3D1–E3DA retain their previous admission rules and native ABI.
+
+Opt in explicitly with:
+
+```js
+createPortableWorld3D(currentView, {
+  composableWorld3D: true,
+  residentGeometry: true,
+  streamGeometry: true,
+  skinning: true
+});
+```
+
+The composable option admits instance and ordinary transparency lanes. Skinning remains an explicit opt-in for ordinary skinned meshes; skinned instanced groups and transparent instances are not admitted. Declare `world3d.composable` for a shared game and only require other capabilities it uses. Native binaries independently advertise version 1; legacy binaries refuse this format. A capability report describes the source exporter rather than proving installed GPU behavior.
+
+This slice enables Standard and base-color Unlit, opaque and cutout (opacity 1), normal and additive transparent draws (depth write off, no shadow casting), automatic rigid instance grouping, and the existing EGR2–EGR6 HUD forms. Keep the existing material and texture restrictions, 2 MiB per geometry packet, 16 MiB resident geometry, 64 groups and existing active-row budgets. Advanced lighting and FX sections, alpha mask HUD effects beyond the existing 2D forms, arbitrary browser APIs and full three-platform visual parity remain future work.
+
+The draw table retains its 132-byte record. At offset 92, low flags are double side (1), vertex color (2), blend (4), alpha mask (8), unlit (16), additive (32). The high unsigned 24 bits describe cutout cutoff or blend opacity, exclusive; reserved bits and incompatible mode combinations refuse. Opaque/cutout draw before sorted transparent draws. Cutout discards using base-color/vertex alpha; ordinary transparent draws keep depth testing and do not write depth. Additive uses source-alpha plus destination color while preserving destination alpha.
+
+Same-tick retry and device recovery reconstruct immutable geometry, palette, material and instance snapshots. Only an acknowledged predecessor of the same generation can reference geometry or deltas. Three hardware backends should use their established per-device capabilities and resource ownership, without silently downgrading a rejected feature.
+
+## Reproduction and status
+
+The programmatic tests cover protocol admission, old profile refusal, instance deltas, automatic grouping and exact recovery. The composed FPS fixture uses the same pinned original assets and placement preparation, with original procedural cutout/additive additions:
+
+```sh
+node --test runtime-sdk/project/world3d-composable.test.mjs runtime-sdk/project/world3d-mixed-materials.test.mjs
+node runtime-sdk/examples/mixed-fps/prepare.mjs <pinned-FPS-directory> <new-project> --composable
+```
+
+Build with the existing native exporters and the shared browser reference. Device results and remaining gaps are recorded separately from the plan.
+
+### Scoped hardware results (2026-11-30)
+
+[Device record](../../../verification/devices/rsdk-native-full-runtime-r1-20261130.json). RTX 5090 Laptop ANGLE D3D11 GLES3 presented the three actual E3DB material/HUD states: nine analytical probes differ by at most one channel value; both EGR6 and EGR2 recovery are pixel-exact. The original two-bone pennant plus instances matches the ordinary reference pixel-for-pixel at both poses; bone-only updates upload no geometry batches or instance rows. Seven E3DA compatibility states also passed.
+
+The prepared FPS fixture keeps 189,652 triangles and six world draws. On Fold7 (Android 17, trimmed V8 GLES3 Release APK), cutout interaction changes 33,607 of 1,616,240 compared pixels; automatic versus explicit grouping, background recovery and reopen have zero differences. Camera and cutout-only changes do not re-upload geometry or instance rows. Short submission-interval p95 is 8.590–9.792 ms across the sampled states (180 samples after 30 warmup), not a controlled browser/native performance comparison. Desktop hardware WebGL2 and WebGPU both pass the same cutout, grouping and reopen route.
+
+Neither physical iPhone nor physical HarmonyOS has been qualified for this R1 frame in this record; no complete native parity or sustained power claim is made.

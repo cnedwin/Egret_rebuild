@@ -7,8 +7,9 @@ uniform vec3 albedo;
 in highp vec2 uv;
 uniform highp sampler2D baseMap;
 uniform bool hasMap;
-// Negative means opaque: only blended draws consume texture and vertex alpha.
+// Negative opacity means an opaque or cutout draw. A nonnegative cutoff consumes texture and vertex alpha.
 uniform float blendOpacity;
+uniform vec2 materialMode; // alpha cutoff (-1 disables), unlit (0 or 1)
 uniform mat4 viewProjection;
 uniform bool egretMirrorPass;
 uniform vec2 egretReflection;
@@ -101,11 +102,16 @@ void main() {
     if (hasMetalRough) factors *= texture(metalRoughMap, uv).gb;
     if (hasNormal) n = mappedNormal(n);
 #endif
+    // Cutout fragments do not write either color or depth. Instance and vertex tint alpha are included.
+    if (materialMode.x >= 0.0 && alpha < materialMode.x) discard;
     vec3 v = normalize(eye - worldPosition);
     float roughness = clamp(factors.x, 0.045, 1.0);
     float metallic = factors.y;
     vec3 diffuse = base * (1.0 - metallic);
-    vec3 result = diffuse * (ambient + mix(ground, sky, n.y * 0.5 + 0.5));
+    vec3 result = base;
+    // Unlit shares the same base-color, emission and output mapping as the browser.
+    if (materialMode.y < 0.5) {
+    result = diffuse * (ambient + mix(ground, sky, n.y * 0.5 + 0.5));
     vec3 moon = directLight(base, diffuse, roughness, metallic, n, v, toSun, sun);
 #ifdef EGRET_LIT_FRAME
     result += moon * moonVisibility(n);
@@ -120,6 +126,7 @@ void main() {
 #else
     result += moon;
 #endif
+    }
 #ifdef EGRET_SKIN_FRAME
     result += emissive;
 #endif

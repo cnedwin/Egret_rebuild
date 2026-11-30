@@ -323,6 +323,7 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @V8Function public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @V8Function public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }
+        @V8Function public int worldComposableVersion() { return PlayerGpu.worldComposableVersion(); }
         @V8Function public void releasePage(int id) { pages.release(id); }
         @V8Function public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @V8Function public void hostCancel(int id) { owner.hostServices.cancel(id); }
