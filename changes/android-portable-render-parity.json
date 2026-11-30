@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "body": "Enable shared advanced 2D and opt-in World3D on compatible Android AARs, reuse low-level raster and immutable image pages, and route owned native editor/provider requests without changing older EGR2 games.",
+    "title": "Complete the Android portable rendering and editor bridge"
+  },
+  "zh": {
+    "body": "在兼容 Android AAR 上启用共用高级 2D 和主动启用 World3D，复用底层栅格与不可变图页，接通原生编辑及宿主服务请求，不改变旧 EGR2 游戏。",
+    "title": "完善 Android 便携渲染与编辑桥"
+  }
+}

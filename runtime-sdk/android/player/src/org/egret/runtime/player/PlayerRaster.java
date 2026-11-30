@@ -9,9 +9,11 @@ import android.graphics.ColorSpace;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.media.ExifInterface;
 import android.os.Build;
 import android.util.Base64;
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.text.BreakIterator;
 import java.util.Locale;
@@ -23,6 +25,8 @@ import org.json.JSONObject;
 final class PlayerRaster {
     private final ProjectAssets assets;
     private static final int MAX_PIXELS = 1024 * 1024;
+    private static final int MAX_IMAGE_PIXELS = 4 * MAX_PIXELS;
+    private static final int MAX_IMAGE_BYTES = 16 * 1024 * 1024;
     private static final int MAX_RUNS = 256;
 
     PlayerRaster(ProjectAssets assets) { this.assets = assets; }
@@ -52,6 +56,56 @@ final class PlayerRaster {
         } catch (IOException | JSONException | IllegalArgumentException error) {
             return "{\"error\":" + JSONObject.quote(error.toString()) + "}";
         }
+    }
+
+    // Keep the much larger standalone image budget separate from the ordinary
+    // raster job limit. Both script hosts receive exactly the same straight RGBA.
+    String decodeImage(String encoded) {
+        try {
+            if (encoded == null || encoded.isEmpty() || encoded.length() > (MAX_IMAGE_BYTES + 2) / 3 * 4)
+                throw new IOException("Invalid encoded image size");
+            byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
+            if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) throw new IOException("Invalid encoded image size");
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            int width = options.outWidth, height = options.outHeight;
+            String format = options.outMimeType;
+            // PNG and JPEG are the shared portable formats. Android also
+            // accepts stationary WebP through its platform image decoder.
+            if (!("image/png".equals(format) || "image/jpeg".equals(format) || "image/webp".equals(format)) ||
+                    width < 1 || height < 1 || width > 4096 || height > 4096 ||
+                    (long) width * height > MAX_IMAGE_PIXELS)
+                throw new IOException("Unsupported portable image size or format");
+            if (!completeImage(bytes, format)) throw new IOException("Incomplete portable image");
+            int orientation = ExifInterface.ORIENTATION_NORMAL;
+            if ("image/jpeg".equals(format)) {
+                ExifInterface exif = new ExifInterface(new ByteArrayInputStream(bytes));
+                orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                if (orientation < 1 || orientation > 8) orientation = ExifInterface.ORIENTATION_NORMAL;
+            }
+            return decode(bytes, options, "portable image", orientation);
+        } catch (IOException | IllegalArgumentException error) {
+            return "{\"error\":" + JSONObject.quote(error.toString()) + "}";
+        }
+    }
+
+    private static boolean completeImage(byte[] bytes, String format) {
+        int n = bytes.length;
+        if ("image/jpeg".equals(format))
+            return n >= 4 && (bytes[0] & 255) == 255 && (bytes[1] & 255) == 216 &&
+                    (bytes[n-2] & 255) == 255 && (bytes[n-1] & 255) == 217;
+        if ("image/png".equals(format)) {
+            byte[] end = {0,0,0,0,73,69,78,68,(byte)174,66,96,(byte)130};
+            if (n < 20) return false;
+            for (int i = 0; i < end.length; i++) if (bytes[n-end.length+i] != end[i]) return false;
+            return true;
+        }
+        if (n < 12 || bytes[0] != 'R' || bytes[1] != 'I' || bytes[2] != 'F' || bytes[3] != 'F' ||
+                bytes[8] != 'W' || bytes[9] != 'E' || bytes[10] != 'B' || bytes[11] != 'P') return false;
+        long length=0;
+        for (int i=0;i<4;i++) length |= (long)(bytes[4+i]&255) << (8*i);
+        return length+8 == n;
     }
 
     private static int dimension(JSONObject job, String key) throws JSONException {
@@ -101,6 +155,10 @@ final class PlayerRaster {
     }
 
     private static String decode(byte[] bytes, BitmapFactory.Options options, String path) throws IOException {
+        return decode(bytes, options, path, ExifInterface.ORIENTATION_NORMAL);
+    }
+
+    private static String decode(byte[] bytes, BitmapFactory.Options options, String path, int orientation) throws IOException {
         options.inJustDecodeBounds = false;
         options.inScaled = false;
         // Unassociated channels survive decode of translucent PNG texels.
@@ -109,7 +167,7 @@ final class PlayerRaster {
         options.inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB);
         Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
         if (bitmap == null) throw new IOException("Image decode failed: " + path);
-        try { return pixels(bitmap); }
+        try { return pixels(bitmap, orientation); }
         finally { bitmap.recycle(); }
     }
 
@@ -213,7 +271,25 @@ final class PlayerRaster {
     }
 
     private static String pixels(Bitmap bitmap) {
-        int w = bitmap.getWidth(), h = bitmap.getHeight(), offset = 0;
+        return pixels(bitmap, ExifInterface.ORIENTATION_NORMAL);
+    }
+
+    private static String pixels(Bitmap bitmap, int orientation) {
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        int outputWidth = orientation > 4 ? h : w, outputHeight = orientation > 4 ? w : h;
+        // Integer EXIF transforms preserve the original straight channels and
+        // avoid allocating a second rotated Android bitmap.
+        int first = 0, step = 1, rowStep = w;
+        switch (orientation) {
+            case 2: first = w-1; step = -1; break;
+            case 3: first = w*h-1; step = -1; rowStep = -w; break;
+            case 4: first = (h-1)*w; rowStep = -w; break;
+            case 5: step = h; rowStep = 1; break;
+            case 6: first = h-1; step = h; rowStep = -1; break;
+            case 7: first = w*h-1; step = -h; rowStep = -1; break;
+            case 8: first = (w-1)*h; step = -h; rowStep = 1; break;
+            default: break;
+        }
         byte[] rgba = new byte[w * h * 4];
         int rows = Math.min(h, 32);
         int[] colors = new int[w * rows];
@@ -221,14 +297,17 @@ final class PlayerRaster {
             int count = Math.min(rows, h - y);
             // getPixels gives straight ARGB ints regardless of Android's backing storage.
             bitmap.getPixels(colors, 0, w, 0, y, w, count);
-            for (int i = 0; i < w * count; i++) {
-                int c = colors[i];
-                rgba[offset++] = (byte)(c >>> 16);
-                rgba[offset++] = (byte)(c >>> 8);
-                rgba[offset++] = (byte)c;
-                rgba[offset++] = (byte)(c >>> 24);
+            for (int row = 0; row < count; row++) {
+                int offset = 4 * (first + (y + row) * rowStep);
+                for (int x = 0; x < w; x++, offset += 4*step) {
+                    int c = colors[row*w+x];
+                    rgba[offset] = (byte)(c >>> 16);
+                    rgba[offset+1] = (byte)(c >>> 8);
+                    rgba[offset+2] = (byte)c;
+                    rgba[offset+3] = (byte)(c >>> 24);
+                }
             }
         }
-        return "{\"width\":" + w + ",\"height\":" + h + ",\"pixels\":\"" + Base64.encodeToString(rgba, Base64.NO_WRAP) + "\"}";
+        return "{\"width\":" + outputWidth + ",\"height\":" + outputHeight + ",\"pixels\":\"" + Base64.encodeToString(rgba, Base64.NO_WRAP) + "\"}";
     }
 }

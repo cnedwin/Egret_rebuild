@@ -136,6 +136,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public boolean saveWrite(String key, String value) { return writeSave(key, value); }
         @JavascriptInterface public boolean saveRemove(String key) { return removeSave(key); }
         @JavascriptInterface public String raster(String json) { return raster.request(json); }
+        @JavascriptInterface public String decodeImage(String encoded) { return raster.decodeImage(encoded); }
         @JavascriptInterface public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
         @JavascriptInterface public boolean readBytes(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.BYTES); }
         @JavascriptInterface public boolean openChunks(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.CHUNKS); }

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/native-portable-project.md",
+      "zh": "knowledge-base/Cns/docs/native-portable-project.md"
+    }
+  ],
+  "files": [
+    {
+      "path": "runtime-sdk/project/portable-android.mjs",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-scene.mjs",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-images.mjs",
+      "originRole": "First-party image contract extracted from the existing iOS helper with its compatibility entry retained; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-android.test.mjs",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/android-player-portable.d.ts",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/images.mjs",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerRaster.java",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerScripts.java",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/android/player/v8/org/egret/runtime/player/JavetProjectScripts.java",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/preview/sources.mjs",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/native-portable-project.md",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/native-portable-project.md",
+      "originRole": "First-party Android portable adapter parity, native platform bridge and shared image contract; independently authored under Apache-2.0."
+    }
+  ]
+}
