@@ -12,6 +12,10 @@
       "criticalComment": true
     },
     {
+      "path": "runtime-sdk/android/player/test/org/egret/runtime/player/PlayerPcmAudioLazyTest.java",
+      "originRole": "First-party desktop-JVM regression for optional Android PCM linkage, unsupported audio assets, and pre-initialization close; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "knowledge-base/en/docs/runtime-sdk-android-portable-audio.md",
       "originRole": "Original public English audio/service contract and bounded build evidence, AI-assisted; Apache-2.0."
     },
