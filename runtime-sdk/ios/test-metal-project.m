@@ -1160,6 +1160,207 @@ static BOOL checkAdvancedShadows(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static id<MTLTexture> affineTarget(id<MTLDevice> device,NSUInteger w,NSUInteger h) {
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:w height:h mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    return [device newTextureWithDescriptor:desc];
+}
+static BOOL uploadAffinePages(MetalFrame *frame,NSString *dir,NSArray *pages) {
+    for(NSDictionary *page in pages)
+        if(![frame upload:load(dir,page[@"file"]) slot:[page[@"slot"] unsignedIntegerValue]
+            width:[page[@"width"] unsignedIntegerValue] height:[page[@"height"] unsignedIntegerValue] worldColor:NO])return NO;
+    return YES;
+}
+static BOOL checkAffineClips(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"project-affine-clips.json") options:0 error:nil];
+    NSArray<NSDictionary *> *cases=manifest[@"cases"];
+    if(cases.count!=8)return NO;
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    if(!frame)return NO;
+    NSUInteger total=0;
+    NSData *axisImage=nil;
+    for(NSDictionary *test in cases){
+        NSString *name=test[@"name"];BOOL world=[test[@"world"] boolValue];
+        NSUInteger width=[test[@"physical"][0] unsignedIntegerValue],height=[test[@"physical"][1] unsignedIntegerValue];
+        id<MTLTexture> target=affineTarget(device,width,height);
+        NSArray *pages=test[@"pages"];
+        if(!target||!uploadAffinePages(frame,dir,pages))return NO;
+        if(world&&!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error))return NO;
+        if(![frame draw:load(dir,[name stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]){
+            NSLog(@"%@ affine clip refused: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if(actual.length!=width*height*4)return NO;
+        const uint8_t *pixels=actual.bytes;
+        for(NSArray *probe in test[@"expected"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue],at=(y*width+x)*4;
+            if(x>=width||y>=height||pixels[at+3]!=255)return NO;
+            for(NSUInteger channel=0;channel<3;channel++)if(abs((int)pixels[at+2-channel]-[probe[2+channel] intValue])>[probe[5] intValue]){
+                NSLog(@"%@ affine (%lu,%lu) channel %lu read %u expected %@",name,(unsigned long)x,(unsigned long)y,
+                    (unsigned long)channel,pixels[at+2-channel],probe[2+channel]);return NO;
+            }
+            ++total;
+        }
+        if([name isEqualToString:@"axis"])axisImage=actual;
+        if([name isEqualToString:@"rotated"]){
+            // Old EGR2 needs no affine branch, even after this exact renderer
+            // has executed a rotated EGR7 frame.
+            if(!axisImage||![frame draw:load(dir,@"axis.bin") target:target drawable:nil error:&error]||
+                ![axisImage isEqual:[frame readback:target]])return NO;
+        }
+        if([name isEqualToString:@"effect"]){
+            // EGR6 shares the same project/filter pipelines. A prior EGR7
+            // effect's transformed clip uniform must never leak into it.
+            id<MTLTexture> legacy=affineTarget(device,8,8);
+            if(!legacy||![frame draw:load(dir,@"blur-single-texel.bin") target:legacy drawable:nil error:&error])return NO;
+            NSData *image=[frame readback:legacy];
+            const uint8_t *p=image.bytes;
+            if(image.length!=8*8*4||abs((int)p[(3*8+3)*4]-94)>2||
+                abs((int)p[(3*8+3)*4+1]-94)>2||abs((int)p[(3*8+3)*4+2]-94)>2)return NO;
+        }
+        if([test[@"recover"] boolValue]){
+            [frame releasePages];
+            if(!uploadAffinePages(frame,dir,pages))return NO;
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(world&&!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error))return NO;
+            if(![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                ![actual isEqual:[frame readback:target]])return NO;
+            if(world&&frame.confirmedFrameId!=[test[@"id"] longLongValue])return NO;
+        }
+        [frame releasePages];
+        if(frame.residentTexturePayloadBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    }
+    printf("%lu Metal affine clip cases, %lu independent pixel probes, legacy EGR2/EGR6, E3DB HUD and fresh recoveries passed\n",
+        (unsigned long)cases.count,(unsigned long)total);
+    return YES;
+}
+
+static BOOL checkSurfaceExtensions(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-surface-extensions.json") options:0 error:nil];
+    NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
+    NSArray<NSDictionary *> *profiles=manifest[@"profiles"];
+    if(!width||!height||!profiles.count)return NO;
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:width height:height mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if(!target)return NO;
+    for(NSDictionary *profile in profiles){
+        NSError *error=nil;
+        MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        NSArray *pages=profile[@"pages"],*cases=profile[@"cases"];
+        if(!frame||!cases.count)return NO;
+        for(NSDictionary *page in pages)if(!uploadIblPage(frame,dir,page,NO))return NO;
+        NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+        NSUInteger count=0,recoveries=0;
+        for(NSDictionary *test in cases){
+            NSString *name=test[@"name"];
+            NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+            if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
+                ![frame draw:packet target:target drawable:nil error:&error]){
+                NSLog(@"%@ surface extension refused: %@",name,error);return NO;
+            }
+            if([test[@"zeroUpload"] boolValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
+            if([test[@"zeroInstanceUpload"] boolValue]&&(frame.uploadedInstanceBytes||frame.copiedInstanceBytes))return NO;
+            if(test[@"id"]&&frame.confirmedFrameId!=[test[@"id"] longLongValue])return NO;
+            if(test[@"instancedDraws"]&&frame.instancedDrawCalls!=[test[@"instancedDraws"] unsignedIntegerValue])return NO;
+            NSData *image=[frame readback:target];if(image.length!=width*height*4)return NO;
+            if(test[@"sameAs"]&&![images[test[@"sameAs"]] isEqual:image]){
+                NSLog(@"%@ differs from authored reference %@",name,test[@"sameAs"]);return NO;
+            }
+            for(NSString *relation in @[@"darkerThan",@"brighterThan",@"changedFrom"])if(test[relation]){
+                NSInteger sign=[relation isEqualToString:@"darkerThan"]?-1:[relation isEqualToString:@"brighterThan"]?1:0;
+                if(shadowDifference(images[test[relation]],image,sign)<4){
+                    NSLog(@"%@ has no visible %@ contribution compared with %@",name,relation,test[relation]);return NO;
+                }
+            }
+            for(NSArray *point in test[@"probes"]){
+                NSUInteger x=[point[0] unsignedIntegerValue],y=[point[1] unsignedIntegerValue];
+                if(x>=width||y>=height)return NO;
+                const uint8_t *pixel=(const uint8_t *)image.bytes+4*(y*width+x);
+                int tolerance=[point[5] intValue];
+                if(abs(pixel[2]-[point[2] intValue])>tolerance||abs(pixel[1]-[point[3] intValue])>tolerance||
+                    abs(pixel[0]-[point[4] intValue])>tolerance||pixel[3]!=255){
+                    NSLog(@"%@ surface expected %@ got %u,%u,%u,%u",name,point,pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+                }
+                ++count;
+            }
+            images[name]=image;
+            if([test[@"recover"] boolValue]){
+                int64_t tick=frame.confirmedFrameId;[frame releasePages];
+                if(frame.residentMeshCount||frame.residentInstanceBytes||frame.confirmedFrameId!=-1)return NO;
+                for(NSDictionary *page in pages)if(!uploadIblPage(frame,dir,page,NO))return NO;
+                NSString *full=[name stringByAppendingString:@".recover"];
+                if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
+                    ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                    frame.confirmedFrameId!=tick||![image isEqual:[frame readback:target]]){
+                    NSLog(@"%@ surface recovery failed: %@",name,error);return NO;
+                }
+                ++recoveries;
+            }
+        }
+        [frame releasePages];
+        if(frame.residentMeshCount||frame.residentInstanceBytes||frame.residentTexturePayloadBytes||frame.confirmedFrameId!=-1)return NO;
+        printf("%s: %lu Metal surface states, %lu pixel probes, %lu fresh recoveries passed\n",
+            [profile[@"kind"] UTF8String],(unsigned long)cases.count,(unsigned long)count,(unsigned long)recoveries);
+    }
+    return YES;
+}
+static BOOL checkSpineTint(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"project-spine-tint.json") options:0 error:nil];
+    NSArray<NSDictionary *> *cases=manifest[@"cases"];
+    if(cases.count!=9)return NO;
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    if(!frame)return NO;
+    NSUInteger total=0;
+    NSData *neutralImage=nil;
+    for(NSDictionary *test in cases){
+        NSString *name=test[@"name"];BOOL world=[test[@"world"] boolValue];
+        NSUInteger width=[test[@"physical"][0] unsignedIntegerValue],height=[test[@"physical"][1] unsignedIntegerValue];
+        id<MTLTexture> target=affineTarget(device,width,height);
+        NSArray *pages=test[@"pages"];
+        if(!target||!uploadAffinePages(frame,dir,pages))return NO;
+        if(world&&!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error))return NO;
+        if(![frame draw:load(dir,[name stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]){
+            NSLog(@"%@ Spine tint refused: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if(actual.length!=width*height*4)return NO;
+        const uint8_t *pixels=actual.bytes;
+        for(NSArray *probe in test[@"expected"]){
+            NSUInteger x=[probe[0] unsignedIntegerValue],y=[probe[1] unsignedIntegerValue],at=(y*width+x)*4;
+            if(x>=width||y>=height||pixels[at+3]!=255)return NO;
+            for(NSUInteger channel=0;channel<3;channel++)if(abs((int)pixels[at+2-channel]-[probe[2+channel] intValue])>[probe[5] intValue]){
+                NSLog(@"%@ Spine tint (%lu,%lu) channel %lu read %u expected %@",name,(unsigned long)x,(unsigned long)y,
+                    (unsigned long)channel,pixels[at+2-channel],probe[2+channel]);return NO;
+            }
+            ++total;
+        }
+        if([name isEqualToString:@"neutral"])neutralImage=actual;
+        if([name isEqualToString:@"both"]){
+            // Old EGR2 needs no two-color branch, even after this exact renderer
+            // has executed a tinted EGR8 frame.
+            if(!neutralImage||![frame draw:load(dir,@"neutral.bin") target:target drawable:nil error:&error]||
+                ![neutralImage isEqual:[frame readback:target]])return NO;
+        }
+        if([test[@"recover"] boolValue]){
+            [frame releasePages];
+            if(!uploadAffinePages(frame,dir,pages))return NO;
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(world&&!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error))return NO;
+            if(![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+                ![actual isEqual:[frame readback:target]])return NO;
+            if(world&&frame.confirmedFrameId!=[test[@"id"] longLongValue])return NO;
+        }
+        [frame releasePages];
+        if(frame.residentTexturePayloadBytes||frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    }
+    printf("%lu Metal Spine two-color cases, %lu independent pixel probes, legacy EGR2, E3DB HUD and fresh recoveries passed\n",
+        (unsigned long)cases.count,(unsigned long)total);
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -1211,7 +1412,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkSurfaceExtensions(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device)) return 1;
     }
     return 0;
 }

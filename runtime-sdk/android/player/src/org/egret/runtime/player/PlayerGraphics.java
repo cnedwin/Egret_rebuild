@@ -34,6 +34,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private final java.util.function.IntConsumer prepareDataView = id -> prepareWorldView(id, true);
     private int width, height;
     private boolean worldInstanceStatsSupported;
+    private int projectFrameVersion,projectClipVersion,projectTintVersion;
     private int worldComposableVersion;
     private static final long[] RETIRED_INSTANCE_STATS = {0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0};
     private final long[] worldInstanceTotals = new long[8];
@@ -152,6 +153,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             if (handle == 0) throw new IllegalStateException("Cannot create GLES 3 renderer");
             worldInstanceStatsSupported = PlayerGpu.worldInstancingVersion() >= 1;
             worldComposableVersion = PlayerGpu.worldComposableVersion();
+            projectFrameVersion=PlayerGpu.projectFrameVersion();projectClipVersion=PlayerGpu.projectClipVersion();projectTintVersion=PlayerGpu.projectTintVersion();
             Arrays.fill(worldInstanceTotals, 0);
             contexts++;
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
@@ -168,6 +170,9 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         Frame frame = pending.getAndSet(null);
         if (frame == null || frame.epoch != owner.epoch || owner.ending || handle == 0) return;
         try {
+            // An older native library must refuse a newer replay or live HUD
+            // before changing the resident page or geometry generation.
+            if(projectFrameVersion<8||projectClipVersion<1||projectTintVersion<1)WorldProjectPacket.requireProjectExtensions(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),projectFrameVersion,projectClipVersion,projectTintVersion);
             if (uploaded != frame.pages) {
                 for (int id : uploaded.keySet()) {
                     if (!frame.pages.containsKey(id)) {

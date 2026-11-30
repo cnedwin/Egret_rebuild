@@ -76,6 +76,40 @@ fn enter() -> Vec<u8> {
 }
 
 #[test]
+fn affine_clip_metadata_is_borrowed_by_command_and_effect_not_old_abi(){
+    let mut decoder=Decoder::new();
+    let mut clipped=tagged(256,&quad());clipped.extend(words([1]));
+    let mut isolated=enter();
+    isolated[4..8].copy_from_slice(&23u32.to_le_bytes()); // matrix, blur, glow, affine
+    isolated.extend(words([1]));
+    let mut bytes=packet(b"EGR7",&[clipped.clone(),clipped,tagged(0,&quad()),isolated,tagged(0,&quad()),words([129])]);
+    let mut table=words([1,52,1]);
+    table.extend(words([1f32,-0.5,0.25,1.,-2.,4.,0.,0.,8.,6.].map(f32::to_bits)));
+    bytes.splice(24..24,table);
+    assert_eq!(decoder.decode(&bytes,[32,8]),0);
+    assert_eq!(decoder.out.command_count,5,"only the identical affine draws coalesce");
+    assert_eq!(decoder.out.effect_count,1);
+    assert_eq!(egret_frame2d_project_clip_version(),1);
+    unsafe{
+        let mut count=55;
+        let clip=egret_frame2d_get_command_clips(decoder.handle,0,&mut count);
+        assert_eq!(count,1);assert_eq!((*clip).inverse,[1.,-0.5,0.25,1.,-2.,4.]);
+        assert!(egret_frame2d_get_command_clips(decoder.handle,1,&mut count).is_null());assert_eq!(count,0);
+        let effect=egret_frame2d_get_effect_clips(decoder.handle,0,&mut count);
+        assert_eq!(effect,clip);assert_eq!(count,1);assert_eq!((*effect).rect,[0.,0.,8.,6.]);
+        assert!(egret_frame2d_get_effect_clips(decoder.handle,1,&mut count).is_null());assert_eq!(count,0);
+        assert_eq!(egret_frame2d_page(decoder.handle,1,8,4),0);
+        assert!(egret_frame2d_get_command_clips(decoder.handle,0,&mut count).is_null());assert_eq!(count,0);
+    }
+    assert_eq!(decoder.decode(&bytes,[32,8]),0);
+    assert_eq!(decoder.decode(&bytes[..bytes.len()-1],[32,8]),1);
+    assert_eq!(decoder.out.command_count,0);
+    let mut count=55;
+    assert!(unsafe{egret_frame2d_get_effect_clips(decoder.handle,0,&mut count)}.is_null());
+    assert_eq!(count,0);
+}
+
+#[test]
 fn legacy_and_sparse_atlas_frames_publish_the_same_geometry_and_physical_clip() {
     let mut d = Decoder::new();
     assert_eq!(d.decode(&packet(b"EGR2", &[quad()]), [32, 8]), 0);
@@ -265,4 +299,60 @@ fn composable_world_hud_validates_mask_page_before_publication_and_clears_on_ref
         assert!(egret_world3d_get_project_hud(world).is_null());
         egret_world3d_destroy(world);
     }
+}
+
+#[test]
+fn egr8_admits_screen_and_two_color_without_affine_or_effects(){
+    let mut record=tagged(512|2048,&quad());
+    record.extend(words([0.8f32,0.7,0.6,0.5,0.1,0.2,0.3].map(f32::to_bits)));
+    let mut bytes=packet(b"EGR8",&[record]);
+    bytes.splice(24..24,words([0,8]));
+    let mut d=Decoder::new();
+    assert_eq!(d.decode(&bytes,[16,8]),0);
+    assert_eq!(d.commands()[0].policy,512);
+}
+
+#[test]
+fn egr8_borrowed_dark_stream_and_materials_reset_on_failure_and_coexist_with_affine(){
+    let mut q=tagged(256|512|2048,&quad());q.extend(words([1]));
+    q.extend(words([0.8f32,0.7,0.6,0.5,0.1,0.2,0.3].map(f32::to_bits)));
+    let old=mesh(2);
+    let mut dark_mesh=old[..52].to_vec();dark_mesh[..4].copy_from_slice(&(2u32|1024).to_le_bytes());
+    for (index,vertex) in old[52..100].chunks_exact(16).enumerate(){
+        dark_mesh.extend(vertex);
+        dark_mesh.extend(words([index as f32*0.2,0.3,0.4].map(f32::to_bits)));
+    }
+    dark_mesh.extend(&old[100..]);
+    let mut bytes=packet(b"EGR8",&[q.clone(),dark_mesh.clone(),tagged(0,&quad())]);
+    let mut table=words([1,52,1]);table.extend(words([1f32,-0.5,0.25,1.,-2.,4.,0.,0.,8.,6.].map(f32::to_bits)));
+    bytes.splice(24..24,table);
+    let mut d=Decoder::new();assert_eq!(d.decode(&bytes,[16,8]),0);
+    assert_eq!(d.out.vertex_count,15);assert_eq!(d.commands().len(),3);
+    assert_eq!(d.commands()[0].policy,512);assert_eq!(d.commands()[1].policy,0);
+    unsafe{
+        let mut count=100;
+        let dark=egret_frame2d_get_vertex_darks(d.handle,&mut count);
+        assert_eq!(count,15);
+        let rows=slice::from_raw_parts(dark,count);
+        assert_eq!(rows[0].rgb,[0.;3]);assert_eq!(rows[6].rgb,[0.,0.3,0.4]);
+        assert_eq!(rows[8].rgb,[0.4,0.3,0.4]);assert_eq!(rows[9].rgb,[0.;3]);
+        let tint=egret_frame2d_get_command_tint(d.handle,0);
+        assert_eq!((*tint).light,[0.8,0.7,0.6,0.5]);assert_eq!((*tint).dark,[0.1,0.2,0.3]);
+        assert!(egret_frame2d_get_command_tint(d.handle,1).is_null());
+        assert!(!egret_frame2d_get_command_clips(d.handle,0,&mut count).is_null());assert_eq!(count,1);
+        assert_eq!(egret_frame2d_page(d.handle,1,8,4),0);
+        assert!(egret_frame2d_get_vertex_darks(d.handle,&mut count).is_null());assert_eq!(count,0);
+        assert!(egret_frame2d_get_command_tint(d.handle,0).is_null());
+    }
+    // The last malformed index is after all dark rows have been decoded.
+    let mut bad_mesh=dark_mesh.clone();let end=bad_mesh.len();bad_mesh[end-4..].copy_from_slice(&3u32.to_le_bytes());
+    let mut bad=packet(b"EGR8",&[bad_mesh]);bad.splice(24..24,words([0,8]));
+    assert_eq!(d.decode(&bad,[16,8]),1);
+    let mut count=100;assert!(unsafe{egret_frame2d_get_vertex_darks(d.handle,&mut count)}.is_null());assert_eq!(count,0);
+    let mut mixed=q.clone();mixed[..4].copy_from_slice(&(256u32|512|4|2048).to_le_bytes());
+    let mut bad=packet(b"EGR8",&[mixed]);bad.splice(24..24,bytes[24..76].iter().copied());assert_eq!(d.decode(&bad,[16,8]),1);
+    let mut redundant=packet(b"EGR8",&[tagged(0,&quad())]);redundant.splice(24..24,words([0,8]));
+    assert_eq!(d.decode(&redundant,[16,8]),1);
+    let mut invalid_dark=dark_mesh.clone();invalid_dark[68..72].copy_from_slice(&f32::NAN.to_bits().to_le_bytes());
+    let mut bad=packet(b"EGR8",&[invalid_dark]);bad.splice(24..24,words([0,8]));assert_eq!(d.decode(&bad,[16,8]),1);
 }

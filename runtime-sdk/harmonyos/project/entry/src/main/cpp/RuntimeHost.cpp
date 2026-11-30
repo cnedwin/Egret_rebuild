@@ -186,7 +186,23 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     int64_t candidate = -1;
     uint8_t format = 0;
     uint32_t resetFlags = 1;
+    // A non-empty EGR8 clip table also requires the independent clip capability.
+    const auto ProjectExtensionSupported=[](const uint8_t *data,size_t size){
+        if(data[3]=='7')return egret_renderer_project_frame_version()>=7&&egret_renderer_project_clip_version()>=1;
+        if(data[3]!='8'||size<32||egret_renderer_project_frame_version()<8||egret_renderer_project_tint_version()<1)return false;
+        return !(data[24]||data[25]||data[26]||data[27])||egret_renderer_project_clip_version()>=1;
+    };
     const auto draw = [&](const uint8_t* bytes, size_t length) {
+        // An advanced HUD is admitted only by the actual linked EGR7 renderer
+        // and the composable World3D envelope. Reject before entering GLES.
+        if(length>=24 && bytes[0]=='E' && bytes[1]=='3' && bytes[2]=='D') {
+            const uint32_t hud=uint32_t(bytes[8])|(uint32_t(bytes[9])<<8)|(uint32_t(bytes[10])<<16)|(uint32_t(bytes[11])<<24);
+            if(hud>=24 && hud<=length-24) {
+                const auto* tail=bytes+length-hud;
+                if(tail[0]=='E' && tail[1]=='G' && tail[2]=='R' && (tail[3]=='7'||tail[3]=='8') &&
+                    (bytes[3]!='B' || !ProjectExtensionSupported(tail,hud))) return int32_t{1};
+            }
+        }
         // The producer may supply an ID independent of this host's frame clock.
         if (!(bytes[0] == 'E' && bytes[1] == '3' && bytes[2] == 'G' && (bytes[3] == '1'||bytes[3]=='2'))) {
             candidate = WorldId(bytes, length);
@@ -197,8 +213,9 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         // World3D and EGR2 on the existing portable-resident profile, with its
         // material and predecessor admission checks unchanged.
         if (bytes[0] == 'E' && bytes[1] == 'G' && bytes[2] == 'R' &&
-            bytes[3] >= '3' && bytes[3] <= '6') {
+            bytes[3] >= '3' && bytes[3] <= '8') {
             if (bytes[16] != 255) return int32_t{1}; // Opaque standalone target only.
+            if ((bytes[3]=='7'||bytes[3]=='8')&&!ProjectExtensionSupported(bytes,length)) return int32_t{1};
             return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         }
         if(bytes[0]=='E'&&bytes[1]=='3'&&bytes[2]=='G'&&bytes[3]=='2')

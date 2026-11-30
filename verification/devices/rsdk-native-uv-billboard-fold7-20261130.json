@@ -1,0 +1,748 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30T13:42:54.960Z",
+  "scope": "Physical Fold7 trimmed V8 native GLES3 procedural v15/v16 surface fixture; not human input, full game, GPU-time, power or thermal qualification",
+  "nativeComposableVersion": 16,
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true,
+    "input": "Android shell injected taps, not human input"
+  },
+  "artifact": {
+    "bytes": 64651767,
+    "sha256": "d7bbf37be810938663798b5fff38b4c82ca105728ee28ec05995cd35b9e978e1"
+  },
+  "outcome": "passed",
+  "states": 21,
+  "freshContextRecoveries": 7,
+  "sameSurfaceFingerprintAllRecoveries": true,
+  "awakeAndUnlockedChecks": 10,
+  "allAwakeAndUnlocked": true,
+  "earlierAttempt": {
+    "outcome": "failed QA relation lookup",
+    "reason": "The v2 script used the wrong reference name and asserted base was missing; final v3 corrected the test lookup, not the engine."
+  },
+  "cases": [
+    {
+      "name": "uv-material-baseline",
+      "recovery": false,
+      "contextGeneration": 1,
+      "confirmedFrames": 204,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "b43d4ea0a3852d6eecd94e28b268a5aa16e6a7e5f002b282b7012756136988cd",
+      "cumulativeGeometryPackets": 1,
+      "cumulativeGeometryBridgeBytes": 332,
+      "residentPages": 5,
+      "cumulativePageUploads": 5,
+      "cumulativePageReleases": 0,
+      "cumulativePageReplacements": 0,
+      "frameDiagnostics": {
+        "sampledFrameId": 203,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "uv-material-transformed",
+      "recovery": false,
+      "contextGeneration": 1,
+      "confirmedFrames": 1066,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "5df9a43a1aa29440a1bd1932bb52d9b061e1413a2ab34b94c0b177f1ab408dc0",
+      "cumulativeGeometryPackets": 1,
+      "cumulativeGeometryBridgeBytes": 332,
+      "residentPages": 5,
+      "cumulativePageUploads": 5,
+      "cumulativePageReleases": 0,
+      "cumulativePageReplacements": 0,
+      "frameDiagnostics": {
+        "sampledFrameId": 1050,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "uv-material-transformed",
+      "recovery": true,
+      "contextGeneration": 2,
+      "confirmedFrames": 1611,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "5df9a43a1aa29440a1bd1932bb52d9b061e1413a2ab34b94c0b177f1ab408dc0",
+      "cumulativeGeometryPackets": 2,
+      "cumulativeGeometryBridgeBytes": 664,
+      "residentPages": 5,
+      "cumulativePageUploads": 10,
+      "cumulativePageReleases": 5,
+      "cumulativePageReplacements": 0
+    },
+    {
+      "name": "uv-material-authored-reference",
+      "recovery": false,
+      "contextGeneration": 2,
+      "confirmedFrames": 2467,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "5df9a43a1aa29440a1bd1932bb52d9b061e1413a2ab34b94c0b177f1ab408dc0",
+      "cumulativeGeometryPackets": 3,
+      "cumulativeGeometryBridgeBytes": 996,
+      "residentPages": 5,
+      "cumulativePageUploads": 10,
+      "cumulativePageReleases": 5,
+      "cumulativePageReplacements": 0,
+      "frameDiagnostics": {
+        "sampledFrameId": 2455,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "uv-material-clear",
+      "recovery": false,
+      "contextGeneration": 2,
+      "confirmedFrames": 3332,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "b43d4ea0a3852d6eecd94e28b268a5aa16e6a7e5f002b282b7012756136988cd",
+      "cumulativeGeometryPackets": 4,
+      "cumulativeGeometryBridgeBytes": 1328,
+      "residentPages": 5,
+      "cumulativePageUploads": 10,
+      "cumulativePageReleases": 5,
+      "cumulativePageReplacements": 0,
+      "frameDiagnostics": {
+        "sampledFrameId": 3316,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "uv-cutout-shadow-baseline",
+      "recovery": false,
+      "contextGeneration": 2,
+      "confirmedFrames": 4184,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "e363879c3453e5a8a2c5f095633db6135418e46531e0310925c78aa5c86ad392",
+      "cumulativeGeometryPackets": 5,
+      "cumulativeGeometryBridgeBytes": 1968,
+      "residentPages": 1,
+      "cumulativePageUploads": 11,
+      "cumulativePageReleases": 9,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 4178,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 2,
+        "worldTriangles": 4,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "uv-cutout-shadow-transformed",
+      "recovery": false,
+      "contextGeneration": 2,
+      "confirmedFrames": 5048,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "6f50cd217a80859af67f1ebc21a4ffca3a816e0fd273bd86cf9f86278d91e144",
+      "cumulativeGeometryPackets": 5,
+      "cumulativeGeometryBridgeBytes": 1968,
+      "residentPages": 1,
+      "cumulativePageUploads": 11,
+      "cumulativePageReleases": 9,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 5028,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 2,
+        "worldTriangles": 4,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "uv-cutout-shadow-transformed",
+      "recovery": true,
+      "contextGeneration": 3,
+      "confirmedFrames": 5583,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "6f50cd217a80859af67f1ebc21a4ffca3a816e0fd273bd86cf9f86278d91e144",
+      "cumulativeGeometryPackets": 6,
+      "cumulativeGeometryBridgeBytes": 2608,
+      "residentPages": 1,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 10,
+      "cumulativePageReplacements": 1
+    },
+    {
+      "name": "uv-cutout-shadow-authored-reference",
+      "recovery": false,
+      "contextGeneration": 3,
+      "confirmedFrames": 6446,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "6f50cd217a80859af67f1ebc21a4ffca3a816e0fd273bd86cf9f86278d91e144",
+      "cumulativeGeometryPackets": 7,
+      "cumulativeGeometryBridgeBytes": 2940,
+      "residentPages": 1,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 10,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 6432,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 2,
+        "worldTriangles": 4,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "uv-cutout-shadow-clear",
+      "recovery": false,
+      "contextGeneration": 3,
+      "confirmedFrames": 7318,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "e363879c3453e5a8a2c5f095633db6135418e46531e0310925c78aa5c86ad392",
+      "cumulativeGeometryPackets": 8,
+      "cumulativeGeometryBridgeBytes": 3272,
+      "residentPages": 1,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 10,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 7298,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 2,
+        "worldTriangles": 4,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-ortho-horizontal",
+      "recovery": false,
+      "contextGeneration": 3,
+      "confirmedFrames": 8179,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "716cc775112426bbec053aa9e366306366c371cc4fba7e5c296297ef7b50c0ac",
+      "cumulativeGeometryPackets": 9,
+      "cumulativeGeometryBridgeBytes": 3604,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 8164,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-ortho-camera-roll",
+      "recovery": false,
+      "contextGeneration": 3,
+      "confirmedFrames": 9032,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "716cc775112426bbec053aa9e366306366c371cc4fba7e5c296297ef7b50c0ac",
+      "cumulativeGeometryPackets": 9,
+      "cumulativeGeometryBridgeBytes": 3604,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 9018,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-ortho-camera-roll",
+      "recovery": true,
+      "contextGeneration": 4,
+      "confirmedFrames": 9567,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "716cc775112426bbec053aa9e366306366c371cc4fba7e5c296297ef7b50c0ac",
+      "cumulativeGeometryPackets": 10,
+      "cumulativeGeometryBridgeBytes": 3936,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1
+    },
+    {
+      "name": "billboard-ortho-vertical",
+      "recovery": false,
+      "contextGeneration": 4,
+      "confirmedFrames": 10424,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "9d17398281581d9841581225989f1ae6f72badac2b2f20c9fc8f73340afb3fd5",
+      "cumulativeGeometryPackets": 10,
+      "cumulativeGeometryBridgeBytes": 3936,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 10412,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-ortho-vertical",
+      "recovery": true,
+      "contextGeneration": 5,
+      "confirmedFrames": 10965,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "9d17398281581d9841581225989f1ae6f72badac2b2f20c9fc8f73340afb3fd5",
+      "cumulativeGeometryPackets": 11,
+      "cumulativeGeometryBridgeBytes": 4268,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1
+    },
+    {
+      "name": "billboard-ortho-authored-reference",
+      "recovery": false,
+      "contextGeneration": 5,
+      "confirmedFrames": 11816,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "9d17398281581d9841581225989f1ae6f72badac2b2f20c9fc8f73340afb3fd5",
+      "cumulativeGeometryPackets": 11,
+      "cumulativeGeometryBridgeBytes": 4268,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 11805,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-perspective-near",
+      "recovery": false,
+      "contextGeneration": 5,
+      "confirmedFrames": 12676,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "64afe2f2c0cbf143c1283a1f52b9d5132b597e1951a622b15c3ec23481feda16",
+      "cumulativeGeometryPackets": 12,
+      "cumulativeGeometryBridgeBytes": 4600,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 12663,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-perspective-far",
+      "recovery": false,
+      "contextGeneration": 5,
+      "confirmedFrames": 13535,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "64afe2f2c0cbf143c1283a1f52b9d5132b597e1951a622b15c3ec23481feda16",
+      "cumulativeGeometryPackets": 12,
+      "cumulativeGeometryBridgeBytes": 4600,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 13521,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-perspective-far",
+      "recovery": true,
+      "contextGeneration": 6,
+      "confirmedFrames": 14072,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "64afe2f2c0cbf143c1283a1f52b9d5132b597e1951a622b15c3ec23481feda16",
+      "cumulativeGeometryPackets": 13,
+      "cumulativeGeometryBridgeBytes": 4932,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1
+    },
+    {
+      "name": "billboard-perspective-attenuated",
+      "recovery": false,
+      "contextGeneration": 6,
+      "confirmedFrames": 14939,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "8acd388210bb87a46380db84df949a50d6453f2c439f9c66eb65d244e0905bea",
+      "cumulativeGeometryPackets": 13,
+      "cumulativeGeometryBridgeBytes": 4932,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 14922,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 2,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-instance-initial",
+      "recovery": false,
+      "contextGeneration": 6,
+      "confirmedFrames": 15813,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "a6644e2941e3459a85415ae1ee8757bfd0c4d531df82656f55d4a86606fc63ce",
+      "cumulativeGeometryPackets": 14,
+      "cumulativeGeometryBridgeBytes": 5264,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 15793,
+        "residentGpuBytes": 128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 4,
+        "instancedDrawCalls": 1,
+        "instancedTriangles": 4,
+        "instanceSectionWireBytes": 36
+      }
+    },
+    {
+      "name": "billboard-instance-camera-roll",
+      "recovery": false,
+      "contextGeneration": 6,
+      "confirmedFrames": 16694,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "890d052d7731a3b28840521fa75b4276c9277485cd83c4c046ea08fd823b9ea0",
+      "cumulativeGeometryPackets": 14,
+      "cumulativeGeometryBridgeBytes": 5264,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 16672,
+        "residentGpuBytes": 128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 4,
+        "instancedDrawCalls": 1,
+        "instancedTriangles": 4,
+        "instanceSectionWireBytes": 36
+      }
+    },
+    {
+      "name": "billboard-instance-camera-roll",
+      "recovery": true,
+      "contextGeneration": 7,
+      "confirmedFrames": 17264,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "890d052d7731a3b28840521fa75b4276c9277485cd83c4c046ea08fd823b9ea0",
+      "cumulativeGeometryPackets": 15,
+      "cumulativeGeometryBridgeBytes": 5596,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1
+    },
+    {
+      "name": "billboard-instance-authored-reference",
+      "recovery": false,
+      "contextGeneration": 7,
+      "confirmedFrames": 18174,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "890d052d7731a3b28840521fa75b4276c9277485cd83c4c046ea08fd823b9ea0",
+      "cumulativeGeometryPackets": 15,
+      "cumulativeGeometryBridgeBytes": 5596,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 18149,
+        "residentGpuBytes": 128,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 1,
+        "worldTriangles": 4,
+        "instancedDrawCalls": 1,
+        "instancedTriangles": 4,
+        "instanceSectionWireBytes": 36
+      }
+    },
+    {
+      "name": "billboard-mirror-disabled",
+      "recovery": false,
+      "contextGeneration": 7,
+      "confirmedFrames": 19041,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "4a92d3edfff2a777e3e443f0e09a22241a0bb23dba9af5e383c6347507db683c",
+      "cumulativeGeometryPackets": 16,
+      "cumulativeGeometryBridgeBytes": 6544,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 19030,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 3,
+        "worldTriangles": 6,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-mirror-actual",
+      "recovery": false,
+      "contextGeneration": 7,
+      "confirmedFrames": 19903,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "bc219fc2261b7c43fc2012ecc1c81d9da33370d61997d63355f7cb3b6990b1c5",
+      "cumulativeGeometryPackets": 16,
+      "cumulativeGeometryBridgeBytes": 6544,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 19890,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 4,
+        "worldTriangles": 8,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    },
+    {
+      "name": "billboard-mirror-actual",
+      "recovery": true,
+      "contextGeneration": 8,
+      "confirmedFrames": 20448,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "bc219fc2261b7c43fc2012ecc1c81d9da33370d61997d63355f7cb3b6990b1c5",
+      "cumulativeGeometryPackets": 17,
+      "cumulativeGeometryBridgeBytes": 7492,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1
+    },
+    {
+      "name": "billboard-mirror-authored-reference",
+      "recovery": false,
+      "contextGeneration": 8,
+      "confirmedFrames": 21303,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "bc219fc2261b7c43fc2012ecc1c81d9da33370d61997d63355f7cb3b6990b1c5",
+      "cumulativeGeometryPackets": 17,
+      "cumulativeGeometryBridgeBytes": 7492,
+      "residentPages": 0,
+      "cumulativePageUploads": 12,
+      "cumulativePageReleases": 11,
+      "cumulativePageReplacements": 1,
+      "frameDiagnostics": {
+        "sampledFrameId": 21290,
+        "residentGpuBytes": 0,
+        "uploadedBytes": 0,
+        "copiedGpuBytes": 0,
+        "worldDrawCalls": 4,
+        "worldTriangles": 8,
+        "instancedDrawCalls": 0,
+        "instancedTriangles": 0,
+        "instanceSectionWireBytes": 4
+      }
+    }
+  ],
+  "diagnosticNote": "Frame counters can be unavailable immediately after reattachment; these rows deliberately omit those diagnostics rather than claiming zero draws.",
+  "analyticalProbes": 29,
+  "maximumAnalyticalProbeError": 0,
+  "harmonyCommercialBuild": {
+    "outcome": "built unsigned",
+    "platform": "arm64 commercial HarmonyOS",
+    "mode": "Release HAP",
+    "successfulTasks": 34,
+    "bytes": 3626726,
+    "sha256": "864a975693ef2b90bc975789eb2a5c494e8241fd8298b38553581519c5cb588c",
+    "installed": false,
+    "physicalAcceptance": false
+  }
+}

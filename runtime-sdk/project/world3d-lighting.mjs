@@ -129,7 +129,7 @@ export function planWorldLighting(scene, list, shadows, allowTransparent = false
   });
   if(advancedShadow)bytes.set(shadowFogPolicies(scene,items),flagStart);
   else items.forEach(({mesh, material}, i) => {
-    bytes[flagStart + i] = (casters?.has(mesh) ? 1 : 0) | (size && mesh.receiveShadow ? 2 : 0) |
+    bytes[flagStart + i] = (casters?.has(mesh) && !material.billboard ? 1 : 0) | (size && mesh.receiveShadow ? 2 : 0) |
       (fog && material.fog ? 4 : 0) | (i >= active ? 8 : 0);
   });
   return {items, bytes, advancedShadow};

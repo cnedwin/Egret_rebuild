@@ -149,13 +149,76 @@ final class WorldProjectPacket {
         int offset = data.limit() - length;
         int format = data.getInt(offset);
         if ((offset & 3) != 0 || (data.getInt(0) == MIXED_STREAM_MAGIC && format != 0x32524745) ||
-            (format != 0x32524745 && format != 0x33524745 && format != 0x34524745 && format != 0x35524745 && format != 0x36524745) ||
+            (format != 0x32524745 && format != 0x33524745 && format != 0x34524745 && format != 0x35524745 && format != 0x36524745
+                && !(data.getInt(0)==COMPOSABLE_STREAM_MAGIC && (format==0x37524745||format==0x38524745))) ||
             data.getInt(offset + 4) != data.getInt(4) || (data.getInt(offset + 16) & 255) != 0) return -1;
         return offset;
     }
 
+    // Capability preflight precedes page upload and geometry staging. The
+    // complete frame remains structurally validated by the shared Rust parser.
+    static void requireAffineClip(ByteBuffer data,int projectVersion,int clipVersion) {requireProjectExtensions(data,projectVersion,clipVersion,0);}
+    static void requireProjectExtensions(ByteBuffer data,int projectVersion,int clipVersion,int tintVersion) {
+        int offset=stageOffset(data);
+        if(offset<0)throw new IllegalArgumentException("Invalid World3D project HUD envelope");
+        if(data.getInt(offset)==0x37524745 && (projectVersion<7||clipVersion<1))
+            throw new IllegalArgumentException("Affine project clips require frame version 7 and clip version 1");
+        if(data.getInt(offset)==0x38524745&&(projectVersion<8||tintVersion<1||data.limit()-offset<32||
+            (data.getInt(offset+24)!=0&&clipVersion<1)))throw new IllegalArgumentException("Spine tint requires frame version 8, tint version 1 and clip version 1 if used");
+    }
+
     // The high half of the original draw count is zero for every pre-lighting frame.
     // The optional bounded block precedes the HUD and follows the final draw.
+    // Sparse surface records own no new page IDs. Reject malformed or
+    // noncanonical parameters before any staging; Rust additionally checks the
+    // actual resident draw, skin, shader, page and shadow relationships.
+    private static boolean canonicalFinite(ByteBuffer data,int at){
+        float value=data.getFloat(at);
+        return Float.isFinite(value)&&(value!=0||data.getInt(at)==0);
+    }
+    private static int sparseRows(ByteBuffer data,int at,int bytes,int draws,int header,int stride,int limit){
+        if(bytes<header+stride||data.getInt(at+4)!=bytes||draws<1||draws>4096)return -1;
+        int rows=data.getInt(at+8);
+        return rows>=1&&rows<=Math.min(limit,draws)&&bytes==header+stride*rows?rows:-1;
+    }
+    private static boolean validUvTransform(ByteBuffer data,int at,int bytes,int draws){
+        int rows=sparseRows(data,at,bytes,draws,12,28,1024),last=-1;
+        if(rows<1)return false;
+        for(int i=0;i<rows;i++){
+            int row=at+12+i*28,draw=data.getInt(row);boolean identity=true;
+            if(draw<=last||draw>=draws)return false;last=draw;
+            for(int j=0;j<6;j++){
+                int p=row+4+4*j;if(!canonicalFinite(data,p))return false;
+                identity &= data.getFloat(p)==((j==0||j==4)?1:0);
+            }
+            if(identity)return false;
+        }
+        return true;
+    }
+    private static double dot(double[] v,int a,int b){return v[a]*v[b]+v[a+1]*v[b+1]+v[a+2]*v[b+2];}
+    private static boolean validBillboardBasis(ByteBuffer data,int at){
+        double[] v=new double[9];
+        for(int j=0;j<v.length;j++){
+            if(!canonicalFinite(data,at+4*j))return false;v[j]=data.getFloat(at+4*j);
+        }
+        for(int j=0;j<9;j+=3)if(Math.abs(dot(v,j,j)-1)>1e-4)return false;
+        if(Math.abs(dot(v,0,3))>1e-4||Math.abs(dot(v,0,6))>1e-4||Math.abs(dot(v,3,6))>1e-4)return false;
+        double orientation=(v[1]*v[5]-v[2]*v[4])*v[6]+(v[2]*v[3]-v[0]*v[5])*v[7]+(v[0]*v[4]-v[1]*v[3])*v[8];
+        return Math.abs(orientation-1)<=1e-4;
+    }
+    private static boolean validBillboard(ByteBuffer data,int at,int bytes,int draws,boolean reflected){
+        int rows=sparseRows(data,at,bytes,draws,88,12,2048),last=-1;
+        if(rows<1||data.getInt(at+12)!=(reflected?1:0)||!validBillboardBasis(data,at+16))return false;
+        if(reflected){if(!validBillboardBasis(data,at+52))return false;}
+        else for(int p=at+52;p<at+88;p+=4)if(data.getInt(p)!=0)return false;
+        for(int i=0;i<rows;i++){
+            int row=at+88+i*12,draw=data.getInt(row),flags=data.getInt(row+8);
+            float rotation=data.getFloat(row+4);
+            if(draw<=last||draw>=draws||!Float.isFinite(rotation)||Math.abs(rotation)>65536||flags<0||flags>1)return false;
+            last=draw;
+        }
+        return true;
+    }
     private static boolean validDepthPost(ByteBuffer data,int at,int bytes){
         if(bytes<160||data.getInt(at+4)!=bytes)return false;
         int flags=data.getInt(at+8),n=data.getInt(at+12);
@@ -169,10 +232,10 @@ final class WorldProjectPacket {
             if(length<16 || (length&3)!=0 || data.getInt(start+4)!=length || data.getInt(start+12)!=0)return -1;
             int blocks=data.getInt(start+8),last=0,cursor=start+16,directCount=-1,legacyShadowSize=-1;
             boolean reflected=false,hookCatalogSeen=false,hookDrawsSeen=false,postSeen=false,legacyShadowZero=false;
-            if(blocks<1 || blocks>12)return -1;
+            if(blocks<1 || blocks>14)return -1;
             for(int i=0;i<blocks;i++){
                 if(hud-cursor<8)return -1;
-                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:kind==0x314c4249?13:kind==0x32444853?14:0;
+                int kind=data.getInt(cursor),n=data.getInt(cursor+4),order=kind==0x3154494c?1:kind==REFLECTION_MAGIC?4:kind==0x3154414d?5:kind==0x31545350?6:kind==0x31504d53?7:kind==0x31534b48?8:kind==0x31444b48?9:kind==0x314c4954?10:kind==0x31545044?11:kind==0x314c5352?12:kind==0x314c4249?13:kind==0x32444853?14:kind==0x31545655?15:kind==0x314c4942?16:0;
                 cursor+=8;
                 if(order<=last || n<4 || (n&3)!=0 || n>hud-cursor || data.getInt(cursor)!=kind)return -1;
                 if(order==1){
@@ -195,6 +258,8 @@ final class WorldProjectPacket {
                 else if(order==12 && (!postSeen||!validSceneScale(data,cursor,n)))return -1;
                 else if(order==13 && !validIbl(data,cursor,n,count))return -1;
                 else if(order==14 && (directCount<0||legacyShadowSize!=0||!legacyShadowZero||!validAdvancedShadows(data,cursor,n,count,directCount)))return -1;
+                else if(order==15&&!validUvTransform(data,cursor,n,count))return -1;
+                else if(order==16&&!validBillboard(data,cursor,n,count,reflected))return -1;
                 hookCatalogSeen |= order==8;hookDrawsSeen |= order==9;
                 cursor+=n;last=order;
             }
@@ -314,11 +379,13 @@ final class WorldProjectPacket {
             throw new IllegalArgumentException("Invalid World3D composable draw table");
         // Capability belongs to the linked native renderer, even for forged
         // direct packets that did not pass through the JS host adapter.
-        if(composableVersion<14&&(data.getInt(16)>>>16)!=0&&data.getInt(end)==0x31584657){
+        if(composableVersion<16&&(data.getInt(16)>>>16)!=0&&data.getInt(end)==0x31584657){
             int blocks=data.getInt(end+8),at=end+16;
             for(int i=0;i<blocks;i++){
                 if(composableVersion<13&&data.getInt(at)==0x314c4249)throw new IllegalArgumentException("World3D IBL requires renderer version 13");
-                if(data.getInt(at)==0x32444853)throw new IllegalArgumentException("World3D advanced shadows require renderer version 14");
+                if(composableVersion<14&&data.getInt(at)==0x32444853)throw new IllegalArgumentException("World3D advanced shadows require renderer version 14");
+                if(composableVersion<15&&data.getInt(at)==0x31545655)throw new IllegalArgumentException("World3D UV transforms require renderer version 15");
+                if(data.getInt(at)==0x314c4942)throw new IllegalArgumentException("World3D billboards require renderer version 16");
                 at+=8+data.getInt(at+4);
             }
         }

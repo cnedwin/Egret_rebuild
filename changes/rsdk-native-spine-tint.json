@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native two-color Spine rendering and screen blend",
+    "body": "Adds independently negotiated EGR8 per-vertex dark RGB, material light and dark coefficients, and Screen compositing across GLES and Metal, including ordered transparent World3D HUD and bounded replay."
+  },
+  "zh": {
+    "title": "原生 Spine 双色渲染与 Screen 混合",
+    "body": "GLES 与 Metal 新增独立协商的 EGR8 顶点暗色 RGB、材质亮暗色系数以及 Screen 合成，支持透明 World3D HUD 的有序绘制及有界回放。"
+  }
+}

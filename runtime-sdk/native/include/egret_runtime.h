@@ -19,6 +19,10 @@ int32_t egret_chunk_encode_base64(const uint8_t *source, size_t length,
 
 /* Highest project packet version supported by this binary; callable before creating a renderer. */
 uint32_t egret_renderer_project_frame_version(void);
+/* Independent EGR7 affine clip renderer capability. */
+uint32_t egret_renderer_project_clip_version(void);
+/* Independent EGR8 two-color and screen blend renderer capability. */
+uint32_t egret_renderer_project_tint_version(void);
 /* Independent EGR6 subtree alpha mask extension. */
 uint32_t egret_renderer_project_mask_version(void);
 /* Highest portable World3D profile supported by this GLES binary, independent of the host opt-in. */

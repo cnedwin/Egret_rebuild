@@ -56,6 +56,11 @@ void main() {
         pixel = vec4(0,0,0,spreadAxis(content,at-shift,size,ivec2(1,0)));
         return;
     }
+    // Scratch filters operate on the whole isolated target; only the final
+    // composition applies the effect boundary and parent clip stack.
+#ifdef EGRET_AFFINE_CLIP
+    if (!affineVisible()) discard;
+#endif
     vec4 c = texelFetch(content,at,0);
     if (hasMatrix) {
         // Color transforms act on straight display codes; our target blends linear premultiplied light.

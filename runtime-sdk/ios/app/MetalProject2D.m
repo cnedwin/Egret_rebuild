@@ -20,7 +20,16 @@ typedef struct {
     float maskInverse[6], maskRect[4], logicalScale[2];
 } FilterParams;
 
-enum { Normal, Add, Multiply, Replace };
+_Static_assert(sizeof(EgretDarkColor2D)==12&&sizeof(EgretMaterialTint2D)==28,"Metal two-color lane ABI");
+enum { MaxAffineClips=8 };
+typedef struct {
+    uint32_t count;
+    float logicalScale[2];
+    EgretAffineClip2D clips[MaxAffineClips];
+} ClipParams;
+_Static_assert(sizeof(ClipParams)==332,"Metal affine clip uniform block layout");
+
+enum { Normal, Add, Multiply, Screen, Replace };
 enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
 
 static BOOL fail(NSError **error, NSString *reason) {
@@ -35,6 +44,21 @@ static double linear(uint8_t code) {
 
 static MTLScissorRect scissor(const uint32_t s[4]) {
     return (MTLScissorRect){s[0],s[1],s[2],s[3]};
+}
+
+// The borrowed table belongs only to this decoded frame. Metal copies the
+// fixed uniform image into the command; no decoder pointer survives encoding.
+static BOOL copyClips(ClipParams *out,const EgretAffineClip2D *clips,size_t count,
+                     const float logicalSize[2],id<MTLTexture> target) {
+    memset(out,0,sizeof(*out));
+    if(count>MaxAffineClips||(!clips&&count)||!target.width||!target.height)return NO;
+    out->count=(uint32_t)count;
+    if(count){
+        out->logicalScale[0]=logicalSize[0]/target.width;
+        out->logicalScale[1]=logicalSize[1]/target.height;
+        memcpy(out->clips,clips,count*sizeof(*clips));
+    }
+    return YES;
 }
 
 static id<MTLRenderCommandEncoder> begin(id<MTLCommandBuffer> command, id<MTLTexture> target,
@@ -60,19 +84,21 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     color.sourceAlphaBlendFactor = MTLBlendFactorOne;
     color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor =
         blend == Add ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
+    if (blend == Screen) color.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceColor;
     return [device newRenderPipelineStateWithDescriptor:desc error:error];
 }
 
 @implementation MetalProject2D {
     id<MTLDevice> _device;
+    id<MTLLibrary> _library;
     id<MTLBuffer> _premultipliedCodes;
-    id<MTLRenderPipelineState> _draw[3], _filter, _composite;
+    id<MTLRenderPipelineState> _draw[4], _tintDraw[4], _filter, _composite;
     NSMutableArray<id<MTLTexture>> *_planes;
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library error:(NSError **)error {
     if (!(self = [super init])) return nil;
-    _device = device;
+    _device = device; _library = library;
     _premultipliedCodes = [device newBufferWithBytes:egret_frame2d_premultiplied_codes() length:256*256
                                              options:MTLResourceStorageModeShared];
     if (!_premultipliedCodes) { fail(error,@"Cannot allocate the project color table"); return nil; }
@@ -114,7 +140,8 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
 }
 
 - (void)filter:(FilterParams *)p radius:(int)radius operation:(int)op source:(id<MTLTexture>)source
-        spread:(id<MTLTexture>)spread mask:(id<MTLTexture>)mask encoder:(id<MTLRenderCommandEncoder>)encoder {
+        spread:(id<MTLTexture>)spread mask:(id<MTLTexture>)mask
+         clips:(const ClipParams *)clips encoder:(id<MTLRenderCommandEncoder>)encoder {
     p->radius = radius;
     p->operation = op;
     [encoder setRenderPipelineState:op == Composite ? _composite : _filter];
@@ -123,6 +150,10 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     // A real texture is bound even for intermediate passes and unmasked groups.
     [encoder setFragmentTexture:mask ?: source atIndex:2];
     [encoder setFragmentBytes:p length:sizeof(*p) atIndex:0];
+    // Intermediate blur/spread passes must see every source texel. Only
+    // final group composition receives the group's own affine clip stack.
+    ClipParams noClips={0};
+    [encoder setFragmentBytes:clips?:&noClips length:sizeof(ClipParams) atIndex:2];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 }
 
@@ -130,13 +161,14 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
            to:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command {
     id<MTLRenderCommandEncoder> encoder = begin(command,target,MTLLoadActionDontCare,(MTLClearColor){0});
     if (!encoder) return NO;
-    [self filter:p radius:radius operation:op source:source spread:source mask:nil encoder:encoder];
+    [self filter:p radius:radius operation:op source:source spread:source mask:nil clips:NULL encoder:encoder];
     [encoder endEncoding];
     return YES;
 }
 
 - (id<MTLRenderCommandEncoder>)exitGroup:(const EgretEffect2D *)effect mask:(const EgretEffectMask2D *)mask
                              maskTexture:(id<MTLTexture>)maskTexture logicalSize:(const float *)logicalSize
+                                   clips:(const ClipParams *)clips
                                    depth:(NSUInteger)depth parent:(id<MTLTexture>)parent command:(id<MTLCommandBuffer>)command {
     // After exit, the next deeper slot is free. Reuse it for each complete scratch pass.
     if (!effect->scissor[2] || !effect->scissor[3])
@@ -167,7 +199,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     id<MTLRenderCommandEncoder> encoder = begin(command,parent,MTLLoadActionLoad,(MTLClearColor){0});
     if (encoder) {
         [encoder setScissorRect:scissor(effect->scissor)];
-        [self filter:&p radius:effect->spread_radius[1] operation:Composite source:source spread:spread mask:maskTexture encoder:encoder];
+        [self filter:&p radius:effect->spread_radius[1] operation:Composite source:source spread:spread mask:maskTexture clips:clips encoder:encoder];
     }
     return encoder;
 }
@@ -176,7 +208,25 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     loadExistingColor:(BOOL)loadExistingColor
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
     if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
-    id<MTLBuffer> vertices = nil, indices = nil, lights = nil;
+    size_t darkCount=0;
+    const EgretDarkColor2D *darkSource=egret_frame2d_get_vertex_darks(decoder,&darkCount);
+    if(darkSource&&darkCount!=scene->vertex_count)return fail(error,@"Invalid decoded vertex dark lane");
+    uint32_t tintModes=egret_frame2d_project_tint_modes(decoder);
+    BOOL twoColor=(tintModes&2)!=0,hasScreen=(tintModes&1)!=0;
+    // Keep old neutral Metal pipelines unchanged. Compile only the new
+    // explicitly used mode(s), before submitting any project render pass.
+    if(twoColor){
+        for(int blend=Normal;blend<=(hasScreen?Screen:Multiply);++blend){
+            if(!_tintDraw[blend])_tintDraw[blend]=pipeline(_device,_library,@"projectTintVertex",@"projectTintFragment",blend,error);
+            if(!_tintDraw[blend])return NO;
+        }
+    }else if(hasScreen&&!_draw[Screen]){
+        _draw[Screen]=pipeline(_device,_library,@"projectVertex",@"projectFragment",Screen,error);
+        if(!_draw[Screen])return NO;
+    }
+    id<MTLBuffer> vertices = nil, indices = nil, lights = nil,darks=nil;
+    if(darkSource)darks=[_device newBufferWithBytes:darkSource length:darkCount*sizeof(*darkSource) options:MTLResourceStorageModeShared];
+    if(darkSource&&!darks)return fail(error,@"Cannot allocate project vertex dark colors");
     if (scene->vertex_count) vertices = [_device newBufferWithBytes:scene->vertices
         length:scene->vertex_count*sizeof(*scene->vertices) options:MTLResourceStorageModeShared];
     if (scene->index_count) indices = [_device newBufferWithBytes:scene->indices
@@ -190,6 +240,8 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     id<MTLRenderCommandEncoder> encoder = begin(command,target,loadExistingColor ? MTLLoadActionLoad : MTLLoadActionClear,clear);
     NSUInteger depth = 0;
     BOOL bindGeometry = YES;
+    const EgretAffineClip2D *lastClips=NULL;
+    size_t lastClipCount=SIZE_MAX;
     for (size_t i=0; encoder && i<scene->command_count; ++i) {
         const EgretCommand2D *draw = &scene->commands[i];
         if (draw->kind == EGRET_2D_ENTER || draw->kind == EGRET_2D_EXIT) {
@@ -202,10 +254,16 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
                 const EgretEffectMask2D *mask=egret_frame2d_get_effect_mask(decoder,draw->first);
                 id<MTLTexture> maskTexture=mask?pages[@(mask->page)]:nil;
                 if(mask && !maskTexture)return fail(error,@"Missing resident effect mask page");
+                size_t count=0;
+                const EgretAffineClip2D *source=egret_frame2d_get_effect_clips(decoder,draw->first,&count);
+                ClipParams clips;
+                if(!copyClips(&clips,source,count,scene->logical_size,parent))
+                    return fail(error,@"Invalid decoded effect affine clips");
                 encoder = [self exitGroup:&scene->effects[draw->first] mask:mask maskTexture:maskTexture
-                              logicalSize:scene->logical_size depth:depth parent:parent command:command];
+                              logicalSize:scene->logical_size clips:&clips depth:depth parent:parent command:command];
             }
             bindGeometry = YES;
+            lastClips=NULL;lastClipCount=SIZE_MAX;
             continue;
         }
         if (!draw->scissor[2] || !draw->scissor[3]) continue;
@@ -219,17 +277,43 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
                 [encoder setVertexBytes:&white length:sizeof(white) atIndex:2];
             }
             [encoder setVertexBytes:&lit length:sizeof(lit) atIndex:3];
+            if(twoColor){
+                uint32_t hasDark=darks!=nil;
+                if(darks)[encoder setVertexBuffer:darks offset:0 atIndex:4];
+                else{
+                    const EgretDarkColor2D zero={{0,0,0}};
+                    [encoder setVertexBytes:&zero length:sizeof(zero) atIndex:4];
+                }
+                [encoder setVertexBytes:&hasDark length:sizeof(hasDark) atIndex:5];
+            }
             [encoder setFragmentBuffer:_premultipliedCodes offset:0 atIndex:1];
             bindGeometry = NO;
         }
-        int blend = draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal);
-        [encoder setRenderPipelineState:_draw[blend]];
+        int blend = draw->policy & EGRET_2D_SCREEN ? Screen : (draw->policy & EGRET_2D_MULTIPLY ? Multiply : (draw->policy & EGRET_2D_ADD ? Add : Normal));
+        [encoder setRenderPipelineState:twoColor?_tintDraw[blend]:_draw[blend]];
+        if(twoColor){
+            const EgretMaterialTint2D neutral={{1,1,1,1},{0,0,0}};
+            const EgretMaterialTint2D *tint=egret_frame2d_get_command_tint(decoder,i);
+            [encoder setFragmentBytes:tint?:&neutral length:sizeof(neutral) atIndex:3];
+        }
         [encoder setScissorRect:scissor(draw->scissor)];
         ProjectDraw p = {.opacity=draw->opacity, .turn=draw->turn, .linearFilter=draw->policy & EGRET_2D_LINEAR};
         memcpy(&p.region,draw->region,sizeof(p.region));
         memcpy(&p.logicalTrim,draw->logical_trim,sizeof(p.logicalTrim));
         [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
         [encoder setFragmentBytes:&p length:sizeof(p) atIndex:0];
+        size_t clipCount=0;
+        const EgretAffineClip2D *clipSet=egret_frame2d_get_command_clips(decoder,i,&clipCount);
+        // Axis-only frames bind a zero stack once per render pass. Adjacent
+        // draws sharing one immutable EGR7 set reuse the same uniform binding.
+        if(clipSet!=lastClips||clipCount!=lastClipCount){
+            ClipParams clips;
+            if(!copyClips(&clips,clipSet,clipCount,scene->logical_size,target)){
+                [encoder endEncoding];return fail(error,@"Invalid decoded draw affine clips");
+            }
+            [encoder setFragmentBytes:&clips length:sizeof(clips) atIndex:2];
+            lastClips=clipSet;lastClipCount=clipCount;
+        }
         if (draw->kind == EGRET_2D_INDEXED)
             [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:draw->count indexType:MTLIndexTypeUInt32
                              indexBuffer:indices indexBufferOffset:draw->first*sizeof(uint32_t)];

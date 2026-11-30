@@ -163,6 +163,6 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
     const block=encodeReflectionPlan({...common,contentFrame:state.contentFrame,update});
     const refreshBlock=update?block:encodeReflectionPlan({...common,contentFrame:frameId,update:true});
     return {items,lighting:extendLighting(scene,lighting,mainCount,mirrorOnly,shadows&&!advancedShadow),advancedShadow:extendedShadow,receivers:new Set(receivers.map(r=>r.index)),
-      block,refreshBlock,state,refreshState,shadows,pointList:tiledLights?mirrorList:undefined};
+      block,refreshBlock,state,refreshState,shadows,mirrorCamera:mirror.camera,pointList:tiledLights?mirrorList:undefined};
   };
 }

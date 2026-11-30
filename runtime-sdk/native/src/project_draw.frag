@@ -9,6 +9,11 @@ uniform vec4 region;
 in vec2 uv;
 in vec4 color;
 in vec4 linearLight;
+#ifdef EGRET_SPINE_TINT
+in vec3 vertexDark;
+uniform vec4 materialLight;
+uniform vec3 materialDark;
+#endif
 out vec4 pixel;
 
 #ifdef EGRET_MAPPED_ATLAS
@@ -45,6 +50,9 @@ vec4 readTap(ivec2 texel, ivec2 lo, ivec2 end) {
 }
 
 void main() {
+#ifdef EGRET_AFFINE_CLIP
+    if (!affineVisible()) discard;
+#endif
     ivec2 size = textureSize(page, 0);
     ivec2 lo = ivec2(round(region.xy * vec2(size)));
     ivec2 end = ivec2(round(region.zw * vec2(size)));
@@ -63,5 +71,15 @@ void main() {
     } else {
         value = readTap(ivec2(floor(q)), lo, end);
     }
+#ifdef EGRET_SPINE_TINT
+    // Shared two-color recipe: coefficients are straight linear values, not
+    // sRGB codes. The sampled color is premultiplied before both tint stages.
+    float a=clamp(value.a,0.0,1.0);
+    vec3 p=clamp(value.rgb,vec3(0.0),vec3(a));
+    vec3 v=p*(linearRGB(color.rgb)*linearLight.rgb)+(vec3(a)-p)*vertexDark;
+    float factor=opacity*linearLight.a*materialLight.a;
+    pixel=vec4(factor*(v*materialLight.rgb+(vec3(a)-v)*materialDark),factor*a);
+#else
     pixel = vec4(value.rgb * linearRGB(color.rgb) * linearLight.rgb, value.a) * (opacity * linearLight.a);
+#endif
 }

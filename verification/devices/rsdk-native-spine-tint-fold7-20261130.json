@@ -1,0 +1,1459 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30T13:55:06.906Z",
+  "scope": "Physical Fold7 trimmed V8 native GLES3 signed Release APK, authored weighted two-page Spine and synthetic renderer fixture; not human input, full game, GPU timing or performance qualification",
+  "projectFrameVersion": 8,
+  "projectTintVersion": 1,
+  "projectClipVersion": 1,
+  "device": {
+    "model": "SM-F966U1",
+    "os": "17",
+    "physical": true,
+    "input": "Android shell injected taps, not human input"
+  },
+  "artifact": {
+    "bytes": 64719418,
+    "sha256": "6d0514d127b2f3d41284df200832a10a65380fa9e299a0a1f3b8d199566f58e7"
+  },
+  "outcome": "passed",
+  "states": 9,
+  "freshContextRecoveries": 4,
+  "exactRecoverySurfaceFingerprints": true,
+  "analyticalProbes": 52,
+  "maximumAnalyticalProbeError": 1,
+  "awakeAndUnlockedChecks": 4,
+  "allAwakeAndUnlocked": true,
+  "priorAttempts": [
+    {
+      "name": "v3",
+      "outcome": "QA launcher startup failed",
+      "reason": "Private installation script omitted the install call; Missing project method start. No renderer change."
+    },
+    {
+      "name": "v4 initial",
+      "outcome": "QA lifecycle assertion failed",
+      "reason": "Retire-only assertion omitted same-slot immutable page replacement. Actual native counters distinguish replacement and explicit release; final rerun corrected the test assertion, not the renderer. Same APK hash."
+    }
+  ],
+  "finalSnapshot": {
+    "residentPages": 2,
+    "cumulativePageReleases": 5,
+    "cumulativePageReplacements": 8,
+    "cumulativePageUploads": 15
+  },
+  "harmonyCommercialBuild": {
+    "outcome": "built unsigned",
+    "platform": "arm64 commercial HarmonyOS",
+    "mode": "Release HAP",
+    "bytes": 3847967,
+    "sha256": "610c75ef4bf3e645926d407307be7e35067ed5622a3dafc01a0578358fcde0cd",
+    "installed": false,
+    "physicalAcceptance": false
+  },
+  "cases": [
+    {
+      "name": "neutral",
+      "recovery": false,
+      "format": "EGR2",
+      "actualSpine": false,
+      "contextGeneration": 1,
+      "confirmedFrames": 133,
+      "residentPages": 1,
+      "cumulativePageUploads": 1,
+      "cumulativePageReleases": 0,
+      "cumulativePageReplacements": 0,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "fee8c6f8387e20ea2d55e794f56f13b105f809220c37beb4cff85ba0c30c5dcf",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            147,
+            82,
+            67
+          ],
+          "expected": [
+            147,
+            82,
+            67
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            147,
+            82,
+            67
+          ],
+          "expected": [
+            147,
+            82,
+            67
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "screen",
+      "recovery": false,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 1,
+      "confirmedFrames": 914,
+      "residentPages": 1,
+      "cumulativePageUploads": 2,
+      "cumulativePageReleases": 0,
+      "cumulativePageReplacements": 1,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "b0d147dd2fae2915a0353d7518ff0ea69854f2d3d63d0114c7d1281ee509667b",
+      "maximumChannelError": 1,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            135,
+            89,
+            99
+          ],
+          "expected": [
+            135,
+            89,
+            100
+          ],
+          "tolerance": 2,
+          "delta": 1
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            135,
+            89,
+            99
+          ],
+          "expected": [
+            135,
+            89,
+            100
+          ],
+          "tolerance": 2,
+          "delta": 1
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "material",
+      "recovery": false,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 1,
+      "confirmedFrames": 1687,
+      "residentPages": 1,
+      "cumulativePageUploads": 3,
+      "cumulativePageReleases": 0,
+      "cumulativePageReplacements": 2,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "7be7e1188263097e25da965b5a2966d9e178a312dcf3ccb72fa919181d48afa0",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            105,
+            119,
+            117
+          ],
+          "expected": [
+            105,
+            119,
+            117
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            105,
+            119,
+            117
+          ],
+          "expected": [
+            105,
+            119,
+            117
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "vertex",
+      "recovery": false,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 1,
+      "confirmedFrames": 2466,
+      "residentPages": 1,
+      "cumulativePageUploads": 4,
+      "cumulativePageReleases": 0,
+      "cumulativePageReplacements": 3,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "f57a315391d97d8783bd6be0f2588e33052dc01bec1c8fbee9107036fda00ab2",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            123,
+            93,
+            135
+          ],
+          "expected": [
+            123,
+            93,
+            135
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            123,
+            93,
+            135
+          ],
+          "expected": [
+            123,
+            93,
+            135
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "both",
+      "recovery": false,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 1,
+      "confirmedFrames": 3235,
+      "residentPages": 1,
+      "cumulativePageUploads": 5,
+      "cumulativePageReleases": 0,
+      "cumulativePageReplacements": 4,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "8936f4c9c792be8a04f48850c9c9aaa68209e6c8d8f5a6c4a3c42e7ac3147361",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "both",
+      "recovery": true,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 2,
+      "confirmedFrames": 3684,
+      "residentPages": 1,
+      "cumulativePageUploads": 6,
+      "cumulativePageReleases": 1,
+      "cumulativePageReplacements": 4,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "8936f4c9c792be8a04f48850c9c9aaa68209e6c8d8f5a6c4a3c42e7ac3147361",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "effect",
+      "recovery": false,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 2,
+      "confirmedFrames": 4445,
+      "residentPages": 1,
+      "cumulativePageUploads": 7,
+      "cumulativePageReleases": 1,
+      "cumulativePageReplacements": 5,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "3f6488266a0ff4da2d0e20f02f6c7334af46ac6749ff535760f044dbb58b0675",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            92,
+            102,
+            103
+          ],
+          "expected": [
+            92,
+            102,
+            103
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            92,
+            102,
+            103
+          ],
+          "expected": [
+            92,
+            102,
+            103
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "affine-mapped",
+      "recovery": false,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 2,
+      "confirmedFrames": 5215,
+      "residentPages": 1,
+      "cumulativePageUploads": 8,
+      "cumulativePageReleases": 1,
+      "cumulativePageReplacements": 6,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "81ec49e5ae7b5f5d5651bf6cf7648f603d604469a3f06fbc0a48b2ec94b76493",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            107,
+            123,
+            128
+          ],
+          "expected": [
+            107,
+            123,
+            128
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            107,
+            123,
+            128
+          ],
+          "expected": [
+            107,
+            123,
+            128
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "affine-mapped",
+      "recovery": true,
+      "format": "EGR8",
+      "actualSpine": false,
+      "contextGeneration": 3,
+      "confirmedFrames": 5667,
+      "residentPages": 1,
+      "cumulativePageUploads": 9,
+      "cumulativePageReleases": 2,
+      "cumulativePageReplacements": 6,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "81ec49e5ae7b5f5d5651bf6cf7648f603d604469a3f06fbc0a48b2ec94b76493",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            107,
+            123,
+            128
+          ],
+          "expected": [
+            107,
+            123,
+            128
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            107,
+            123,
+            128
+          ],
+          "expected": [
+            107,
+            123,
+            128
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "world-hud",
+      "recovery": false,
+      "format": "E3DB",
+      "actualSpine": false,
+      "contextGeneration": 3,
+      "confirmedFrames": 6440,
+      "residentPages": 1,
+      "cumulativePageUploads": 10,
+      "cumulativePageReleases": 2,
+      "cumulativePageReplacements": 7,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "482061ec57ad0c22a202e6ebd8e19bdb62220a4a802c05ad3dabca5b9e504772",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            255,
+            255,
+            0
+          ],
+          "expected": [
+            255,
+            255,
+            0
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            255,
+            255,
+            0
+          ],
+          "expected": [
+            255,
+            255,
+            0
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "world-hud",
+      "recovery": true,
+      "format": "E3DB",
+      "actualSpine": false,
+      "contextGeneration": 4,
+      "confirmedFrames": 6893,
+      "residentPages": 1,
+      "cumulativePageUploads": 11,
+      "cumulativePageReleases": 3,
+      "cumulativePageReplacements": 7,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "482061ec57ad0c22a202e6ebd8e19bdb62220a4a802c05ad3dabca5b9e504772",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            1,
+            1
+          ],
+          "physical": [
+            591,
+            172
+          ],
+          "actual": [
+            255,
+            255,
+            0
+          ],
+          "expected": [
+            255,
+            255,
+            0
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            9,
+            7
+          ],
+          "physical": [
+            1091,
+            548
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            13,
+            9
+          ],
+          "physical": [
+            1341,
+            673
+          ],
+          "actual": [
+            97,
+            117,
+            133
+          ],
+          "expected": [
+            97,
+            117,
+            133
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            23,
+            15
+          ],
+          "physical": [
+            1967,
+            1048
+          ],
+          "actual": [
+            255,
+            255,
+            0
+          ],
+          "expected": [
+            255,
+            255,
+            0
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "spine-weighted",
+      "recovery": false,
+      "format": "EGR8",
+      "actualSpine": true,
+      "contextGeneration": 4,
+      "confirmedFrames": 7668,
+      "residentPages": 2,
+      "cumulativePageUploads": 13,
+      "cumulativePageReleases": 3,
+      "cumulativePageReplacements": 8,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "be1688b3005320ddf60dbf0a1f3564e4bc372fd1834a3220baec397a023f3c0b",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            2,
+            2
+          ],
+          "physical": [
+            653,
+            235
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            8,
+            8
+          ],
+          "physical": [
+            1029,
+            610
+          ],
+          "actual": [
+            80,
+            120,
+            160
+          ],
+          "expected": [
+            80,
+            120,
+            160
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            12,
+            8
+          ],
+          "physical": [
+            1279,
+            610
+          ],
+          "actual": [
+            138,
+            145,
+            167
+          ],
+          "expected": [
+            138,
+            145,
+            167
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            16,
+            8
+          ],
+          "physical": [
+            1529,
+            610
+          ],
+          "actual": [
+            124,
+            112,
+            112
+          ],
+          "expected": [
+            124,
+            112,
+            112
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    },
+    {
+      "name": "spine-weighted",
+      "recovery": true,
+      "format": "EGR8",
+      "actualSpine": true,
+      "contextGeneration": 5,
+      "confirmedFrames": 8122,
+      "residentPages": 2,
+      "cumulativePageUploads": 15,
+      "cumulativePageReleases": 5,
+      "cumulativePageReplacements": 8,
+      "surfaceSize": [
+        1502,
+        1001
+      ],
+      "surfaceSha256": "be1688b3005320ddf60dbf0a1f3564e4bc372fd1834a3220baec397a023f3c0b",
+      "maximumChannelError": 0,
+      "probes": [
+        {
+          "logical": [
+            2,
+            2
+          ],
+          "physical": [
+            653,
+            235
+          ],
+          "actual": [
+            32,
+            64,
+            96
+          ],
+          "expected": [
+            32,
+            64,
+            96
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            8,
+            8
+          ],
+          "physical": [
+            1029,
+            610
+          ],
+          "actual": [
+            80,
+            120,
+            160
+          ],
+          "expected": [
+            80,
+            120,
+            160
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            12,
+            8
+          ],
+          "physical": [
+            1279,
+            610
+          ],
+          "actual": [
+            138,
+            145,
+            167
+          ],
+          "expected": [
+            138,
+            145,
+            167
+          ],
+          "tolerance": 2,
+          "delta": 0
+        },
+        {
+          "logical": [
+            16,
+            8
+          ],
+          "physical": [
+            1529,
+            610
+          ],
+          "actual": [
+            124,
+            112,
+            112
+          ],
+          "expected": [
+            124,
+            112,
+            112
+          ],
+          "tolerance": 2,
+          "delta": 0
+        }
+      ]
+    }
+  ]
+}

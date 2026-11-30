@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Borrowed project draw commands for native backends consuming the shared packet decoder.
 use super::{EgretFrame2D, Vertex};
-use crate::{frame::{self, Batch, ProjectEffect, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
+use crate::{frame::{self, Batch, EgretAffineClip2D, EgretDarkColor2D,EgretMaterialTint2D,ProjectEffect, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
 use std::{ptr, slice};
 
 #[derive(Default)]
 pub(super) struct ProjectBuffers {
     indices: Vec<u32>,
     lights: Vec<[f32; 4]>,
+    pub(super) darks:Vec<EgretDarkColor2D>,
+    pub(super) material_tints:Vec<Option<EgretMaterialTint2D>>,
+    pub(super) tint_modes:u32,
     commands: Vec<EgretCommand2D>,
     effects: Vec<EgretEffect2D>,
     pub(super) masks: Vec<Option<EgretEffectMask2D>>,
+    pub(super) clip_sets:Vec<Vec<EgretAffineClip2D>>,
+    pub(super) command_clips:Vec<u32>,
+    pub(super) effect_clips:Vec<u32>,
 }
 
 #[repr(C)]
@@ -63,6 +69,51 @@ pub unsafe extern "C" fn egret_frame2d_get_effect_mask(
 ) -> *const EgretEffectMask2D {
     decoder.as_ref().and_then(|state| state.project.masks.get(effect_index))
         .and_then(Option::as_ref).map_or(ptr::null(), |mask| mask)
+}
+
+/// EGR7 decoder metadata is independent of the native backend's own
+/// advertised rendering capability. Existing command/effect ABI stays intact.
+#[no_mangle]
+pub extern "C" fn egret_frame2d_project_clip_version()->u32{1}
+
+unsafe fn borrowed_clips(project:&ProjectBuffers,id:Option<u32>,count:&mut usize)->*const EgretAffineClip2D{
+    let Some(id)=id.filter(|id|*id!=0) else{return ptr::null();};
+    let Some(rects)=project.clip_sets.get(id as usize-1) else{return ptr::null();};
+    *count=rects.len();
+    rects.as_ptr()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_command_clips(decoder:*const EgretFrame2D,command_index:usize,count:*mut usize)->*const EgretAffineClip2D{
+    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+    let Some(state)=decoder.as_ref()else{return ptr::null();};
+    borrowed_clips(&state.project,state.project.command_clips.get(command_index).copied(),count)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_effect_clips(decoder:*const EgretFrame2D,effect_index:usize,count:*mut usize)->*const EgretAffineClip2D{
+    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+    let Some(state)=decoder.as_ref()else{return ptr::null();};
+    borrowed_clips(&state.project,state.project.effect_clips.get(effect_index).copied(),count)
+}
+
+/// Decoder metadata independently exposes an optional new sidecar without
+/// changing EgretProjectFrame2D or EgretCommand2D binary sizes.
+#[no_mangle]
+pub extern "C" fn egret_frame2d_project_tint_version()->u32{1}
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_project_tint_modes(decoder:*const EgretFrame2D)->u32{
+    decoder.as_ref().map_or(0,|state|state.project.tint_modes)
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_vertex_darks(decoder:*const EgretFrame2D,count:*mut usize)->*const EgretDarkColor2D{
+    let Some(count)=count.as_mut()else{return ptr::null();};*count=0;
+    let Some(state)=decoder.as_ref()else{return ptr::null();};
+    let rows=&state.project.darks;*count=rows.len();buffer_ptr(rows)
+}
+#[no_mangle]
+pub unsafe extern "C" fn egret_frame2d_get_command_tint(decoder:*const EgretFrame2D,index:usize)->*const EgretMaterialTint2D{
+    decoder.as_ref().and_then(|state|state.project.material_tints.get(index)).and_then(Option::as_ref).map_or(ptr::null(),|tint|tint)
 }
 
 #[repr(C)]
@@ -177,14 +228,14 @@ pub(crate) fn decode_project_with_post(
     }
     let project = &mut state.project;
     let header = match frame::prepare_lit_frame(bytes, &state.pages, &mut state.vertices,
-        &mut state.batches, &mut project.indices, &mut project.lights) {
+        &mut state.batches, &mut project.indices, &mut project.lights,&mut project.darks) {
         Ok(header) => header,
-        Err(error) => return error as i32,
+        Err(error) => {project.darks.clear();return error as i32;},
     };
     let physical = [width, height];
     let Some((required, _)) = project_target_budget::capacity_with_depth_post_targets(
         physical, world_overlay, shadow_size, reflection,post,ssao,&header.effects, &state.batches,
-    ) else { return 1; };
+    ) else {project.darks.clear();return 1;};
     project.commands.clear();
     project.commands.extend(state.batches.iter().map(|b| EgretCommand2D::from_batch(b, header.size, physical)));
     project.effects.clear();
@@ -192,6 +243,15 @@ pub(crate) fn decode_project_with_post(
     project.masks.extend(header.effects.iter().map(|effect| effect.mask.map(|mask| EgretEffectMask2D {
         page: mask.page as u32, inverse: mask.inverse, rect: mask.rect,
     })));
+    project.command_clips.extend(state.batches.iter().map(|batch|batch.clip_id));
+    // Neutral old frames keep the old memory/loop path. Only EGR8 publishes
+    // the two-color sidecar and one constant-time backend feature descriptor.
+    if &bytes[..4]==b"EGR8"{
+        project.tint_modes=u32::from(state.batches.iter().any(|batch|batch.policy&frame::SCREEN!=0))|2*u32::from(header.two_color);
+        if header.two_color{project.material_tints.extend(state.batches.iter().map(|batch|batch.tint));}
+    }
+    project.effect_clips.extend(header.effects.iter().map(|effect|effect.clip_id));
+    project.clip_sets=header.clip_sets;
     *output = EgretProjectFrame2D {
         logical_size: header.size, clear_rgba: header.clear, auxiliary_count: required as u32,
         vertices: buffer_ptr(&state.vertices), vertex_count: state.vertices.len(),

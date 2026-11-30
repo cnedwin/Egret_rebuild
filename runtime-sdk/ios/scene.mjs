@@ -21,6 +21,11 @@ export function createIosScene(bridge,openGame) {
   const segmentedGeometry=composableWorld3D&&Number.isInteger(segmentVersion)&&segmentVersion>=1;
   const maskVersion=typeof bridge.projectMaskVersion==='function' ? bridge.projectMaskVersion() : 0;
   const alphaMask=Number.isInteger(maskVersion) && maskVersion>=1;
+  const frameVersion=typeof bridge.projectFrameVersion==='function' ? bridge.projectFrameVersion() : 0;
+  const clipVersion=typeof bridge.projectClipVersion==='function' ? bridge.projectClipVersion() : 0;
+  const tintVersion=typeof bridge.projectTintVersion==='function' ? bridge.projectTintVersion():0;
+  const spineTintScreen=Number.isInteger(frameVersion)&&frameVersion>=8&&Number.isInteger(tintVersion)&&tintVersion>=1;
+  const affineClip=Number.isInteger(frameVersion) && frameVersion>=7 && Number.isInteger(clipVersion) && clipVersion>=1;
   const editorVersion=typeof bridge.textEditorVersion==='function' ? bridge.textEditorVersion() : 0;
   const editorAdmitted=Number.isInteger(editorVersion) && editorVersion>=1 && typeof bridge.editorWake==='function';
   const networkVersion=typeof bridge.networkVersion==='function' ? bridge.networkVersion() : 0;
@@ -54,7 +59,7 @@ export function createIosScene(bridge,openGame) {
     const images = createIosImages(bridge,host.signal);
     const raster = createIosRunRaster(bridge,host,images);
     return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images}),...(raster && {raster})}));
-  },'iOS',{advanced2D:true,alphaMask,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,composableReflection:composableWorld3D && composableVersion>=6,composablePost:composableWorld3D && composableVersion>=7,composableSamplers:composableWorld3D && composableVersion>=8,composableAdvancedTransparency:composableWorld3D && composableVersion>=9,composableTiledLights:composableWorld3D && composableVersion>=10,composableSsao:composableWorld3D && composableVersion>=11,composableLargeInstances:composableWorld3D && composableVersion>=12,composableHdrInstances:composableWorld3D && composableVersion>=12,composableIbl:composableWorld3D && composableVersion>=13,composableAdvancedShadows:composableWorld3D && composableVersion>=14,compressedEtc2,segmentedGeometry,sharedGameCapabilities:[
+  },'iOS',{advanced2D:true,alphaMask,affineClip,spineTintScreen,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,composableReflection:composableWorld3D && composableVersion>=6,composablePost:composableWorld3D && composableVersion>=7,composableSamplers:composableWorld3D && composableVersion>=8,composableAdvancedTransparency:composableWorld3D && composableVersion>=9,composableTiledLights:composableWorld3D && composableVersion>=10,composableSsao:composableWorld3D && composableVersion>=11,composableLargeInstances:composableWorld3D && composableVersion>=12,composableHdrInstances:composableWorld3D && composableVersion>=12,composableIbl:composableWorld3D && composableVersion>=13,composableAdvancedShadows:composableWorld3D && composableVersion>=14,composableUvTransform:composableWorld3D && composableVersion>=15,composableBillboards:composableWorld3D && composableVersion>=16,compressedEtc2,segmentedGeometry,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
     ...(editorAdmitted ? ['host.textEditor'] : []),
     ...(networkAdmitted ? ['network'] : [])
