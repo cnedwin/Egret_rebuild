@@ -41,7 +41,7 @@ Android 建立二进制 WebSocket 时只允许 HTTP 101，并将 DNS 解析限�
 
 ## Apple Foundation 提供者
 
-iOS 使用同一显式源配置与客户端。两种输入配置版本均生成严格的内置配置；省略则仍为离线宿主。运行时独立核对规范 HTTPS/WSS 源，使用临时 NSURLSession 和系统 TLS；HTTPS 在发起后续请求前拒绝所有跳转、WSS 在升级握手完成前拒绝所有跳转提议。报告 `webSocket:true` 及 `webSocketRedirects:"reject"` 仅表示能力准入，不是真机 TLS 证据。原生 HTTP/WSS 所有者执行共享的大小、并发、二进制确认、关闭和取消契约；正常关闭向本地协议层提交 1000 关闭码，等委托的协议关闭回调，2 秒未收到则拒绝。[iOS 打包与测试](../../../runtime-sdk/ios/README.zh-CN.md) · [Apple 任务跳转委托](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:)) · [Apple WebSocket 任务](https://developer.apple.com/documentation/foundation/urlsessionwebsockettask)。
+iOS 使用同一显式源配置与客户端。两种输入配置版本均生成严格的内置配置；省略则仍为离线宿主。运行时独立核对规范 HTTPS/WSS 源，使用临时 NSURLSession 和系统 TLS；HTTPS 在发起后续请求前拒绝所有跳转、WSS 在升级握手完成前拒绝所有跳转提议。报告 `webSocket:true` 及 `webSocketRedirects:"reject"` 仅表示能力准入，不是真机 TLS 证据。原生 HTTP/WSS 所有者执行共享的大小、并发、二进制确认、关闭和取消契约；正常关闭向本地协议层提交 1000 关闭码，等委托的协议关闭回调，2 秒未收到则拒绝。[iOS 打包与测试](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md) · [Apple 任务跳转委托](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:)) · [Apple WebSocket 任务](https://developer.apple.com/documentation/foundation/urlsessionwebsockettask)。
 
 iOS Node 回归执行实际严格导出器及共享客户端/邮箱；macOS CI 编译并运行 Foundation 夹具，以受控 HTTPS URLProtocol 和受控套接字任务验证所有权、拒绝跳转及回调行为，不声称实际 TCP/TLS、跳转目标零访问、签名 iPhone 或生产网络通过。这些仍需单独真实设备与网络验收。
 

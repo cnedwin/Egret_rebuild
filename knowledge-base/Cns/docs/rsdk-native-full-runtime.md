@@ -77,4 +77,4 @@ E3DB v8 将[平面反射](rsdk-native-composable-reflection.md)、场景线性�
 
 在 RTX 5090 Laptop（ANGLE D3D11 GLES3）上，v8 组合夹具在同一帧完成方向光阴影、平面反射、不同采样器的 PBR 贴图、实例加法粒子、HDR Bloom/FXAA 与 EGR6 色彩矩阵 UI。未变化的反射复用像素精确一致；粒子变更产生 1,175 个不同像素，HUD 蓝色探针精确。首次驻留几何批传输 2,428 字节，后续归零；实例更新为 288、0 和 16 字节，反射更新／复用时为 6／4 次世界绘制。新上下文完整回放精确，退出后几何与实例资源归零。
 
-独立裁剪 V8 GLES3 Release 验收 APK 在实体 Fold7（Android 17）执行组合场景。共对照 1,503,502 个画面像素：复用、切后台重建（两个上下文）和清除粒子变更均精确一致；实际输入改变 28,796 个像素。短时帧提交间隔 p95 为 9.05–9.84 ms（30 帧预热后 180 样本），不属于完整游戏或同机成对性能结论。稳态几何传输未增加；测试退出独立 Activity 并恢复原前台。[组合真机回执](../../../verification/devices/rsdk-native-composed-pipeline-20261130.json)。更广原生能力一致性、实体 iOS／鸿蒙、完整原作仍待验收。
+独立裁剪 V8 GLES3 Release 验收 APK 在实体 Fold7（Android 17）执行组合场景。共对照 1,503,502 个画面像素：复用、切后台重建（两个上下文）和清除粒子变更均精确一致；实际输入改变 28,796 个像素。短时帧提交间隔 p95 为 9.05–9.84 ms（30 帧预热后 180 样本），不属于完整游戏或同机成对性能结论。稳态几何传输未增加；测试退出独立 Activity 并恢复原前台。[组合真机回执](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composed-pipeline-20261130.json)。更广原生能力一致性、实体 iOS／鸿蒙、完整原作仍待验收。

@@ -185,6 +185,11 @@ public final class ProjectAssetReadsTest {
     }
 
     public static void main(String[] args) throws Exception {
+        byte[] still = java.util.Base64.getDecoder().decode("UklGRjAAAABXRUJQVlA4TCMAAAAvAUAAEB8gEEjeHzqN+RcQFPwfnYCgaLrnImYPwg0YIvofAgA=");
+        byte[] animated = java.util.Base64.getDecoder().decode("UklGRpQAAABXRUJQVlA4WAoAAAASAAAAAQAAAQAAQU5JTQYAAAAAAAAAAABBTk1GOgAAAAAAAAAAAAEAAAEAAGQAAAJWUDhMIQAAAC8BQAAQH7D/AoKC/6MTEBT5P5qAoOg506OzF8AuRPQ/AgBBTk1GJgAAAAAAAAAAAAEAAAEAAGQAAABWUDhMDgAAAC8BQAAABxAR/Q9ERP8D");
+        check(PlayerRaster.completeImage(still, "image/webp"), "Complete still WebP refused");
+        check(!PlayerRaster.completeImage(animated, "image/webp"), "Animated WebP accepted");
+        check(!PlayerRaster.completeImage(java.util.Arrays.copyOf(still, still.length-1), "image/webp"), "Truncated WebP accepted");
         LinkedBlockingQueue<Runnable> posts = new LinkedBlockingQueue<>();
         CountDownLatch entered = new CountDownLatch(1), resume = new CountDownLatch(1);
         String[] observed = {null};

@@ -63,12 +63,14 @@ export function createNativeAssetReader(host,{index,prefix='assets/'}={}){
     for await(const chunk of chunks){
       check(signal);
       if(!(chunk instanceof Uint8Array)||chunk.length===0||chunk.length>65536)throw new Error('Invalid packaged asset chunk');
-      if(direct&&chunk.length>length-outputAt)throw new Error('Native packaged range exceeded requested length');
+      if((direct||range===undefined)&&chunk.length>length-outputAt)throw new Error('Native packaged read exceeded requested length');
       const from=direct?0:Math.max(0,start-cursor);
       const count=Math.min(Math.max(0,chunk.length-from),length-outputAt);
       if(count){output.set(chunk.subarray(from,from+count),outputAt);outputAt+=count;}
       cursor+=chunk.length;
-      if(outputAt===length)break;
+      // A legacy partial range may end inside a chunk. Whole-file reads
+      // instead continue to EOF so an inconsistent manifest cannot hide bytes.
+      if(outputAt===length&&range!==undefined)break;
     }
     check(signal);
     if(outputAt!==length)throw new Error('Packaged asset truncated: '+key);

@@ -45,6 +45,10 @@ test('older hosts stream-discard prefix, return exact owned bytes and close earl
   assert.equal(r.status,206);assert.equal(r.offset,65500);assert.deepEqual(new Uint8Array(r.bytes),bytes.slice(65500,65700));
   assert.equal(retired,1);assert.equal(transferred,131072);
   await assert.rejects(async()=>createNativeAssetReader({assets:{async *readChunks(){yield new Uint8Array(1);}}},{index:{'assets/bad.bin':3}}).readBytes('bad.bin'),/truncated/);
+  for(const chunks of [[new Uint8Array(4)],[new Uint8Array(3),new Uint8Array(1)]]){
+    const bad=createNativeAssetReader({assets:{async *readChunks(){yield* chunks;}}},{index:{'assets/bad.bin':3}});
+    await assert.rejects(bad.readBytes('bad.bin'),/exceeded/);
+  }
 });
 
 test('packaged JSON and image sources keep UTF-8, straight pixels and explicit ownership',async()=>{

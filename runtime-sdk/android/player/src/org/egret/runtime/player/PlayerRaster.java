@@ -90,7 +90,7 @@ final class PlayerRaster {
         }
     }
 
-    private static boolean completeImage(byte[] bytes, String format) {
+    static boolean completeImage(byte[] bytes, String format) {
         int n = bytes.length;
         if ("image/jpeg".equals(format))
             return n >= 4 && (bytes[0] & 255) == 255 && (bytes[1] & 255) == 216 &&
@@ -101,11 +101,31 @@ final class PlayerRaster {
             for (int i = 0; i < end.length; i++) if (bytes[n-end.length+i] != end[i]) return false;
             return true;
         }
-        if (n < 12 || bytes[0] != 'R' || bytes[1] != 'I' || bytes[2] != 'F' || bytes[3] != 'F' ||
+        if (n < 20 || bytes[0] != 'R' || bytes[1] != 'I' || bytes[2] != 'F' || bytes[3] != 'F' ||
                 bytes[8] != 'W' || bytes[9] != 'E' || bytes[10] != 'B' || bytes[11] != 'P') return false;
-        long length=0;
-        for (int i=0;i<4;i++) length |= (long)(bytes[4+i]&255) << (8*i);
-        return length+8 == n;
+        if (littleEndian32(bytes,4)+8 != n) return false;
+        // Do not let BitmapFactory silently turn an animated WebP into frame zero.
+        int offset = 12, imageCount = 0;
+        while (offset < n) {
+            if (n - offset < 8) return false;
+            long size = littleEndian32(bytes, offset + 4);
+            if (size > n-offset-8 || (size & 1) > n-offset-8-size) return false;
+            if (fourCC(bytes,offset,"ANIM") || fourCC(bytes,offset,"ANMF")) return false;
+            if (fourCC(bytes,offset,"VP8X") && (size != 10 || (bytes[offset+8]&2)!=0)) return false;
+            if (fourCC(bytes,offset,"VP8 ") || fourCC(bytes,offset,"VP8L")) imageCount++;
+            offset += (int)(8+size+(size&1));
+        }
+        return imageCount==1;
+    }
+
+    private static long littleEndian32(byte[] bytes, int offset) {
+        long n=0; for (int i=0; i<4; i++) n|=(long)(bytes[offset+i]&255) << (8*i);
+        return n;
+    }
+
+    private static boolean fourCC(byte[] bytes, int offset, String expected) {
+        for (int i=0;i<4;i++) if (bytes[offset+i] != expected.charAt(i)) return false;
+        return true;
     }
 
     private static int dimension(JSONObject job, String key) throws JSONException {
