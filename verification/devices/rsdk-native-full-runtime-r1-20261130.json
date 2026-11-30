@@ -974,7 +974,72 @@
   },
   "otherPlatforms": {
     "ios": "Local JS fixtures generated; physical iPhone not measured; hosted Metal results to be recorded at CI.",
-    "harmony": "ARM64 Rust target and native C++ syntax checks passed; physical Harmony device not measured in this run."
+    "harmony": {
+      "scope": "Commercial DevEco unsigned ARM64 Release HAP; build/packaging evidence only, not an installation or physical gameplay result.",
+      "buildExitCode": 0,
+      "artifact": {
+        "bytes": 9374810,
+        "sha256": "e57f613ddbb5f675661fd64af8e56e4c2d5681cfbd08953f966a09a88eda694d",
+        "native": {
+          "entry": "libs/arm64-v8a/libegret_runtime.so",
+          "bytes": 1619264,
+          "class": "ELF64",
+          "machine": 183
+        }
+      },
+      "copiedSources": [
+        {
+          "source": "runtime-sdk/native/src/world_frame.rs",
+          "generated": "native-rust/src/world_frame.rs",
+          "sha256": "5599b5accb4d362e4fe38c1f15be1c92baa9b4b63e9320690f273b76386bbc8d",
+          "match": true
+        },
+        {
+          "source": "runtime-sdk/native/src/world_gles.rs",
+          "generated": "native-rust/src/world_gles.rs",
+          "sha256": "098709b25ed6edfb82156ebafcfc73a7cbc6e9ecaf848c81571ac7c057cd0c04",
+          "match": true
+        },
+        {
+          "source": "runtime-sdk/native/src/world_standard.frag",
+          "generated": "native-rust/src/world_standard.frag",
+          "sha256": "2480edc177ba590f7b964d58c8368ee8797908c53d8f2a0a50a4098f35e60563",
+          "match": true
+        },
+        {
+          "source": "runtime-sdk/native/src/gles.rs",
+          "generated": "native-rust/src/gles.rs",
+          "sha256": "70ba88376ccfbd36e03be1488be2b335c07f75a15da8cfe3eb5429974dbef9f6",
+          "match": true
+        },
+        {
+          "source": "runtime-sdk/native/include/egret_runtime.h",
+          "generated": "native-rust/include/egret_runtime.h",
+          "sha256": "7d9493d95450b04c90592b5007a57e159ebc22b5c0a95ba6bb3614ab5c27d89a",
+          "match": true
+        },
+        {
+          "source": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
+          "generated": "entry/src/main/cpp/RuntimeHost.cpp",
+          "sha256": "c5fae580361673fc221fdf5992555f2392699081328520c1d3f99dc1cb2d1696",
+          "match": true
+        },
+        {
+          "source": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.cpp",
+          "generated": "entry/src/main/cpp/JsScene.cpp",
+          "sha256": "1121a633e1d76134bee3205ecfb9741422cb4652366e94a905380e27511a85bd",
+          "match": true
+        }
+      ],
+      "device": {
+        "model": "HBP-AL00 Huawei Pura 70 Ultra",
+        "software": "7.0.0.111",
+        "api": 26,
+        "connected": true,
+        "installAttempted": false,
+        "reason": "The existing developer provisioning did not authorize a new independent QA bundle; preserve the installed app."
+      }
+    }
   },
   "limitations": [
     "No comparative native speedup claim",
