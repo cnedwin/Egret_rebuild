@@ -10,6 +10,12 @@ const HEADER: usize = 16;
 const ENTRY: usize = 12;
 const RECORD: usize = 72;
 
+/// The fixed vertex shader always uses both transforms. A linked fragment
+/// hook may legally remove every surface, lighting and opacity uniform.
+pub(crate) fn has_required_locations(custom: bool, transforms: [i32; 2], surface: &[i32]) -> bool {
+    !transforms.contains(&-1) && (custom || !surface.contains(&-1))
+}
+
 fn word(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()?,
@@ -437,6 +443,18 @@ mod tests {
         write(&mut bytes, 4, len as u32);
         bytes
     }
+    #[test]
+    fn custom_programs_allow_inactive_surface_uniforms_but_require_both_transforms() {
+        let inactive = [-1; 10];
+        assert!(has_required_locations(true, [0, 1], &inactive));
+        assert!(!has_required_locations(false, [0, 1], &inactive));
+        assert!(has_required_locations(false, [0, 1], &[2, 3]));
+        for missing in [[-1, 1], [0, -1]] {
+            assert!(!has_required_locations(true, missing, &inactive));
+            assert!(!has_required_locations(false, missing, &[2, 3]));
+        }
+    }
+
     #[test]
     fn effect_envelope_preserves_lighting_and_refuses_unknown_duplicate_or_oversized_blocks() {
         let lit = b"LIT1";
