@@ -4,6 +4,7 @@ import {createReadStream} from 'node:fs';
 import {copyFile, readFile, writeFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {inputFile, relativeName} from '../project/input-files.mjs';
+import {readNativeCapabilityRequirements} from '../project/game-capabilities.mjs';
 
 export async function readProject(project) {
   const desc=JSON.parse(await readFile(await inputFile(project,'project.json'),'utf8'));
@@ -22,7 +23,8 @@ export async function readProject(project) {
   if (orientation !== undefined && orientation !== 'landscape' && orientation !== 'portrait') {
     throw Error('Project orientation must be landscape or portrait');
   }
-  return {entry,assets,orientation};
+  const capabilities = readNativeCapabilityRequirements(desc.nativeCapabilities);
+  return {entry,assets,orientation,...(capabilities !== undefined && {capabilities})};
 }
 
 const fileName=name=>'asset-'+createHash('sha256').update(name,'utf8').digest('hex')+'.data';

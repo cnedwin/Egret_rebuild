@@ -3,6 +3,7 @@ import {PROJECT_FRAME_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFram
 import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
+import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 
@@ -48,12 +49,13 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, sharedGameCapabilities = []} = {}) {
   const lifetime = new AbortController();
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
+    sharedGameCapabilities:portableSharedGameCapabilities(bridge,sharedGameCapabilities),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
         return paused || lifetime.signal.aborted ? 0 : bridge.audioPlay(path,first,count,loop,gain,pan);

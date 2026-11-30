@@ -4,6 +4,7 @@ import { createHarmonyAssetReads } from './asset-reads.mjs';
 import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
 import { createHarmonyMedia } from './raster.mjs';
 import { createHarmonyEditorMailbox } from './editor-mailbox.mjs';
+import { withSharedGameMedia } from '../project/shared-game-capabilities.mjs';
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
   const {networkEnabled = false, advancedWorld3D = false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
@@ -47,7 +48,15 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       (published ??= []).push({ slot, release: true });
       return true;
     }
-  }, host => openGame(Object.freeze({...host,...createHarmonyMedia(globalThis.EgretHarmonyRaster,host)})), 'HarmonyOS', {advanced2D:true,atomicPageReplacement:false,advancedWorld3D});
+  }, host => openGame(withSharedGameMedia(host,createHarmonyMedia(globalThis.EgretHarmonyRaster,host),{
+    // The whole-run contract includes graphemes, unlike the narrower glyph
+    // and explicit prepared-page paths which still work without Segmenter.
+    runRasterAvailable:typeof globalThis.Intl?.Segmenter === 'function'
+  })), 'HarmonyOS', {
+    advanced2D:true,atomicPageReplacement:false,advancedWorld3D,
+    sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
+      ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : [])]
+  });
   const opening = scene.start().then(result => { layout = result; return result; });
   return Object.freeze({
     ready: opening,

@@ -13,6 +13,8 @@ declare module '@egret/android-player-portable' {
   export type PortableHost = EngineOptions['host'] & {
     /** Aborted when the scene closes, including while openGame is still pending. */
     readonly signal: AbortSignal;
+    /** Negotiated native game services and renderer profile, not browser API compatibility. */
+    readonly sharedGameCapabilities?: readonly string[];
     readonly storage: SaveStorage;
     readonly assets: PlayerAssets;
     /** Activity provider access. Pending requests are canceled when the game closes. */
@@ -69,7 +71,10 @@ declare module '@egret/native-world3d' {
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage } from '@egret/android-player-portable';
   export interface PortableWorldView {
+    readonly skinning?: true;
     readonly advancedWorld3D?: true;
+    readonly customFragmentPrograms?: true;
+    readonly planarReflection?: true;
     readonly transparentMaterials?: true;
     readonly requiredPortableWorldVersion?: number;
     encode(hud:Uint8Array,pages:ReadonlyMap<object,number>,epoch?:number,previousFrameId?:number,dataPages?:ReadonlyMap<object,number>):Uint8Array;
@@ -123,6 +128,8 @@ declare module '@egret/native-engine-project' {
       state?:(value:unknown)=>void;
       clock?:()=>number;
       subtreeEffects?:boolean;
+      /** Render a premultiplied HUD over a separately composed World3D view. */
+      transparentStage?:boolean;
     }>
   ):Promise<PortableGame>;
 }

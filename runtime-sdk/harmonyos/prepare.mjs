@@ -9,10 +9,11 @@ import { workspaceModules } from '../../tools/pack-single-file.mjs';
 import { readProject } from '../ios/packaged-assets.mjs';
 import { stageRawAssets } from './packaged-assets.mjs';
 import { readNetworkProfile } from '../project/network-profile.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
 
 const { values } = parseArgs({ options: {
   esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' }, network: { type: 'string' },
-  'verify-delivery-inputs': { type: 'boolean' },
+  'verify-delivery-inputs': { type: 'boolean' }, 'capability-report': {type:'boolean'},
   'advanced-world3d': { type: 'boolean', default: false },
   target: { type: 'string', default: 'harmonyos' },
   bundle: { type: 'string', default: 'com.egret.runtime' }, name: { type: 'string', default: 'Egret Runtime' },
@@ -111,6 +112,8 @@ try {
       builder.onResolve({ filter: /^@egret\/native-world3d$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-world3d.mjs') }));
       builder.onResolve({ filter: /^@egret\/(android|native)-player-network$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/network.mjs') }));
       builder.onResolve({ filter: /^@egret\/native-engine-project$/ }, () => ({ path: path.join(root, 'runtime-sdk/project/portable-engine-project.mjs') }));
+      builder.onResolve({filter:/^@egret\/native-game$/}, () => ({path:path.join(root,'runtime-sdk/project/shared-game.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-play3d-session$/}, () => ({path:path.join(root,'runtime-sdk/project/native-play3d-session.mjs')}));
       builder.onResolve({ filter: /^@esotericsoftware\/spine-core$/ }, () => ({ path: spineRequire.resolve('@esotericsoftware/spine-core') }));
       builder.onResolve({ filter: /^(@egret\/|#)/ }, args => {
         const found = modules.get(args.path);
@@ -131,6 +134,13 @@ try {
         return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
       })) throw Error('Bundled input is outside the handoff: ' + input);
     }
+  }
+  if (project?.capabilities !== undefined || values['capability-report']) {
+    const report=analyzeGameCapabilities({target:values.target,required:project?.capabilities,metafile:result.metafile,
+      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(origins),
+      advancedWorld3D:values['advanced-world3d'],enforced:project?.capabilities!==undefined});
+    if (project?.capabilities !== undefined) enforceGameCapabilities(report);
+    await writeFile(path.join(stage,'native-capabilities.json'),JSON.stringify(report,null,2)+'\n');
   }
   const appFile = path.join(stage, 'AppScope/app.json5');
   const app = JSON.parse(await readFile(appFile, 'utf8'));

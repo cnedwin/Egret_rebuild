@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+import {openEngineProject} from './portable-engine-project.mjs';
+import {createPlayerNetwork} from './network.mjs';
+import {validateSharedGameCapabilities, usableSharedGameCapabilities} from './shared-game-capabilities.mjs';
+
+export {SHARED_GAME_CAPABILITIES} from './shared-game-capabilities.mjs';
+const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
+
+/** A game definition is reusable; each open creates its own engine, scope and game state. */
+export function defineSharedGame({width,height,clearColor,requires = [],create}) {
+  if (!dimension(width) || !dimension(height)) throw new RangeError('Invalid shared game stage dimensions');
+  if (clearColor !== undefined && (!Number.isInteger(clearColor) || clearColor < 0 || clearColor > 0xffffff))
+    throw new RangeError('Invalid shared game clear color');
+  if (typeof create !== 'function') throw new TypeError('Expected a shared game factory');
+  const admitted = validateSharedGameCapabilities(requires,'Required shared game capabilities');
+  if (admitted.some(id => id.startsWith('world3d.')) && !admitted.includes('world3d'))
+    throw new RangeError('A World3D feature requires the world3d capability');
+  return Object.freeze({width,height,...(clearColor !== undefined && {clearColor}),requires:admitted,create});
+}
+
+function missingCapabilities(missing) {
+  return Object.assign(new Error('Shared game requires unsupported capabilities: ' + missing.join(', ')),{
+    name:'NotSupportedError', code:'SHARED_GAME_CAPABILITY_MISSING', missing:Object.freeze(missing)
+  });
+}
+
+function validateInstance(game, world) {
+  if (!game || typeof game !== 'object' ||
+      ['update','input','pause','resume','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
+    throw new TypeError('Invalid shared game instance');
+  if (world !== (typeof game.world3D === 'function') || (!world && game.worldPages !== undefined))
+    throw new TypeError('Shared game World3D declaration and factory must agree');
+}
+
+function requireWorldView(game) {
+  const view = game.world3D();
+  if (!view?.scene || !view?.camera) throw new TypeError('Shared game must provide a live World3D scene and camera');
+  return view;
+}
+
+/**
+ * Browser and native game hosts adapt capabilities and services explicitly.
+ * Browser presentation is supplied by its caller; native presentation uses
+ * the existing PortableGame contract, including native page ownership.
+ */
+export async function openSharedGame(definition, host, {
+  capabilities, raster = host?.raster, clock, state, subtreeEffects = false, world3D, present
+} = {}) {
+  const gameDefinition = defineSharedGame(definition);
+  if (!host?.signal || typeof host.signal.throwIfAborted !== 'function')
+    throw new TypeError('Expected a shared game host lifetime');
+  host.signal.throwIfAborted();
+  if (present !== undefined && typeof present !== 'function') throw new TypeError('Expected a presentation adapter');
+  const hasWorld = gameDefinition.requires.includes('world3d');
+  if (hasWorld !== (world3D !== undefined) || (hasWorld &&
+      (world3D?.kind !== 'browser' && (world3D?.kind !== 'native' || typeof world3D.compose !== 'function'))))
+    throw new TypeError('A declared World3D game requires the matching explicit World3D adapter');
+  // An explicit caller selection can narrow, but never expand, a native host's negotiated profile.
+  const reported = host.sharedGameCapabilities === undefined ? undefined
+    : validateSharedGameCapabilities(host.sharedGameCapabilities,'Native shared game capabilities');
+  const requested = capabilities === undefined ? reported ?? []
+    : validateSharedGameCapabilities(capabilities,'Adapter shared game capabilities');
+  let available = usableSharedGameCapabilities(host,
+    reported ? requested.filter(id => reported.includes(id)) : requested, raster);
+  const missing = gameDefinition.requires.filter(id => !available.includes(id));
+  if (missing.length) throw missingCapabilities(missing);
+  // Provider methods can be installed even when the particular package has no
+  // network profile. Ask its local capability operation before setup, not a URL.
+  let network;
+  if (available.includes('network') && (gameDefinition.requires.includes('network') || capabilities !== undefined)) {
+    const provided = host.network;
+    const candidate = ['capabilities','request','connect'].every(key => typeof provided?.[key] === 'function')
+      ? provided : createPlayerNetwork(host.host);
+    try {
+      const report = await candidate.capabilities(host.signal);
+      if (!Array.isArray(report?.httpMethods) || !report.httpMethods.length ||
+          typeof report.httpHeaders !== 'boolean' || typeof report.webSocket !== 'boolean' ||
+          !['reject','platform-default','unavailable'].includes(report.webSocketRedirects))
+        throw new Error('Invalid shared game network capability report');
+      network = candidate;
+    } catch (error) {
+      host.signal.throwIfAborted();
+      if (gameDefinition.requires.includes('network')) throw missingCapabilities(['network']);
+    }
+  }
+  // Do not report an unprobed optional network provider as admitted.
+  if (network === undefined) available = Object.freeze(available.filter(id => id !== 'network'));
+  host.signal.throwIfAborted();
+  let instance, project, nativeView, nativeFacade, previousHud, previousWorld, mergedPages, closing;
+  let lastTick, lastFrame, lastError, captureFailed = false;
+  const currentWorld3D = () => {
+    if (closing) throw new Error('Shared game closed');
+    return hasWorld ? requireWorldView(instance) : undefined;
+  };
+  const currentPages = () => {
+    if (closing) throw new Error('Shared game closed');
+    const hud = project.currentPages(), world = instance.worldPages?.();
+    if (world === undefined) return hud;
+    if (!Array.isArray(world)) throw new TypeError('Expected a shared World3D page snapshot');
+    if (hud === previousHud && world === previousWorld) return mergedPages;
+    const pages = [...hud,...world], slots = new Set(), sources = new Set();
+    for (const page of pages) {
+      if (!page || slots.has(page.slot) || sources.has(page.source))
+        throw new RangeError('Shared game page ownership conflict');
+      slots.add(page.slot); sources.add(page.source);
+    }
+    previousHud = hud; previousWorld = world;
+    return mergedPages = Object.freeze(pages);
+  };
+  try {
+    project = await openEngineProject({
+      ...gameDefinition,
+      async create(services) {
+        const candidate = await gameDefinition.create(Object.freeze({
+          ...services, sharedGameCapabilities:available, network
+        }));
+        // A rejected factory's resources still belong to its Scope. If it
+        // produced a game object, retire its custom resources before refusal.
+        try { validateInstance(candidate,hasWorld); }
+        catch (error) {
+          try { if (typeof candidate?.close === 'function') await candidate.close(); }
+          catch (cleanup) { throw new AggregateError([error,cleanup],'Shared game initialization and closure failed'); }
+          throw error;
+        }
+        instance = candidate;
+        return candidate;
+      }
+    },host,{raster,clock,state,subtreeEffects,transparentStage:hasWorld});
+    host.signal.throwIfAborted();
+    if (hasWorld) currentWorld3D();
+    if (world3D?.kind === 'native') {
+      nativeView = world3D.compose(currentWorld3D);
+      if (typeof nativeView?.encode !== 'function') throw new TypeError('Invalid native World3D presentation adapter');
+      const selected = [
+        ['world3d.skinning',nativeView.skinning === true],
+        ['world3d.residentGeometry',typeof nativeView.recover === 'function'],
+        ['world3d.streamGeometry',typeof nativeView.geometryBatch === 'function'],
+        ['world3d.advanced',nativeView.advancedWorld3D === true],
+        ['world3d.transparent',nativeView.transparentMaterials === true],
+        ['world3d.customFragment',nativeView.customFragmentPrograms === true],
+        ['world3d.planarReflection',nativeView.planarReflection === true]
+      ];
+      // A game's shared gameplay requirements need not name native packet
+      // optimizations. The native adapter still cannot opt into a renderer
+      // profile that its selected host has not admitted.
+      const unsupported = selected.filter(([id,enabled]) => (
+        gameDefinition.requires.includes(id) && !enabled || enabled && !available.includes(id)
+      )).map(([id])=>id);
+      if (unsupported.length) throw missingCapabilities(unsupported);
+      // A previously held adapter must not keep the encoder and its resident
+      // geometry alive or replay old frames after the owning session closes.
+      const activeNativeView = () => {
+        if (closing || !nativeView) throw new Error('Shared game closed');
+        return nativeView;
+      };
+      const facade = {};
+      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion']) {
+        if (nativeView[flag] !== undefined) facade[flag] = nativeView[flag];
+      }
+      for (const name of ['encode','recover','geometryBatch','trimResidentGeometry']) {
+        if (typeof nativeView[name] === 'function') facade[name] = (...args) => activeNativeView()[name](...args);
+      }
+      nativeFacade = Object.freeze(facade);
+    }
+    currentPages();
+    function capture(tick) {
+      if (closing) throw new Error('Shared game closed');
+      if (!Number.isInteger(tick) || tick < 0 || tick > 0xffffffff)
+        throw new RangeError('Expected a shared frame ID from 0 through 2^32-1');
+      // Retrying a refused upload or presentation must never advance gameplay a
+      // second time. Retain just the latest tick, not every rendered frame.
+      if (tick === lastTick) {
+        if (captureFailed) throw lastError;
+        return lastFrame;
+      }
+      if (lastTick !== undefined && ((tick - lastTick) >>> 0) > 0x7fffffff)
+        throw new RangeError('Stale shared game frame ID');
+      lastTick = tick; lastFrame = lastError = undefined; captureFailed = false;
+      try { return lastFrame = project.capture(); }
+      catch (error) { lastError = error; captureFailed = true; throw error; }
+    }
+    return Object.freeze({
+      width:gameDefinition.width,height:gameDefinition.height,get pages(){return currentPages();},currentPages,currentWorld3D,
+      ...(nativeFacade && {world3D:nativeFacade}),
+      capture,
+      ...(present && {present(tick) {return present(capture(tick),currentWorld3D(),tick);}}),
+      input(event) {if (!closing) project.input(event);},
+      pause() {if (!closing) project.pause();},
+      resume() {if (!closing) project.resume();},
+      close() {
+        closing ??= Promise.resolve().then(()=>project.close()).finally(()=>{
+          instance = nativeView = nativeFacade = previousHud = previousWorld = mergedPages = lastFrame = lastError = undefined;
+        });
+        return closing;
+      }
+    });
+  } catch (error) {
+    if (project) {
+      try { await project.close(); }
+      catch (cleanup) { throw new AggregateError([error,cleanup],'Shared game initialization and closure failed'); }
+    }
+    throw error;
+  }
+}

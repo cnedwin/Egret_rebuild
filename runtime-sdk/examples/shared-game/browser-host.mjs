@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+// Browser-only reference adapters. No browser API is installed in a native host.
+import {createImageData2D} from '@egret/engine';
+import {createPlayerStorage} from '../../project/player-storage.mjs';
+import {createBrowserProjectAssets} from './browser-assets.mjs';
+
+async function readLarge(assets,name,signal) {
+  const parts=[];let size=0;
+  for await(const part of assets.readChunks(name,signal)) {
+    size+=part.length;
+    if(size>16*1024*1024)throw new RangeError('Reference media exceeds 16 MiB: '+name);
+    parts.push(part);
+  }
+  const out=new Uint8Array(size);let offset=0;
+  for(const part of parts){out.set(part,offset);offset+=part.length;}
+  return out;
+}
+function canvasContext(width,height) {
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(!ctx)throw Error('Browser raster unavailable');
+  return ctx;
+}
+const font=run=>[run.italic?'italic':'normal',run.weight??400,run.size+'px',run.fontFamily??'sans-serif'].join(' ');
+function pixels(ctx) {
+  const {width,height}=ctx.canvas;
+  return createImageData2D({width,height,pixels:new Uint8Array(ctx.getImageData(0,0,width,height).data)});
+}
+function createRaster(assets,signal) {
+  return Object.freeze({
+    measureText(runs) {
+      const ctx=canvasContext(1,1);
+      return runs.map(run=>{ctx.font=font(run);return ctx.measureText(run.text).width;});
+    },
+    measureTextInk(runs) {
+      const ctx=canvasContext(1,1);ctx.textBaseline='alphabetic';
+      return runs.map(run=>{ctx.font=font(run);const m=ctx.measureText(run.text);
+        return {width:m.width,ascent:m.fontBoundingBoxAscent,descent:m.fontBoundingBoxDescent,
+          left:-m.actualBoundingBoxLeft,top:-m.actualBoundingBoxAscent,right:m.actualBoundingBoxRight,bottom:m.actualBoundingBoxDescent};});
+    },
+    graphemes(text){return Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text),row=>row.segment);},
+    drawText(width,height,runs) {
+      const ctx=canvasContext(width,height);ctx.textBaseline='top';
+      for(const run of runs) {
+        ctx.font=font(run);ctx.fillStyle=run.color;
+        if(run.strokeWidth){ctx.strokeStyle=run.strokeColor??'#000000';ctx.lineWidth=2*run.strokeWidth;ctx.strokeText(run.text,run.x,run.y,run.maxWidth);}
+        ctx.fillText(run.text,run.x,run.y,run.maxWidth);
+      }
+      return pixels(ctx);
+    },
+    async loadPng(name,width,height,request=signal) {
+      const image=await createImageBitmap(new Blob([await readLarge(assets,name,request)]),
+        {premultiplyAlpha:'none',colorSpaceConversion:'none'});
+      try {
+        if(request?.aborted)throw request.reason;
+        if(image.width!==width||image.height!==height)throw Error('Unexpected image dimensions: '+name);
+        const ctx=canvasContext(width,height);ctx.drawImage(image,0,0);
+        return pixels(ctx);
+      } finally {image.close();}
+    }
+  });
+}
+// The reference games use PCM WAVs. Convert original sample indices to seconds
+// before Web Audio resampling; this is not a general platform audio codec API.
+async function createAudio(assets,files,signal) {
+  if(!files.length)return undefined;
+  const ctx=new AudioContext(),master=ctx.createGain(),clips=new Map(),voices=new Map();
+  master.connect(ctx.destination);let serial=0,closed=false;
+  async function close() {
+    if(closed)return;
+    closed=true;
+    for(const voice of voices.values()){try{voice.source.stop();}catch{}}
+    voices.clear();clips.clear();await ctx.close();
+  }
+  try {
+    await ctx.resume();
+    for(const name of files) {
+      const bytes=await readLarge(assets,name,signal);
+      const header=new DataView(bytes.buffer);
+      if(bytes.length<44||header.getUint32(0,false)!==0x52494646||header.getUint32(8,false)!==0x57415645)
+        throw Error('Expected prepared PCM WAV: '+name);
+      const rate=header.getUint32(24,true);
+      if(!rate)throw Error('Invalid sample rate: '+name);
+      clips.set(name,{buffer:await ctx.decodeAudioData(bytes.buffer),rate});
+    }
+    signal.throwIfAborted();
+  } catch(error) {await close();throw error;}
+  const audio=Object.freeze({
+    play(name,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
+      const clip=clips.get(name);if(closed||!clip||voices.size>=32)return 0;
+      if(!Number.isFinite(gain)||!Number.isFinite(pan)||!Number.isInteger(first)||!Number.isInteger(count)||first<0||count<0)return 0;
+      const offset=first/clip.rate,duration=count?count/clip.rate:clip.buffer.duration-offset;
+      if(duration<=0||offset+duration>clip.buffer.duration+1/clip.rate)return 0;
+      const source=ctx.createBufferSource(),volume=ctx.createGain(),panner=ctx.createStereoPanner();
+      source.buffer=clip.buffer;source.loop=loop;volume.gain.value=Math.min(1,Math.max(0,gain));panner.pan.value=Math.min(1,Math.max(-1,pan));
+      source.connect(volume);volume.connect(panner);panner.connect(master);
+      const id=++serial,release=()=>{voices.delete(id);source.disconnect();volume.disconnect();panner.disconnect();};
+      source.onended=release;voices.set(id,{source,volume});
+      try {
+        if(loop){source.loopStart=offset;source.loopEnd=offset+duration;source.start(0,offset);}
+        else source.start(0,offset,duration);
+      } catch {release();return 0;}
+      return id;
+    },
+    gain(id,value){const voice=voices.get(id);if(!voice||!Number.isFinite(value))return false;voice.volume.gain.value=Math.min(1,Math.max(0,value));return true;},
+    stop(id){const voice=voices.get(id);if(!voice)return false;voices.delete(id);voice.source.stop();return true;},
+    alive:id=>voices.has(id),
+    master(value){if(closed||!Number.isFinite(value))return false;master.gain.value=Math.min(1,Math.max(0,value));return true;}
+  });
+  return {audio,pause:()=>ctx.suspend(),resume:()=>ctx.resume(),close};
+}
+
+export async function createReferenceBrowserHost(project,signal,base) {
+  const names=[...(project.assets??[]),...(project.pages??[]).map(page=>page.src)];
+  const assets=createBrowserProjectAssets(base,[...new Set(names)],signal);
+  const audio=await createAudio(assets,names.filter(name=>name.endsWith('.wav')),signal);
+  const prefix='egret-shared-example:'+encodeURIComponent(base.pathname)+':'+encodeURIComponent(project.name??'game')+':';
+  const storage=createPlayerStorage({
+    saveRead:key=>JSON.stringify({value:localStorage.getItem(prefix+key)}),
+    saveWrite:(key,value)=>{localStorage.setItem(prefix+key,value);return true;},
+    saveRemove:key=>{localStorage.removeItem(prefix+key);return true;}
+  },signal,'Browser');
+  const capabilities=['assets','input.touch','storage','ui','ui.text','world3d',...(audio?['audio']:[])];
+  const host=Object.freeze({assets,storage,signal,raster:createRaster(assets,signal),
+    capabilities:Object.freeze(capabilities),...(audio&&{audio:audio.audio}),
+    host:Object.freeze({async call(){throw Object.assign(Error('This reference browser adapter has no host provider'),{name:'NotSupportedError'});}}),
+    surface:{},close:async()=>{},setTimeout(callback,delay){const id=setTimeout(callback,delay);return()=>clearTimeout(id);}
+  });
+  return {host,pause:()=>audio?.pause(),resume:()=>audio?.resume(),close:()=>audio?.close()};
+}

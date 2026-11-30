@@ -88,7 +88,9 @@ try {
     'Lantern Shadows, cnedwin/PortedGamesEgret@7b774670237666d73247cc793c55530f7f7c1e5f\n'+
     'Game and generated art: Apache-2.0. The portable adapter replaces browser I/O and keeps the original campaign and control rules. '+
     (values.audio?'The prepared project includes the original synthesized music and foley.':'Audio is muted for this comparison.')+'\n');
+  project.name ??= 'Lantern Shadows';
   project.portableEntry = 'portable.mjs';
+  project.nativeCapabilities={required:['assets','input.touch','storage','ui',...(values.audio?['audio']:[])]};
   project.orientation = 'landscape';
   project.assets = [...newAssets];
   await writeFile(projectPath,JSON.stringify(project,null,2)+'\n');

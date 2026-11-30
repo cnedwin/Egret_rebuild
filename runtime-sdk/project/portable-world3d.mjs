@@ -31,7 +31,10 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     advancedStream:advancedWorld3D && streamGeometry,allowTransparent:transparentMaterials,customRegistry,allowReflection:planarReflection});
   let recoverable = false, streamed = false;
   return Object.freeze({
+    ...(skinning && {skinning:true}),
     ...(advancedWorld3D && {advancedWorld3D:true}),
+    ...(customRegistry && {customFragmentPrograms:true}),
+    ...(planarReflection && {planarReflection:true}),
     ...(transparentMaterials && {transparentMaterials:true}),
     ...((customRegistry || planarReflection) && {requiredPortableWorldVersion:planarReflection ? 10 : 9}),
     encode(hud, pages, epoch, previousFrameId, dataPages) {

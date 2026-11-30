@@ -10,7 +10,7 @@ import { exportProject } from './export-project.mjs';
 const {values} = parseArgs({options: {
   ...Object.fromEntries(['project','aar','channel','network','esbuild','id','name','icon','version-code','version-name','layout','out']
     .map(name => [name, {type: 'string'}])),
-  'verify-delivery-inputs': {type: 'boolean'}
+  'verify-delivery-inputs': {type: 'boolean'}, 'capability-report': {type:'boolean'}
 }});
 const {id, project, aar, esbuild, out, layout = 'standalone'} = values;
 if (!out || !project || !aar || !esbuild || !/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(id ?? '')) {
@@ -40,7 +40,8 @@ try {
   if (values.network !== undefined) await installPlayerNetwork(work, activity, values.network);
   await writeAppResources(work, values);
   const {orientation} = await exportProject(project, path.join(source, 'assets/game'), esbuild,
-    {verifyDeliveryInputs: values['verify-delivery-inputs']});
+    {verifyDeliveryInputs: values['verify-delivery-inputs'], capabilityReport:values['capability-report'],
+      networkEnabled:values.network !== undefined});
   const screenOrientation = orientation === 'landscape' ? 'sensorLandscape' : orientation;
   await copyFile(new URL('./consumers/settings.gradle', import.meta.url), path.join(work, 'settings.gradle'));
   for (const script of ['revision.gradle', 'device.gradle']) {

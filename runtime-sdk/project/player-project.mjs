@@ -10,7 +10,7 @@ import { createPlayerAssets } from './player-text-assets.mjs';
 
 import { createPlayerStorage } from './player-storage.mjs';
 
-export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster) {
+export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld)} = {}) {
   // Ask the installed native library once. Older player archives have no probe.
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
   const capabilities = Object.freeze({ subtreeEffects: Number.isInteger(version) && version >= 6 });
@@ -26,7 +26,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   const { assets, textResult } = createPlayerAssets(native, lifetime.signal);
   const frameOptions = Object.freeze({
     width: definition.width, height: definition.height, clearColor: definition.clearColor ?? 0,
-    clearAlpha: composeWorld ? 0 : 1, outputAlpha: composeWorld ? 'premultiplied' : 'opaque'
+    clearAlpha: transparentStage ? 0 : 1, outputAlpha: transparentStage ? 'premultiplied' : 'opaque'
   });
   let engine, scope, game, opening, closing, retirement, frameId = 0;
   let paused = false, stopped = false, lastTime = -1, pagesReleased = 0;

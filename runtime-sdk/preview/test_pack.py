@@ -62,8 +62,17 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertEqual(members, sorted(set(members)))
                     self.assertTrue(all("node_modules" not in p.split("/") for p in members))
                     self.assertIn("runtime-sdk/examples/preview-game/project.json", members)
+                    for file in ("shared-game.mjs", "shared-game.d.ts", "shared-game-capabilities.mjs",
+                                 "game-capabilities.mjs", "native-play3d-session.mjs", "native-play3d-session.d.ts",
+                                 "portable-engine-project.mjs", "network.mjs"):
+                        self.assertIn("runtime-sdk/project/" + file, members)
                     self.assertIn("runtime-sdk/examples/preview-game/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/portable-skin/source.mjs", members)
+                    self.assertIn("examples/play/roll3d.mjs", members)
+                    for file in ("prepare.mjs", "main.mjs", "shared.mjs", "hud.mjs"):
+                        self.assertIn("runtime-sdk/examples/roll3d/" + file, members)
+                    self.assertIn("runtime-sdk/examples/lantern-shadows/prepare-portable.mjs", members)
+                    self.assertIn("runtime-sdk/examples/lantern-shadows/portable.mjs", members)
                     self.assertIn("runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs", members)
                     self.assertIn("runtime-sdk/examples/snowtemple/check-full-project.mjs", members)
                     self.assertFalse(any(name.endswith(".egret-model") for name in members))

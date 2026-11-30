@@ -98,6 +98,8 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
     verify_rust_notice(app, rust_notice_sha)
     resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
+    if (scene / "spine-core-4.3.13.LICENSE").is_file():
+        resources.append("spine-core-4.3.13.LICENSE")
     resources.extend(file.name for file in scene.glob("asset-*.data"))
     for name in resources:
         if digest(scene / name) != digest(app / name):

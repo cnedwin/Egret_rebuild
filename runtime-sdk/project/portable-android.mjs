@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createPortableScene } from './portable-scene.mjs';
+import { withSharedGameMedia } from './shared-game-capabilities.mjs';
 import { createPortableRasterGlyphs } from './portable-android-text.mjs';
 import { createPlayerRaster } from './player-raster.mjs';
 import { createPortableImages } from './portable-images.mjs';
@@ -68,14 +69,23 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
   const worldVersion = advanced && typeof native.portableWorldVersion === 'function' ? native.portableWorldVersion() : 0;
   const advancedWorld = worldVersion >= 7;
+  const sharedGameCapabilities = [
+    ...(worldVersion >= 5 ? ['world3d','world3d.skinning','world3d.residentGeometry'] : []),
+    ...(advancedWorld ? ['world3d.streamGeometry','world3d.advanced'] : []),
+    ...(worldVersion >= 8 ? ['world3d.transparent'] : []),
+    ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
+    ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
+    ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor'] : [])
+  ];
   const scene = createPortableScene(bridge,host => {
     const raster = createPlayerRaster(native,host.signal);
     const images = androidImages(native,host.signal);
-    return openGame(Object.freeze({...host,
+    return openGame(withSharedGameMedia(host,{
       ...(raster && {raster,text:createPortableRasterGlyphs(raster,host.signal)}),
       ...(images && {images})
     }));
-  },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion});
+  },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

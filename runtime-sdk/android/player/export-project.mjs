@@ -5,8 +5,10 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { workspaceModules } from '../../../tools/pack-single-file.mjs';
+import { ownerRelativePath, samePhysicalPath } from '../../../tools/lib/file-identity.mjs';
 
 import { selectV8Profile } from './v8-profile.mjs';
+import {analyzeGameCapabilities, enforceGameCapabilities, readNativeCapabilityRequirements} from '../../project/game-capabilities.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -62,10 +64,27 @@ async function checkV8ScriptSizes(directory, scripts) {
   }
 }
 
-export async function exportProject(project, output, esbuildModule, { verifyDeliveryInputs = false } = {}) {
+// The other native hosts resolve portableEntry directly. Require the actual
+// Android bundle's resolved graph to reach the same complete file identity.
+async function includesPortableEntry(metafile, project, entryName, physicalEntry) {
+  const owner = await realpath(project);
+  for (const input of Object.keys(metafile.inputs)) {
+    const candidate = path.resolve(input);
+    let relative;
+    try { relative = ownerRelativePath(owner, candidate); }
+    catch { continue; }
+    if (relative === entryName && samePhysicalPath(await realpath(candidate), physicalEntry)) return true;
+  }
+  return false;
+}
+
+export async function exportProject(project, output, esbuildModule, { verifyDeliveryInputs = false, capabilityReport = false, networkEnabled = false } = {}) {
   project = path.resolve(project);
   output = path.resolve(output);
   const desc = JSON.parse(await readFile(await inputFile(project, 'project.json'), 'utf8'));
+  const requirements = readNativeCapabilityRequirements(desc.nativeCapabilities);
+  const portableEntry = requirements !== undefined && desc.portableEntry !== undefined
+    ? await realpath(await inputFile(project, desc.portableEntry)) : undefined;
   for (const dim of [desc.width, desc.height]) {
     if (!Number.isInteger(dim) || dim <= 0 || dim > 4096) throw new Error('Invalid logical stage size');
   }
@@ -85,10 +104,11 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   if (desc.v8ScriptMode !== undefined && !['strict','classic'].includes(desc.v8ScriptMode)) {
     throw new Error('Expected strict or classic V8 script mode');
   }
-  selectV8Profile(undefined, desc.requiredV8Features);
+  const v8Profile = selectV8Profile(undefined, desc.requiredV8Features);
   const scripts = classicScriptFiles(desc.v8Scripts);
   const files = [desc.entry, ...desc.pages.map(page => page.src), ...(desc.assets ?? []), ...scripts];
   const names = new Set(['project.json', 'game.js']);
+  if (requirements !== undefined || capabilityReport) names.add('native-capabilities.json');
   for (const file of files) {
     relativeName(file);
     if (names.has(file.toLowerCase())) throw new Error('Conflicting project asset: ' + file);
@@ -119,6 +139,8 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   // Match the other portable hosts; the game itself explicitly opts into engine capture.
   workspace.set('@egret/native-engine-project', path.join(root, 'runtime-sdk/project/portable-engine-project.mjs'));
   workspace.set('@egret/native-world3d', path.join(root, 'runtime-sdk/project/portable-world3d.mjs'));
+  workspace.set('@egret/native-game', path.join(root, 'runtime-sdk/project/shared-game.mjs'));
+  workspace.set('@egret/native-play3d-session', path.join(root, 'runtime-sdk/project/native-play3d-session.mjs'));
   await mkdir(path.dirname(output), {recursive: true});
   // A new destination makes a failed export unable to replace a previously shipped project.
   try { await lstat(output); throw new Error('Export destination already exists'); }
@@ -150,6 +172,22 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
         })) throw new Error('Bundled input is outside the handoff: ' + input);
       }
     }
+    if (requirements !== undefined || capabilityReport) {
+      const report = analyzeGameCapabilities({target:'android', required:requirements, metafile:result.metafile,
+        projectRoot:project, workspaceRoot:root, networkEnabled,v8Profile,enforced:requirements!==undefined});
+      if (portableEntry !== undefined) {
+        const included = await includesPortableEntry(result.metafile, project, desc.portableEntry, portableEntry);
+        report.androidEntry = {script:entryName,portableEntry:desc.portableEntry,included};
+        if (!included) {
+          report.admitted = false;
+          throw Object.assign(Error('Android native capability admission refused: script '+entryName+
+            ' must import the declared portableEntry '+desc.portableEntry+' through its native launcher.'),
+          {code:'NATIVE_PORTABLE_ENTRY_MISMATCH', report});
+        }
+      }
+      if (requirements !== undefined) enforceGameCapabilities(report);
+      await writeFile(path.join(temp, 'native-capabilities.json'), JSON.stringify(report, null, 2) + '\n');
+    }
     // Only a game that actually includes Spine code receives the upstream notice.
     const usesSpine = Object.values(result.metafile.outputs).some(output =>
       Object.entries(output.inputs).some(([file, use]) =>
@@ -176,7 +214,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const {values} = parseArgs({options: {project: {type: 'string'}, out: {type: 'string'}, esbuild: {type: 'string'}}});
+  const {values} = parseArgs({options: {project: {type: 'string'}, out: {type: 'string'}, esbuild: {type: 'string'}, 'capability-report': {type: 'boolean'}}});
   if (!values.project || !values.out || !values.esbuild) throw new Error('Supply --project, --esbuild and --out');
-  await exportProject(values.project, values.out, values.esbuild);
+  await exportProject(values.project, values.out, values.esbuild, {capabilityReport:values['capability-report']});
 }

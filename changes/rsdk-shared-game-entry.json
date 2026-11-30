@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK shared game entry and export capability diagnostics",
+    "body": "Share game definitions and lifecycle across explicitly adapted browser and native hosts; report declared capabilities, unsupported imports and actual portable entry selection before strict packaging. Reference Lantern Shadows and Roll3D integrations retain the existing game rules. Device and platform coverage remains bounded to recorded evidence."
+  },
+  "zh": {
+    "title": "RSDK 统一游戏入口和导出能力诊断",
+    "body": "由显式浏览器与原生适配器共用游戏定义和生命周期，在严格打包前检查声明的能力、所选可移植入口及不支持的导入。Lantern Shadows 与 Roll3D 参考工程保留既有玩法。真机及平台覆盖以实际记录为准。"
+  }
+}

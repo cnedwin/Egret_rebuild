@@ -7,7 +7,8 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {readProject, stageAssets, writeReferenceAssets} from './packaged-assets.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'observe-project':{type:'boolean'}}});
+import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}}});
 if (values['observe-project'] && !values.project) throw Error('A QA checkpoint requires --project');
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -23,25 +24,41 @@ try {
   const esbuild = createRequire(import.meta.url)(path.resolve(values.esbuild));
   if (esbuild.version !== '0.28.2') throw Error('Prepare requires esbuild 0.28.2.');
   const modules = workspaceModules(root);
-  await esbuild.build({entryPoints:[path.join(root, 'runtime-sdk/ios/entry.mjs')], outfile:path.join(stage,'scene.js'),
-    bundle:true, minify:true, target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof',
+  modules.set('@egret/spine',path.join(root,'packages/spine/dist/index.js'));
+  const spineRequire=createRequire(path.join(root,'packages/spine/package.json'));
+  const result = await esbuild.build({entryPoints:[path.join(root, 'runtime-sdk/ios/entry.mjs')], outfile:path.join(stage,'scene.js'),
+    bundle:true, minify:true, target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof', metafile:true,
     plugins:[{name:'built-egret-modules', setup(builder) {
       builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:values['observe-project']
         ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));
       if (values['observe-project']) builder.onResolve({filter:/^egret-ios:observed-game$/}, () => ({path:gameEntry}));
       builder.onResolve({filter:/^@egret\/native-world3d$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-world3d.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-engine-project$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-engine-project.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-game$/}, () => ({path:path.join(root,'runtime-sdk/project/shared-game.mjs')}));
+      builder.onResolve({filter:/^@egret\/native-play3d-session$/}, () => ({path:path.join(root,'runtime-sdk/project/native-play3d-session.mjs')}));
+      builder.onResolve({filter:/^@esotericsoftware\/spine-core$/}, () => ({path:spineRequire.resolve('@esotericsoftware/spine-core')}));
       builder.onResolve({filter:/^(@egret\/|#)/}, args => {
         const found = modules.get(args.path);
         if (!found) throw Error('Unknown workspace export ' + args.path);
         return {path:found};
       });
     }}]});
+  if (project?.capabilities !== undefined || values['capability-report']) {
+    const report=analyzeGameCapabilities({target:'ios',required:project?.capabilities,metafile:result.metafile,
+      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,enforced:project?.capabilities!==undefined});
+    if (project?.capabilities !== undefined) enforceGameCapabilities(report);
+    await writeFile(path.join(stage,'native-capabilities.json'),JSON.stringify(report,null,2)+'\n');
+  }
   // Package source as text so Xcode does not consume it as a compile phase input.
   await copyFile(path.join(root,'runtime-sdk/ios/app/Quad.metal'),path.join(stage,'Quad.metal.txt'));
   await copyFile(path.join(root,'runtime-sdk/ios/app/World.metal'),path.join(stage,'World.metal.txt'));
   for (const [source,name] of [['LICENSE','LICENSE'],['NOTICE','NOTICE'],
       ['third-party/robust-predicates-3.0.3.LICENSE','robust-predicates.LICENSE']])
     await copyFile(path.join(root,source),path.join(stage,name));
+  // Only a bundle that actually contains the optional runtime carries its unmodified license.
+  const usesSpine=Object.values(result.metafile.outputs).some(output=>
+    Object.entries(output.inputs).some(([file,use])=>use.bytesInOutput>0 && file.replaceAll('\\','/').includes('/@esotericsoftware/spine-core/')));
+  if (usesSpine) await copyFile(path.join(root,'third-party/spine-core-4.3.13.LICENSE'),path.join(stage,'spine-core-4.3.13.LICENSE'));
   // Use the same AbortController contract as the bare Android V8 host. iOS supplies its timer callbacks.
   const bootstrap = await readFile(path.join(root,'runtime-sdk/android/player/v8/project-bootstrap.js'),'utf8');
   await writeFile(path.join(stage,'bootstrap.js'),bootstrap);

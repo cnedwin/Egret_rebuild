@@ -40,6 +40,7 @@ assert.ok(simultaneousBytes<=24*1024*1024);
 const packageUrls=new Map(['@egret/engine','@egret/engine/camera','@egret/engine/particles','@egret/engine/tilemap',
   '@egret/contracts/resources','@egret/spine'].map(name=>[name,import.meta.resolve(name)]));
 const hooks=registerHooks({resolve(name,context,next){
+  if(name==='@egret/native-game')return {url:new URL('../../project/shared-game.mjs',import.meta.url).href,shortCircuit:true};
   if(name==='@egret/native-engine-project')return {url:new URL('../../project/portable-engine-project.mjs',import.meta.url).href,shortCircuit:true};
   if(packageUrls.has(name))return {url:packageUrls.get(name),shortCircuit:true};
   return next(name,context);
@@ -56,7 +57,8 @@ const audio={
   },
   alive:id=>voices.has(id),
   gain(id,value){if(!voices.has(id))return false;assert.ok(value>=0&&value<=1);voices.get(id).gain=value;return true;},
-  stop:id=>voices.delete(id)
+  stop:id=>voices.delete(id),
+  master(value){assert.ok(value>=0&&value<=1);return true;}
 };
 const controller=new AbortController();
 const check=signal=>{if(signal?.aborted)throw signal.reason??Object.assign(Error('Canceled'),{name:'AbortError'});};
@@ -74,10 +76,11 @@ const assets={readText:async(name,signal)=>(await read(name,signal)).toString('u
 const storage={getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value),removeItem:key=>saved.delete(key)};
 try {
   const {openGame}=await import(pathToFileURL(path.join(root,'portable.mjs')));
-  game=await openGame({assets,storage,audio,signal:controller.signal});
+  game=await openGame({assets,storage,audio,signal:controller.signal},{capabilities:['assets','input.touch','storage','ui','audio']});
   assert.deepEqual([game.width,game.height],[960,540]);
   function tap(id,x,y){for(const type of ['down','up'])game.input({type,id,x,y,dx:0,dy:0});}
-  function draw(){return game.capture(0);}
+  let tick=0;
+  function draw(){return game.capture(tick++);}
   draw();
   tap(1,480,160);
   await Promise.resolve();draw();
