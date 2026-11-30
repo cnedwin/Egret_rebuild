@@ -62,9 +62,9 @@ for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pum
 for (const file of ['glb-container', 'input-files', 'host-services', 'editor-mailbox', 'player-storage', 'player-text-assets', 'portable-model',
   'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post',
   'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
-  'portable-engine-project', 'player-project', 'player-raster', 'portable-run-raster', 'player-text-pages', 'network', 'network-profile', 'network-mailbox'])
+  'portable-engine-project', 'native-asset-reader', 'player-project', 'player-raster', 'portable-run-raster', 'player-text-pages', 'network', 'network-profile', 'network-mailbox'])
   common.add('runtime-sdk/project/' + file + '.mjs');
-for (const file of ['android-player-project', 'android-player-portable', 'android-player-network', 'shared-game', 'native-play3d-session'])
+for (const file of ['android-player-project', 'android-player-portable', 'android-player-network', 'shared-game', 'native-play3d-session', 'native-assets'])
   common.add('runtime-sdk/project/' + file + '.d.ts');
 
 // All three exporters accept the shared portable entry. Original game assets,

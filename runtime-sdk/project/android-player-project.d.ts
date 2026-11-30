@@ -64,6 +64,8 @@ declare module '@egret/android-player-project' {
     readBytes(path: string, signal?: CancellationSignal): Promise<Uint8Array>;
     /** Pull owned blocks of at most 64 KiB from one listed file. Break or return releases the native reader. */
     readChunks(path: string, signal?: CancellationSignal): PlayerChunkReader;
+    /** Optional native ranged stream, skipping only inside the file owner. */
+    readRangeChunks?(path:string,start:number,length:number,signal?:CancellationSignal):PlayerChunkReader;
   }
 
   export interface PlayerServices {
@@ -143,6 +145,7 @@ declare module '@egret/android-player-project' {
     readBytes?(id: number, path: string): boolean;
     /** Open a lazy stream and request its first block. Later pulls reuse its request ID. */
     openChunks?(id: number, path: string): boolean;
+    openRangeChunks?(id:number,path:string,start:number,length:number):boolean;
     nextChunk?(id: number): boolean;
     cancelReadText?(id: number): void;
     takeTextResult?(id: number): string | null;

@@ -8,7 +8,7 @@ import { base64 } from '../scene/commands.mjs';
 
 const nativeServices = [
   'saveRead', 'saveWrite', 'saveRemove',
-  'readText', 'readBytes', 'openChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
+  'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
 ];
 const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
 const hostServices = ['hostStart', 'hostCancel', 'hostTake'];

@@ -57,8 +57,31 @@ void StraightAlpha(std::vector<uint8_t>& bytes) {
     }
 }
 
+uint32_t LittleEndian32(const uint8_t* p) {
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+}
+
+// Animated WebP is not a native texture: refuse it rather than silently selecting frame zero.
+bool StillWebP(const uint8_t* p, size_t n) {
+    if (n < 20 || LittleEndian32(p + 4) != n - 8) return false;
+    size_t offset = 12, imageCount = 0;
+    while (offset < n) {
+        if (n - offset < 8) return false;
+        const uint8_t* chunk = p + offset;
+        size_t length = LittleEndian32(chunk + 4);
+        if (length > n - offset - 8 || (length & 1) > n - offset - 8 - length) return false;
+        if (!memcmp(chunk, "ANIM", 4) || !memcmp(chunk, "ANMF", 4)) return false;
+        if (!memcmp(chunk, "VP8X", 4) && (length != 10 || (chunk[8] & 2))) return false;
+        if (!memcmp(chunk, "VP8 ", 4) || !memcmp(chunk, "VP8L", 4)) ++imageCount;
+        offset += 8 + length + (length & 1);
+    }
+    return imageCount == 1;
+}
+
 RasterImage Decode(uint8_t* data, size_t length) {
     if (!data || !length || length > MaxImageBytes) throw std::runtime_error("Invalid encoded image size");
+    if (length >= 12 && !memcmp(data, "RIFF", 4) && !memcmp(data + 8, "WEBP", 4) && !StillWebP(data, length))
+        throw std::runtime_error("Invalid or animated WebP texture");
     OH_ImageSourceNative* raw = nullptr;
     ImageCheck(OH_ImageSourceNative_CreateFromData(data, length, &raw));
     Owner<OH_ImageSourceNative, OH_ImageSourceNative_Release> source(raw, OH_ImageSourceNative_Release);

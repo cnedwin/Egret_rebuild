@@ -40,7 +40,7 @@ export function createHarmonyAssetReads(manifest, notify) {
   function schedule(request) {
     request.queued = true;
     // Completion is always asynchronous, including empty files and manifest failures.
-    if (request.status || request.offset === request.meta?.bytes) {
+    if (request.status || request.offset === request.end) {
       queueMicrotask(() => {
         if (pending.get(request.id) !== request || !request.queued) return;
         const status = request.status || (request.kind === 'chunks' ? 'eof' : '');
@@ -49,14 +49,15 @@ export function createHarmonyAssetReads(manifest, notify) {
     }
   }
 
-  function start(id, name, kind) {
+  function start(id,name,kind,range) {
     if (pending.size >= 8 || pending.has(id)) return false;
     const meta = Object.hasOwn(manifest, name) ? manifest[name] : undefined;
     let status = '';
     if (!meta) status = 'NotFoundError';
     else if (!Number.isSafeInteger(meta.bytes) || meta.bytes < 0 || !/^asset-[a-f0-9]{64}\.data$/.test(meta.resource)) status = 'NotReadableError';
     else if (kind !== 'chunks' && meta.bytes > 256 * 1024) status = 'RangeError';
-    const request = { id, kind, meta, status, offset: 0, queued: false, inFlight: false };
+    else if(range && range.start+range.length>meta.bytes)status='RangeError';
+    const request={id,kind,meta,status,offset:range?.start??0,end:range?range.start+range.length:meta?.bytes,queued:false,inFlight:false};
     pending.set(id, request);
     schedule(request);
     return true;
@@ -72,10 +73,11 @@ export function createHarmonyAssetReads(manifest, notify) {
     const reads = [];
     for (const request of pending.values()) {
       if (reads.length >= capacity) break;
-      if (!request.queued || request.inFlight || request.status || request.offset >= request.meta.bytes) continue;
+      if (!request.queued || request.inFlight || request.status || request.offset >= request.end) continue;
       request.queued = false;
       request.inFlight = true;
-      reads.push({ id: request.id, resource: rawPart(request.meta, request.offset) });
+      const part=Math.floor(request.offset/PART_BYTES)*PART_BYTES;
+      reads.push({id:request.id,resource:rawPart(request.meta,part)});
     }
     return reads;
   }
@@ -83,15 +85,17 @@ export function createHarmonyAssetReads(manifest, notify) {
   function deliver(id, buffer) {
     const request = pending.get(id);
     if (!request?.inFlight) return;
-    const bytes = buffer && new Uint8Array(buffer);
-    if (!bytes || bytes.length !== Math.min(PART_BYTES, request.meta.bytes - request.offset)) {
+    const raw=buffer&&new Uint8Array(buffer),part=Math.floor(request.offset/PART_BYTES)*PART_BYTES;
+    if (!raw || raw.length !== Math.min(PART_BYTES,request.meta.bytes-part)) {
       complete(request, 'NotReadableError');
       return;
     }
-    request.inFlight = false;
+    request.inFlight=false;
+    // Only the requested partial first/last part is transferred to JS callers.
+    const bytes=raw.subarray(request.offset-part,Math.min(raw.length,request.end-part));
     if (request.kind === 'chunks') {
       request.offset += bytes.length;
-      complete(request, '', bytes);
+      complete(request,'',bytes.byteOffset===0&&bytes.byteLength===raw.byteLength?bytes:new Uint8Array(bytes));
       return;
     }
     let data = bytes;
@@ -114,6 +118,10 @@ export function createHarmonyAssetReads(manifest, notify) {
       readText: (id, name) => start(id, name, 'text'),
       readBytes: (id, name) => start(id, name, 'bytes'),
       openChunks: (id, name) => start(id, name, 'chunks'),
+      openRangeChunks(id,name,startOffset,length){
+        if(!Number.isSafeInteger(startOffset)||startOffset<0||!Number.isSafeInteger(length)||length<1||length>64*1024*1024||startOffset+length>0x7fffffff)return false;
+        return start(id,name,'chunks',{start:startOffset,length});
+      },
       nextChunk(id) {
         const request = pending.get(id);
         if (request?.kind !== 'chunks' || request.inFlight || request.queued) return false;

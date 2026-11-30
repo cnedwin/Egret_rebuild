@@ -261,9 +261,38 @@ public final class ProjectAssetReadsTest {
         activeBinaryRead(true);
         chunkEncoding();
         chunkLifecycle();
+        rangedStream();
         activeChunkRead(false);
         activeChunkRead(true);
         System.out.println("Packaged text, bytes and chunk reads, cancellation and close passed.");
+    }
+
+    private static void rangedStream() throws Exception {
+        final int chunk=64*1024,start=3*chunk+37,length=chunk+29;
+        byte[] source=new byte[5*chunk+7];
+        for(int i=0;i<source.length;i++)source[i]=(byte)(i*17);
+        int[] skipped={0},consumed={0};
+        LinkedBlockingQueue<Runnable> posts=new LinkedBlockingQueue<>();
+        String[] status={null};
+        ProjectAssetReads reads=new ProjectAssetReads(path->new ByteArrayInputStream(source){
+            @Override public synchronized long skip(long count){long n=super.skip(count);skipped[0]+=(int)n;return n;}
+            @Override public synchronized int read(byte[] dst,int at,int count){int n=super.read(dst,at,count);if(n>0)consumed[0]+=n;return n;}
+        },posts::add,(id,error)->status[0]=error);
+        try {
+            check(!reads.startRange(1,"map",-1,3),"Negative range was admitted");
+            check(!reads.startRange(1,"map",0,64*1024*1024+1),"Oversized range was admitted");
+            check(reads.startRange(1,"map",start,length),"Range refused");next(posts);
+            check(status[0].isEmpty(),"Range first chunk failed");
+            byte[] first=java.util.Base64.getDecoder().decode(reads.take(1));
+            check(java.util.Arrays.equals(first,java.util.Arrays.copyOfRange(source,start,start+chunk)),"First ranged part differs");
+            check(reads.nextChunk(1),"Range second pull refused");next(posts);
+            byte[] second=java.util.Base64.getDecoder().decode(reads.take(1));
+            check(java.util.Arrays.equals(second,java.util.Arrays.copyOfRange(source,start+chunk,start+length)),"Final ranged part differs");
+            check(reads.nextChunk(1),"Range EOF refused");next(posts);check("eof".equals(status[0]),"Missing exact range EOF");
+            check(skipped[0]==start&&consumed[0]==length,"Skipped prefix was read across the owner");
+            check(reads.startRange(2,"map",source.length-2,3),"Truncated range refused scheduling");next(posts);
+            check(!status[0].isEmpty()&&reads.take(2)==null,"Truncated range returned bytes");
+        } finally {reads.close();}
     }
 
     private static void chunkEncoding() {

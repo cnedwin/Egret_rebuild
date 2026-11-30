@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/native-asset-reader.mjs",
+      "originRole": "First-party portable exact packaged asset reader, ownership and bounded range fallback; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/native-asset-reader.test.mjs",
+      "originRole": "First-party direct and legacy range, cancellation, JSON and image ownership tests; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/native-assets.d.ts",
+      "originRole": "First-party portable reader declaration; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-asset-ranges-20261130.json",
+      "originRole": "Sanitized first-party Fold7 same-device exact asset range measurement; no original game assets or private device identifiers."
+    }
+  ]
+}

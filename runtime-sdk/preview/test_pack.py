@@ -64,7 +64,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/preview-game/project.json", members)
                     for file in ("shared-game.mjs", "shared-game.d.ts", "shared-game-capabilities.mjs",
                                  "game-capabilities.mjs", "native-play3d-session.mjs", "native-play3d-session.d.ts",
-                                 "portable-engine-project.mjs", "network.mjs", "network-profile.mjs", "network-mailbox.mjs"):
+                                 "portable-engine-project.mjs", "native-asset-reader.mjs", "native-assets.d.ts", "network.mjs", "network-profile.mjs", "network-mailbox.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)
                     self.assertIn("runtime-sdk/examples/preview-game/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/portable-skin/source.mjs", members)

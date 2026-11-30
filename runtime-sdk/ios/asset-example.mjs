@@ -34,7 +34,16 @@ export async function readExampleLevel(assets) {
     }
     bytes+=data.length; chunks++;
   }
+  let nativeRange=false;
+  if(typeof assets.readRangeChunks==='function'){
+    const start=65530,length=70000;let at=0;
+    for await(const data of assets.readRangeChunks('map.bin',start,length)){
+      for(let index=0;index<data.length;index++)if(data[index]!==((start+at+index)*17)%251)throw Error('Native range differs');
+      at+=data.length;
+    }
+    if(at!==length)throw Error('Native range length differs');nativeRange=true;
+  }
   const retried=bytes===262147&&chunks===5;
   if(!missing||!oversize||!canceled||!interrupted||!retried) throw Error('Incomplete packaged asset exercise');
-  return {level,receipt:{label:level.label,bytes,chunks,missing,oversize,canceled,interrupted,retried}};
+  return {level,receipt:{label:level.label,bytes,chunks,missing,oversize,canceled,interrupted,retried,...(nativeRange&&{nativeRange:true})}};
 }

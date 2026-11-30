@@ -77,7 +77,7 @@ export function createPlayerAssets(native, lifetime) {
     if (lifetime.aborted) throw lifetime.reason;
     if (signal?.aborted) throw signal.reason;
     if (typeof path !== 'string' || !path.length) throw new TypeError('Expected a project asset path');
-    if (typeof native[method] !== 'function' || (method === 'openChunks' && typeof native.nextChunk !== 'function') ||
+    if (typeof native[method] !== 'function' || ((method === 'openChunks'||method==='openRangeChunks') && typeof native.nextChunk !== 'function') ||
         typeof native.takeTextResult !== 'function' || typeof native.cancelReadText !== 'function')
       throw Object.assign(new Error('This player library does not support ' + method), { name: 'NotSupportedError' });
     // Never reuse an ID: an earlier completion can still be queued after cancellation.
@@ -123,7 +123,7 @@ export function createPlayerAssets(native, lifetime) {
     });
   }
 
-  function readChunks(path, signal) {
+  function readChunks(path, signal, range) {
     let id, waiter, error;
     let done = false, failed = false;
 
@@ -164,8 +164,8 @@ export function createPlayerAssets(native, lifetime) {
           try {
             let accepted;
             if (id === undefined) {
-              id = register('openChunks', path, signal, result, fail);
-              accepted = native.openChunks(id, path);
+              id = register(range?'openRangeChunks':'openChunks', path, signal, result, fail);
+              accepted = range?native.openRangeChunks(id,path,range.start,range.length):native.openChunks(id,path);
             } else {
               accepted = native.nextChunk(id);
             }
@@ -191,7 +191,12 @@ export function createPlayerAssets(native, lifetime) {
   const assets = Object.freeze({
     readText: (path, signal) => read('readText', path, signal),
     readBytes: (path, signal) => read('readBytes', path, signal),
-    readChunks
+    readChunks,
+    ...(typeof native.openRangeChunks==='function'&&{readRangeChunks(path,start,length,signal){
+      if(!Number.isSafeInteger(start)||start<0||start>0x7fffffff||!Number.isSafeInteger(length)||length<1||length>64*1024*1024||start+length>0x7fffffff)
+        throw new RangeError('Invalid packaged asset range');
+      return readChunks(path,signal,{start,length});
+    }})
   });
   return { assets, textResult };
 }

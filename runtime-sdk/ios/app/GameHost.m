@@ -417,6 +417,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"readText"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"text"]; };
     bridge[@"readBytes"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"bytes"]; };
     bridge[@"openChunks"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"chunks"]; };
+    bridge[@"openRangeChunks"] = ^BOOL(int identifier,NSString *path,int offset,int length){GameHost *host=owner;return host && [host->_assetReads startRange:identifier path:path offset:offset length:length];};
     bridge[@"nextChunk"] = ^BOOL(int identifier) { GameHost *host=owner; return host && [host->_assetReads next:identifier]; };
     bridge[@"takeTextResult"] = ^NSString *(int identifier) { GameHost *host=owner; return host ? [host->_assetReads take:identifier] : nil; };
     bridge[@"cancelReadText"] = ^(int identifier) { GameHost *host=owner; if (host) [host->_assetReads cancel:identifier]; };

@@ -337,6 +337,7 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
         @V8Function public boolean readBytes(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.BYTES); }
         @V8Function public boolean openChunks(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.CHUNKS); }
+    @V8Function public boolean openRangeChunks(int id,String path,int start,int length){return assetReads.startRange(id,path,start,length);}
         @V8Function public boolean nextChunk(int id) { return assetReads.nextChunk(id); }
         @V8Function public void cancelReadText(int id) { assetReads.cancel(id); }
         @V8Function public String takeTextResult(int id) { return assetReads.take(id); }

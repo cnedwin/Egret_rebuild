@@ -117,13 +117,24 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     return nil;
 }
 - (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format {
+    return [self start:identifier path:path format:format offset:0 length:-1];
+}
+- (BOOL)startRange:(int)identifier path:(NSString *)path offset:(int)offset length:(int)length {
+    if(offset<0||length<1||length>64*1024*1024||(int64_t)offset+length>INT32_MAX)return NO;
+    return [self start:identifier path:path format:@"chunks" offset:offset length:length];
+}
+- (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format offset:(int)offset length:(int)length {
     if (_closed || identifier<1 || _requests[@(identifier)] || _requests.count>=PendingMaximum ||
         ![path isKindOfClass:NSString.class] || path.length>1024 ||
         ![@[@"text",@"bytes",@"chunks"] containsObject:format]) return NO;
     AssetRequest *request=[AssetRequest new];
     NSUInteger size=0;
     request.url=[self URLForAsset:path bytes:&size];
-    request.bytes=size;
+    if(length>=0 && request.url && (NSUInteger)offset+(NSUInteger)length>size)return NO;
+    // The worker already seeks to the exact offset; cap this owner at the
+    // admitted end of the range instead of publishing a full-file prefix.
+    request.offset=offset;
+    request.bytes=length<0?size:(NSUInteger)offset+(NSUInteger)length;
     request.format=format;
     _requests[@(identifier)]=request;
     if ([self begin:identifier request:request]) {
