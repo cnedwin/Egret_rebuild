@@ -61,3 +61,5 @@ Galaxy Z Fold7（SM-F966U1，Android 17）使用裁剪 V8 + GLES3 的公开独�
 ### 与当前渲染器兼容性
 
 在 #655 基线上整合后，只有 LFR1/LFR2 动态前景可使用 EGR8（须同时满足独立 `ui.spineTintScreen`/裁剪配置）；烘焙仍仅支持普通 source-over 矩形及图片，不烘焙双色或屏幕混合。动态批次跨缓存所有者及 FFI 边界时保留真实逐顶点暗色与材质色彩参数。环境贴图立方体与缓存图层共同计入原 GPU 纹理驻留预算，含暂定替换峰值，不能分别占用未扣除的余额。RTX GLES 集成实测保留原 LFR1、LFR2、CBR1 及 Spine 色彩夹具；新自制 EGR8 动态前景搭配缓存普通矩形的夹具在九项操作中验证独立、混合世界和全新上下文三次呈现，12 项独立探针最大通道误差 1，恢复整图逐字节一致，最终缓存图层归零。保护 Metal 夹具使用同样数据。[集成硬件记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-layer-coded-integrated-20261130.json)。不代表可烘焙屏幕混合或编码 sRGB 的 CBR1 支持 EGR8。
+
+首次受保护的 Apple GPU 验收在缓存层图像下半行发现采样错误：目标像素 (6,17) 应为蓝色，实际返回红色。Metal 改为从真实物理片元中心计算源纹素并执行整数读取，遵循 GLES 的放置取样算法，但保留 Metal 原生左上角坐标。相同受保护夹具还在放置之前独立读取已完成的 4×4 烘焙目标中全部 16 个纹素，避免把烘焙错误误判为合成错误。保留原始失败断言；Apple GPU 复验和不变的 RTX、Fold7 证据分别记录。
