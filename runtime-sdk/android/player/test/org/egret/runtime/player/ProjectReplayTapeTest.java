@@ -529,6 +529,64 @@ public final class ProjectReplayTapeTest {
         require(!new File(directory, "egret-project-replay.egrp").exists());
     }
 
+    private static final int REF1 = 0x31464552, LIT1 = 0x3154494c, S3D1 = 0x31443353, C3D1 = 0x31443343;
+
+    private static ByteBuffer reflectionPacket(int... kinds) {
+        int draws = 4, length = 16;
+        for (int kind : kinds) length += 8 + (kind == REF1 ? 148 : kind == LIT1 ? 132 : 4);
+        int start = 176 + draws * 128, hud = start + length;
+        ByteBuffer b = ByteBuffer.allocate(hud + 24).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(0, WorldProjectPacket.EFFECT_STREAM_MAGIC).putInt(4, 9).putInt(8, 24)
+            .putInt(16, (length << 16) | draws);
+        for (int i = 0, draw = 176; i < draws; i++, draw += 128)
+            b.putInt(draw + 88, i + 1).putInt(draw + 96, i + 11).putInt(draw + 100, i + 21);
+        b.putInt(start, 0x31584657).putInt(start + 4, length).putInt(start + 8, kinds.length);
+        int cursor = start + 16;
+        for (int kind : kinds) {
+            int size = kind == REF1 ? 148 : kind == LIT1 ? 132 : 4;
+            b.putInt(cursor, kind).putInt(cursor + 4, size);
+            cursor += 8;
+            b.putInt(cursor, kind);
+            if (kind == REF1) {
+                b.putInt(cursor + 4, size).putInt(cursor + 8, 7).putInt(cursor + 12, 3)
+                    .putInt(cursor + 16, 640).putInt(cursor + 20, 360).putInt(cursor + 24, 9)
+                    .putInt(cursor + 28, 1).putInt(cursor + 32, 3).putInt(cursor + 36, 2)
+                    .putInt(cursor + 40, 1);
+                for (int i = 0; i < 4; i++) b.putFloat(cursor + 48 + i * 20, 1);
+                b.putInt(cursor + 128, 0).putInt(cursor + 132, 3).putInt(cursor + 136, 1)
+                    .putFloat(cursor + 140, 0.5f).putFloat(cursor + 144, 0.01f);
+            }
+            // The two shader markers test only the outer framing in the Java visitor;
+            // complete shader records and draw indices are validated by Rust.
+            cursor += size;
+        }
+        b.putInt(hud, 0x32524745).putInt(hud + 4, 9).putInt(hud + 8, W).putInt(hud + 12, H);
+        return b;
+    }
+
+    private static void reflectionTransport() {
+        // Include the mirror-only draw's color and linear pages in ownership scanning.
+        // REF1 owns a private target, so there are no additional imported page IDs.
+        for (ByteBuffer b : new ByteBuffer[]{reflectionPacket(REF1), reflectionPacket(LIT1, S3D1, C3D1, REF1)}) {
+            int[] views = {0, 0};
+            require(WorldProjectPacket.stageOffset(b) == b.limit() - 24);
+            WorldProjectPacket.visitTexturePages(b, page -> views[0] += page, page -> views[1] += page);
+            require(views[0] == 10 && views[1] == 140);
+        }
+        int reflection = 176 + 4 * 128 + 16 + 8;
+        for (int[] changed : new int[][]{{4, 144}, {36, -1}, {36, 5}, {36, 1}, {40, 0}, {40, 5}, {40, Integer.MAX_VALUE}}) {
+            ByteBuffer bad = reflectionPacket(REF1);
+            bad.putInt(reflection + changed[0], changed[1]);
+            invalidBatch(() -> WorldProjectPacket.visitTexturePages(bad, page -> {}));
+        }
+        ByteBuffer duplicate = reflectionPacket(REF1, REF1);
+        invalidBatch(() -> WorldProjectPacket.visitTexturePages(duplicate, page -> {}));
+        ByteBuffer outOfOrder = reflectionPacket(REF1, C3D1);
+        invalidBatch(() -> WorldProjectPacket.visitTexturePages(outOfOrder, page -> {}));
+        ByteBuffer old = reflectionPacket(REF1);
+        old.putInt(0, WorldProjectPacket.STREAM_MAGIC);
+        invalidBatch(() -> WorldProjectPacket.visitTexturePages(old, page -> {}));
+    }
     private static int[] ordered(int id, int[] first, int[] reversed) { return id % 2 == 0 ? first : reversed; }
 
     private static void expandedBudget() throws Exception {
@@ -620,6 +678,7 @@ public final class ProjectReplayTapeTest {
             residentReplay(file);
             skinnedReplay(file);
             streamedTransport(dir);
+            reflectionTransport();
             System.out.println("Project replay: legacy and resident tapes, full-frame recovery, page generations, identity and rejection passed.");
         } finally {
             Files.deleteIfExists(file.toPath());
