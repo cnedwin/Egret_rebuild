@@ -27,14 +27,14 @@ For production quality profiles, the game may choose authored resolution, reflec
 
 Galaxy Z Fold7, Android 17, Chrome 158, trimmed V8 15.8.62.52 (GLES3). A/B/B/A is browser/native/native/browser, four 45-second foreground observations with a 12-second warmup and isolated device lease. A separate actual Windows Edge 158 RTX 5090 check confirmed the 960×540 buffers and eight main-view draws/189,656 main-view triangles in WebGL2 and WebGPU; the 4.3 ms rAF p95 is a desktop callback measurement, not GPU time.
 
-| Case | Successful game frame counter delta | Browser rAF p95 | Native CPU submit interval p95 | Package PSS snapshot at end |
+| Case | Reference frame-loop / native successful-submit counter delta | Browser rAF p95 | Native CPU submit interval p95 | Package PSS snapshot at end |
 |---|---:|---:|---:|---:|
 | Browser A1 | 2,724 | 16.7 ms | unavailable | 220,545 KiB |
 | Native B1 | 5,478 | unavailable | 9.921 ms | 206,018 KiB |
 | Native B2 | 5,482 | unavailable | 9.958 ms | 214,739 KiB |
 | Browser A2 | 2,729 | 16.7 ms | unavailable | 208,027 KiB |
 
-Native timing covers only the first 180 CPU submissions after 30 warmup frames, explicitly rearmed after the 12-second warmup. Generation p95 was 1.353/1.365 ms, copy p95 0.038/0.070 ms. This proves high native producer throughput and measured bridge overhead, not that the display presented twice as many frames. The native profile does not request an explicit frame-rate cap; host scheduling differences contribute to the observed frame counts. Chrome package-wide PSS may include other tabs, unlike the isolated native package; do not infer whole-game memory savings. The USB-powered device is not an energy meter.
+Native timing covers only the first 180 CPU submissions after 30 warmup frames, explicitly rearmed after the 12-second warmup. Generation p95 was 1.353/1.365 ms, copy p95 0.038/0.070 ms. The historical direct reference counted its completed frame-loop iterations even if World3D returned false; there is no assertion that every such iteration submitted a world draw. The public reference now excludes refused World3D draws from its counter. This proves native producer throughput and measured bridge overhead, not that the display presented twice as many frames. The native profile does not request an explicit frame-rate cap; host scheduling differences contribute to the observed frame counts. Chrome package-wide PSS may include other tabs, unlike the isolated native package; do not infer whole-game memory savings. The USB-powered device is not an energy meter.
 
 The initial comparison used incompatible camera projection and the browser's default 2048 shadow atlas. It was not accepted for like-for-like performance. The corrected fixed pose shows equivalent framing, material presence, depth order, fog, shadow and the full HUD with the same authored quality settings. Normalized ground spans agree within 0.0002; sampled HUD/background/white and blue panels match, floor and barrel medians differ by at most two channels. The pink layered cutout/additive plate differs materially (browser RGB 255/213/217 versus native 237/186/195). Source inspection identifies different output-space policies: the direct browser renders tone-mapped sRGB values and blends encoded RGB, while native renders linear values into an sRGB attachment and lets hardware encode after blending. This is not evidence of a wrong opacity; exact cross-host photometric parity is not claimed. Physical view scaling/chrome and renderer architecture differ, so cross-host pixels are not asserted equal.
 
@@ -44,7 +44,7 @@ Four actual 30-second Android FrameTimeline traces and direct SurfaceFlinger lat
 
 After a first Chrome USB debugging discovery timeout before sampling, an ordinary Chrome foreground launch restored the connection. The exact same native APK and the optional linear-sRGB browser build completed all four 45-second A/B/B/A observations. The browser reported eight main draws and 189,656 main triangles plus one resolve draw/two triangles. Both buffers remained 960×540. The native producer timing again covers 180 samples, not actual presentation.
 
-| Case | Successful frame counter delta | Browser callback p95 | Native CPU submit interval p95 | Final package PSS |
+| Case | Accepted world-draw / native successful-submit counter delta | Browser callback p95 | Native CPU submit interval p95 | Final package PSS |
 |---|---:|---:|---:|---:|
 | Browser A1 | 2,720 | 16.7 ms | unavailable | 207,441 KiB |
 | Native B1 | 5,480 | unavailable | 9.842 ms | 217,363 KiB |
@@ -55,7 +55,7 @@ Native generation p95 was 0.940/1.156 ms and copy p95 0.037/0.042 ms. Nine fixed
 
 ## Sustained run
 
-The same authored-quality direct reference and native fixture each ran for 600 foreground seconds on Fold7, without changing game data or quality controls. The browser recorded 36,193 successful game frame counter increments, rAF p95 16.7 ms; the native recorded 72,443 successful submissions and a bounded rearmed CPU-submit interval p95 of 10.005 ms (generation 1.214 ms, copy 0.041 ms). These remain different host metrics, not actual display presentations.
+The same authored-quality direct reference and native fixture each ran for 600 foreground seconds on Fold7, without changing game data or quality controls. The browser recorded 36,193 frame-loop counter increments (historical direct-path scope), rAF p95 16.7 ms; the native recorded 72,443 successful submissions and a bounded rearmed CPU-submit interval p95 of 10.005 ms (generation 1.214 ms, copy 0.041 ms). These remain different host metrics, not actual display presentations.
 
 Ten per-minute package PSS samples showed browser 210,158–214,442 KiB (first 210,719; final snapshot 210,546). Native started at 184,669 KiB, peaked at 221,959 KiB, fell to 202,296 KiB by the ninth minute, and finished at 186,332 KiB. This is observed rebound, not proof of every allocation being freed or long-run behavior of other games. Native geometry-batch bridge bytes remained exactly 669,492 throughout steady motion. When the paused reference pose went to background and returned, the context count advanced 1→2; geometry was reintroduced exactly once (cumulative 1,338,984 bytes), all seven pages restored and the actual surface crop hash was identical. Android Back exited the test Activity. The browser closed and reopened the same route with a fresh valid frame. The native packet/page evidence from earlier focused lifecycle tests remains separately relevant.
 

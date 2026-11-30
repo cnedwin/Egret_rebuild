@@ -789,6 +789,7 @@
       "status": "failed before any cases",
       "reason": "Chrome USB debugging discovery timeout; original raw result retained, no performance sample accepted."
     },
+    "directCounterScope": "Historical browser completed reference frame-loop iterations, without checking the World3D boolean return; native successful CPU submissions. Neither is screen presentation. The next public reference excludes refused world draws.",
     "sustained": {
       "status": "passed",
       "cases": [
@@ -1595,6 +1596,7 @@
     },
     "linearShort": {
       "status": "short-paired-complete",
+      "counterScope": "Browser accepted World3D draw and resolve, with HUD submission; native successful CPU submissions. Actual display presentation unavailable.",
       "browserBundleSha256": "44d1532b59789447da9a80b5b5613d29134a1f51e5d0d5ab566e7e3de0f5e4f9",
       "qaApkSha256": "c74d037471caa8bd4a48264dc7ca8b85619a5e55cc137d13fee8bc3e80e2c47a",
       "rows": [

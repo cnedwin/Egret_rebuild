@@ -11,7 +11,7 @@ export function drawReferenceWorld(renderer,view,project,output) {
   // render, never from CSS display size or the device pixel ratio.
   view.camera.aspect=project.width/project.height;
   if(output)return output.render(renderer,view);
-  renderer.render(view.scene,view.camera);
+  if(!renderer.render(view.scene,view.camera))return undefined;
   return {world:{...renderer.info}};
 }
 

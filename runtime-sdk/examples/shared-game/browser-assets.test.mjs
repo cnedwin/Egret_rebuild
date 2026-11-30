@@ -100,13 +100,20 @@ test('shared browser World3D uses the native logical aspect before every render'
   const renderer={render(actualScene,camera){
     assert.equal(actualScene,scene);assert.equal(camera.aspect,aspect);
     camera.updateProjectionMatrix();expected[draws].updateProjectionMatrix();
-    assert.deepEqual(camera.projectionMatrix,expected[draws].projectionMatrix);draws++;
+    assert.deepEqual(camera.projectionMatrix,expected[draws].projectionMatrix);draws++;return true;
   }};
   drawReferenceWorld(renderer,{scene,camera:perspective},project);
   drawReferenceWorld(renderer,{scene,camera:ortho},project);
   perspective.aspect=2;
   drawReferenceWorld(renderer,{scene,camera:perspective},project);
   assert.equal(draws,3);
+});
+test('reference direct rendering does not count a refused World3D frame',async()=>{
+  const {drawReferenceWorld}=await import('./browser-host.mjs');
+  const {Scene3D,createPerspectiveCamera3D}=await import('@egret/engine/world3d');
+  const scene=new Scene3D(),camera=createPerspectiveCamera3D(),project={width:960,height:540};
+  assert.equal(drawReferenceWorld({render:()=>false,info:{drawCalls:12}},{scene,camera},project),undefined);
+  assert.deepEqual(drawReferenceWorld({render:()=>true,info:{drawCalls:8}},{scene,camera},project),{world:{drawCalls:8}});
 });
 test('reference benchmark quality options are explicit and mobile stage fits dynamic viewport',async()=>{
   const {referenceShadowAtlasSize,referenceStageHeight}=await import('./browser-host.mjs');

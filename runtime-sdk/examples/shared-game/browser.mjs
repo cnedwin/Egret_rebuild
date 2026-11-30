@@ -98,12 +98,17 @@ async function launch() {
       if(document.hidden||run.hud.getStatus().pendingFrames!==0)return;
       try {
         const captured=run.game.capture(frameId++);
+        let worldAccepted=true;
         if(run.renderer) {
-          const {world,resolve}=drawReferenceWorld(run.renderer,run.game.currentWorld3D(),project,run.output);
-          observe.renderer={drawCalls:world.drawCalls,triangles:world.triangles,geometries:world.geometries,textures:world.textures,
-            ...(resolve&&{resolveDrawCalls:resolve.drawCalls,resolveTriangles:resolve.triangles})};
+          const drawn=drawReferenceWorld(run.renderer,run.game.currentWorld3D(),project,run.output);
+          // A transient unavailable world renderer must not inflate benchmark counts.
+          // Keep the prior HUD submission behavior; this counter is not presentation FPS.
+          worldAccepted=drawn!==undefined;
+          if(drawn){const {world,resolve}=drawn;
+            observe.renderer={drawCalls:world.drawCalls,triangles:world.triangles,geometries:world.geometries,textures:world.textures,
+              ...(resolve&&{resolveDrawCalls:resolve.drawCalls,resolveTriangles:resolve.triangles})};}
         }
-        run.hud.renderSharedFrame(captured);observe.frames++;
+        run.hud.renderSharedFrame(captured);if(worldAccepted)observe.frames++;
       } catch(error) {void close().finally(()=>report(error));}
     }
     observe.phase='ready';status.textContent=backend;stop.disabled=false;
