@@ -18,6 +18,9 @@
 /** Render normal source-over into a dedicated encoded-PMA BGRA8Unorm plane. */
 - (BOOL)encodeCoded:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
+/// Retained source capture; uses the compact vertex path when only plain nearest quads are needed.
+- (BOOL)encodeRetained:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
+    command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
 - (void)releaseTargets;
 - (void)trimPlanes:(NSUInteger)count target:(id<MTLTexture>)target;
 @end

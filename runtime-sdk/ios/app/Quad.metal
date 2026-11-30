@@ -61,6 +61,27 @@ float3 displayRGB(float3 linear) {
     return select(12.92*linear,1.055*pow(linear,float3(1.0/2.4))-0.055,linear>0.0031308);
 }
 
+// Shared canonical encoded-byte premultiplication before blending in linear space.
+float4 canonicalProjectTexel(float4 sample,const device uchar *codes){
+    if(sample.a==1)return sample;
+    if(sample.a==0)return 0;
+    uint3 straight=uint3(round(saturate(displayRGB(sample.rgb))*255));
+    uint row=uint(round(sample.a*255))*256;
+    float3 premultiplied=float3(codes[row+straight.r],codes[row+straight.g],codes[row+straight.b])/255;
+    return float4(linearRGB(premultiplied),sample.a);
+}
+
+fragment float4 retainedNearestFragment(VertexOut in [[stage_in]],texture2d<float,access::read> page [[texture(0)]],
+                                        constant ProjectDraw &draw [[buffer(0)]],const device uchar *codes [[buffer(1)]]){
+    // Identical nearest lookup to the compact EGR2 pipeline. Keep the
+    // advanced project PMA table, not the legacy linear*alpha approximation.
+    float2 size=float2(page.get_width(),page.get_height());
+    int2 first=int2(round(draw.region.xy*size)),last=int2(round(draw.region.zw*size))-1;
+    uint2 texel=uint2(clamp(int2(floor(in.uv*size)),first,last));
+    float4 c=canonicalProjectTexel(page.read(texel),codes);
+    return float4(c.rgb*linearRGB(in.color.rgb),c.a)*(draw.opacity*in.color.a);
+}
+
 float4 projectTap(texture2d<float,access::read> page, int2 at, int2 lo, int2 end, constant ProjectDraw &d,
                   const device uchar *codes) {
     if (d.turn >= 0) {
@@ -78,13 +99,7 @@ float4 projectTap(texture2d<float,access::read> page, int2 at, int2 lo, int2 end
     }
     // Pages also feed the baseline quad and World pipelines, which require straight sRGB.
     // Apply the shared Android canonical byte table before blending or mixing translucent taps.
-    float4 sample = page.read(uint2(at));
-    if (sample.a == 1) return sample;
-    if (sample.a == 0) return 0;
-    uint3 straight = uint3(round(saturate(displayRGB(sample.rgb))*255));
-    uint row = uint(round(sample.a*255))*256;
-    float3 premultiplied = float3(codes[row+straight.r],codes[row+straight.g],codes[row+straight.b])/255;
-    return float4(linearRGB(premultiplied),sample.a);
+    return canonicalProjectTexel(page.read(uint2(at)),codes);
 }
 
 fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],

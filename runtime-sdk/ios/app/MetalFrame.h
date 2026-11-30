@@ -36,6 +36,8 @@
 - (NSData *)readback:(id<MTLTexture>)target;
 /// Test-only: inspect an already completed retained bake without invoking its placement pipeline.
 - (NSData *)readbackRetainedLayer:(NSUInteger)identifier;
+/// Test-only: inspect the exact immutable source page before its first bake.
+- (NSData *)readbackProjectPage:(NSUInteger)slot;
 /// Wait only for scheduling when retiring the foreground queue. No pending command returns NotEnqueued.
 - (MTLCommandBufferStatus)waitForLastScheduledCommand;
 - (void)releasePages;

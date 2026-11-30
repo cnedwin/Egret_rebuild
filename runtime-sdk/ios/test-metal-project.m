@@ -1381,9 +1381,40 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
         if([op isEqualToString:@"upload"]){
             actual=[frame upload:packet slot:[row[@"slot"] unsignedIntegerValue] width:[row[@"width"] unsignedIntegerValue]
                 height:[row[@"height"] unsignedIntegerValue] worldColor:NO];
+            if(actual&&[name isEqualToString:@"source-first"]){
+                NSData *raw=[frame readbackProjectPage:[row[@"slot"] unsignedIntegerValue]];
+                if(![raw isEqual:packet]){
+                    NSLog(@"Retained source page raw GPU copy mismatch: expected %@ got %@",packet,raw);return NO;
+                }
+            }
         }else if([op isEqualToString:@"releasePage"])actual=[frame releasePage:[row[@"slot"] unsignedIntegerValue]];
         else if([op isEqualToString:@"reset"]){[frame releasePages];actual=YES;}
-        else if([op isEqualToString:@"bake"]){actual=[frame bakeLayer:packet error:&error];if(actual)bakes++;}
+        else if([op isEqualToString:@"bake"]){
+            if([name isEqualToString:@"bake-a1"]){
+                // Independently render the identical compact source vertices
+                // and page through the ordinary opaque EGR2 path. Only the
+                // diagnostic copy's clear alpha changes; the bake is untouched.
+                if(packet.length<48||memcmp(packet.bytes,"LBK1",4)||memcmp((const uint8_t *)packet.bytes+24,"EGR2",4))return NO;
+                NSMutableData *control=[[packet subdataWithRange:NSMakeRange(24,packet.length-24)] mutableCopy];
+                ((uint8_t *)control.mutableBytes)[16]=255;
+                MTLTextureDescriptor *controlDesc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:4 height:4 mipmapped:NO];
+                controlDesc.usage=MTLTextureUsageRenderTarget;controlDesc.storageMode=MTLStorageModePrivate;
+                id<MTLTexture> controlTarget=[device newTextureWithDescriptor:controlDesc];
+                if(!controlTarget||![frame draw:control target:controlTarget drawable:nil error:&error])return NO;
+                NSData *direct=[frame readback:controlTarget];
+                const int quadrant[4][3]={{255,0,0},{0,188,0},{0,0,255},{0,0,0}};
+                if(direct.length!=64)return NO;
+                BOOL directMatches=YES;
+                for(NSUInteger y=0;y<4;y++)for(NSUInteger x=0;x<4;x++){
+                    const int *want=quadrant[(y/2)*2+x/2];const uint8_t *pixel=(const uint8_t *)direct.bytes+4*(y*4+x);
+                    if(abs(pixel[2]-want[0])>1||abs(pixel[1]-want[1])>1||abs(pixel[0]-want[2])>1||pixel[3]!=255){
+                        NSLog(@"Retained source ordinary EGR2 control (%lu,%lu) got %u,%u,%u,%u",(unsigned long)x,(unsigned long)y,pixel[2],pixel[1],pixel[0],pixel[3]);directMatches=NO;
+                    }
+                }
+                if(!directMatches)return NO;
+            }
+            actual=[frame bakeLayer:packet error:&error];if(actual)bakes++;
+        }
         else if([op isEqualToString:@"release"])actual=[frame releaseLayer:packet error:&error];
         else if([op isEqualToString:@"draw"])actual=[frame draw:packet target:target drawable:nil error:&error];
         else return NO;
@@ -1399,14 +1430,16 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
             NSData *baked=[frame readbackRetainedLayer:1];
             if(baked.length!=4*4*4)return NO;
             const int expected[4][4]={{255,0,0,255},{0,188,0,128},{0,0,255,255},{0,0,0,0}};
+            BOOL matches=YES;
             for(NSUInteger y=0;y<4;y++)for(NSUInteger x=0;x<4;x++){
                 const int *want=expected[(y/2)*2+x/2];
                 const uint8_t *pixel=(const uint8_t *)baked.bytes+4*(y*4+x);
                 if(abs(pixel[2]-want[0])>1||abs(pixel[1]-want[1])>1||abs(pixel[0]-want[2])>1||pixel[3]!=want[3]){
                     NSLog(@"Retained bake attachment at (%lu,%lu) expected %d,%d,%d,%d got %u,%u,%u,%u",
-                        (unsigned long)x,(unsigned long)y,want[0],want[1],want[2],want[3],pixel[2],pixel[1],pixel[0],pixel[3]);return NO;
+                        (unsigned long)x,(unsigned long)y,want[0],want[1],want[2],want[3],pixel[2],pixel[1],pixel[0],pixel[3]);matches=NO;
                 }
             }
+            if(!matches)return NO;
         }
         if([op isEqualToString:@"releasePage"]&&frame.residentTexturePayloadBytes!=frame.residentLayerBytes)return NO;
         if([op isEqualToString:@"draw"]){
