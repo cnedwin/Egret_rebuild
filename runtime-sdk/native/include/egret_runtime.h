@@ -64,7 +64,8 @@ int32_t egret_renderer_draw_portable(EgretRenderer *renderer, const uint8_t *fra
 /* Discard uncommitted E3G1 GPU uploads after a VM or host error while this
  * renderer's EGL context is current. Its confirmed meshes remain drawable. */
 void egret_renderer_discard_world_batches(EgretRenderer *renderer);
-/* Adds E3D3/4/6 and staged E3G1/E3D7/8 for this GLES renderer.
+/* Adds E3D3/4/6 and staged E3G1/E3D7 for the shared portable profile.
+ * Android custom E3D8 uses egret_renderer_draw and requires world capability 9.
  * Status 4 requests a complete snapshot. Only acknowledge the packet to the
  * producing VM after EGL presentation succeeds; retire the renderer on lost swap. */
 int32_t egret_renderer_draw_portable_resident(EgretRenderer *renderer, const uint8_t *frame,

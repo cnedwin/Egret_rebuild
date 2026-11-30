@@ -469,10 +469,16 @@ unsafe fn draw_packet(
     }
     let frame = slice::from_raw_parts(bytes, length);
     let portable = profile != DrawProfile::Android;
+    // Harmony's advanced host shares the project entry point with Android;
+    // the compiled renderer must also admit E3D8 before reading its catalog.
+    if frame.starts_with(b"E3D8") && crate::world_gles::egret_renderer_portable_world_version() < 9 {
+        renderer.world_uploads.clear();
+        return INVALID;
+    }
     if portable {
         let allowed = match frame.get(..4) {
             Some(b"EGR2" | b"E3D1" | b"E3D2" | b"E3D5") => true,
-            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7" | b"E3D8") => profile == DrawProfile::PortableResident,
+            Some(b"E3D3" | b"E3D4" | b"E3D6" | b"E3G1" | b"E3D7") => profile == DrawProfile::PortableResident,
             _ => false,
         };
         if !allowed { renderer.world_uploads.clear(); return INVALID; }
