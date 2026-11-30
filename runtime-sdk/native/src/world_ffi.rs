@@ -480,7 +480,7 @@ unsafe fn decode(
         Err(InstanceError::MissingBase)=>return 4,
         Err(InstanceError::Invalid)=>return 1,
     };
-    if frame.draws.iter().any(|d| [d.page, d.normal_page, d.metal_rough_page,d.emissive_page,d.occlusion_page].iter().any(|&p| !pages.has_page(p))) { return 2; }
+    if frame.draws.iter().any(|d| [d.page,d.emissive_page].iter().any(|&p|!pages.has_world_page(p,false)) || [d.normal_page,d.metal_rough_page,d.occlusion_page].iter().any(|&p|!pages.has_world_page(p,true))) {return 2;}
     let mut hud = EgretDecoded2D::default();
     if frame.format == crate::world_frame::COMPOSABLE_MAGIC && !frame.overlay.starts_with(b"EGR2") {
         let mut project = EgretProjectFrame2D::default();
@@ -663,7 +663,8 @@ mod tests {
             let stage=|| {let mut g=std::ptr::null();let mut n=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);};
             let decode=|packet:&[u8],out:&mut _|egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,out);
             stage();assert_eq!(decode(&reset,&mut out),2);assert!(egret_world3d_get_surface_maps(world,0).is_null());
-            assert_eq!(egret_frame2d_page(pages,8,2,2),0);stage();assert_eq!(decode(&reset,&mut out),0);
+            assert_eq!(crate::frame_ffi::egret_frame2d_world_only_page(pages,8,1),0);stage();assert_eq!(decode(&reset,&mut out),2);
+            assert_eq!(crate::frame_ffi::egret_frame2d_world_only_page(pages,8,3),0);stage();assert_eq!(decode(&reset,&mut out),0);
             let map=&*egret_world3d_get_surface_maps(world,0);assert_eq!((map.emissive_page,map.occlusion_page,map.occlusion_strength),(7,8,0.5));
             let skin=&*egret_world3d_get_surface_maps(world,1);assert_eq!((skin.emissive_page,skin.occlusion_page),(0,9));
             assert!(egret_world3d_get_surface_maps(world,3).is_null());assert!(egret_world3d_get_surface_maps(world,4).is_null());

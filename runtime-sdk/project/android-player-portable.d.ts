@@ -2,7 +2,7 @@
 // Include this file in the game's tsconfig; the Android exporter resolves the module.
 declare module '@egret/android-player-portable' {
   import type { EngineOptions, Engine, ImageData2D } from '@egret/engine';
-  import type { Texture3D } from '@egret/engine/world3d';
+  import type { Texture3D,CompressedPixels3D } from '@egret/engine/world3d';
   import type { SaveStorage } from '@egret/engine/kit';
   import type { PlayerAssets, PlayerRaster, PlayerServices } from '@egret/android-player-project';
   import type { PortableWorldView } from '@egret/native-world3d';
@@ -44,7 +44,9 @@ declare module '@egret/android-player-portable' {
     }>;
   };
   export type PortableImagePage = Readonly<{slot:number;source:ImageData2D;width:number;height:number;pixels:()=>Uint8Array}>;
-  export type PortablePage = Readonly<{slot:number;width:number;height:number;pixels:()=>Uint8Array}> &
+  export type PortableCompressedPage = Readonly<{slot:number;width:number;height:number;source:CompressedPixels3D;compression:'etc2-rgba8';pixels:()=>Uint8Array}> &
+    (Readonly<{worldColor:true;worldData?:boolean}>|Readonly<{worldColor?:false;worldData:true}>);
+  export type PortablePage = PortableCompressedPage | Readonly<{slot:number;width:number;height:number;pixels:()=>Uint8Array}> &
     (Readonly<{source:ImageData2D;worldColor?:false;worldData?:false}> |
      Readonly<{source:Texture3D['source'];worldColor:true;worldData?:boolean}> |
      Readonly<{source:Texture3D['source'];worldColor?:false;worldData:true}>);
@@ -67,9 +69,13 @@ declare module '@egret/android-player-portable' {
 }
 
 declare module '@egret/native-world3d' {
-  import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D } from '@egret/engine/world3d';
+  import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D,CompressedPixels3D,TextureColorSpace3D } from '@egret/engine/world3d';
   import type { PlayerAssets } from '@egret/android-player-project';
-  import type { PortablePage } from '@egret/android-player-portable';
+  import type { PortablePage,PortableCompressedPage } from '@egret/android-player-portable';
+  /** Explicit world-only ETC2 RGBA8 full-mip page. Requires negotiated world3d.compressedEtc2. */
+  export function createPortableCompressedPage(slot:number,source:CompressedPixels3D,roles:Readonly<{worldColor:true;worldData?:boolean}>|Readonly<{worldColor?:false;worldData:true}>):PortableCompressedPage;
+  /** Direct ETC2 KTX2 only, no transcoder or implicit RGBA fallback. */
+  export function loadPortableKtx2Page(assets:PlayerAssets,path:string,options:Readonly<{slot:number;signal?:AbortSignal}> & (Readonly<{worldColor:true;worldData?:boolean}>|Readonly<{worldColor?:false;worldData:true}>)):Promise<Readonly<{page:PortableCompressedPage;source:CompressedPixels3D;colorSpace:TextureColorSpace3D}>>;
   /** Native scene-linear post parameters; the transparent 2D HUD is composed afterwards. */
   export interface NativeWorldPostOptions {
     readonly exposure?: number;

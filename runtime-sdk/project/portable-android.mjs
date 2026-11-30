@@ -54,6 +54,12 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       return true;
     }
   };
+  const compressedVersion=typeof native.worldCompressedEtc2Version==='function'?native.worldCompressedEtc2Version():0;
+  const compressedEtc2=Number.isInteger(compressedVersion)&&compressedVersion>=1&&typeof native.pageEtc2==='function';
+  if(compressedEtc2)bridge.uploadEtc2=(slot,data)=>{
+    const bytes=new Uint8Array(data),encoded=typeof bytes.toBase64==='function'?bytes.toBase64():base64(bytes);
+    if(native.pageEtc2(slot,encoded)!==true)return false;resident.add(slot);return true;
+  };
   for (const key of nativeServices) {
     if (typeof native[key] === 'function') bridge[key] = (...args) => native[key](...args);
   }
@@ -102,7 +108,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(images && {images})
     }));
   },'Android',{advanced2D:advanced,alphaMask,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,sharedGameCapabilities});
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,compressedEtc2,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {

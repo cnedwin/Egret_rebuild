@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "base": "eefeec2a",
+  "scope": "R6 independent native world-only ETC2 page, initial synthetic GLES hardware evidence. No full-runtime or physical mobile qualification.",
+  "sourceInputs": {
+    "runtime-sdk/native/src/gles.rs": "fdb0d342f3449dcde4b7c869d5692d5d4779b1448395c52204ffb8005ba173c9",
+    "runtime-sdk/native/src/gl.rs": "4235ff30312fd14cc993c8286c1b5a9e5a4035538b489ca662c9021e7818606f",
+    "runtime-sdk/native/src/texture_etc2.rs": "db7fbad06a85536b862a6e48ae09e231ed3f0c38a980a5f0585b8cdc5708ce03",
+    "runtime-sdk/native/src/frame_ffi.rs": "ffb725f7a6210d2bb344cd5d32f0b368dcc016942bfd06c69b7530c06851d8b7",
+    "runtime-sdk/native/src/world_ffi.rs": "9fb27949a3e0d0b44019ccc32025e9fa4b20d96200990c909201d25bd4934c71",
+    "runtime-sdk/project/world-etc2-packet.mjs": "6d81e35ff46074666f815cf8cb5ac323eb15710d6abd1bb1da4885772e7de414",
+    "runtime-sdk/project/world-etc2-resource.mjs": "dfc77f8abb9893e1662d2e6e725a256c8c7a19b0aadd51ed7664fb96472d41d9",
+    "runtime-sdk/ios/etc2-metal-fixtures.mjs": "243420cb192a98972cea3042c58f48b23b5a62e610f85c77b9f6cb9cc35cce8b",
+    "runtime-sdk/project/portable-world3d.mjs": "0118e56d4c416496c3d7f1bc3994d5907eddc76334a072824e743dedb961bc15"
+  },
+  "nativeWindows": {
+    "scope": "Windows native GLES3 ETC2/EAC, ANGLE D3D11 hardware actual render comparison; texture payload accounting is not driver physical allocation or mobile throughput.",
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "surface": [
+      144,
+      96
+    ],
+    "capabilityVersion": 1,
+    "frames": [
+      {
+        "name": "etc2-raw",
+        "wirePageBytes": 262144,
+        "accountedTexturePayloadBytes": 961192,
+        "rgbaSha256": "e49b4613a21223d8cbd73f2a91820092ac832318f1cbd9d4deb0c8a9c6baa363",
+        "probes": [
+          [
+            166,
+            69,
+            23,
+            255
+          ],
+          [
+            182,
+            182,
+            182,
+            255
+          ]
+        ],
+        "packetBytes": 528,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-compressed",
+        "wirePageBytes": 87428,
+        "accountedTexturePayloadBytes": 174816,
+        "rgbaSha256": "e49b4613a21223d8cbd73f2a91820092ac832318f1cbd9d4deb0c8a9c6baa363",
+        "probes": [
+          [
+            166,
+            69,
+            23,
+            255
+          ],
+          [
+            182,
+            182,
+            182,
+            255
+          ]
+        ],
+        "packetBytes": 528,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-new-raw",
+        "wirePageBytes": 262144,
+        "accountedTexturePayloadBytes": 961192,
+        "rgbaSha256": "ec1810523d14102652c8f988a76f504a7b031def7df57494833b51c0556d8680",
+        "probes": [
+          [
+            23,
+            166,
+            69,
+            255
+          ],
+          [
+            89,
+            89,
+            89,
+            255
+          ]
+        ],
+        "packetBytes": 528,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-replaced",
+        "wirePageBytes": 87428,
+        "accountedTexturePayloadBytes": 174816,
+        "rgbaSha256": "ec1810523d14102652c8f988a76f504a7b031def7df57494833b51c0556d8680",
+        "probes": [
+          [
+            23,
+            166,
+            69,
+            255
+          ],
+          [
+            89,
+            89,
+            89,
+            255
+          ]
+        ],
+        "packetBytes": 528,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-low-alpha-raw",
+        "wirePageBytes": 262144,
+        "accountedTexturePayloadBytes": 961192,
+        "rgbaSha256": "5541f1a14ce01e03ac8cec60b6eb0ef0e894d9f73163787d2d6d58f7745ca0e9",
+        "probes": [
+          [
+            0,
+            0,
+            0,
+            255
+          ],
+          [
+            182,
+            182,
+            182,
+            255
+          ]
+        ],
+        "packetBytes": 528,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-low-alpha",
+        "wirePageBytes": 87428,
+        "accountedTexturePayloadBytes": 174816,
+        "rgbaSha256": "5541f1a14ce01e03ac8cec60b6eb0ef0e894d9f73163787d2d6d58f7745ca0e9",
+        "probes": [
+          [
+            0,
+            0,
+            0,
+            255
+          ],
+          [
+            182,
+            182,
+            182,
+            255
+          ]
+        ],
+        "packetBytes": 528,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-raw-restored",
+        "wirePageBytes": 262144,
+        "accountedTexturePayloadBytes": 961192,
+        "rgbaSha256": "e49b4613a21223d8cbd73f2a91820092ac832318f1cbd9d4deb0c8a9c6baa363",
+        "probes": [
+          [
+            166,
+            69,
+            23,
+            255
+          ],
+          [
+            182,
+            182,
+            182,
+            255
+          ]
+        ],
+        "packetBytes": 528,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      }
+    ],
+    "comparisons": {
+      "etc2-compressed": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "etc2-replaced": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "etc2-low-alpha": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      "etc2-raw-restored": {
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      }
+    },
+    "refusals": {
+      "color": 2,
+      "data": 2,
+      "truncatedReplacement": 1,
+      "forgedHud": 2,
+      "releasedHud": 2
+    },
+    "freshRecoveries": [
+      {
+        "name": "etc2-compressed",
+        "rgbaSha256": "e49b4613a21223d8cbd73f2a91820092ac832318f1cbd9d4deb0c8a9c6baa363",
+        "texturePayloadBytes": 174816,
+        "packetBytes": 528,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-replaced",
+        "rgbaSha256": "ec1810523d14102652c8f988a76f504a7b031def7df57494833b51c0556d8680",
+        "texturePayloadBytes": 174816,
+        "packetBytes": 528,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "etc2-low-alpha",
+        "rgbaSha256": "5541f1a14ce01e03ac8cec60b6eb0ef0e894d9f73163787d2d6d58f7745ca0e9",
+        "texturePayloadBytes": 174816,
+        "packetBytes": 528,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 2,
+        "instanceDraws": 0,
+        "worldTriangles": 4,
+        "instanceTriangles": 0
+      }
+    ],
+    "releasedPayloadBytes": 0,
+    "dllSha256": "d354dc7d08a2382d562b8582924fe9da0636ef26c311477abcc31aacf4e0920d",
+    "probeSha256": "2a364ba27f355731fec6b518b2435ef540613dcaf85f42f506cd9ab44c604c6b",
+    "fixtureInputs": {
+      "etc2-compressed.bin": "ea6546d56ebffa401b22e14fc9eb6418cfb9e9fb91550294c5f668f383dad540",
+      "etc2-compressed.recover.batch0": "2214e94a38609106b48cdff5601abc8bc7a1cf7f1cc6b32a227a02fb733e3d19",
+      "etc2-compressed.recover.bin": "b5f99ae7390fc39511e61a67f7f06db462400c2441d50f32a2d8a2088d7e4c5b",
+      "etc2-cutout-color.ecp": "2430a477451acacb3a389be7eb72f9a0ac1c4e4eeb3f51a28adbdda322e636ca",
+      "etc2-cutout-data.ecp": "649eeea562a6b53e2f8faf221d84c8afe08dc4aa59345f7b5abc3f2ea1294266",
+      "etc2-cutout.ecp": "cb3c968624622e68f43a92f5e9fdc213ddb9ec6e62ae81613d5437299e52ce18",
+      "etc2-cutout.rgba": "5fd3efc43d5563d342621936033d2e51f552a277cf82a2e61bc02b55a5df9901",
+      "etc2-first-color.ecp": "c4128000b713ac77efefaed69726f411c89ca7681d620b3b2f6524304a46c22d",
+      "etc2-first-data.ecp": "d4ff4b540b913b51f583bb63d39192e993c0be5b4c8577bda052631dd00ec3fd",
+      "etc2-first.ecp": "8159a0955938e08ea945fd9eedd727d4660b2b2d31d4157ee3f33cfa730d842c",
+      "etc2-first.rgba": "ba75f1b0405803159fc8199b00d944fb290ddc9bab8ec1ae64b9fb5cc70afaa9",
+      "etc2-forged-hud.bin": "2e03b4fa9896a907fbff946dc43cf5076bd7353830ea0db11b63eb76977c0863",
+      "etc2-low-alpha-raw.bin": "bbba46554426b4a0d17ee54fea8884b95b16be154d467b98cf628ea1b361a0be",
+      "etc2-low-alpha-raw.recover.batch0": "d2e418ac047239e9c8c5a912315735b00b1928ae69c197461c197b00f8e8e17d",
+      "etc2-low-alpha-raw.recover.bin": "339686c18a2d4dd90384b871f7706f10d18796c60a10ae5453e19b038eb1964c",
+      "etc2-low-alpha.bin": "09792be4df0be711981a99ee949dcb5180603cf687c0e1ce36ff90273f55299d",
+      "etc2-low-alpha.recover.batch0": "35b94b679b84d8bac3df3f74fb04d7ba581cecc99144d1dd8e9421d74d0c9144",
+      "etc2-low-alpha.recover.bin": "d37fcc6e4b1065974cb8bc398a0be2541b5738f3dc982bcd0b801b6b6fd71386",
+      "etc2-new-raw.bin": "00aefc992c1c45a40b1ddb0718064726d26a17b81b222674c759bbaa05a2ab5a",
+      "etc2-new-raw.recover.batch0": "f1039cd5e7cc5ee50bea3339b11958de5ff2608d9ac66edd2a96dadc70763eca",
+      "etc2-new-raw.recover.bin": "58c1705239df197580ffa35a7433f8bcb085e555610aed175ba83495aaa87e10",
+      "etc2-raw-restored.bin": "39a9ffe4f2d53d1fbac70df05f09d2d73f0fc29adc02e780b94dd9b8d05ae2cf",
+      "etc2-raw-restored.recover.batch0": "1bf026d92f77d474a3fb84bd632e2cba9ccaa2298941ed12455984675e1b4972",
+      "etc2-raw-restored.recover.bin": "8c71014bfb36424b17a4fe075ee880a8434310f46477a534a24a4b10a0232d2b",
+      "etc2-raw.batch0": "656b8546f9c4ef98f141a0862ed65c525cb90e50b47c92becaec1f3be26642ed",
+      "etc2-raw.bin": "44064af4fb5be57df6f2469471ce9299c7c3701e98af43eea8bf0682391e52a6",
+      "etc2-raw.recover.batch0": "656b8546f9c4ef98f141a0862ed65c525cb90e50b47c92becaec1f3be26642ed",
+      "etc2-raw.recover.bin": "44064af4fb5be57df6f2469471ce9299c7c3701e98af43eea8bf0682391e52a6",
+      "etc2-replaced.bin": "68aa1d0c33763105216dd14c8e042eaac5dbdf5e9818a1a100426d666acb3625",
+      "etc2-replaced.recover.batch0": "dc0abd3c4b32bf749164145a8dfd3506d0d4dd2c55c3ea9b0e9ea1120c3297c1",
+      "etc2-replaced.recover.bin": "4a0af28bfba0b0bb6e853e5e735a41ee02ff41f24e7f8f7b9402bd6928a53e39",
+      "etc2-replacement-color.ecp": "936f662b7d2eef3347261c6946fd7e092cb29d430b2c97a524525f522c89e289",
+      "etc2-replacement-data.ecp": "ef0c8155d4508f05ba0adf086a882d52fcba1155c6325a87be113e4952cd8a80",
+      "etc2-replacement.ecp": "b712416e509987f6e34890737f34eff9bd9b71e68b80be65c075b13bba44095f",
+      "etc2-replacement.rgba": "57e4ee9d14ced47fd382ac1b343b00044562fdf536a80125d1be837b5d8a412a",
+      "world-etc2.json": "6980e4702c83353c40c6c01b2eed0ab169d2509555b076dc59437af93a5f60d0"
+    }
+  },
+  "otherValidation": {
+    "nativeRust": "94 tests passed; Android and OHOS arm64 cargo check passed",
+    "java": "ProjectReplayTapeTest and WebViewFrameTransportTest passed; JNI C Android arm64 syntax passed",
+    "node": "Related project/iOS/Harmony suites: 236 passed, 6 optional skips, 0 failed",
+    "metal": "Synthetic host test defined; not executed on Windows",
+    "androidAndHarmony": "No device measurement in this record",
+    "harmony": "DevEco commercial Harmony ARM64 JsScene and RuntimeHost C++ syntax passed; no HAP or device test"
+  }
+}

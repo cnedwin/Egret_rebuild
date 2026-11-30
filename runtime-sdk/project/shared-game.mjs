@@ -116,6 +116,7 @@ export async function openSharedGame(definition, host, {
     for (const page of pages) {
       if (!page || slots.has(page.slot) || sources.has(page.source))
         throw new RangeError('Shared game page ownership conflict');
+      if(page.compression!==undefined&&(!gameDefinition.requires.includes('world3d.compressedEtc2')||!available.includes('world3d.compressedEtc2')))throw new RangeError('Compressed world pages require explicit world3d.compressedEtc2 admission');
       slots.add(page.slot); sources.add(page.source);
     }
     previousHud = hud; previousWorld = world;

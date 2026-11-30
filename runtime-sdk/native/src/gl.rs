@@ -31,6 +31,8 @@ pub const LINEAR_FILTER: i32 = 0x2601;
 pub const LINEAR_MIPMAP_LINEAR: i32 = 0x2703;
 pub const REPEAT: i32 = 0x2901;
 pub const RGBA8: i32 = 0x8058;
+pub const ETC2_RGBA8:u32=0x9278;
+pub const ETC2_SRGBA8:u32=0x9279;
 pub const COLOR_BUFFER_BIT: u32 = 0x4000;
 pub const TRIANGLES: u32 = 0x0004;
 pub const FRAMEBUFFER: u32 = 0x8d40;
@@ -113,6 +115,7 @@ extern "C" {
     pub fn glTexParameteri(target: u32, pname: u32, param: i32);
     pub fn glTexImage2D(target: u32, level: i32, format: i32, width: i32, height: i32,
                         border: i32, source_format: u32, ty: u32, data: *const c_void);
+    pub fn glCompressedTexImage2D(target:u32,level:i32,format:u32,width:i32,height:i32,border:i32,size:i32,data:*const c_void);
     pub fn glGenerateMipmap(target: u32);
     pub fn glDeleteTextures(count: i32, textures: *const u32);
     pub fn glGenFramebuffers(count: i32, names: *mut u32);

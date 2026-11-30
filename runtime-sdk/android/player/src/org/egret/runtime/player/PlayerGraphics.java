@@ -58,7 +58,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 || length > MAX_PAGE_BYTES || encoded == null || encoded.length() != 4 * ((length + 2) / 3))
                 throw new IllegalArgumentException("Invalid RGBA page " + id);
             Page old = current.get(id);
-            long nextSize = size + length - (old == null ? 0 : old.data.capacity());
+            long nextSize = size + length - (old == null ? 0 : old.chargedBytes);
             if (nextSize > MAX_RESIDENT_BYTES) throw new IllegalArgumentException("Page memory budget exceeded");
             byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
             if (bytes.length != length) throw new IllegalArgumentException("RGBA length mismatch");
@@ -68,12 +68,21 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             size = (int) nextSize;
         }
 
+        synchronized boolean publishEtc2(int id,String encoded) {
+            if(retired)return false;
+            if(id<1||id>255||encoded==null||encoded.length()>4*((Etc2PagePacket.MAX_BYTES+2)/3))throw new IllegalArgumentException("Invalid ETC2 page slot or size");
+            byte[] raw=Base64.decode(encoded,Base64.NO_WRAP);Etc2PagePacket info=Etc2PagePacket.parse(raw);
+            Page old=current.get(id);long nextSize=size+(long)info.width*info.height*4-(old==null?0:old.chargedBytes);
+            if(nextSize>MAX_RESIDENT_BYTES)throw new IllegalArgumentException("Page memory budget exceeded");
+            Map<Integer,Page> copy=new HashMap<>(current);copy.put(id,new Page(info.width,info.height,raw,info.roles));
+            current=Collections.unmodifiableMap(copy);size=(int)nextSize;return true;
+        }
         synchronized void release(int id) {
             Page old = current.get(id);
             if (old == null) return;
             Map<Integer, Page> copy = new HashMap<>(current);
             copy.remove(id);
-            size -= old.data.capacity();
+            size -= old.chargedBytes;
             current = Collections.unmodifiableMap(copy);
         }
 
@@ -82,11 +91,13 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     }
 
     static final class Page {
-        final int width, height;
+        final int width, height,etc2Roles,chargedBytes;
         final ByteBuffer data;
-        Page(int width, int height, byte[] bytes) {
+        Page(int width,int height,byte[] bytes){this(width,height,bytes,0);}
+        Page(int width,int height,byte[] bytes,int etc2Roles) {
             this.width = width;
             this.height = height;
+            this.etc2Roles=etc2Roles;chargedBytes=width*height*4;
             data = ByteBuffer.allocateDirect(bytes.length);
             data.put(bytes).flip();
         }
@@ -161,7 +172,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                     int id = entry.getKey();
                     Page page = entry.getValue();
                     if (page == uploaded.get(id)) continue;
-                    check(PlayerGpu.upload(handle, id, page.width, page.height, page.data), "upload", id);
+                    check(page.etc2Roles==0?PlayerGpu.upload(handle,id,page.width,page.height,page.data):PlayerGpu.uploadEtc2(handle,id,page.data), "upload", id);
                     worldViews[id] = dataViews[id] = null;
                     if (uploaded.containsKey(id)) replacedPages++;
                     else residentPages++;
@@ -222,7 +233,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         Page page = uploaded.get(id);
         if (page == null) throw new IllegalStateException("Missing World3D texture page " + id);
         if (views[id] == page) return;
-        check(PlayerGpu.prepareWorldPage(handle, id, page.data, linearData), "prepare World3D texture", id);
+        if(page.etc2Roles!=0){if((page.etc2Roles&(linearData?2:1))==0)throw new IllegalStateException("Missing ETC2 world texture role "+id);}
+        else check(PlayerGpu.prepareWorldPage(handle, id, page.data, linearData), "prepare World3D texture", id);
         views[id] = page;
     }
 

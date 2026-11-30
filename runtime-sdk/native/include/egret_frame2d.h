@@ -30,6 +30,9 @@ EgretFrame2D *egret_frame2d_create(void);
 void egret_frame2d_destroy(EgretFrame2D *decoder);
 /* Slots 1..255 reflect textures admitted by the owning GPU host. A 0x0 size releases a slot. */
 int32_t egret_frame2d_page(EgretFrame2D *decoder, uint32_t slot, uint32_t width, uint32_t height);
+/* A compressed world-only slot: 1=color, 2=linear data or 3=both. It cannot enter a HUD.
+ * Ordinary registration and 0x0 release also retire this role descriptor. */
+int32_t egret_frame2d_world_only_page(EgretFrame2D *decoder,uint32_t slot,uint32_t roles);
 /* Baseline standalone EGR2 normal/nearest quads with an opaque clear.
  * Returns 0 on success, 1 for invalid/unsupported input, 2 for a missing page.
  * On failure out contains no borrowed pointers. Supply a valid readable packet and writable out. */

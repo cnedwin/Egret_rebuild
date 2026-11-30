@@ -15,6 +15,7 @@ import {writeMaskFixtures} from './mask-metal-fixtures.mjs';
 import {writeLightingFixtures} from './lighting-metal-fixtures.mjs';
 import {writeShadowFixtures} from './shadow-metal-fixtures.mjs';
 import {writePbrMapFixtures} from './pbr-map-metal-fixtures.mjs';
+import {writeEtc2Fixtures} from './etc2-metal-fixtures.mjs';
 import {writeParticleFixtures} from './particle-metal-fixtures.mjs';
 import {writeReflectionFixtures} from './reflection-metal-fixtures.mjs';
 import {writeHdrPostFixtures} from './hdr-post-metal-fixtures.mjs';
@@ -170,6 +171,7 @@ if (import.meta.main) {
     writeLightingFixtures(dir);
     writeShadowFixtures(dir);
     writePbrMapFixtures(dir);
+    writeEtc2Fixtures(dir);
     writeParticleFixtures(dir);
     writeReflectionFixtures(dir);
     writeHdrPostFixtures(dir);

@@ -441,6 +441,74 @@ static BOOL checkPbrMaps(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// Exact raw versus compressed comparisons use independent native world roles.
+static BOOL checkCompressedEtc2(NSString *dir,id<MTLDevice> device) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-etc2.json") options:0 error:nil];
+    NSUInteger size=[manifest[@"size"] unsignedIntegerValue],payload=[manifest[@"compressedPayloadBytes"] unsignedIntegerValue];
+    if(size!=256 || payload!=87408)return NO;
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    NSData *first=load(dir,@"etc2-first.rgba"),*etc2=load(dir,@"etc2-first.ecp");
+    if(!frame||!target||first.length!=size*size*4||etc2.length!=payload+20||
+       ![frame upload:first slot:1 width:size height:size worldColor:YES worldData:YES])return NO;
+    NSUInteger rgbaCharge=frame.residentTexturePayloadBytes;
+    if(![MetalFrame supportsCompressedEtc2:device]){
+        if([frame uploadEtc2:etc2 slot:1]||frame.residentTexturePayloadBytes!=rgbaCharge)return NO;
+        printf("Metal ETC2 unsupported on this device; RGBA fallback retained (no compressed pixel claim)\n");return YES;
+    }
+    NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
+    for(NSDictionary *row in manifest[@"cases"]){
+        NSString *name=row[@"name"];NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]),*page=load(dir,row[@"file"]);
+        BOOL compressed=[row[@"compressed"] boolValue];
+        if([name isEqualToString:@"etc2-compressed"]){
+            int64_t oldTick=frame.confirmedFrameId;
+            for(NSString *role in @[@"color",@"data"]){
+                NSData *part=load(dir,[NSString stringWithFormat:@"etc2-first-%@.ecp",role]);
+                if(![frame uploadEtc2:part slot:1]||frame.residentTexturePayloadBytes!=payload||
+                   [frame draw:packet target:target drawable:nil error:&error]||frame.confirmedFrameId!=oldTick)return NO;
+            }
+        }
+        BOOL admitted=compressed?[frame uploadEtc2:page slot:1]:[frame upload:page slot:1 width:size height:size worldColor:YES worldData:YES];
+        NSUInteger charge=compressed?2*payload:rgbaCharge;
+        if(!admitted||frame.residentTexturePayloadBytes!=charge||!packet)return NO;
+        if(compressed && ([frame uploadEtc2:[page subdataWithRange:NSMakeRange(0,page.length-1)] slot:1]||
+           frame.residentTexturePayloadBytes!=charge))return NO;
+        if(!stageMixedBatches(frame,dir,name,[row[@"batches"] unsignedIntegerValue],&error)||
+           ![frame draw:packet target:target drawable:nil error:&error]){NSLog(@"%@ ETC2 drawing refused: %@",name,error);return NO;}
+        NSData *actual=[frame readback:target];
+        if(actual.length!=144*96*4)return NO;
+        images[name]=actual;
+        NSString *reference=row[@"compareTo"];
+        if(reference){
+            NSData *raw=images[reference];const uint8_t *a=actual.bytes,*b=raw.bytes;
+            if(raw.length!=actual.length)return NO;
+            for(NSUInteger i=0;i<actual.length;i++)if(abs((int)a[i]-(int)b[i])>1){
+                NSLog(@"%@ ETC2 differs from RGBA at byte %lu: %u vs %u",name,(unsigned long)i,a[i],b[i]);return NO;
+            }
+        }
+        if(compressed){
+            MetalFrame *fresh=[[MetalFrame alloc] initWithDevice:device error:&error];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if(!fresh||![fresh uploadEtc2:page slot:1]||
+               !stageMixedBatches(fresh,dir,full,[row[@"recoveryBatches"] unsignedIntegerValue],&error)||
+               ![fresh draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
+               ![actual isEqual:[fresh readback:target]]||![fresh releasePage:1]||fresh.residentTexturePayloadBytes)return NO;
+        }
+    }
+    NSData *base=images[@"etc2-raw"],*replacement=images[@"etc2-new-raw"],*cutout=images[@"etc2-low-alpha"];
+    if([base isEqual:replacement]||[base isEqual:cutout])return NO;
+    if(![frame uploadEtc2:etc2 slot:1]||
+       [frame draw:load(dir,@"etc2-forged-hud.bin") target:target drawable:nil error:&error]||
+       ![frame releasePage:1]||frame.residentTexturePayloadBytes)return NO;
+    [frame releasePages];
+    if(frame.residentMeshCount||frame.confirmedFrameId!=-1)return NO;
+    printf("7 Metal ETC2/RGBA states: role checks, replacement, alpha cutout, HUD refusal, exact recovery and release passed\n");return YES;
+}
+
 static BOOL checkComposableParticles(NSString *dir,id<MTLDevice> device) {
     NSData *json=load(dir,@"world-particles-composable.json");
     NSArray *cases=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:nil]:nil;
@@ -723,7 +791,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device)) return 1;
     }
     return 0;
 }

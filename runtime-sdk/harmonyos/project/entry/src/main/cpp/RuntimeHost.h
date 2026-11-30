@@ -42,7 +42,7 @@ private:
     EGLSurface surface_ = EGL_NO_SURFACE;
     EgretRenderer* renderer_ = nullptr;
     void CheckThread() const;
-    int32_t ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear);
+    int32_t ApplyPage(uint32_t slot, uint32_t w, uint32_t h, const uint8_t* data, size_t bytes, bool color, bool linear,bool compressed);
     JsScene::ApplyPage PageWriter();
     bool Attach();
     void Detach(bool lost = false) noexcept;

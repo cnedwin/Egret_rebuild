@@ -3,6 +3,7 @@ import { createWorldProjectEncoder } from './world3d-frame.mjs';
 import { createPortableFragmentRegistry } from './world3d-custom-fragment.mjs';
 import { INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC } from './world3d-instances.mjs';
 export { loadPortableGlb } from './portable-model.mjs';
+export {createPortableCompressedPage,loadPortableKtx2Page} from './world-etc2-resource.mjs';
 
 const SOLID_FRAME = 0x31443345;
 const TEXTURED_FRAME = 0x32443345;

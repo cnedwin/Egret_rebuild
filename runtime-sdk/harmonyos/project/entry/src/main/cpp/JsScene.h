@@ -25,7 +25,7 @@ public:
     void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
-    using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool)>;
+    using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
     bool Publish(const ApplyPage& apply);
     std::vector<HarmonyAssetRead> ReadRequests(uint32_t capacity);
     void ReadResult(uint32_t id, const uint8_t* data, size_t length);

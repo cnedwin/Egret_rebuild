@@ -4,6 +4,7 @@ import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
 import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
+import {inspectEtc2Packet} from './world-etc2-packet.mjs';
 // Wire identifiers only; 2D-only games must not load the World3D engine module.
 const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
@@ -25,16 +26,16 @@ function validateGame(game,platform) {
       ['input', 'pause', 'resume', 'currentPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function')) throw Error(`Invalid ${platform} game contract`);
 }
 
-function bindPages(snapshot,platform) {
+function bindPages(snapshot,platform,compressedEtc2Admitted) {
   if (!Array.isArray(snapshot)) throw Error(`Invalid ${platform} atlas set`);
   const bindings = new Map();
   const worldBindings = new Map();
   const worldDataBindings = new Map();
-  const slots = new Map();
+  const slots = new Map(),sources=new Set();
   let total = 0;
   for (const page of snapshot) {
     if (!page || !Number.isInteger(page.slot) || page.slot < 1 || page.slot > 255 || slots.has(page.slot)
-        || !page.source || bindings.has(page.source) || !dimension(page.width) || !dimension(page.height)
+        || !page.source || sources.has(page.source) || !dimension(page.width) || !dimension(page.height)
         || page.width * page.height * 4 > 16*1024*1024 || typeof page.pixels !== 'function'
         || (page.worldColor !== undefined && typeof page.worldColor !== 'boolean')
         || (page.worldData !== undefined && typeof page.worldData !== 'boolean')) throw Error(`Invalid ${platform} atlas page`);
@@ -42,8 +43,10 @@ function bindPages(snapshot,platform) {
     if (total > 64*1024*1024) throw Error(`${platform} atlas set exceeds 64 MiB`);
     const worldColor = page.worldColor === true;
     const worldData = page.worldData === true;
+    if(page.compression!==undefined && (page.compression!=='etc2-rgba8'||!compressedEtc2Admitted||(!worldColor&&!worldData)))throw Error(`${platform} ETC2 world-only page is not enabled`);
+    sources.add(page.source);
     slots.set(page.slot,page);
-    bindings.set(page.source,page.slot);
+    if(page.compression===undefined)bindings.set(page.source,page.slot);
     if (worldColor) worldBindings.set(page.source,page.slot);
     if (worldData) worldDataBindings.set(page.source,page.slot);
   }
@@ -51,8 +54,9 @@ function bindPages(snapshot,platform) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, compressedEtc2 = false, sharedGameCapabilities = []} = {}) {
   const maskAdmitted = advanced2D === true && alphaMask === true;
+  const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
   const composableLightingAdmitted = composableAdmitted && composableLighting === true;
@@ -68,7 +72,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
-      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='ui.alphaMask'),
+      ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.compressedEtc2' && id!=='ui.alphaMask'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
       ...(instancedWorld3D ? ['world3d.instancing'] : []),
       ...(mixedAdmitted ? ['world3d.mixedMaterials'] : []),
@@ -79,7 +83,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       ...(particlesAdmitted ? ['world3d.composableParticles'] : []),
       ...(composableReflectionAdmitted ? ['world3d.composableReflection'] : []),
       ...(composablePostAdmitted ? ['world3d.composablePost'] : []),
-      ...(samplersAdmitted ? ['world3d.composableSamplers'] : [])
+      ...(samplersAdmitted ? ['world3d.composableSamplers'] : []),
+      ...(compressedEtc2Admitted ? ['world3d.compressedEtc2'] : [])
     ]),
     ...(typeof bridge.audioPlay==='function' && {audio:Object.freeze({
       play(path,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
@@ -259,7 +264,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         validateGame(created,platform);
         validateWorldProfile(created.world3D);
         layout = {width:created.width,height:created.height};
-        atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform);
+        atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform,compressedEtc2Admitted);
         pagesDirty = Boolean(created.currentPages);
         if (paused && !closing) created.pause?.();
       } catch (error) { await created?.close?.(); throw error; }
@@ -269,13 +274,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     return opening;
   }
   function syncPages(snapshot,freshDevice) {
-    const next = snapshot === atlas.snapshot ? atlas : bindPages(snapshot,platform);
+    const next = snapshot === atlas.snapshot ? atlas : bindPages(snapshot,platform,compressedEtc2Admitted);
     if (!freshDevice && next === atlas && !pagesDirty) return true;
     const uploads = [];
     for (const page of next.slots.values()) {
       if (!freshDevice && resident.get(page.slot) === page) continue;
       const data = page.pixels();
-      if (!(data instanceof Uint8Array) || data.byteLength !== page.width*page.height*4) throw Error(`Invalid ${platform} atlas pixels`);
+      if(page.compression==='etc2-rgba8'){
+        const info=inspectEtc2Packet(data),roles=Number(page.worldColor===true)|Number(page.worldData===true)<<1;
+        if(info.width!==page.width||info.height!==page.height||info.roles!==roles)throw Error(`Invalid ${platform} ETC2 page identity`);
+      } else if (!(data instanceof Uint8Array) || data.byteLength !== page.width*page.height*4) throw Error(`Invalid ${platform} atlas pixels`);
       uploads.push([page,bridgeBuffer(data)]);
     }
     // Validate every candidate before changing ownership. Record each accepted
@@ -286,12 +294,13 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
       const replacement = next.slots.get(slot);
       // Standalone Metal uploads retain the old slot until the replacement is admitted.
       // A refused upload can then retry the very same captured game state.
-      if (replacement === page || (atomicPageReplacement && !game.world3D && replacement)) continue;
+      if (replacement === page || (replacement && (page.compression||replacement.compression)) || (atomicPageReplacement && !game.world3D && replacement)) continue;
       if (!bridge.release?.(slot)) return false;
       resident.delete(slot);
     }
     for (const [page,data] of uploads) {
-      if (!bridge.upload(page.slot,page.width,page.height,data,page.worldColor === true,page.worldData === true)) return false;
+      if(page.compression==='etc2-rgba8') {if(!bridge.uploadEtc2(page.slot,data))return false;}
+      else if (!bridge.upload(page.slot,page.width,page.height,data,page.worldColor === true,page.worldData === true)) return false;
       resident.set(page.slot,page);
     }
     atlas = next;
