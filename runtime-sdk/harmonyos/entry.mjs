@@ -12,7 +12,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     mixedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldMixedMaterialsVersion) && globalThis.EgretHarmonyWorldMixedMaterialsVersion>=1,
     composableWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=1,
     composableLighting:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=2,
-    composableShadows:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=3},
+    composableShadows:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=3,
+    composableParticles:Number.isInteger(globalThis.EgretHarmonyWorldComposableVersion) && globalThis.EgretHarmonyWorldComposableVersion>=5},
   globalThis.EgretHarmonyAudio);
 globalThis.EgretHarmonyHasAssets = Object.keys(manifest).length > 0;
 globalThis.EgretHarmonyHasNetwork = networkEnabled;

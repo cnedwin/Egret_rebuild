@@ -106,6 +106,7 @@ pub(crate) struct InstanceUpdate {
     pub matrix_count: u32,
     pub color_start: u32,
     pub color_count: u32,
+    pub particle: bool,
     matrices: Vec<f32>,
     colors: Option<Vec<f32>>,
 }
@@ -129,7 +130,7 @@ fn valid_range(start: u32, count: u32, active: u32) -> bool {
     (count != 0 || start == 0) && start.checked_add(count).is_some_and(|end| end <= active)
 }
 
-fn parse_instance_updates(mut section: &[u8]) -> Option<Vec<InstanceUpdate>> {
+fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<InstanceUpdate>> {
     let (head,tail) = section.split_at_checked(4)?;
     let groups = word(head,0) as usize;
     if groups > MAX_INSTANCE_GROUPS { return None; }
@@ -141,25 +142,28 @@ fn parse_instance_updates(mut section: &[u8]) -> Option<Vec<InstanceUpdate>> {
         let (head, tail) = section.split_at_checked(32)?;
         let [group_id, geometry_id, count, flags, matrix_start, matrix_count, color_start, color_count] =
             std::array::from_fn(|i| word(head,i*4));
+        // Bit 1 independently marks a group belonging to the additive pass. Only E3DB can use it.
+        let particle = flags & 2 != 0;
+        let colored = flags & 1 != 0;
         total = total.checked_add(count)?;
         if group_id == 0 || geometry_id == 0 || !ids.insert(group_id) ||
-            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > 1 ||
+            !(1..=MAX_INSTANCE_ROWS).contains(&count) || total > MAX_TOTAL_INSTANCE_ROWS || flags > (if composable { 3 } else { 1 }) ||
             !valid_range(matrix_start,matrix_count,count) || !valid_range(color_start,color_count,count) ||
-            (flags == 0 && color_count != 0) { return None; }
+            (!colored && color_count != 0) { return None; }
         let (matrix_bytes, tail) = tail.split_at_checked((matrix_count as usize).checked_mul(64)?)?;
         let (color_bytes, tail) = tail.split_at_checked((color_count as usize).checked_mul(16)?)?;
         let mut matrices = Vec::with_capacity(matrix_count as usize * 16);
         for row in matrix_bytes.chunks_exact(64) { matrices.extend(floats::<16>(row,0)?); }
-        let colors = if flags == 1 {
+        let colors = if colored {
             let mut values=Vec::with_capacity(color_count as usize * 4);
             for row in color_bytes.chunks_exact(16) {
                 let color=floats::<4>(row,0)?;
-                if color[3] != 1. || !color[..3].iter().all(|v|(0. ..=1.).contains(v)) { return None; }
+                if (!particle && color[3] != 1.) || !color.iter().all(|v|(0. ..=1.).contains(v)) { return None; }
                 values.extend(color);
             }
             Some(values)
         } else { None };
-        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,matrices,colors});
+        result.push(InstanceUpdate {group_id, geometry_id,count,matrix_start,matrix_count,color_start,color_count,particle,matrices,colors});
         section=tail;
     }
     section.is_empty().then_some(result)
@@ -200,6 +204,11 @@ pub(crate) fn resolve_instances(frame: &WorldFrame<'_>, previous: &BTreeMap<u32,
                 update.color_start,update.color_count,changed,&missing)?),
             None=>None,
         };
+        // A delta may retain earlier RGBA rows. A change back to an opaque or
+        // cutout draw cannot make an earlier fractional particle alpha valid.
+        if !update.particle && colors.as_ref().is_some_and(|rows| rows.iter().skip(3).step_by(4).any(|&a| a != 1.)) {
+            return Err(InstanceError::Invalid);
+        }
         current.insert(update.group_id,InstanceRows {geometry_id:update.geometry_id,count:update.count,
             matrices,colors,matrix_start:update.matrix_start,matrix_count:update.matrix_count,
             color_start:update.color_start,color_count:update.color_count});
@@ -533,12 +542,12 @@ impl<'a> WorldFrame<'a> {
             let (length, tail)=rest.split_at_checked(4)?;
             let (instances, tail)=tail.split_at_checked(word(length,0) as usize)?;
             rest=tail;
-            let updates=parse_instance_updates(instances)?;
+            let updates=parse_instance_updates(instances, composable)?;
             if base.is_none() && updates.iter().any(|u| u.matrix_start!=0 || u.matrix_count!=u.count ||
                 (u.colors.is_some() && (u.color_start!=0 || u.color_count!=u.count))) { return None; }
             updates
         } else { Vec::new() };
-        let group_geometry: BTreeMap<u32,u32>=instance_updates.iter().map(|u|(u.group_id,u.geometry_id)).collect();
+        let group_geometry: BTreeMap<u32,(u32,bool)>=instance_updates.iter().map(|u|(u.group_id,(u.geometry_id,u.particle))).collect();
         let mut referenced_groups=BTreeSet::new();
         let mut palettes = Vec::new();
         let mut pose_bytes = 0;
@@ -599,7 +608,8 @@ impl<'a> WorldFrame<'a> {
                 || palette > palettes.len() { return None; }
             let instance_group=if matches!(magic,INSTANCED_MAGIC|MIXED_MAGIC|COMPOSABLE_MAGIC) {word(d,128)} else {0};
             if instance_group != 0 {
-                if group_geometry.get(&instance_group)!=Some(&geometry_id) || transparent || palette!=0 {return None;}
+                // Keep normal-alpha groups refused: their individually sorted depth order is not represented.
+                if palette!=0 || (transparent && !additive) || group_geometry.get(&instance_group)!=Some(&(geometry_id,transparent && additive)) {return None;}
                 referenced_groups.insert(instance_group);
             }
             let material_scalar = (flags >> 8) as f32 / 0xff_ffff as f32;
@@ -851,6 +861,45 @@ pub(crate) mod tests {
         set(&mut hud, 4, id);
         bytes.extend(hud);
         bytes
+    }
+
+    #[test]
+    fn composable_particle_rows_require_matching_additive_draw_and_cannot_leak_alpha_into_opaque_delta() {
+        let mut reset=instance_fixture(38,None,1,2,0,2,true,0,2);
+        set(&mut reset,0,COMPOSABLE_MAGIC);
+        let draw=reset.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut reset,192,3); // row flag: colors and additive particle
+        set(&mut reset,draw+92,(0xffffff<<8)|4|16|32);
+        let color=212+128;
+        set(&mut reset,color+12,0.25f32.to_bits());
+        set(&mut reset,color+16+12,0.5f32.to_bits());
+        let frame=WorldFrame::parse(&reset).expect("composable additive particles");
+        assert!(frame.draws[0].transparent&&frame.draws[0].additive);
+        let first=resolve_instances(&frame,&BTreeMap::new(),false).unwrap();
+        assert_eq!(first[&123].colors.as_ref().unwrap()[3],0.25);
+        assert_eq!(first[&123].colors.as_ref().unwrap()[7],0.5);
+        for (at,value) in [
+            (0,INSTANCED_MAGIC),(192,1),(192,7),(draw+92,(0xffffff<<8)|4),
+            (draw+92,16),(color+12,1.1f32.to_bits()),(color+12,f32::NAN.to_bits()),
+        ] {
+            let mut invalid=reset.clone();set(&mut invalid,at,value);
+            assert!(WorldFrame::parse(&invalid).is_none(),"invalid particle lane: {at} {value}");
+        }
+        let mut delta=instance_fixture(39,Some(38),0,2,0,0,true,1,1);
+        set(&mut delta,0,COMPOSABLE_MAGIC);
+        let draw=delta.len()-24-INSTANCE_DRAW_BYTES;
+        set(&mut delta,192,3);set(&mut delta,draw+92,(0x800000<<8)|4|16|32);
+        set(&mut delta,212+12,0.75f32.to_bits());
+        let frame=WorldFrame::parse(&delta).unwrap();
+        let next=resolve_instances(&frame,&first,true).unwrap();
+        assert_eq!(next[&123].matrices,first[&123].matrices);
+        assert_eq!(next[&123].colors.as_ref().unwrap()[3],0.25);
+        assert_eq!(next[&123].colors.as_ref().unwrap()[7],0.75);
+        // A producer cannot relabel the retained fractional colors as opaque.
+        let mut opaque=instance_fixture(40,Some(39),0,2,0,0,true,0,0);
+        set(&mut opaque,0,COMPOSABLE_MAGIC);
+        let frame=WorldFrame::parse(&opaque).unwrap();
+        assert_eq!(resolve_instances(&frame,&next,true),Err(InstanceError::Invalid));
     }
 
     // One authored instance group plus two ordinary translucent draws. Ordered

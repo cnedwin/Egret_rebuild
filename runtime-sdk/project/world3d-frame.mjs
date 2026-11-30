@@ -4,7 +4,7 @@ import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 import { planWorldLighting } from './world3d-lighting.mjs';
 import { encodeWorldFx } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
-import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
+import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,isAdditiveParticleMaterial,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
 
 // Full packets are self-contained checkpoints. Deltas carry the complete draw list
 // and only reference geometry retained by the acknowledged draw in the same device epoch.
@@ -143,10 +143,10 @@ function packGeometry(cache, geometry, texturedFormat, skinFormat) {
   return packed;
 }
 
-function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable) {
+function supportedDraw({ mesh, material: m, geometry, start, count }, allowTransparent, allowCustom, allowReflectionMap, allowInstancing, composable, composableParticles) {
   if ((!allowInstancing && mesh instanceof InstancedMesh3D) || start !== 0 || count !== geometry.index?.count)
     reject('expected whole indexed mesh');
-  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask')) || m.shader || m.reflectionMap || mesh.skeleton))
+  if (mesh instanceof InstancedMesh3D && ((m.alphaMode !== 'opaque' && !(composable && m.alphaMode === 'mask') && !(composableParticles && isAdditiveParticleMaterial(m))) || m.shader || m.reflectionMap || mesh.skeleton))
     reject('unsupported instanced material or skinning combination');
   if (mesh.skeleton && (!geometry.getAttribute('joints') || !geometry.getAttribute('weights')))
     reject('skinned mesh missing joint or weight attributes');
@@ -233,11 +233,13 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composableParticles = false } = {}) {
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
     reject('composable shadows require the direct lighting lane');
+  if (typeof composableParticles!=='boolean' || (composableParticles && !composable))
+    reject('composable particles require the composable frame');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || allowReflection))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -254,7 +256,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const reflectionPlanner=allowReflection ? createWorldReflectionPlanner() : undefined;
   const effectProfile=Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
-  const instances=allowInstancing ? createInstancePlanner() : undefined;
+  const instances=allowInstancing ? createInstancePlanner(composableParticles) : undefined;
   const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
   const cache = new WeakMap(),
     list = new RenderList3D();
@@ -358,7 +360,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     for (const [index,item] of items.entries()) {
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         (lighting && (lighting[policyStart+index]&8) && isNativeReflectionMap(item.material)));
-      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable);
+      supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composableParticles);
       const packed = packGeometry(cache, item.geometry, extended, skinFormat);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)

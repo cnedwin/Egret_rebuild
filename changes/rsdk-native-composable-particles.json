@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK composable additive particles",
+    "body": "Opt into E3DB v5 additive particle instances with independent normalized RGBA and transform updates, ordinary transparent ordering, preserved depth testing and residency/recovery. Normal-alpha instance groups and higher-range emission remain separate."
+  },
+  "zh": {
+    "title": "RSDK 可组合叠加粒子",
+    "body": "新增可选 E3DB v5 叠加粒子实例，实现独立归一化 RGBA 与变换增量、普通透明绘制顺序、深度测试及驻留恢复；普通透明实例与更高级动态范围发光另行推进。"
+  }
+}

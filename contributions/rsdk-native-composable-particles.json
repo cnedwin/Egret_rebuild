@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/additive-particles/game.mjs",
+      "originRole": "First-party procedural additive particle controls, no external game assets; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/additive-particles/main.mjs",
+      "originRole": "First-party Android shared game entry; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/additive-particles/project.json",
+      "originRole": "First-party example manifest with explicit native capability requirements."
+    },
+    {
+      "path": "runtime-sdk/examples/additive-particles/index.html",
+      "originRole": "First-party example entry; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/particle-metal-fixtures.mjs",
+      "originRole": "First-party analytical pixel, order, depth and recovery fixture; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-composable-particles.test.mjs",
+      "originRole": "First-party protocol and host negotiation regression; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-composable-particles.md",
+      "originRole": "First-party English scoped native particle contract; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-composable-particles.md",
+      "originRole": "First-party Chinese scoped native particle contract; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-composable-particles-20261130.json",
+      "originRole": "Scoped actual Windows RTX native source-bound measurements; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-particles.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-particles.md"
+    }
+  ]
+}

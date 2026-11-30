@@ -77,6 +77,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
   const composableWorld3D=mixedWorld3D && Number.isInteger(composableVersion) && composableVersion>=1;
   const composableLighting=composableWorld3D && composableVersion>=2;
   const composableShadows=composableLighting && composableVersion>=3;
+  const composableParticles=composableWorld3D && composableVersion>=5;
   const sharedGameCapabilities = [
     ...(worldVersion >= 5 || instancedWorld3D ? ['world3d','world3d.residentGeometry'] : []),
     ...(worldVersion >= 5 ? ['world3d.skinning'] : []),
@@ -95,7 +96,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(images && {images})
     }));
   },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,sharedGameCapabilities});
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composableParticles,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {
