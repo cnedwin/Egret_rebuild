@@ -547,3 +547,5 @@ At a matched 1236 × 824 drawing buffer and linear blend space, a Galaxy Z Fold7
 ## Shared native game qualification (30 November 2026)
 
 The current portable Android path qualifies the bounded advanced 2D and World3D profile shared with HarmonyOS, shared PCM audio, image/text preparation and the optional native network client. Two actual games now have signed arm64 Release APKs and AABs and physical Fold7 receipts. [Shared Android native profile and game results](runtime-sdk-android-parity.md).
+
+The separately negotiated Android portable World3D v10 profile adds one bounded planar reflection target, interval reuse and recovery. [Native planar reflection contract and Fold7 evidence](runtime-sdk-native-planar-reflection.md).

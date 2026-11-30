@@ -547,3 +547,5 @@ Rust 单元测试覆盖帧长度与取值检查、纹理标识、透明度转换
 ## 共享原生游戏验收（2026-11-30）
 
 当前 Android 便携入口验收了与 HarmonyOS 共用的有界高级 2D 和 World3D 配置、共享 PCM 音频、图像／文字准备及可选原生网络客户端。两款实际游戏已生成签名 ARM64 Release APK 与 AAB，并取得 Fold7 真机回执。[Android 共享原生配置和真实游戏结果](runtime-sdk-android-parity.md)。
+
+独立协商的 Android 便携 World3D v10 配置增加一个有界平面反射目标、间隔复用及恢复。[原生平面反射契约和 Fold7 证据](runtime-sdk-native-planar-reflection.md)。

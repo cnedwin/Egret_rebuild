@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { workspaceModules } from '../../tools/pack-single-file.mjs';
 import { readProject } from '../ios/packaged-assets.mjs';
 import { stageRawAssets } from './packaged-assets.mjs';
-import { readNetworkOrigins } from '../project/network-profile.mjs';
+import { readNetworkProfile } from '../project/network-profile.mjs';
 
 const { values } = parseArgs({ options: {
   esbuild: { type: 'string' }, out: { type: 'string' }, entry: { type: 'string' }, project: { type: 'string' }, network: { type: 'string' },
@@ -22,7 +22,8 @@ if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-direct
 if (!['harmonyos', 'openharmony-api20'].includes(values.target)) throw Error('Unknown --target. Use harmonyos or openharmony-api20.');
 if (values.entry && values.project) throw Error('Supply either --entry or --project');
 if (values.network && values.target !== 'harmonyos') throw Error('Networking requires commercial HarmonyOS API 23 or newer.');
-const origins = values.network ? await readNetworkOrigins(values.network) : undefined;
+const networkProfile = values.network ? await readNetworkProfile(values.network) : undefined;
+const origins = networkProfile?.origins;
 if (values['verify-delivery-inputs'] && !values.project) throw Error('--verify-delivery-inputs requires --project');
 const segments = values.bundle.split('.');
 const segment = /^[A-Za-z0-9](?:[A-Za-z0-9_]*[A-Za-z0-9])?$/;
@@ -63,7 +64,7 @@ try {
   if (origins) {
     const pages = path.join(stage, 'entry/src/main/ets/pages');
     await copyFile(path.join(root, 'runtime-sdk/harmonyos/network/NetworkProvider.ets'), path.join(pages, 'NetworkProvider.ets'));
-    await writeFile(path.join(pages, 'NetworkOrigins.ets'), '// SPDX-License-Identifier: Apache-2.0\nexport const networkOrigins: string[] = ' + JSON.stringify(origins) + ';\n');
+    await writeFile(path.join(pages, 'NetworkOrigins.ets'), '// SPDX-License-Identifier: Apache-2.0\nexport const networkOrigins: string[] = ' + JSON.stringify(origins) + ';\nexport const networkWssStrict: boolean = ' + String(networkProfile.webSocketRedirects === 'reject') + ';\n');
     const profileFile = path.join(stage, 'build-profile.json5');
     const profile = JSON.parse(await readFile(profileFile, 'utf8'));
     // maxRedirects is available starting with API 23; older systems retain offline exports.

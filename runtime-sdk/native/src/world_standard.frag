@@ -9,6 +9,10 @@ uniform highp sampler2D baseMap;
 uniform bool hasMap;
 // Negative means opaque: only blended draws consume texture and vertex alpha.
 uniform float blendOpacity;
+uniform mat4 viewProjection;
+uniform bool egretMirrorPass;
+uniform vec2 egretReflection;
+uniform highp sampler2D egretReflectionMap;
 #ifdef EGRET_SKIN_FRAME
 in highp vec4 tint;
 uniform highp sampler2D metalRoughMap, normalMap;
@@ -79,6 +83,11 @@ vec3 directLight(vec3 base, vec3 diffuse, float roughness, float metallic, vec3 
     return vec3(0.0);
 }
 
+#ifdef EGRET_CUSTOM_FRAGMENT
+uniform vec4 uCustom[4];
+/*EGRET_FRAGMENT_HOOK*/
+#endif
+
 void main() {
     // A glTF base-color texture supplies linear albedo after the GPU sRGB lookup.
     vec4 texel = hasMap ? texture(baseMap, uv) : vec4(1.0);
@@ -114,15 +123,41 @@ void main() {
 #ifdef EGRET_SKIN_FRAME
     result += emissive;
 #endif
+    vec3 reflected = vec3(0.0);
+    float mirrorVisibility = 1.0;
+    if (egretReflection.x > 0.0) {
+        // World3D's mirror camera flips the horizontal screen coordinate.
+        vec4 clip = viewProjection * vec4(worldPosition, 1.0);
+        vec2 at = clip.xy / max(clip.w, 0.0001) * 0.5 + 0.5;
+        at = vec2(1.0 - at.x, at.y) + n.xz * egretReflection.y;
+        vec3 f0 = mix(vec3(0.04), base, metallic);
+        float facing = max(dot(n, v), 0.0);
+        vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0);
+        reflected = texture(egretReflectionMap, clamp(at, vec2(0.002), vec2(0.998))).rgb
+            * fresnel * egretReflection.x;
+    }
+#ifdef EGRET_CUSTOM_FRAGMENT
+    // Match the browser hook point: shaded linear color before fog and tone mapping.
+    vec4 customized = customFragment(vec4(result, alpha * (blendOpacity < 0.0 ? 1.0 : blendOpacity)),
+                                    worldPosition, normalize(worldNormal), uv);
+    result = customized.rgb;
+    alpha = clamp(customized.a, 0.0, 1.0);
+#endif
 #ifdef EGRET_LIT_FRAME
     if (fogDensity > 0.0) {
         vec3 delta = eye-worldPosition;
         float visibility = exp(-fogDensity*fogDensity*dot(delta,delta));
         result = mix(fogColor, result, visibility);
+        mirrorVisibility = visibility;
     }
 #endif
     // Mobile low uses ACES at unit exposure. The shared sRGB attachment encodes
     // this linear result exactly once before compositing the existing 2D HUD.
-    vec3 mapped = (result * (2.51 * result + 0.03)) / (result * (2.43 * result + 0.59) + 0.14);
-    pixel = vec4(clamp(mapped, 0.0, 1.0), blendOpacity < 0.0 ? 1.0 : alpha * blendOpacity);
+    vec3 mapped = egretMirrorPass ? result :
+        (result * (2.51 * result + 0.03)) / (result * (2.43 * result + 0.59) + 0.14);
+#ifdef EGRET_CUSTOM_FRAGMENT
+    pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, 1.0), blendOpacity < 0.0 ? 1.0 : alpha);
+#else
+    pixel = vec4(clamp(mapped + reflected * mirrorVisibility, 0.0, 1.0), blendOpacity < 0.0 ? 1.0 : alpha * blendOpacity);
+#endif
 }

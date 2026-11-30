@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "verification/devices/android-rsdk-custom-fragment-20261130.json",
+      "originRole": "Original de-identified native Fold7 custom fragment evidence from signed project builds, scoped E3D8 traces, renderer counters and screenshot pixel comparisons."
+    }
+  ]
+}

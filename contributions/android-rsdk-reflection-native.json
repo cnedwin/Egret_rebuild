@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/world_reflection.rs",
+      "originRole": "First-party native bounded planar-reflection codec and submission-aware cache, independently authored for Egret Runtime SDK with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/world_reflection_target.rs",
+      "originRole": "First-party GLES3 target allocation and ownership, independently authored for Egret Runtime SDK with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

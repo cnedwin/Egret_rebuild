@@ -14,10 +14,11 @@ final class WorldProjectPacket {
     static final int MAGIC = 0x31443345, TEXTURED_MAGIC = 0x32443345;
     static final int DELTA_MAGIC = 0x33443345, TEXTURED_DELTA_MAGIC = 0x34443345;
     static final int SKINNED_MAGIC = 0x35443345, SKINNED_DELTA_MAGIC = 0x36443345;
-    static final int STREAM_MAGIC = 0x37443345, BATCH_MAGIC = 0x31473345;
+    static final int STREAM_MAGIC = 0x37443345, EFFECT_STREAM_MAGIC = 0x38443345, BATCH_MAGIC = 0x31473345;
     static final int RESIDENT_LIMIT = 16 * 1024 * 1024, MAX_BATCHES = 64;
     private static final int HEADER = 160, DRAW = 88, TEXTURED_DRAW = 96, SKINNED_DRAW = 128;
     private static final int MAX_JOINTS = 56;
+    private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
     private WorldProjectPacket() {}
 
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
@@ -26,7 +27,8 @@ final class WorldProjectPacket {
     }
 
     static boolean isDelta(int format) { return format == DELTA_MAGIC || format == TEXTURED_DELTA_MAGIC || format == SKINNED_DELTA_MAGIC; }
-    static boolean isSkinned(int format) { return format == SKINNED_MAGIC || format == SKINNED_DELTA_MAGIC || format == STREAM_MAGIC; }
+    static boolean isStreamed(int format) { return format == STREAM_MAGIC || format == EFFECT_STREAM_MAGIC; }
+    static boolean isSkinned(int format) { return format == SKINNED_MAGIC || format == SKINNED_DELTA_MAGIC || isStreamed(format); }
     static boolean isTextured(int format) { return format == TEXTURED_MAGIC || format == TEXTURED_DELTA_MAGIC || isSkinned(format); }
     private static int fullFormat(int format) {
         return isSkinned(format) ? SKINNED_MAGIC : isTextured(format) ? TEXTURED_MAGIC : MAGIC;
@@ -35,24 +37,24 @@ final class WorldProjectPacket {
         return isSkinned(format) ? SKINNED_DRAW : isTextured(format) ? TEXTURED_DRAW : DRAW;
     }
     static boolean isWorld(int format) { return format == MAGIC || isTextured(format) || format == DELTA_MAGIC; }
-    private static int headerSize(int format) { return format == STREAM_MAGIC ? 176 : HEADER + (isDelta(format) ? 4 : 0) + (isSkinned(format) ? 4 : 0); }
+    private static int headerSize(int format) { return isStreamed(format) ? 176 : HEADER + (isDelta(format) ? 4 : 0) + (isSkinned(format) ? 4 : 0); }
 
     static boolean incremental(ByteBuffer data) {
         int format = data.getInt(0);
-        return isDelta(format) || (format == STREAM_MAGIC && data.limit() >= 176 && (data.getInt(160) & 1) == 0);
+        return isDelta(format) || (isStreamed(format) && data.limit() >= 176 && (data.getInt(160) & 1) == 0);
     }
 
     static boolean recovers(ByteBuffer rejected, ByteBuffer replacement) {
         if (rejected.limit() < 8 || replacement.limit() < 8 || rejected.getInt(4) != replacement.getInt(4)) return false;
         int format = rejected.getInt(0);
-        if (format == STREAM_MAGIC)
-            return replacement.getInt(0) == STREAM_MAGIC && rejected.limit() >= 176 && replacement.limit() >= 176 &&
+        if (isStreamed(format))
+            return replacement.getInt(0) == format && rejected.limit() >= 176 && replacement.limit() >= 176 &&
                 replacement.getInt(160) == (rejected.getInt(160) | 1) && replacement.getInt(164) == 0;
         return isDelta(format) && replacement.getInt(0) == fullFormat(format);
     }
 
     static int batchCount(ByteBuffer data) {
-        if (data.getInt(0) != STREAM_MAGIC) return 0;
+        if (!isStreamed(data.getInt(0))) return 0;
         if (data.limit() < 176 || data.getInt(12) != 0) throw new IllegalArgumentException("Invalid World3D streamed frame");
         int flags = data.getInt(160), count = data.getInt(168);
         if ((flags & ~3) != 0 || ((flags & 1) != 0 && data.getInt(164) != 0) || count < 0 || count > MAX_BATCHES)
@@ -122,26 +124,62 @@ final class WorldProjectPacket {
     // The optional bounded block precedes the HUD and follows the final draw.
     private static int lightingStart(ByteBuffer data, int hud, int count) {
         int length = data.getInt(16) >>> 16;
-        if (length == 0) return hud;
         int start = hud - length;
-        if (start < HEADER || length < 128 || data.getInt(start) != 0x3154494c) return -1;
+        if (data.getInt(0) == EFFECT_STREAM_MAGIC) {
+            if (start < HEADER || length < 16 || (length & 3) != 0 || data.getInt(start) != 0x31584657 ||
+                    data.getInt(start+4) != length || data.getInt(start+12) != 0) return -1;
+            int blocks = data.getInt(start+8), last = 0, cursor = start+16;
+            if (blocks < 0 || blocks > 4) return -1;
+            for (int i = 0; i < blocks; i++) {
+                if (hud-cursor < 8) return -1;
+                int kind = data.getInt(cursor), bytes = data.getInt(cursor+4);
+                int order = kind == 0x3154494c ? 1 : kind == 0x31443353 ? 2 : kind == 0x31443343 ? 3 :
+                    kind == REFLECTION_MAGIC ? 4 : 0;
+                cursor += 8;
+                if (order <= last || bytes < 4 || (bytes & 3) != 0 || bytes > hud-cursor || data.getInt(cursor) != kind) return -1;
+                if (order == 1 && !validLighting(data, cursor, cursor+bytes, count)) return -1;
+                if (order == 4 && !validReflectionEnvelope(data, cursor, bytes, count)) return -1;
+                last = order;
+                cursor += bytes;
+            }
+            // Rust validates the full lighting, shader and reflection semantics as part of the draw.
+            return cursor == hud ? start : -1;
+        }
+        if (length == 0) return hud;
+        return validLighting(data, start, hud, count) ? start : -1;
+    }
+
+    // The v10 E3D8 reflection block holds draw references, not imported page IDs.
+    // Bound its framing here before scanning the shared draw table; the Rust
+    // executor alone admits target ownership, transforms, feedback and reuse.
+    private static boolean validReflectionEnvelope(ByteBuffer data, int start, int length, int count) {
+        if (length < REFLECTION_HEADER || length > 65532 || data.getInt(start + 4) != length ||
+                count < 1 || count > PlayerGraphics.MAX_QUADS) return false;
+        int mirror = data.getInt(start + 36), receivers = data.getInt(start + 40);
+        return mirror >= 0 && mirror <= count && receivers >= 1 && receivers <= count &&
+            REFLECTION_HEADER + 4L * mirror + 12L * receivers == length;
+    }
+
+    private static boolean validLighting(ByteBuffer data, int start, int end, int count) {
+        int length = end-start;
+        if (start < HEADER || length < 128 || data.getInt(start) != 0x3154494c) return false;
         int points = data.getInt(start + 4), size = data.getInt(start + 8);
         if (points < 0 || points > 8 || length != 128 + points * 28 + ((count + 3) & ~3) ||
-                (size != 0 && (size < 64 || size > 2048 || (size & (size - 1)) != 0))) return -1;
+                (size != 0 && (size < 64 || size > 2048 || (size & (size - 1)) != 0))) return false;
         int policies = start + 128 + 28 * points;
         for (int p = start + 12; p < policies; p += 4) {
             float value = data.getFloat(p);
             int offset = p - start;
             boolean nonnegative = offset < 28 || offset == 32 || offset == 36 ||
                     (offset >= 116 && offset < 128) || (offset >= 128 && (offset - 128) % 28 >= 12);
-            if (!Float.isFinite(value) || (nonnegative && value < 0)) return -1;
+            if (!Float.isFinite(value) || (nonnegative && value < 0)) return false;
         }
-        for (int i = 0; policies + i < hud; i++) {
+        for (int i = 0; policies + i < end; i++) {
             int policy = data.get(policies + i) & 255;
             if ((policy & ~15) != 0 || ((policy & 8) != 0 && (policy & 1) == 0) ||
-                    (size == 0 && (policy & 11) != 0) || (i >= count && policy != 0)) return -1;
+                    (size == 0 && (policy & 11) != 0) || (i >= count && policy != 0)) return false;
         }
-        return start;
+        return true;
     }
 
     // A single asset may provide both color and data views with different transfer functions.
@@ -215,7 +253,7 @@ final class WorldProjectPacket {
     static GeometryState validate(byte[] owned, Map<Integer, PlayerGraphics.Page> pages,
                                   GeometryState previous) throws IOException {
         ByteBuffer data = ByteBuffer.wrap(owned).order(ByteOrder.LITTLE_ENDIAN);
-        if (data.limit() >= 4 && data.getInt(0) == STREAM_MAGIC)
+        if (data.limit() >= 4 && isStreamed(data.getInt(0)))
             throw new IOException("Recording streamed World3D geometry is not supported");
         int end = stageOffset(data);
         if (end < HEADER) throw invalid();

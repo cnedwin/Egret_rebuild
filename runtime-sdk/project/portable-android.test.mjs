@@ -309,3 +309,46 @@ test('only the explicit Android v8 transparent-world capability accepts transpar
   try { await assert.rejects(harmony.ready,/transparent World3D/); }
   finally { await harmony.close().catch(()=>{}); }
 });
+
+test('custom fragment declarations require native World3D v9 and retire on older hosts',async()=>{
+  const {createPortableWorld3D}=await import('./portable-world3d.mjs');
+  const {createEngine}=await import('@egret/engine');
+  const {Scene3D,createPerspectiveCamera3D,createCustomShader3D}=await import('@egret/engine/world3d');
+  const openGame=async host=>{
+    const engine=await createEngine({host}),scene=new Scene3D(),camera=createPerspectiveCamera3D();
+    const shader=createCustomShader3D({key:'marker',glsl:'vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}'});
+    return {width:32,height:32,pages:[],world3D:createPortableWorld3D(()=>({scene,camera}),{
+      advancedWorld3D:true,residentGeometry:true,streamGeometry:true,customFragmentPrograms:[{shader,variants:[1]}]}),
+      capture:()=>engine.captureSharedFrame({width:32,height:32,clearAlpha:0,outputAlpha:'premultiplied'}),close:()=>engine.dispose()};
+  };
+  const host=v=>({projectFrameVersion:()=>6,portableWorldVersion:()=>v});
+  const current=createAndroidPortableProject({width:32,height:32,openGame},host(9));
+  try {await current.start();assert.equal(Buffer.from(current.frame(0,1,-1)).subarray(0,4).toString(),'E3D8');}
+  finally {await current.close();}
+  const old=createAndroidPortableProject({width:32,height:32,openGame},host(8));
+  try {await assert.rejects(old.start(),error=>/effect profile/.test(error.errors?.[0]?.message??error.message));}
+  finally {await old.close().catch(()=>{});}
+  const {createHarmonySession}=await import('../harmonyos/session.mjs');
+  const harmony=createHarmonySession(openGame,{},undefined,{advancedWorld3D:true});
+  try {await assert.rejects(harmony.ready,/effect profile/);}
+  finally {await harmony.close().catch(()=>{});}
+});
+
+test('native planar reflection is negotiated separately from the v9 fragment-only profile',async()=>{
+  const {createPortableWorld3D}=await import('./portable-world3d.mjs');
+  const {createEngine}=await import('@egret/engine');
+  const {Scene3D,createPerspectiveCamera3D}=await import('@egret/engine/world3d');
+  const openGame=async host=>{
+    const engine=await createEngine({host}),scene=new Scene3D(),camera=createPerspectiveCamera3D();
+    return {width:32,height:32,pages:[],world3D:createPortableWorld3D(()=>({scene,camera}),{
+      advancedWorld3D:true,residentGeometry:true,streamGeometry:true,planarReflection:true}),
+      capture:()=>engine.captureSharedFrame({width:32,height:32,clearAlpha:0,outputAlpha:'premultiplied'}),close:()=>engine.dispose()};
+  };
+  const host=v=>({projectFrameVersion:()=>6,portableWorldVersion:()=>v});
+  const current=createAndroidPortableProject({width:32,height:32,openGame},host(10));
+  try {await current.start();assert.equal(Buffer.from(current.frame(0,1,-1)).subarray(0,4).toString(),'E3D8');}
+  finally {await current.close();}
+  const old=createAndroidPortableProject({width:32,height:32,openGame},host(9));
+  try {await assert.rejects(old.start(),error=>/effect profile/.test(error.errors?.[0]?.message??error.message));}
+  finally {await old.close().catch(()=>{});}
+});

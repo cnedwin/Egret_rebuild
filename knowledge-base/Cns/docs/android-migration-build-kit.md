@@ -21,6 +21,10 @@ node runtime-sdk/android/player/create-app.mjs --project <可编辑游戏> --aar
 
 构建环境为 Gradle 8.11.1、JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0，设置 `JAVA_HOME` 和 `ANDROID_HOME`。要在空 Gradle 缓存中离线构建，将 `EGRET_ANDROID_MAVEN_REPO` 设为本地 Maven 仓库绝对路径，其中须包含固定版本的插件与依赖。省略变量时沿用默认仓库。单独移交允许分发的依赖和声明文件，或说明客户的获取方式。Release 构建时，将 EGRET_ANDROID_KEYSTORE 设为密钥库的绝对路径，并在构建环境中设置 EGRET_ANDROID_KEY_ALIAS、EGRET_ANDROID_STORE_PASSWORD 和 EGRET_ANDROID_KEY_PASSWORD。[Android 打包与签名](android-project-player.md)
 
+## 原生网络
+
+可选原生 HTTP/WSS 提供者复用播放器工程生命周期，并使用显式源配置。工具包内包含中英文完整[原生生产网络指南](native-network-production.md)，说明版本 2 严格 WSS 策略、请求及响应上限、构建命令。启用网络时，将固定网络渠道库及其清单随应用保留；离线游戏不需要这些库。
+
 ## 保留原生工程，单独迭代游戏
 
 修改游戏后，从工具包运行导出器。它构建游戏并按输出文件树计算 SHA-256，返回不可变的游戏版本目录。保留同一个 Gradle 应用工程及构建目录供后续迭代。

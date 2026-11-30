@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {"path":"runtime-sdk/project/world3d-reflection.mjs","criticalComment":true,"originRole":"Original AI-assisted native planar reflector planner, immutable REF1 encoder and acknowledged content lifetime; Apache-2.0. Reuses Egret's existing independent mirror camera and render list."},
+    {"path":"runtime-sdk/project/world3d-reflection.test.mjs","originRole":"Original real-scene draw ownership, bounded packet, interval and recovery regressions; Apache-2.0."}
+  ],
+  "documents": []
+}

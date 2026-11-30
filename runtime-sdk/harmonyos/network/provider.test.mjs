@@ -10,7 +10,7 @@ const source = await readFile(new URL('./NetworkProvider.ets', import.meta.url),
 const body = stripTypeScriptTypes(source)
   .replace(/^import .*;$/gm, '')
   .replace('export class NetworkProvider', 'class NetworkProvider');
-const createProviderClass = new Function('http', 'webSocket', 'util', 'url', 'hilog', 'networkOrigins',
+const createProviderClass = new Function('http', 'webSocket', 'util', 'url', 'hilog', 'networkOrigins', 'networkWssStrict',
   body + '\nreturn NetworkProvider;');
 
 function deferred() {
@@ -19,10 +19,10 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function harness() {
+function harness(strict = false) {
   const httpCalls = [], sockets = [], responses = new Map();
   const http = {
-    RequestMethod: { GET: 'GET', POST: 'POST' }, HttpDataType: { ARRAY_BUFFER: 1 },
+    RequestMethod: { GET: 'GET', HEAD: 'HEAD', POST: 'POST', PUT: 'PUT', DELETE: 'DELETE', OPTIONS: 'OPTIONS' }, HttpDataType: { ARRAY_BUFFER: 1 },
     createHttp() {
       const completion = deferred();
       const call = {
@@ -57,7 +57,7 @@ function harness() {
     encodeToStringSync(value) { return value.toBase64(); }
   }};
   const Provider = createProviderClass(http, webSocket, util, { URL: { parseURL: value => new URL(value) } }, {warn() {}},
-    ['https://unit.example', 'wss://unit.example']);
+    ['https://unit.example', 'wss://unit.example'], strict);
   const provider = new Provider((id, ok, text) => {
     assert.ok(!responses.has(id), 'a request must finish once');
     responses.set(id, { ok, text });
@@ -82,9 +82,9 @@ test('HTTP uses system TLS, disables redirects, bounds operations, and retires c
   assert.equal(h.responses.get(2).text,'NETWORK_INVALID_REQUEST');
   assert.equal(h.responses.get(3).text,'NETWORK_INVALID_REQUEST');
   assert.equal(h.httpCalls.length,1);
-  request.completion.resolve({ result:Uint8Array.of(255,0).buffer, responseCode:403 });
+  request.completion.resolve({ result:Uint8Array.of(255,0).buffer, responseCode:403, header:{'Content-Type':'application/octet-stream',ETag:'v7'} });
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(JSON.parse(h.responses.get(1).text), {status:403,body:'/wA='});
+  assert.deepEqual(JSON.parse(h.responses.get(1).text), {status:403,body:'/wA=',headers:{'content-type':'application/octet-stream',etag:'v7'}});
   assert.equal(request.destroys,1);
   for(let id=4; id<=8; id++) h.start(id, {op:'http',url:'https://unit.example'});
   assert.equal(h.responses.get(8).text,'NETWORK_BACKPRESSURE');
@@ -133,4 +133,45 @@ test('WebSocket stays binary, acknowledges received packets, rejects stale handl
   h.sockets[2].emit('open',{});
   assert.equal(h.responses.has(12),false);
   assert.ok(h.sockets[2].closeCount>=1);
+});
+
+test('strict WSS policy refuses before vendor connection, legacy stays explicit', async t => {
+  const strict = harness(true);
+  const legacy = harness();
+  t.after(() => { strict.provider.close(); legacy.provider.close(); });
+  strict.start(1,{op:'capabilities'});
+  assert.deepEqual(JSON.parse(strict.responses.get(1).text), {
+    httpMethods:['GET','HEAD','POST','PUT','DELETE','OPTIONS'],httpHeaders:true,
+    webSocket:false,webSocketRedirects:'unavailable'
+  });
+  strict.start(2,{op:'open',id:1,url:'wss://unit.example/room'});
+  assert.equal(strict.responses.get(2).text,'NETWORK_WSS_REDIRECT_POLICY_UNAVAILABLE');
+  assert.equal(strict.sockets.length,0);
+  legacy.start(1,{op:'capabilities'});
+  assert.equal(JSON.parse(legacy.responses.get(1).text).webSocketRedirects,'platform-default');
+  legacy.start(2,{op:'open',id:1,url:'wss://unit.example/room'});
+  assert.equal(legacy.sockets.length,1);
+});
+
+test('native HTTP validates headers and exposes bounded response metadata without following redirects', async t => {
+  const h = harness(true);
+  t.after(() => h.provider.close());
+  h.start(1,{op:'http',url:'https://unit.example',method:'PUT',body:'AQI=',contentType:'application/json; charset=utf-8',
+    headers:{Authorization:'Bearer synthetic','If-Match':'"v6"'}});
+  const call = h.httpCalls[0];
+  assert.equal(call.options.method,'PUT');
+  assert.equal(call.options.maxRedirects,0);
+  assert.deepEqual(call.options.header,{authorization:'Bearer synthetic','if-match':'"v6"','content-type':'application/json; charset=utf-8'});
+  call.completion.resolve({result:new ArrayBuffer(0),responseCode:302,header:{Location:'/other','Set-Cookie':'ignored'}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(h.responses.get(1).text),{status:302,body:'',headers:{location:'/other'}});
+  h.start(2,{op:'http',url:'https://unit.example',method:'HEAD'});
+  h.httpCalls[1].completion.resolve({result:'',responseCode:204,header:{}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(h.responses.get(2).text),{status:204,body:'',headers:{}});
+  h.start(3,{op:'http',url:'https://unit.example',headers:{Host:'unit.example'}});
+  h.start(4,{op:'http',url:'https://unit.example',headers:{Authorization:'a\r\nb'}});
+  h.start(5,{op:'http',url:'https://unit.example',headers:{Accept:'a',accept:'b'}});
+  for(let id=3;id<=5;id++) assert.equal(h.responses.get(id).text,'NETWORK_INVALID_REQUEST');
+  assert.equal(h.httpCalls.length,2);
 });

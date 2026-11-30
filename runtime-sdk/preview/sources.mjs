@@ -38,7 +38,7 @@ for (const file of [
 for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'player-storage', 'player-text-assets', 'portable-model',
-  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting'])
+  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection'])
   common.add('runtime-sdk/project/' + file + '.mjs');
 
 // Keep portable game prep available in the two validated packaging paths.
@@ -78,6 +78,7 @@ const harmonyos = new Set([
 ]);
 const android = new Set(['icu-19dfb44.LICENSE', 'v8-15.8.62.52.NOTICES'].map(file => 'third-party/' + file));
 for (const file of lanternPortable) android.add(file);
+for (const language of ['en','Cns']) android.add('knowledge-base/' + language + '/docs/runtime-sdk-native-custom-fragment.md');
 for (const file of ['v8-dependencies.mjs', 'v8-provenance.json', 'src/chunk_base64.c', 'src/renderer_jni.c', 'src/audio_jni.c',
   'network/install.mjs', 'network/licenses/Java-WebSocket-1.6.0.LICENSE', 'network/licenses/slf4j-2.0.13.LICENSE',
   'network/src/org/egret/runtime/network/PlayerNetwork.java']) android.add('runtime-sdk/android/' + file);

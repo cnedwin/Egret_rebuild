@@ -146,10 +146,11 @@ impl ProjectPipeline {
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes) -> bool {
         let shadow_size = world.map_or(0, |scene| scene.lighting.shadow_size);
-        let Some((required, maximum)) = crate::project_target_budget::capacity_with_shadow(
-            physical, world.is_some(), shadow_size, &header.effects, batches
+        let mirror=world.and_then(|scene|scene.reflection.as_ref());
+        let Some((required, maximum)) = crate::project_target_budget::capacity_with_world_targets(
+            physical, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), &header.effects, batches
         ) else { return false; };
-        if let Some(pipeline) = &mut self.world { pipeline.trim_shadow(shadow_size); }
+        if let Some(pipeline) = &mut self.world { pipeline.trim_targets(shadow_size,mirror); }
         if self.physical != physical { self.effects.trim(0); }
         else { self.effects.trim(maximum); }
         if !self.resize(physical, world.is_some()) || !self.effects.prepare(physical,required) { return false; }

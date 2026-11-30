@@ -75,7 +75,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       ...(raster && {raster,text:createPortableRasterGlyphs(raster,host.signal)}),
       ...(images && {images})
     }));
-  },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,transparentWorld3D:worldVersion>=8});
+  },'Android',{advanced2D:advanced,atomicPageReplacement:false,advancedWorld3D:advancedWorld,transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion});
   let opening, retirement, stopped = false, ready = false, tick = 0;
 
   function retire() {
