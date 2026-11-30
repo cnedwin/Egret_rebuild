@@ -35,6 +35,7 @@ export interface ShadowAtlasTile3D {
   /** Casters whose bounds intersect this light's volume. */
   readonly casters: Mesh3D[];
 }
+/** Near-to-far split distances and blend policy of the selected directional light. */
 export interface ShadowCascadePlan3D {
   readonly light: Light3D;
   /** Index in the render list's direct directional lights. */
@@ -42,6 +43,7 @@ export interface ShadowCascadePlan3D {
   readonly splits: readonly number[];
   readonly blend: number;
 }
+/** The selected direct point light and its consecutive tetrahedral atlas tiles. */
 export interface ShadowPointPlan3D {
   readonly light: Light3D;
   /** Index in the render list's direct point lights. */
@@ -49,6 +51,7 @@ export interface ShadowPointPlan3D {
   /** First of four tetrahedral shadow tiles. */
   readonly slot: number;
 }
+/** Complete frame-local shadow assignment shared by independent rendering backends. */
 export interface ShadowAtlasPlan3D {
   readonly tiles: ShadowAtlasTile3D[];
   readonly slots: Map<Light3D, number>;
@@ -125,7 +128,13 @@ export function planShadowAtlas3D(
       casters.push(mesh);
     }
     plans.push({
-      light, slot, x, y, tile, matrix, casters,
+      light,
+      slot,
+      x,
+      y,
+      tile,
+      matrix,
+      casters,
       bias: shadow.bias,
       normalBias: shadow.normalBias * normalBiasScale,
       radiusPixels: Math.max(shadow.radius, 0)
