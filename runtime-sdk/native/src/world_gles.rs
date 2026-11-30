@@ -534,6 +534,7 @@ impl WorldPipeline {
     pub(super) fn shader_catalog(&self) -> Option<&FragmentCatalog> { self.shader_catalog.as_ref() }
     pub(super) fn hook_catalog(&self)->Option<&HookCatalog>{self.hook_catalog.as_ref()}
     pub(crate) unsafe fn admit_hooks(&mut self,catalog:&HookCatalog)->bool{
+        if catalog.dialect!=0{return false;}
         if let Some(current)=&self.hook_catalog{return current==catalog;}
         let mut staged:Vec<HookGpuProgram>=Vec::new();
         for h in &catalog.programs{

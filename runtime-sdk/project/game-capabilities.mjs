@@ -55,7 +55,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     instancingVersion:1,
     mixedMaterialsVersion:1,
     composableVersion:16,
-    composableGlslHooksVersion:android||harmony?1:0,
+    composableGlslHooksVersion:android||harmony?1:0,composableMetalHooksVersion:target==='ios'?1:0,composableMetalPostVersion:target==='ios'?1:0,
     projectMaskVersion:1,projectFrameVersion:8,projectClipVersion:1,projectTintVersion:1,projectLayerVersion:2,projectSrgbBlendVersion:1,
     compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',
     segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
@@ -64,6 +64,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
   available.push('host.textEditor');
   if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
+  else available.push('world3d.composableMetalHooks','world3d.composableMetalPost');
   if (android) available.push(...androidEffects,...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');

@@ -98,6 +98,7 @@ declare module '@egret/native-world3d' {
   export {planScreen} from '@egret/engine/web/screen';
   export {createDynamicResolution3D,createPostProcessSettings3D,createCustomPost3D} from '@egret/engine/webgl2/world3d';
   export function createComposableGlslRegistry(declarations:ReadonlyArray<{shader:CustomShader3D;variants?:readonly number[]}>):Readonly<{catalog():Uint8Array}>;
+  export function createComposableMetalRegistry(declarations:ReadonlyArray<{shader:CustomShader3D;variants?:readonly number[]}>):Readonly<{catalog():Uint8Array}>;
   import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D,CompressedPixels3D,TextureColorSpace3D } from '@egret/engine/world3d';
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage,PortableCompressedPage,PortableHost } from '@egret/android-player-portable';
@@ -145,6 +146,7 @@ declare module '@egret/native-world3d' {
     /** Independent normal/additive instance blending, bounded HDR RGB and per-draw depth writes (v9). */
     readonly composableAdvancedTransparency?: true;
     readonly composableGlslHooks?: true;
+    readonly composableMetalHooks?: true;
     /** Independent bounded overflow point light lists (v10, requires composableLighting). */
     readonly composableTiledLights?: true;
     /** Opt-in bounded E3DB v12 rows: 16,384 per group, 24,576 total. */
@@ -154,6 +156,7 @@ declare module '@egret/native-world3d' {
     readonly segmentedGeometry?: true;
     readonly composableSsao?: true;
     readonly composableCustomPost?: true;
+    readonly composableMetalPost?: true;
     readonly composableSceneScale?:true;
     /** Native cubemap environment illumination, composable renderer v13. */
     readonly composableIbl?:true;
@@ -202,6 +205,7 @@ declare module '@egret/native-world3d' {
       /** Requires composableWorld3D and runtime version 9. */
       composableAdvancedTransparency?:boolean;
       composableGlslHooks?:ReadonlyArray<{shader:CustomShader3D,variants?:readonly number[]}>;
+      composableMetalHooks?:ReadonlyArray<{shader:CustomShader3D,variants?:readonly number[]}>;
       /** Requires composableLighting and runtime version 10. */
       composableTiledLights?:boolean;
       composableLargeInstances?:boolean;
@@ -210,6 +214,7 @@ declare module '@egret/native-world3d' {
       segmentedGeometry?:boolean;
       composableSsao?:boolean;
       composableCustomPost?:boolean;
+      composableMetalPost?:boolean;
       composableSceneScale?:boolean;
       composableIbl?:boolean;
       composableAdvancedShadows?:boolean;

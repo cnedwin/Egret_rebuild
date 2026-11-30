@@ -302,7 +302,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false } = {}) {
   if(typeof composableUvTransform!=='boolean'||(composableUvTransform&&!composable))reject('UV transform requires an explicit composable frame');
   if(typeof composableBillboards!=='boolean'||(composableBillboards&&!composable))reject('billboards require an explicit composable frame');
   if(typeof composableAdvancedShadows!=='boolean'||(composableAdvancedShadows&&!(composable&&composableLighting&&composableShadows)))reject('advanced shadows require composable lighting and shadows');
@@ -391,11 +391,11 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const sceneScaleLane=sceneScale===undefined?undefined:encodeWorldSceneScale(sceneScale);
     const {ssao,custom,...basePost}=post??{};
     if(ssao!==undefined&&!composableSsao)reject('SSAO post opt-in required');
-    if(custom!==undefined&&!composableCustomPost)reject('custom depth post opt-in required');
+    if(custom!==undefined&&!composableCustomPost&&!composableMetalPost)reject('custom depth post opt-in required');
     const postLane=post===undefined ? undefined : encodeWorldPost(basePost);
     camera.aspect = width / height;
     if(ssao!==undefined||custom!==undefined)camera.updateProjectionMatrix();
-    const depthPostLane=encodeWorldDepthPost(camera,ssao,custom);
+    const depthPostLane=encodeWorldDepthPost(camera,ssao,custom,{metal:composableMetalPost});
     instances?.validateScene(scene);
     list.build(scene, camera);
     if (instances) {

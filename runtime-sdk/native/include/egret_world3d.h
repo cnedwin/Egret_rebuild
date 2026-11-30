@@ -190,6 +190,17 @@ int32_t egret_world3d_get_draw_shadow(const EgretWorld3D *world, size_t draw_ind
 typedef struct { uint32_t flags,levels; float exposure,threshold,knee,intensity,vignette,brightness,contrast,saturation; } EgretWorldPost;
 /* Borrowed scene-linear post descriptor, null when absent. */
 const EgretWorldPost *egret_world3d_get_post(const EgretWorld3D *world);
+/* Explicit trusted MSL profile; old and GLES decoders refuse this dialect. */
+uint32_t egret_world3d_metal_hooks_version(void);
+uint32_t egret_world3d_metal_post_version(void);
+int32_t egret_world3d_decode_composable_metal_resident(EgretWorld3D*,EgretFrame2D*,const EgretLayerCache2D*,const uint8_t*,size_t,uint32_t,uint32_t,EgretDecoded3D*);
+typedef struct { uint32_t program,variant; float uniforms[16]; } EgretMetalHookDraw3D;
+size_t egret_world3d_get_metal_hook_count(const EgretWorld3D*);
+/* Stage source bytes and variant mask borrowed only for the current successful decode; 0 fragment, 1 normal, 2 vertex. */
+const uint8_t *egret_world3d_get_metal_hook_source(const EgretWorld3D*,uint32_t program,uint32_t stage,size_t *length,uint32_t *variants);
+const EgretMetalHookDraw3D *egret_world3d_get_metal_hook_draw(const EgretWorld3D*,size_t draw);
+const uint8_t *egret_world3d_get_metal_post_source(const EgretWorld3D*,size_t *length);
+const float *egret_world3d_get_metal_post_uniforms(const EgretWorld3D*);
 /* Current inverse projection and depth effects, borrowed for this decode. */
 typedef struct { uint32_t flags; float inverse_projection[16],ao[3]; } EgretDepthPost3D;
 const EgretDepthPost3D *egret_world3d_get_depth_post(const EgretWorld3D *world);

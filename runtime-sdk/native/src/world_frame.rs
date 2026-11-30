@@ -2018,6 +2018,7 @@ pub(crate) mod tests {
 
     #[test]
     fn effect_frames_keep_geometry_format_and_resolve_exact_catalog_before_native_draw() {
+
         let source="vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}";
         let full=effect_packet(true,Some(source),1);let mut scene=WorldFrame::parse(&full).unwrap();
         assert_eq!(scene.format,RESIDENT_MAGIC);
@@ -2032,10 +2033,13 @@ pub(crate) mod tests {
         let missing=effect_packet(true,None,1);assert!(!WorldFrame::parse(&missing).unwrap().resolve_fragments(Some(&catalog)));
     }
     pub(crate) fn composable_hooks_fixture(id:u32,base:Option<u32>,batches:u32)->Vec<u8>{
+        composable_hook_dialect_fixture(id,base,batches,0,"vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}")
+    }
+    pub(crate) fn composable_hook_dialect_fixture(id:u32,base:Option<u32>,batches:u32,dialect:u32,source:&str)->Vec<u8>{
         let mut frame=composable_material_fixture(id,base,batches);let hud_len=word(&frame,8)as usize;let hud=frame.split_off(frame.len()-hud_len);
         let draw=frame.len()-INSTANCE_DRAW_BYTES;set(&mut frame,draw+68,1.3f32.to_bits());
-        let source="vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}";
-        let mut cat=b"HKS1".to_vec();for value in [1u32,0,0,1,1,source.len()as u32,0,0]{cat.extend(value.to_le_bytes());}
+
+        let mut cat=b"HKS1".to_vec();for value in [1u32,0,dialect,1,1,source.len()as u32,0,0]{cat.extend(value.to_le_bytes());}
         cat.extend(source.bytes());cat.resize((cat.len()+3)&!3,0);let size=cat.len()as u32;set(&mut cat,8,size);
         let mut rows=vec![0;88];rows[..4].copy_from_slice(b"HKD1");set(&mut rows,4,4);set(&mut rows,8,1);set(&mut rows,16,3);set(&mut rows,20,1);
         let mut aux=vec![0;16];aux[..4].copy_from_slice(b"WFX1");set(&mut aux,8,if base.is_none(){2}else{1});

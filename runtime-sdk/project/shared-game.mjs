@@ -26,7 +26,7 @@ export function defineSharedGame({width,height,clearColor,blendSpace,requires = 
     throw new RangeError('world3d.composableLighting requires world3d.composable');
   if (admitted.includes('world3d.composableShadows') && !admitted.includes('world3d.composableLighting'))
     throw new RangeError('world3d.composableShadows requires world3d.composableLighting');
-  for(const feature of ['world3d.composableSsao','world3d.composableCustomPost','world3d.composableSceneScale'])if(admitted.includes(feature)&&!admitted.includes('world3d.composablePost'))throw new RangeError(feature+' requires world3d.composablePost');
+  for(const feature of ['world3d.composableSsao','world3d.composableCustomPost','world3d.composableMetalPost','world3d.composableSceneScale'])if(admitted.includes(feature)&&!admitted.includes('world3d.composablePost'))throw new RangeError(feature+' requires world3d.composablePost');
   if (admitted.includes('world3d.composablePost') && !admitted.includes('world3d.composable'))
     throw new RangeError('world3d.composablePost requires world3d.composable');
   if (admitted.includes('world3d.composablePbrMaps') && !admitted.includes('world3d.composable'))
@@ -39,6 +39,7 @@ export function defineSharedGame({width,height,clearColor,blendSpace,requires = 
     throw new RangeError('world3d.composableSamplers requires world3d.composable');
   if (admitted.includes('world3d.composableAdvancedTransparency') && !admitted.includes('world3d.composable'))
     throw new RangeError('world3d.composableAdvancedTransparency requires world3d.composable');
+  if(admitted.includes('world3d.composableMetalHooks')&&!admitted.includes('world3d.composable'))throw new RangeError('world3d.composableMetalHooks requires world3d.composable');
   if(admitted.includes('world3d.composableGlslHooks')&&!admitted.includes('world3d.composable'))throw new RangeError('world3d.composableGlslHooks requires world3d.composable');
   if(admitted.includes('world3d.composableAdvancedShadows')&&!admitted.includes('world3d.composableShadows'))throw new RangeError('world3d.composableAdvancedShadows requires world3d.composableShadows');
   for(const feature of ['world3d.composableUvTransform','world3d.composableBillboards'])if(admitted.includes(feature)&&!admitted.includes('world3d.composable'))throw new RangeError(feature+' requires world3d.composable');
@@ -214,8 +215,8 @@ export async function openSharedGame(definition, host, {
       const composableIbl=nativeView.composableIbl===true;
       if(nativeView.composableIbl!==undefined&&(!composableIbl||!composable))throw new TypeError('Invalid native IBL adapter profile');
       if(composableIbl&&!gameDefinition.requires.includes('world3d.composableIbl'))throw new TypeError('Shared game requires an explicit world3d.composableIbl declaration');
-      const composableSsao=nativeView.composableSsao===true,composableCustomPost=nativeView.composableCustomPost===true,composableSceneScale=nativeView.composableSceneScale===true;
-      for(const [feature,enabled] of [['composableSsao',composableSsao],['composableCustomPost',composableCustomPost],['composableSceneScale',composableSceneScale]]){
+      const composableSsao=nativeView.composableSsao===true,composableCustomPost=nativeView.composableCustomPost===true,composableMetalPost=nativeView.composableMetalPost===true,composableSceneScale=nativeView.composableSceneScale===true;
+      for(const [feature,enabled] of [['composableSsao',composableSsao],['composableCustomPost',composableCustomPost],['composableMetalPost',composableMetalPost],['composableSceneScale',composableSceneScale]]){
         if(nativeView[feature]!==undefined&&(!enabled||!composablePost))throw new TypeError('Invalid native '+feature+' adapter profile');
         if(enabled&&!gameDefinition.requires.includes('world3d.'+feature))throw new TypeError('Shared game requires an explicit world3d.'+feature+' declaration');
       }
@@ -229,7 +230,10 @@ export async function openSharedGame(definition, host, {
         throw new TypeError('Invalid native world3d.composableAdvancedTransparency adapter profile');
       if (composableAdvancedTransparency && !gameDefinition.requires.includes('world3d.composableAdvancedTransparency'))
         throw new TypeError('Shared game requires an explicit world3d.composableAdvancedTransparency declaration');
-      const composableGlslHooks=nativeView.composableGlslHooks===true;
+      const composableGlslHooks=nativeView.composableGlslHooks===true,composableMetalHooks=nativeView.composableMetalHooks===true;
+      if(nativeView.composableMetalHooks!==undefined&&(!composableMetalHooks||!composable||composableGlslHooks))throw new TypeError('Invalid native Metal hooks adapter profile');
+      if(composableMetalHooks&&!gameDefinition.requires.includes('world3d.composableMetalHooks'))throw new TypeError('Shared game requires explicit world3d.composableMetalHooks declaration');
+      if(composableMetalPost&&composableCustomPost)throw new TypeError('Select one explicit native custom post dialect');
       if(nativeView.composableGlslHooks!==undefined&&(!composableGlslHooks||!composable))throw new TypeError('Invalid native GLSL hooks adapter profile');
       if(composableGlslHooks&&!gameDefinition.requires.includes('world3d.composableGlslHooks'))throw new TypeError('Shared game requires explicit world3d.composableGlslHooks declaration');
       const segmentedGeometry=nativeView.segmentedGeometry===true;
@@ -273,12 +277,12 @@ export async function openSharedGame(definition, host, {
         ['world3d.composablePost',composablePost],
         ['world3d.composableSamplers',composableSamplers],
         ['world3d.composableAdvancedTransparency',composableAdvancedTransparency],
-        ['world3d.composableGlslHooks',composableGlslHooks],
+        ['world3d.composableGlslHooks',composableGlslHooks],['world3d.composableMetalHooks',composableMetalHooks],
         ['world3d.composableTiledLights',composableTiledLights],
         ['world3d.composableLargeInstances',composableLargeInstances],
         ['world3d.composableHdrInstances',composableHdrInstances],
         ['world3d.segmentedGeometry',segmentedGeometry],['world3d.composableIbl',composableIbl],['world3d.composableAdvancedShadows',composableAdvancedShadows],['world3d.composableUvTransform',composableUvTransform],['world3d.composableBillboards',composableBillboards],
-        ['world3d.composableSsao',composableSsao],['world3d.composableCustomPost',composableCustomPost],['world3d.composableSceneScale',composableSceneScale],
+        ['world3d.composableSsao',composableSsao],['world3d.composableCustomPost',composableCustomPost],['world3d.composableMetalPost',composableMetalPost],['world3d.composableSceneScale',composableSceneScale],
         ['world3d.residentGeometry',typeof nativeView.recover === 'function'],
         ['world3d.streamGeometry',typeof nativeView.geometryBatch === 'function'],
         ['world3d.advanced',nativeView.advancedWorld3D === true],
@@ -300,7 +304,7 @@ export async function openSharedGame(definition, host, {
         return nativeView;
       };
       const facade = {};
-      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing','mixedMaterials','composableWorld3D','composableLayeredHud','composableSrgbHud','composableLighting','composableShadows','composablePbrMaps','composableParticles','composableReflection','composablePost','composableSamplers','composableAdvancedTransparency','composableGlslHooks','composableTiledLights','composableSsao','composableCustomPost','composableLargeInstances','composableHdrInstances','composableSceneScale','composableIbl','composableAdvancedShadows','composableUvTransform','composableBillboards','segmentedGeometry']) {
+      for (const flag of ['skinning','advancedWorld3D','transparentMaterials','customFragmentPrograms','planarReflection','requiredPortableWorldVersion','instancing','mixedMaterials','composableWorld3D','composableLayeredHud','composableSrgbHud','composableLighting','composableShadows','composablePbrMaps','composableParticles','composableReflection','composablePost','composableSamplers','composableAdvancedTransparency','composableGlslHooks','composableMetalHooks','composableTiledLights','composableSsao','composableCustomPost','composableMetalPost','composableLargeInstances','composableHdrInstances','composableSceneScale','composableIbl','composableAdvancedShadows','composableUvTransform','composableBillboards','segmentedGeometry']) {
         if (nativeView[flag] !== undefined) facade[flag] = nativeView[flag];
       }
       for (const name of ['encode','recover','geometryBatch','trimResidentGeometry']) {

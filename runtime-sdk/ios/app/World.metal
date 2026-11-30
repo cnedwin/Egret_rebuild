@@ -2,6 +2,9 @@
 #include <metal_stdlib>
 using namespace metal;
 
+// Trusted, bounded authored MSL inserted only by the declared Metal profile.
+/* EGRET_METAL_MATERIAL_SOURCE */
+
 struct WorldParams {
     float4x4 viewProjection, model;
     float4 eye, toSun, sun, sky, ground, ambient, albedoRoughness;
@@ -41,7 +44,11 @@ struct WorldVaryings {
 vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                  const device float *geometry [[buffer(0)]], constant WorldParams &p [[buffer(1)]],
                                  constant float4x4 *bones [[buffer(2)]], const device float4x4 *matrices [[buffer(3)]],
-                                 const device float4 *colors [[buffer(4)]]) {
+                                 const device float4 *colors [[buffer(4)]]
+#ifdef EGRET_METAL_VERTEX_HOOK
+                                 ,constant float4* hookUniforms [[buffer(5)]]
+#endif
+                                 ) {
     const device float *v = geometry + index * p.stride;
     float4x4 transform = p.model;
     if (p.skinned != 0) {
@@ -54,6 +61,11 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
     }
     if (p.instanced) transform = p.model * matrices[instance];
     float4 world = transform * float4(v[0], v[1], v[2], 1);
+#ifdef EGRET_METAL_VERTEX_HOOK
+    // Exact authored local inputs before UV transform and projection.
+    world.xyz=customVertex(world.xyz,float3(v[0],v[1],v[2]),float3(v[3],v[4],v[5]),
+        p.stride>=8?float2(v[6],v[7]):float2(0),p.tint?float4(v[13],v[14],v[15],v[16]):float4(1),hookUniforms);
+#endif
     float3 a = transform[0].xyz, b = transform[1].xyz, c = transform[2].xyz;
     // The GLES path uses the blended basis for skinning and inverse-transpose for rigid meshes.
     float3 normal = a * v[3] + b * v[4] + c * v[5];
@@ -176,7 +188,11 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               const device float4 *tiles [[buffer(4)]],
                               sampler baseSampler [[sampler(0)]], sampler metalSampler [[sampler(1)]],
                               sampler normalSampler [[sampler(2)]], sampler emissionSampler [[sampler(4)]],
-                              sampler occlusionSampler [[sampler(5)]], sampler environmentSampler [[sampler(7)]]) {
+                              sampler occlusionSampler [[sampler(5)]], sampler environmentSampler [[sampler(7)]]
+#if defined(EGRET_METAL_FRAGMENT_HOOK) || defined(EGRET_METAL_NORMAL_HOOK)
+                              ,constant float4 *hookUniforms [[buffer(5)]]
+#endif
+                              ) {
     float4 texel = baseMap.sample(baseSampler, in.uv);
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float alpha = texel.a * in.tint.a;
@@ -201,6 +217,9 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                 n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
             }
         }
+#ifdef EGRET_METAL_NORMAL_HOOK
+        n=normalize(customNormal(n,in.location,in.uv,hookUniforms));
+#endif
         float metallic = factors.y;
         float3 diffuse = base * (1 - metallic);
         float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(occlusionSampler,in.uv).r,p.occlusionStrength) : 1.0f;
@@ -262,6 +281,11 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     float3 emission=p.emissive.rgb;
     if (p.emissiveMap) emission *= emissionTexture.sample(emissionSampler,in.uv).rgb;
     result += emission;
+#ifdef EGRET_METAL_FRAGMENT_HOOK
+    float4 customized=customFragment(float4(result,alpha*(p.blendOpacity<0.0f?1.0f:p.blendOpacity)),
+        in.location,normalize(in.normal),in.uv,hookUniforms);
+    result=customized.rgb;alpha=saturate(customized.a);
+#endif
     if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
         float3 delta=p.eye.xyz-in.location;
         float density=lights.fogColorDensity.w;
@@ -269,7 +293,11 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         result=mix(lights.fogColorDensity.xyz,result,reflectionVisibility);
     }
     float3 mapped = (p.mirrorPass || p.sceneLinear) ? result : result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
+#ifdef EGRET_METAL_FRAGMENT_HOOK
+    return float4(clamp(mapped + reflected * reflectionVisibility,0.0f,p.sceneLinear?65504.0f:1.0f),p.blendOpacity<0.0f?1.0f:alpha);
+#else
     return float4(clamp(mapped + reflected * reflectionVisibility, 0.0f, p.sceneLinear ? 65504.0f : 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
+#endif
 }
 
 struct PostVaryings { float4 position [[position]]; float2 at; };
@@ -350,14 +378,37 @@ static float3 postEncode(float3 c) {
 static float3 postDecode(float3 c) {
     return mix(c/12.92f,pow((c+.055f)/1.055f,float3(2.4f)),step(float3(.04045f),c));
 }
+#ifdef EGRET_METAL_POST_HOOK
+struct PostHookParams {float4x4 inverseProjection;float4 uniforms[4];};
+// Authored custom post uses the browser World3D bottom-left UV convention,
+// while actual Metal storage is top-left. Both helpers sample the immutable
+// lit scene/depth, never the target currently receiving the result.
+static float3 sceneColor(texture2d<float> scene,float2 uv){
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    return scene.sample(linearMap,float2(uv.x,1.0f-uv.y)).rgb;
+}
+static float sceneDepth(depth2d<float> depth,float2 uv,constant float4x4 &inverseProjection){
+    float d=worldRawDepth(depth,float2(uv.x,1.0f-uv.y));
+    float4 v=inverseProjection*float4(uv*2.0f-1.0f,d*2.0f-1.0f,1.0f);
+    return -v.z/v.w;
+}
+/* EGRET_METAL_POST_SOURCE */
+#endif
 fragment float4 worldPostCompose(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
-                                texture2d<float> bloom [[texture(1)]], texture2d<float> ao [[texture(2)]], constant PostParams &p [[buffer(0)]]) {
+                                texture2d<float> bloom [[texture(1)]], texture2d<float> ao [[texture(2)]], constant PostParams &p [[buffer(0)]]
+#ifdef EGRET_METAL_POST_HOOK
+                                ,depth2d<float> depth [[texture(3)]],constant PostHookParams &custom [[buffer(1)]]
+#endif
+                                ) {
     constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
     float2 at=in.at;
     float4 scene=source.sample(linearMap,at);
     float3 c=scene.rgb;
     if(p.aoEnabled){float2 t=p.texel*1.5f;c*=.2f*(ao.sample(linearMap,at).r+ao.sample(linearMap,at+t).r+ao.sample(linearMap,at-t).r+ao.sample(linearMap,at+float2(t.x,-t.y)).r+ao.sample(linearMap,at+float2(-t.x,t.y)).r);}
     if(p.levels>0)c+=bloom.sample(linearMap,at).rgb*(p.finish.y/float(p.levels));
+#ifdef EGRET_METAL_POST_HOOK
+    c=customPost(c,float2(at.x,1.0f-at.y),custom.uniforms,source,depth,custom.inverseProjection);
+#endif
     c=postAces(c*p.grading.x*p.grading.z);
     c=mix(float3(postLuminance(c)),c,p.finish.x);
     c=(c-.18f)*p.grading.w+.18f;

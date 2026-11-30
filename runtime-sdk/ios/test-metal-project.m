@@ -1237,8 +1237,8 @@ static BOOL checkAffineClips(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
-static BOOL checkSurfaceExtensions(NSString *dir,id<MTLDevice> device) {
-    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-surface-extensions.json") options:0 error:nil];
+static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString *filename) {
+    NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,filename) options:0 error:nil];
     NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
     NSArray<NSDictionary *> *profiles=manifest[@"profiles"];
     if(!width||!height||!profiles.count)return NO;
@@ -1258,10 +1258,19 @@ static BOOL checkSurfaceExtensions(NSString *dir,id<MTLDevice> device) {
         for(NSDictionary *test in cases){
             NSString *name=test[@"name"];
             NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
-            if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
-                ![frame draw:packet target:target drawable:nil error:&error]){
-                NSLog(@"%@ surface extension refused: %@",name,error);return NO;
+            if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)){
+                NSLog(@"%@ source fixture staging refused: %@",name,error);return NO;
             }
+            BOOL accepted=[frame draw:packet target:target drawable:nil error:&error];
+            if([test[@"refuse"] boolValue]){
+                // The real driver failed to compile the structurally valid
+                // authored source; no candidate owner may be published.
+                if(accepted||!error||frame.confirmedFrameId!=-1||frame.residentMeshCount){
+                    NSLog(@"%@ expected Metal source compilation refusal: %@",name,error);return NO;
+                }
+                continue;
+            }
+            if(!accepted){NSLog(@"%@ surface extension refused: %@",name,error);return NO;}
             if([test[@"zeroUpload"] boolValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
             if([test[@"zeroInstanceUpload"] boolValue]&&(frame.uploadedInstanceBytes||frame.copiedInstanceBytes))return NO;
             if(test[@"id"]&&frame.confirmedFrameId!=[test[@"id"] longLongValue])return NO;
@@ -1616,7 +1625,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkSurfaceExtensions(dir,device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkWorldSourceFixtures(dir,device,@"world-surface-extensions.json") || !checkWorldSourceFixtures(dir,device,@"world-metal-hooks.json") || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers(dir,device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi(dir,device)) return 1;
     }
     return 0;
 }

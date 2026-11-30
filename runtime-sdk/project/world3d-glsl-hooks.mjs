@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Immutable, trusted project GLSL hooks. These structural checks are not a GPU sandbox.
+import {validateMetalStage} from './world3d-metal-source.mjs';
 export const HOOK_CATALOG=0x31534b48,HOOK_DRAWS=0x31444b48;
 const HEADER=16,ENTRY=20,ROW=72,MAX_SOURCES=16,MAX_VARIANTS=32,MAX_SOURCE=8192,MAX_BYTES=65532,MAX_DRAWS=4096;
 const align=n=>(n+3)&~3;
@@ -39,17 +40,21 @@ function stage(text,hook){
   if(discards.some(i=>hook!=='customFragment'||i<=open||i>=end))refuse('discard must be inside the fragment hook body');
   return text;
 }
-function shaderStages(shader,admit){
+function shaderStages(shader,admit,metal){
   if(!shader||typeof shader.key!=='string'||!shader.key.length||shader.key.length>128||/[^!-~]|[|/]/.test(shader.key))refuse('invalid shader key');
-  const stages=admit?[stage(shader.glsl,'customFragment'),stage(shader.glslNormal,'customNormal'),stage(shader.glslVertex,'customVertex')]:[shader.glsl??'',shader.glslNormal??'',shader.glslVertex??''];
-  if(!stages.some(Boolean))refuse('native GLSL source required');return stages;
+  const raw=metal?[shader.msl,shader.mslNormal,shader.mslVertex]:[shader.glsl,shader.glslNormal,shader.glslVertex];
+  const names=['customFragment','customNormal','customVertex'];
+  const stages=raw.map((source,index)=>source===undefined?'':!admit?source:metal?validateMetalStage(source,names[index]):stage(source,names[index]));
+  if(!stages.some(Boolean))refuse(metal?'native Metal source required':'native GLSL source required');return stages;
 }
 /** Explicitly predeclare shader sources and color variants (0 ordinary,1 ordinary LIT,2 instances,3 instances LIT). */
-export function createComposableGlslRegistry(declarations){
+export function createComposableGlslRegistry(declarations){return createRegistry(declarations,false);}
+export function createComposableMetalRegistry(declarations){return createRegistry(declarations,true);}
+function createRegistry(declarations,metal){
   if(!Array.isArray(declarations)||!declarations.length||declarations.length>MAX_SOURCES)refuse('expected bounded explicit shader declarations');
   const keys=new Map(),bySource=new Map(),programs=[];
   for(const row of declarations){
-    const {shader,variants=[0,1,2,3]}=row??{},stages=shaderStages(shader,true),identity=JSON.stringify(stages);
+    const {shader,variants=[0,1,2,3]}=row??{},stages=shaderStages(shader,true,metal),identity=JSON.stringify(stages);
     if(!Array.isArray(variants)||!variants.length||new Set(variants).size!==variants.length||variants.some(v=>!Number.isInteger(v)||v<0||v>3))refuse('invalid shader variants');
     const old=keys.get(shader.key);if(old&&old.identity!==identity)refuse('conflicting shader key source');
     let program=bySource.get(identity);if(!program){program={id:programs.length+1,identity,stages,mask:0};programs.push(program);bySource.set(identity,program);}
@@ -58,7 +63,7 @@ export function createComposableGlslRegistry(declarations){
   const total=programs.reduce((n,p)=>n+ENTRY+p.stages.reduce((b,t)=>b+align(t.length),0),HEADER);
   const variants=programs.reduce((n,p)=>n+[0,1,2,3].filter(v=>p.mask&(1<<v)).length,0);
   if(total>MAX_BYTES||variants>MAX_VARIANTS)refuse('shader catalog byte or variant budget');
-  const catalog=new Uint8Array(total),cv=new DataView(catalog.buffer);[HOOK_CATALOG,programs.length,total,0].forEach((n,i)=>cv.setUint32(i*4,n,true));
+  const catalog=new Uint8Array(total),cv=new DataView(catalog.buffer);[HOOK_CATALOG,programs.length,total,Number(metal)].forEach((n,i)=>cv.setUint32(i*4,n,true));
   let at=HEADER;
   for(const p of programs){[p.id,p.mask,...p.stages.map(s=>s.length)].forEach((n,i)=>cv.setUint32(at+i*4,n,true));at+=ENTRY;
     for(const s of p.stages){for(let i=0;i<s.length;i++)catalog[at+i]=s.charCodeAt(i);at+=align(s.length);}}
@@ -70,7 +75,7 @@ export function createComposableGlslRegistry(declarations){
       let last=-1,at=HEADER;
       for(const {index,material,instance} of records){
         if(!Number.isInteger(index)||index<=last||index>=drawCount||typeof instance!=='boolean')refuse('hook draws require exact painter order');
-        const shader=material?.shader,stages=shaderStages(shader,false),p=keys.get(shader.key),variant=Number(lit)+2*Number(instance);
+        const shader=material?.shader,stages=shaderStages(shader,false,metal),p=keys.get(shader.key),variant=Number(lit)+2*Number(instance);
         if(!p||p.identity!==JSON.stringify(stages))refuse('shader source was not declared or changed');
         if(!(p.mask&(1<<variant)))refuse('shader variant was not prepared');
         if(!['standard','unlit'].includes(material.shading))refuse('unsupported hooked material shading');

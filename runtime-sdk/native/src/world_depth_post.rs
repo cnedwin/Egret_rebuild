@@ -194,7 +194,7 @@ impl WorldDepthPost {
         }
         let flags = word(bytes, 8)?;
         let count = word(bytes, 12)? as usize;
-        if !(1..=3).contains(&flags)
+        if !(1..=7).contains(&flags) || (flags&4!=0&&flags&2==0)
             || count > 8192
             || bytes.len() != 160 + (count + 3 & !3)
             || (flags & 2 != 0) != (count > 0)
@@ -220,7 +220,7 @@ impl WorldDepthPost {
         let uniforms = read_floats::<16>(bytes, 96)?;
         let source = if count > 0 {
             let text = std::str::from_utf8(bytes.get(160..160 + count)?).ok()?;
-            if !valid_source(text) {
+            if !(if flags&4!=0{crate::world_metal_source::valid_stage(text,3)}else{valid_source(text)}) {
                 return None;
             }
             Some(text.to_owned())
@@ -265,6 +265,19 @@ mod tests {
         set(&mut b, 88, 0.025f32.to_bits());
         b[160..160 + source.len()].copy_from_slice(source.as_bytes());
         b
+    }
+    #[test]
+    fn explicit_metal_post_requires_authored_dialect_and_no_legacy_alias() {
+        let src="float3 customPost(float3 color,float2 uv,constant float4* parameters,texture2d<float> scene,depth2d<float> depth,constant float4x4& inverseProjection){return color+sceneColor(scene,uv)*parameters[0].x;}";
+        let mut packet=fixture(src);
+        assert!(WorldDepthPost::parse(&packet).is_none(),"MSL is not GLSL");
+        set(&mut packet,8,7);
+        let parsed=WorldDepthPost::parse(&packet).unwrap();
+        assert!(parsed.ssao_active());assert_eq!(parsed.descriptor.flags,7);assert_eq!(parsed.source.as_deref(),Some(src));
+        set(&mut packet,8,5);
+        assert!(WorldDepthPost::parse(&packet).is_none(),"MSL tag cannot exist without custom stage");
+        let mut glsl=fixture("vec3 customPost(vec3 c,vec2 uv){return c;}");
+        set(&mut glsl,8,7);assert!(WorldDepthPost::parse(&glsl).is_none(),"GLSL is not MSL");
     }
     #[test]
     fn bounds_source_depth_matrix_and_reserved_fields() {

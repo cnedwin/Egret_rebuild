@@ -66,6 +66,8 @@ typedef struct {
 _Static_assert(sizeof(WorldShadowParams)==448,"Metal shadow uniform block layout");
 typedef struct { vector_float4 bloom; uint32_t extract; } PostDownParams;
 typedef struct { matrix_float4x4 inverseProjection; vector_float4 ao; vector_float2 texel; } PostAoParams;
+typedef struct {matrix_float4x4 inverseProjection;vector_float4 uniforms[4];} PostHookParams;
+_Static_assert(sizeof(PostHookParams)==128,"Metal custom depth post uniform layout");
 typedef struct { vector_float4 grading; vector_float2 finish; uint32_t levels,encodeDisplay; vector_float2 texel; uint32_t aoEnabled,padding; } PostParams;
 
 static vector_float4 direction(const float value[3]) {
@@ -91,6 +93,9 @@ static vector_float4 direction(const float value[3]) {
 @implementation MetalWorld {
     id<MTLDevice> _device;
     id<MTLLibrary> _shaderLibrary;
+    NSString *_worldShaderSource,*_metalPostSource,*_pendingMetalPostSource;
+    NSDictionary<NSNumber *,NSArray<id<MTLRenderPipelineState>> *> *_metalHookPrograms,*_pendingMetalHookPrograms;
+    NSArray<id<MTLRenderPipelineState>> *_metalPostPipelines,*_pendingMetalPostPipelines;
     NSDictionary<NSNumber *,id<MTLSamplerState>> *_samplers;
     id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline, _shadowPipeline;
     id<MTLRenderPipelineState> _hdrPipeline, _hdrBlendPipeline, _hdrAdditivePipeline, _postDownPipeline, _postUpPipeline, _postComposePipeline;
@@ -156,7 +161,7 @@ static vector_float4 direction(const float value[3]) {
     }
     id<MTLLibrary> shaders = [device newLibraryWithSource:source options:nil error:error];
     if (!shaders) return nil;
-    _shaderLibrary = shaders;
+    _shaderLibrary = shaders;_worldShaderSource=[source copy];
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
     descriptor.vertexFunction = [shaders newFunctionWithName:@"worldVertex"];
     descriptor.fragmentFunction = [shaders newFunctionWithName:@"worldFragment"];
@@ -173,6 +178,88 @@ static vector_float4 direction(const float value[3]) {
         return nil;
     }
     return self;
+}
+
+// Compile only trusted declared source, never a generated substitute for GLSL.
+// A complete candidate (all six color output modes and depth variant) belongs
+// to the same acceptance transaction as its first source-bearing world frame.
+- (id<MTLRenderPipelineState>)metalColorPipeline:(id<MTLLibrary>)library blend:(int)blend sceneLinear:(BOOL)linear shadow:(BOOL)shadow error:(NSError **)error {
+    MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+    desc.vertexFunction=[library newFunctionWithName:@"worldVertex"];
+    desc.fragmentFunction=[library newFunctionWithName:shadow?@"worldShadowFragment":@"worldFragment"];
+    desc.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
+    if(!desc.vertexFunction||!desc.fragmentFunction)return nil;
+    if(!shadow){
+        MTLRenderPipelineColorAttachmentDescriptor *color=desc.colorAttachments[0];
+        color.pixelFormat=linear?MTLPixelFormatRGBA16Float:MTLPixelFormatBGRA8Unorm_sRGB;
+        color.blendingEnabled=blend!=0;
+        if(blend){
+            color.sourceRGBBlendFactor=MTLBlendFactorSourceAlpha;
+            color.destinationRGBBlendFactor=blend==2?MTLBlendFactorOne:MTLBlendFactorOneMinusSourceAlpha;
+            color.sourceAlphaBlendFactor=blend==2?MTLBlendFactorZero:MTLBlendFactorOne;
+            color.destinationAlphaBlendFactor=blend==2?MTLBlendFactorOne:MTLBlendFactorOneMinusSourceAlpha;
+        }
+    }
+    return [_device newRenderPipelineStateWithDescriptor:desc error:error];
+}
+- (BOOL)prepareMetalSources:(const EgretWorld3D *)decoder error:(NSError **)error {
+    size_t count=egret_world3d_get_metal_hook_count(decoder);
+    if(count && !_metalHookPrograms){
+        NSMutableDictionary *candidate=[NSMutableDictionary dictionaryWithCapacity:count];
+        for(uint32_t programId=1;programId<=count;programId++){
+            NSMutableString *definitions=[NSMutableString string],*custom=[NSMutableString string];
+            NSString * const flags[] = {@"EGRET_METAL_FRAGMENT_HOOK",@"EGRET_METAL_NORMAL_HOOK",@"EGRET_METAL_VERTEX_HOOK"};
+            for(uint32_t stage=0;stage<3;stage++){
+                size_t length=0;uint32_t variants=0;
+                const uint8_t *source=egret_world3d_get_metal_hook_source(decoder,programId,stage,&length,&variants);
+                if(!variants||variants>15){if(error)*error=worldError(@"Missing Metal declared hook variants");return NO;}
+                if(!length)continue;
+                NSString *text=[[NSString alloc] initWithBytes:source length:length encoding:NSASCIIStringEncoding];
+                if(!text){if(error)*error=worldError(@"Invalid Metal hook source encoding");return NO;}
+                [definitions appendFormat:@"#define %@ 1\n",flags[stage]];[custom appendFormat:@"%@\n",text];
+            }
+            NSString *body=[_worldShaderSource stringByReplacingOccurrencesOfString:@"/* EGRET_METAL_MATERIAL_SOURCE */" withString:custom];
+            NSError *compileError=nil;
+            id<MTLLibrary> library=[_device newLibraryWithSource:[definitions stringByAppendingString:body] options:nil error:&compileError];
+            if(!library){if(error)*error=worldError([NSString stringWithFormat:@"Cannot compile declared Metal hook program %u",programId]);return NO;}
+            NSMutableArray *programs=[NSMutableArray arrayWithCapacity:7];
+            for(int index=0;index<7;index++){
+                id<MTLRenderPipelineState> pipeline=[self metalColorPipeline:library blend:index%3 sceneLinear:index>=3 shadow:index==6 error:&compileError];
+                if(!pipeline){if(error)*error=worldError([NSString stringWithFormat:@"Cannot prepare Metal hook program %u pipeline %d",programId,index]);return NO;}
+                [programs addObject:pipeline];
+            }
+            candidate[@(programId)]=[programs copy];
+        }
+        _pendingMetalHookPrograms=[candidate copy];
+    }else if(count&&_metalHookPrograms.count!=count){if(error)*error=worldError(@"Metal hook catalog changed in one renderer generation");return NO;}
+    size_t postLength=0;const uint8_t *postBytes=egret_world3d_get_metal_post_source(decoder,&postLength);
+    if(postLength){
+        NSString *source=[[NSString alloc] initWithBytes:postBytes length:postLength encoding:NSASCIIStringEncoding];
+        if(!source){if(error)*error=worldError(@"Invalid Metal post source encoding");return NO;}
+        if(![_metalPostSource isEqual:source]){
+            NSString *body=[_worldShaderSource stringByReplacingOccurrencesOfString:@"/* EGRET_METAL_POST_SOURCE */" withString:source];
+            NSError *compileError=nil;
+            id<MTLLibrary> library=[_device newLibraryWithSource:[@"#define EGRET_METAL_POST_HOOK 1\n" stringByAppendingString:body] options:nil error:&compileError];
+            if(!library){if(error)*error=worldError(@"Cannot compile declared Metal custom depth post");return NO;}
+            NSMutableArray *programs=[NSMutableArray arrayWithCapacity:2];
+            for(int ldr=0;ldr<2;ldr++){
+                MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+                desc.vertexFunction=[library newFunctionWithName:@"worldPostVertex"];
+                desc.fragmentFunction=[library newFunctionWithName:@"worldPostCompose"];
+                desc.colorAttachments[0].pixelFormat=ldr?MTLPixelFormatRGBA8Unorm:MTLPixelFormatBGRA8Unorm_sRGB;
+                id<MTLRenderPipelineState> p=[_device newRenderPipelineStateWithDescriptor:desc error:&compileError];
+                if(!p){if(error)*error=worldError(@"Cannot prepare declared Metal custom post target variant");return NO;}
+                [programs addObject:p];
+            }
+            _pendingMetalPostSource=source;_pendingMetalPostPipelines=[programs copy];
+        }
+    }
+    return YES;
+}
+- (id<MTLRenderPipelineState>)metalHookPipeline:(const EgretMetalHookDraw3D *)hook index:(NSUInteger)index {
+    if(!hook)return nil;
+    NSArray *programs=(_pendingMetalHookPrograms?:_metalHookPrograms)[@(hook->program)];
+    return index<programs.count?programs[index]:nil;
 }
 
 // Only opted-in blended frames need these pipelines. The fragment color uses
@@ -298,7 +385,7 @@ static vector_float4 direction(const float value[3]) {
     pass.colorAttachments[0].storeAction=MTLStoreActionStore;
     return [command renderCommandEncoderWithDescriptor:pass];
 }
-- (BOOL)resolvePost:(const EgretWorldPost *)post depthPost:(const EgretDepthPost3D *)depthPost target:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command error:(NSError **)error {
+- (BOOL)resolvePost:(const EgretWorldPost *)post depthPost:(const EgretDepthPost3D *)depthPost decoder:(const EgretWorld3D *)decoder target:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command error:(NSError **)error {
     if(_postAo && depthPost){
         id<MTLRenderCommandEncoder> aoEncoder=[self postEncoder:_postAo load:NO command:command];
         if(!aoEncoder){if(error)*error=worldError(@"Cannot encode World3D ambient occlusion");return NO;}
@@ -333,7 +420,16 @@ static vector_float4 direction(const float value[3]) {
     PostParams params={.grading={post->exposure,post->vignette,post->brightness,post->contrast},
         .finish={post->saturation,post->intensity},.levels=(uint32_t)_postPyramid.count,.encodeDisplay=_postLdr!=nil,
         .texel={1.f/target.width,1.f/target.height},.aoEnabled=_postAo!=nil};
-    [encoder setRenderPipelineState:_postLdr?_postComposeLdrPipeline:_postComposePipeline];
+    if(depthPost&&(depthPost->flags&4)){
+        NSArray *programs=_pendingMetalPostPipelines?:_metalPostPipelines;
+        const float *uniforms=egret_world3d_get_metal_post_uniforms(decoder);
+        if(programs.count!=2||!uniforms||!_depth){[encoder endEncoding];if(error)*error=worldError(@"Missing admitted Metal post source");return NO;}
+        PostHookParams custom={0};memcpy(&custom.inverseProjection,depthPost->inverse_projection,sizeof(custom.inverseProjection));
+        memcpy(custom.uniforms,uniforms,sizeof(custom.uniforms));
+        [encoder setRenderPipelineState:programs[_postLdr?1:0]];
+        [encoder setFragmentTexture:_depth atIndex:3];
+        [encoder setFragmentBytes:&custom length:sizeof(custom) atIndex:1];
+    }else [encoder setRenderPipelineState:_postLdr?_postComposeLdrPipeline:_postComposePipeline];
     [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
     [encoder setFragmentTexture:_postScene atIndex:0];
     [encoder setFragmentTexture:_postPyramid.firstObject?:_postScene atIndex:1];
@@ -429,6 +525,7 @@ static vector_float4 direction(const float value[3]) {
     id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];
     if(!encoder){if(error)*error=worldError(@"Cannot encode shadow depth atlas");return NO;}
     [encoder setRenderPipelineState:_shadowPipeline];[encoder setDepthStencilState:_depthState];
+    id<MTLRenderPipelineState> shadowPipeline=_shadowPipeline;
     [encoder setCullMode:MTLCullModeNone];
     // Float depth uses a small constant offset plus slope scaling; the
     // material receiver's authored normal/constant biases are applied in the main pass.
@@ -454,6 +551,11 @@ static vector_float4 direction(const float value[3]) {
             if(mask<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow caster policy");return NO;}
             if(!(mask&(1u<<tile)))continue;
             const EgretDraw3D *draw=&world->draws[i];
+            const EgretMetalHookDraw3D *hook=egret_world3d_get_metal_hook_draw(decoder,i);
+            id<MTLRenderPipelineState> selected=hook?[self metalHookPipeline:hook index:6]:_shadowPipeline;
+            if(!selected){[encoder endEncoding];if(error)*error=worldError(@"Missing authored Metal shadow hook");return NO;}
+            if(selected!=shadowPipeline){[encoder setRenderPipelineState:selected];shadowPipeline=selected;}
+            if(hook)[encoder setVertexBytes:hook->uniforms length:sizeof(hook->uniforms) atIndex:5];
             EgretMetalMesh *mesh=meshes[@(draw->geometry)];
             const EgretMaterial3D *material=egret_world3d_get_material(decoder,i);
             if(!mesh || !material){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow mesh/material");return NO;}
@@ -601,6 +703,9 @@ static vector_float4 direction(const float value[3]) {
 - (NSArray<NSNumber *> *)lastDefinitions { return _lastDefinitions ?: @[]; }
 #endif
 - (void)finishSubmission:(BOOL)accepted {
+    if(accepted&&_pendingMetalHookPrograms)_metalHookPrograms=_pendingMetalHookPrograms;
+    if(accepted&&_pendingMetalPostPipelines){_metalPostPipelines=_pendingMetalPostPipelines;_metalPostSource=_pendingMetalPostSource;}
+    _pendingMetalHookPrograms=nil;_pendingMetalPostSource=nil;_pendingMetalPostPipelines=nil;
     if(_pendingEnvironmentRemoval&&accepted)[self clearEnvironment];
     _pendingEnvironmentRemoval=NO;
     if(_pendingEnvironmentCube){
@@ -714,9 +819,9 @@ static vector_float4 direction(const float value[3]) {
     const EgretWorldPost *post=egret_world3d_get_post(decoder);
     BOOL sceneLinear=post!=NULL;
     const EgretDepthPost3D *depthPost=egret_world3d_get_depth_post(decoder);
-    // Native Metal shares the depth and SSAO equation, not arbitrary GLSL hooks.
-    if(depthPost&&(depthPost->flags&2)){if(error)*error=worldError(@"Custom GLSL depth post is not supported by Metal");return NO;}
-    BOOL sampleDepth=depthPost&&(depthPost->flags&1)&&depthPost->ao[1]>0;
+    if(depthPost&&(depthPost->flags&2)&&!(depthPost->flags&4)){if(error)*error=worldError(@"Custom GLSL depth post is not supported by Metal");return NO;}
+    if(![self prepareMetalSources:decoder error:error])return NO;
+    BOOL sampleDepth=depthPost&&((depthPost->flags&4)||((depthPost->flags&1)&&depthPost->ao[1]>0));
     const EgretReflection3D *reflection = egret_world3d_get_reflection(decoder);
     if(!reflection || !egret_world3d_get_tiled_lights(decoder,1))_tiledMirror=nil;
     // Trim all mismatched owners before allocating the newly admitted combined layout.
@@ -854,7 +959,8 @@ static vector_float4 direction(const float value[3]) {
     pass.depthAttachment.clearDepth = 1;
     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder) { if (error) *error = worldError(@"Cannot encode World3D pass"); return NO; }
-    [encoder setRenderPipelineState:linearPass ? _hdrPipeline : _pipeline];
+    id<MTLRenderPipelineState> activePipeline=linearPass ? _hdrPipeline : _pipeline;
+    [encoder setRenderPipelineState:activePipeline];
     [encoder setDepthStencilState:_depthState];
     WorldParams params = {0};
     memcpy(&params.viewProjection,mirror ? reflection->view_projection : world->view_projection,sizeof(params.viewProjection));
@@ -982,14 +1088,17 @@ static vector_float4 direction(const float value[3]) {
         }
         params.fogEnabled = light && egret_world3d_get_draw_fog(decoder,i) == 1;
         int nextBlend = blend ? ((modes & 4) ? 2 : 1) : 0;
-        if (nextBlend != blendMode) {
-            // Preserve painter order, including switches between the two
-            // transparent modes. Surviving cutout fragments still write depth.
-            blendMode = nextBlend;
-            [encoder setRenderPipelineState:linearPass ?
-                (blendMode==2?_hdrAdditivePipeline:blendMode==1?_hdrBlendPipeline:_hdrPipeline) :
-                (blendMode==2?_additivePipeline:blendMode==1?_blendPipeline:_pipeline)];
-            }
+        // Painter order is unchanged; authored source and blend mode both
+        // participate in selecting the already prepared native pipeline.
+        const EgretMetalHookDraw3D *hook=egret_world3d_get_metal_hook_draw(decoder,i);
+        id<MTLRenderPipelineState> selected=hook?[self metalHookPipeline:hook index:(linearPass?3:0)+nextBlend]:
+            (linearPass?(nextBlend==2?_hdrAdditivePipeline:nextBlend==1?_hdrBlendPipeline:_hdrPipeline):
+                (nextBlend==2?_additivePipeline:nextBlend==1?_blendPipeline:_pipeline));
+        if(!selected){[encoder endEncoding];if(error)*error=worldError(@"Missing authored Metal color hook");return NO;}
+        if(selected!=activePipeline){[encoder setRenderPipelineState:selected];activePipeline=selected;}
+        blendMode=nextBlend;
+        if(hook){[encoder setVertexBytes:hook->uniforms length:sizeof(hook->uniforms) atIndex:5];
+            [encoder setFragmentBytes:hook->uniforms length:sizeof(hook->uniforms) atIndex:5];}
         int32_t nextDepthWrite=egret_world3d_get_depth_write(decoder,i);
         if(nextDepthWrite<0){[encoder endEncoding];if(error)*error=worldError(@"Missing World3D depth-write descriptor");return NO;}
         if(nextDepthWrite!=depthWrite){
@@ -1072,7 +1181,7 @@ static vector_float4 direction(const float value[3]) {
     }
     [encoder endEncoding];
     }
-    if(post && ![self resolvePost:post depthPost:depthPost target:target command:command error:error])return NO;
+    if(post && ![self resolvePost:post depthPost:depthPost decoder:decoder target:target command:command error:error])return NO;
     _pendingMeshes = next;
     _pendingInstances = nextInstances;
     _pendingInstanceUploadBytes = instanceUpload;

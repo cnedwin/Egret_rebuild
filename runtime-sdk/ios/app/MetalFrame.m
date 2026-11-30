@@ -481,15 +481,9 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         // Distinct decoder entry points preserve legacy material and HUD limits.
         BOOL mixed = source.length >= 4 && !memcmp(source.bytes,"E3DA",4);
         BOOL composable = source.length >= 4 && !memcmp(source.bytes,"E3DB",4);
-        if(composable&&codedWorld)
-            status=egret_world3d_decode_composable_coded_resident(_worldDecoder,_decoder,source.bytes,source.length,
+        if (composable)
+            status=egret_world3d_decode_composable_metal_resident(_worldDecoder,_decoder,_layerCache,source.bytes,source.length,
                     (uint32_t)target.width,(uint32_t)target.height,&world);
-        else if(composable&&hasLayeredWorldHud(source))
-            status=egret_world3d_decode_composable_layered_resident(_worldDecoder,_decoder,_layerCache,source.bytes,source.length,
-                                      (uint32_t)target.width,(uint32_t)target.height,&world);
-        else if (composable)
-            status = egret_world3d_decode_composable_resident(_worldDecoder,_decoder,source.bytes,source.length,
-                                      (uint32_t)target.width,(uint32_t)target.height,&world);
         else if (mixed)
             status = egret_world3d_decode_mixed_resident(_worldDecoder,_decoder,source.bytes,source.length,
                                       (uint32_t)target.width,(uint32_t)target.height,&world);
