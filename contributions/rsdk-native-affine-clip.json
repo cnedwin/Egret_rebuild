@@ -34,6 +34,24 @@
       "path": "runtime-sdk/scene/project-affine-clip-fixtures.mjs",
       "originRole": "First-party portable affine clip packet corpus and exact recovery generation for native qualification. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "verification/devices/rsdk-native-affine-clip-20261130.json",
+      "originRole": "First-party hardware receipt from original procedural affine clip fixture."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-affine-clip.md",
+      "originRole": "First-party English native clip API and evidence."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-affine-clip.md",
+      "originRole": "First-party Chinese native clip API and evidence."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-affine-clip.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-affine-clip.md"
     }
   ]
 }

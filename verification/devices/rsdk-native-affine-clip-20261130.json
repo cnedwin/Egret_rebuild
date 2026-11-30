@@ -1,0 +1,8787 @@
+{
+  "schemaVersion": 1,
+  "scope": "Native exact rectangle clip admission; real GPU, not complete UI or game parity.",
+  "source": [
+    {
+      "path": "runtime-sdk/scene/project-clips.mjs",
+      "sha256": "34edb392308fe36fcdfaafb08598d0f463d942b2e9ff83c2f77d51bbabfb44a7"
+    },
+    {
+      "path": "runtime-sdk/scene/project-frame.mjs",
+      "sha256": "a74dedda38bef1eacda2e52c99892c12aedbc7c5a7e05f03800b93100a3c5a7b"
+    },
+    {
+      "path": "runtime-sdk/native/src/frame_affine_clip.rs",
+      "sha256": "b0dc412c9264b30b51168f59869c4467836708cc7b11ffb43b9745f89fbad82b"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_gles.rs",
+      "sha256": "e70db6df91d3bcd0c1b1b27b7426cd47c6d388d1af953d622bae0957298a9e99"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_affine_clip.frag",
+      "sha256": "3f7177f7a4953c18823344664b84a17fd2d927f6708ade2f6b2e776f5083b376"
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalProject2D.m",
+      "sha256": "641af33d68b927403366eec50552d3cc6cd3729d50fc30ee01ce95f67c10d418"
+    },
+    {
+      "path": "runtime-sdk/ios/app/Quad.metal",
+      "sha256": "9f27945a923c5e0b127035177022954d368c29e51d31d1f56b077ab5dd4f61e5"
+    }
+  ],
+  "windows": {
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "projectVersion": 7,
+    "clipVersion": 1,
+    "states": [
+      {
+        "name": "axis",
+        "format": "EGR2",
+        "physical": [
+          48,
+          40
+        ],
+        "sha256": "fa1e0947000da28dec90f0d6c705d4e65f5afb4be078be066eef04b5803018a2",
+        "probes": 72,
+        "maxError": 0,
+        "bad": []
+      },
+      {
+        "name": "rotated",
+        "format": "EGR7",
+        "physical": [
+          48,
+          40
+        ],
+        "sha256": "bd2f81cb333d8f51b008c59962177f61c1df4dfc1f6dedadf392ee9a498adcd8",
+        "probes": 73,
+        "maxError": 0,
+        "bad": []
+      },
+      {
+        "name": "nested",
+        "format": "EGR7",
+        "physical": [
+          48,
+          40
+        ],
+        "sha256": "8e29c1a8bb4f2315bbd8f770e28b1dbb33d223cce1cb810b0e174d23951f15df",
+        "probes": 73,
+        "maxError": 0,
+        "bad": []
+      },
+      {
+        "name": "nested-scaled",
+        "format": "EGR7",
+        "physical": [
+          48,
+          31
+        ],
+        "sha256": "01854c03db339e46494093e66ab5859ac3cc27a93265f234979e22d7f3e554b7",
+        "probes": 73,
+        "maxError": 0,
+        "bad": []
+      },
+      {
+        "name": "effect",
+        "format": "EGR7",
+        "physical": [
+          48,
+          40
+        ],
+        "sha256": "bd2f81cb333d8f51b008c59962177f61c1df4dfc1f6dedadf392ee9a498adcd8",
+        "probes": 73,
+        "maxError": 0,
+        "bad": []
+      },
+      {
+        "name": "effect-scaled",
+        "format": "EGR7",
+        "physical": [
+          48,
+          31
+        ],
+        "sha256": "81c2425f07cb1f31fc309f7ba262c6a0f545cd8aeb3bbb0df7a932e52800e5da",
+        "probes": 73,
+        "maxError": 0,
+        "bad": []
+      },
+      {
+        "name": "mapped",
+        "format": "EGR7",
+        "physical": [
+          48,
+          40
+        ],
+        "sha256": "66a150f4a43a909c83827958533d7ca9aa2dc93b3d8bb08e3e791a9bd01f16d0",
+        "probes": 73,
+        "maxError": 0,
+        "bad": []
+      },
+      {
+        "name": "world-hud",
+        "format": "E3DB",
+        "physical": [
+          48,
+          40
+        ],
+        "sha256": "1a6109a57da061f802e74bcebe4b1796bd54f75f2721de324590878a0543f15a",
+        "probes": 73,
+        "maxError": 0,
+        "bad": []
+      }
+    ],
+    "recoveries": [
+      {
+        "name": "axis",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "rotated",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "nested",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "nested-scaled",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "effect",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "effect-scaled",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "mapped",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "world-hud",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      }
+    ],
+    "sequence": [
+      {
+        "name": "axis",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "rotated",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "nested",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "effect",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "mapped",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      },
+      {
+        "name": "axis",
+        "maxChannelDifference": 0,
+        "changedComponents": 0,
+        "differentPixels": 0
+      }
+    ],
+    "refusals": [
+      {
+        "name": "rotated",
+        "badSetCount": 1
+      },
+      {
+        "name": "nested",
+        "badSetCount": 1
+      },
+      {
+        "name": "nested-scaled",
+        "badSetCount": 1
+      },
+      {
+        "name": "effect",
+        "badSetCount": 1
+      },
+      {
+        "name": "effect-scaled",
+        "badSetCount": 1
+      },
+      {
+        "name": "mapped",
+        "badSetCount": 1
+      }
+    ],
+    "failedProbes": []
+  },
+  "fold7": {
+    "status": "passed",
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true,
+      "input": "Android shell injected taps, not human input"
+    },
+    "artifact": {
+      "bytes": 64561595,
+      "sha256": "c0703de1c37bc7fbb6dab738b01b531ecef2fcb0dcc9db5558a7711ac4de89f3"
+    },
+    "health": [
+      {
+        "at": "2026-11-30T13:14:27.976Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T13:14:50.478Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T13:15:11.787Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      }
+    ],
+    "cases": [
+      {
+        "name": "rotated-0",
+        "step": "rotated",
+        "state": {
+          "fixture": "EGR7",
+          "mode": "rotated",
+          "taps": 0,
+          "pauseCount": 0,
+          "pages": 0
+        },
+        "contexts": 1,
+        "frames": 197,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": 196,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 197
+        },
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "residentPages": 0,
+        "uploads": 0,
+        "releases": 0,
+        "replacedPages": 0,
+        "screenSha256": "212542e1a57f202259a3e547ab2974d7fc06ff36544b8d9c0911dd110616b8be",
+        "sample": {
+          "width": 1201,
+          "height": 1001,
+          "surfaceSha256": "d79d731b6763e75c97a9fca93ed28bf917549fda80740b6c6b9245fbfba80b35",
+          "probes": [
+            {
+              "x": 0,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 0,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 2,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 3,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 47,
+              "y": 4,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 7,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 15,
+              "y": 9,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 11,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 13,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 14,
+              "y": 15,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 10,
+              "y": 21,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 23,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 27,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 29,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 30,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 31,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 7,
+              "y": 33,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 34,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 36,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 6,
+              "y": 38,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 39,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 7,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 9,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 10,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 33,
+              "y": 11,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 12,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 13,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 31,
+              "y": 14,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 15,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 37,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 17,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 36,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 19,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 22,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 23,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 24,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 25,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 25,
+              "y": 26,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 27,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 29,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            }
+          ]
+        }
+      },
+      {
+        "name": "nested-1",
+        "step": "nested",
+        "state": {
+          "fixture": "EGR7",
+          "mode": "nested",
+          "taps": 1,
+          "pauseCount": 0,
+          "pages": 0
+        },
+        "contexts": 1,
+        "frames": 796,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": 788,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 420
+        },
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "residentPages": 0,
+        "uploads": 0,
+        "releases": 0,
+        "replacedPages": 0,
+        "screenSha256": "d2ea5c9bbd09a46b3906b1d7d6f181911d12510d14e02f2254c8719b6b6cc829",
+        "sample": {
+          "width": 1201,
+          "height": 1001,
+          "surfaceSha256": "53de1a1634a27172ade173c51b22701ed10e40dbe71ce91a11411337b48f9ef6",
+          "probes": [
+            {
+              "x": 0,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 41,
+              "y": 0,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 2,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 14,
+              "y": 4,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 43,
+              "y": 5,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 7,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 44,
+              "y": 8,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 10,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 13,
+              "y": 12,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 14,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 4,
+              "y": 16,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 6,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 8,
+              "y": 20,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 9,
+              "y": 22,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 46,
+              "y": 23,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 14,
+              "y": 27,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 28,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 30,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 43,
+              "y": 31,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 33,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 41,
+              "y": 34,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 15,
+              "y": 36,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 38,
+              "y": 37,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 39,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 9,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 11,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 12,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 25,
+              "y": 13,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 13,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 14,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 25,
+              "y": 15,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 31,
+              "y": 15,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 17,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 17,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 19,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 19,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 22,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 23,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 24,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 25,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 26,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            }
+          ]
+        }
+      },
+      {
+        "name": "effect-2",
+        "step": "effect",
+        "state": {
+          "fixture": "EGR7",
+          "mode": "effect",
+          "taps": 2,
+          "pauseCount": 0,
+          "pages": 0
+        },
+        "contexts": 1,
+        "frames": 1390,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": 1388,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 630
+        },
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "residentPages": 0,
+        "uploads": 0,
+        "releases": 0,
+        "replacedPages": 0,
+        "screenSha256": "212542e1a57f202259a3e547ab2974d7fc06ff36544b8d9c0911dd110616b8be",
+        "sample": {
+          "width": 1201,
+          "height": 1001,
+          "surfaceSha256": "d79d731b6763e75c97a9fca93ed28bf917549fda80740b6c6b9245fbfba80b35",
+          "probes": [
+            {
+              "x": 0,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 0,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 2,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 3,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 47,
+              "y": 4,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 7,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 15,
+              "y": 9,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 11,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 13,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 14,
+              "y": 15,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 10,
+              "y": 21,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 23,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 27,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 29,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 30,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 31,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 7,
+              "y": 33,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 34,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 36,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 6,
+              "y": 38,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 39,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 7,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 9,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 10,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 33,
+              "y": 11,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 12,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 13,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 31,
+              "y": 14,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 15,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 37,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 17,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 36,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 19,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 22,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 23,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 24,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 25,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 25,
+              "y": 26,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 27,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 29,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            }
+          ]
+        }
+      },
+      {
+        "name": "effect-recovery",
+        "step": "effect",
+        "state": {
+          "fixture": "EGR7",
+          "mode": "effect",
+          "taps": 2,
+          "pauseCount": 1,
+          "pages": 0
+        },
+        "contexts": 2,
+        "frames": 1834,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": 1833,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 206
+        },
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "residentPages": 0,
+        "uploads": 0,
+        "releases": 0,
+        "replacedPages": 0,
+        "screenSha256": "212542e1a57f202259a3e547ab2974d7fc06ff36544b8d9c0911dd110616b8be",
+        "sample": {
+          "width": 1201,
+          "height": 1001,
+          "surfaceSha256": "d79d731b6763e75c97a9fca93ed28bf917549fda80740b6c6b9245fbfba80b35",
+          "probes": [
+            {
+              "x": 0,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 0,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 2,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 3,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 47,
+              "y": 4,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 7,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 15,
+              "y": 9,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 11,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 13,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 14,
+              "y": 15,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 10,
+              "y": 21,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 23,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 27,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 29,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 30,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 31,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 7,
+              "y": 33,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 34,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 36,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 6,
+              "y": 38,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 39,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 7,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 9,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 10,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 33,
+              "y": 11,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 12,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 13,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 31,
+              "y": 14,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 15,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 37,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 17,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 36,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 19,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 22,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 23,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 24,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 25,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 25,
+              "y": 26,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 27,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 29,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            }
+          ]
+        }
+      },
+      {
+        "name": "mapped-3",
+        "step": "mapped",
+        "state": {
+          "fixture": "EGR7",
+          "mode": "mapped",
+          "taps": 3,
+          "pauseCount": 1,
+          "pages": 1
+        },
+        "contexts": 2,
+        "frames": 2444,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": 2437,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 420
+        },
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "residentPages": 1,
+        "uploads": 1,
+        "releases": 0,
+        "replacedPages": 0,
+        "screenSha256": "a8b11e889d0c2956e1beacbcbb25c4ef4ca8c4ac1d6389697e1dad8a40b0dfce",
+        "sample": {
+          "width": 1201,
+          "height": 1001,
+          "surfaceSha256": "5495fc50abe9b44f418f2aeb82c8075c3e1e8c5ba096d63d1f929a6aed4b229b",
+          "probes": [
+            {
+              "x": 0,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 0,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 2,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 3,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 47,
+              "y": 4,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 7,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 15,
+              "y": 9,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 11,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 13,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 14,
+              "y": 15,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 10,
+              "y": 21,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 23,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 27,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 29,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 30,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 31,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 7,
+              "y": 33,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 34,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 36,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 6,
+              "y": 38,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 39,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 7,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 9,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 10,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 33,
+              "y": 11,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 12,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 13,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 31,
+              "y": 14,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 15,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 16,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 37,
+              "y": 16,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 17,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 36,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 19,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 20,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 20,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 21,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 22,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 23,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 25,
+              "y": 26,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 27,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 29,
+              "actual": [
+                0,
+                0,
+                255
+              ],
+              "expected": [
+                0,
+                0,
+                255
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            }
+          ]
+        }
+      },
+      {
+        "name": "axis-4",
+        "step": "axis",
+        "state": {
+          "fixture": "EGR7",
+          "mode": "axis",
+          "taps": 4,
+          "pauseCount": 1,
+          "pages": 0
+        },
+        "contexts": 2,
+        "frames": 3046,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": 3035,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 630
+        },
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "residentPages": 0,
+        "uploads": 1,
+        "releases": 1,
+        "replacedPages": 0,
+        "screenSha256": "7c55614afbdcdee1a557b50b411a1c031b7cb54aaba1d217578c801671b73580",
+        "sample": {
+          "width": 1201,
+          "height": 1001,
+          "surfaceSha256": "a44b128a1fe5837c9c9892ce5ce4655ce74cedeb50bbf79d88648d4acea24d95",
+          "probes": [
+            {
+              "x": 0,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 36,
+              "y": 0,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 2,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 3,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 8,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 10,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 1,
+              "y": 13,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 31,
+              "y": 15,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 39,
+              "y": 17,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 47,
+              "y": 19,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 7,
+              "y": 22,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 15,
+              "y": 24,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 26,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 4,
+              "y": 28,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 16,
+              "y": 29,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 30,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 31,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 33,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 34,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 41,
+              "y": 36,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 38,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 39,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 4,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 13,
+              "y": 5,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 9,
+              "y": 6,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 6,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 7,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 8,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 9,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 13,
+              "y": 10,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 9,
+              "y": 11,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 11,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 12,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 13,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 14,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 13,
+              "y": 15,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 9,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 17,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 19,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 13,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 9,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 22,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 23,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            }
+          ]
+        }
+      },
+      {
+        "name": "rotated-5",
+        "step": "rotated",
+        "state": {
+          "fixture": "EGR7",
+          "mode": "rotated",
+          "taps": 5,
+          "pauseCount": 1,
+          "pages": 0
+        },
+        "contexts": 2,
+        "frames": 3651,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": 3639,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 840
+        },
+        "geometryBatchPackets": 0,
+        "geometryBatchBridgeBytes": 0,
+        "residentPages": 0,
+        "uploads": 1,
+        "releases": 1,
+        "replacedPages": 0,
+        "screenSha256": "597784e3f98805c966cfc8d65aa66888444489926609addf79a13edc82a2f98a",
+        "sample": {
+          "width": 1201,
+          "height": 1001,
+          "surfaceSha256": "d79d731b6763e75c97a9fca93ed28bf917549fda80740b6c6b9245fbfba80b35",
+          "probes": [
+            {
+              "x": 0,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 0,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 1,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 2,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 3,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 4,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 0,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 2,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 5,
+              "actual": [
+                0,
+                255,
+                0
+              ],
+              "expected": [
+                0,
+                255,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 0,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 2,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 3,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 47,
+              "y": 4,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 7,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 15,
+              "y": 9,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 11,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 5,
+              "y": 13,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 14,
+              "y": 15,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 11,
+              "y": 18,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 10,
+              "y": 21,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 23,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 40,
+              "y": 25,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 27,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 3,
+              "y": 29,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 30,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 31,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 7,
+              "y": 33,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 34,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 35,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 42,
+              "y": 36,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 6,
+              "y": 38,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 18,
+              "y": 39,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 7,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 23,
+              "y": 9,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 29,
+              "y": 10,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 33,
+              "y": 11,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 12,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 34,
+              "y": 13,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 31,
+              "y": 14,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 26,
+              "y": 15,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 37,
+              "y": 16,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 17,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 19,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 36,
+              "y": 18,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 27,
+              "y": 19,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 17,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 35,
+              "y": 20,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 28,
+              "y": 21,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 24,
+              "y": 22,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 23,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 20,
+              "y": 24,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 21,
+              "y": 25,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 25,
+              "y": 26,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 30,
+              "y": 27,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 32,
+              "y": 29,
+              "actual": [
+                255,
+                0,
+                0
+              ],
+              "expected": [
+                255,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            },
+            {
+              "x": 12,
+              "y": 6,
+              "actual": [
+                0,
+                0,
+                0
+              ],
+              "expected": [
+                0,
+                0,
+                0
+              ],
+              "delta": 0,
+              "tolerance": 4
+            }
+          ]
+        }
+      }
+    ],
+    "firstFailure": {
+      "error": "Error: AggregateError: Android portable project retirement failed",
+      "status": "failed",
+      "interpretation": "Private fixture constructed five Engines with same surface; independently reproduced SURFACE_IN_USE; corrected source fixture only, same native AAR."
+    }
+  },
+  "harmony": {
+    "status": "unsigned commercial SDK build",
+    "bytes": 3388770,
+    "sha256": "10fd681e7253e47083a8cff6039ee023577fecb27badff891dacb3b79a5190a8",
+    "installed": false
+  },
+  "apple": {
+    "status": "same shared corpus in protected native Metal CI; physical iPhone not tested"
+  }
+}

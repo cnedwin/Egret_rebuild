@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native exact affine rectangle clipping",
+    "body": "Admits opt-in native logical-stage affine clip tables for ordinary and effect-composite draws; keeps legacy byte layout, axis hot path, resource ownership and recovery."
+  },
+  "zh": {
+    "title": "原生精确仿射矩形裁剪",
+    "body": "可选开放原生逻辑舞台仿射裁剪表，支持普通绘制和最终特效合成，保持旧帧字节、轴对齐热路径、资源所有权和恢复。"
+  }
+}
