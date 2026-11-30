@@ -22,10 +22,14 @@ const selfPin = { path: 'tools/spritesheet-types.mjs', bytes: selfBytes.length, 
 
 // The pngjs dev-only addition preserves the frozen compiler and consumer observations.
 const m21ContentLock = {base:{path:'pnpm-lock.yaml',bytes:9017,sha256:'79383095fd4bb2bb4682a12f9651d9a876a01fc6dc1326d09bc0ad587db23084'},current:{path:'pnpm-lock.yaml',bytes:9876,sha256:'7bf20612bfb56d834d35106fa29b0684314e60e3dbc6f83d04aef36bb44549e9'}};
+// The RSDK's pinned build-only Unicode compiler adds packages without changing any
+// existing TypeScript, native launcher or consumer lock entries. Retain both reviewed identities.
+const rsdkUnicodeLock = {path:'pnpm-lock.yaml',bytes:12819,sha256:'7a927f1fbb29821a0c0253fb2680302f95934ee97e08efd4a8626eff218fd7ab'};
 function readPin(pin, owner = root) {
   if (owner === root && equal(pin,m21ContentLock.base)) {
     const raw=readFileSync(path.join(root,pin.path));
-    if (raw.length===m21ContentLock.current.bytes && hash(raw)===m21ContentLock.current.sha256) pin=m21ContentLock.current;
+    const reviewed=[m21ContentLock.current,rsdkUnicodeLock].find(candidate=>raw.length===candidate.bytes && hash(raw)===candidate.sha256);
+    if (reviewed) pin=reviewed;
   }
   if (!pin || typeof pin.path !== 'string' || path.isAbsolute(pin.path) || pin.path.includes('\\')
     || pin.path.split('/').some(part => !part || part === '.' || part === '..')
