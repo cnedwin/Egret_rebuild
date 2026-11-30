@@ -16,6 +16,8 @@ typedef struct {
     int32_t operation, radius, dx, dy;
     uint32_t hasMatrix, hasGlow, inner, knockout, outline, glowRGB;
     float strength, alpha, matrix[20];
+    uint32_t hasMask;
+    float maskInverse[6], maskRect[4], logicalScale[2];
 } FilterParams;
 
 enum { Normal, Add, Multiply, Replace };
@@ -108,12 +110,14 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
 }
 
 - (void)filter:(FilterParams *)p radius:(int)radius operation:(int)op source:(id<MTLTexture>)source
-        spread:(id<MTLTexture>)spread encoder:(id<MTLRenderCommandEncoder>)encoder {
+        spread:(id<MTLTexture>)spread mask:(id<MTLTexture>)mask encoder:(id<MTLRenderCommandEncoder>)encoder {
     p->radius = radius;
     p->operation = op;
     [encoder setRenderPipelineState:op == Composite ? _composite : _filter];
     [encoder setFragmentTexture:source atIndex:0];
     [encoder setFragmentTexture:spread atIndex:1];
+    // A real texture is bound even for intermediate passes and unmasked groups.
+    [encoder setFragmentTexture:mask ?: source atIndex:2];
     [encoder setFragmentBytes:p length:sizeof(*p) atIndex:0];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 }
@@ -122,13 +126,14 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
            to:(id<MTLTexture>)target command:(id<MTLCommandBuffer>)command {
     id<MTLRenderCommandEncoder> encoder = begin(command,target,MTLLoadActionDontCare,(MTLClearColor){0});
     if (!encoder) return NO;
-    [self filter:p radius:radius operation:op source:source spread:source encoder:encoder];
+    [self filter:p radius:radius operation:op source:source spread:source mask:nil encoder:encoder];
     [encoder endEncoding];
     return YES;
 }
 
-- (id<MTLRenderCommandEncoder>)exitGroup:(const EgretEffect2D *)effect depth:(NSUInteger)depth
-                                  parent:(id<MTLTexture>)parent command:(id<MTLCommandBuffer>)command {
+- (id<MTLRenderCommandEncoder>)exitGroup:(const EgretEffect2D *)effect mask:(const EgretEffectMask2D *)mask
+                             maskTexture:(id<MTLTexture>)maskTexture logicalSize:(const float *)logicalSize
+                                   depth:(NSUInteger)depth parent:(id<MTLTexture>)parent command:(id<MTLCommandBuffer>)command {
     // After exit, the next deeper slot is free. Reuse it for each complete scratch pass.
     if (!effect->scissor[2] || !effect->scissor[3])
         return begin(command,parent,MTLLoadActionLoad,(MTLClearColor){0});
@@ -136,6 +141,13 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
         .hasGlow=effect->has_glow, .inner=effect->inner, .knockout=effect->knockout, .outline=effect->outline,
         .glowRGB=effect->glow_rgb, .strength=effect->strength, .alpha=effect->alpha};
     memcpy(p.matrix,effect->matrix,sizeof(p.matrix));
+    if(mask){
+        p.hasMask=1;
+        memcpy(p.maskInverse,mask->inverse,sizeof(p.maskInverse));
+        memcpy(p.maskRect,mask->rect,sizeof(p.maskRect));
+        p.logicalScale[0]=logicalSize[0]/parent.width;
+        p.logicalScale[1]=logicalSize[1]/parent.height;
+    }
     id<MTLTexture> source = _planes[depth], spread = source;
     if (effect->blur_radius[0] || effect->blur_radius[1]) {
         id<MTLTexture> scratch = _planes[depth+1];
@@ -151,12 +163,12 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
     id<MTLRenderCommandEncoder> encoder = begin(command,parent,MTLLoadActionLoad,(MTLClearColor){0});
     if (encoder) {
         [encoder setScissorRect:scissor(effect->scissor)];
-        [self filter:&p radius:effect->spread_radius[1] operation:Composite source:source spread:spread encoder:encoder];
+        [self filter:&p radius:effect->spread_radius[1] operation:Composite source:source spread:spread mask:maskTexture encoder:encoder];
     }
     return encoder;
 }
 
-- (BOOL)encode:(const EgretProjectFrame2D *)scene target:(id<MTLTexture>)target
+- (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     loadExistingColor:(BOOL)loadExistingColor
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error {
     if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
@@ -183,7 +195,11 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
             } else {
                 --depth;
                 id<MTLTexture> parent = depth ? _planes[depth-1] : target;
-                encoder = [self exitGroup:&scene->effects[draw->first] depth:depth parent:parent command:command];
+                const EgretEffectMask2D *mask=egret_frame2d_get_effect_mask(decoder,draw->first);
+                id<MTLTexture> maskTexture=mask?pages[@(mask->page)]:nil;
+                if(mask && !maskTexture)return fail(error,@"Missing resident effect mask page");
+                encoder = [self exitGroup:&scene->effects[draw->first] mask:mask maskTexture:maskTexture
+                              logicalSize:scene->logical_size depth:depth parent:parent command:command];
             }
             bindGeometry = YES;
             continue;

@@ -34,6 +34,10 @@ JNIEXPORT jint JNICALL METHOD(projectFrameVersion)(JNIEnv *env, jclass cls) {
     return (jint)egret_renderer_project_frame_version();
 }
 
+JNIEXPORT jint JNICALL METHOD(projectMaskVersionNative)(JNIEnv *env, jclass cls) {
+    return (jint)egret_renderer_project_mask_version();
+}
+
 JNIEXPORT jint JNICALL METHOD(portableWorldVersionNative)(JNIEnv *env, jclass cls) {
     return (jint)egret_renderer_portable_world_version();
 }

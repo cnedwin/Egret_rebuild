@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createImageData2D, Sprite} from '@egret/engine';
+import {createImageData2D, Sprite, Bitmap, createTexture, createAssetType, isTexture, createAssetRef} from '@egret/engine';
+import {Scene3D,createPerspectiveCamera3D} from '@egret/engine/world3d';
+import {createPortableWorld3D} from './portable-world3d.mjs';
 import {createPlayerProject} from './player-project.mjs';
 import {openEngineProject} from './portable-engine-project.mjs';
 import {createPortableScene} from './portable-scene.mjs';
@@ -104,4 +106,58 @@ test('engine projects consume the portable host authority and own cached raster 
     assert.equal(observed.usage.occupied,1);
     assert.equal(game.currentPages().length,1);
   } finally { await game.close(); }
+});
+
+test('a published mask-only resource is used in standalone and composable World3D HUD, with strict host admission', async()=>{
+  for(const world of [false,true])for(const enabled of [false,true]){
+    const uploaded=[],released=[],source=createImageData2D({width:2,height:2,pixels:Uint8Array.of(10,20,30,0,10,20,30,128,10,20,30,255,10,20,30,64)});
+    let updates=0,capabilities;
+    const game={width:16,height:16,async create({engine,scope,publishPage,capabilities:offered}){
+      capabilities=offered;
+      const type=createAssetType('portable-project-mask',isTexture);
+      engine.assets.register(type,{async load(){return createTexture(source);},dispose(t){t.dispose();}});
+      const mask=scope.use(new Bitmap(scope.use(await engine.assets.acquire(createAssetRef(type,'page')))));
+      const sprite=engine.stage.addChild(scope.use(new Sprite()));
+      sprite.graphics.beginFill(0xffffff).drawRect(0,0,8,8).endFill();
+      sprite.renderEffect={alphaMask:mask,maskRect:{x:0,y:0,width:8,height:8}};
+      const page=publishPage(37,source);
+      return {update(){updates++;},close(){page.release();}};
+    }};
+    const scene=createPortableScene({
+      upload(slot,w,h,payload){uploaded.push([slot,w,h,new Uint8Array(payload)[3]]);return true;},
+      release(slot){released.push(slot);return true;}
+    },async host=>{
+      assert.equal(host.sharedGameCapabilities.includes('ui.alphaMask'),enabled);
+      const project=await openEngineProject(game,host,{clock:()=>0,alphaMask:true,transparentStage:world});
+      if(!world)return project;
+      const scene=new Scene3D(),camera=createPerspectiveCamera3D({near:.1,far:10});
+      return {...project,world3D:createPortableWorld3D(()=>({scene,camera}),{
+        composableWorld3D:true,residentGeometry:true,streamGeometry:true
+      })};
+    },'MaskHost',{advanced2D:true,alphaMask:enabled,instancedWorld3D:true,mixedWorld3D:true,composableWorld3D:true});
+    try{
+      await scene.start();
+      assert.equal(capabilities.alphaMask,enabled);
+      assert.equal(scene.publish(),true);
+      assert.deepEqual(uploaded,[[37,2,2,0]]);
+      if(!enabled) {
+        assert.throws(()=>scene.frame(0,1,-1),/alpha mask/i);
+        continue;
+      }
+      const packet=new Uint8Array(scene.frame(0,1,-1));
+      const first=new DataView(packet.buffer);
+      const hud=world ? packet.subarray(packet.length-first.getUint32(8,true)) : packet;
+      const wire=new DataView(hud.buffer,hud.byteOffset,hud.byteLength);
+      assert.equal(wire.getUint32(0,true),0x36524745);
+      assert.equal(wire.getUint32(28,true),8);
+      assert.equal(wire.getUint32(48,true),37);
+      if(world){
+        const restored=new Uint8Array(scene.recoverWorldFrame(1,0));
+        assert.deepEqual(restored.subarray(restored.length-hud.length),hud);
+      }
+      assert.equal(updates,1);
+      assert.equal(scene.publish(),true,'new epoch republishes even a mask-only page');
+      assert.deepEqual(uploaded,[[37,2,2,0],[37,2,2,0]]);
+    }finally{await scene.close();}
+  }
 });

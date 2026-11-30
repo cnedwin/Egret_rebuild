@@ -2,7 +2,7 @@
 import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
-const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','images','world3d',
+const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.alphaMask','images','world3d',
   'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
@@ -46,7 +46,8 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile) {
     nativeWorldVersion: android ? 10 : 0,
     instancingVersion:1,
     mixedMaterialsVersion:1,
-    composableVersion:1
+    composableVersion:1,
+    projectMaskVersion:1
   };
   const available = [...shared];
   if (android || harmony) available.push('ui.text','host.textEditor');

@@ -87,6 +87,7 @@ mod tests {
             matrix: None,
             blur,
             glow: None,
+            mask: None,
         }
     }
     #[test]

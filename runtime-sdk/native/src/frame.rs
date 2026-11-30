@@ -6,6 +6,10 @@ mod indexed;
 #[no_mangle]
 pub extern "C" fn egret_renderer_project_frame_version() -> u32 { 6 }
 
+/// Independent EGR6 alpha mask extension, not a new general packet version.
+#[no_mangle]
+pub extern "C" fn egret_renderer_project_mask_version() -> u32 { 1 }
+
 pub(crate) const HEADER_BYTES: usize = 24;
 pub(crate) const QUAD_BYTES: usize = 48;
 const PROJECT_QUAD_BYTES: usize = 64;
@@ -112,11 +116,20 @@ pub(crate) struct ProjectGlow {
 }
 
 #[derive(Debug)]
+/// The whole live page is sampled by inverse logical-stage coordinates.
+#[derive(Clone, Copy)]
+pub(crate) struct ProjectMask {
+    pub page: usize,
+    pub inverse: [f32; 6],
+    pub rect: [f32; 4],
+}
+
 pub(crate) struct ProjectEffect {
     pub clip: [f32; 4],
     pub matrix: Option<[f32; 20]>,
     pub blur: f32,
     pub glow: Option<ProjectGlow>,
+    pub mask: Option<ProjectMask>,
 }
 
 /// Kernels use physical texels, with offsets measured from the top left of the stage.

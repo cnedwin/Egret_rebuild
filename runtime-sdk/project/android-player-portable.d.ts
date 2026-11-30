@@ -140,6 +140,8 @@ declare module '@egret/native-engine-project' {
       state?:(value:unknown)=>void;
       clock?:()=>number;
       subtreeEffects?:boolean;
+      /** Independent native alpha mask capability, inferred from the host by default. */
+      alphaMask?:boolean;
       /** Render a premultiplied HUD over a separately composed World3D view. */
       transparentStage?:boolean;
     }>

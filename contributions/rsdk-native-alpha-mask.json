@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/alpha-mask-ui/game.mjs",
+      "originRole": "First-party shared game inventory fixture using original procedural alpha textures and explicit node/page ownership, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/alpha-mask-ui/main.mjs",
+      "originRole": "First-party Android shared game entry for the native UI alpha mask fixture, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/alpha-mask-ui/project.json",
+      "originRole": "First-party portable example build manifest, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/alpha-mask-ui/index.html",
+      "originRole": "First-party minimal game bundle entry, Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/mask-metal-fixtures.mjs",
+      "originRole": "First-party shared-display capture and analytical mask pixels for native backend verification; no external assets, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "verification/devices/rsdk-native-alpha-mask-20261130.json",
+      "originRole": "Sanitized actual Windows/Fold7 mask evidence and Harmony build boundaries."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-alpha-mask.md",
+      "originRole": "First-party English native alpha mask reference; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-alpha-mask.md",
+      "originRole": "First-party Chinese native alpha mask reference; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-alpha-mask.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-alpha-mask.md"
+    }
+  ]
+}

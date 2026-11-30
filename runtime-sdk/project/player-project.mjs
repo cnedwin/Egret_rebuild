@@ -13,7 +13,9 @@ import { createPlayerStorage } from './player-storage.mjs';
 export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld)} = {}) {
   // Ask the installed native library once. Older player archives have no probe.
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
-  const capabilities = Object.freeze({ subtreeEffects: Number.isInteger(version) && version >= 6 });
+  const maskVersion = typeof native.projectMaskVersion === 'function' ? native.projectMaskVersion() : 0;
+  const subtreeEffects = Number.isInteger(version) && version >= 6;
+  const capabilities = Object.freeze({ subtreeEffects, alphaMask:subtreeEffects && Number.isInteger(maskVersion) && maskVersion>=1 });
   const encoder = createCapturedProjectEncoder(capabilities);
   const pageIds = new Map();
   const resident = new Map();

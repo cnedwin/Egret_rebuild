@@ -1,0 +1,1255 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-30",
+  "baseR1": "b0f6d374",
+  "scope": "R3 transformed resident alpha mask with filter and 3D HUD, not full UI/IME parity",
+  "nativeWindows": {
+    "scope": "Actual RTX5090 Windows ANGLE D3D11 GLES3 alpha-mask fixture; not a mobile/power claim.",
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "independentMaskCapability": 1,
+    "frames": [
+      {
+        "name": "effect-mask-basic",
+        "pixelSha256": "f777b6031eb25a0d9cb89f3a69d4e4260f9dc6e2dabc183824a5f81eaec1fc18",
+        "probes": [
+          {
+            "x": 0,
+            "y": 0,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 2,
+            "y": 2,
+            "actual": [
+              255,
+              255,
+              255,
+              255
+            ],
+            "expected": [
+              255,
+              255,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "actual": [
+              188,
+              188,
+              188,
+              255
+            ],
+            "expected": [
+              188,
+              188,
+              188,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 2,
+            "y": 4,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "actual": [
+              137,
+              137,
+              137,
+              255
+            ],
+            "expected": [
+              137,
+              137,
+              137,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 6,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          }
+        ],
+        "packetBytes": 164,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 0,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 0,
+        "instanceDraws": 0,
+        "worldTriangles": 0,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "effect-mask-after-matrix",
+        "pixelSha256": "2fc0a2c3a0918bf5c381d462b087c88c0d90a6889c13691aebdd74745f61c96d",
+        "probes": [
+          {
+            "x": 0,
+            "y": 0,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 2,
+            "y": 2,
+            "actual": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              255,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "actual": [
+              188,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              188,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 2,
+            "y": 4,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "actual": [
+              137,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              137,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 6,
+            "y": 4,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          }
+        ],
+        "packetBytes": 244,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 0,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 0,
+        "instanceDraws": 0,
+        "worldTriangles": 0,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "effect-mask-rotated",
+        "pixelSha256": "7d80455a65798890334d3a120b94cd13b130a072bcda8def83be37ef97998f3d",
+        "probes": [
+          {
+            "x": 11,
+            "y": 2,
+            "actual": [
+              255,
+              255,
+              255,
+              255
+            ],
+            "expected": [
+              255,
+              255,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 11,
+            "y": 4,
+            "actual": [
+              188,
+              188,
+              188,
+              255
+            ],
+            "expected": [
+              188,
+              188,
+              188,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 7,
+            "y": 2,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 7,
+            "y": 4,
+            "actual": [
+              137,
+              137,
+              137,
+              255
+            ],
+            "expected": [
+              137,
+              137,
+              137,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 12,
+            "y": 4,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 3,
+            "y": 4,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          }
+        ],
+        "packetBytes": 164,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 0,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 0,
+        "instanceDraws": 0,
+        "worldTriangles": 0,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "effect-mask-after-blur",
+        "pixelSha256": "9e1d65ccd9a195a1a27c1195a9f28ffd9aacaddb89f955331cc8017635103860",
+        "probes": [
+          {
+            "x": 3,
+            "y": 3,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 2,
+            "actual": [
+              93,
+              93,
+              93,
+              255
+            ],
+            "expected": [
+              94,
+              94,
+              94,
+              255
+            ],
+            "maxError": 1,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 3,
+            "actual": [
+              93,
+              93,
+              93,
+              255
+            ],
+            "expected": [
+              94,
+              94,
+              94,
+              255
+            ],
+            "maxError": 1,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 4,
+            "actual": [
+              93,
+              93,
+              93,
+              255
+            ],
+            "expected": [
+              94,
+              94,
+              94,
+              255
+            ],
+            "maxError": 1,
+            "tolerance": 2
+          },
+          {
+            "x": 5,
+            "y": 3,
+            "actual": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              0,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          }
+        ],
+        "packetBytes": 168,
+        "geometryBatchBytes": 0,
+        "geometryBytes": 0,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 0,
+        "instanceDraws": 0,
+        "worldTriangles": 0,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "effect-mask-world",
+        "pixelSha256": "f5c4725185ff321709b0f578a872befc57d1704b071dfa2c295dae246e047b39",
+        "probes": [
+          {
+            "x": 0,
+            "y": 0,
+            "actual": [
+              255,
+              255,
+              255,
+              255
+            ],
+            "expected": [
+              255,
+              255,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "actual": [
+              188,
+              188,
+              255,
+              255
+            ],
+            "expected": [
+              188,
+              188,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 0,
+            "y": 2,
+            "actual": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 2,
+            "y": 2,
+            "actual": [
+              137,
+              137,
+              255,
+              255
+            ],
+            "expected": [
+              137,
+              137,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "actual": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          },
+          {
+            "x": 0,
+            "y": 4,
+            "actual": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "expected": [
+              0,
+              0,
+              255,
+              255
+            ],
+            "maxError": 0,
+            "tolerance": 2
+          }
+        ],
+        "packetBytes": 480,
+        "geometryBatchBytes": 332,
+        "geometryBytes": 296,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 1,
+        "instanceDraws": 0,
+        "worldTriangles": 2,
+        "instanceTriangles": 0
+      }
+    ],
+    "probeCount": 30,
+    "missingMaskRefused": true,
+    "slotReplacementAndRelease": true,
+    "restoredWorld": {
+      "pixelSha256": "f5c4725185ff321709b0f578a872befc57d1704b071dfa2c295dae246e047b39",
+      "packetBytes": 480,
+      "geometryBatchBytes": 332,
+      "geometryBytes": 296,
+      "instanceBytes": 0,
+      "uploadBytes": 0,
+      "gpuCopyBytes": 0,
+      "worldDraws": 1,
+      "instanceDraws": 0,
+      "worldTriangles": 2,
+      "instanceTriangles": 0
+    },
+    "retiredWorld": true,
+    "identity": {
+      "sourceFiles": [
+        {
+          "path": "runtime-sdk/native/src/frame.rs",
+          "bytes": 29375,
+          "sha256": "9400786e90ad778e3c5189df272736c909185048277338c56c545126b452a89e"
+        },
+        {
+          "path": "runtime-sdk/native/src/gl.rs",
+          "bytes": 7004,
+          "sha256": "29242c2c1a210ae62f617b309780f051c15ba1ecb5e91d5fc8b77c3d09409cf1"
+        },
+        {
+          "path": "runtime-sdk/native/src/gles.rs",
+          "bytes": 27420,
+          "sha256": "70ba88376ccfbd36e03be1488be2b335c07f75a15da8cfe3eb5429974dbef9f6"
+        },
+        {
+          "path": "runtime-sdk/native/src/project_color.rs",
+          "bytes": 1907,
+          "sha256": "31b30d73b136b6b34a6ce33878ec2b7843b57a9f8af0c2cc7a27315642436afa"
+        },
+        {
+          "path": "runtime-sdk/native/src/project_target_budget.rs",
+          "bytes": 5518,
+          "sha256": "63a0a2c325c47f0c8ccc913cc2039a2b08907086a779b627e7fe2370543852f7"
+        },
+        {
+          "path": "runtime-sdk/native/src/project_gles.rs",
+          "bytes": 12184,
+          "sha256": "2564886873cc6b6c9613900b9518aa0c496bdbc036648f8d8f22b1c8a51a8b5c"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_frame.rs",
+          "bytes": 73509,
+          "sha256": "5599b5accb4d362e4fe38c1f15be1c92baa9b4b63e9320690f273b76386bbc8d"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_shader.rs",
+          "bytes": 17157,
+          "sha256": "8f1bfbad5cc761686525574dfa8978ec4e965dea425f0e60823f2b2fd6cb9ebc"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_gles.rs",
+          "bytes": 36392,
+          "sha256": "098709b25ed6edfb82156ebafcfc73a7cbc6e9ecaf848c81571ac7c057cd0c04"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_standard.vert",
+          "bytes": 2051,
+          "sha256": "f9da83f1e780bd54091761ad03f4bd1406e36d82f0ba79a34a4c7f4292f1367e"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_standard.frag",
+          "bytes": 7316,
+          "sha256": "2480edc177ba590f7b964d58c8368ee8797908c53d8f2a0a50a4098f35e60563"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_instance_upload.rs",
+          "bytes": 2430,
+          "sha256": "17e8eabfa36028220f61e38aca255f6334312989c9e55899d31ad92dbec95dad"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_shadow.rs",
+          "bytes": 7589,
+          "sha256": "e3dce7063a8dfa4ac8f3248fb0f97cbc0d6ef48d81dce48959e1cfe95f6a5b7e"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_reflection_target.rs",
+          "bytes": 3809,
+          "sha256": "a4a7a15424c19552af2dae608dcf05e37f8f120f7eb3e60d1081269bb360b5b7"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_lighting.rs",
+          "bytes": 3282,
+          "sha256": "6016ac7bfe3ea0d111224c809f70e74e5215cb3ccfbc502138b7bc2da86714c5"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_reflection.rs",
+          "bytes": 8694,
+          "sha256": "135cd6a05c6eb336b88ac0a8e7bb11ad4256276151078ced210bb4776c0b09f3"
+        },
+        {
+          "path": "runtime-sdk/native/src/world_ffi.rs",
+          "bytes": 41910,
+          "sha256": "c7d240eda98ddc86fbbd6920e641db860a492a655acdbbc6cd2757a236a2dfa0"
+        },
+        {
+          "path": "runtime-sdk/native/include/egret_runtime.h",
+          "bytes": 6727,
+          "sha256": "2a946a6a448d5e8657b53a5724067cbe6d0ea2bc82302ae9fecbe64c9f7aa66d"
+        },
+        {
+          "path": "runtime-sdk/native/include/egret_world3d.h",
+          "bytes": 7289,
+          "sha256": "0ef0a1c017ef6e96eacbc3d0e69ff3870ddef5f3a7097bb0e46ded27f4c29576"
+        },
+        {
+          "path": "runtime-sdk/ios/mixed-metal-fixtures.mjs",
+          "bytes": 6339,
+          "sha256": "1736f3ab1c1822f860429828838e955e27f599ada9015b976f84a3ac2b4f17f5"
+        }
+      ],
+      "fixtureSourceSha256": "63ce10daf98e92fa7ba99a5171bd91a9cd3a23e17c76d9de6c4da9bd368dd603",
+      "fixtures": [
+        {
+          "file": "effect-mask-after-blur.bin",
+          "bytes": 168,
+          "sha256": "f7a2fc6cb2ca686fa1bf8101944519e1b3007eb43487878d9e498e9cfcb2b5da"
+        },
+        {
+          "file": "effect-mask-after-matrix.bin",
+          "bytes": 244,
+          "sha256": "5841067ec72922fa3d8dfd19af6b6ee470790c26eb92f67ab30e9bf34b25c7a6"
+        },
+        {
+          "file": "effect-mask-basic.bin",
+          "bytes": 164,
+          "sha256": "a6f6e924e4c0a920a66f452e44e17077fd6bb57fc6b2d1dd3ba1a4c2000824c4"
+        },
+        {
+          "file": "effect-mask-blur.rgba",
+          "bytes": 8,
+          "sha256": "14982706f32cb99e3cd65bb8e7b04a88fca61cbefa7741e72f232fe39259fd1b"
+        },
+        {
+          "file": "effect-mask-empty.rgba",
+          "bytes": 16,
+          "sha256": "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb"
+        },
+        {
+          "file": "effect-mask-rotated.bin",
+          "bytes": 164,
+          "sha256": "ac4254a409a4483cee8b9bf0fec61e5cd479592ec91ebd790c5d93052f6f4477"
+        },
+        {
+          "file": "effect-mask-world.batch0",
+          "bytes": 332,
+          "sha256": "fe9237979f6b209f00c49434769795898174510185d6e445aab4d92a6daaa4d3"
+        },
+        {
+          "file": "effect-mask-world.bin",
+          "bytes": 480,
+          "sha256": "2785ad733a305a2a94b810cc579391620bd1d3cf0071b7cd0ff7be961bcc68b5"
+        },
+        {
+          "file": "effect-mask-world.recover.batch0",
+          "bytes": 332,
+          "sha256": "fe9237979f6b209f00c49434769795898174510185d6e445aab4d92a6daaa4d3"
+        },
+        {
+          "file": "effect-mask-world.recover.bin",
+          "bytes": 480,
+          "sha256": "2785ad733a305a2a94b810cc579391620bd1d3cf0071b7cd0ff7be961bcc68b5"
+        },
+        {
+          "file": "effect-mask.rgba",
+          "bytes": 16,
+          "sha256": "73b68e82f4d3a8179381e81ed24bf6bb8129da506291c1a21ea05e6768eef9c4"
+        },
+        {
+          "file": "effect-masks.json",
+          "bytes": 1163,
+          "sha256": "0c246fcc19b6f780a2d87a645cc0d5311672d883caa001a65a455a44b23bc4ac"
+        }
+      ],
+      "dll": {
+        "bytes": 5405119,
+        "sha256": "7eeae138a91bb624928a8965c5415d2db8b5cd5a8e015d9255d0281206243a19"
+      }
+    }
+  },
+  "desktopBrowser": {
+    "browser": "Chrome/157.0.8103.6",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+    "priorRefusals": [
+      [
+        {
+          "backend": "webgl2",
+          "error": "Error: EgretError: WEBGL2_FRAME_INVALID: The frame given to the WebGL2 Host is not valid. Cause: RangeError: Shared effect limits or geometry are unsupported: effects are off: make the Host with `effects: true`"
+        },
+        {
+          "backend": "webgpu",
+          "error": "Error: EgretError: WEBGPU_FRAME_INVALID: The frame given to the WebGPU Host is not valid. Cause: RangeError: Shared effect limits or geometry are unsupported: effects are off: make the Host with `effects: true`"
+        }
+      ],
+      [
+        {
+          "backend": "webgl2",
+          "error": "Error: EgretError: WEBGL2_FRAME_INVALID: The frame given to the WebGL2 Host is not valid. Cause: RangeError: Shared effect limits or geometry are unsupported: effects are off: make the Host with `effects: true`"
+        },
+        {
+          "backend": "webgpu",
+          "error": "Error: EgretError: WEBGPU_FRAME_INVALID: The frame given to the WebGPU Host is not valid. Cause: RangeError: Shared effect limits or geometry are unsupported: effects are off: make the Host with `effects: true`"
+        }
+      ]
+    ],
+    "repair": "Reference browser host selects public enableEffects flag when ui.alphaMask is declared.",
+    "backends": [
+      {
+        "backend": "webgl2",
+        "status": "passed",
+        "swap": {
+          "pixels": 288400,
+          "different": 64724,
+          "max": 152,
+          "mean": 11.31985783633842
+        },
+        "tilt": {
+          "pixels": 288400,
+          "different": 90294,
+          "max": 192,
+          "mean": 21.12746879334258
+        },
+        "restored": {
+          "pixels": 288400,
+          "different": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "frames": [
+          {
+            "name": "initial",
+            "state": {
+              "mode": 0,
+              "tilted": false,
+              "replacements": 0,
+              "staleReleased": false
+            },
+            "pixelSha256": "3f08a1e0870f53eb0f345a7832d54a6e779462570518c43d9503460b4609b6dc"
+          },
+          {
+            "name": "swap",
+            "state": {
+              "mode": 1,
+              "tilted": false,
+              "replacements": 1,
+              "staleReleased": false
+            },
+            "pixelSha256": "72c33f7c4bff64defebfe5f6c626d69300d4c32a2b0d82284a5a509669ca7412"
+          },
+          {
+            "name": "tilt",
+            "state": {
+              "mode": 1,
+              "tilted": true,
+              "replacements": 1,
+              "staleReleased": false
+            },
+            "pixelSha256": "95376140bb0cd4ab4c04e17d45f6c0c2e12e5ab66d55072f75ab3ae4428d307d"
+          },
+          {
+            "name": "untilt",
+            "state": {
+              "mode": 1,
+              "tilted": false,
+              "replacements": 1,
+              "staleReleased": false
+            },
+            "pixelSha256": "72c33f7c4bff64defebfe5f6c626d69300d4c32a2b0d82284a5a509669ca7412"
+          },
+          {
+            "name": "restored",
+            "state": {
+              "mode": 0,
+              "tilted": false,
+              "replacements": 2,
+              "staleReleased": false
+            },
+            "pixelSha256": "3f08a1e0870f53eb0f345a7832d54a6e779462570518c43d9503460b4609b6dc"
+          }
+        ]
+      },
+      {
+        "backend": "webgpu",
+        "status": "passed",
+        "swap": {
+          "pixels": 288400,
+          "different": 64724,
+          "max": 152,
+          "mean": 11.31992718446602
+        },
+        "tilt": {
+          "pixels": 288400,
+          "different": 90294,
+          "max": 192,
+          "mean": 21.12751040221914
+        },
+        "restored": {
+          "pixels": 288400,
+          "different": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "frames": [
+          {
+            "name": "initial",
+            "state": {
+              "mode": 0,
+              "tilted": false,
+              "replacements": 0,
+              "staleReleased": false
+            },
+            "pixelSha256": "a76781d04ac796c1404c11cec1fb6c2e47839ba337cb8d4b0aa5388454fd1f73"
+          },
+          {
+            "name": "swap",
+            "state": {
+              "mode": 1,
+              "tilted": false,
+              "replacements": 1,
+              "staleReleased": false
+            },
+            "pixelSha256": "7d3dfa530d506068f6e852ae2cc5dd60f7350e14dc8e1807c07b4f7028a27464"
+          },
+          {
+            "name": "tilt",
+            "state": {
+              "mode": 1,
+              "tilted": true,
+              "replacements": 1,
+              "staleReleased": false
+            },
+            "pixelSha256": "1d294999ff21348fe35d41cf3d7073c4ee171ebfa7528955898d4e6865a92efe"
+          },
+          {
+            "name": "untilt",
+            "state": {
+              "mode": 1,
+              "tilted": false,
+              "replacements": 1,
+              "staleReleased": false
+            },
+            "pixelSha256": "7d3dfa530d506068f6e852ae2cc5dd60f7350e14dc8e1807c07b4f7028a27464"
+          },
+          {
+            "name": "restored",
+            "state": {
+              "mode": 0,
+              "tilted": false,
+              "replacements": 2,
+              "staleReleased": false
+            },
+            "pixelSha256": "a76781d04ac796c1404c11cec1fb6c2e47839ba337cb8d4b0aa5388454fd1f73"
+          }
+        ]
+      }
+    ]
+  },
+  "fold7": {
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true
+    },
+    "artifact": {
+      "bytes": 64412303,
+      "sha256": "fc914f96021be5c46a7f9d401410b15a38d0106dc069ddf1664a04a856021e6f"
+    },
+    "aar": {
+      "bytes": 17674805,
+      "sha256": "161a951cefa7bc3f25af612806d2df776fd83f4bae5f62e25e6d109ce4450c26"
+    },
+    "script": {
+      "bytes": 310871,
+      "sha256": "96deeed938686348daca113581493678b14dcdaf1b1f31fdc54978bd83251570"
+    },
+    "health": [
+      {
+        "awake": true,
+        "restricted": false,
+        "keyguard": false,
+        "credentialLocked": false,
+        "stayOn": "15"
+      },
+      {
+        "awake": true,
+        "restricted": false,
+        "keyguard": false,
+        "credentialLocked": false,
+        "stayOn": "15"
+      }
+    ],
+    "pixelChecks": {
+      "swap": {
+        "pixels": 1270080,
+        "different": 274428,
+        "max": 168,
+        "mean": 11.901190476190477
+      },
+      "tilt": {
+        "pixels": 1270080,
+        "different": 372979,
+        "max": 209,
+        "mean": 22.65713892038297
+      },
+      "recovery": {
+        "pixels": 1270080,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "restored": {
+        "pixels": 1270080,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "reopen": {
+        "pixels": 1270080,
+        "different": 0,
+        "max": 0,
+        "mean": 0
+      }
+    },
+    "contexts": 2,
+    "timingScope": "180 samples after 30 warmup, short functional smoke",
+    "cases": [
+      {
+        "name": "initial",
+        "state": {
+          "mode": 0,
+          "tilted": false,
+          "replacements": 0,
+          "staleReleased": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9868,
+          "dispatchToEnqueueUs": 1727,
+          "enqueueToCallbackUs": 807,
+          "generationUs": 1241,
+          "copyUs": 39
+        },
+        "processPssKb": 168110,
+        "pixelSha256": "003ad6c15c642f2783135741e5459d47432b47720b6ddfcf342c43990041012a"
+      },
+      {
+        "name": "swap",
+        "state": {
+          "mode": 1,
+          "tilted": false,
+          "replacements": 1,
+          "staleReleased": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9845,
+          "dispatchToEnqueueUs": 1601,
+          "enqueueToCallbackUs": 842,
+          "generationUs": 1251,
+          "copyUs": 39
+        },
+        "processPssKb": 169892,
+        "pixelSha256": "acbd7b86459828ce05653b1e96aaa84fdd2805168a7550b61435f829087d56ad"
+      },
+      {
+        "name": "tilt",
+        "state": {
+          "mode": 1,
+          "tilted": true,
+          "replacements": 1,
+          "staleReleased": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9382,
+          "dispatchToEnqueueUs": 1472,
+          "enqueueToCallbackUs": 913,
+          "generationUs": 1054,
+          "copyUs": 36
+        },
+        "processPssKb": 176704,
+        "pixelSha256": "949ae21b50721b62349691e9b31ca5425181605c3237ba56f260a34674c3575f"
+      },
+      {
+        "name": "untilt",
+        "state": {
+          "mode": 1,
+          "tilted": false,
+          "replacements": 1,
+          "staleReleased": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9276,
+          "dispatchToEnqueueUs": 1206,
+          "enqueueToCallbackUs": 932,
+          "generationUs": 865,
+          "copyUs": 34
+        },
+        "processPssKb": 183515,
+        "pixelSha256": "acbd7b86459828ce05653b1e96aaa84fdd2805168a7550b61435f829087d56ad"
+      },
+      {
+        "name": "return-initial",
+        "state": {
+          "mode": 0,
+          "tilted": false,
+          "replacements": 2,
+          "staleReleased": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 9520,
+          "dispatchToEnqueueUs": 1185,
+          "enqueueToCallbackUs": 901,
+          "generationUs": 865,
+          "copyUs": 36
+        },
+        "processPssKb": 182596,
+        "pixelSha256": "003ad6c15c642f2783135741e5459d47432b47720b6ddfcf342c43990041012a"
+      },
+      {
+        "name": "reopened",
+        "state": {
+          "mode": 0,
+          "tilted": false,
+          "replacements": 0,
+          "staleReleased": false
+        },
+        "frameTimingP95Us": {
+          "submittedIntervalUs": 8740,
+          "dispatchToEnqueueUs": 836,
+          "enqueueToCallbackUs": 454,
+          "generationUs": 585,
+          "copyUs": 21
+        },
+        "processPssKb": 158664,
+        "pixelSha256": "003ad6c15c642f2783135741e5459d47432b47720b6ddfcf342c43990041012a"
+      }
+    ]
+  },
+  "harmony": {
+    "buildExitCode": 0,
+    "artifact": {
+      "bytes": 3255008,
+      "sha256": "c405e52f38af42d6dc039f62eddd3a4259d5596852522e5d00592ace90200c4c",
+      "native": {
+        "entry": "libs/arm64-v8a/libegret_runtime.so",
+        "bytes": 1622304,
+        "class": "ELF64",
+        "machine": 183
+      }
+    },
+    "copiedSources": [
+      {
+        "source": "runtime-sdk/native/src/frame.rs",
+        "generated": "native-rust/src/frame.rs",
+        "sha256": "9400786e90ad778e3c5189df272736c909185048277338c56c545126b452a89e",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/project_gles.rs",
+        "generated": "native-rust/src/project_gles.rs",
+        "sha256": "2564886873cc6b6c9613900b9518aa0c496bdbc036648f8d8f22b1c8a51a8b5c",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/project_effects.rs",
+        "generated": "native-rust/src/project_effects.rs",
+        "sha256": "6e665bd4a711193e185664cebe856f5e369f30805768fa93b6c3ed9cc11c4014",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/project_effect.frag",
+        "generated": "native-rust/src/project_effect.frag",
+        "sha256": "356f5111506fbb93d78b6b5d7003aca44edfa03a1536b1b7a31b6d32c91e0ab3",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/gles.rs",
+        "generated": "native-rust/src/gles.rs",
+        "sha256": "70ba88376ccfbd36e03be1488be2b335c07f75a15da8cfe3eb5429974dbef9f6",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/src/project_target_budget.rs",
+        "generated": "native-rust/src/project_target_budget.rs",
+        "sha256": "63a0a2c325c47f0c8ccc913cc2039a2b08907086a779b627e7fe2370543852f7",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/native/include/egret_runtime.h",
+        "generated": "native-rust/include/egret_runtime.h",
+        "sha256": "2a946a6a448d5e8657b53a5724067cbe6d0ea2bc82302ae9fecbe64c9f7aa66d",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp",
+        "generated": "entry/src/main/cpp/RuntimeHost.cpp",
+        "sha256": "c5fae580361673fc221fdf5992555f2392699081328520c1d3f99dc1cb2d1696",
+        "match": true
+      },
+      {
+        "source": "runtime-sdk/harmonyos/project/entry/src/main/cpp/JsScene.cpp",
+        "generated": "entry/src/main/cpp/JsScene.cpp",
+        "sha256": "c1fd76c6e7a1b64193c8eb49d62deb2b6fd337df90108b71e680176c1aa64df6",
+        "match": true
+      }
+    ],
+    "scope": "Unsigned ARM64 HAP; no installation."
+  },
+  "limitations": [
+    "No physical Apple/Harmony results",
+    "No full R3 or performance superiority claim"
+  ]
+}
