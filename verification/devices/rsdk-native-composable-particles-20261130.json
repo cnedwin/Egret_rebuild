@@ -422,5 +422,10 @@
   },
   "remaining": [
     "Physical Android, iPhone and HarmonyOS acceptance is not supplied by this desktop record. Metal native fixture is defined and pending hosted Apple CI. Browser comparison and sustained performance are not claimed."
-  ]
+  ],
+  "appleFirstAttempt": {
+    "job": "https://github.com/cnedwin/Egret_rebuild/actions/runs/46390942226/job/141752936254",
+    "status": "failed before particle drawing",
+    "reason": "Fixture appended .bin as a path extension including the leading dot; Foundation requested a missing name..bin and did not return a render error. Corrected both initial and recovery filename lookups; actual GPU retest pending."
+  }
 }

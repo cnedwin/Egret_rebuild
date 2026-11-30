@@ -454,7 +454,7 @@ static BOOL checkComposableParticles(NSString *dir,id<MTLDevice> device) {
     size_t tested=0;
     for(NSDictionary *test in cases) {
         NSString *name=test[@"name"];
-        NSData *packet=load(dir,[name stringByAppendingPathExtension:@".bin"]);
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
         if(!packet||!stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error)||
             ![frame draw:packet target:target drawable:nil error:&error]){
             NSLog(@"%@ particle case failed: %@",name,error);return NO;
@@ -478,7 +478,7 @@ static BOOL checkComposableParticles(NSString *dir,id<MTLDevice> device) {
             int64_t tick=frame.confirmedFrameId;[frame releasePages];
             NSString *full=[name stringByAppendingString:@".recover"];
             if(!stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error)||
-                ![frame draw:load(dir,[full stringByAppendingPathExtension:@".bin"]) target:target drawable:nil error:&error]||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error]||
                 frame.confirmedFrameId!=tick||![actual isEqual:[frame readback:target]])return NO;
         }
     }
