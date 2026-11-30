@@ -88,12 +88,16 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> 
 
 - (void)releaseTargets { [_planes removeAllObjects]; }
 
-- (BOOL)preparePlanes:(NSUInteger)count target:(id<MTLTexture>)target error:(NSError **)error {
-    // The Rust admission budget covers the drawable, all simultaneous groups and filter scratch.
-    // Commands retain referenced attachments; a later frame may reuse them on this ordered queue.
+- (void)trimPlanes:(NSUInteger)count target:(id<MTLTexture>)target {
+    // Trim the CPU-owned cache before the world acquires any new targets.
+    // Earlier submitted command buffers retain their own attachments in flight.
     id<MTLTexture> first = _planes.firstObject;
     if (first && (first.width != target.width || first.height != target.height)) [self releaseTargets];
     while (_planes.count > count) [_planes removeLastObject];
+}
+
+- (BOOL)preparePlanes:(NSUInteger)count target:(id<MTLTexture>)target error:(NSError **)error {
+    [self trimPlanes:count target:target];
     if (_planes.count == count) return YES;
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
         width:target.width height:target.height mipmapped:NO];

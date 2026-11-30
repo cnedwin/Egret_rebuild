@@ -36,7 +36,7 @@ for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composabl
 // every native kit; the pinned original game and its assets remain caller inputs.
 for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
   common.add('runtime-sdk/examples/shared-game/' + file);
-for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-shared-game-entry.md',
+for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-composable-reflection.md','rsdk-shared-game-entry.md',
   'android-project-player.md', 'native-portable-project.md', 'runtime-sdk-harmonyos.md'])
   common.add('knowledge-base/' + language + '/docs/' + file);
 // The campaign adapter reads the original game's checkout at build time.

@@ -10,4 +10,5 @@
     loadExistingColor:(BOOL)loadExistingColor
        command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
 - (void)releaseTargets;
+- (void)trimPlanes:(NSUInteger)count target:(id<MTLTexture>)target;
 @end

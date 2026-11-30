@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-composable-reflection.md",
+      "originRole": "First-party bounded reflection contract and scoped Windows RTX evidence; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-composable-reflection.md",
+      "originRole": "First-party Chinese bounded reflection contract and scoped Windows RTX evidence; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-composable-reflection.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-composable-reflection.md"
+    }
+  ]
+}

@@ -250,28 +250,30 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableReflection = false } = {}) {
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
     reject('composable shadows require the direct lighting lane');
   if (typeof composablePbrMaps!=='boolean' || (composablePbrMaps && !composable))
     reject('composable PBR maps require the composable frame');
-  if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || allowReflection))
+  if (typeof composableReflection!=='boolean' || (composableReflection && (!composable||!allowReflection)))
+    reject('composable reflection requires its own admitted lane');
+  if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || (allowReflection&&!composableReflection)))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
   // A distinct wire profile lets old native decoders keep E3D9 opaque-only.
   if (mixed && (advancedStream || portableSkin || customRegistry || allowReflection || !allowStreaming))
     reject('mixed materials require the simple rigid streamed profile without advanced lighting or effects');
-  if (allowInstancing && (!allowStreaming || customRegistry || allowReflection))
+  if (allowInstancing && (!allowStreaming || customRegistry || (allowReflection&&!composableReflection)))
     reject('instancing requires its explicit streamed profile without custom fragments or planar reflection');
   if (!composable && !mixed && allowTransparent && (!advancedStream || !allowStreaming || portableSkin))
     reject('transparent materials require the advanced streamed profile');
   if (customRegistry && (!advancedStream || !allowStreaming || portableSkin))
     reject('custom fragment materials require the advanced streamed profile');
-  if (allowReflection && (!advancedStream || !allowStreaming || portableSkin)) reject('planar reflection requires the advanced streamed profile');
-  const reflectionPlanner=allowReflection ? createWorldReflectionPlanner() : undefined;
-  const effectProfile=Boolean(customRegistry || allowReflection);
+  if (allowReflection && !composableReflection && (!advancedStream || !allowStreaming || portableSkin)) reject('planar reflection requires the advanced streamed profile');
+  const reflectionPlanner=allowReflection ? createWorldReflectionPlanner({composable:composableReflection}) : undefined;
+  const effectProfile=!composable&&Boolean(customRegistry || allowReflection);
   const catalog=customRegistry?.catalog();
   const instances=allowInstancing ? createInstancePlanner() : undefined;
   const streamFormat=composable ? COMPOSABLE_MAGIC : allowInstancing ? (mixed ? MIXED_MAGIC : INSTANCE_MAGIC) : STREAM_MAGIC;
@@ -355,6 +357,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
 
     // Source bytes are carried only when the host has not confirmed this catalog.
     // Recovery keeps the original tick's uniform bytes but restores the full catalog.
+    const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages) : undefined;
     let recoveryAux;
     if (effectProfile) {
       const fragments=customRegistry?.draws(items.length,(skinFormat?1:0)|(lighting?2:0),
@@ -364,8 +367,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
-    const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages) : undefined;
-    if(materialLane){auxiliary=encodeWorldFx({lighting,materials:materialLane});lightingBytes=auxiliary.length;}
+    if(composable&&(materialLane||reflected?.block)){
+      // Reuse frames retain their acknowledged mirror key; a full recovery
+      // must redraw the same captured camera and poses with the same map rows.
+      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane});
+      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane}):recoveryAux;
+      lightingBytes=auxiliary.length;
+      if(!acknowledged)reflectionState=reflected?.refreshState;
+    }
     const drawBytes = allowInstancing ? INSTANCE_DRAW : skinFormat ? SKINNED_DRAW : extended ? TEXTURED_DRAW : DRAW;
     const palettes = new Map();
     let paletteBytes = 0;
@@ -425,7 +434,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         }
       }
     }
-    if (effectProfile && !streamBase && auxiliary!==recoveryAux) {
+    if (recoveryAux && !streamBase && auxiliary!==recoveryAux) {
       size+=recoveryAux.length-auxiliary.length;
       auxiliary=recoveryAux;lightingBytes=auxiliary.length;reflectionState=reflected?.refreshState;
     }

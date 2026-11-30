@@ -283,7 +283,7 @@ pub(crate) fn fragment_draws(
 const MAX_FX_BYTES: usize = 65532;
 
 /// WFX1 is a typed auxiliary region; legacy frames may pass LIT1 directly.
-/// E3D8 uses shader/reflector sections; composable E3DB only admits LIT1 and MAT1.
+/// E3D8 uses shader/reflector sections; E3DB admits LIT1, MAT1 and REF1.
 /// REF1 carries an independently validated bounded reflector; earlier profiles refuse E3D8.
 #[derive(Debug, Default)]
 pub(crate) struct WorldFxEnvelope<'a> {

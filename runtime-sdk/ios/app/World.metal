@@ -14,6 +14,8 @@ struct WorldParams {
     uint materialModes, fogEnabled, shadowReceiver;
     float occlusionStrength;
     uint emissiveMap, occlusionMap;
+    uint mirrorPass;
+    float2 reflectionFactors;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
@@ -107,6 +109,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
                               texture2d<float> normalMap [[texture(2)]], depth2d<float> shadowDepth [[texture(3)]],
                               texture2d<float> emissionTexture [[texture(4)]], texture2d<float> occlusionTexture [[texture(5)]],
+                              texture2d<float> mirrorTexture [[texture(6)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
                               constant WorldShadowParams &shadow [[buffer(3)]]) {
     constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
@@ -114,7 +117,8 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     float3 base = p.albedoRoughness.rgb * texel.rgb * in.tint.rgb;
     float alpha = texel.a * in.tint.a;
     if ((p.materialModes & 1) && alpha < p.alphaCutoff) discard_fragment();
-    float3 result = base;
+    float3 result = base, reflected = float3(0.0f);
+    float reflectionVisibility = 1.0f;
     // Unlit still respects the material color, texture, vertex/instance color,
     // emission and the existing tone-mapping contract, but ignores the lights.
     if ((p.materialModes & 2) == 0) {
@@ -149,6 +153,17 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
             result+=directLight(base,diffuse,roughness,metallic,n,view,delta/max(distance,0.0001f),
                 lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
         }
+        if (p.reflectionFactors.x > 0.0f) {
+            // World3D's mirror camera flips screen X; Metal's texture origin
+            // is top-left, so invert Y relative to the GLES sampling coordinate.
+            float4 clip = p.viewProjection * float4(in.location,1.0f);
+            float2 at = clip.xy / max(clip.w,0.0001f) * 0.5f + 0.5f;
+            at = float2(1.0f-at.x,1.0f-at.y) + float2(n.x,-n.z)*p.reflectionFactors.y;
+            constexpr sampler mirrorMap(coord::normalized,address::clamp_to_edge,filter::linear);
+            float3 f0=mix(float3(0.04f),base,metallic);
+            float3 fresnel=f0+(1.0f-f0)*pow(1.0f-max(dot(n,view),0.0f),5.0f);
+            reflected=mirrorTexture.sample(mirrorMap,clamp(at,float2(0.002f),float2(0.998f))).rgb*fresnel*p.reflectionFactors.x;
+        }
     }
     // Metal decodes this color view as sRGB; the occlusion view above is linear.
     float3 emission=p.emissive.rgb;
@@ -157,8 +172,9 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
         float3 delta=p.eye.xyz-in.location;
         float density=lights.fogColorDensity.w;
-        result=mix(lights.fogColorDensity.xyz,result,exp(-density*density*dot(delta,delta)));
+        reflectionVisibility=exp(-density*density*dot(delta,delta));
+        result=mix(lights.fogColorDensity.xyz,result,reflectionVisibility);
     }
-    float3 mapped = result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
-    return float4(clamp(mapped, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
+    float3 mapped = p.mirrorPass ? result : result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
+    return float4(clamp(mapped + reflected * reflectionVisibility, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
 }

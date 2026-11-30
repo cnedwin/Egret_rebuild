@@ -680,6 +680,20 @@ public final class ProjectReplayTapeTest {
         return b;
     }
 
+    private static ByteBuffer composableReflectionPacket() {
+        int draws=4,start=184+draws*132,reflectionBytes=148,materialBytes=8+12*draws;
+        int length=16+8+reflectionBytes+8+materialBytes,hud=start+length;
+        ByteBuffer b=ByteBuffer.allocate(hud+24).order(ByteOrder.LITTLE_ENDIAN),old=reflectionPacket(REF1);
+        b.putInt(0,0x42443345).putInt(4,9).putInt(8,24).putInt(16,(length<<16)|draws);
+        for(int i=0,draw=184;i<draws;i++,draw+=132)b.putInt(draw+88,i+1).putInt(draw+96,i+11).putInt(draw+100,i+21);
+        b.putInt(start,0x31584657).putInt(start+4,length).putInt(start+8,2).putInt(start+16,REF1).putInt(start+20,reflectionBytes);
+        int ref=start+24;for(int i=0;i<reflectionBytes;i++)b.put(ref+i,old.get(176+4*128+24+i));
+        int header=ref+reflectionBytes; b.putInt(header,0x3154414d).putInt(header+4,materialBytes);
+        int mat=header+8;b.putInt(mat,0x3154414d).putInt(mat+4,draws).putInt(mat+8,33).putInt(mat+12,34).putFloat(mat+16,.5f);
+        b.putInt(hud,0x32524745).putInt(hud+4,9).putInt(hud+8,W).putInt(hud+12,H);
+        return b;
+    }
+
     private static void reflectionTransport() {
         // Include the mirror-only draw's color and linear pages in ownership scanning.
         // REF1 owns a private target, so there are no additional imported page IDs.
@@ -702,6 +716,14 @@ public final class ProjectReplayTapeTest {
         ByteBuffer old = reflectionPacket(REF1);
         old.putInt(0, WorldProjectPacket.STREAM_MAGIC);
         invalidBatch(() -> WorldProjectPacket.visitTexturePages(old, page -> {}));
+        ByteBuffer composed=composableReflectionPacket();int[] combinedViews={0,0};
+        WorldProjectPacket.visitTexturePages(composed,page->combinedViews[0]+=page,page->combinedViews[1]+=page);
+        require(combinedViews[0]==43 && combinedViews[1]==174);
+        int ref=184+4*132+24;
+        composed.putInt(ref+36,5);invalidBatch(()->WorldProjectPacket.visitTexturePages(composed,page->{}));
+        composed.putInt(ref+36,2).putInt(ref+148,REF1);invalidBatch(()->WorldProjectPacket.visitTexturePages(composed,page->{}));
+        composed.putInt(ref+148,0x3154414d).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(composed,page->{}));
     }
     private static int[] ordered(int id, int[] first, int[] reversed) { return id % 2 == 0 ? first : reversed; }
 

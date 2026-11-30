@@ -336,23 +336,24 @@ test('all three native hosts gate composable lighting by their renderer version,
   const offered={},open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
   const common={worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,page(){},releasePage(){}};
   const runners=[];
-  for(const version of [0,1,2,3,4]){
+  for(const version of [0,1,2,3,4,5,6]){
     const probe=version===0?{}:{worldComposableVersion:()=>version};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+version)},
       {projectFrameVersion:()=>6,portableWorldVersion:()=>10,...common,...probe});
     const i=createIosScene({...common,...probe},open('ios'+version));
     const h=createHarmonySession(open('harmony'+version),{},undefined,{instancedWorld3D:true,mixedWorld3D:true,
-      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4});
+      composableWorld3D:version>=1,composableLighting:version>=2,composableShadows:version>=3,composablePbrMaps:version>=4,composableReflection:version>=6});
     runners.push([a,a.start()],[i,i.start()],[h,h.ready]);
   }
   try{
     await Promise.all(runners.map(([,ready])=>ready));
-    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4]){
+    for(const name of ['android','ios','harmony'])for(const version of [0,1,2,3,4,5,6]){
       const capabilities=offered[name+version];
       assert.equal(capabilities.includes('world3d.composable'),version>=1,name+version);
       assert.equal(capabilities.includes('world3d.composableLighting'),version>=2,name+version);
       assert.equal(capabilities.includes('world3d.composableShadows'),version>=3,name+version);
       assert.equal(capabilities.includes('world3d.composablePbrMaps'),version>=4,name+version);
+      assert.equal(capabilities.includes('world3d.composableReflection'),version>=6,name+version);
       if(name!=='android')assert.equal(capabilities.includes('world3d.advanced'),false,name+version);
     }
   }finally{await Promise.all(runners.map(([session])=>session.close()));}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/reflection-metal-fixtures.mjs",
+      "originRole": "First-party native composable reflection and recovery fixture; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
