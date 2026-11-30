@@ -28,6 +28,7 @@ import {writeLargeInstanceFixtures} from './large-instance-metal-fixtures.mjs';
 import {writeSegmentedFixtures} from './segmented-metal-fixtures.mjs';
 import {writeAffineClipFixtures} from '../scene/project-affine-clip-fixtures.mjs';
 import {writeIblFixtures} from '../project/world3d-ibl-fixtures.mjs';
+import {writeWorldFogSkyFixtures} from '../project/world3d-fog-sky-fixtures.mjs';
 import {writeAdvancedShadowFixtures} from '../project/world3d-advanced-shadow-fixtures.mjs';
 import {writeWorldSurfaceFixtures} from '../project/world3d-surface-fixtures.mjs';
 import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
@@ -197,6 +198,7 @@ if (import.meta.main) {
     writeSegmentedFixtures(dir);
     await writeAffineClipFixtures(dir);
     writeIblFixtures(dir);
+writeWorldFogSkyFixtures(dir);
     writeAdvancedShadowFixtures(dir);
     writeWorldSurfaceFixtures(dir);
     // EGR7 and EGR8 each have effect/world-hud case names. Keep their

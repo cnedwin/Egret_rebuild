@@ -31,6 +31,8 @@ pub struct EgretWorld3D {
     material_modes: Vec<(i32, f32)>,
     lighting: Option<EgretLighting3D>,
     ibl:Option<EgretIbl3D>,
+    linear_fog:Option<[f32;2]>,
+    sky_cube:Option<crate::world_frame::fog_sky::SkyCubeDescriptor>,
     ibl_materials:Vec<(f32,u32)>,
     tiled_caches:[TiledCache;2],
     tiled_views:[Option<EgretTiledLights3D>;2],
@@ -209,7 +211,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 16 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 18 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -546,7 +548,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.draw_fog.clear();
         state.shadow = None;
         state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
-        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -599,7 +601,7 @@ unsafe fn decode(
         state.draw_fog.clear();
         state.shadow = None;
         state.advanced_shadow=None;state.advanced_shadow_tiles.clear();state.advanced_shadow_masks.clear();
-        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];
+        state.uv_transforms.clear();state.billboard_rows.clear();state.billboard_bases=[None,None];state.linear_fog=None;state.sky_cube=None;
         state.draw_shadow.clear();
         state.surface_maps.clear();
         state.reflection=None;
@@ -714,6 +716,7 @@ unsafe fn decode(
         state.ibl=Some(EgretIbl3D{cube_id:plan.cube_id,cube_version:plan.cube_version,edge:plan.edge,flags:plan.flags,scene_intensity:plan.scene_intensity,faces:plan.faces});
         state.ibl_materials.extend_from_slice(&plan.materials);
     }
+    state.linear_fog=frame.linear_fog;state.sky_cube=frame.sky_cube;
     state.draw_fog.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 4 != 0));
     if lighting.shadow_size!=0 {
         state.shadow=Some(EgretShadow3D {map_size:lighting.shadow_size,matrix:lighting.shadow_matrix,
@@ -800,6 +803,37 @@ mod tests {
     use super::*;
     use crate::frame_ffi::{egret_frame2d_create, egret_frame2d_destroy, egret_frame2d_page};
     use crate::world_frame::tests::textured_fixture;
+
+    #[test]
+    fn metal_fog_sky_copy_abi_never_exposes_stale_environment(){
+        use crate::world_frame::tests::{batch_packet,fog_sky_fixture,ibl_fixture};
+        use crate::world_frame::fog_sky::SkyCubeDescriptor;
+        let world=egret_world3d_create();let pages=egret_frame2d_create();
+        let mut decoded=EgretDecoded3D::default();let batch=batch_packet(38,0,1,17);
+        let bytes=fog_sky_fixture(38);
+        unsafe{
+            assert_eq!(std::mem::size_of::<SkyCubeDescriptor>(),136);
+            let mut range=[-1f32;2];let mut sky=SkyCubeDescriptor::default();
+            let stage=||{let mut geometry=std::ptr::null();let mut count=0;
+                assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut geometry,&mut count),0);};
+            let decode=|packet:&[u8],out:&mut _|egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),144,96,out);
+            assert_eq!(egret_world3d_get_linear_fog(world,range.as_mut_ptr()),0);assert_eq!(range,[0.;2]);
+            assert_eq!(egret_world3d_get_sky(std::ptr::null(),&mut sky),-1);
+            for page in [7,8,9,16,17,18,19,20,21]{assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            stage();assert_eq!(decode(&bytes,&mut decoded),0);
+            assert_eq!(egret_world3d_get_linear_fog(world,range.as_mut_ptr()),1);assert_eq!(range,[220.,1320.]);
+            assert_eq!(egret_world3d_get_sky(world,&mut sky),1);assert_eq!((sky.intensity,sky.main_inverse[0],sky.has_mirror),(0.5,1.,0));
+            egret_world3d_finish_resident(world,1);
+            egret_world3d_reset_resident(world);
+            assert_eq!(egret_world3d_get_sky(world,&mut sky),0);assert_eq!(sky,SkyCubeDescriptor::default());
+            stage();assert_eq!(decode(&bytes,&mut decoded),0);egret_world3d_finish_resident(world,1);
+            let bad=[0u8;4];assert_ne!(decode(&bad,&mut decoded),0);assert_eq!(egret_world3d_get_linear_fog(world,range.as_mut_ptr()),0);assert_eq!(range,[0.;2]);
+            assert_eq!(egret_world3d_get_sky(world,&mut sky),0);assert_eq!(sky,SkyCubeDescriptor::default());
+            egret_world3d_reset_resident(world);stage();assert_eq!(decode(&ibl_fixture(38),&mut decoded),0);
+            assert_eq!(egret_world3d_get_sky(world,&mut sky),0);assert_eq!(egret_world3d_get_linear_fog(world,range.as_mut_ptr()),0);
+            egret_world3d_destroy(world);egret_frame2d_destroy(pages);
+        }
+    }
 
     #[test]
     fn metal_ibl_descriptor_borrows_only_current_valid_raw_pages(){
@@ -1710,4 +1744,18 @@ mod tests {
         extended_hud[hud_magic + 3] = b'3';
         assert!(!WorldFrame::parse(&extended_hud).unwrap().supports_portable());
     }
+}
+
+/// Copy the current optional linear fog distances. 1 present, 0 absent, -1 invalid.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_linear_fog(world:*const EgretWorld3D,out:*mut f32)->i32{
+    let Some(state)=world.as_ref() else{return -1;};if out.is_null(){return -1;}
+    let present=state.linear_fog.is_some();let values=state.linear_fog.unwrap_or([0.;2]);
+    std::ptr::copy_nonoverlapping(values.as_ptr(),out,2);i32::from(present)
+}
+/// Copy the inverse sky camera matrices and background-only intensity.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_sky(world:*const EgretWorld3D,out:*mut crate::world_frame::fog_sky::SkyCubeDescriptor)->i32{
+    let Some(state)=world.as_ref() else{return -1;};if out.is_null(){return -1;}
+    let present=state.sky_cube.is_some();out.write(state.sky_cube.unwrap_or_default());i32::from(present)
 }

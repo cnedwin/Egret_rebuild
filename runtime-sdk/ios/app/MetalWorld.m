@@ -56,7 +56,11 @@ typedef struct {
     vector_float4 pointAt[8], pointColor[8];
     uint32_t pointCount;
     vector_uint4 tiledGrid;
+    vector_float4 linearFog; // near, far, admitted mode, reserved.
 } WorldLighting;
+_Static_assert(sizeof(WorldLighting)==352,"Metal world lighting uniform layout");
+typedef struct { matrix_float4x4 inverseViewProjection; vector_float4 output; } WorldSkyParams;
+_Static_assert(sizeof(WorldSkyParams)==80,"Metal sky uniform layout");
 typedef struct {
     matrix_float4x4 matrices[4];
     vector_float4 factors[4], rects[4];
@@ -95,6 +99,8 @@ static vector_float4 direction(const float value[3]) {
     id<MTLRenderPipelineState> _pipeline, _blendPipeline, _additivePipeline, _shadowPipeline;
     id<MTLRenderPipelineState> _hdrPipeline, _hdrBlendPipeline, _hdrAdditivePipeline, _postDownPipeline, _postUpPipeline, _postComposePipeline;
     id<MTLRenderPipelineState> _postComposeLdrPipeline, _postFxaaPipeline;
+    id<MTLRenderPipelineState> _skyPipeline, _skyHdrPipeline;
+    id<MTLDepthStencilState> _skyDepthState;
     id<MTLDepthStencilState> _depthState, _blendDepthState;
     id<MTLBuffer> _rigidPalette, _whiteInstanceColor;
     id<MTLBuffer> _tiledMain,_tiledMirror;
@@ -112,6 +118,7 @@ static vector_float4 direction(const float value[3]) {
     NSUInteger _postTargetAllocations;
     NSUInteger _shadowAtlasAllocations,_shadowTileCount,_shadowDrawCalls;
     NSUInteger _pendingShadowTileCount,_pendingShadowDrawCalls;
+    NSUInteger _skyDrawCalls,_pendingSkyDrawCalls;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_meshes;
     NSDictionary<NSNumber *, EgretMetalMesh *> *_pendingMeshes;
     NSUInteger _pendingWireBytes, _pendingUploadBytes;
@@ -208,6 +215,45 @@ static vector_float4 direction(const float value[3]) {
     else if (additive) _additivePipeline = pipeline;
     else _blendPipeline = pipeline;
     return YES;
+}
+
+// SKY1 owns no new texture. It samples the same already-admitted IBL cube after
+// opaque depth writes and before transparent draws, without changing the depth plane.
+- (BOOL)prepareSky:(BOOL)linear error:(NSError **)error {
+    id<MTLRenderPipelineState> current=linear?_skyHdrPipeline:_skyPipeline;
+    if(current&&_skyDepthState)return YES;
+    if(!current){
+        MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+        desc.vertexFunction=[_shaderLibrary newFunctionWithName:@"worldSkyVertex"];
+        desc.fragmentFunction=[_shaderLibrary newFunctionWithName:@"worldSkyFragment"];
+        desc.colorAttachments[0].pixelFormat=linear?MTLPixelFormatRGBA16Float:MTLPixelFormatBGRA8Unorm_sRGB;
+        desc.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
+        current=[_device newRenderPipelineStateWithDescriptor:desc error:error];
+        if(!current)return NO;
+    }
+    if(!_skyDepthState){
+        MTLDepthStencilDescriptor *depth=[MTLDepthStencilDescriptor new];
+        depth.depthCompareFunction=MTLCompareFunctionLessEqual;depth.depthWriteEnabled=NO;
+        _skyDepthState=[_device newDepthStencilStateWithDescriptor:depth];
+        if(!_skyDepthState){if(error)*error=worldError(@"Cannot allocate sky depth state");return NO;}
+    }
+    if(linear)_skyHdrPipeline=current;else _skyPipeline=current;
+    return YES;
+}
+- (void)encodeSky:(const EgretSky3D *)sky mirror:(BOOL)mirror linear:(BOOL)linear
+          encoder:(id<MTLRenderCommandEncoder>)encoder {
+    WorldSkyParams params={0};
+    memcpy(&params.inverseViewProjection,mirror?sky->mirror_inverse:sky->main_inverse,sizeof(params.inverseViewProjection));
+    // Native direct World3D uses ACES at exposure 1; HDR and the original
+    // explicit-none mirror path leave linear color for their target policy.
+    params.output=(vector_float4){sky->intensity, (!mirror&&!linear)?2.0f:0.0f, 1, 0};
+    [encoder setRenderPipelineState:linear?_skyHdrPipeline:_skyPipeline];
+    [encoder setCullMode:MTLCullModeNone];[encoder setDepthStencilState:_skyDepthState];
+    [encoder setVertexBytes:&params length:sizeof(params) atIndex:0];
+    [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
+    // The pass has already bound the shared cube and sampler at slot 7.
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    ++_pendingSkyDrawCalls;
 }
 
 - (NSUInteger)postTargetCount { return _postScene ? 1+_postPyramid.count+(_postLdr?1:0)+(_postAo?1:0) : 0; }
@@ -383,6 +429,7 @@ static vector_float4 direction(const float value[3]) {
 - (NSUInteger)shadowAtlasAllocations { return _shadowAtlasAllocations; }
 - (NSUInteger)shadowTileCount { return _shadowTileCount; }
 - (NSUInteger)shadowDrawCalls { return _shadowDrawCalls; }
+- (NSUInteger)skyDrawCalls { return _skyDrawCalls; }
 
 // Shadow maps are a transient pass of the current candidate, not another
 // resource owner. Reuse the tile allocation when size stays unchanged.
@@ -628,11 +675,13 @@ static vector_float4 direction(const float value[3]) {
         _copiedInstanceBytes = _pendingInstanceCopyBytes;
         _instancedDrawCalls = _pendingInstancedDrawCalls;
         _shadowTileCount=_pendingShadowTileCount;_shadowDrawCalls=_pendingShadowDrawCalls;
+        _skyDrawCalls=_pendingSkyDrawCalls;
     }
     _pendingMeshes = nil;
     _pendingInstances = nil;
     _pendingInstanceUploadBytes = _pendingInstanceCopyBytes = _pendingInstancedDrawCalls = 0;
     _pendingShadowTileCount=_pendingShadowDrawCalls=0;
+    _pendingSkyDrawCalls=0;
     [self discardBatches];
 }
 - (void)discardBatches {
@@ -729,10 +778,18 @@ static vector_float4 direction(const float value[3]) {
     uint32_t desiredShadowSize=advancedShadow?advancedShadow->atlas_size:desiredShadow?desiredShadow->map_size:0;
     if(_shadowDepth&&_shadowDepth.width!=desiredShadowSize)_shadowDepth=nil;
     const EgretIbl3D *ibl=egret_world3d_get_ibl(decoder);
+    float fogRange[2]={0,0};EgretSky3D sky={0};
+    const int32_t fogMode=egret_world3d_get_linear_fog(decoder,fogRange),skyMode=egret_world3d_get_sky(decoder,&sky);
+    _pendingSkyDrawCalls=0;
+    if(fogMode<0||skyMode<0||(skyMode&&!ibl)||
+       (skyMode&&reflection&&reflection->update&&!sky.has_mirror)){
+        if(error)*error=worldError(@"Invalid native fog/sky descriptor");return NO;
+    }
     if(![self preparePost:post depthPost:depthPost target:target error:error])return NO;
     if(![self prepareEnvironment:ibl pages:pages dataPages:dataPages command:command error:error])return NO;
     if ((mixed || composable) && ![self prepareBlendPipeline:NO sceneLinear:sceneLinear error:error]) return NO;
     BOOL mirrorRefresh = reflection && reflection->update;
+    if(skyMode&&(![self prepareSky:sceneLinear error:error]||(mirrorRefresh&&![self prepareSky:NO error:error])))return NO;
     if(mirrorRefresh && ![self prepareBlendPipeline:NO sceneLinear:NO error:error])return NO;
     if (composable && (!(sceneLinear ? _hdrAdditivePipeline : _additivePipeline) || (mirrorRefresh && !_additivePipeline))) {
         // Lazily prepare this additional pipeline before starting a render pass.
@@ -873,6 +930,7 @@ static vector_float4 direction(const float value[3]) {
     if (light) {
         lights.fogColorDensity = direction(light->fog_color);
         lights.fogColorDensity.w = light->fog_density;
+        if(fogMode)lights.linearFog=(vector_float4){fogRange[0],fogRange[1],1,0};
         lights.fillDirection = direction(light->fill_direction);
         lights.fillColor = direction(light->fill_color);
         lights.pointCount = tiled?tiled->direct_count:light->point_count;
@@ -937,6 +995,7 @@ static vector_float4 direction(const float value[3]) {
     const float *lastPose = NULL;
     size_t lastCount = 0;
     size_t receiverOrdinal = 0;
+    BOOL skyDrawn=NO;
     const size_t drawCount = mirror ? reflection->mirror_count : reflection ? reflection->main_count : world->draw_count;
     for (size_t ordinal = 0; ordinal < drawCount; ++ordinal) {
         size_t i = mirror ? egret_world3d_get_reflection_draw(decoder,ordinal) : ordinal;
@@ -962,6 +1021,11 @@ static vector_float4 direction(const float value[3]) {
             [encoder endEncoding];
             if (error) *error = worldError(@"Missing World3D blend descriptor");
             return NO;
+        }
+        if(skyMode&&!skyDrawn&&blend){
+            [self encodeSky:&sky mirror:mirror linear:linearPass encoder:encoder];skyDrawn=YES;
+            [encoder setRenderPipelineState:linearPass?_hdrPipeline:_pipeline];
+            [encoder setDepthStencilState:depthWrite?_depthState:_blendDepthState];
         }
         params.alphaCutoff = 0;
         int32_t modes = composable ? egret_world3d_get_material_modes(decoder,i,&params.alphaCutoff) : 0;
@@ -1070,6 +1134,7 @@ static vector_float4 direction(const float value[3]) {
                                  indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0];
         }
     }
+    if(skyMode&&!skyDrawn)[self encodeSky:&sky mirror:mirror linear:linearPass encoder:encoder];
     [encoder endEncoding];
     }
     if(post && ![self resolvePost:post depthPost:depthPost target:target command:command error:error])return NO;

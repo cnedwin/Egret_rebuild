@@ -213,6 +213,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 - (NSUInteger)shadowAtlasAllocations { return _world.shadowAtlasAllocations; }
 - (NSUInteger)shadowTileCount { return _world.shadowTileCount; }
 - (NSUInteger)shadowDrawCalls { return _world.shadowDrawCalls; }
+- (NSUInteger)skyDrawCalls { return _world.skyDrawCalls; }
 - (NSUInteger)environmentCubeCount { return _world.environmentCubeCount; }
 - (NSUInteger)environmentCubeAllocations { return _world.environmentCubeAllocations; }
 - (NSUInteger)environmentCubeBytes { return _world.environmentCubeBytes; }

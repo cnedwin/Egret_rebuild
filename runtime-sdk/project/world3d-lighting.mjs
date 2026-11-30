@@ -57,10 +57,10 @@ export function encodeTiledLightLane(main,mirror,shadowPoint,mirrorShadows=false
 }
 
 /** Keep the ordinary envelope unchanged. LIT1 follows its draw table and describes the same game tick. */
-export function planWorldLighting(scene, list, shadows, allowTransparent = false, allowTiled = false, allowAdvancedShadows = false, camera) {
+export function planWorldLighting(scene, list, shadows, allowTransparent = false, allowTiled = false, allowAdvancedShadows = false, camera, allowLinearFog = false) {
   const fog = scene.fog, points = list.pointLights;
   const sun = list.directionalLights[0], fill = list.directionalLights[1];
-  if (fog && fog.kind !== 'exponential') refuse('expected exponential fog');
+  if (fog && fog.kind !== 'exponential' && !(allowLinearFog && fog.kind==='linear')) refuse('linear fog requires its explicit capability; otherwise expected exponential fog');
   if (list.directionalLights.length > 2 || list.spotLights.length || (!allowTiled && list.tiledPointLights.length) ||
       list.stats.lightsDropped || points.length > 8) refuse('unsupported lights');
   const activeItems = allowTransparent && list.transparent.length ? [...list.opaque,...list.transparent] : list.opaque;
@@ -111,7 +111,7 @@ export function planWorldLighting(scene, list, shadows, allowTransparent = false
     if (rgb?.length !== 3 || !Number.isFinite(rgb[0]) || !Number.isFinite(rgb[1]) || !Number.isFinite(rgb[2])) {
       refuse('expected three finite fog color components');
     }
-    store(view, 12, [fog.density, rgb[0], rgb[1], rgb[2]], true);
+    store(view, 12, [fog.kind==='linear'?0:fog.density, rgb[0], rgb[1], rgb[2]], true);
   }
   if (matrix) {
     store(view, 28, [sun.shadow.bias]);

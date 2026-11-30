@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "en": {
+    "title": "Native linear fog and shared cube sky",
+    "body": "Adds separately negotiated v17 FOG2 and v18 SKY1 to the bounded E3DB GLES compositor, retaining existing IBL ownership, exact browser distance curve, mirror refresh, HDR and recovery."
+  },
+  "zh": {
+    "title": "原生线性雾与共享天空立方体",
+    "body": "既有有界 E3DB GLES 合成器新增独立协商 v17 FOG2 和 v18 SKY1，保留现有 IBL 所有权、准确的雾距离曲线、反射刷新、HDR 与恢复。"
+  }
+}

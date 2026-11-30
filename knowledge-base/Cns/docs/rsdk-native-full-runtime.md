@@ -147,3 +147,7 @@ Android 独立工程可显式填写 `nativeWindowControls: true`，声明 `host.
 独立协商的原生曲面数据扩展现覆盖 E3DB v16：v15 UV 变换、v16 世界空间广告牌。有界共享编码、解码将拒绝不支持的流、采样器及广告牌组合，而不是丢掉作者的材质信息。[原生 UV 与广告牌契约](rsdk-native-uv-billboard-contract.md)。
 
 项目帧独立配置现包含精确仿射矩形裁剪（v7、`ui.affineClip`）及双色材质加 Screen 混合（v8、`ui.spineTintScreen`）。均以公开显示树捕获为准；含非空裁剪表的 EGR8 必须同时通过两种能力探针。原生 GLES3 与 Metal 保留旧帧格式和绘制次序，不建立另一套资源页所有者。[仿射裁剪](rsdk-native-affine-clip.md) · [双色及 Screen](rsdk-native-spine-tint.md)。这些是明确边界的渲染能力，不等于完整商业 Spine、任意路径、静态图层或实体 iOS／鸿蒙验收。
+
+### 原生线性雾与共享立方体背景
+
+v17／v18 独立协商的环境通道保留浏览器原距离曲线与单个 IBL／背景立方体所有者。实际 Windows GLES3 透明、反射复用、HDR 与恢复证据独立于完整游戏和手机资格。[原生环境契约](rsdk-native-fog-sky.md)。

@@ -42,7 +42,14 @@ test('both independent surface lanes are available in the v16 native source expo
   for(const target of ['android','ios','harmonyos','openharmony-api20'])for(const required of ['world3d.composableUvTransform','world3d.composableBillboards']){
     const report=analyzeGameCapabilities({target,required:[required],metafile:{inputs:{}}});
     assert.equal(report.admitted,true,target+' '+required);
-    assert.equal(report.profile.composableVersion,16,target);
+    assert.ok(report.profile.composableVersion>=16,target);
+  }
+});
+test('linear fog and shared sky cube exporters declare independent v17/v18 lanes',()=>{
+  for(const target of ['android','ios','harmonyos','openharmony-api20'])for(const [required,version] of [['world3d.composableLinearFog',17],['world3d.composableSkyCube',18]]){
+    const report=analyzeGameCapabilities({target,required:[required],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target+' '+required);
+    assert.ok(report.profile.composableVersion>=version,target);
   }
 });
 test('native capability declaration is explicit, bounded and unique', () => {
