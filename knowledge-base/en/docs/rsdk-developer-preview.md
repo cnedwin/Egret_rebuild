@@ -147,3 +147,5 @@ The sample exercises baked Chinese labels, UI action and scroll routing, 2D sequ
 ## Sources and notices
 
 The preview kits carry the shared example source and its procedural model generator. Prepare full game projects from a separate checkout of the game repository at the intended revision. Keep their game assets and generated install packages in the local build directory. Preserve the licenses and notices from the game and player. First-party kit code and Wind Pennant use Apache-2.0. The player builds include applicable notices for the rendering predicate library and selected Android runtime. Signing keys belong to the application owner.
+
+The Android kit includes the portable image helper, generic network and engine-entry aliases, native PCM JNI transport and the Lantern portable preparer. See the [signed Android game and hardware qualification](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/runtime-sdk-android-parity.md) and [Android audio contract](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/runtime-sdk-android-portable-audio.md) for the tested profile and its limits.

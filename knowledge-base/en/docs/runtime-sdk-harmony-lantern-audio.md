@@ -35,7 +35,7 @@ node runtime-sdk/android/player/create-app.mjs --project out/lantern-game --layo
 gradle assembleRelease
 ```
 
-The Android exporter resolves `@egret/native-engine-project` against the same first-party capture façade as HarmonyOS. The external bundling regression fails before that alias is registered and passes afterward. Exporting the 85 declared assets succeeds from the exact previously prepared audio project; the external game's files and audio masters are not added to the engine repository. Native draw, interaction, lifetime and audio acceptance still require separate Android device evidence, not merely the successful export.
+The Android exporter resolves `@egret/native-engine-project` against the same first-party capture façade as HarmonyOS. The external bundling regression fails before that alias is registered and passes afterward. Exporting the 85 declared assets succeeds from the exact previously prepared audio project; the external game's files and audio masters are not added to the engine repository. The later [physical Android qualification](runtime-sdk-android-parity.md) records native drawing, three act openings, interaction, recovery and the actual PCM mute round trip separately from the export.
 
 ## Evidence and limits
 

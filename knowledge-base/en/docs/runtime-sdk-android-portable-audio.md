@@ -25,3 +25,5 @@ cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 ```
 
 Use the existing player diagnostics when recording foreground/background, cancellation, gain/pan, repeated cues and close. Actual physical speaker output, Bluetooth, call/audio-focus interruption, route disconnection and broader handset/audio latency qualification remain separate scopes. AAudio API use was independently implemented against the installed NDK declarations and [Android NDK audio lifecycle documentation](https://developer.android.com/ndk/guides/audio/aaudio/aaudio).
+
+The [30 November Fold7 qualification](runtime-sdk-android-parity.md) records all three Lantern act openings, a stopped/resumed audible-frame counter and settled background callback count, including two independently installed games. It also preserves the acoustic, interruption, route and idle-power boundaries.

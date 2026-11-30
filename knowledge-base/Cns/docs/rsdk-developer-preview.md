@@ -147,3 +147,5 @@ HarmonyOS 套件的 CI 会准备实际游戏并交叉构建 Rust ARM64 静态库
 ## 来源和许可声明
 
 预览套件包含共用验收示例源码及其模型生成器。完整游戏请从独立的游戏仓库检出指定版本，将游戏资源和生成的测试安装包留在本地构建目录。请保留游戏及播放器随附的许可证和声明。套件的第一方代码和 Wind Pennant 示例使用 Apache-2.0。播放器构建时会附上渲染谓词库和所选 Android 运行时的适用声明。签名私钥由应用所有者管理。
+
+Android 源码包含便携图像辅助、通用网络及引擎入口别名、原生 PCM JNI 传输和灯影便携准备工具。实测配置及限制见[签名 Android 游戏与硬件验收](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/runtime-sdk-android-parity.md)及 [Android 音频契约](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/runtime-sdk-android-portable-audio.md)。

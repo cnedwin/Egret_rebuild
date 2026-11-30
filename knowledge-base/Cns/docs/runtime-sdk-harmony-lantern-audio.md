@@ -35,7 +35,7 @@ node runtime-sdk/android/player/create-app.mjs --project out/lantern-game --layo
 gradle assembleRelease
 ```
 
-Android 导出器将 `@egret/native-engine-project` 解析到与 HarmonyOS 相同的第一方捕获门面。外部打包回归在注册该别名前失败，修复后通过；已从此前固定的音频预处理工程成功导出 85 个声明资源。外部游戏文件和音频母带不加入引擎仓库。原生绘制、操作、生命周期及音频验收仍需 Android 真机的独立证据，不能仅凭导出成功认定通过。
+Android 导出器将 `@egret/native-engine-project` 解析到与 HarmonyOS 相同的第一方捕获门面。外部打包回归在注册该别名前失败，修复后通过；已从此前固定的音频预处理工程成功导出 85 个声明资源。外部游戏文件和音频母带不加入引擎仓库。后续 [Android 真机验收](runtime-sdk-android-parity.md) 独立记录了原生绘制、三幕打开、操作、恢复和实际 PCM 静音往返，导出成功本身不作为实测结论。
 
 ## 实测与边界
 
