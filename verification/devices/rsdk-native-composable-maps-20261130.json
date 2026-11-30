@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-30",
+  "scope": "Composable E3DB v4 Standard PBR emission and occlusion maps, original FPS model plus two procedural test pages; feature verification, not a full game or comparative performance claim.",
+  "windowsNative": {
+    "hardware": "NVIDIA GeForce RTX 5090 Laptop GPU, ANGLE D3D11 OpenGL ES 3.0",
+    "states": 6,
+    "analyticalProbes": 8,
+    "maxChannelError": 0,
+    "changedReplacementPixels": 1470,
+    "clearPixelDifference": 0,
+    "directOnlyOcclusionPixelDifference": 0,
+    "geometryBytes": 296,
+    "initialInstanceBytes": 64,
+    "steadyGeometryAndInstanceUploadBytes": 0,
+    "missingColorOrDataView": "refused, retry exact",
+    "recoveryPixelSha256": "1e911f8c6724de8cbce97f1a21d6f7f0b7277ce7172188cf78def7b4e13c988a",
+    "retired": true,
+    "shadowRegressionStates": 5
+  },
+  "fold7": {
+    "device": "Galaxy Z Fold7 SM-F966U1",
+    "os": "Android 17",
+    "host": "trimmed V8 / native GLES3 Release",
+    "fixture": "native fixture before browser-specific Material3D.touch correction (native encoder independently detects map presence)",
+    "comparisonPixels": 1616240,
+    "mapsChangedPixels": 44192,
+    "clearDifference": 0,
+    "backgroundRecoveryDifference": 0,
+    "worldDraws": 8,
+    "worldTriangles": 189656,
+    "geometryBatchBridgeUnchanged": true,
+    "submissionIntervalP95Ms": {
+      "off": 9.104,
+      "on": 9.636,
+      "clear": 9.471
+    },
+    "scope": "180 samples after warmup per state; not paired native advantage",
+    "apkBytes": 66529230,
+    "apkSha256": "2c8744bcb2795114172f11f4e71fc41cc3e48c171a558098ec61d7e4cf9dd499"
+  },
+  "windowsBrowsers": {
+    "webgl2": {
+      "status": "passed after fixture correction",
+      "mapsChangedPixels": 18085,
+      "clearDifference": 0,
+      "firstRun": "0 map pixels changed because test omitted Material3D.touch() when changing shader features; engine contract unchanged"
+    },
+    "webgpu": {
+      "status": "passed before same fixture correction",
+      "mapsChangedPixels": 61066,
+      "clearDifference": 0,
+      "subsequent": "Two captures timed out in Page.captureScreenshot; no new corrected-fixture pixel evidence. Original working WebGPU result retained."
+    }
+  },
+  "harmony": {
+    "scope": "commercial DevEco unsigned ARM64 Release build only, no physical installation or gameplay",
+    "bytes": 9390392,
+    "sha256": "354c75bf2ec5f8b4e953dcd6e7f5cdd81d10f25547f8b38846205ca8eda624d0"
+  },
+  "apple": {
+    "scope": "Metal fixture wired; actual CI pending, no physical iPhone qualification"
+  },
+  "sourceTests": {
+    "rust": 84,
+    "javascriptFocused": 29,
+    "androidJava": "passed",
+    "androidAndOhosCrossCompile": "passed"
+  }
+}

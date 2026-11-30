@@ -35,7 +35,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 3 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 4 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -319,6 +319,9 @@ struct WorldProgram {
     has_normal: i32,
     normal_scale: i32,
     emissive: i32,
+    has_emissive_map:i32,
+    has_occlusion_map:i32,
+    occlusion_strength:i32,
     lighting: Option<LightUniforms>,
     custom: [i32;4],
 }
@@ -372,12 +375,15 @@ impl WorldProgram {
             material_mode: loc(b"materialMode\0"),
             bones: loc(b"bones[0]\0"), skinned: loc(b"skinned\0"), use_vertex_color: loc(b"useVertexColor\0"),
             has_metal_rough: loc(b"hasMetalRough\0"), has_normal: loc(b"hasNormal\0"), normal_scale: loc(b"normalScale\0"), emissive: loc(b"emissive\0"),
+            has_emissive_map:loc(b"hasEmissiveMap\0"),has_occlusion_map:loc(b"hasOcclusionMap\0"),occlusion_strength:loc(b"occlusionStrength\0"),
         };
         if skin {
             let mr = loc(b"metalRoughMap\0");
             let normal = loc(b"normalMap\0");
+            let emission=loc(b"emissiveMap\0");let occlusion=loc(b"occlusionMap\0");
             if custom.is_none() && ([mr, normal, pipeline.use_vertex_color,
-                pipeline.has_metal_rough, pipeline.has_normal, pipeline.normal_scale, pipeline.emissive].contains(&-1)
+                pipeline.has_metal_rough, pipeline.has_normal, pipeline.normal_scale, pipeline.emissive,
+                emission,occlusion,pipeline.has_emissive_map,pipeline.has_occlusion_map,pipeline.occlusion_strength].contains(&-1)
                 || (!instanced && [pipeline.bones,pipeline.skinned].contains(&-1))) {
                 glDeleteProgram(program);
                 return None;
@@ -385,6 +391,7 @@ impl WorldProgram {
             glUseProgram(program);
             glUniform1i(mr, 1);
             glUniform1i(normal, 2);
+            glUniform1i(emission,5);glUniform1i(occlusion,6);
         }
         glUseProgram(program);
         let reflection_map=loc(b"egretReflectionMap\0");
@@ -695,6 +702,11 @@ impl WorldPipeline {
                     glBindTexture(TEXTURE_2D, if page == 0 { white } else { data_pages[page] });
                     glUniform1i(flag, i32::from(page != 0));
                 }
+                glActiveTexture(TEXTURE0+5);glBindTexture(TEXTURE_2D,if draw.emissive_page==0{white}else{pages[draw.emissive_page]});
+                glUniform1i(program.has_emissive_map,i32::from(draw.emissive_page!=0));
+                glActiveTexture(TEXTURE0+6);glBindTexture(TEXTURE_2D,if draw.occlusion_page==0{white}else{data_pages[draw.occlusion_page]});
+                glUniform1i(program.has_occlusion_map,i32::from(draw.occlusion_page!=0));
+                glUniform1f(program.occlusion_strength,draw.occlusion_strength);
                 // The shared 2D compositor and resolve both own sampler zero.
                 glActiveTexture(TEXTURE0);
             }
@@ -714,8 +726,7 @@ impl WorldPipeline {
                 instances.record_draw(mesh,None);
             }
         }
-        glActiveTexture(TEXTURE0+4);
-        glBindTexture(TEXTURE_2D,0);
+        for unit in [4,5,6] {glActiveTexture(TEXTURE0+unit);glBindTexture(TEXTURE_2D,0);}
         glActiveTexture(TEXTURE0);
         glFrontFace(CCW);
         glDisable(CULL_FACE);

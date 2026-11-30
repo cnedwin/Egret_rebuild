@@ -28,6 +28,7 @@ pub struct EgretWorld3D {
     draw_fog: Vec<bool>,
     shadow: Option<EgretShadow3D>,
     draw_shadow: Vec<u8>,
+    surface_maps: Vec<Option<EgretSurfaceMaps3D>>,
     project_hud: Option<EgretProjectFrame2D>,
     palettes: Vec<Vec<[f32; 16]>>,
     // Keep descriptor lanes alive until the next decode, even on finish(0).
@@ -83,6 +84,14 @@ pub struct EgretShadow3D {
     radius: f32,
 }
 
+/// Independent draw-local texture slots; the original material ABI stays unchanged.
+#[repr(C)]
+pub struct EgretSurfaceMaps3D {
+    emissive_page: u32,
+    occlusion_page: u32,
+    occlusion_strength: f32,
+}
+
 #[repr(C)]
 pub struct EgretDraw3D {
     geometry: u32,
@@ -131,7 +140,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 3 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 4 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -288,6 +297,12 @@ pub unsafe extern "C" fn egret_world3d_get_draw_shadow(world: *const EgretWorld3
     world.as_ref().and_then(|state| state.draw_shadow.get(draw_index)).map_or(-1, |&policy| i32::from(policy))
 }
 
+/// Optional color/data map views for one draw. Invalidated together with all decoded views.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_get_surface_maps(world:*const EgretWorld3D,draw_index:usize)->*const EgretSurfaceMaps3D {
+    world.as_ref().and_then(|state|state.surface_maps.get(draw_index)).and_then(Option::as_ref).map_or(std::ptr::null(),|maps|maps)
+}
+
 /// Return 1 when this draw participates in the current frame's fog, or 0 when
 /// it opts out (including frames without LIT1). An absent draw returns -1.
 #[no_mangle]
@@ -328,6 +343,7 @@ pub unsafe extern "C" fn egret_world3d_reset_resident(world: *mut EgretWorld3D) 
         state.draw_fog.clear();
         state.shadow = None;
         state.draw_shadow.clear();
+        state.surface_maps.clear();
         state.project_hud = None;
         state.staged = StagedMeshes::default();
         state.geometries.clear();
@@ -366,6 +382,7 @@ unsafe fn decode(
         state.draw_fog.clear();
         state.shadow = None;
         state.draw_shadow.clear();
+        state.surface_maps.clear();
         state.project_hud = None;
         state.materials.clear();
         state.draw_palettes.clear();
@@ -407,7 +424,7 @@ unsafe fn decode(
         Err(InstanceError::MissingBase)=>return 4,
         Err(InstanceError::Invalid)=>return 1,
     };
-    if frame.draws.iter().any(|d| [d.page, d.normal_page, d.metal_rough_page].iter().any(|&p| !pages.has_page(p))) { return 2; }
+    if frame.draws.iter().any(|d| [d.page, d.normal_page, d.metal_rough_page,d.emissive_page,d.occlusion_page].iter().any(|&p| !pages.has_page(p))) { return 2; }
     let mut hud = EgretDecoded2D::default();
     if frame.format == crate::world_frame::COMPOSABLE_MAGIC && !frame.overlay.starts_with(b"EGR2") {
         let mut project = EgretProjectFrame2D::default();
@@ -448,6 +465,9 @@ unsafe fn decode(
             bias:lighting.shadow_params[0],normal_bias:lighting.shadow_params[1],radius:lighting.shadow_params[2]});
     }
     state.draw_shadow.extend(frame.draws.iter().map(|draw| draw.lighting_policy & 11));
+    state.surface_maps.extend(frame.draws.iter().map(|d| (d.emissive_page!=0 || d.occlusion_page!=0).then_some(EgretSurfaceMaps3D {
+        emissive_page:d.emissive_page as u32,occlusion_page:d.occlusion_page as u32,occlusion_strength:d.occlusion_strength
+    })));
     state.draws.clear();
     state.draws.extend(frame.draws.iter().map(|d| EgretDraw3D {
         geometry: d.geometry, page: d.page as u32, double_sided: u32::from(d.double_sided),
@@ -533,13 +553,35 @@ mod tests {
     }
 
     #[test]
+    fn composable_v4_surface_maps_descriptor_rejects_missing_and_replaces_current_rows() {
+        use crate::world_frame::tests::{batch_packet,composable_pbr_maps_fixture,composable_lighting_fixture};
+        let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
+        let reset=composable_pbr_maps_fixture(38,None,1,true);let plain=composable_lighting_fixture(39,Some(38),0);
+        let batch=batch_packet(38,0,1,17);
+        unsafe {
+            assert_eq!(egret_world3d_composable_version(),4);assert_eq!(std::mem::size_of::<EgretSurfaceMaps3D>(),12);
+            for page in [7,9,10] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
+            let stage=|| {let mut g=std::ptr::null();let mut n=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);};
+            let decode=|packet:&[u8],out:&mut _|egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,out);
+            stage();assert_eq!(decode(&reset,&mut out),2);assert!(egret_world3d_get_surface_maps(world,0).is_null());
+            assert_eq!(egret_frame2d_page(pages,8,2,2),0);stage();assert_eq!(decode(&reset,&mut out),0);
+            let map=&*egret_world3d_get_surface_maps(world,0);assert_eq!((map.emissive_page,map.occlusion_page,map.occlusion_strength),(7,8,0.5));
+            let skin=&*egret_world3d_get_surface_maps(world,1);assert_eq!((skin.emissive_page,skin.occlusion_page),(0,9));
+            assert!(egret_world3d_get_surface_maps(world,3).is_null());assert!(egret_world3d_get_surface_maps(world,4).is_null());
+            egret_world3d_finish_resident(world,1);assert_eq!(decode(&plain,&mut out),0);assert!(egret_world3d_get_surface_maps(world,0).is_null());
+            egret_world3d_reset_resident(world);assert!(egret_world3d_get_surface_maps(world,1).is_null());
+            egret_frame2d_destroy(pages);egret_world3d_destroy(world);
+        }
+    }
+
+    #[test]
     fn composable_v3_shadow_descriptor_and_combined_hud_budget_are_bounded() {
         use crate::world_frame::tests::{batch_packet,composable_shadow_fixture,composable_lighting_fixture};
         let world=egret_world3d_create();let pages=egret_frame2d_create();let mut out=EgretDecoded3D::default();
         let reset=composable_shadow_fixture(38,None,1);let delta=composable_lighting_fixture(39,Some(38),0);
         let batch=batch_packet(38,0,1,17);
         unsafe {
-            assert_eq!(egret_world3d_composable_version(),3);assert_eq!(std::mem::size_of::<EgretShadow3D>(),80);
+            assert_eq!(egret_world3d_composable_version(),4);assert_eq!(std::mem::size_of::<EgretShadow3D>(),80);
             for page in [7,8,9,10] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
             let stage=|| {let mut g=std::ptr::null();let mut n=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);};
             let decode=|packet:&[u8],width,height,out:&mut _|egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),width,height,out);
@@ -572,7 +614,7 @@ mod tests {
         let plain = composable_material_fixture(40, Some(39), 0);
         let batch = batch_packet(38, 0, 1, 17);
         unsafe {
-            assert_eq!(egret_world3d_composable_version(), 3);
+            assert_eq!(egret_world3d_composable_version(), 4);
             assert_eq!(std::mem::size_of::<EgretLighting3D>(), 268);
             for page in [7, 8, 9, 10] {
                 assert_eq!(egret_frame2d_page(pages, page, 2, 2), 0);
@@ -633,7 +675,7 @@ mod tests {
             };
             let decode = |packet: &[u8], out: &mut _| egret_world3d_decode_composable_resident(
                 world, pages, packet.as_ptr(), packet.len(), 320, 192, out);
-            assert_eq!(egret_world3d_composable_version(), 3);
+            assert_eq!(egret_world3d_composable_version(), 4);
             for page in [7, 8, 9] {
                 assert_eq!(egret_frame2d_page(pages, page, 2, 2), 0);
             }

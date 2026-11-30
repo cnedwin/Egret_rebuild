@@ -614,6 +614,22 @@ public final class ProjectReplayTapeTest {
         lit.putInt(overlay,0x3154494c).putInt(0,0x41443345).putInt(litHud,0x32524745);
         require(WorldProjectPacket.stageOffset(lit)==litHud);
         invalidBatch(()->WorldProjectPacket.visitTexturePages(lit,page->{}));
+        // A v4 typed auxiliary region keeps the final draw table and both
+        // material texture views independently visible to the Android bridge.
+        int materialBytes=8+2*12,fxBytes=16+8+materialBytes,mapHud=overlay+fxBytes;
+        ByteBuffer maps=ByteBuffer.allocate(composable.limit()+fxBytes).order(ByteOrder.LITTLE_ENDIAN);
+        maps.put(composable.array(),0,overlay).position(mapHud);
+        maps.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        maps.putInt(16,(fxBytes<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,fxBytes).putInt(overlay+8,1);
+        maps.putInt(overlay+16,0x3154414d).putInt(overlay+20,materialBytes);
+        int mat=overlay+24;maps.putInt(mat,0x3154414d).putInt(mat+4,2);
+        maps.putInt(mat+8,11).putInt(mat+12,12).putFloat(mat+16,.5f);
+        maps.putInt(mat+20,13).putInt(mat+24,14).putFloat(mat+28,1);
+        int[] mapViews={0,0};WorldProjectPacket.visitTexturePages(maps,page->mapViews[0]+=page,page->mapViews[1]+=page);
+        require(mapViews[0]==33 && mapViews[1]==50);
+        maps.putFloat(mat+16,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
+        maps.putFloat(mat+16,.5f).putInt(mat+8,256);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
+        maps.putInt(mat+8,11).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         instanceReset.putInt(0,0x42443345);
         require(WorldProjectPacket.recovers(composable,instanceReset) && !WorldProjectPacket.recovers(mixed,instanceReset));
         shortHeader.putInt(0,0x42443345);

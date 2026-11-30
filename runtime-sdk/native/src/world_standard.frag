@@ -20,6 +20,9 @@ uniform highp sampler2D metalRoughMap, normalMap;
 uniform bool hasMetalRough, hasNormal;
 uniform vec2 normalScale;
 uniform vec3 emissive;
+uniform highp sampler2D emissiveMap, occlusionMap;
+uniform bool hasEmissiveMap, hasOcclusionMap;
+uniform float occlusionStrength;
 
 // The source GLB has no tangents. Derive the same cotangent frame as the
 // browser material, with a finite fallback for a degenerate UV chart.
@@ -108,10 +111,14 @@ void main() {
     float roughness = clamp(factors.x, 0.045, 1.0);
     float metallic = factors.y;
     vec3 diffuse = base * (1.0 - metallic);
+    float occlusion=1.0;
+#ifdef EGRET_SKIN_FRAME
+    if(hasOcclusionMap) occlusion=mix(1.0,texture(occlusionMap,uv).r,occlusionStrength);
+#endif
     vec3 result = base;
     // Unlit shares the same base-color, emission and output mapping as the browser.
     if (materialMode.y < 0.5) {
-    result = diffuse * (ambient + mix(ground, sky, n.y * 0.5 + 0.5));
+    result = diffuse * (ambient + mix(ground, sky, n.y * 0.5 + 0.5)) * occlusion;
     vec3 moon = directLight(base, diffuse, roughness, metallic, n, v, toSun, sun);
 #ifdef EGRET_LIT_FRAME
     result += moon * moonVisibility(n);
@@ -128,7 +135,8 @@ void main() {
 #endif
     }
 #ifdef EGRET_SKIN_FRAME
-    result += emissive;
+    // Emission is independent of AO and direct lighting, in the linear color domain.
+    result += emissive * (hasEmissiveMap ? texture(emissiveMap,uv).rgb : vec3(1.0));
 #endif
     vec3 reflected = vec3(0.0);
     float mirrorVisibility = 1.0;

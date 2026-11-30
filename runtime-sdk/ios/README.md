@@ -245,6 +245,12 @@ The [seven-panel game](examples/advanced-2d/board.mjs) exercises these APIs thro
 
 On November 30, 2026, seven system-delivered XCTest taps cycled through all seven panels on an iPhone 15 Pro Max. The patch panel matched after pressing Home and reactivating the game. The JPEG panel matched after termination and a cold launch. [Touch and lifecycle verification](../../verification/devices/ios-advanced-2d-touch-20261130.json)
 
+## Composable Standard material maps
+
+A native player with `worldComposableVersion() >= 4` admits `world3d.composablePbrMaps` independently of the lighting and shadow options. Use `createPortableWorld3D(view, {composableWorld3D:true, composablePbrMaps:true, residentGeometry:true, streamGeometry:true})`. Standard material `emissiveMap` is sampled from the resident sRGB color view and multiplies the existing emission factor. `occlusionMap` uses the linear data view's red channel with `occlusionStrength` (0–1), affecting ambient and hemisphere light only. UV0 and the existing repeat/linear/mipmapped sampler contract are required. No extra material shader or texture cache is exposed.
+
+The Metal compositor resets both bindings on every draw and retains the existing order, skinning, instances, alpha, shadow and geometry transactions. The native Mac fixture exercises a mixed instanced/ordinary scene with analytical color probes, refused texture usage, same-slot page replacement without geometry or instance replay, full recovery, retained direct lighting and resource retirement. The fixture does not establish physical iPhone performance or support for other material/effect features.
+
 ## Native boundary
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.

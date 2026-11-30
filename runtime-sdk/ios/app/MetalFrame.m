@@ -287,8 +287,10 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     // Check its declared usage before we allocate meshes or encode a command.
     for (size_t i = 0; i < world.draw_count; ++i) {
         const EgretMaterial3D *material = egret_world3d_get_material(_worldDecoder,i);
+        const EgretSurfaceMaps3D *maps = egret_world3d_get_surface_maps(_worldDecoder,i);
         if (!material || !_worldPages[@(world.draws[i].page)] ||
-            !_dataPages[@(material->normal_page)] || !_dataPages[@(material->metal_rough_page)]) {
+            !_dataPages[@(material->normal_page)] || !_dataPages[@(material->metal_rough_page)] ||
+            (maps && (!_worldPages[@(maps->emissive_page)] || !_dataPages[@(maps->occlusion_page)]))) {
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:2
                                                 userInfo:@{NSLocalizedDescriptionKey:@"Required World3D texture usage was not prepared"}];
             return nil;

@@ -18,6 +18,8 @@ typedef struct {
     float blendOpacity; // Negative means opaque, matching GLES3.
     float alphaCutoff;
     uint32_t materialModes, fogEnabled, shadowReceiver;
+    float occlusionStrength;
+    uint32_t emissiveMap, occlusionMap;
 } WorldParams;
 
 // Keep the light block independent of draw/instance data. SIMD float4s mirror
@@ -481,6 +483,14 @@ static vector_float4 direction(const float value[3]) {
         params.normalMap = m->normal_page != 0;
         params.normalScale = (vector_float2){m->normal_scale[0],m->normal_scale[1]};
         params.emissive = direction(m->emissive);
+        const EgretSurfaceMaps3D *maps=egret_world3d_get_surface_maps(decoder,i);
+        // Reset all fields for every draw, including legacy/no-map materials.
+        // Map pages share the renderer's existing usage-specific texture table.
+        uint32_t emissivePage=maps ? maps->emissive_page : 0;
+        uint32_t occlusionPage=maps ? maps->occlusion_page : 0;
+        params.emissiveMap=emissivePage!=0;
+        params.occlusionMap=occlusionPage!=0;
+        params.occlusionStrength=maps ? maps->occlusion_strength : 0;
         memcpy(&params.model,draw->world,sizeof(params.model));
         params.albedoRoughness = direction(draw->albedo);
         params.albedoRoughness.w = draw->roughness;
@@ -519,6 +529,8 @@ static vector_float4 direction(const float value[3]) {
         [encoder setFragmentTexture:pages[@(draw->page)] atIndex:0];
         [encoder setFragmentTexture:dataPages[@(m->metal_rough_page)] atIndex:1];
         [encoder setFragmentTexture:dataPages[@(m->normal_page)] atIndex:2];
+        [encoder setFragmentTexture:pages[@(emissivePage)] atIndex:4];
+        [encoder setFragmentTexture:dataPages[@(occlusionPage)] atIndex:5];
         if (instance) {
             [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:mesh.indices.length / sizeof(uint32_t)
                                  indexType:MTLIndexTypeUInt32 indexBuffer:mesh.indices indexBufferOffset:0

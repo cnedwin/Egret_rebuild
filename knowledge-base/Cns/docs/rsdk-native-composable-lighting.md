@@ -41,3 +41,14 @@ node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> 
 复跑：node runtime-sdk/examples/mixed-fps/prepare.mjs <固定-FPS-目录> <新工程> --shadow。
 
 [设备记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-shadow-20261130.json)。Windows RTX 5090 GLES3 实际五状态剪裁阴影：完全剪裁投射者与无投射者一致；可见投射者让 334 个受光像素降低至少 10 RGB 级，完整恢复与清除均一致。初始几何 640 字节、实例 64 字节；之后仅材质或阴影变化不重传。Fold7 实际 FPS Release APK：比较像素改变 35,855 个，恢复和清除一致；含阴影的世界绘制 7→10，三角形 189,654→379,300。无阴影短时提交间隔 p95 8.781 ms、有阴影 9.644 ms，不是成对性能验收。Windows WebGL2 与 WebGPU 阴影开关和清除通过；商用 ARM64 HAP 未签名构建成功（9,382,136 字节）。实体 Apple／鸿蒙未验收，不宣称完整 R2 或原生性能优势。
+
+## 可组合材质贴图（第 4 版）
+
+在 E3DB 驻留增量协议中启用 `composablePbrMaps: true` 并声明 `world3d.composablePbrMaps`。第 4 版在 WFX1 中接收有界 MAT1 绘制表，独立于 LIT1 直接光照及阴影。自发光贴图使用 sRGB 颜色视图，环境遮蔽使用线性数据视图；遮蔽强度 [0,1] 仅减弱环境／半球漫反射，不改变直接光照和自发光。缺失或类型错误的贴图在提交前拒绝，替换与同刻恢复延续现有驻留契约。不会扩大无光照材质、不支持的采样、自定义着色器和任意浏览器 API 的准入；旧 E3D8 拒绝新增块。
+
+```sh
+node --test runtime-sdk/project/world3d-composable-pbr-maps.test.mjs
+node runtime-sdk/examples/mixed-fps/prepare.mjs <pinned-FPS-directory> <new-project> --maps
+```
+
+[11 月 30 日范围验收](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/rsdk-native-composable-maps-20261130.json)：RTX 5090 ANGLE GLES3 六状态、八个解析像素完全一致；替换改变 1,470 像素，清除及直接光照遮蔽对照一致，几何和行稳态驻留、恢复精确。Fold7 裁剪 V8 原生 GLES3 切换贴图改变 44,192 像素，绘制、三角形和几何提交量不变，后台恢复及清除逐像素一致。短时提交间隔 p95 为关闭 9.104 ms、开启 9.636 ms，不作为吞吐优势。WebGL2 测试在切换着色变体时补齐公开的 `material.touch()` 后通过；WebGPU 在夹具修正前通过，之后两次截屏超时，保留独立记录，不声称修正后完整 WebGPU 或跨后端画面一致。商业 HAP 未签名构建成功，Apple Metal 等待 CI，实体 Apple／鸿蒙仍需验收。

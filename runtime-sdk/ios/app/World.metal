@@ -12,6 +12,8 @@ struct WorldParams {
     uint metalMap, normalMap, instanced, instanceColors;
     float blendOpacity, alphaCutoff;
     uint materialModes, fogEnabled, shadowReceiver;
+    float occlusionStrength;
+    uint emissiveMap, occlusionMap;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
@@ -104,6 +106,7 @@ static float3 directLight(float3 base,float3 diffuse,float roughness,float metal
 fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_facing]],
                               texture2d<float> baseMap [[texture(0)]], texture2d<float> metalRough [[texture(1)]],
                               texture2d<float> normalMap [[texture(2)]], depth2d<float> shadowDepth [[texture(3)]],
+                              texture2d<float> emissionTexture [[texture(4)]], texture2d<float> occlusionTexture [[texture(5)]],
                               constant WorldParams &p [[buffer(1)]], constant WorldLighting &lights [[buffer(2)]],
                               constant WorldShadowParams &shadow [[buffer(3)]]) {
     constexpr sampler repeatMap(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
@@ -132,7 +135,9 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         }
         float metallic = factors.y;
         float3 diffuse = base * (1 - metallic);
-        result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5));
+        float occlusion = p.occlusionMap ? mix(1.0f,occlusionTexture.sample(repeatMap,in.uv).r,p.occlusionStrength) : 1.0f;
+        // Occlusion attenuates indirect illumination only, not sun, fill or point light.
+        result = diffuse * (p.ambient.xyz + mix(p.ground.xyz, p.sky.xyz, n.y * 0.5 + 0.5)) * occlusion;
         float3 view=normalize(p.eye.xyz-in.location);
         float roughness=clamp(factors.x,0.045f,1.0f);
         result+=directLight(base,diffuse,roughness,metallic,n,view,p.toSun.xyz,p.sun.xyz)*(p.shadowReceiver?moonVisibility(in.location,n,shadow,shadowDepth):1.0f);
@@ -145,7 +150,10 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
                 lights.pointColor[i].xyz*(weight*weight/max(distance*distance,0.0001f)));
         }
     }
-    result += p.emissive.rgb;
+    // Metal decodes this color view as sRGB; the occlusion view above is linear.
+    float3 emission=p.emissive.rgb;
+    if (p.emissiveMap) emission *= emissionTexture.sample(repeatMap,in.uv).rgb;
+    result += emission;
     if (p.fogEnabled && lights.fogColorDensity.w>0.0f) {
         float3 delta=p.eye.xyz-in.location;
         float density=lights.fogColorDensity.w;

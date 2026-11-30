@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-maps.mjs",
+      "originRole": "First-party small procedural maps comparison on previously pinned FPS model; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/mixed-fps/composable-maps-main.mjs",
+      "originRole": "First-party Android fixture entry; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-composable-maps-20261130.json",
+      "originRole": "Sanitized actual RTX, Fold7 and unsigned Harmony build results; explicit browser and Apple boundaries."
+    }
+  ],
+  "documents": []
+}

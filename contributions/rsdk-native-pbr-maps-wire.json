@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world3d-composable-pbr-maps.test.mjs",
+      "originRole": "First-party bounded MAT1 wire, separate texture view, same-tick recovery and capability regression; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

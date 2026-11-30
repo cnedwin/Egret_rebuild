@@ -61,11 +61,30 @@ pub(crate) struct Draw {
     pub metal_rough_page: usize,
     pub normal_scale: [f32; 2],
     pub emissive: [f32; 3],
+    pub emissive_page: usize,
+    pub occlusion_page: usize,
+    pub occlusion_strength: f32,
     pub palette: Option<usize>,
     pub world: [f32; 16],
     pub albedo: [f32; 3],
     pub roughness: f32,
     pub metallic: f32,
+}
+
+#[derive(Clone,Copy)]
+struct SurfaceMaps { emission: usize, occlusion: usize, strength: f32 }
+impl Default for SurfaceMaps { fn default()->Self {Self {emission:0,occlusion:0,strength:1.}} }
+
+fn parse_surface_maps(bytes:&[u8],draws:usize)->Option<Vec<SurfaceMaps>> {
+    if bytes.len()!=8+draws.checked_mul(12)? || bytes.get(..4)?!=b"MAT1" || word(bytes,4)as usize!=draws {return None;}
+    let mut rows=Vec::with_capacity(draws);let mut used=false;
+    for row in bytes[8..].chunks_exact(12) {
+        let emission=word(row,0)as usize;let occlusion=word(row,4)as usize;
+        let [strength]=floats(row,8)?;
+        if emission>=crate::frame::PAGE_SLOTS || occlusion>=crate::frame::PAGE_SLOTS || !(0. ..=1.).contains(&strength) {return None;}
+        used|=emission!=0||occlusion!=0;rows.push(SurfaceMaps {emission,occlusion,strength});
+    }
+    used.then_some(rows)
 }
 
 pub(crate) struct WorldFrame<'a> {
@@ -493,8 +512,14 @@ impl<'a> WorldFrame<'a> {
         }
         let draw_end = hud_offset.checked_sub(lighting_bytes)?;
         let auxiliary=&bytes[draw_end..hud_offset];
-        let fx=if magic==EFFECT_MAGIC { Some(WorldFxEnvelope::parse(auxiliary)?) } else { None };
-        let (lighting, policies) = Lighting::parse(fx.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
+        let envelope=if magic==EFFECT_MAGIC || (composable && auxiliary.starts_with(b"WFX1")) {Some(WorldFxEnvelope::parse(auxiliary)?)} else {None};
+        if let Some(env)=envelope.as_ref() {
+            if (magic==EFFECT_MAGIC && env.materials.is_some()) || (composable && (env.materials.is_none() || env.catalog.is_some() || env.fragments.is_some() || env.reflection.is_some())) {return None;}
+        }
+        let material_rows=match envelope.as_ref().and_then(|v|v.materials) {Some(bytes)=>Some(parse_surface_maps(bytes,draw_count)?),None=>None};
+        let (lighting, policies) = Lighting::parse(envelope.as_ref().map_or(auxiliary,|v|v.lighting), draw_count)?;
+        // Keep the older shader registry independent: E3DB MAT1 is not a custom-effect profile.
+        let fx=if magic==EFFECT_MAGIC {envelope} else {None};
         // v3 PCF clamps taps inside the tile. Refuse an inverted clamp range without changing older profiles.
         if composable && lighting.shadow_size != 0 && lighting.shadow_params[2] > lighting.shadow_size as f32 * 0.5 { return None; }
         let draw_offset = draw_end.checked_sub(draw_count * draw_bytes)?;
@@ -602,12 +627,15 @@ impl<'a> WorldFrame<'a> {
                 if group_geometry.get(&instance_group)!=Some(&geometry_id) || transparent || palette!=0 {return None;}
                 referenced_groups.insert(instance_group);
             }
+            let maps=material_rows.as_ref().map_or_else(SurfaceMaps::default,|rows|rows[index]);
+            if unlit && (maps.emission!=0 || maps.occlusion!=0) { return None; }
             let material_scalar = (flags >> 8) as f32 / 0xff_ffff as f32;
             let opacity = if transparent { material_scalar } else { 1. };
             let alpha_cutoff = masked.then_some(material_scalar);
             draws.push(Draw { geometry: geometry_id, instance_group, page, lighting_policy: policy, double_sided: flags & 1 != 0, vertex_colors: flags & 2 != 0,
                 transparent, opacity, alpha_cutoff, unlit, additive,
                 emissive: if stride == SKIN_STRIDE { radiance(d, 116)? } else { [0.; 3] },
+                emissive_page:maps.emission,occlusion_page:maps.occlusion,occlusion_strength:maps.strength,
                 metal_rough_page, normal_page, normal_scale, palette: palette.checked_sub(1),
                 world: floats(d, 4)?, albedo, roughness, metallic });
         }
@@ -989,6 +1017,33 @@ pub(crate) mod tests {
         lighting[156..161].copy_from_slice(&[7,1,6,0,9]);
         set(&mut packet, 16, (164 << 16) | 5);
         packet.extend(lighting);packet.extend(hud);packet
+    }
+
+    pub(crate) fn composable_pbr_maps_fixture(id:u32,base:Option<u32>,batches:u32,lit:bool) -> Vec<u8> {
+        let mut packet=if lit {composable_lighting_fixture(id,base,batches)} else {composable_material_fixture(id,base,batches)};
+        let hud_len=word(&packet,8)as usize;let hud=packet.split_off(packet.len()-hud_len);
+        let old_len=(word(&packet,16)>>16)as usize;let lighting=packet.split_off(packet.len()-old_len);
+        let mut mat=vec![0;8+4*12];mat[..4].copy_from_slice(b"MAT1");set(&mut mat,4,4);
+        for (i,(emission,occlusion,strength)) in [(7,8,0.5f32),(0,9,1.),(9,0,1.),(0,0,1.)].into_iter().enumerate(){
+            set(&mut mat,8+12*i,emission);set(&mut mat,12+12*i,occlusion);set(&mut mat,16+12*i,strength.to_bits());
+        }
+        let mut envelope=vec![0;16];envelope[..4].copy_from_slice(b"WFX1");set(&mut envelope,8,if lit{2}else{1});
+        if lit {envelope.extend(b"LIT1");envelope.extend((lighting.len()as u32).to_le_bytes());envelope.extend(lighting);}
+        envelope.extend(b"MAT1");envelope.extend((mat.len()as u32).to_le_bytes());envelope.extend(mat);
+        let total=envelope.len()as u32;set(&mut envelope,4,total);set(&mut packet,16,(total<<16)|4);
+        packet.extend(envelope);packet.extend(hud);packet
+    }
+
+    #[test]
+    fn composable_pbr_maps_lane_admits_maps_beside_old_lit_wire_and_rejects_bad_rows() {
+        for lit in [false,true] {
+            let packet=composable_pbr_maps_fixture(38,None,1,lit);
+            let frame=WorldFrame::parse(&packet).expect("v4 MAT1 lane");assert!(frame.portable_layout());assert_eq!(frame.lighting.enabled,lit);
+            let offsets=packet.len()-frame.overlay.len()-56;
+            for (offset,value) in [(offsets+4,3),(offsets+8,256),(offsets+12,256),(offsets+16,f32::NAN.to_bits()),(offsets+16,1.1f32.to_bits()),(offsets+8+3*12,1)] {
+                let mut bad=packet.clone();set(&mut bad,offset,value);assert!(WorldFrame::parse(&bad).is_none(),"bad row {offset}");
+            }
+        }
     }
 
     #[test]

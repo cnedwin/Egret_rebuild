@@ -245,6 +245,12 @@ iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG �
 
 2026 年 11 月 30 日，在 iPhone 15 Pro Max 上，XCTest 经系统派发七次点按，依次切换画面并回到首个场景。在局部更新画面按下主屏幕键，再激活游戏，截图与切换前相同。在 JPEG 画面终止应用并冷启动，截图也与终止前相同。[系统点按与生命周期验证](../../verification/devices/ios-advanced-2d-touch-20261130.json)
 
+## 组合 Standard 材质贴图
+
+原生播放器的 `worldComposableVersion() >= 4` 时独立开放 `world3d.composablePbrMaps`，不要求启用额外灯光或阴影选项。使用 `createPortableWorld3D(view, {composableWorld3D:true, composablePbrMaps:true, residentGeometry:true, streamGeometry:true})`。Standard 材质的 `emissiveMap` 从驻留 sRGB 颜色视图采样，乘以既有自发光系数；`occlusionMap` 使用线性数据视图红通道及 0–1 的 `occlusionStrength`，仅作用于环境光和半球光。限定 UV0 及既有 repeat/线性/mipmap 采样契约，不增加新的材质着色器接口或贴图缓存。
+
+Metal 每次绘制重置这两种贴图绑定，保留既有绘制顺序、蒙皮、实例、透明度、阴影和几何事务。Mac 原生夹具在实例与普通网格混合的场景中核对解析颜色像素、错误贴图用途拒绝、同槽替换且无几何或实例重传、完整恢复、直接光照保持及资源释放。该夹具并非实体 iPhone 性能验收，也不表明其他材质及特效已支持。
+
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。

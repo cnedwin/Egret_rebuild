@@ -31,7 +31,7 @@ for (const file of ['prepare.mjs','main.mjs','shared.mjs','hud.mjs'])
 common.add('runtime-sdk/examples/rally/source.json');
 for (const file of ['prepare.mjs','game.mjs','main.mjs']) common.add('runtime-sdk/examples/instanced-rally/' + file);
 // The mixed-material fixture also requires the exact caller-owned FPS model and placement source.
-for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs','composable-lighting.mjs','composable-lighting-main.mjs','composable-shadow.mjs','composable-shadow-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
+for (const file of ['source.json','prepare.mjs','game.mjs','main.mjs','composable.mjs','composable-main.mjs','composable-lighting.mjs','composable-lighting-main.mjs','composable-shadow.mjs','composable-shadow-main.mjs','composable-maps.mjs','composable-maps-main.mjs']) common.add('runtime-sdk/examples/mixed-fps/' + file);
 // Deliver the compact browser reference adapter and its preparation instructions with
 // every native kit; the pinned original game and its assets remain caller inputs.
 for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])

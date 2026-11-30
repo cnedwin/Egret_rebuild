@@ -301,6 +301,77 @@ static BOOL checkComposableShadow(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+static BOOL checkPbrMaps(NSString *dir,id<MTLDevice> device) {
+    NSArray *cases=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-pbr-composable.json") options:0 error:nil];
+    NSData *emission=load(dir,@"pbr-emission.rgba"), *replacement=load(dir,@"pbr-emission-replacement.rgba");
+    NSData *occlusion=load(dir,@"pbr-occlusion.rgba");
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    if (!frame || !target || cases.count!=6 || emission.length!=4 || replacement.length!=4 || occlusion.length!=4 ||
+        ![frame upload:emission slot:1 width:1 height:1 worldColor:YES worldData:NO] ||
+        ![frame upload:occlusion slot:2 width:1 height:1 worldColor:NO worldData:YES]) return NO;
+    NSMutableArray<NSData *> *images=[NSMutableArray array];
+    for(NSDictionary *test in cases) {
+        NSString *name=test[@"name"];
+        NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+        if ([name isEqualToString:@"pbr-mapped"]) {
+            int64_t tick=frame.confirmedFrameId;
+            NSUInteger meshes=frame.residentMeshCount,rows=frame.residentInstanceBytes;
+            if (![frame upload:occlusion slot:2 width:1 height:1 worldColor:YES worldData:NO] ||
+                [frame draw:packet target:target drawable:nil error:&error] || frame.confirmedFrameId!=tick ||
+                ![images[0] isEqual:[frame readback:target]] ||
+                ![frame upload:occlusion slot:2 width:1 height:1 worldColor:NO worldData:YES] ||
+                ![frame upload:emission slot:1 width:1 height:1 worldColor:NO worldData:YES] ||
+                [frame draw:packet target:target drawable:nil error:&error] || frame.confirmedFrameId!=tick ||
+                frame.residentMeshCount!=meshes || frame.residentInstanceBytes!=rows ||
+                ![frame upload:emission slot:1 width:1 height:1 worldColor:YES worldData:NO]) return NO;
+            error=nil;
+        }
+        if ([test[@"replace"] boolValue]) {
+            if (![frame upload:replacement slot:1 width:1 height:1 worldColor:YES worldData:NO]) return NO;
+            emission=replacement;
+        }
+        if (!packet || !stageMixedBatches(frame,dir,name,[test[@"batches"] unsignedIntegerValue],&error) ||
+            ![frame draw:packet target:target drawable:nil error:&error]) {
+            NSLog(@"%@ map drawing refused: %@",name,error);return NO;
+        }
+        NSData *actual=[frame readback:target];
+        if(actual.length!=144*96*4 || frame.instanceGroupCount!=1 || frame.instancedDrawCalls!=1 ||
+           (images.count && (frame.wireGeometryBytes || frame.uploadedGeometryBytes ||
+                             frame.uploadedInstanceBytes || frame.copiedInstanceBytes))) return NO;
+        const uint8_t *pixels=actual.bytes;
+        for(NSArray *probe in test[@"expected"]) {
+            NSUInteger x=[probe[0] unsignedIntegerValue], y=[probe[1] unsignedIntegerValue], offset=(y*144+x)*4;
+            for(NSUInteger c=0;c<3;c++) if(abs((int)pixels[offset+2-c]-[probe[c+2] intValue])>[probe[5] intValue]) {
+                NSLog(@"%@ map probe (%lu,%lu) channel %lu actual %u expected %@",name,(unsigned long)x,(unsigned long)y,
+                    (unsigned long)c,pixels[offset+2-c],probe[c+2]);return NO;
+            }
+            if(pixels[offset+3]!=255)return NO;
+        }
+        [images addObject:actual];
+        if ([test[@"recover"] boolValue]) {
+            int64_t tick=frame.confirmedFrameId;
+            [frame releasePages];
+            NSString *full=[name stringByAppendingString:@".recover"];
+            if (![frame upload:emission slot:1 width:1 height:1 worldColor:YES worldData:NO] ||
+                ![frame upload:occlusion slot:2 width:1 height:1 worldColor:NO worldData:YES] ||
+                !stageMixedBatches(frame,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],&error) ||
+                ![frame draw:load(dir,[full stringByAppendingPathExtension:@"bin"]) target:target drawable:nil error:&error] ||
+                frame.confirmedFrameId!=tick || ![actual isEqual:[frame readback:target]])return NO;
+        }
+    }
+    if([images[0] isEqual:images[1]] || [images[1] isEqual:images[2]] || ![images[0] isEqual:images[3]] ||
+       ![images[4] isEqual:images[5]])return NO; // Occlusion never attenuates direct light or emission.
+    [frame releasePages];
+    if(frame.residentMeshCount || frame.residentInstanceBytes || frame.confirmedFrameId!=-1)return NO;
+    printf("6 Metal PBR map states: sRGB emission, linear ambient occlusion, direct-light parity, usage refusal, replacement and recovery passed\n");
+    return YES;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -352,7 +423,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device)) return 1;
     }
     return 0;
 }

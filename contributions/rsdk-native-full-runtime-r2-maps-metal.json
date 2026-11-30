@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/pbr-map-metal-fixtures.mjs",
+      "originRole": "First-party analytic Standard emissive and occlusion scene, real streamed resident frame encoder, map page replacement and recovery fixture for Metal; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

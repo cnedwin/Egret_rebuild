@@ -3,7 +3,7 @@
 export const SHARED_GAME_CAPABILITIES = Object.freeze([
   'assets', 'input.touch', 'storage', 'audio', 'ui', 'ui.text', 'ui.glyphs', 'images', 'network',
   'world3d', 'world3d.skinning', 'world3d.residentGeometry', 'world3d.streamGeometry',
-  'world3d.advanced', 'world3d.transparent', 'world3d.customFragment', 'world3d.planarReflection', 'world3d.instancing', 'world3d.mixedMaterials', 'world3d.composable', 'world3d.composableLighting', 'world3d.composableShadows',
+  'world3d.advanced', 'world3d.transparent', 'world3d.customFragment', 'world3d.planarReflection', 'world3d.instancing', 'world3d.mixedMaterials', 'world3d.composable', 'world3d.composableLighting', 'world3d.composableShadows', 'world3d.composablePbrMaps',
   'host.textEditor'
 ]);
 const known = new Set(SHARED_GAME_CAPABILITIES);
