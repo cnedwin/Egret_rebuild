@@ -44,6 +44,9 @@ export interface DragAndDropOptions {
   readonly targetAt?: (node: DisplayObject, x: number, y: number) => boolean;
   /** Native one-finger ownership ignores additional contacts even on the same source. */
   readonly ignoreAdditionalContacts?: boolean;
+  /** Host-owned ghost admission and retirement; the legacy browser does not supply these callbacks. */
+  readonly admitGhost?: (ghost: DisplayObject) => void;
+  readonly retireGhost?: (ghost: DisplayObject, reason: 'detached' | 'abandoned') => void;
 }
 /** Sources and targets of drag and drop. Each registration returns its removal. */
 export interface DragAndDrop<T> {
@@ -120,7 +123,9 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
     slop <= 0 ||
     (options.sourceAllowed !== undefined && typeof options.sourceAllowed !== 'function') ||
     (options.targetAt !== undefined && typeof options.targetAt !== 'function') ||
-    (options.ignoreAdditionalContacts !== undefined && typeof options.ignoreAdditionalContacts !== 'boolean')
+    (options.ignoreAdditionalContacts !== undefined && typeof options.ignoreAdditionalContacts !== 'boolean') ||
+    (options.admitGhost !== undefined && typeof options.admitGhost !== 'function') ||
+    (options.retireGhost !== undefined && typeof options.retireGhost !== 'function')
   )
     throw invalid('drag/drop owner');
   const targets = new Set<DropTarget<T>>(),
@@ -150,9 +155,10 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
     (options.sourceAllowed?.(registration.source.node) ?? true);
   const under = (x: number, y: number, data: T): DropTarget<T> | undefined => {
     let best: DropTarget<T> | undefined;
-    for (const each of targets) {
+    for (const each of [...targets]) {
       if (each.node.isDisposed || !(options.targetAt ?? contains)(each.node, x, y)) continue;
       if (each.accepts !== undefined && !each.accepts(data)) continue;
+      if (closed || !targets.has(each)) continue;
       if (best === undefined || inside(each.node, best.node)) best = each;
     }
     return best;
@@ -183,13 +189,30 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
       failure = cause;
     }
     try {
+      if (done.ghost !== undefined) options.retireGhost?.(done.ghost, 'detached');
+    } catch (cause) {
+      if (!failed) failure = cause;
+      failed = true;
+    }
+    try {
       done.over?.hover?.(done.data, false);
     } catch (cause) {
       if (!failed) failure = cause;
       failed = true;
     }
     if (failed) throw failure;
-    if (at !== undefined && !closed && allowed(track.registration)) under(at.x, at.y, done.data)?.drop(done.data, at);
+    if (at !== undefined && !closed && allowed(track.registration)) {
+      const target = under(at.x, at.y, done.data);
+      // Acceptance is game code: it may remove a registration or open a modal. Recheck live ownership before dropping.
+      if (
+        target !== undefined &&
+        !closed &&
+        allowed(track.registration) &&
+        targets.has(target) &&
+        (options.targetAt ?? contains)(target.node, at.x, at.y)
+      )
+        target.drop(done.data, at);
+    }
   }
   function begin(registration: Registration, contact: PointerContact): void {
     if (
@@ -231,10 +254,23 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
         const data = registration.source.data();
         if (data === undefined || active !== track || !allowed(registration)) return;
         const ghost = registration.source.ghost?.(data);
-        if (active !== track || !allowed(registration)) {
-          ghost?.parent?.removeChild(ghost);
-          return;
+        if (ghost !== undefined) {
+          if (active !== track || !allowed(registration)) {
+            options.retireGhost?.(ghost, 'abandoned');
+            return;
+          }
+          try {
+            options.admitGhost?.(ghost);
+          } catch (cause) {
+            options.retireGhost?.(ghost, 'abandoned');
+            throw cause;
+          }
+          if (active !== track || !allowed(registration)) {
+            options.retireGhost?.(ghost, 'abandoned');
+            return;
+          }
         }
+        if (active !== track || !allowed(registration)) return;
         track.carry = { data, ghost, over: undefined };
         if (ghost !== undefined) {
           ghost.touchEnabled = false;

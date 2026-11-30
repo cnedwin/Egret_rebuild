@@ -9,6 +9,10 @@
     {
       "path": "verification/devices/rsdk-native-original-dnd-windows-20261130.json",
       "originRole": "Sanitized actual hardware browser receipt from author-approved source-derived Nezha market drag-to-merge. Original source/artwork excluded; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-original-dnd-reuse-windows-20261130.json",
+      "originRole": "Sanitized final reviewed hardware browser receipt for actual Nezha cached ghost cancellation/reuse. Original source/artwork excluded; Apache-2.0."
     }
   ],
   "documents": []

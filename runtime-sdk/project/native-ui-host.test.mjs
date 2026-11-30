@@ -231,3 +231,27 @@ test('native view drag uses the existing routed contact, real ghost, clips, moda
    base.close();dnd.dispose();await new Promise(resolve=>setTimeout(resolve,0));ui.capture();assert.equal(ui.snapshot().labels.labels,0);assert.equal(ui.currentPages().length,0);
  }finally{ui.dispose();await engine.dispose();}
 });
+
+test('native drag retires replaced helpers while cached and borrowed ghosts remain valid',async()=>{
+ const engine=await createEngine({host:captureHost()}),controller=new AbortController(),ui=createNativeUiHost({engine,host:fakeServices(controller.signal),screen:screen(320,180),allowDragAndDrop:true});
+ const {game}=ui;let drags=0,ghosts=[],cached,mode='fresh',remove;
+ try{
+   const base=game.show({root:{type:'panel',width:320,height:180,children:[{type:'button',name:'from',text:'拖',x:10,y:10,width:45,height:45},{type:'button',name:'to',text:'放',x:150,y:10,width:45,height:45}]}},{bind:{from:{tap(){}},to:{tap(){}}}});
+   const dnd=game.dragAndDrop(),external=new Sprite();
+   remove=dnd.source(base.get('from'),{data:()=>1,ghost(){
+     if(mode==='borrowed')return external;
+     if(mode==='cached'&&cached)return cached;
+     const ghost=game.sprite(g=>g.beginFill(0xffff00).drawRect(-8,-8,16,16).endFill());game.text('图',{size:16,layer:ghost});ghosts.push(ghost);
+     if(mode==='cached')cached=ghost;if(mode==='remove')remove();return ghost;
+   }});const offTarget=dnd.target(base.get('to'),{drop(){drags++;}});
+   const event=(type,id,x,y)=>ui.input({type,id,x,y});
+   async function carry(id,drop=true){event('down',id,20,20);event('move',id,165,25);if(drop)event('up',id,165,25);else event('cancel',id,165,25);await Promise.resolve();ui.capture();}
+   for(let i=1;i<=40;i++){await carry(i);assert.equal(drags,i);if(i>1)assert(ghosts[i-2].isDisposed,'replaced helper is disposed immediately');assert(!ghosts[i-1].isDisposed);}
+   assert(ui.snapshot().labels.labels<=3,'at most one reusable helper label plus two authored labels');
+   mode='cached';await carry(41);const reused=cached;await carry(42);assert.equal(cached,reused);assert(!cached.isDisposed);assert.equal(drags,42);
+   await carry(43,false);assert.equal(drags,42);assert(!cached.isDisposed);assert.equal(cached.parent,undefined);
+   mode='remove';await carry(44);assert(ghosts.at(-1).isDisposed,'reentrant orphan must retire');assert.equal(drags,42);
+   const borrow=dnd.source(base.get('from'),{data:()=>1,ghost:()=>external});await carry(45);assert.equal(drags,43);offTarget();let accepts=0,removeTarget;removeTarget=dnd.target(base.get('to'),{accepts(){if(++accepts===2)removeTarget();return true;},drop(){drags++;}});await carry(46);assert.equal(drags,43,'acceptance cannot drop after removing its own target');borrow();dnd.dispose();assert(!external.isDisposed,'external object remains caller-owned');assert(cached.isDisposed);external.dispose();
+   base.close();await new Promise(resolve=>setTimeout(resolve,0));ui.capture();assert.equal(ui.snapshot().labels.labels,0);assert.equal(ui.currentPages().length,0);
+ }finally{ui.dispose();await engine.dispose();}
+});
