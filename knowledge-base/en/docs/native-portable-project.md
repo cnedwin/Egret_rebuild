@@ -54,6 +54,32 @@ world3D: createPortableWorld3D(() => ({ scene, camera, shadows }), {
 
 The shared encoder admits extended lighting, material maps, fog, shadows and transparent EGR3–6 HUDs in this bounded profile. Android derives the color/data texture views from the World3D packet. Geometry batching, acknowledged predecessors, recovery and release of replaced atlas slots retain the existing ownership contract.
 
+#### Blended Standard materials (Android v8)
+
+An Android GLES binary advertising portable-world version 8 additionally supports normal alpha blending in the existing E3D7 streamed profile. Enable it explicitly:
+
+```js
+const glass = createStandardMaterial3D({
+  color: 0x81cfff, opacity: 0.5, alphaMode: 'blend',
+  depthTest: true, depthWrite: false
+});
+const pane = new Mesh3D(geometry, glass);
+pane.castShadow = false;
+pane.receiveShadow = true;
+const world3D = createPortableWorld3D(() => ({ scene, camera, shadows }), {
+  advancedWorld3D: true, residentGeometry: true, streamGeometry: true,
+  transparentMaterials: true
+});
+```
+
+Opaque and shadow-only draws retain their depth buffer and directional-shadow behavior. Visible blended objects follow opaque objects, in the existing render-list order (explicit render order, then back-to-front object depth and stable mesh identity). They depth-test against opaque geometry but do not write depth, receive the existing opaque shadow when requested, and blend straight linear color with alpha from material opacity, the base-color map and vertex color. The HUD paints after both world phases. Sorting is per object, not per triangle; overlapping/intersecting translucent geometry is not order-independent transparency.
+
+E3D7 uses bit 2 of the material flags for normal blending, and the upper 24 bits for normalized opacity, with unchanged draw-record size and geometry batches. Opaque frames keep their prior bytes. An old, missing or mismatched Android native capability, iOS portable Metal, and HarmonyOS portable session reject this opt-in. Masked or alternative blend modes, depth-writing transparent objects, transparent shadow casters, custom shaders, soft depth effects, transmission and reflection maps remain outside this profile. The direct legacy World3D player retains its original material profile; use the portable entry for this capability.
+
+The focused Node tests preserve order, textured/vertex-color flags, opaque shadow reception, unchanged geometry, exact recovery and host gating. The Rust parser checks reserved bits, explicit blend metadata, opaque-before-blended ordering, shadow roles and rejection by the Metal portable decoder. Run `node --test runtime-sdk/project/world3d-project.test.mjs runtime-sdk/project/portable-android.test.mjs runtime-sdk/project/portable-world3d.test.mjs runtime-sdk/project/portable-stream.test.mjs runtime-sdk/harmonyos/advanced-world3d.test.mjs` and `cargo test --manifest-path runtime-sdk/native/Cargo.toml --locked --offline`. Android arm64 Rust and the trimmed V8 AAR also compile. These checks do not establish physical GPU pixel parity or frame-time gains.
+
+On 30 November 2026 the signed trimmed-V8 native probe ran on a physical Galaxy Z Fold7 (Android 17/API 37). At logical (85,75), swapping explicit object order changed overlapping RGB from (124,0,170) to (170,0,124); both panes remained visible, including the farther pane drawn after the nearer one. The nearer opaque occluder remained (0,232,0). Material-only, texel and vertex alpha samples were (210,210,210), (154,154,154) and (112,112,112); all ten fixed samples exactly matched the authored predictions. The revised order did not add a geometry batch. After a new EGL context, all 1,669,668 stage pixels matched exactly; the fixture reopened normally. [Physical receipt](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/android-rsdk-transparency-20261130.json). This probe does not establish physical shadow-pixel equivalence, browser/native pixel equivalence, per-triangle sorting or performance.
+
 The portable host exposes the existing low-level Android raster (when present) as `host.raster`, including text measurement, ink metrics, grapheme segmentation, painted runs and manifest PNG reads. `host.text.rasterizeGlyphs` is unchanged. With the new image bridge, `host.images.decode(bytes)` accepts PNG, JPEG or WebP, at most 16 MiB encoded and 4,194,304 decoded pixels within 4096 × 4096. JPEG orientation is applied; the image contains straight sRGB RGBA. Only the selected byte view is decoded, and calls and page objects reject use after close. Publish a new immutable page revision with `host.images.page(slot, image)` or `host.images.updateRegion(oldPage, x, y, patch)` and `currentPages()`. Image decoding reuses the existing Android platform decoder, not a second texture cache. This synchronous preparation is not a per-frame path.
 
 `host.host.call('egret.editText', { text, editorId, multiline })` uses the existing Activity editor and provider lifecycle. A game's `input(event)` can receive `editorFocus` and `editorChange` with the matching positive editor ID; they are not remapped to touch IDs. Close cancels pending requests, and callbacks after close and editor events during pause are ignored. Provider availability remains platform/configuration dependent.
