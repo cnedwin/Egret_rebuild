@@ -1,8 +1,16 @@
-# Android、iOS 和 HarmonyOS RSDK 开发者预览版
+# Android、iOS 和 HarmonyOS RSDK 1.0.1 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **0.1.0-preview.1** 可以生成三个源码套件。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎版本。
+RSDK **1.0.1** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎 7.0.4，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+
+## 获取工具包
+
+- [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)：下载三个平台归档及 SHA256SUMS。
+- 公共 npm：`npm install --save-exact @egret/rsdk@1.0.1`。
+- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.1`。
+
+两个注册表分发包均将平台 ZIP 和校验文件作为普通文件提供。选择所需平台，按下文校验、解压；npm 安装不会自动配置设备、安装厂商工具链或签名应用。
 
 ## 在本地生成源码套件
 
@@ -22,7 +30,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-0.1.0-preview.1.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.1.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts
