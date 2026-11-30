@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native UV transforms and world-space billboards",
+    "body": "Adds independently negotiated v15 UVT1 and v16 BIL1 to the existing E3DB GLES/Metal compositor, GLB base-color UV0 authoring, native project gates and bounded lifecycle/replay validation."
+  },
+  "zh": {
+    "title": "原生 UV 变换与世界空间广告牌",
+    "body": "既有 E3DB GLES／Metal 合成器新增独立协商的 v15 UVT1 和 v16 BIL1、GLB 基础颜色 UV0 作者变换、原生项目准入及有界生命周期／回放校验。"
+  }
+}

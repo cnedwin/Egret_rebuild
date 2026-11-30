@@ -791,6 +791,41 @@ public final class ProjectReplayTapeTest {
         advancedShadow.putInt(shRows,24);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
         advancedShadow.putInt(shRows,17).putInt(sh+8,2560);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
         advancedShadow.putInt(sh+8,128).putFloat(sh+44,4);invalidBatch(()->WorldProjectPacket.visitTexturePages(advancedShadow,p->{}));
+        // Both surface lanes share existing texture ownership. A v15 renderer
+        // admits transformed UV independently of v16 billboard support.
+        int uvBytes=40,uvFx=16+8+uvBytes,uvAt=overlay+24;
+        ByteBuffer uv=ByteBuffer.allocate(composable.limit()+uvFx).order(ByteOrder.LITTLE_ENDIAN);
+        uv.put(composable.array(),0,overlay).position(overlay+uvFx);
+        uv.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        uv.putInt(16,(uvFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,uvFx).putInt(overlay+8,1);
+        uv.putInt(overlay+16,0x31545655).putInt(overlay+20,uvBytes);
+        uv.putInt(uvAt,0x31545655).putInt(uvAt+4,uvBytes).putInt(uvAt+8,1).putInt(uvAt+12,0)
+          .putFloat(uvAt+16,2).putFloat(uvAt+32,1);
+        int[] surfacePages={0,0};WorldProjectPacket.visitTexturePages(uv,p->surfacePages[0]+=p,p->surfacePages[1]+=p);
+        require(surfacePages[0]==9&&surfacePages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(uv,14));
+        WorldProjectPacket.requireAdvancedTransparency(uv,15);
+        uv.putFloat(uvAt+16,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        uv.putFloat(uvAt+16,2).putFloat(uvAt+20,-0f);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        uv.putFloat(uvAt+20,0).putFloat(uvAt+24,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        uv.putFloat(uvAt+24,0).putInt(uvAt+12,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(uv,p->{}));
+        int bilBytes=100,bilFx=16+8+bilBytes,bilAt=overlay+24;
+        ByteBuffer bil=ByteBuffer.allocate(composable.limit()+bilFx).order(ByteOrder.LITTLE_ENDIAN);
+        bil.put(composable.array(),0,overlay).position(overlay+bilFx);
+        bil.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        bil.putInt(16,(bilFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,bilFx).putInt(overlay+8,1);
+        bil.putInt(overlay+16,0x314c4942).putInt(overlay+20,bilBytes);
+        bil.putInt(bilAt,0x314c4942).putInt(bilAt+4,bilBytes).putInt(bilAt+8,1)
+          .putFloat(bilAt+16,1).putFloat(bilAt+32,1).putFloat(bilAt+48,1).putFloat(bilAt+92,.25f).putInt(bilAt+96,1);
+        Arrays.fill(surfacePages,0);WorldProjectPacket.visitTexturePages(bil,p->surfacePages[0]+=p,p->surfacePages[1]+=p);
+        require(surfacePages[0]==9&&surfacePages[1]==24);
+        invalidBatch(()->WorldProjectPacket.requireAdvancedTransparency(bil,15));
+        WorldProjectPacket.requireAdvancedTransparency(bil,16);
+        bil.putInt(bilAt+12,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putInt(bilAt+12,0).putFloat(bilAt+52,1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putFloat(bilAt+52,0).putFloat(bilAt+32,-1);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putFloat(bilAt+32,1).putFloat(bilAt+92,65537);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
+        bil.putFloat(bilAt+92,.25f).putInt(bilAt+96,2);invalidBatch(()->WorldProjectPacket.visitTexturePages(bil,p->{}));
         // PST1 has no resource page fields. Its exact finite descriptor must
         // be validated before any page transfer, and E3D8 still refuses it.
         int postBytes=48,postFx=16+8+postBytes;
