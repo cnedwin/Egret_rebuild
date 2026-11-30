@@ -17,6 +17,8 @@ struct WorldParams {
     uint mirrorPass;
     float2 reflectionFactors;
     float4 environment;
+    float4 uvRow0,uvRow1;
+    float4 billboardRight,billboardUp,billboardBack,billboardState;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
@@ -69,12 +71,29 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
         normal = determinant == 0.0 ? float3(0) :
             (cofactor * inputNormal.x + cross(c, a) * inputNormal.y + cross(a, b) * inputNormal.z) / determinant;
     }
+    // BIL1 uses the actual camera of the current color pass, including the
+    // reflected camera when rendering into a reusable mirror. The original
+    // resident mesh and each instance transform remain unchanged.
+    if (p.billboardState.x > 0.5f) {
+        float4 center=transform[3];
+        float2 scale=float2(length(transform[0].xyz),length(transform[1].xyz));
+        if(p.billboardState.z<0.5f)scale*=-dot(p.billboardBack.xyz,center.xyz-p.eye.xyz*center.w);
+        float2 corner=float2(v[0],v[1])*scale;
+        float c=cos(p.billboardState.y),s=sin(p.billboardState.y);
+        float2 rotated=float2(c*corner.x-s*corner.y,s*corner.x+c*corner.y);
+        world=float4(center.xyz+p.billboardRight.xyz*rotated.x+p.billboardUp.xyz*rotated.y,center.w);
+        normal=p.billboardBack.xyz;
+    }
     float4 clip = p.viewProjection * world;
     // The shared camera projects to GLES [-w,+w]. Metal clips depth at [0,+w].
     clip.z = (clip.z + clip.w) * 0.5;
     float4 tint = p.tint ? float4(v[13],v[14],v[15],v[16]) : float4(1);
     if (p.instanceColors) tint *= colors[instance];
-    return {clip,world.xyz,normal,p.stride >= 8 ? float2(v[6],v[7]) : float2(0),tint};
+    // Transform the shared UV0 in the vertex stage so all color/data samples,
+    // normal derivatives and the shadow alpha test use the same authored UV.
+    float2 uv=p.stride>=8?float2(v[6],v[7]):float2(0);
+    if(p.uvRow0.w>0.5f){float3 logical=float3(uv,1);uv=float2(dot(p.uvRow0.xyz,logical),dot(p.uvRow1.xyz,logical));}
+    return {clip,world.xyz,normal,uv,tint};
 }
 // A depth-only pass uses the exact color-pass cutout test. Opaque casters
 // need no color output; masked fragments cannot write shadow depth.

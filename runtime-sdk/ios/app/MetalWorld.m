@@ -24,7 +24,30 @@ typedef struct {
     vector_float2 reflectionFactors;
     // xyz: combined intensity, maximum mip, exclude IBL specular.
     vector_float4 environment;
+    vector_float4 uvRow0,uvRow1;
+    vector_float4 billboardRight,billboardUp,billboardBack,billboardState;
 } WorldParams;
+_Static_assert(sizeof(WorldParams)==464,"Metal world uniform layout");
+
+// Sparse surface descriptors are borrowed only for this decode. Set every
+// draw's state explicitly so ordinary draws cannot inherit a transformed UV
+// or the previous sprite's rotation. Shadow rendering uses UVT1, but BIL1
+// never casts a camera-facing shadow (the decoder requires that policy).
+static BOOL worldSurfaceState(WorldParams *params,const EgretWorld3D *decoder,size_t draw,const float *axes){
+    const float *uv=egret_world3d_get_uv_transform(decoder,draw);
+    params->uvRow0=uv?(vector_float4){uv[0],uv[1],uv[2],1}:(vector_float4){0,0,0,0};
+    params->uvRow1=uv?(vector_float4){uv[3],uv[4],uv[5],0}:(vector_float4){0,0,0,0};
+    params->billboardState=(vector_float4){0,0,0,0};
+    params->billboardRight=params->billboardUp=params->billboardBack=(vector_float4){0,0,0,0};
+    const EgretBillboard3D *billboard=egret_world3d_get_billboard(decoder,draw);
+    if(!billboard)return YES;
+    if(!axes)return NO;
+    params->billboardState=(vector_float4){1,billboard->rotation,(billboard->flags&1)?1:0,0};
+    params->billboardRight=(vector_float4){axes[0],axes[1],axes[2],0};
+    params->billboardUp=(vector_float4){axes[3],axes[4],axes[5],0};
+    params->billboardBack=(vector_float4){axes[6],axes[7],axes[8],0};
+    return YES;
+}
 
 // Keep the light block independent of draw/instance data. SIMD float4s mirror
 // the MSL layout and avoid sharing Rust's packed arrays with Metal directly.
@@ -438,6 +461,9 @@ static vector_float4 direction(const float value[3]) {
             if(modes<0){[encoder endEncoding];if(error)*error=worldError(@"Missing shadow alpha mode");return NO;}
             p.materialModes=(uint32_t)modes;p.tint=material->vertex_colors;p.stride=mesh.stride/sizeof(float);
             memcpy(&p.model,draw->world,sizeof(p.model));
+            if(!worldSurfaceState(&p,decoder,i,NULL)){
+                [encoder endEncoding];if(error)*error=worldError(@"Unexpected billboard shadow caster");return NO;
+            }
             size_t joints=0;const float *pose=mesh.stride==68?egret_world3d_get_palette(decoder,i,&joints):NULL;
             if(pose && (!joints || joints>56)){[encoder endEncoding];if(error)*error=worldError(@"Invalid shadow palette");return NO;}
             p.skinned=pose!=NULL;
@@ -834,6 +860,7 @@ static vector_float4 direction(const float value[3]) {
     memcpy(&params.viewProjection,mirror ? reflection->view_projection : world->view_projection,sizeof(params.viewProjection));
     params.eye = direction(mirror ? reflection->eye : world->eye);
     params.mirrorPass = mirror;
+    const float *billboardAxes=egret_world3d_get_billboard_basis(decoder,mirror?1:0);
     params.sceneLinear=linearPass;
     params.toSun = direction(world->to_sun);
     params.sun = direction(world->sun);
@@ -986,6 +1013,9 @@ static vector_float4 direction(const float value[3]) {
         params.occlusionMap=occlusionPage!=0;
         params.occlusionStrength=maps ? maps->occlusion_strength : 0;
         memcpy(&params.model,draw->world,sizeof(params.model));
+        if(!worldSurfaceState(&params,decoder,i,billboardAxes)){
+            [encoder endEncoding];if(error)*error=worldError(@"Missing camera basis for billboard draw");return NO;
+        }
         params.albedoRoughness = direction(draw->albedo);
         params.albedoRoughness.w = draw->roughness;
         params.metallic = draw->metallic;

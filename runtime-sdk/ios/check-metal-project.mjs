@@ -28,6 +28,7 @@ import {writeLargeInstanceFixtures} from './large-instance-metal-fixtures.mjs';
 import {writeSegmentedFixtures} from './segmented-metal-fixtures.mjs';
 import {writeIblFixtures} from '../project/world3d-ibl-fixtures.mjs';
 import {writeAdvancedShadowFixtures} from '../project/world3d-advanced-shadow-fixtures.mjs';
+import {writeWorldSurfaceFixtures} from '../project/world3d-surface-fixtures.mjs';
 
 const transform = {a:1, b:0, c:0, d:1, tx:0, ty:0};
 const material = {light:[1,1,1,1], dark:[0,0,0], blend:'normal', filter:'nearest',
@@ -191,6 +192,7 @@ if (import.meta.main) {
     writeSegmentedFixtures(dir);
     writeIblFixtures(dir);
     writeAdvancedShadowFixtures(dir);
+    writeWorldSurfaceFixtures(dir);
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});
