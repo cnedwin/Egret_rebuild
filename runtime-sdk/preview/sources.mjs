@@ -54,7 +54,7 @@ for (const file of [
 for (const file of ['commands', 'host', 'project-effects', 'project-frame', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'player-storage', 'player-text-assets', 'portable-model',
-  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection',
+  'portable-model-format', 'portable-images', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post',
   'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
   'portable-engine-project', 'player-project', 'player-raster', 'player-text-pages', 'network'])
   common.add('runtime-sdk/project/' + file + '.mjs');

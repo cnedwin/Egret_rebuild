@@ -292,6 +292,7 @@ pub(crate) struct WorldFxEnvelope<'a> {
     pub fragments: Option<&'a [u8]>,
     pub reflection: Option<&'a [u8]>,
     pub materials: Option<&'a [u8]>,
+    pub post: Option<&'a [u8]>,
 }
 impl<'a> WorldFxEnvelope<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Option<Self> {
@@ -305,7 +306,7 @@ impl<'a> WorldFxEnvelope<'a> {
             return None;
         }
         let count = word(bytes, 8)? as usize;
-        if count > 5 {
+        if count > 6 {
             return None;
         }
         let mut offset = HEADER;
@@ -319,6 +320,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 b"C3D1" => 3,
                 b"REF1" => 4,
                 b"MAT1" => 5,
+                b"PST1" => 6,
                 _ => return None,
             };
             let length = word(bytes, offset + 4)? as usize;
@@ -337,6 +339,7 @@ impl<'a> WorldFxEnvelope<'a> {
                 3 => result.fragments = Some(block),
                 4 if block.len() >= 128 => result.reflection = Some(block),
                 5 if block.len() >= 8 => result.materials = Some(block),
+                6 if block.len() == 48 => result.post = Some(block),
                 _ => return None,
             }
             last = order;

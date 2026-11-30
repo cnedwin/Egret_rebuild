@@ -48,5 +48,5 @@ test('old native profile and an adapter without v4 refuse map packets before ren
  const modern=createPortableScene({},open,'v4',{...config,composablePbrMaps:true});await modern.start();assert.ok(offered.includes('world3d.composablePbrMaps'));await modern.close();
  const bytes=world.encode(hud(0),f.pages,1,-1,f.dataPages);current={...world,composablePbrMaps:undefined,encode:()=>bytes,recover:()=>bytes};
  const guarded=createPortableScene({},open,'v4',{...config,composablePbrMaps:true});await guarded.start();try{assert.throws(()=>guarded.frame(0,1,-1),/maps.*packet/i);}finally{await guarded.close();}
- for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composablePbrMaps'],metafile:{inputs:{}}});assert.equal(report.admitted,true);assert.equal(report.profile.composableVersion,4);}
+ for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composablePbrMaps'],metafile:{inputs:{}}});assert.equal(report.admitted,true);assert.equal(report.profile.composableVersion,7);}
 });

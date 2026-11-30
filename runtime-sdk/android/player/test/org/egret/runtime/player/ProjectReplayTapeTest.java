@@ -630,6 +630,24 @@ public final class ProjectReplayTapeTest {
         maps.putFloat(mat+16,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putFloat(mat+16,.5f).putInt(mat+8,256);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putInt(mat+8,11).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
+
+        // PST1 has no resource page fields. Its exact finite descriptor must
+        // be validated before any page transfer, and E3D8 still refuses it.
+        int postBytes=48,postFx=16+8+postBytes;
+        ByteBuffer post=ByteBuffer.allocate(composable.limit()+postFx).order(ByteOrder.LITTLE_ENDIAN);
+        post.put(composable.array(),0,overlay).position(overlay+postFx);
+        post.put(composable.array(),overlay,composable.limit()-overlay).position(0);
+        post.putInt(16,(postFx<<16)|2).putInt(overlay,0x31584657).putInt(overlay+4,postFx).putInt(overlay+8,1);
+        post.putInt(overlay+16,0x31545350).putInt(overlay+20,postBytes);
+        int pst=overlay+24;
+        post.putInt(pst,0x31545350).putInt(pst+4,3).putInt(pst+8,4);
+        post.putFloat(pst+16,1).putFloat(pst+20,1.42f).putFloat(pst+24,.36f).putFloat(pst+28,.18f)
+            .putFloat(pst+32,.35f).putFloat(pst+36,1).putFloat(pst+40,1.13f).putFloat(pst+44,.94f);
+        WorldProjectPacket.visitTexturePages(post,page->{});
+        post.putFloat(pst+24,1.1f);invalidBatch(()->WorldProjectPacket.visitTexturePages(post,page->{}));
+        post.putFloat(pst+24,.36f).putInt(pst+8,7);invalidBatch(()->WorldProjectPacket.visitTexturePages(post,page->{}));
+        post.putInt(pst+8,4).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);
+        invalidBatch(()->WorldProjectPacket.visitTexturePages(post,page->{}));
         instanceReset.putInt(0,0x42443345);
         require(WorldProjectPacket.recovers(composable,instanceReset) && !WorldProjectPacket.recovers(mixed,instanceReset));
         shortHeader.putInt(0,0x42443345);

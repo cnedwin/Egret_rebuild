@@ -145,6 +145,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     return YES;
 }
 - (NSUInteger)residentMeshCount { return _world.meshCount; }
+- (NSUInteger)postTargetCount { return _world.postTargetCount; }
+- (NSUInteger)postTargetAllocations { return _world.postTargetAllocations; }
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSDictionary<NSNumber *,NSNumber *> *)pageVersions { return [_pageVersions copy]; }
 - (NSArray<NSNumber *> *)residentMeshIds { return [_world residentMeshIds] ?: @[]; }

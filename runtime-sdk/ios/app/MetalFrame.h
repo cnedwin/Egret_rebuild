@@ -5,6 +5,7 @@
 @interface MetalFrame : NSObject
 @property(nonatomic,readonly) int64_t confirmedFrameId;
 @property(nonatomic,readonly) NSUInteger residentMeshCount, wireGeometryBytes, uploadedGeometryBytes;
+@property(nonatomic,readonly) NSUInteger postTargetCount, postTargetAllocations;
 @property(nonatomic,readonly) NSUInteger instanceGroupCount, residentInstanceBytes, uploadedInstanceBytes, copiedInstanceBytes, instancedDrawCalls;
 #if EGRET_DUEL_DIAGNOSTICS
 - (NSDictionary *)liveWorldResources;

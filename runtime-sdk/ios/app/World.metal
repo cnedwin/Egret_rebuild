@@ -13,7 +13,7 @@ struct WorldParams {
     float blendOpacity, alphaCutoff;
     uint materialModes, fogEnabled, shadowReceiver;
     float occlusionStrength;
-    uint emissiveMap, occlusionMap;
+    uint emissiveMap, occlusionMap, sceneLinear;
 };
 struct WorldLighting {
     float4 fogColorDensity, fillDirection, fillColor;
@@ -159,6 +159,102 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         float density=lights.fogColorDensity.w;
         result=mix(lights.fogColorDensity.xyz,result,exp(-density*density*dot(delta,delta)));
     }
-    float3 mapped = result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
-    return float4(clamp(mapped, 0.0f, 1.0f), p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
+    float3 mapped = p.sceneLinear ? result :
+        result * (2.51 * result + 0.03) / (result * (2.43 * result + 0.59) + 0.14);
+    // Scene-linear blending is performed in the half-float target. ACES is
+    // deferred until resolve, and sRGB encoding happens only at the final target.
+    return float4(clamp(mapped, 0.0f, p.sceneLinear ? 65504.0f : 1.0f),
+                  p.blendOpacity < 0.0f ? 1.0f : alpha * p.blendOpacity);
+}
+
+struct PostVaryings { float4 position [[position]]; float2 at; };
+struct PostDownParams { float4 bloom; uint extract; };
+struct PostParams { float4 grading; float2 finish; uint levels, encodeDisplay; };
+
+vertex PostVaryings worldPostVertex(uint vertexID [[vertex_id]]) {
+    float2 p=vertexID==0?float2(-1,-1):vertexID==1?float2(3,-1):float2(-1,3);
+    // Metal texture rows begin at the top; convert clip space once here.
+    return {float4(p,0,1),float2(p.x*.5f+.5f,.5f-p.y*.5f)};
+}
+// Same five-tap filter and relative soft knee as the engine's World3D post3D.ts.
+fragment float4 worldPostDown(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
+                             constant PostDownParams &p [[buffer(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 stepUV=1.0f/float2(source.get_width(),source.get_height());
+    float2 at=in.at;
+    float3 c=source.sample(linearMap,at).rgb*4.0f;
+    c+=source.sample(linearMap,at+stepUV).rgb+source.sample(linearMap,at-stepUV).rgb;
+    c+=source.sample(linearMap,at+float2(stepUV.x,-stepUV.y)).rgb+
+       source.sample(linearMap,at+float2(-stepUV.x,stepUV.y)).rgb;
+    c*=.125f;
+    if(p.extract){
+        c=min(c,float3(64.0f));
+        float brightness=max(c.r,max(c.g,c.b)),knee=p.bloom.x*p.bloom.y;
+        float soft=clamp(brightness-p.bloom.x+knee,0.0f,2.0f*knee);
+        soft=soft*soft/(4.0f*knee+.0001f);
+        c*=max(soft,brightness-p.bloom.x)/max(brightness,.0001f);
+    }
+    return float4(c,1);
+}
+// Upsample each already blurred level into the next larger one, with ONE/ONE.
+fragment float4 worldPostUp(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 h=1.0f/float2(source.get_width(),source.get_height()),at=in.at;
+    float3 c=source.sample(linearMap,at+float2(-2.0f*h.x,0)).rgb+
+      source.sample(linearMap,at+float2(2.0f*h.x,0)).rgb+
+      source.sample(linearMap,at+float2(0,2.0f*h.y)).rgb+
+      source.sample(linearMap,at+float2(0,-2.0f*h.y)).rgb;
+    c+=2.0f*(source.sample(linearMap,at+float2(-h.x,h.y)).rgb+
+      source.sample(linearMap,at+h).rgb+source.sample(linearMap,at+float2(h.x,-h.y)).rgb+
+      source.sample(linearMap,at-h).rgb);
+    return float4(c/12.0f,1);
+}
+static float postLuminance(float3 c){return dot(c,float3(.2126f,.7152f,.0722f));}
+static float3 postAces(float3 c){
+    return clamp(c*(2.51f*c+.03f)/(c*(2.43f*c+.59f)+.14f),0.0f,1.0f);
+}
+static float3 postEncode(float3 c) {
+    return mix(c*12.92f,1.055f*pow(c,float3(1.0f/2.4f))-.055f,step(float3(.0031308f),c));
+}
+static float3 postDecode(float3 c) {
+    return mix(c/12.92f,pow((c+.055f)/1.055f,float3(2.4f)),step(float3(.04045f),c));
+}
+fragment float4 worldPostCompose(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]],
+                                texture2d<float> bloom [[texture(1)]], constant PostParams &p [[buffer(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 at=in.at;
+    float4 scene=source.sample(linearMap,at);
+    float3 c=scene.rgb;
+    if(p.levels>0)c+=bloom.sample(linearMap,at).rgb*(p.finish.y/float(p.levels));
+    c=postAces(c*p.grading.x*p.grading.z);
+    c=mix(float3(postLuminance(c)),c,p.finish.x);
+    c=(c-.18f)*p.grading.w+.18f;
+    c*=1.0f-p.grading.y*smoothstep(.3f,.75f,length(at-.5f));
+    c=clamp(c,0.0f,1.0f);
+    // FXAA needs an explicitly display-encoded, ordinary UNORM intermediate.
+    // Without it, the final sRGB attachment encodes the linear result itself.
+    return float4(p.encodeDisplay?postEncode(c):c,scene.a);
+}
+static float fxaaLuminance(float3 c){return dot(c,float3(.299f,.587f,.114f));}
+fragment float4 worldPostFxaa(PostVaryings in [[stage_in]], texture2d<float> source [[texture(0)]]) {
+    constexpr sampler linearMap(coord::normalized,address::clamp_to_edge,filter::linear);
+    float2 at=in.at,t=1.0f/float2(source.get_width(),source.get_height());
+    float4 middle=source.sample(linearMap,at);
+    float nw=fxaaLuminance(source.sample(linearMap,at+float2(-t.x,-t.y)).rgb),
+          ne=fxaaLuminance(source.sample(linearMap,at+float2(t.x,-t.y)).rgb);
+    float sw=fxaaLuminance(source.sample(linearMap,at+float2(-t.x,t.y)).rgb),
+          se=fxaaLuminance(source.sample(linearMap,at+t).rgb),m=fxaaLuminance(middle.rgb);
+    float low=min(m,min(min(nw,ne),min(sw,se))),high=max(m,max(max(nw,ne),max(sw,se)));
+    float3 result=middle.rgb;
+    if(high-low>max(.0312f,high*.125f)){
+        float2 dir=float2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se));
+        float reduce=max((nw+ne+sw+se)*.03125f,.0078125f);
+        dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+reduce),float2(-8),float2(8))*t;
+        float3 a=.5f*(source.sample(linearMap,at+dir*(1.0f/3.0f-.5f)).rgb+
+                    source.sample(linearMap,at+dir*(2.0f/3.0f-.5f)).rgb);
+        float3 b=a*.5f+.25f*(source.sample(linearMap,at-dir*.5f).rgb+source.sample(linearMap,at+dir*.5f).rgb);
+        float lb=fxaaLuminance(b);result=lb<low||lb>high?a:b;
+    }
+    // The target encodes sRGB; do not double encode the intermediate.
+    return float4(postDecode(result),middle.a);
 }

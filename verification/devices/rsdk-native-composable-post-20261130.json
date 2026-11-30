@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-30",
+  "scope": "Actual Windows RTX 5090 Laptop GPU ANGLE D3D11 GLES3, common HDR fixture also generated for Metal. Native scene-linear HDR, normal/additive composition, dual-filter bloom, FXAA, EGR6 HUD; no complete game or comparative frame-time claim.",
+  "states": 9,
+  "analyticalRgbProbes": 5,
+  "maxChannelError": 0,
+  "hudMarkersExact": 9,
+  "bloomChangedPixels": 3992,
+  "steadyDifference": 0,
+  "disableDifference": 0,
+  "reenableDifference": 0,
+  "resize": {
+    "before": [
+      144,
+      96
+    ],
+    "after": [
+      96,
+      64
+    ],
+    "actualEglSurfaceQueried": true,
+    "priorHarnessFailure": "EGL_BAD_MATCH when binding a newly chosen generic config; retained first attempt. Reused queried context config id, unbound, rebuilt actual physical pbuffer, read back its dimensions and successfully repeated."
+  },
+  "steadyGeometryBytes": 592,
+  "initialBatchBytes": 640,
+  "initialInstanceBytes": 64,
+  "laterGeometryAndInstanceUploads": 0,
+  "recoveryPixelSha256": "723b82b7f6c07fd89c6d13ca08bc347c4a78ed2199b74efc17e4ab4edf4b1721",
+  "retired": true,
+  "apple": "Metal nine-state fixture generated; actual Apple CI pending",
+  "mobile": "Fold7 and Huawei separate combined-device qualification pending"
+}

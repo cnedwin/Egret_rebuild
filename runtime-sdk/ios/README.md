@@ -251,6 +251,14 @@ A native player with `worldComposableVersion() >= 4` admits `world3d.composableP
 
 The Metal compositor resets both bindings on every draw and retains the existing order, skinning, instances, alpha, shadow and geometry transactions. The native Mac fixture exercises a mixed instanced/ordinary scene with analytical color probes, refused texture usage, same-slot page replacement without geometry or instance replay, full recovery, retained direct lighting and resource retirement. The fixture does not establish physical iPhone performance or support for other material/effect features.
 
+## Scene-linear post and HUD composition
+
+Players with native composable revision 7 admit the independent `world3d.composablePost` capability. Use `createPortableWorld3D(view, {composableWorld3D:true, composablePost:true, residentGeometry:true, streamGeometry:true})` and return a bounded `post` descriptor alongside scene/camera (for example `{exposure:1.25,bloom:{threshold:1,knee:.25,intensity:.8,levels:3},fxaa:true,vignette:.3}`). Omitting the descriptor returns to the original rendering path.
+
+Metal uses a scene-linear RGBA16Float world attachment and matching opaque, normal alpha and additive pipelines. The existing depth, fog, material, skin and instance paths remain in force. The existing World3D five-tap thresholded downsample and additive eight-tap upsample produce bloom. HDR values survive until the final ACES/exposure/brightness, saturation, contrast and vignette resolve. Optional FXAA uses the same display-encoded RGBA8 intermediate and decodes into the final sRGB target. Only effective bloom levels that fit the output are allocated. The EGR6 transparent HUD draws afterwards; none of its colors are graded or bloomed. The shared decoder charges the exact target layout, reuses the layout between equal sized frames, and the renderer releases it on disable/resize/recovery. The feature has no custom post hook, SSAO or arbitrary post shader interface yet.
+
+The Mac Metal fixture compares analytical legacy/scene-linear normal/additive pixels, a grading state, edge smoothing, off-object bloom, unchanged advanced HUD, target allocation reuse, disable/reenable, resize and byte-identical same-tick recovery with no steady geometry/instance uploads. The fixture is not iPhone performance or complete original-game visual parity.
+
 ## Native boundary
 
 `egret_frame2d_create/page/decode/destroy` in `runtime-sdk/native/include/egret_frame2d.h` use a decoder owned by one render thread. Slots 1–255 register validated dimensions after a successful GPU upload. Slot 0 is white for solid primitives. A zero size releases an existing slot. A decoded frame borrows the decoder's vertex and draw storage until the next decode or destruction. Each draw carries its texture page, vertex range, opacity, UV crop and top-left physical scissor. A failed decode clears the output view.

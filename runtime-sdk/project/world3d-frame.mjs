@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {encodeWorldPost} from './world3d-post.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
 import { planWorldLighting } from './world3d-lighting.mjs';
@@ -250,13 +251,14 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composablePost = false } = {}) {
   if (typeof composableLighting!=='boolean' || (composableLighting && !composable))
     reject('composable lighting requires the composable frame');
   if (typeof composableShadows!=='boolean' || (composableShadows && !composableLighting))
     reject('composable shadows require the direct lighting lane');
   if (typeof composablePbrMaps!=='boolean' || (composablePbrMaps && !composable))
     reject('composable PBR maps require the composable frame');
+  if (typeof composablePost!=='boolean' || (composablePost && !composable)) reject('composable post requires the composable frame');
   if (composable && (!allowStreaming || !allowInstancing || !allowTransparent || advancedStream || customRegistry || allowReflection))
     reject('composable frame requires resident instance and material lanes without advanced effects');
   const mixed = !composable && allowInstancing && allowTransparent;
@@ -282,7 +284,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   list.autoInstanceThreshold = composable ? 8 : 0;
   let previous;
   let trimRequested = false;
-  function encode({ scene, camera, shadows, reflection }, hud, pages, epoch, previousFrameId, dataPages = pages) {
+  function encode({ scene, camera, shadows, reflection, post }, hud, pages, epoch, previousFrameId, dataPages = pages) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24 || hud.byteLength > BYTE_LIMIT) reject('HUD length');
     const h = new DataView(hud.buffer, hud.byteOffset, hud.byteLength);
     if (!hudFormats.has(h.getUint32(0, true)) || h.getUint8(16) !== 0) reject('transparent HUD required');
@@ -304,6 +306,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const acknowledged = tracked && previous?.epoch === epoch && previous.id === previousFrameId &&
       frameId === ((previousFrameId + 1) >>> 0) ? previous.geometry : undefined;
     if (reflection!==undefined && !reflectionPlanner) reject('planar reflection opt-in required');
+    if (post!==undefined && !composablePost) reject('scene-linear post opt-in required');
+    const postLane=post===undefined ? undefined : encodeWorldPost(post);
     camera.aspect = width / height;
     instances?.validateScene(scene);
     list.build(scene, camera);
@@ -365,7 +369,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
     const materialLane=composablePbrMaps ? encodeSurfaceMaps(items,pages,dataPages) : undefined;
-    if(materialLane){auxiliary=encodeWorldFx({lighting,materials:materialLane});lightingBytes=auxiliary.length;}
+    if(materialLane||postLane){auxiliary=encodeWorldFx({lighting,materials:materialLane,post:postLane});lightingBytes=auxiliary.length;}
     const drawBytes = allowInstancing ? INSTANCE_DRAW : skinFormat ? SKINNED_DRAW : extended ? TEXTURED_DRAW : DRAW;
     const palettes = new Map();
     let paletteBytes = 0;

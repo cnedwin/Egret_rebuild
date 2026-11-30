@@ -251,6 +251,14 @@ iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG �
 
 Metal 每次绘制重置这两种贴图绑定，保留既有绘制顺序、蒙皮、实例、透明度、阴影和几何事务。Mac 原生夹具在实例与普通网格混合的场景中核对解析颜色像素、错误贴图用途拒绝、同槽替换且无几何或实例重传、完整恢复、直接光照保持及资源释放。该夹具并非实体 iPhone 性能验收，也不表明其他材质及特效已支持。
 
+## 场景线性后处理与 HUD 合成
+
+原生组合版本 7 的播放器独立支持 `world3d.composablePost`。通过 `createPortableWorld3D(view, {composableWorld3D:true, composablePost:true, residentGeometry:true, streamGeometry:true})`，由 view 返回 scene/camera 及有界 `post` 描述（例如 `{exposure:1.25,bloom:{threshold:1,knee:.25,intensity:.8,levels:3},fxaa:true,vignette:.3}`）。省略描述即恢复旧渲染路径。
+
+Metal 使用场景线性 RGBA16Float 世界附件与对应不透明、普通透明和叠加混合管线；保留已有深度、雾、材质、蒙皮和实例路径。沿用 World3D 的五点阈值降采样及八点叠加升采样形成泛光，仅分配适合实际尺寸的有效层数。HDR 保留至最终 ACES/曝光/亮度、饱和度、对比度及暗角；可选 FXAA 先处理显示编码的 RGBA8 中间图、再解码至最终 sRGB 目标。EGR6 透明 HUD 随后绘制，颜色不受调色或泛光影响。共享解码器核算目标尺寸预算，同布局持续复用；关闭、缩放及恢复时释放当前布局。暂不包含自定义后处理钩子、SSAO 或任意后处理着色器。
+
+Mac Metal 夹具核对旧路径与场景线性普通/叠加像素解析值、调色、边缘平滑、对象之外的泛光、高级 HUD 不变、目标分配复用、关闭重启、大小调整及同帧字节一致恢复，稳态无几何或实例上传。夹具并不证明实体 iPhone 性能或完整原游戏画面一致。
+
 ## 原生接口
 
 `runtime-sdk/native/include/egret_frame2d.h` 提供 `egret_frame2d_create/page/decode/destroy`，每个解码器由一条渲染线程持有。贴图成功上传后，使用 1–255 号槽登记尺寸，0 号白色纹理供纯色图元绘制。传入零尺寸释放已登记的槽。顶点和绘制批次由解码器持有，调用方可读取至下次解码或销毁。每个批次含贴图槽、顶点范围、透明度、UV 裁剪和左上原点的物理像素裁剪。解码失败会清空输出视图。
