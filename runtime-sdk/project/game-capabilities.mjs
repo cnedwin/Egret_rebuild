@@ -123,6 +123,8 @@ export function analyzeGameCapabilities({
       // Its internal engine imports are implementation edges, not the game's
       // use of a browser entry. A direct import from game code is still refused.
       const adapterInternal = /^workspace\/packages\/engine\/dist\//.test(importer) ||
+        (importer === 'workspace/runtime-sdk/project/native-world3d-helpers.mjs' &&
+          ['screen.js','world3d/app3D.js','world3d/post3D.js'].some(name=>resolved==='workspace/packages/engine/dist/web/'+name)) ||
         (importer === 'workspace/runtime-sdk/project/native-play3d-session.mjs' &&
           resolved === 'workspace/packages/engine/dist/web/world3d/BrowserPlay3D.js');
       if (!adapterInternal && isBrowserOnly(specifier,resolved)) {

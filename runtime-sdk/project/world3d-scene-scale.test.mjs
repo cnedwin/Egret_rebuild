@@ -82,3 +82,19 @@ test('shared game facade retains declared scene scale admission to the actual ho
   const session=await openSharedGame(definition,host,{world3D:{kind:'native',compose:view=>createPortableWorld3D(view,base)}});
   try{assert.equal(session.world3D.composableSceneScale,true);}finally{await session.close();}
 });
+
+test('native helpers reuse host-independent code while direct browser imports remain refused',async()=>{
+  const {planScreen,createDynamicResolution3D,createPostProcessSettings3D,createCustomPost3D}=await import('./portable-world3d.mjs');
+  const v=planScreen({box:{width:800,height:400},design:{width:640,height:360},fit:'expand',pixelRatio:3});
+  assert(v.width>=640&&v.height>=360);
+  const pace=createDynamicResolution3D({min:.7,max:1.25});
+  assert.equal(pace.scale,1.25);assert.ok(pace.update(.03)<=1.25);
+  assert.equal(createPostProcessSettings3D().enabled,false);
+  assert.equal(createCustomPost3D({key:'probe',glsl:'vec3 customPost(vec3 c,vec2 at){return c;}'}).uniforms.length,16);
+  const root=process.cwd(),known='runtime-sdk/project/native-world3d-helpers.mjs',screen='packages/engine/dist/web/screen.js';
+  function analyze(importer,path=screen){return analyzeGameCapabilities({target:'android',metafile:{inputs:{[importer]:{imports:[
+    {path,original:'./screen.js',kind:'import-statement'}]}}},workspaceRoot:root,workingDirectory:root});}
+  assert.equal(analyze(known).admitted,true);
+  assert.equal(analyze('runtime-sdk/project/other.mjs').admitted,false);
+  assert.equal(analyze(known,'packages/engine/dist/web/play.js').admitted,false);
+});

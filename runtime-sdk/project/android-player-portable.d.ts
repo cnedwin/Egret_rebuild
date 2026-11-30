@@ -85,6 +85,9 @@ declare module '@egret/android-player-portable' {
 }
 
 declare module '@egret/native-world3d' {
+  export {planScreen} from '@egret/engine/web/screen';
+  export {createDynamicResolution3D,createPostProcessSettings3D,createCustomPost3D} from '@egret/engine/webgl2/world3d';
+  export function createComposableGlslRegistry(declarations:ReadonlyArray<{shader:CustomShader3D;variants?:readonly number[]}>):Readonly<{catalog():Uint8Array}>;
   import type { Scene3D, Camera3D, GltfAsset3D, CustomShader3D, PlanarReflection3D, Object3D,CompressedPixels3D,TextureColorSpace3D } from '@egret/engine/world3d';
   import type { PlayerAssets } from '@egret/android-player-project';
   import type { PortablePage,PortableCompressedPage,PortableHost } from '@egret/android-player-portable';
