@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {"path": "runtime-sdk/project/native-paragraph-provider.mjs", "originRole": "First-party readonly native paragraph layout using Egret Canvas paragraph break policy and existing native run raster and cache; Apache-2.0.", "criticalComment": true},
+    {"path": "runtime-sdk/project/native-paragraph-provider.test.mjs", "originRole": "First-party controlled native run raster and real Engine/ParagraphCache regression; Apache-2.0."},
+    {"path": "knowledge-base/en/docs/rsdk-native-paragraphs.md", "originRole": "First-party English native paragraph design and verification boundary; Apache-2.0."},
+    {"path": "knowledge-base/Cns/docs/rsdk-native-paragraphs.md", "originRole": "First-party Chinese native paragraph design and verification boundary; Apache-2.0."}
+  ],
+  "documents": [{"en": "knowledge-base/en/docs/rsdk-native-paragraphs.md", "zh": "knowledge-base/Cns/docs/rsdk-native-paragraphs.md"}]
+}
