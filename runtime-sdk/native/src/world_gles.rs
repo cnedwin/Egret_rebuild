@@ -35,7 +35,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 4 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 5 }
 
 const VERTEX: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.vert"), "\0").as_bytes();
 const FRAGMENT: &[u8] = concat!("#version 300 es\n", include_str!("world_standard.frag"), "\0").as_bytes();
@@ -633,7 +633,7 @@ impl WorldPipeline {
             else {None};
             if mirror.is_none()&&draw.lighting_policy&8!=0 {continue;}
             let program=if draw.instance_group!=0 {
-                if custom.is_some() || draw.palette.is_some() || draw.transparent {return false;}
+                if custom.is_some() || draw.palette.is_some() || (draw.transparent && !draw.additive) {return false;}
                 let Some(prepared)=self.instance_programs[usize::from(lighting.enabled)].as_ref() else {return false;};
                 prepared
             } else if let Some(record)=custom {

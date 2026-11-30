@@ -17,6 +17,11 @@
     {
       "path": "verification/devices/rsdk-native-composable-shadow-20261130.json",
       "originRole": "Sanitized actual Windows RTX and Fold7 evidence, commercial build and explicit qualification boundaries."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-composable-shadows.test.mjs",
+      "originRole": "First-party protocol, bounds and compatibility regression; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []

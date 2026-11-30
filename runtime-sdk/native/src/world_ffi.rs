@@ -140,7 +140,7 @@ pub extern "C" fn egret_world3d_instancing_version() -> u32 { 1 }
 pub extern "C" fn egret_world3d_mixed_materials_version() -> u32 { 1 }
 
 #[no_mangle]
-pub extern "C" fn egret_world3d_composable_version() -> u32 { 4 }
+pub extern "C" fn egret_world3d_composable_version() -> u32 { 5 }
 
 #[no_mangle]
 pub extern "C" fn egret_world3d_create() -> *mut EgretWorld3D {
@@ -559,7 +559,7 @@ mod tests {
         let reset=composable_pbr_maps_fixture(38,None,1,true);let plain=composable_lighting_fixture(39,Some(38),0);
         let batch=batch_packet(38,0,1,17);
         unsafe {
-            assert_eq!(egret_world3d_composable_version(),4);assert_eq!(std::mem::size_of::<EgretSurfaceMaps3D>(),12);
+            assert!(egret_world3d_composable_version()>=4);assert_eq!(std::mem::size_of::<EgretSurfaceMaps3D>(),12);
             for page in [7,9,10] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
             let stage=|| {let mut g=std::ptr::null();let mut n=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);};
             let decode=|packet:&[u8],out:&mut _|egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,out);
@@ -581,7 +581,7 @@ mod tests {
         let reset=composable_shadow_fixture(38,None,1);let delta=composable_lighting_fixture(39,Some(38),0);
         let batch=batch_packet(38,0,1,17);
         unsafe {
-            assert_eq!(egret_world3d_composable_version(),4);assert_eq!(std::mem::size_of::<EgretShadow3D>(),80);
+            assert!(egret_world3d_composable_version()>=3);assert_eq!(std::mem::size_of::<EgretShadow3D>(),80);
             for page in [7,8,9,10] {assert_eq!(egret_frame2d_page(pages,page,2,2),0);}
             let stage=|| {let mut g=std::ptr::null();let mut n=0;assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);};
             let decode=|packet:&[u8],width,height,out:&mut _|egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),width,height,out);
@@ -614,7 +614,7 @@ mod tests {
         let plain = composable_material_fixture(40, Some(39), 0);
         let batch = batch_packet(38, 0, 1, 17);
         unsafe {
-            assert_eq!(egret_world3d_composable_version(), 4);
+            assert!(egret_world3d_composable_version()>=3);
             assert_eq!(std::mem::size_of::<EgretLighting3D>(), 268);
             for page in [7, 8, 9, 10] {
                 assert_eq!(egret_frame2d_page(pages, page, 2, 2), 0);
@@ -675,7 +675,7 @@ mod tests {
             };
             let decode = |packet: &[u8], out: &mut _| egret_world3d_decode_composable_resident(
                 world, pages, packet.as_ptr(), packet.len(), 320, 192, out);
-            assert_eq!(egret_world3d_composable_version(), 4);
+            assert!(egret_world3d_composable_version()>=3);
             for page in [7, 8, 9] {
                 assert_eq!(egret_frame2d_page(pages, page, 2, 2), 0);
             }

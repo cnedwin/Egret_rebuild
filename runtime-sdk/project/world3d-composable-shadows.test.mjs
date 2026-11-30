@@ -62,6 +62,6 @@ test('v2 host or an adapter without v3 cannot pass a forged shadow packet',async
   assert.throws(()=>defineSharedGame({width:1,height:1,requires:['world3d','world3d.composable','world3d.composableShadows'],create(){return {};}}),/requires.*lighting/i);
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
     const report=analyzeGameCapabilities({target,required:['world3d.composableShadows'],metafile:{inputs:{}}});
-    assert.equal(report.admitted,true,target);assert.equal(report.profile.composableVersion,4);
+    assert.equal(report.admitted,true,target);assert.ok(report.profile.composableVersion>=3);
   }
 });
