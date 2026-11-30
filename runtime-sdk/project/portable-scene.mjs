@@ -54,7 +54,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, sharedGameCapabilities = []} = {}) {
   const maskAdmitted = advanced2D === true && alphaMask === true;
   const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
@@ -134,7 +134,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
   const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted});
   const contacts = new Map();
   const resident = new Map();
-  let opening, game, closing, layout, atlas, pendingCapture, pagesDirty = false, paused = false, retiringContacts = false;
+  let opening, game, closing, layout, atlas, pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false;
 
   function emit(type, id, point, previous = point) {
     game?.input?.(Object.freeze({
@@ -327,6 +327,11 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     opening ??= Promise.resolve().then(() => openGame(host)).then(async created => {
       try {
         validateGame(created,platform);
+        if(dynamicViewport&&(typeof created.resize!=='function'||created.width>4096||created.height>4096))
+          throw Error(platform+' dynamic viewport requires a bounded resize owner');
+        if(dynamicViewport&&(['confirmFrame','retireFrame'].some(key=>created[key]!==undefined&&typeof created[key]!=='function')||
+          (typeof created.confirmFrame==='function')!==(typeof created.retireFrame==='function')))
+          throw Error(platform+' dynamic frame confirmation requires a retirement owner');
         validateWorldProfile(created.world3D);
         layout = {width:created.width,height:created.height};
         atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform,compressedEtc2Admitted);
@@ -377,8 +382,31 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     // The host calls this after installing a fresh device with an empty page table.
     return syncPages(game.currentPages ? game.currentPages() : atlas.snapshot,true);
   }
+  function confirmFrame(index) {
+    if(!dynamicViewport||issuedFrame!==index||!game||closing)return false;
+    issuedFrame=undefined;
+    game.confirmFrame?.(index);
+    return true;
+  }
+  function retireFrame() {
+    if(!dynamicViewport||!game)return;
+    const index=pendingCapture?.index??issuedFrame;
+    pendingCapture=undefined;issuedFrame=undefined;
+    if(index!==undefined)game.retireFrame?.(index);
+  }
+  function resize(viewport) {
+    if(!dynamicViewport||!game||paused||closing)throw Error(platform+' viewport resize unavailable');
+    if(issuedFrame!==undefined||pendingCapture!==undefined)throw Error(platform+' cannot resize an unretired frame');
+    // Cancel logical contacts in the old layout before changing projection.
+    cancelTouches();
+    game.resize(viewport);
+    if(!dimension(game.width)||!dimension(game.height)||game.width>4096||game.height>4096)
+      throw Error(platform+' invalid resized stage');
+    layout={width:game.width,height:game.height};
+    return layout;
+  }
   return Object.freeze({
-    start, publish, touch, cancelTouches, textResult, hostResult,
+    start, publish, touch, cancelTouches, textResult, hostResult, confirmFrame, retireFrame, resize,
     editorEvent(event) {
       if (!game || paused || closing) return false;
       game.input?.(event);
@@ -401,6 +429,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
     },
     frame(index, epoch, previousFrameId) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
+      if(dynamicViewport&&issuedFrame!==undefined)throw Error(platform+' previous frame not acknowledged');
       // A retained rejected capture must not replay audio work for that same tick.
       if(pendingCapture?.index!==index) for(const listener of [...audioTicks]) listener();
       const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
@@ -429,9 +458,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if (transparent) {
         const packet=world.encode(bytes,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);
-        return guardedWorldPacket(world,packet);
+        const result=guardedWorldPacket(world,packet);if(dynamicViewport)issuedFrame=index;return result;
       }
-      return bridgeBuffer(bytes);
+      const result=bridgeBuffer(bytes);if(dynamicViewport)issuedFrame=index;return result;
     },
     recoverWorldFrame(epoch, frameId) {
       if (!game || paused || closing || typeof game.world3D?.recover !== 'function')
@@ -461,6 +490,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {adva
           if (opening) await opening;
           const failures = [];
           let result;
+          try { retireFrame(); } catch (error) { failures.push(error); }
           try { cancelTouches(); } catch (error) { failures.push(error); }
           try { result = game ? await game.close() : {releases:0}; }
           catch (error) { failures.push(error); }

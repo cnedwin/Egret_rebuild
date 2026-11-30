@@ -31,6 +31,7 @@ final class ProjectAssets {
     final boolean codeCache;
     final boolean strictScripts;
     final boolean requiresWasm;
+    final boolean dynamicViewport;
 
     ProjectAssets(Context context, String root) throws Exception {
         this.assets = context.getAssets();
@@ -62,6 +63,10 @@ final class ProjectAssets {
         Object cache = manifest.opt("v8CodeCache");
         if (manifest.has("v8CodeCache") && !(cache instanceof Boolean)) throw new IOException("Expected v8CodeCache boolean");
         codeCache = Boolean.TRUE.equals(cache);
+        Object viewport = manifest.opt("dynamicViewport");
+        if (manifest.has("dynamicViewport") && !(viewport instanceof Boolean))
+            throw new IOException("Expected dynamicViewport boolean");
+        dynamicViewport = Boolean.TRUE.equals(viewport);
         width = manifest.getInt("width");
         height = manifest.getInt("height");
         if (width < 1 || width > 16384 || height < 1 || height > 16384)

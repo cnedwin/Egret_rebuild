@@ -5,6 +5,7 @@ import { createPortableRasterGlyphs } from './portable-android-text.mjs';
 import { createPlayerRaster } from './player-raster.mjs';
 import { createPortableImages } from './portable-images.mjs';
 import { base64 } from '../scene/commands.mjs';
+import {readAndroidViewport,waitAndroidViewport} from './portable-viewport.mjs';
 
 const nativeServices = [
   'saveRead', 'saveWrite', 'saveRemove',
@@ -34,9 +35,14 @@ function androidImages(native,signal) {
 }
 
 /** Export a portable game through the Android player bridge. Legacy archives keep EGR2. */
-export function createAndroidPortableProject({width,height,openGame},native) {
+export function createAndroidPortableProject({width,height,openGame,dynamicViewport=false},native) {
   if (!dimension(width) || !dimension(height) || typeof openGame !== 'function' || !native)
     throw new TypeError('Invalid Android portable project');
+  if(typeof dynamicViewport!=='boolean')throw TypeError('Invalid Android dynamic viewport option');
+  if(dynamicViewport)readAndroidViewport(native,{allowPending:true});
+  else if(native.projectViewportVersion?.()===1)throw Error('Android dynamicViewport manifest and game definition differ');
+  let viewport;
+  const viewportService=Object.freeze({get current(){return viewport;}});
   const resident = new Set();
   const bridge = {
     upload(slot,w,h,data) {
@@ -108,16 +114,18 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
     ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor'] : [])
   ];
-  const scene = createPortableScene(bridge,host => {
+  const scene = createPortableScene(bridge,async host => {
+    if(dynamicViewport)viewport=await waitAndroidViewport(native,host.signal);
     const raster = createPlayerRaster(native,host.signal);
     const images = androidImages(native,host.signal);
     return openGame(withSharedGameMedia(host,{
       ...(raster && {raster,text:createPortableRasterGlyphs(raster,host.signal)}),
-      ...(images && {images})
+      ...(images && {images}),
+      ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{advanced2D:advanced,alphaMask,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,sharedGameCapabilities});
-  let opening, retirement, stopped = false, ready = false, tick = 0;
+  let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch;
 
   function retire() {
     if (!retirement) {
@@ -147,7 +155,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
       if (stopped) return Promise.reject(new Error('Android portable project closed'));
       opening ??= scene.start().then(async layout => {
         if (stopped) return;
-        if (layout.width !== width || layout.height !== height) throw new Error('Portable game and project stage dimensions differ');
+        if (!dynamicViewport && (layout.width !== width || layout.height !== height)) throw new Error('Portable game and project stage dimensions differ');
         if (!scene.publish()) throw new Error('Portable atlas publication failed');
         ready = true;
       }).catch(async error => {
@@ -159,10 +167,23 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     },
     frame(_elapsedMs, epoch, previousFrameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
+      if(dynamicViewport) {
+        if(captureEpoch!==undefined&&epoch!==captureEpoch)scene.retireFrame();
+        captureEpoch=epoch;
+        if(Number.isInteger(previousFrameId)&&previousFrameId>=0)scene.confirmFrame(previousFrameId);
+        const candidate=readAndroidViewport(native);
+        if(candidate.revision!==viewport.revision) {
+          if(candidate.revision<viewport.revision)throw Error('Android viewport revision regressed');
+          const previous=viewport;viewport=candidate;
+          try{scene.resize(candidate);}catch(error){viewport=previous;throw error;}
+        }
+      }
       const packet = scene.frame(tick,epoch,previousFrameId);
       tick = (tick + 1) >>> 0;
       return packet;
     },
+    confirmFrame(frameId,epoch) {return dynamicViewport && ready && !stopped &&
+      (epoch===undefined||epoch===captureEpoch) && scene.confirmFrame(frameId);},
     recoverWorldFrame(epoch, frameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
       return scene.recoverWorldFrame(epoch,frameId);
@@ -173,6 +194,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     },
     input(event) {
       if (!ready || stopped || !event) return false;
+      if(dynamicViewport&&readAndroidViewport(native,{allowPending:true})?.revision!==viewport.revision)return false;
       if (event.type==='editorFocus' || event.type==='editorChange') {
         // Editor sessions already carry shared positive IDs, not MotionEvent IDs.
         if (!Number.isInteger(event.id) || event.id<1 || event.id>0x7fffffff ||
@@ -192,7 +214,7 @@ export function createAndroidPortableProject({width,height,openGame},native) {
     hostResult(id,ok) {
       if (!stopped) scene.hostResult(id,ok);
     },
-    pause() { if (!stopped) scene.pause(); },
+    pause() { if (!stopped) {if(dynamicViewport)scene.retireFrame();scene.pause();} },
     resume() { if (!stopped) scene.resume(); },
     close: retire
   });

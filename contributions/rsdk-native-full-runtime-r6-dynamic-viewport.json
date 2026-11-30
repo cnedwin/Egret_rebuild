@@ -1,0 +1,10 @@
+{
+  "schemaVersion":1,
+  "files":[
+    {"path":"runtime-sdk/project/portable-viewport.mjs","originRole":"First-party Android measured viewport and bounded wait contract; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/project/portable-dynamic-viewport.test.mjs","originRole":"First-party viewport and frame acknowledgement lifecycle regression; Apache-2.0."},
+    {"path":"runtime-sdk/android/player/src/org/egret/runtime/player/ProjectViewport.java","originRole":"First-party immutable Android surface measurement and relative inset projection; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/android/player/test/org/egret/runtime/player/ProjectViewportTest.java","originRole":"First-party deterministic Java measurement fixture; Apache-2.0."}
+  ],
+  "documents":[]
+}

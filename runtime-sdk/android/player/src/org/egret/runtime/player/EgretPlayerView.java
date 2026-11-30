@@ -62,6 +62,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private boolean renderThreadStarted;
     private int contextAtLastReady, lastFrameId;
     private long acknowledgedFrame = -1;
+    private volatile ProjectViewport viewport;
+    private ProjectViewport lastViewport; // UI-thread revision authority
     private PlayerGraphics.Frame rejectedWorldFrame;
     private long foregroundStartNs, elapsedNs, frames;
     private Object projectClose = JSONObject.NULL;
@@ -120,6 +122,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             surface.setPreserveEGLContextOnPause(false);
             surface.setContentDescription("Egret game");
             controls = new PlayerInput(this, activity, surface, project);
+            if (mode != null && project.dynamicViewport) throw new IllegalArgumentException("A fixed capture benchmark cannot use dynamicViewport");
             if (mode != null) benchmark = new ProjectBenchmark(mode, expectedDigest, activity.getFilesDir(), project.width, project.height);
             if (benchmark != null && benchmark.replays()) {
                 scripts = benchmark.replaySession(this, project);
@@ -140,12 +143,67 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         int availableWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
         int availableHeight = getMeasuredHeight() - getPaddingTop() - getPaddingBottom();
         double scale = Math.min(availableWidth / (double) project.width, availableHeight / (double) project.height);
-        int w = Math.max(1, (int) Math.round(project.width * scale));
-        int h = Math.max(1, (int) Math.round(project.height * scale));
+        // The opt-in responsive profile fills the measured game area. Legacy
+        // fixed games keep their original letterboxed manifest aspect.
+        int w = Math.max(1, project.dynamicViewport ? availableWidth : (int)Math.round(project.width * scale));
+        int h = Math.max(1, project.dynamicViewport ? availableHeight : (int)Math.round(project.height * scale));
         surface.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
     }
 
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        publishViewport();
+    }
+
+    @Override public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
+        android.view.WindowInsets result = super.onApplyWindowInsets(insets);
+        if (project != null && project.dynamicViewport) post(this::publishViewport);
+        return result;
+    }
+
+    private void publishViewport() {
+        if (ending || project == null || !project.dynamicViewport || surface == null || surface.getParent() != this) return;
+        final android.view.WindowInsets root = surface.getRootWindowInsets();
+        if (root == null || surface.getWidth() < 2 || surface.getHeight() < 2 ||
+            surface.getWidth() > 16384 || surface.getHeight() > 16384) {
+            viewport = null;
+            return; // Wait for measured physical layout, not an old projection.
+        }
+        int left, top, right, bottom;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets safe = root.getInsets(android.view.WindowInsets.Type.systemBars() |
+                android.view.WindowInsets.Type.displayCutout());
+            left = safe.left; top = safe.top; right = safe.right; bottom = safe.bottom;
+        } else {
+            left = root.getSystemWindowInsetLeft(); top = root.getSystemWindowInsetTop();
+            right = root.getSystemWindowInsetRight(); bottom = root.getSystemWindowInsetBottom();
+            android.view.DisplayCutout cutout = root.getDisplayCutout();
+            if (cutout != null) {
+                left = Math.max(left, cutout.getSafeInsetLeft()); top = Math.max(top, cutout.getSafeInsetTop());
+                right = Math.max(right, cutout.getSafeInsetRight()); bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+            }
+        }
+        int[] location = new int[2];
+        surface.getLocationInWindow(location);
+        View window = surface.getRootView();
+        float density = surface.getResources().getDisplayMetrics().density;
+        if (window.getWidth() < 1 || window.getHeight() < 1 || !Float.isFinite(density) || density <= 0 || density > 16) {
+            viewport = null;
+            return;
+        }
+        lastViewport = ProjectViewport.measure(lastViewport, surface.getWidth(), surface.getHeight(),
+            density, location[0], location[1],
+            window.getWidth(), window.getHeight(), left, top, right, bottom);
+        viewport = lastViewport;
+        schedule();
+    }
+
+    int projectViewportVersion() { return project != null && project.dynamicViewport ? 1 : 0; }
+    String projectViewport() {
+        ProjectViewport measured = viewport;
+        return projectViewportVersion() == 1 && measured != null ? measured.json : "null";
+    }
     /** Forward Activity.onBackPressed() here on legacy hosts, then delegate to Android if false. */
     public boolean consumeSystemBack() {
         mainThread();
@@ -274,14 +332,15 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     private void schedule() {
-        if (!isPlaying() || !gpuReady || busy || scheduled || (benchmark != null && !benchmark.active())) return;
+        if (!isPlaying() || !gpuReady || busy || scheduled || (benchmark != null && !benchmark.active())
+                || (project.dynamicViewport && viewport == null)) return;
         scheduled = true;
         Choreographer.getInstance().postFrameCallback(tick);
     }
 
     private void tick(long vsyncNs) {
         scheduled = false;
-        if (!isPlaying() || !gpuReady || busy) return;
+        if (!isPlaying() || !gpuReady || busy || (project.dynamicViewport && viewport == null)) return;
         // Benchmark playback keeps its original deterministic cadence.
         if (benchmark == null && !framePacer.admit(vsyncNs)) { schedule(); return; }
         busy = true;
@@ -335,6 +394,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         // At most one frame is in flight. Only a successful draw in this epoch can be a delta base.
         acknowledgedFrame = Integer.toUnsignedLong(frameId);
+        if (project.dynamicViewport && scripts != null)
+            scripts.invoke("EgretPlayerProject.confirmFrame(" + acknowledgedFrame + "," + token + ")");
         lastFrameId = frameId;
         frames++;
         if (!ready) {

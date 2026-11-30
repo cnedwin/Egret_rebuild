@@ -60,3 +60,11 @@ Separately, the native mixer reported 10,955,424 callback frames and 10,727,876 
 ## Remaining boundaries
 
 The device results cover one handset, two real game entries, and one human editor and listening session. Broader editor and input-method coverage remains open in [#89](https://github.com/cnedwin/Egret_rebuild/issues/89). Other handsets, all-act completions, acoustic latency and output routes, Bluetooth and call interruption, idle audio power, long-run performance and customer-specific network/channel SDKs still need separate evidence.
+
+## Optional native dynamic viewport and first-frame acknowledgement
+
+Set `dynamicViewport: true` in both the Android player project manifest and the portable definition. The default remains the fixed, letterboxed stage. The opt-in fills the actual native surface, waits for a measured viewport, and publishes a versioned, immutable `host.viewport.current` containing logical density-independent dimensions, physical dimensions, density and visible safe insets relative to the actual surface.
+
+The project owns layout through `resize(viewport)` (the returned logical stage must remain within 4096 units per axis). Touches still flow through the shared input session; pending or superseded viewport projections cannot deliver a stale contact. A project may implement paired `confirmFrame(frameId)` and `retireFrame(frameId)` callbacks. The former is emitted only after a successful native draw of the issued packet in the same graphics epoch, whereas an interrupted frame is retired without acknowledging its display. A project can wait for the first real loading frame before publishing large background resources.
+
+The Java and portable-session regressions exercise measured insets, changes of size or epoch, contact retirement, true acknowledgement and refusal of stale acknowledgements. The SDK36 Java compile and JVM fixture do not establish physical display presentation, actual cutout geometry, rotation/folding behavior or latency. The opt-in does not introduce separate per-frame GPU render-resolution scaling, native keyboard mapping or a new graphics back end. Physical Android qualification is separate.

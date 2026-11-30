@@ -1,0 +1,5 @@
+{
+  "date":"2026-11-30",
+  "en":{"title":"RSDK Android dynamic viewport and frame acknowledgement","body":"Add an optional measured native surface layout, viewport-bound touch cancellation, and successful-draw frame acknowledgement without changing the fixed player default."},
+  "zh":{"title":"RSDK Android 动态视口及帧确认","body":"增加可选的原生表面测量布局、视口关联的触摸取消及绘制成功后的帧确认，保持固定舞台默认行为不变。"}
+}
