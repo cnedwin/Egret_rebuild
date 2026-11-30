@@ -31,6 +31,14 @@
     {
       "path": "knowledge-base/Cns/docs/rsdk-native-uv-billboard-contract.md",
       "originRole": "First-party Chinese native material descriptor contract; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-surface-fixtures.mjs",
+      "originRole": "First-party actual World3D material/UV/camera-facing GPU reference fixtures; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-uv-billboard-gles-20261130.json",
+      "originRole": "First-party physical Windows GPU receipt, scoped procedural packets, source identities and retained failed fixture observations."
     }
   ],
   "documents": [

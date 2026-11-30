@@ -39,7 +39,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 14 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 16 }
 /// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}
@@ -305,6 +305,42 @@ struct InstanceDrawCounters { all_calls:u32, all_triangles:u64, instanced_calls:
 #[derive(Default)]
 struct InstanceStatistics { upload_bytes:usize, copy_bytes:usize, draw:InstanceDrawCounters }
 
+// The same UV0 affine is consumed by color and alpha-cutout depth shaders.
+#[derive(Default)]
+pub(super) struct UvTransformUniforms { enabled:i32,rows:[i32;2] }
+impl UvTransformUniforms {
+    pub(super) unsafe fn locate(program:u32)->Self {
+        let loc=|s:&[u8]|glGetUniformLocation(program,s.as_ptr().cast());
+        Self{enabled:loc(b"useUvTransform\0"),rows:[loc(b"uvTransformRow0\0"),loc(b"uvTransformRow1\0")]}
+    }
+    pub(super) fn valid(&self)->bool{self.enabled>=0&&!self.rows.contains(&-1)}
+    pub(super) unsafe fn bind(&self,affine:Option<&[f32;6]>) {
+        glUniform1i(self.enabled,i32::from(affine.is_some()));
+        if let Some(v)=affine{
+            glUniform3f(self.rows[0],v[0],v[1],v[2]);
+            glUniform3f(self.rows[1],v[3],v[4],v[5]);
+        }
+    }
+}
+
+struct BillboardUniforms {state:i32,axes:[i32;3]}
+impl BillboardUniforms{
+    unsafe fn locate(program:u32)->Self{
+        let loc=|s:&[u8]|glGetUniformLocation(program,s.as_ptr().cast());
+        Self{state:loc(b"billboardState\0"),axes:[loc(b"billboardRight\0"),loc(b"billboardUp\0"),loc(b"billboardBack\0")]}
+    }
+    fn valid(&self)->bool{self.state>=0&&!self.axes.contains(&-1)}
+    unsafe fn basis(&self,basis:Option<&[f32;9]>){
+        if let Some(basis)=basis{for (location,axis) in self.axes.into_iter().zip(basis.chunks_exact(3)){
+            glUniform3f(location,axis[0],axis[1],axis[2]);
+        }}
+    }
+    unsafe fn bind(&self,row:Option<crate::world_frame::surface_extensions::BillboardRow>){
+        let (enabled,rotation,attenuation)=row.map_or((0.,0.,0.),|row|(1.,row.rotation,row.flags as f32));
+        glUniform3f(self.state,enabled,rotation,attenuation);
+    }
+}
+
 struct WorldProgram {
     program: u32,
     view_projection: i32,
@@ -336,6 +372,8 @@ struct WorldProgram {
     occlusion_strength:i32,
     lighting: Option<LightUniforms>,
     custom: [i32;4],
+    uv_transform:UvTransformUniforms,
+    billboard:BillboardUniforms,
 }
 
 struct LightUniforms {
@@ -400,6 +438,7 @@ impl WorldProgram {
             Some(u)
         } else { None };
         let pipeline = Self { lighting,
+            uv_transform:UvTransformUniforms::locate(program),billboard:BillboardUniforms::locate(program),
             mirror_pass:loc(b"egretMirrorPass\0"),linear_scene:loc(b"egretLinearScene\0"), reflection:loc(b"egretReflection\0"),
             environment:loc(b"environmentParams\0"),
             custom:std::array::from_fn(|i| if custom.is_some() {loc(format!("uCustom[{i}]\0").as_bytes())} else {-1}),
@@ -439,7 +478,7 @@ impl WorldProgram {
               pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
               pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map,pipeline.environment,environment_map],
         );
-        if glGetError() != 0 || !linked_locations {
+        if glGetError() != 0 || !linked_locations || (custom.is_none()&&(!pipeline.uv_transform.valid()||!pipeline.billboard.valid())) {
             glDeleteProgram(program);
             return None;
         }
@@ -732,6 +771,7 @@ impl WorldPipeline {
                 glBindTexture(TEXTURE_2D, self.shadow.texture);
                 glActiveTexture(TEXTURE0);
             }
+            program.billboard.basis(frame.billboards.as_ref().and_then(|plan|plan.basis(mirror.is_some())));
             glUniform1i(program.mirror_pass,i32::from(mirror.is_some()));
             glUniform1i(program.linear_scene,i32::from(frame.post.is_some()&&mirror.is_none()));
             glUniformMatrix4fv(program.view_projection, 1, FALSE,
@@ -750,6 +790,8 @@ impl WorldPipeline {
         let mut last_opacity = None;
         let mut last_material_mode = None;
         let mut last_reflection = None;
+        let mut last_uv = None;
+        let mut last_billboard = None;
         let mut blending = None;
         let mut depth_write=true;
         let main_count=plan.map_or(frame.draws.len(),|p|p.main_count);
@@ -778,8 +820,14 @@ impl WorldPipeline {
                 prepared
             } else {base_program};
             if active_program!=program.program {
-                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;
+                bind_globals(program);active_program=program.program;last_palette=None;last_opacity=None;last_material_mode=None;last_reflection=None;last_uv=None;last_billboard=None;
             }
+            // Reset sparse lanes on every program change and compare the actual
+            // immutable row, avoiding extra per-draw calls for legacy frames.
+            let uv=frame.uv_transforms.as_ref().and_then(|plan|plan.transform(draw_index)).copied();
+            if last_uv!=Some(uv){program.uv_transform.bind(uv.as_ref());last_uv=Some(uv);}
+            let billboard=frame.billboards.as_ref().and_then(|plan|plan.row(draw_index)).copied();
+            if last_billboard!=Some(billboard){program.billboard.bind(billboard);last_billboard=Some(billboard);}
             if let Some(uniforms)=hook.map(|h|&h.uniforms).or_else(||custom.map(|r|&r.uniforms)){
                 for (lane,&location) in program.custom.iter().enumerate() {
                     let v=&uniforms[4*lane..4*lane+4];
