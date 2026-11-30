@@ -38,6 +38,8 @@
 - (NSData *)readbackRetainedLayer:(NSUInteger)identifier;
 /// Test-only: inspect the exact immutable source page before its first bake.
 - (NSData *)readbackProjectPage:(NSUInteger)slot;
+/// Test-only: read the compact EGR2 vertex UVs after actual GPU interpolation.
+- (NSData *)readbackQuadUV:(NSData *)packet width:(NSUInteger)width height:(NSUInteger)height;
 /// Wait only for scheduling when retiring the foreground queue. No pending command returns NotEnqueued.
 - (MTLCommandBufferStatus)waitForLastScheduledCommand;
 - (void)releasePages;

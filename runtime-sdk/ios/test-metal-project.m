@@ -1397,6 +1397,17 @@ static BOOL checkStaticLayers(NSString *dir,id<MTLDevice> device){
                 if(packet.length<48||memcmp(packet.bytes,"LBK1",4)||memcmp((const uint8_t *)packet.bytes+24,"EGR2",4))return NO;
                 NSMutableData *control=[[packet subdataWithRange:NSMakeRange(24,packet.length-24)] mutableCopy];
                 ((uint8_t *)control.mutableBytes)[16]=255;
+                NSData *uv=[frame readbackQuadUV:control width:4 height:4];
+                if(uv.length!=64)return NO;
+                BOOL uvMatches=YES;
+                for(NSUInteger y=0;y<4;y++)for(NSUInteger x=0;x<4;x++){
+                    const uint8_t *point=(const uint8_t *)uv.bytes+4*(y*4+x);
+                    int u=(int)round(255.0*(x+.5)/4),v=(int)round(255.0*(y+.5)/4);
+                    if(abs(point[2]-u)>1||abs(point[1]-v)>1){
+                        NSLog(@"Retained source interpolated UV (%lu,%lu) expected %d,%d got %u,%u",(unsigned long)x,(unsigned long)y,u,v,point[2],point[1]);uvMatches=NO;
+                    }
+                }
+                if(!uvMatches)return NO;
                 MTLTextureDescriptor *controlDesc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:4 height:4 mipmapped:NO];
                 controlDesc.usage=MTLTextureUsageRenderTarget;controlDesc.storageMode=MTLStorageModePrivate;
                 id<MTLTexture> controlTarget=[device newTextureWithDescriptor:controlDesc];

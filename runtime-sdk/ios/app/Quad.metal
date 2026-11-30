@@ -5,7 +5,7 @@ using namespace metal;
 // packed_float2 and uchar4 keep the shared Rust Vertex record exactly 20 bytes.
 struct QuadVertex { packed_float2 position; packed_float2 uv; uchar4 color; };
 struct VertexOut { float4 position [[position]]; float2 uv; float4 color; };
-struct DrawParams { float4 region; float opacity; };
+struct DrawParams { float4 region; float opacity,padding; float2 pageSize; };
 float3 linearRGB(float3 code) {
     return select(code / 12.92, pow((code + 0.055) / 1.055, float3(2.4)), code > 0.04045);
 }
@@ -16,19 +16,29 @@ vertex VertexOut quadVertex(uint index [[vertex_id]], const device QuadVertex *v
     return {float4(2.0 * position.x - 1.0, 1.0 - 2.0 * position.y, 0.0, 1.0),
             float2(v.uv), float4(v.color) / 255.0};
 }
-fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
+// Test-only path: isolate varying interpolation from texture lookup.
+fragment float4 quadUvProbeFragment(VertexOut in [[stage_in]]) {
+    return float4(in.uv,0,1);
+}
+// Address the exact clamped level-zero texel through a normalized nearest
+// sampler. The dimensions come from the bound MTLTexture, not a shader query.
+float4 exactPageTexel(texture2d<float> page,int2 at,float2 size){
+    constexpr sampler nearest(coord::normalized,address::clamp_to_edge,filter::nearest);
+    return page.sample(nearest,(float2(at)+0.5f)/size,level(0.0f));
+}
+fragment float4 quadFragment(VertexOut in [[stage_in]], texture2d<float> page [[texture(0)]],
                              constant DrawParams &draw [[buffer(0)]]) {
-    float2 size = float2(page.get_width(), page.get_height());
+    float2 size = draw.pageSize;
     int2 first = int2(round(draw.region.xy * size));
     int2 last = int2(round(draw.region.zw * size)) - 1;
-    uint2 texel = uint2(clamp(int2(floor(in.uv * size)), first, last));
-    float4 sample = page.read(texel);
+    int2 texel = clamp(int2(floor(in.uv * size)), first, last);
+    float4 sample = exactPageTexel(page,texel,size);
     float a = draw.opacity * in.color.a * sample.a;
     return float4(sample.rgb * linearRGB(in.color.rgb) * a, a);
 }
 
 struct ProjectVertexOut { float4 position [[position]]; float2 uv; float4 tint; float4 light; };
-struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter,codedOutput; };
+struct ProjectDraw { float4 region; int4 logicalTrim; float opacity; int turn; uint linearFilter,codedOutput;float2 pageSize,reserved; };
 struct AffineClip { float inverse[6],rect[4]; };
 struct ClipParams { uint count; float logicalScale[2]; AffineClip clips[8]; };
 
@@ -71,18 +81,7 @@ float4 canonicalProjectTexel(float4 sample,const device uchar *codes){
     return float4(linearRGB(premultiplied),sample.a);
 }
 
-fragment float4 retainedNearestFragment(VertexOut in [[stage_in]],texture2d<float,access::read> page [[texture(0)]],
-                                        constant ProjectDraw &draw [[buffer(0)]],const device uchar *codes [[buffer(1)]]){
-    // Identical nearest lookup to the compact EGR2 pipeline. Keep the
-    // advanced project PMA table, not the legacy linear*alpha approximation.
-    float2 size=float2(page.get_width(),page.get_height());
-    int2 first=int2(round(draw.region.xy*size)),last=int2(round(draw.region.zw*size))-1;
-    uint2 texel=uint2(clamp(int2(floor(in.uv*size)),first,last));
-    float4 c=canonicalProjectTexel(page.read(texel),codes);
-    return float4(c.rgb*linearRGB(in.color.rgb),c.a)*(draw.opacity*in.color.a);
-}
-
-float4 projectTap(texture2d<float,access::read> page, int2 at, int2 lo, int2 end, constant ProjectDraw &d,
+float4 projectTap(texture2d<float> page, int2 at, int2 lo, int2 end, constant ProjectDraw &d,
                   const device uchar *codes) {
     if (d.turn >= 0) {
         int2 local = clamp(at, int2(0), d.logicalTrim.xy-1) - d.logicalTrim.zw;
@@ -99,14 +98,14 @@ float4 projectTap(texture2d<float,access::read> page, int2 at, int2 lo, int2 end
     }
     // Pages also feed the baseline quad and World pipelines, which require straight sRGB.
     // Apply the shared Android canonical byte table before blending or mixing translucent taps.
-    return canonicalProjectTexel(page.read(uint2(at)),codes);
+    return canonicalProjectTexel(exactPageTexel(page,at,d.pageSize),codes);
 }
 
-fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
+fragment float4 projectFragment(ProjectVertexOut in [[stage_in]], texture2d<float> page [[texture(0)]],
                                 constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]],
                                 constant ClipParams &clips [[buffer(2)]]) {
     if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
-    float2 size = float2(page.get_width(),page.get_height());
+    float2 size = draw.pageSize;
     int2 lo = int2(round(draw.region.xy*size)), end = int2(round(draw.region.zw*size));
     float2 q = in.uv * (draw.turn >= 0 ? float2(draw.logicalTrim.xy) : size);
     float4 c;
@@ -139,11 +138,11 @@ vertex ProjectTintOut projectTintVertex(uint id [[vertex_id]], const device Quad
     return {float4(2*p.x-1,1-2*p.y,0,1),float2(v.uv),float4(v.color)/255,lights[lit?id:0],float3(darks[hasDark?id:0])};
 }
 struct ProjectTint { float light[4],dark[3]; };
-fragment float4 projectTintFragment(ProjectTintOut in [[stage_in]], texture2d<float,access::read> page [[texture(0)]],
+fragment float4 projectTintFragment(ProjectTintOut in [[stage_in]], texture2d<float> page [[texture(0)]],
     constant ProjectDraw &draw [[buffer(0)]], const device uchar *codes [[buffer(1)]],
     constant ClipParams &clips [[buffer(2)]],constant ProjectTint &tint [[buffer(3)]]) {
     if(clips.count&&!insideAffineClips(in.position.xy,clips))discard_fragment();
-    float2 size=float2(page.get_width(),page.get_height());
+    float2 size=draw.pageSize;
     int2 lo=int2(round(draw.region.xy*size)),end=int2(round(draw.region.zw*size));
     float2 q=in.uv*(draw.turn>=0?float2(draw.logicalTrim.xy):size);
     float4 c;
@@ -256,7 +255,7 @@ fragment float4 filterFragment(float4 position [[position]], texture2d<float,acc
 
 // The retained texture already stores linear-premultiplied color in an
 // sRGB attachment. Sampling recovers it directly; never upload/read it back.
-struct LayerParams {float4 rectangle,bounds,multiply,add;float2 viewport;uint hasEffect,reserved;};
+struct LayerParams {float4 rectangle,bounds,multiply,add;float2 viewport;uint hasEffect,reserved;float2 sourceSize,padding;};
 struct LayerVertexOut {float4 position [[position]];};
 vertex LayerVertexOut retainedLayerVertex(uint index [[vertex_id]],constant LayerParams &params [[buffer(0)]]){
     constexpr float2 corners[6]={float2(0,0),float2(0,1),float2(1,0),float2(1,0),float2(0,1),float2(1,1)};
@@ -265,16 +264,15 @@ vertex LayerVertexOut retainedLayerVertex(uint index [[vertex_id]],constant Laye
     // Metal target rows and draw destinations both start at the top.
     return {float4(at.x*2-1,1-at.y*2,0,1)};
 }
-fragment float4 retainedLayerFragment(LayerVertexOut in [[stage_in]],texture2d<float,access::read> layer [[texture(0)]],
+fragment float4 retainedLayerFragment(LayerVertexOut in [[stage_in]],texture2d<float> layer [[texture(0)]],
     constant LayerParams &params [[buffer(0)]]){
     // Use the same exact physical pixel-center recipe as GLES. Metal target
     // rows already start at the top: unlike GLES no source Y inversion is
-    // needed. The integer read avoids interpolated UV/normalized sampler
-    // behavior on small render-to-texture surfaces.
-    float2 size=float2(layer.get_width(),layer.get_height());
+    // needed. Select an integer texel and sample its exact center at LOD0.
+    float2 size=params.sourceSize;
     float2 uv=(in.position.xy-params.rectangle.xy)/params.rectangle.zw;
-    uint2 at=uint2(clamp(floor(uv*size),float2(0),size-1.0f));
-    float4 color=layer.read(at);
+    int2 at=int2(clamp(floor(uv*size),float2(0),size-1.0f));
+    float4 color=exactPageTexel(layer,at,size);
     if(params.hasEffect&&all(in.position.xy>=params.bounds.xy)&&all(in.position.xy<params.bounds.zw)){
         // Same bounded linear light operation and half-open pixel-center
         // bounds as Egret Web; coverage must not change.
