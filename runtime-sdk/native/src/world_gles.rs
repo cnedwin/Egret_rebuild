@@ -3,7 +3,7 @@
 //! names belong to this EGL generation, and geometry is shared by its draws.
 use crate::gl::*;
 use crate::gles::link_program;
-use crate::world_shader::FragmentCatalog;
+use crate::world_shader::{FragmentCatalog, has_required_locations};
 use crate::world_frame::{Geometry, StagedMeshes, WorldFrame, SKIN_MAGIC, SKIN_STRIDE};
 use std::{collections::BTreeMap, ptr};
 #[path = "world_shadow.rs"]
@@ -200,9 +200,14 @@ impl WorldProgram {
         glUseProgram(program);
         let reflection_map=loc(b"egretReflectionMap\0");
         glUniform1i(reflection_map,4);
-        if [pipeline.mirror_pass,pipeline.reflection,reflection_map,pipeline.view_projection, pipeline.model, pipeline.eye, pipeline.to_sun,
-            pipeline.sun, pipeline.sky, pipeline.ground, pipeline.ambient, pipeline.albedo,
-            pipeline.surface, pipeline.has_map, pipeline.blend_opacity].contains(&-1) || glGetError() != 0 {
+        let linked_locations = has_required_locations(
+            custom.is_some(),
+            [pipeline.view_projection, pipeline.model],
+            &[pipeline.eye, pipeline.to_sun, pipeline.sun, pipeline.sky, pipeline.ground,
+              pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
+              pipeline.mirror_pass, pipeline.reflection, reflection_map],
+        );
+        if glGetError() != 0 || !linked_locations {
             glDeleteProgram(program);
             return None;
         }
