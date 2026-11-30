@@ -59,8 +59,65 @@ uniform vec3 shadowParams; // depth bias, normal bias, filter radius in tile UVs
 uniform bool receiveShadow;
 uniform highp sampler2DShadow shadowDepth;
 
+// SHD2 adds a bounded 2x2 atlas without changing the single directional lane.
+// kind (0 = legacy, 1 = cascades, 2 = tetrahedral point), tiles, direct row,
+// reciprocal atlas edge. Direct point selection belongs to the actual view.
+uniform vec4 advancedShadow;
+uniform mat4 shadowTileMatrix[4];
+uniform vec3 shadowTileParams[4];
+uniform vec4 cascadeSplits, cascadeViewDepth;
+uniform float cascadeBlend;
+
+float atlasVisibility(int slot, vec3 n) {
+    vec3 params = shadowTileParams[slot];
+    vec4 clip = shadowTileMatrix[slot] * vec4(worldPosition + n * params.y, 1.0);
+    vec3 at = clip.xyz / clip.w * 0.5 + 0.5;
+    if (clip.w <= 0.0 || any(lessThan(at, vec3(0.0))) || any(greaterThan(at, vec3(1.0)))) return 1.0;
+    vec2 origin = vec2(float(slot % 2), float(slot / 2)) * 0.5;
+    float lit = 0.0, radius = params.z;
+    // Clamp the comparison footprint as well as the PCF radius: even a zero
+    // radius still has hardware 2x2 filtering and may not leak across a tile.
+    float margin = max(radius, advancedShadow.w * 0.5);
+    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
+        vec2 tap = clamp(origin + at.xy * 0.5 + vec2(float(x), float(y)) * radius,
+                         origin + margin, origin + 0.5 - margin);
+        lit += texture(shadowDepth, vec3(tap, at.z - params.x));
+    }
+    return lit / 9.0;
+}
+
+float cascadedVisibility(vec3 n) {
+    float depth = dot(cascadeViewDepth, vec4(worldPosition, 1.0));
+    int count = int(advancedShadow.y);
+    // Fixed component reads avoid ANGLE D3D11's dynamic vec4 indexing issue.
+    int slot = 0;
+    float edge = cascadeSplits.x;
+    if (count > 3 && depth > cascadeSplits.z) { slot = 3; edge = cascadeSplits.w; }
+    else if (count > 2 && depth > cascadeSplits.y) { slot = 2; edge = cascadeSplits.z; }
+    else if (count > 1 && depth > cascadeSplits.x) { slot = 1; edge = cascadeSplits.y; }
+    if (depth >= edge) return 1.0;
+    float visibility = atlasVisibility(slot, n);
+    float t = smoothstep(edge * (1.0 - cascadeBlend), edge, depth);
+    if (t > 0.0) visibility = mix(visibility, slot + 1 < count ? atlasVisibility(slot + 1, n) : 1.0, t);
+    return visibility;
+}
+
+float pointVisibility(int index, vec3 fromLight, vec3 n) {
+    if (!receiveShadow || advancedShadow.x != 2.0 || float(index) != advancedShadow.z) return 1.0;
+    // Four tetrahedral directions, same strict tie-breaking as the Web path.
+    const float k = 0.5773502691896258;
+    float d0 = dot(fromLight, vec3(k, k, k)), d1 = dot(fromLight, vec3(-k, -k, k));
+    float d2 = dot(fromLight, vec3(-k, k, -k)), d3 = dot(fromLight, vec3(k, -k, -k));
+    int slot = 0; float best = d0;
+    if (d1 > best) { best = d1; slot = 1; }
+    if (d2 > best) { best = d2; slot = 2; }
+    if (d3 > best) slot = 3;
+    return atlasVisibility(slot, n);
+}
+
 float moonVisibility(vec3 n) {
-    if (!receiveShadow) return 1.0;
+    if (!receiveShadow || advancedShadow.x == 2.0) return 1.0;
+    if (advancedShadow.x == 1.0) return cascadedVisibility(n);
     vec4 clip = lightMatrix * vec4(worldPosition + n * shadowParams.y, 1.0);
     vec3 at = clip.xyz / clip.w * 0.5 + 0.5;
     if (clip.w <= 0.0 || any(lessThan(at,vec3(0.0))) || any(greaterThan(at,vec3(1.0)))) return 1.0;
@@ -159,7 +216,7 @@ void main() {
         float dist = length(delta), range = pointAt[i].w;
         float w = range > 0.0 ? clamp(1.0-pow(dist/range,4.0),0.0,1.0) : 1.0;
         result += directLight(base, diffuse, roughness, metallic, n, v, delta / max(dist,0.0001),
-                              pointColor[i] * (w*w/max(dist*dist,0.0001)));
+                              pointColor[i] * (w*w/max(dist*dist,0.0001))) * pointVisibility(i, -delta, n);
     }
     if(tiledGrid.w>0.0) {
         ivec2 tile=clamp(ivec2(gl_FragCoord.xy/tiledGrid.z),ivec2(0),ivec2(tiledGrid.xy)-1);

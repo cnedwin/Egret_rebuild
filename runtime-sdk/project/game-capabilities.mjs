@@ -3,7 +3,7 @@ import path from 'node:path';
 import {validateSharedGameCapabilities} from './shared-game-capabilities.mjs';
 
 const shared = ['assets','input.touch','storage','audio','ui','ui.glyphs','ui.text','ui.alphaMask','images','world3d',
-  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableSsao','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.segmentedGeometry','world3d.composableIbl'];
+  'world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableSsao','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.compressedEtc2','world3d.segmentedGeometry','world3d.composableIbl','world3d.composableAdvancedShadows'];
 const androidEffects = ['world3d.advanced','world3d.transparent','world3d.customFragment','world3d.planarReflection'];
 const targets = ['android','ios','harmonyos','openharmony-api20'];
 const maxRequired = 64;
@@ -54,7 +54,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     nativeWorldVersion: android ? 10 : 0,
     instancingVersion:1,
     mixedMaterialsVersion:1,
-    composableVersion:13,
+    composableVersion:14,
     composableGlslHooksVersion:android||harmony?1:0,
     projectMaskVersion:1,
     compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',

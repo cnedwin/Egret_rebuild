@@ -164,7 +164,7 @@ impl ProjectPipeline {
                                 pages: &[u32; PAGE_SLOTS], world_pages: &[u32; PAGE_SLOTS], data_pages: &[u32; PAGE_SLOTS], batches: &[Batch], world: Option<&WorldFrame<'_>>,
                                 mut pending: PendingMeshes, instance_rows:BTreeMap<u32,InstanceRows>, environment:u32) -> bool {
         let mut pending_instances=PendingInstances::default();
-        let shadow_size = world.map_or(0, |scene| scene.lighting.shadow_size);
+        let shadow_size = world.map_or(0, WorldFrame::shadow_target_size);
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
         let post=world.and_then(|scene|scene.post.as_ref());
         let depth_post=world.and_then(|scene|scene.depth_post.as_ref());

@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1573 exports; 25 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 48 entries, 1579 exports; 25 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -317,6 +317,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Camera3D` | class | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
 | `CameraHelper3D` | class | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | interface | A capsule to make: its radius, height and segments. |
+| `cascadeSplits3D` | function | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | class | Smooth curve through every control point. |
 | `CatmullRomKind3D` | type | How a Catmull-Rom curve is parameterized between its points. |
 | `CharacterController3D` | class | Kinematic capsule that slides along the world instead of being simulated. |
@@ -580,6 +581,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PlanarReflection3D` | class | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | interface | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | interface | A plane to make: its width and height, and their segments. |
+| `planShadowAtlas3D` | function | Assign shadow-casting lights to quarter tiles of a square atlas and fit their projections to the already collected render list and camera. |
 | `Point2D` | type | A point in 2D as x and y. |
 | `Point3D` | type | A point in 3D as x, y and z. |
 | `PointLightOptions3D` | interface | A point light to make: how far it reaches. |
@@ -668,6 +670,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `servePhysics3D` | function | Run a physics world on this end of a port and answer the messages of a PhysicsClient3D. |
 | `setColor3D` | function | Writes a color into a float array as red, green and blue. |
 | `Shading3D` | type | How a material is lit: not at all, Lambert, Phong, physically based, toon, or by a matcap. |
+| `ShadowAtlasPlan3D` | interface | Complete frame-local shadow assignment shared by independent rendering backends. |
+| `ShadowAtlasTile3D` | interface | A single tile and its bias/filter parameters, independent of the graphics API. |
+| `ShadowCascadePlan3D` | interface | Near-to-far split distances and blend policy of the selected directional light. |
+| `ShadowPointPlan3D` | interface | The selected direct point light and its consecutive tetrahedral atlas tiles. |
 | `Shape3D` | class | A filled outline with optional holes. |
 | `ShapeDefinition3D` | type | The shape of a body: a sphere, box, capsule, plane, convex hull, triangle mesh, or several moving as one. |
 | `Side3D` | type | Which sides of a material's triangles are drawn. |

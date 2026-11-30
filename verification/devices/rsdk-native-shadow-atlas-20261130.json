@@ -1,0 +1,1757 @@
+{
+  "schemaVersion": 1,
+  "scope": "Native compositor v14 cascaded and tetrahedral point shadow atlas on actual separate Windows and Fold7 fixtures. Not a complete game or performance qualification.",
+  "source": [
+    {
+      "path": "runtime-sdk/native/src/world_gles.rs",
+      "sha256": "239337e6f2a8394a427390f7be4c11189fb9639f59381e1306e18f6cd20c6482"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_shadow.rs",
+      "sha256": "731794373aae5657feba4f895049d57ddf51444f34657c8af036abb56067ce38"
+    },
+    {
+      "path": "runtime-sdk/native/src/world_standard.frag",
+      "sha256": "d79303807b3e3bc339b369a999df425b620b0391e5060567c37f6653d938fefb"
+    },
+    {
+      "path": "runtime-sdk/native/src/project_gles.rs",
+      "sha256": "d637d0e17e3ead0cf9a4da05a0706257bcc19e1f0e006b5438ca75a674e6da41"
+    },
+    {
+      "path": "runtime-sdk/project/world3d-advanced-shadows.mjs",
+      "sha256": "9b55f7df51978bccbae5ab6d6e17bd89a6437d7c92309ee3efdedcf3092007af"
+    },
+    {
+      "path": "runtime-sdk/ios/app/World.metal",
+      "sha256": "662c75c20e856204cc716a9a07960237f2d9e53e7c532951990e384b82e32def"
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/WorldProjectPacket.java",
+      "sha256": "c7f64fae250659e5d0a9cb3699a42cb3a4804ca001db6d430de182cff5f3f86b"
+    }
+  ],
+  "windows": {
+    "renderer": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2101)",
+      "version": "OpenGL ES 3.0 (ANGLE 2.1.28223 git hash: a32d31d2f123)"
+    },
+    "version": 14,
+    "states": [
+      {
+        "name": "advanced-cascade-off",
+        "sha256": "ed41f115ec958479bc2c7ab12088e5230bb455ef159477c6c86707c90bea9dbb",
+        "atlasSize": 0,
+        "expectedShadowDraws": 0,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2072,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 38,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "advanced-cascade-four",
+        "sha256": "bd61b88c210803c6468689466616507658880be86d3e2a2c73675378e424137c",
+        "atlasSize": 512,
+        "expectedShadowDraws": 8,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 12,
+        "instanceDraws": 4,
+        "worldTriangles": 190,
+        "instanceTriangles": 144,
+        "darkerThan": {
+          "darker": 302,
+          "brighter": 0,
+          "maxChannelDifference": 132,
+          "changedPixels": 342
+        }
+      },
+      {
+        "name": "advanced-cascade-repeat",
+        "sha256": "bd61b88c210803c6468689466616507658880be86d3e2a2c73675378e424137c",
+        "atlasSize": 512,
+        "expectedShadowDraws": 8,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 12,
+        "instanceDraws": 4,
+        "worldTriangles": 190,
+        "instanceTriangles": 144,
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "advanced-cascade-two",
+        "sha256": "4bf9e900151ee5bf386d3c2a176ca1c88a3b819dd94d178599ba389b1338b4e9",
+        "atlasSize": 512,
+        "expectedShadowDraws": 4,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 8,
+        "instanceDraws": 2,
+        "worldTriangles": 114,
+        "instanceTriangles": 72,
+        "darkerThan": {
+          "darker": 338,
+          "brighter": 0,
+          "maxChannelDifference": 132,
+          "changedPixels": 435
+        }
+      },
+      {
+        "name": "advanced-cascade-bone-motion",
+        "sha256": "a0d9f0fb35021cbe0c05b521a414320ae92a0135626fc64c0a9a06f27207a185",
+        "atlasSize": 512,
+        "expectedShadowDraws": 4,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 8,
+        "instanceDraws": 2,
+        "worldTriangles": 114,
+        "instanceTriangles": 72,
+        "changedFrom": {
+          "darker": 151,
+          "brighter": 0,
+          "maxChannelDifference": 119,
+          "changedPixels": 205
+        }
+      },
+      {
+        "name": "advanced-cascade-cutout-discard",
+        "sha256": "c79cba7a0fa29d2579ee3db15709baa27fd121d679f4cdc9523c11093d566210",
+        "atlasSize": 512,
+        "expectedShadowDraws": 4,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 8,
+        "instanceDraws": 2,
+        "worldTriangles": 114,
+        "instanceTriangles": 72,
+        "brighterThan": {
+          "darker": 0,
+          "brighter": 187,
+          "maxChannelDifference": 119,
+          "changedPixels": 252
+        }
+      },
+      {
+        "name": "advanced-cascade-resize",
+        "sha256": "b6cf6ae8be274aa6ba7c8b59dbcf186b77a787ec860957000468bda82e1f2125",
+        "atlasSize": 256,
+        "expectedShadowDraws": 4,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 8,
+        "instanceDraws": 2,
+        "worldTriangles": 114,
+        "instanceTriangles": 72,
+        "darkerThan": {
+          "darker": 303,
+          "brighter": 0,
+          "maxChannelDifference": 74,
+          "changedPixels": 456
+        }
+      },
+      {
+        "name": "advanced-cascade-clear",
+        "sha256": "ed41f115ec958479bc2c7ab12088e5230bb455ef159477c6c86707c90bea9dbb",
+        "atlasSize": 0,
+        "expectedShadowDraws": 0,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 38,
+        "instanceTriangles": 0,
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "advanced-cascade-legacy",
+        "sha256": "ddfca43b1b3893a818c0fcee395657bbdb171b993d8a45d4468ae0364abc6079",
+        "atlasSize": 256,
+        "expectedShadowDraws": 2,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 76,
+        "instanceTriangles": 36,
+        "darkerThan": {
+          "darker": 223,
+          "brighter": 0,
+          "maxChannelDifference": 132,
+          "changedPixels": 234
+        }
+      },
+      {
+        "name": "advanced-cascade-final-clear",
+        "sha256": "ed41f115ec958479bc2c7ab12088e5230bb455ef159477c6c86707c90bea9dbb",
+        "atlasSize": 0,
+        "expectedShadowDraws": 0,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 38,
+        "instanceTriangles": 0,
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "advanced-point-off",
+        "sha256": "f35c6adf1693dc9297680f1b18e40bdb6c6e466b2fab68ed7355aace007447d0",
+        "atlasSize": 0,
+        "expectedShadowDraws": 0,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2072,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 38,
+        "instanceTriangles": 0
+      },
+      {
+        "name": "advanced-point-on",
+        "sha256": "e6188e3f3ecaab148a7a8d7385c2638073fec6a0e32bb4f035321298b4eb8915",
+        "atlasSize": 512,
+        "expectedShadowDraws": 5,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 9,
+        "instanceDraws": 3,
+        "worldTriangles": 150,
+        "instanceTriangles": 108,
+        "darkerThan": {
+          "darker": 645,
+          "brighter": 0,
+          "maxChannelDifference": 125,
+          "changedPixels": 750
+        }
+      },
+      {
+        "name": "advanced-point-repeat",
+        "sha256": "e6188e3f3ecaab148a7a8d7385c2638073fec6a0e32bb4f035321298b4eb8915",
+        "atlasSize": 512,
+        "expectedShadowDraws": 5,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 9,
+        "instanceDraws": 3,
+        "worldTriangles": 150,
+        "instanceTriangles": 108,
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "advanced-point-bone-motion",
+        "sha256": "12ca17ca631bc928fc999feee18e6bd632a2d125b25cf0d05a92e8ec15f2f63e",
+        "atlasSize": 512,
+        "expectedShadowDraws": 5,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 9,
+        "instanceDraws": 3,
+        "worldTriangles": 150,
+        "instanceTriangles": 108,
+        "changedFrom": {
+          "darker": 274,
+          "brighter": 0,
+          "maxChannelDifference": 120,
+          "changedPixels": 320
+        }
+      },
+      {
+        "name": "advanced-point-cutout-discard",
+        "sha256": "56bc90c8e16e9383e9578c683ed79d65269999a6c2868f56f271de01a0c947a4",
+        "atlasSize": 512,
+        "expectedShadowDraws": 5,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 9,
+        "instanceDraws": 3,
+        "worldTriangles": 150,
+        "instanceTriangles": 108,
+        "brighterThan": {
+          "darker": 0,
+          "brighter": 502,
+          "maxChannelDifference": 125,
+          "changedPixels": 583
+        }
+      },
+      {
+        "name": "advanced-point-mirror-no-shadow",
+        "sha256": "2f43124e9b5d9fe6bb9a762e192bb986de0ef53e0c805d6272b226da41052e7c",
+        "atlasSize": 512,
+        "expectedShadowDraws": 5,
+        "expectedColorDraws": 7,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 12,
+        "instanceDraws": 3,
+        "worldTriangles": 186,
+        "instanceTriangles": 108
+      },
+      {
+        "name": "advanced-point-mirror-shadow",
+        "sha256": "5e3a0ce36b4c37f695fa677776b9f0878e35ca31fac8ed08f47a31044f14655c",
+        "atlasSize": 512,
+        "expectedShadowDraws": 5,
+        "expectedColorDraws": 7,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 12,
+        "instanceDraws": 3,
+        "worldTriangles": 186,
+        "instanceTriangles": 108,
+        "changedFrom": {
+          "darker": 51,
+          "brighter": 0,
+          "maxChannelDifference": 12,
+          "changedPixels": 125
+        }
+      },
+      {
+        "name": "advanced-point-mirror-clear",
+        "sha256": "56bc90c8e16e9383e9578c683ed79d65269999a6c2868f56f271de01a0c947a4",
+        "atlasSize": 512,
+        "expectedShadowDraws": 5,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 9,
+        "instanceDraws": 3,
+        "worldTriangles": 150,
+        "instanceTriangles": 108,
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      },
+      {
+        "name": "advanced-point-final-clear",
+        "sha256": "f35c6adf1693dc9297680f1b18e40bdb6c6e466b2fab68ed7355aace007447d0",
+        "atlasSize": 0,
+        "expectedShadowDraws": 0,
+        "expectedColorDraws": 4,
+        "geometryBytes": 2368,
+        "instanceBytes": 0,
+        "uploadBytes": 0,
+        "gpuCopyBytes": 0,
+        "worldDraws": 4,
+        "instanceDraws": 0,
+        "worldTriangles": 38,
+        "instanceTriangles": 0,
+        "sameAs": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        }
+      }
+    ],
+    "recoveries": [
+      {
+        "name": "advanced-cascade-four",
+        "sha256": "bd61b88c210803c6468689466616507658880be86d3e2a2c73675378e424137c",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 12,
+        "instanceDraws": 4,
+        "worldTriangles": 190,
+        "instanceTriangles": 144
+      },
+      {
+        "name": "advanced-cascade-bone-motion",
+        "sha256": "a0d9f0fb35021cbe0c05b521a414320ae92a0135626fc64c0a9a06f27207a185",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 8,
+        "instanceDraws": 2,
+        "worldTriangles": 114,
+        "instanceTriangles": 72
+      },
+      {
+        "name": "advanced-cascade-resize",
+        "sha256": "b6cf6ae8be274aa6ba7c8b59dbcf186b77a787ec860957000468bda82e1f2125",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 8,
+        "instanceDraws": 2,
+        "worldTriangles": 114,
+        "instanceTriangles": 72
+      },
+      {
+        "name": "advanced-cascade-legacy",
+        "sha256": "ddfca43b1b3893a818c0fcee395657bbdb171b993d8a45d4468ae0364abc6079",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 6,
+        "instanceDraws": 1,
+        "worldTriangles": 76,
+        "instanceTriangles": 36
+      },
+      {
+        "name": "advanced-point-on",
+        "sha256": "e6188e3f3ecaab148a7a8d7385c2638073fec6a0e32bb4f035321298b4eb8915",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 9,
+        "instanceDraws": 3,
+        "worldTriangles": 150,
+        "instanceTriangles": 108
+      },
+      {
+        "name": "advanced-point-bone-motion",
+        "sha256": "12ca17ca631bc928fc999feee18e6bd632a2d125b25cf0d05a92e8ec15f2f63e",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 9,
+        "instanceDraws": 3,
+        "worldTriangles": 150,
+        "instanceTriangles": 108
+      },
+      {
+        "name": "advanced-point-mirror-shadow",
+        "sha256": "5e3a0ce36b4c37f695fa677776b9f0878e35ca31fac8ed08f47a31044f14655c",
+        "diff": {
+          "darker": 0,
+          "brighter": 0,
+          "maxChannelDifference": 0,
+          "changedPixels": 0
+        },
+        "geometryBytes": 2368,
+        "instanceBytes": 192,
+        "uploadBytes": 192,
+        "gpuCopyBytes": 0,
+        "worldDraws": 12,
+        "instanceDraws": 3,
+        "worldTriangles": 186,
+        "instanceTriangles": 108
+      }
+    ],
+    "failures": []
+  },
+  "fold7": {
+    "status": "passed",
+    "artifact": {
+      "bytes": 64630223,
+      "sha256": "157c8419515c853d50c316dc75553200196dc03cc006d0cd5e12616946d2c817"
+    },
+    "device": {
+      "model": "SM-F966U1",
+      "os": "17",
+      "physical": true,
+      "input": "Android shell injected taps, not human input"
+    },
+    "cases": [
+      {
+        "name": "advanced-cascade-off",
+        "step": 1,
+        "state": {
+          "id": 1,
+          "name": "cascade-off"
+        },
+        "contexts": 1,
+        "frames": 180,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 4,
+          "worldTriangles": 38,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 4,
+          "sampledFrameId": 179,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 720,
+          "generationSampledWorldTriangles": 6840,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 720,
+          "generationSampledFrames": 180
+        },
+        "geometryBatchPackets": 1,
+        "geometryBatchBridgeBytes": 2120,
+        "residentPages": 1,
+        "uploads": 1,
+        "releases": 0,
+        "screenSha256": "2440f4e705329c9e3f670ede8f0bf7de2976921f072e12976c6127999f44363e",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "3463e82b26c4820c8bd84cca3f8e845732b72266c556d01aab37f124db610644"
+        }
+      },
+      {
+        "name": "advanced-cascade-four",
+        "step": 2,
+        "state": {
+          "id": 2,
+          "name": "cascade-four"
+        },
+        "contexts": 1,
+        "frames": 1004,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 4,
+          "worldDrawCalls": 12,
+          "worldTriangles": 190,
+          "instancedTriangles": 144,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 1003,
+          "generationSampledUploadedBytes": 192,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 784,
+          "generationSampledWorldDrawCalls": 3192,
+          "generationSampledWorldTriangles": 45220,
+          "generationSampledInstancedTriangles": 28224,
+          "generationSampledInstanceSectionWireBytes": 8088,
+          "generationSampledFrames": 406
+        },
+        "geometryBatchPackets": 2,
+        "geometryBatchBridgeBytes": 2452,
+        "residentPages": 1,
+        "uploads": 1,
+        "releases": 0,
+        "screenSha256": "09ac33dbc53f56603cad2f8140a1c6511de5668feb7485d064aa380560bfb15d",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "6446b56c2f9a427a333d44ee9bc3eae2b114bb8b1589610847ab5585eb88ef33",
+          "darker": 19415,
+          "brighter": 0,
+          "changed": 19416
+        }
+      },
+      {
+        "name": "advanced-cascade-four-recovery",
+        "step": 2,
+        "state": {
+          "id": 2,
+          "name": "cascade-four"
+        },
+        "contexts": 2,
+        "frames": 1563,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 3,
+        "geometryBatchBridgeBytes": 4880,
+        "residentPages": 1,
+        "uploads": 2,
+        "releases": 1,
+        "screenSha256": "09ac33dbc53f56603cad2f8140a1c6511de5668feb7485d064aa380560bfb15d",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "6446b56c2f9a427a333d44ee9bc3eae2b114bb8b1589610847ab5585eb88ef33",
+          "darker": 0,
+          "brighter": 0,
+          "changed": 0
+        }
+      },
+      {
+        "name": "advanced-cascade-repeat",
+        "step": 3,
+        "state": {
+          "id": 3,
+          "name": "cascade-repeat"
+        },
+        "contexts": 2,
+        "frames": 2444,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 4,
+          "worldDrawCalls": 12,
+          "worldTriangles": 190,
+          "instancedTriangles": 144,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 2443,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 788,
+          "generationSampledWorldDrawCalls": 2364,
+          "generationSampledWorldTriangles": 37430,
+          "generationSampledInstancedTriangles": 28368,
+          "generationSampledInstanceSectionWireBytes": 7092,
+          "generationSampledFrames": 197
+        },
+        "geometryBatchPackets": 3,
+        "geometryBatchBridgeBytes": 4880,
+        "residentPages": 1,
+        "uploads": 2,
+        "releases": 1,
+        "screenSha256": "09ac33dbc53f56603cad2f8140a1c6511de5668feb7485d064aa380560bfb15d",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "6446b56c2f9a427a333d44ee9bc3eae2b114bb8b1589610847ab5585eb88ef33"
+        }
+      },
+      {
+        "name": "advanced-cascade-two",
+        "step": 4,
+        "state": {
+          "id": 4,
+          "name": "cascade-two"
+        },
+        "contexts": 2,
+        "frames": 3267,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 2,
+          "worldDrawCalls": 8,
+          "worldTriangles": 114,
+          "instancedTriangles": 72,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 3266,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 1244,
+          "generationSampledWorldDrawCalls": 4132,
+          "generationSampledWorldTriangles": 62890,
+          "generationSampledInstancedTriangles": 44784,
+          "generationSampledInstanceSectionWireBytes": 14796,
+          "generationSampledFrames": 411
+        },
+        "geometryBatchPackets": 3,
+        "geometryBatchBridgeBytes": 4880,
+        "residentPages": 1,
+        "uploads": 2,
+        "releases": 1,
+        "screenSha256": "15a59d9372224530e5720081362f813ab7239e46e3b0b8a572a523bb8761b0b1",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "4f9e26005e97704a7168ef5f4a04be6651de996daefcbcdff997380ebce60c4d",
+          "darker": 22983,
+          "brighter": 0,
+          "changed": 22983
+        }
+      },
+      {
+        "name": "advanced-cascade-bone-motion",
+        "step": 5,
+        "state": {
+          "id": 5,
+          "name": "cascade-bone-motion"
+        },
+        "contexts": 2,
+        "frames": 4149,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 2,
+          "worldDrawCalls": 8,
+          "worldTriangles": 114,
+          "instancedTriangles": 72,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 4148,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 1662,
+          "generationSampledWorldDrawCalls": 5804,
+          "generationSampledWorldTriangles": 86716,
+          "generationSampledInstancedTriangles": 59832,
+          "generationSampledInstanceSectionWireBytes": 22320,
+          "generationSampledFrames": 620
+        },
+        "geometryBatchPackets": 3,
+        "geometryBatchBridgeBytes": 4880,
+        "residentPages": 1,
+        "uploads": 2,
+        "releases": 1,
+        "screenSha256": "6078e442b064a340681724d7716ce16bde27a92277c7e6424a3bf050bb84c1b6",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "609ce653fa0b6879af7a74eb5aa692f1ba2c824bf76de4626cf48152731372cf",
+          "darker": 10627,
+          "brighter": 0,
+          "changed": 10627
+        }
+      },
+      {
+        "name": "advanced-cascade-bone-motion-recovery",
+        "step": 5,
+        "state": {
+          "id": 5,
+          "name": "cascade-bone-motion"
+        },
+        "contexts": 3,
+        "frames": 4711,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 4,
+        "geometryBatchBridgeBytes": 7308,
+        "residentPages": 1,
+        "uploads": 3,
+        "releases": 2,
+        "screenSha256": "6078e442b064a340681724d7716ce16bde27a92277c7e6424a3bf050bb84c1b6",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "609ce653fa0b6879af7a74eb5aa692f1ba2c824bf76de4626cf48152731372cf",
+          "darker": 0,
+          "brighter": 0,
+          "changed": 0
+        }
+      },
+      {
+        "name": "advanced-cascade-cutout-discard",
+        "step": 6,
+        "state": {
+          "id": 6,
+          "name": "cascade-cutout-discard"
+        },
+        "contexts": 3,
+        "frames": 5589,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 2,
+          "worldDrawCalls": 8,
+          "worldTriangles": 114,
+          "instancedTriangles": 72,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 5588,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 390,
+          "generationSampledWorldDrawCalls": 1560,
+          "generationSampledWorldTriangles": 22230,
+          "generationSampledInstancedTriangles": 14040,
+          "generationSampledInstanceSectionWireBytes": 7020,
+          "generationSampledFrames": 195
+        },
+        "geometryBatchPackets": 4,
+        "geometryBatchBridgeBytes": 7308,
+        "residentPages": 1,
+        "uploads": 3,
+        "releases": 2,
+        "screenSha256": "6be3925ce8899385a35bb24291dde6c12fbd736f25cbfe955205ccdf0e979b9d",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "9d98bcda9acf380596c27dedb7c55e8d30b85691658937740f4867d9e1e6f9a7",
+          "darker": 0,
+          "brighter": 13247,
+          "changed": 13247
+        }
+      },
+      {
+        "name": "advanced-cascade-resize",
+        "step": 7,
+        "state": {
+          "id": 7,
+          "name": "cascade-resize"
+        },
+        "contexts": 3,
+        "frames": 6469,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 2,
+          "worldDrawCalls": 8,
+          "worldTriangles": 114,
+          "instancedTriangles": 72,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 6468,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 814,
+          "generationSampledWorldDrawCalls": 3256,
+          "generationSampledWorldTriangles": 46398,
+          "generationSampledInstancedTriangles": 29304,
+          "generationSampledInstanceSectionWireBytes": 14652,
+          "generationSampledFrames": 407
+        },
+        "geometryBatchPackets": 4,
+        "geometryBatchBridgeBytes": 7308,
+        "residentPages": 1,
+        "uploads": 3,
+        "releases": 2,
+        "screenSha256": "fb4df6a9e55b3ea7174b66c92e070438ea88351ba866d4e2d6e0e78ba05170b0",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "d06dd1e98b4054e50e4fe0f0140e936bf220ae1872fadea15e5b13c9250b5338",
+          "darker": 22911,
+          "brighter": 0,
+          "changed": 22912
+        }
+      },
+      {
+        "name": "advanced-cascade-resize-recovery",
+        "step": 7,
+        "state": {
+          "id": 7,
+          "name": "cascade-resize"
+        },
+        "contexts": 4,
+        "frames": 7032,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 5,
+        "geometryBatchBridgeBytes": 9736,
+        "residentPages": 1,
+        "uploads": 4,
+        "releases": 3,
+        "screenSha256": "fb4df6a9e55b3ea7174b66c92e070438ea88351ba866d4e2d6e0e78ba05170b0",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "d06dd1e98b4054e50e4fe0f0140e936bf220ae1872fadea15e5b13c9250b5338",
+          "darker": 0,
+          "brighter": 0,
+          "changed": 0
+        }
+      },
+      {
+        "name": "advanced-cascade-clear",
+        "step": 8,
+        "state": {
+          "id": 8,
+          "name": "cascade-clear"
+        },
+        "contexts": 4,
+        "frames": 7915,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 4,
+          "worldTriangles": 38,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 4,
+          "sampledFrameId": 7914,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 788,
+          "generationSampledWorldTriangles": 7486,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 788,
+          "generationSampledFrames": 197
+        },
+        "geometryBatchPackets": 5,
+        "geometryBatchBridgeBytes": 9736,
+        "residentPages": 1,
+        "uploads": 4,
+        "releases": 3,
+        "screenSha256": "d1942aa74fa4028078c01f4d423d4a8086bfe3ab49be874adfade6fb66149a2c",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "3463e82b26c4820c8bd84cca3f8e845732b72266c556d01aab37f124db610644"
+        }
+      },
+      {
+        "name": "advanced-cascade-legacy",
+        "step": 9,
+        "state": {
+          "id": 9,
+          "name": "cascade-legacy"
+        },
+        "contexts": 4,
+        "frames": 8734,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 1,
+          "worldDrawCalls": 6,
+          "worldTriangles": 76,
+          "instancedTriangles": 36,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 8734,
+          "generationSampledUploadedBytes": 192,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 196,
+          "generationSampledWorldDrawCalls": 2016,
+          "generationSampledWorldTriangles": 22876,
+          "generationSampledInstancedTriangles": 7056,
+          "generationSampledInstanceSectionWireBytes": 8088,
+          "generationSampledFrames": 406
+        },
+        "geometryBatchPackets": 5,
+        "geometryBatchBridgeBytes": 9736,
+        "residentPages": 1,
+        "uploads": 4,
+        "releases": 3,
+        "screenSha256": "f0162f9fdd0b18bb4ef23efdc3139251547ff552f418f0db2cfd1e0fc4400998",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "c2ee8c48ba3ca3090682e2c1ede24aa87b456fa4664355dcebcbc75626dc91c1",
+          "darker": 13737,
+          "brighter": 0,
+          "changed": 13737
+        }
+      },
+      {
+        "name": "advanced-cascade-legacy-recovery",
+        "step": 9,
+        "state": {
+          "id": 9,
+          "name": "cascade-legacy"
+        },
+        "contexts": 5,
+        "frames": 9300,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 6,
+        "geometryBatchBridgeBytes": 12164,
+        "residentPages": 1,
+        "uploads": 5,
+        "releases": 4,
+        "screenSha256": "f0162f9fdd0b18bb4ef23efdc3139251547ff552f418f0db2cfd1e0fc4400998",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "c2ee8c48ba3ca3090682e2c1ede24aa87b456fa4664355dcebcbc75626dc91c1",
+          "darker": 0,
+          "brighter": 0,
+          "changed": 0
+        }
+      },
+      {
+        "name": "advanced-cascade-final-clear",
+        "step": 10,
+        "state": {
+          "id": 10,
+          "name": "cascade-final-clear"
+        },
+        "contexts": 5,
+        "frames": 10181,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 4,
+          "worldTriangles": 38,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 4,
+          "sampledFrameId": 10180,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 808,
+          "generationSampledWorldTriangles": 7676,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 808,
+          "generationSampledFrames": 202
+        },
+        "geometryBatchPackets": 6,
+        "geometryBatchBridgeBytes": 12164,
+        "residentPages": 1,
+        "uploads": 5,
+        "releases": 4,
+        "screenSha256": "d1942aa74fa4028078c01f4d423d4a8086bfe3ab49be874adfade6fb66149a2c",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "3463e82b26c4820c8bd84cca3f8e845732b72266c556d01aab37f124db610644"
+        }
+      },
+      {
+        "name": "advanced-point-off",
+        "step": 11,
+        "state": {
+          "id": 11,
+          "name": "point-off"
+        },
+        "contexts": 5,
+        "frames": 11018,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 4,
+          "worldTriangles": 38,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 4,
+          "sampledFrameId": 11017,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 1648,
+          "generationSampledWorldTriangles": 15656,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 1648,
+          "generationSampledFrames": 412
+        },
+        "geometryBatchPackets": 7,
+        "geometryBatchBridgeBytes": 14284,
+        "residentPages": 1,
+        "uploads": 6,
+        "releases": 4,
+        "screenSha256": "58e952dd7504f2e8a30d6eb5316d6e2c2078f3f47759266ad2e9492d546a6721",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "431aced7cf21c4bc152ea676158f623b2d73dd3f3c18b69f1d2a98abea2cbd3c"
+        }
+      },
+      {
+        "name": "advanced-point-on",
+        "step": 12,
+        "state": {
+          "id": 12,
+          "name": "point-on"
+        },
+        "contexts": 5,
+        "frames": 11848,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 9,
+          "worldTriangles": 150,
+          "instancedTriangles": 108,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 11847,
+          "generationSampledUploadedBytes": 192,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 591,
+          "generationSampledWorldDrawCalls": 3453,
+          "generationSampledWorldTriangles": 45510,
+          "generationSampledInstancedTriangles": 21276,
+          "generationSampledInstanceSectionWireBytes": 8964,
+          "generationSampledFrames": 617
+        },
+        "geometryBatchPackets": 8,
+        "geometryBatchBridgeBytes": 14616,
+        "residentPages": 1,
+        "uploads": 6,
+        "releases": 4,
+        "screenSha256": "01fa524afa545520e8c3722a4679012e2dd8fb82461eec4a948ce3536df589aa",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "cc14b8cac218a9b6b17d4dd8901851be6b673633bd4f1149945244204769499f",
+          "darker": 42280,
+          "brighter": 0,
+          "changed": 42305
+        }
+      },
+      {
+        "name": "advanced-point-on-recovery",
+        "step": 12,
+        "state": {
+          "id": 12,
+          "name": "point-on"
+        },
+        "contexts": 6,
+        "frames": 12414,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 9,
+        "geometryBatchBridgeBytes": 17044,
+        "residentPages": 1,
+        "uploads": 7,
+        "releases": 5,
+        "screenSha256": "01fa524afa545520e8c3722a4679012e2dd8fb82461eec4a948ce3536df589aa",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "cc14b8cac218a9b6b17d4dd8901851be6b673633bd4f1149945244204769499f",
+          "darker": 0,
+          "brighter": 0,
+          "changed": 0
+        }
+      },
+      {
+        "name": "advanced-point-repeat",
+        "step": 13,
+        "state": {
+          "id": 13,
+          "name": "point-repeat"
+        },
+        "contexts": 6,
+        "frames": 13298,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 9,
+          "worldTriangles": 150,
+          "instancedTriangles": 108,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 13297,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 591,
+          "generationSampledWorldDrawCalls": 1773,
+          "generationSampledWorldTriangles": 29550,
+          "generationSampledInstancedTriangles": 21276,
+          "generationSampledInstanceSectionWireBytes": 7092,
+          "generationSampledFrames": 197
+        },
+        "geometryBatchPackets": 9,
+        "geometryBatchBridgeBytes": 17044,
+        "residentPages": 1,
+        "uploads": 7,
+        "releases": 5,
+        "screenSha256": "01fa524afa545520e8c3722a4679012e2dd8fb82461eec4a948ce3536df589aa",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "cc14b8cac218a9b6b17d4dd8901851be6b673633bd4f1149945244204769499f"
+        }
+      },
+      {
+        "name": "advanced-point-bone-motion",
+        "step": 14,
+        "state": {
+          "id": 14,
+          "name": "point-bone-motion"
+        },
+        "contexts": 6,
+        "frames": 14128,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 9,
+          "worldTriangles": 150,
+          "instancedTriangles": 108,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 14127,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 1224,
+          "generationSampledWorldDrawCalls": 3672,
+          "generationSampledWorldTriangles": 61200,
+          "generationSampledInstancedTriangles": 44064,
+          "generationSampledInstanceSectionWireBytes": 14688,
+          "generationSampledFrames": 408
+        },
+        "geometryBatchPackets": 9,
+        "geometryBatchBridgeBytes": 17044,
+        "residentPages": 1,
+        "uploads": 7,
+        "releases": 5,
+        "screenSha256": "6e00c176c068f26b43d58678b27de775ea2e9980ec68a24c8ab864f4cb8fcfd0",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "67ddc572e5115ac9b65b46fa8bbcb9232b618b9f7d7606db71f535c577ebc0e1",
+          "darker": 17706,
+          "brighter": 0,
+          "changed": 17708
+        }
+      },
+      {
+        "name": "advanced-point-bone-motion-recovery",
+        "step": 14,
+        "state": {
+          "id": 14,
+          "name": "point-bone-motion"
+        },
+        "contexts": 7,
+        "frames": 14690,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 10,
+        "geometryBatchBridgeBytes": 19472,
+        "residentPages": 1,
+        "uploads": 8,
+        "releases": 6,
+        "screenSha256": "e44147bcd5662ea735cd4a7aafd3294d23ec3245e06a82cf69ac9f4216d0d39b",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "67ddc572e5115ac9b65b46fa8bbcb9232b618b9f7d7606db71f535c577ebc0e1",
+          "darker": 0,
+          "brighter": 0,
+          "changed": 0
+        }
+      },
+      {
+        "name": "advanced-point-cutout-discard",
+        "step": 15,
+        "state": {
+          "id": 15,
+          "name": "point-cutout-discard"
+        },
+        "contexts": 7,
+        "frames": 15576,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 9,
+          "worldTriangles": 150,
+          "instancedTriangles": 108,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 15576,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 591,
+          "generationSampledWorldDrawCalls": 1773,
+          "generationSampledWorldTriangles": 29550,
+          "generationSampledInstancedTriangles": 21276,
+          "generationSampledInstanceSectionWireBytes": 7092,
+          "generationSampledFrames": 197
+        },
+        "geometryBatchPackets": 10,
+        "geometryBatchBridgeBytes": 19472,
+        "residentPages": 1,
+        "uploads": 8,
+        "releases": 6,
+        "screenSha256": "07f3342669eb9b8b8e48e5aad7352754a00fbdaa49bdfaf8de4040d35f21ba32",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "49c642cfb893d80347d7b1c5dd07e5998b6aac25447e2bbb93d911302ac765a1",
+          "darker": 0,
+          "brighter": 32976,
+          "changed": 32984
+        }
+      },
+      {
+        "name": "advanced-point-mirror-no-shadow",
+        "step": 16,
+        "state": {
+          "id": 16,
+          "name": "point-mirror-no-shadow"
+        },
+        "contexts": 7,
+        "frames": 16460,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 12,
+          "worldTriangles": 186,
+          "instancedTriangles": 108,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 16461,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 1215,
+          "generationSampledWorldDrawCalls": 4230,
+          "generationSampledWorldTriangles": 67770,
+          "generationSampledInstancedTriangles": 43740,
+          "generationSampledInstanceSectionWireBytes": 14580,
+          "generationSampledFrames": 405
+        },
+        "geometryBatchPackets": 10,
+        "geometryBatchBridgeBytes": 19472,
+        "residentPages": 1,
+        "uploads": 8,
+        "releases": 6,
+        "screenSha256": "de17e9b9ad46d08d55a76a0fcfcd4f3b6b555442b50162e6559f114859e423b7",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "a7d102dddc4ad6c09e9f86599d28a9e60a85b8f823c43d655a30ded06b6c3109"
+        }
+      },
+      {
+        "name": "advanced-point-mirror-shadow",
+        "step": 17,
+        "state": {
+          "id": 17,
+          "name": "point-mirror-shadow"
+        },
+        "contexts": 7,
+        "frames": 17294,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 12,
+          "worldTriangles": 186,
+          "instancedTriangles": 108,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 17294,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 1872,
+          "generationSampledWorldDrawCalls": 6858,
+          "generationSampledWorldTriangles": 108504,
+          "generationSampledInstancedTriangles": 67392,
+          "generationSampledInstanceSectionWireBytes": 22464,
+          "generationSampledFrames": 624
+        },
+        "geometryBatchPackets": 10,
+        "geometryBatchBridgeBytes": 19472,
+        "residentPages": 1,
+        "uploads": 8,
+        "releases": 6,
+        "screenSha256": "478f7dce283706a2d1f2077fba47a66e46f968d8284c458f4074b4b9cf36d5bf",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "af4572aec76103af2c758e03087d689341323f666db85ab2b99560a89ccd72d1",
+          "darker": 4694,
+          "brighter": 0,
+          "changed": 4808
+        }
+      },
+      {
+        "name": "advanced-point-mirror-shadow-recovery",
+        "step": 17,
+        "state": {
+          "id": 17,
+          "name": "point-mirror-shadow"
+        },
+        "contexts": 8,
+        "frames": 17862,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 0,
+          "worldTriangles": 0,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 0,
+          "sampledFrameId": -1,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 0,
+          "generationSampledWorldDrawCalls": 0,
+          "generationSampledWorldTriangles": 0,
+          "generationSampledInstancedTriangles": 0,
+          "generationSampledInstanceSectionWireBytes": 0,
+          "generationSampledFrames": 0
+        },
+        "geometryBatchPackets": 11,
+        "geometryBatchBridgeBytes": 21900,
+        "residentPages": 1,
+        "uploads": 9,
+        "releases": 7,
+        "screenSha256": "478f7dce283706a2d1f2077fba47a66e46f968d8284c458f4074b4b9cf36d5bf",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "af4572aec76103af2c758e03087d689341323f666db85ab2b99560a89ccd72d1",
+          "darker": 0,
+          "brighter": 0,
+          "changed": 0
+        }
+      },
+      {
+        "name": "advanced-point-mirror-clear",
+        "step": 18,
+        "state": {
+          "id": 18,
+          "name": "point-mirror-clear"
+        },
+        "contexts": 8,
+        "frames": 18749,
+        "world": {
+          "residentGpuBytes": 192,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 3,
+          "worldDrawCalls": 9,
+          "worldTriangles": 150,
+          "instancedTriangles": 108,
+          "instanceSectionWireBytes": 36,
+          "sampledFrameId": 18749,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 597,
+          "generationSampledWorldDrawCalls": 1791,
+          "generationSampledWorldTriangles": 29850,
+          "generationSampledInstancedTriangles": 21492,
+          "generationSampledInstanceSectionWireBytes": 7164,
+          "generationSampledFrames": 199
+        },
+        "geometryBatchPackets": 11,
+        "geometryBatchBridgeBytes": 21900,
+        "residentPages": 1,
+        "uploads": 9,
+        "releases": 7,
+        "screenSha256": "07f3342669eb9b8b8e48e5aad7352754a00fbdaa49bdfaf8de4040d35f21ba32",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "49c642cfb893d80347d7b1c5dd07e5998b6aac25447e2bbb93d911302ac765a1"
+        }
+      },
+      {
+        "name": "advanced-point-final-clear",
+        "step": 19,
+        "state": {
+          "id": 19,
+          "name": "point-final-clear"
+        },
+        "contexts": 8,
+        "frames": 19579,
+        "world": {
+          "residentGpuBytes": 0,
+          "uploadedBytes": 0,
+          "copiedGpuBytes": 0,
+          "instancedDrawCalls": 0,
+          "worldDrawCalls": 4,
+          "worldTriangles": 38,
+          "instancedTriangles": 0,
+          "instanceSectionWireBytes": 4,
+          "sampledFrameId": 19579,
+          "generationSampledUploadedBytes": 0,
+          "generationSampledCopiedGpuBytes": 0,
+          "generationSampledInstancedDrawCalls": 630,
+          "generationSampledWorldDrawCalls": 2674,
+          "generationSampledWorldTriangles": 38948,
+          "generationSampledInstancedTriangles": 22680,
+          "generationSampledInstanceSectionWireBytes": 8344,
+          "generationSampledFrames": 406
+        },
+        "geometryBatchPackets": 11,
+        "geometryBatchBridgeBytes": 21900,
+        "residentPages": 1,
+        "uploads": 9,
+        "releases": 7,
+        "screenSha256": "c5b48ccca6bfc794415f8246f0b46ac4b807490fd2f06d0cb56b7900732d94f0",
+        "pixels": {
+          "width": 1502,
+          "height": 1001,
+          "surfaceSha256": "431aced7cf21c4bc152ea676158f623b2d73dd3f3c18b69f1d2a98abea2cbd3c"
+        }
+      }
+    ],
+    "health": [
+      {
+        "at": "2026-11-30T12:46:47.889Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:47:08.647Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:47:31.101Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:47:51.719Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:48:11.907Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:48:33.329Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:48:53.659Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:49:14.445Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      },
+      {
+        "at": "2026-11-30T12:49:34.805Z",
+        "awake": true,
+        "keyguard": false,
+        "stayOn": "15"
+      }
+    ],
+    "firstFailure": {
+      "status": "failed",
+      "error": "AssertionError [ERR_ASSERTION]: advanced-cascade-four unchanged geometry was retransferred\n\n2452 !== 2120\n",
+      "observations": [
+        {
+          "name": "advanced-cascade-off",
+          "geometryBatchBridgeBytes": 2120,
+          "pixels": {
+            "width": 1502,
+            "height": 1001,
+            "surfaceSha256": "3463e82b26c4820c8bd84cca3f8e845732b72266c556d01aab37f124db610644"
+          }
+        },
+        {
+          "name": "advanced-cascade-four",
+          "geometryBatchBridgeBytes": 2452,
+          "pixels": {
+            "width": 1502,
+            "height": 1001,
+            "surfaceSha256": "6446b56c2f9a427a333d44ee9bc3eae2b114bb8b1589610847ab5585eb88ef33",
+            "darker": 19415,
+            "brighter": 0,
+            "changed": 19416
+          }
+        }
+      ],
+      "interpretation": "Fixture incorrectly expected no upload for geometry that entered the shadow-only caster mask; checked packet manifest; same APK rerun. Not an engine correctness change."
+    }
+  },
+  "harmony": {
+    "status": "unsigned commercial DevEco build only",
+    "bytes": 3598787,
+    "sha256": "5edb0f45f4519e2cc97277ad7a32a7ef8c5d71153f2329d763c79cc9cdb8ae04",
+    "installAttempted": false
+  },
+  "apple": {
+    "status": "native source and same corpus wired to required checked Metal hardware gate; physical iPhone not tested"
+  },
+  "androidPreflightFinal": {
+    "scope": "Additional Android Java preflight rejects nonunit camera depth plane, no caster, nonzero legacy shadow params. Actual JVM regression passed against prior valid renderer classes. Renderer GPU source unchanged; physical fixture is the prior measured Java hash identified above.",
+    "worldProjectPacketSha256": "fe803d2e065ce7d0bbbca5e8bcfe4f3e8916caa67b155d612b9ecb64ef9d470a"
+  }
+}

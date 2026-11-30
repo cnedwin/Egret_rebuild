@@ -28,7 +28,14 @@ test('source exporters admit the v13 image-based lighting profile on all three n
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
     const report=analyzeGameCapabilities({target,required:['world3d.composableIbl'],metafile:{inputs:{}}});
     assert.equal(report.admitted,true,target);
-    assert.equal(report.profile.composableVersion,13,target);
+    assert.ok(report.profile.composableVersion>=13,target);
+  }
+});
+test('source exporters admit advanced v14 shadow atlas on all three native backends',()=>{
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['world3d.composableAdvancedShadows'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);
+    assert.equal(report.profile.composableVersion,14,target);
   }
 });
 test('native capability declaration is explicit, bounded and unique', () => {
