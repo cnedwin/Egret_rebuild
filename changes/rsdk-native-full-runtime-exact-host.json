@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "RSDK native world pages and UI host primitives",
+    "body": "Adds immutable scene texture-source snapshots, shared packed native atlas labels, and source-compatible Engine overlay controls, image leases, scope ownership and logical screen updates. Reuses the core text raster and input contracts and exposes precise unsupported host boundaries."
+  },
+  "zh": {
+    "title": "RSDK 原生世界页表与 UI 宿主基础",
+    "body": "新增不可变场景贴图来源快照、共享原生文字图集及兼容原 UI 源码的 Engine Overlay 控件、图像租约、Scope 所有权和逻辑屏幕更新。复用核心文字与输入契约，并明确尚未接纳的宿主边界。"
+  }
+}

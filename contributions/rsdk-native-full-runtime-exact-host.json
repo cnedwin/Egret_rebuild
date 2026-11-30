@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/native-world-pages.mjs",
+      "originRole": "First-party stable, bounded world source page registry over real Engine World3D material bindings and immutable recovery snapshots; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/native-world-pages.test.mjs",
+      "originRole": "First-party Scene3D and Texture3D source identity, color/data view, revision, rejection and retirement regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/native-atlas-labels.mjs",
+      "originRole": "First-party packed native text atlas over existing core TextRasterCache and whole-run raster services with scoped texture leases and compaction; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/native-atlas-labels.test.mjs",
+      "originRole": "First-party synthetic raster and real Engine shared packed multilingual label lifetime and compaction regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/native-ui-host.mjs",
+      "originRole": "First-party native logical UI game facade over existing Engine, input, semantics, package image decoding and packed label ownership; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/native-ui-host.test.mjs",
+      "originRole": "First-party real Engine native logical stage, action control, semantic, image and label lease, resize, cancellation and retirement regression; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/native-exact-host.d.ts",
+      "originRole": "First-party declarations for native world sources, packed labels and UI host primitives; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-ui-host.md",
+      "originRole": "First-party English native world page registry, UI and label atlas guide and bounded evidence; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-ui-host.md",
+      "originRole": "First-party Chinese native world page registry, UI and label atlas guide and bounded evidence; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-native-ui-host.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-native-ui-host.md"
+    }
+  ]
+}

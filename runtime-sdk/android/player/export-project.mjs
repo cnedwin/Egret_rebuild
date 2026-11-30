@@ -140,6 +140,9 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
   workspace.set('@egret/native-engine-project', path.join(root, 'runtime-sdk/project/portable-engine-project.mjs'));
   workspace.set('@egret/native-world3d', path.join(root, 'runtime-sdk/project/portable-world3d.mjs'));
   workspace.set('@egret/native-audio', path.join(root, 'runtime-sdk/project/native-audio.mjs'));
+  workspace.set('@egret/native-world-pages', path.join(root, 'runtime-sdk/project/native-world-pages.mjs'));
+  workspace.set('@egret/native-atlas-labels', path.join(root, 'runtime-sdk/project/native-atlas-labels.mjs'));
+  workspace.set('@egret/native-ui-host', path.join(root, 'runtime-sdk/project/native-ui-host.mjs'));
   workspace.set('@egret/native-game', path.join(root, 'runtime-sdk/project/shared-game.mjs'));
   workspace.set('@egret/native-assets', path.join(root, 'runtime-sdk/project/native-asset-reader.mjs'));
   workspace.set('@egret/native-play3d-session', path.join(root, 'runtime-sdk/project/native-play3d-session.mjs'));

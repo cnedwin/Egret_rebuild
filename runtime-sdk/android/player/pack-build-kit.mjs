@@ -119,6 +119,9 @@ try {
     }
   }
   paths['@egret/native-audio'] = ['./runtime-sdk/project/native-audio.d.ts'];
+  paths['@egret/native-world-pages'] = ['./runtime-sdk/project/native-exact-host.d.ts'];
+  paths['@egret/native-atlas-labels'] = ['./runtime-sdk/project/native-exact-host.d.ts'];
+  paths['@egret/native-ui-host'] = ['./runtime-sdk/project/native-exact-host.d.ts'];
   paths['@egret/native-play3d-session'] = ['./runtime-sdk/project/native-play3d-session.d.ts'];
   const config = {
     compilerOptions: {strict: true, noEmit: true, target: 'es2022', module: 'esnext', moduleResolution: 'bundler', paths},
