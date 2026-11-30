@@ -39,7 +39,7 @@ pub extern "C" fn egret_renderer_world_mixed_materials_version() -> u32 { 1 }
 
 /// Composable E3DB capability is independent of advanced GLES-only effects.
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 12 }
+pub extern "C" fn egret_renderer_world_composable_version() -> u32 { 13 }
 /// GLSL is a distinct GLES capability; the Metal decoder must not claim it.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_composable_glsl_hooks_version()->u32{1}
@@ -323,6 +323,7 @@ struct WorldProgram {
     mirror_pass: i32,
     linear_scene:i32,
     reflection: i32,
+    environment: i32,
     bones: i32,
     skinned: i32,
     use_vertex_color: i32,
@@ -394,6 +395,7 @@ impl WorldProgram {
         } else { None };
         let pipeline = Self { lighting,
             mirror_pass:loc(b"egretMirrorPass\0"),linear_scene:loc(b"egretLinearScene\0"), reflection:loc(b"egretReflection\0"),
+            environment:loc(b"environmentParams\0"),
             custom:std::array::from_fn(|i| if custom.is_some() {loc(format!("uCustom[{i}]\0").as_bytes())} else {-1}),
             program, view_projection: loc(b"viewProjection\0"), model: loc(b"model\0"), eye: loc(b"eye\0"),
             to_sun: loc(b"toSun\0"), sun: loc(b"sun\0"), sky: loc(b"sky\0"), ground: loc(b"ground\0"),
@@ -422,12 +424,14 @@ impl WorldProgram {
         glUseProgram(program);
         let reflection_map=loc(b"egretReflectionMap\0");
         glUniform1i(reflection_map,4);
+        let environment_map=loc(b"environmentMap\0");
+        glUniform1i(environment_map,8);
         let linked_locations = has_required_locations(
             custom.is_some(),
             [pipeline.view_projection, pipeline.model],
             &[pipeline.eye, pipeline.to_sun, pipeline.sun, pipeline.sky, pipeline.ground,
               pipeline.ambient, pipeline.albedo, pipeline.surface, pipeline.has_map, pipeline.blend_opacity,
-              pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map],
+              pipeline.material_mode, pipeline.mirror_pass,pipeline.linear_scene, pipeline.reflection, reflection_map,pipeline.environment,environment_map],
         );
         if glGetError() != 0 || !linked_locations {
             glDeleteProgram(program);
@@ -608,7 +612,7 @@ impl WorldPipeline {
     pub(super) unsafe fn draw(&mut self, frame: &WorldFrame<'_>, white: u32,
                               pages: &[u32; crate::frame::PAGE_SLOTS], data_pages: &[u32; crate::frame::PAGE_SLOTS],
                               pending: &mut PendingMeshes, rows:&BTreeMap<u32,InstanceRows>, instances:&mut PendingInstances,
-                              color_target: u32, physical: [u32;2]) -> bool {
+                              color_target: u32, physical: [u32;2], environment:u32) -> bool {
         if !self.samplers.prepare(frame){return false;}
         if let Some(catalog)=&frame.shader_catalog { if !self.admit_fragments(catalog) { return false; } }
         let skin = frame.format == SKIN_MAGIC || frame.batches.is_some();
@@ -653,19 +657,19 @@ impl WorldPipeline {
                 if !self.reflection.begin_update(plan,clear) {return false;}
                 // Never bind the target being written as a sampler, including if a previous
                 // main pass left it on unit four. Mirror geometry has its own explicit order.
-                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan)) {return false;}
+                if !self.draw_pass(frame,white,pages,data_pages,pending,instances,Some(plan),environment) {return false;}
                 self.reflection.drawn(plan);
             }
             glBindFramebuffer(FRAMEBUFFER,color_target);
             glViewport(0,0,physical[0] as i32,physical[1] as i32);
             if !self.reflection.ready(plan){return false;}
         }
-        self.draw_pass(frame,white,pages,data_pages,pending,instances,None)
+        self.draw_pass(frame,white,pages,data_pages,pending,instances,None,environment)
     }
 
     unsafe fn draw_pass(&self,frame:&WorldFrame<'_>,white:u32,
                         pages:&[u32;crate::frame::PAGE_SLOTS],data_pages:&[u32;crate::frame::PAGE_SLOTS],
-                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>)->bool {
+                        pending:&PendingMeshes,instances:&mut PendingInstances,mirror:Option<&ReflectionPlan>,environment:u32)->bool {
         let mut sampling=self.samplers.bindings();
         let skin=frame.format==SKIN_MAGIC||frame.batches.is_some();
         let lighting=&frame.lighting;
@@ -675,6 +679,9 @@ impl WorldPipeline {
         let plan=frame.reflection.as_ref();
         glActiveTexture(TEXTURE0+4);
         glBindTexture(TEXTURE_2D,if mirror.is_none()&&plan.is_some(){self.reflection.texture()}else{white});
+        glActiveTexture(TEXTURE0+8);
+        glBindSampler(8,0);
+        glBindTexture(TEXTURE_CUBE_MAP,environment);
         glActiveTexture(TEXTURE0);
         let bind_globals = |program:&WorldProgram| {
             glUseProgram(program.program);
@@ -778,6 +785,14 @@ impl WorldPipeline {
                 glUniform2f(program.reflection,strength,distortion);
                 last_reflection=Some((strength,distortion));
             }
+            // The same environment is observed in the reflected and main views;
+            // camera-dependent specular directions use the actual per-view eye.
+            let (scale,max_mip,specular)=frame.ibl.as_ref().map_or((0.,0.,0.),|ibl|{
+                let (material,flags)=ibl.materials[draw_index];
+                (ibl.scene_intensity*material, if ibl.flags&2!=0{ibl.edge.ilog2()as f32}else{0.},
+                    if flags&1==0{1.}else{0.})
+            });
+            glUniform3f(program.environment,scale,max_mip,specular);
             if let Some(u) = &program.lighting {
                 glUniform1i(u.receive_shadow, i32::from(draw.lighting_policy & 2 != 0 && mirror.is_none_or(|p|p.shadows)));
                 glUniform1f(u.fog_density, if draw.lighting_policy & 4 != 0 { lighting.fog_density } else { 0. });
@@ -831,6 +846,8 @@ impl WorldPipeline {
             }
         }
         for unit in [4,5,6,7] {glActiveTexture(TEXTURE0+unit);glBindTexture(TEXTURE_2D,0);}
+        glActiveTexture(TEXTURE0+8);
+        glBindTexture(TEXTURE_CUBE_MAP,0);
         glActiveTexture(TEXTURE0);
         glFrontFace(CCW);
         glDisable(CULL_FACE);

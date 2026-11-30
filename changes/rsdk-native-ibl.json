@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-30",
+  "en": {
+    "title": "Native composable image-based lighting",
+    "body": "Adds opt-in World3D CubeTexture3D environment lighting across the v13 GLES and Metal profile, bounded cube source ownership, real GPU cube sampling and immutable recovery. Legacy profiles and direct lighting remain unchanged."
+  },
+  "zh": {
+    "title": "可组合原生图像环境光照",
+    "body": "为 v13 GLES 和 Metal 配置增加可选 World3D CubeTexture3D 环境光照、有界立方体资源归属、真实 GPU 采样与不可变恢复，原有版本及直射光照不变。"
+  }
+}
