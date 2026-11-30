@@ -3,6 +3,8 @@ import { createWorldProjectEncoder } from './world3d-frame.mjs';
 import { createPortableFragmentRegistry } from './world3d-custom-fragment.mjs';
 import {createComposableGlslRegistry} from './world3d-glsl-hooks.mjs';
 import { INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC } from './world3d-instances.mjs';
+export {createComposableGlslRegistry} from './world3d-glsl-hooks.mjs';
+export {planScreen,createDynamicResolution3D,createPostProcessSettings3D,createCustomPost3D} from './native-world3d-helpers.mjs';
 export {nativeWorldSceneScale} from './world3d-scene-scale.mjs';
 export { loadPortableGlb } from './portable-model.mjs';
 
