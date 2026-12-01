@@ -1,16 +1,28 @@
-# Android, iOS and HarmonyOS RSDK 1.0.1 build toolkit
+# Android, iOS and HarmonyOS RSDK 1.0.2 build toolkit
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **1.0.1** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of Egret Engine 7.0.4. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+RSDK **1.0.2** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of Egret Engine 7.0.4. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+
+## What is included in 1.0.2
+
+Compared with RSDK 1.0.1, the 1.0.2 source kits pick up the integrated native runtime profiles and the engine source needed to build them:
+
+- [Native full runtime](rsdk-native-full-runtime.md), through [#657](https://github.com/cnedwin/Egret_rebuild/pull/657): composable 3D materials, lighting, shadows and post-processing, bounded host-specific shaders, native text, clipping, layered UI, declarative views and native interactions. The documented independent capability checks, resource budgets and platform-specific limits still apply.
+- [Android offscreen painting and game audio transport](https://github.com/cnedwin/Egret_rebuild/blob/1f1d9511ac14e6235d4cc876a17891ced4215ed6/knowledge-base/en/docs/rsdk-native-offscreen-canvas.md), [#658](https://github.com/cnedwin/Egret_rebuild/pull/658): bounded rasterization of authored procedural artwork, game audio pause/resume and larger optional semantic trees. These additions are Android host capabilities, not a generic Canvas2D or DOM emulation layer.
+- [Android adaptive native rendering](https://github.com/cnedwin/Egret_rebuild/blob/1f1d9511ac14e6235d4cc876a17891ced4215ed6/knowledge-base/en/docs/rsdk-native-adaptive-rendering.md), [#660](https://github.com/cnedwin/Egret_rebuild/pull/660): opt-in adaptive frame scheduling, exact static 2D buffer reuse, direct V8 binary raster and texture transfer, compact streamed geometry ownership, scoped diagnostics and optional linear glyph sampling. Existing manifests retain the previous defaults. Measured results and limits are recorded in that guide.
+
+The kits remain source distributions; they do not include a signed APK, IPA or HAP, commercial game assets, private signing material or vendor toolchains. Native compilation, simulator results, physical-device qualification, storefront approval and measured performance are separate. Consult each linked host profile rather than treating every browser feature as supported on every native device.
 
 ## Obtain the toolkit
 
-[GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) includes the three platform ZIPs and checksums. Final public registry readback on November 30 confirmed `@egret/rsdk` and `@egret/rsdk-build-tools` at `latest=1.0.1`: clean installs, verification of all three kits, and Android kit extraction/source validation passed. The corresponding two GitHub Packages at 1.0.1 were also installed successfully. These are release artifact checks, not new signed-app device or store acceptance; subsequent main capabilities may not yet be released.
+The previous [GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) provides its own three immutable platform ZIPs and checksums. The November 30 public readback verified `@egret/rsdk` and `@egret/rsdk-build-tools` at `latest=1.0.1`, both corresponding GitHub Packages, all three kit checks and Android extraction/source verification.
 
-- [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1): download the three platform archives and SHA256SUMS.
-- Public npm: install the source archives with `npm install --save-exact @egret/rsdk@1.0.1`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.1`.
-- GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.1` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.1` for the launcher.
+The following commands target **1.0.2**. Use them after the corresponding release or registry package is available; until that channel is published, use the previous 1.0.1 release or assemble the local committed source as described below. The public release manifest identifies the exact source commit and hashes independently of the tag. Release artifact checks do not constitute new signed-app device or store acceptance.
+
+- [GitHub Release rsdk-v1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2): download the three platform archives and SHA256SUMS.
+- Public npm: install the source archives with `npm install --save-exact @egret/rsdk@1.0.2`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.2`.
+- GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.2` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.2` for the launcher.
 
 The SDK package carries all three platform ZIPs and checksum manifest as ordinary files. The separate build-tools package pins the matching SDK package from the same registry and provides the `egret-rsdk` launcher. Use Node.js 26.7.0 and Python 3 on PATH (`python` on Windows or `python3` on Unix). For example, after installing the build-tools package in a project:
 
@@ -40,7 +52,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.1.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.2.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

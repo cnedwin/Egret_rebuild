@@ -11,8 +11,8 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "1.0.1"
-README = """# Egret Runtime SDK build toolkit 1.0.1
+VERSION = "1.0.2"
+README = """# Egret Runtime SDK build toolkit 1.0.2
 
 [Build and run the shared game](knowledge-base/en/docs/rsdk-developer-preview.md) · [构建并运行共用示例](knowledge-base/Cns/docs/rsdk-developer-preview.md)
 """.encode("utf-8")

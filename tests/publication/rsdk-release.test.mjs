@@ -18,8 +18,8 @@ function fixture(dir, wrongCommit = false) {
 out=pathlib.Path(sys.argv[1]); commit=sys.argv[2]
 for platform in ('android','harmonyos','ios'):
  file=b'example from kit'; name='runtime-sdk/example.txt'; digest=hashlib.sha256(file).hexdigest()
- manifest={'schemaVersion':1,'version':'1.0.1','platform':platform,'sourceCommit':commit,'contentSha256':hashlib.sha256((digest+'  '+name+'\\n').encode()).hexdigest(),'files':[{'path':name,'bytes':len(file),'sha256':digest}]}
- with zipfile.ZipFile(out/('egret-rsdk-'+platform+'-1.0.1.zip'),'w') as z:
+ manifest={'schemaVersion':1,'version':'1.0.2','platform':platform,'sourceCommit':commit,'contentSha256':hashlib.sha256((digest+'  '+name+'\\n').encode()).hexdigest(),'files':[{'path':name,'bytes':len(file),'sha256':digest}]}
+ with zipfile.ZipFile(out/('egret-rsdk-'+platform+'-1.0.2.zip'),'w') as z:
   for n,b in [('kit.json',json.dumps(manifest).encode()),(name,file)]:
    info=zipfile.ZipInfo(n);info.create_system=3;info.external_attr=0o100644<<16;z.writestr(info,b)
 names=sorted(out.glob('*.zip'))
@@ -33,7 +33,7 @@ test('source-bound RSDK packages contain exact three kits, separate fixed depend
     const kits = path.join(temp, 'kits'),
       out = path.join(temp, 'out');
     fixture(kits);
-    const manifest = packRsdkRelease({ kits, sourceCommit: commit, version: '1.0.1', out });
+    const manifest = packRsdkRelease({ kits, sourceCommit: commit, version: '1.0.2', out });
     assert.equal(manifest.sourceCommit, commit);
     assert.deepEqual(
       manifest.kits.map(k => k.platform),
@@ -54,10 +54,10 @@ test('source-bound RSDK packages contain exact three kits, separate fixed depend
     const sdk = path.join(consumers, 'rsdk'),
       tools = path.join(consumers, 'rsdk-build-tools');
     const packageJson = JSON.parse(fs.readFileSync(path.join(tools, 'package.json')));
-    assert.deepEqual(packageJson.dependencies, { '@egret/rsdk': '1.0.1' });
+    assert.deepEqual(packageJson.dependencies, { '@egret/rsdk': '1.0.2' });
     assert.equal(packageJson.scripts, undefined);
     for (const p of platforms) {
-      const k = `egret-rsdk-${p}-1.0.1.zip`;
+      const k = `egret-rsdk-${p}-1.0.2.zip`;
       assert(fs.readFileSync(path.join(sdk, 'kits', k)).equals(fs.readFileSync(path.join(kits, k))));
     }
     const cli = path.join(tools, 'kit.mjs'),
@@ -66,13 +66,13 @@ test('source-bound RSDK packages contain exact three kits, separate fixed depend
     assert.equal(spawnSync(process.execPath, [cli, 'extract', 'android', extracted]).status, 0);
     assert.equal(fs.readFileSync(path.join(extracted, 'runtime-sdk/example.txt'), 'utf8'), 'example from kit');
     assert.notEqual(spawnSync(process.execPath, [cli, 'extract', 'android', extracted]).status, 0);
-    fs.appendFileSync(path.join(sdk, 'kits', 'egret-rsdk-ios-1.0.1.zip'), 'tampered');
+    fs.appendFileSync(path.join(sdk, 'kits', 'egret-rsdk-ios-1.0.2.zip'), 'tampered');
     assert.notEqual(spawnSync(process.execPath, [cli, 'verify', 'ios']).status, 0);
-    assert.throws(() => packRsdkRelease({ kits, sourceCommit: commit, version: '1.0.1', out }), /exists/);
+    assert.throws(() => packRsdkRelease({ kits, sourceCommit: commit, version: '1.0.2', out }), /exists/);
     const wrong = path.join(temp, 'wrong');
     fixture(wrong, true);
     assert.throws(
-      () => packRsdkRelease({ kits: wrong, sourceCommit: commit, version: '1.0.1', out: path.join(temp, 'refused') }),
+      () => packRsdkRelease({ kits: wrong, sourceCommit: commit, version: '1.0.2', out: path.join(temp, 'refused') }),
       /kit verification/
     );
     assert(!fs.existsSync(path.join(temp, 'refused')));
