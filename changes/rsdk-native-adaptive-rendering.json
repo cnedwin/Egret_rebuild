@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "en": {
+    "title": "Android adaptive native rendering and resource efficiency",
+    "body": "Retires stale viewport captures before GLES work, adds opt-in adaptive cadence and exact static 2D reuse, direct V8 Canvas/page transfer, compact streamed geometry ownership, independent World/HUD diagnostics and explicit native glyph sampling."
+  },
+  "zh": {
+    "title": "Android 原生自适应渲染与资源效率",
+    "body": "在 GLES 工作前退休过期视口帧，提供可选自适应节奏与相同静态二维帧复用、V8 Canvas/页二进制传输、精简流式几何所有权、World/HUD 独立诊断和显式原生文字采样。"
+  }
+}

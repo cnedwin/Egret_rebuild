@@ -263,7 +263,7 @@ impl ShadowMap {
                     for (i,&location) in p.custom.iter().enumerate(){if location>=0{let v=&h.uniforms[4*i..4*i+4];glUniform4f(location,v[0],v[1],v[2],v[3]);}}
                     p.mask.bind(d,white,pages,affine);glUniformMatrix4fv(p.model,1,FALSE,d.world.as_ptr());
                     if d.instance_group!=0{let Some(group)=instances.group(d.instance_group).copied()else{complete=false;break;};group.draw(mesh);instances.record_draw(mesh,Some(group));}
-                    else{glBindVertexArray(mesh.vao);glDrawElements(TRIANGLES,(mesh.indices.len()/4)as i32,UNSIGNED_INT,ptr::null());instances.record_draw(mesh,None);}
+                    else{glBindVertexArray(mesh.vao);glDrawElements(TRIANGLES,mesh.geometry.index_count() as i32,UNSIGNED_INT,ptr::null());instances.record_draw(mesh,None);}
                     continue;
                 }
                 if d.instance_group!=0 {
@@ -296,7 +296,7 @@ impl ShadowMap {
                 self.mask.bind(d,white,pages,affine);
                 glUniformMatrix4fv(self.model, 1, FALSE, d.world.as_ptr());
                 glBindVertexArray(mesh.vao);
-                glDrawElements(TRIANGLES, (mesh.indices.len()/4) as i32, UNSIGNED_INT, ptr::null());
+                glDrawElements(TRIANGLES, mesh.geometry.index_count() as i32, UNSIGNED_INT, ptr::null());
                 instances.record_draw(mesh,None);
             }
             if !complete { break; }

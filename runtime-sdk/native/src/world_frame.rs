@@ -73,6 +73,39 @@ pub(crate) struct Geometry<'a> {
     pub indices: &'a [u8],
 }
 
+/// A GLES mesh needs byte counts for admission/draws, not a second CPU copy
+/// of an immutable streamed definition. Legacy inline packets still require
+/// exact byte comparison before reuse; counts or hashes cannot authorize it.
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+pub(crate) struct GeometryRetention {
+    pub stride: usize,
+    pub required_joints: usize,
+    vertex_bytes: usize,
+    index_bytes: usize,
+    inline: Option<(Vec<u8>, Vec<u8>)>,
+}
+
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+impl GeometryRetention {
+    pub fn streamed(data: &Geometry<'_>) -> Self {
+        Self { stride: data.stride, required_joints: data.required_joints,
+            vertex_bytes: data.vertices.len(), index_bytes: data.indices.len(), inline: None }
+    }
+
+    pub fn inline(data: &Geometry<'_>) -> Self {
+        Self { inline: Some((data.vertices.to_vec(), data.indices.to_vec())), ..Self::streamed(data) }
+    }
+
+    pub fn matches_inline(&self, data: &Geometry<'_>) -> bool {
+        self.stride == data.stride && self.inline.as_ref().is_some_and(|(vertices, indices)|
+            vertices.as_slice() == data.vertices && indices.as_slice() == data.indices)
+    }
+
+    pub fn gpu_bytes(&self) -> usize { self.vertex_bytes + self.index_bytes }
+    pub fn index_count(&self) -> usize { self.index_bytes / 4 }
+    pub fn cpu_bytes(&self) -> usize { self.inline.as_ref().map_or(0, |(v,i)| v.capacity()+i.capacity()) }
+}
+
 pub(crate) struct Draw {
     pub geometry: u32,
     pub instance_group: u32,
@@ -486,6 +519,12 @@ impl<M> StagedMeshes<M> {
 
     pub fn staged_payload_bytes(&self)->usize {self.sequence.bytes+self.segments.bytes()}
     pub fn assembly_peak_bytes(&self)->usize {self.segments.peak()}
+    // Only the synchronous GLES uploader calls this. Metal's staging ABI
+    // instead returns borrowed pointers valid until the next call.
+    #[cfg(any(test, target_os = "android", target_env = "ohos"))]
+    pub fn release_completed_payload(&mut self) { self.segments.release_completed(); }
+    #[cfg(any(test, target_os = "android", target_env = "ohos"))]
+    pub fn assembly_cpu_bytes(&self) -> usize { self.segments.cpu_bytes() }
     pub fn complete(&self, frame: &WorldFrame<'_>) -> bool {
         if frame.segmented_geometry {self.sequence.total==0&&self.segments.complete(frame)}
         else {!self.segments.active()&&self.sequence.complete(frame)}
@@ -1111,10 +1150,45 @@ pub(crate) mod tests {
         for p in &packets {assert_eq!(staged.stage(p,&mut push,|_|destroys+=1),Ok(()));}
         assert!(staged.complete(&frame));
         assert_eq!(staged.meshes.get(&17),Some(&original.len()));
+        // Synchronous GL upload may drop its temporary assembly immediately;
+        // sequence identity, logical budget and peak are unaffected. The FFI
+        // path keeps its borrowed spans until the next call instead.
+        assert!(staged.assembly_cpu_bytes()>=original.len()+12);
+        staged.release_completed_payload();
+        assert_eq!(staged.assembly_cpu_bytes(),0);
+        assert_eq!(staged.staged_payload_bytes(),original.len()+12);
+        assert_eq!(staged.assembly_peak_bytes(),original.len()+12);
+        assert!(staged.complete(&frame));
         assert_eq!(staged.stage(&packets[1],&mut push,|_|destroys+=1),Err(StageError::Invalid));
         assert_eq!((uploads,destroys),(1,1));assert!(staged.meshes.is_empty());
         let mut old=draw.clone();set(&mut old,160,3);assert!(!WorldFrame::parse(&old).unwrap().segmented_geometry);
         set(&mut draw,168,129);assert!(WorldFrame::parse(&draw).is_none());
+    }
+
+    #[test]
+    fn staged_gpu_meshes_retain_sizes_not_duplicate_host_geometry() {
+        let packet=batch_packet(38,0,1,17);
+        let batch=GeometryBatch::parse(&packet).unwrap();
+        let g=&batch.geometry[0];
+        let expected=g.vertices.len()+g.indices.len();
+        let mut staged=StagedMeshes::default();
+        assert_eq!(staged.stage(&packet,|g|Some(GeometryRetention::streamed(g)),|_|{}),Ok(()));
+        let mesh=&staged.meshes[&17];
+        assert_eq!(mesh.gpu_bytes(),expected);
+        assert_eq!(mesh.index_count(),g.indices.len()/4);
+        assert_eq!(mesh.required_joints,g.required_joints);
+        assert_eq!(mesh.cpu_bytes(),0);
+        assert!(!mesh.matches_inline(g));
+        // The older inline frame has no immutable staging identity. Only its
+        // exact previous byte sequence may skip re-upload, never a byte count.
+        let inline=GeometryRetention::inline(g);
+        assert_eq!(inline.gpu_bytes(),expected);
+        assert!(inline.cpu_bytes()>=expected);
+        assert!(inline.matches_inline(g));
+        let mut changed=g.vertices.to_vec();changed[0]^=1;
+        let edited=Geometry{vertices:&changed,..*g};
+        assert!(!inline.matches_inline(&edited));
+        assert!(!inline.matches_inline(&Geometry{stride:g.stride+4,..*g}));
     }
 
     pub(crate) fn batch_packet(target: u32, ordinal: u32, count: u32, geometry_id: u32) -> Vec<u8> {

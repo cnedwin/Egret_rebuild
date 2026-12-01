@@ -659,12 +659,14 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     finally{layers=completeLayerFrame(index,true);}
     return layers||viewport;
   }
-  function retireFrame() {
-    completeLayerFrame(layerFrame,false);
-    if(!dynamicViewport||!game)return;
+  function retireFrame(expected) {
     const index=pendingCapture?.index??issuedFrame;
+    if(expected!==undefined&&(!dynamicViewport||!game||index!==expected))return false;
+    const layers=completeLayerFrame(layerFrame,false);
+    if(!dynamicViewport||!game)return layers;
     pendingCapture=undefined;issuedFrame=undefined;
     if(index!==undefined)game.retireFrame?.(index);
+    return index!==undefined||layers;
   }
   function resize(viewport) {
     if(!dynamicViewport||!game||paused||closing)throw Error(platform+' viewport resize unavailable');

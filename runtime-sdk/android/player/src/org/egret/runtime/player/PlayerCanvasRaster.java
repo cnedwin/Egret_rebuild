@@ -20,6 +20,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.util.Base64;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,8 +48,13 @@ final class PlayerCanvasRaster {
     private final Map<Integer,Surface> surfaces = new HashMap<>();
     private final LinkedHashMap<String,Bitmap> images = new LinkedHashMap<>(8,.75f,true);
     private int next = 1;
-    private long charged;
+    private volatile long charged;
     private boolean closed;
+    // Cumulative diagnostic reads are lock-free so the UI receipt never waits
+    // for the worker's paint/read critical section.
+    private volatile int liveSurfaces;
+    private volatile long appendCalls,appendCommands,appendNanos,legacyReads,binaryReads,readBytes,readNanos,
+        legacyReadWallNanos,binaryReadWallNanos;
 
     PlayerCanvasRaster(ProjectAssets assets) { this.assets=assets; }
     synchronized int version() { return closed ? 0 : 1; }
@@ -68,16 +74,19 @@ final class PlayerCanvasRaster {
                 int id=next++;
                 try { surfaces.put(id,new Surface(bitmap)); }
                 catch(RuntimeException|OutOfMemoryError failure){ retire(bitmap);throw failure; }
+                liveSurfaces=surfaces.size();
                 return new JSONObject().put("id",id);
             }
             case "canvasAppend": {
                 int id=integer(job,"id",1,Integer.MAX_VALUE);
                 Surface s=require(id);
                 // A partially painted surface is never published after a failed transaction.
+                long start=System.nanoTime();
                 try {
                     JSONArray commands=job.getJSONArray("commands");
                     if(commands.length()>MAX_APPEND)throw invalid("Canvas append command limit");
                     for(int i=0;i<commands.length();i++)execute(s,commands.getJSONArray(i));
+                    appendCalls++;appendCommands+=commands.length();appendNanos+=System.nanoTime()-start;
                 } catch(JSONException|IOException|RuntimeException|OutOfMemoryError failure) {
                     release(id);throw failure;
                 }
@@ -88,22 +97,65 @@ final class PlayerCanvasRaster {
                 Surface s=require(integer(job,"id",1,Integer.MAX_VALUE));
                 int x=integer(job,"x",0,s.bitmap.getWidth()-1),y=integer(job,"y",0,s.bitmap.getHeight()-1);
                 int w=integer(job,"width",1,s.bitmap.getWidth()),h=integer(job,"height",1,s.bitmap.getHeight());
-                if((long)w*h>MAX_READ_PIXELS||x+w>s.bitmap.getWidth()||y+h>s.bitmap.getHeight())throw invalid("Canvas read bounds");
-                byte[] rgba=new byte[w*h*4];int[] row=new int[w];
-                for(int yy=0;yy<h;yy++){
-                    s.bitmap.getPixels(row,0,w,x,y+yy,w,1);
-                    for(int xx=0;xx<w;xx++){int c=row[xx],at=(yy*w+xx)*4;
-                        rgba[at]=(byte)(c>>>16);rgba[at+1]=(byte)(c>>>8);rgba[at+2]=(byte)c;rgba[at+3]=(byte)(c>>>24);}
-                }
-                return new JSONObject().put("width",w).put("height",h).put("pixels",Base64.encodeToString(rgba,Base64.NO_WRAP));
+                int count=checkedRead(s,x,y,w,h);
+                long wall=System.nanoTime();byte[] rgba=new byte[count];long start=System.nanoTime();
+                copyRgba(s,x,y,w,h,ByteBuffer.wrap(rgba));
+                long copied=System.nanoTime()-start;
+                JSONObject result=new JSONObject().put("width",w).put("height",h).put("pixels",Base64.encodeToString(rgba,Base64.NO_WRAP));
+                legacyReads++;readBytes+=count;readNanos+=copied;legacyReadWallNanos+=System.nanoTime()-wall;
+                return result;
             }
             default: throw invalid("Unknown Canvas raster operation");
         }
     }
+
+    // A V8-owned ArrayBuffer is borrowed only during this synchronous call.
+    // The same straight RGBA conversion is used by the older JSON/Base64 lane.
+    synchronized void readBinary(int id,int x,int y,int w,int h,ByteBuffer destination) {
+        if(closed)throw invalid("Canvas service closed");
+        Surface s=require(id);int count=checkedRead(s,x,y,w,h);
+        if(destination==null||!destination.isDirect()||destination.isReadOnly()||destination.remaining()!=count)
+            throw invalid("Canvas binary read destination bounds");
+        long start=System.nanoTime();copyRgba(s,x,y,w,h,destination);
+        long elapsed=System.nanoTime()-start;
+        binaryReads++;readBytes+=count;readNanos+=elapsed;binaryReadWallNanos+=elapsed;
+    }
+
+    private static int checkedRead(Surface s,int x,int y,int w,int h) {
+        if(x<0||y<0||w<1||h<1||(long)w*h>MAX_READ_PIXELS||
+            (long)x+w>s.bitmap.getWidth()||(long)y+h>s.bitmap.getHeight())throw invalid("Canvas read bounds");
+        return w*h*4;
+    }
+
+    private static void copyRgba(Surface s,int x,int y,int w,int h,ByteBuffer destination) {
+        int[] row=new int[w];int rowBytes=w*4;
+        // The legacy heap array remains a single allocation. For a direct V8
+        // destination reuse one row rather than creating a full Java pixel copy.
+        boolean heap=destination.hasArray();
+        byte[] rgba=heap?destination.array():new byte[rowBytes];
+        int start=heap?destination.arrayOffset()+destination.position():0;
+        for(int yy=0;yy<h;yy++){
+            s.bitmap.getPixels(row,0,w,x,y+yy,w,1);
+            int offset=heap?start+yy*rowBytes:0;
+            for(int xx=0;xx<w;xx++){
+                int c=row[xx],at=offset+xx*4;
+                rgba[at]=(byte)(c>>>16);rgba[at+1]=(byte)(c>>>8);rgba[at+2]=(byte)c;rgba[at+3]=(byte)(c>>>24);
+            }
+            if(!heap)destination.put(rgba);
+        }
+        if(heap)destination.position(destination.position()+rowBytes*h);
+    }
+
+    String diagnostics(){
+        return "{\"appendCalls\":"+appendCalls+",\"appendCommands\":"+appendCommands+",\"appendNanos\":"+appendNanos+
+            ",\"legacyReads\":"+legacyReads+",\"binaryReads\":"+binaryReads+",\"readBytes\":"+readBytes+",\"readNanos\":"+readNanos+
+            ",\"legacyReadWallNanos\":"+legacyReadWallNanos+",\"binaryReadWallNanos\":"+binaryReadWallNanos+
+            ",\"liveSurfaces\":"+liveSurfaces+",\"chargedBitmapBytes\":"+charged+"}";
+    }
     private static JSONObject ok() throws JSONException { return new JSONObject().put("ok",true); }
     private static IllegalArgumentException invalid(String label){return new IllegalArgumentException(label);}
     private Surface require(int id){Surface s=surfaces.get(id);if(s==null)throw invalid("Unknown Canvas surface");return s;}
-    private void release(int id){Surface s=surfaces.remove(id);if(s!=null){s.canvas.setBitmap(null);retire(s.bitmap);}}
+    private void release(int id){Surface s=surfaces.remove(id);if(s!=null){s.canvas.setBitmap(null);retire(s.bitmap);}liveSurfaces=surfaces.size();}
     synchronized void close(){
         if(closed)return;closed=true;
         for(Integer id:new ArrayList<>(surfaces.keySet()))release(id);

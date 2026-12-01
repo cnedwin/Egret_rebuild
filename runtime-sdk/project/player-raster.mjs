@@ -39,6 +39,8 @@ export function createPlayerRaster(native, lifetime) {
   // owner and the JavaScript handle set scoped to this script session.
   let canvas;
   if (typeof native.canvasRasterVersion === 'function' && native.canvasRasterVersion() === 1) {
+    const binaryRead=native.canvasReadBinaryVersion?.()===1;
+    if(binaryRead&&typeof native.canvasReadBinary!=='function')throw new Error('Incomplete native binary Canvas read bridge');
     const surfaces = new Map();
     const requireSurface = id => {
       lifetime.throwIfAborted();
@@ -93,6 +95,16 @@ export function createPlayerRaster(native, lifetime) {
         if(![x,y].every(n=>Number.isSafeInteger(n)&&n>=0)||![width,height].every(positive)||
           x+width>surface.width||y+height>surface.height||width*height>1048576)
           throw new RangeError('Native canvas tile bounds');
+        if(binaryRead){
+          // The embedded V8 callback writes synchronously into a JS-owned
+          // backing store. The ordinary ImageData constructor still owns a
+          // defensive immutable copy; no borrowed native pixel lifetime.
+          const buffer=new ArrayBuffer(width*height*4);
+          if(native.canvasReadBinary(id,x,y,width,height,buffer)!==true)
+            throw new Error('Native binary Canvas read refused');
+          lifetime.throwIfAborted();
+          return createImageData2D({width,height,pixels:new Uint8Array(buffer)});
+        }
         return image({op:'canvasRead',id,x,y,width,height});
       },
       release(id) { return retire(id); }

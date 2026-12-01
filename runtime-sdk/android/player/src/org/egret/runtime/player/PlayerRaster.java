@@ -15,6 +15,7 @@ import android.util.Base64;
 import java.io.IOException;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.nio.ByteBuffer;
 import java.text.BreakIterator;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -32,6 +33,11 @@ final class PlayerRaster {
     private final PlayerCanvasRaster canvas;
     PlayerRaster(ProjectAssets assets) { this.assets = assets; this.canvas = new PlayerCanvasRaster(assets); }
     int canvasVersion() { return canvas.version(); }
+    boolean readCanvasBinary(int id,int x,int y,int width,int height,ByteBuffer destination) {
+        try{canvas.readBinary(id,x,y,width,height,destination);return true;}
+        catch(IllegalArgumentException|IllegalStateException|OutOfMemoryError failure){return false;}
+    }
+    String canvasDiagnostics(){return canvas.diagnostics();}
     void close() { canvas.close(); }
 
     String request(String encoded) {

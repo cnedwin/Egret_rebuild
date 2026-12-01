@@ -167,6 +167,7 @@ pub struct EgretRenderer {
     project: Option<ProjectPipeline>,
     layers:LayerGpu,
     prewarm_pending: bool,
+    presented_dimensions: [u32;4],
     world_uploads: crate::world_gles::WorldUploads,
     page_sizes: [[u32; 2]; PAGE_SLOTS],
     resident_bytes: usize,
@@ -249,7 +250,7 @@ impl EgretRenderer {
             lights: Vec::new(), light_buffer: 0, light_bytes: 0, light_enabled: false,
             darks:Vec::new(),dark_buffer:0,dark_bytes:0,dark_enabled:false,
             opaque_pages: [true; PAGE_SLOTS], world_textures: [0; PAGE_SLOTS], world_data_textures: [0; PAGE_SLOTS], world_view_bytes:[[0;2];PAGE_SLOTS], environment_cube:None, project: None,layers:LayerGpu::default(),prewarm_pending:false,
-            world_uploads: Default::default(),
+            presented_dimensions: [0;4], world_uploads: Default::default(),
             textures: [0; PAGE_SLOTS], page_sizes: [[0; 2]; PAGE_SLOTS], resident_bytes: 0,
             vertices: Vec::new(), indices: Vec::new(), batches: Vec::new(),
         };
@@ -847,10 +848,33 @@ pub unsafe extern "C" fn egret_renderer_world_geometry_assembly_peak(ptr:*const 
     ptr.as_ref().map_or(0,|r|r.world_uploads.assembly_peak_bytes())
 }
 
-/// Committed vertex and index payload; both the host copy and the GL stores contain this many bytes.
+/// Committed logical vertex/index payload in the GL stores (not driver memory).
 #[no_mangle]
 pub unsafe extern "C" fn egret_renderer_world_geometry_bytes(ptr: *const EgretRenderer) -> usize {
     ptr.as_ref().and_then(|r| r.project.as_ref()).and_then(|p| p.world.as_ref()).map_or(0, |w| w.resident_bytes())
+}
+
+/// Exact retained Rust vertex/index Vec capacity, excluding allocator overhead,
+/// bridge recovery copies and driver-side bytes. Streamed mesh definitions retain none.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_cpu_geometry_bytes(ptr: *const EgretRenderer) -> usize {
+    ptr.as_ref().and_then(|r| r.project.as_ref()).and_then(|p| p.world.as_ref()).map_or(0, |w| w.resident_cpu_geometry_bytes())
+}
+
+/// Live segmented assembly capacity, not the logical admitted transaction size or its peak.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_world_geometry_assembly_cpu_bytes(ptr: *const EgretRenderer) -> usize {
+    ptr.as_ref().map_or(0, |r| r.world_uploads.assembly_cpu_bytes())
+}
+
+/// Last accepted world target and physical HUD dimensions; zero before presentation.
+/// A refused or staged packet cannot change this sample.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_presented_dimensions(ptr: *const EgretRenderer, out: *mut u32) {
+    if !out.is_null() {
+        let sizes = ptr.as_ref().map_or([0;4], |r| r.presented_dimensions);
+        ptr::copy_nonoverlapping(sizes.as_ptr(), out, sizes.len());
+    }
 }
 
 /// Accepted native instance stream bytes, separate from immutable mesh geometry.
@@ -970,10 +994,13 @@ unsafe fn draw_packet(
     }
     if frame.starts_with(b"E3G1") || frame.starts_with(b"E3G2") {
         use crate::world_frame::StageError;
-        let result = renderer.world_uploads.stage(frame, |g| crate::world_gles::Mesh::upload(g), |m| m.destroy());
+        let result = renderer.world_uploads.stage(frame, |g| crate::world_gles::Mesh::upload(g, true), |m| m.destroy());
         if let Err(error) = result {
             return match error { StageError::Invalid => INVALID, StageError::Upload => GPU_FAILURE };
         }
+        // glBufferData consumed the complete bytes before returning. Keep
+        // only pending GL names and sizes; unfinished E3G2 assembly survives.
+        renderer.world_uploads.release_completed_payload();
         // No framebuffer clear, draw, resolve or predecessor publication for a batch.
         return 0;
     }
@@ -981,6 +1008,12 @@ unsafe fn draw_packet(
     if !resident { renderer.world_uploads.clear(); }
     if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1" | b"CBR1")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
+    if result == 0 {
+        let world_size = if matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) {
+            renderer.project.as_ref().map_or([0;2], ProjectPipeline::accepted_world_size)
+        } else { [0;2] };
+        renderer.presented_dimensions=[world_size[0],world_size[1],width,height];
+    }
     if result==0&&!matches!(frame.get(..4),Some(b"LFR1"|b"E3DB")){renderer.layers.draw_calls=0;}
     if resident && result != 0 {
         renderer.world_uploads.clear();

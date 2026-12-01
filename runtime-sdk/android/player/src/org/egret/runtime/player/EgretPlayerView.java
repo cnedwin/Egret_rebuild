@@ -42,6 +42,10 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private final Activity activity;
     private ProjectAssets project;
     private PlayerFramePacer framePacer;
+    private PlayerAdaptiveDisplay adaptiveDisplay;
+    private PlayerGraphics.Frame pendingPresentation,lastPresentation;
+    private PlayerGraphics.SurfaceStamp pendingPresentationStamp,lastPresentationStamp;
+    private long issuedFrameStartNs,retainedFrameSkips;
     ProjectSaveStorage saves;
     private boolean drainingSaves;
     private Runnable closeAfterSaves;
@@ -67,7 +71,11 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private int contextAtLastReady, lastFrameId;
     private long acknowledgedFrame = -1;
     private volatile ProjectViewport viewport;
+    // Bound at dispatch and read by either script host when it publishes bytes.
+    private volatile ProjectViewport requestedViewport;
     private ProjectViewport lastViewport; // UI-thread revision authority
+    private long viewportRetiredFrames;
+    private JSONObject lastViewportRetirement;
     private PlayerGraphics.Frame rejectedWorldFrame;
     private long foregroundStartNs, elapsedNs, frames;
     private Object projectClose = JSONObject.NULL;
@@ -120,7 +128,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         setBackgroundColor(Color.BLACK);
         try {
             project = new ProjectAssets(activity, projectAssetDir);
-            framePacer = new PlayerFramePacer(project.nativeFrameRate);
+            framePacer = new PlayerFramePacer(project.nativeFrameRate, project.adaptiveFrames);
             graphics = new PlayerGraphics(this);
             surface = new GLSurfaceView(activity);
             surface.setEGLContextClientVersion(3);
@@ -128,6 +136,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             surface.setEGLContextFactory(graphics);
             surface.setPreserveEGLContextOnPause(false);
             surface.setContentDescription("Egret game");
+            if(mode==null&&project.adaptiveFrames)adaptiveDisplay=new PlayerAdaptiveDisplay(activity,surface,framePacer);
             controls = new PlayerInput(this, activity, surface, project);
             if (mode != null && project.dynamicViewport) throw new IllegalArgumentException("A fixed capture benchmark cannot use dynamicViewport");
             if (mode != null) benchmark = new ProjectBenchmark(mode, expectedDigest, activity.getFilesDir(), project.width, project.height);
@@ -206,7 +215,12 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         schedule();
     }
 
-    int projectViewportVersion() { return project != null && project.dynamicViewport ? 1 : 0; }
+    boolean usesDynamicViewport() { return project != null && project.dynamicViewport; }
+    ProjectViewport measuredViewport() { return viewport; }
+    ProjectViewport requestedFrameViewport() { return requestedViewport; }
+    private boolean viewportReady() { return !usesDynamicViewport() || (graphics.contexts==contextAtLastReady && graphics.viewportReady(viewport)); }
+
+    int projectViewportVersion() { return usesDynamicViewport() ? 1 : 0; }
     String projectViewport() {
         ProjectViewport measured = viewport;
         return projectViewportVersion() == 1 && measured != null ? measured.json : "null";
@@ -253,6 +267,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         foreground = true;
         framePacer.reset();
+        if(adaptiveDisplay!=null)adaptiveDisplay.start();
         foregroundStartNs = SystemClock.elapsedRealtimeNanos();
         if (surfacePaused) {
             surface.onResume();
@@ -276,6 +291,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         audio.stop();
         elapsedNs += SystemClock.elapsedRealtimeNanos() - foregroundStartNs;
         foreground = false;
+        if(adaptiveDisplay!=null)adaptiveDisplay.stop();
         cancelFrame();
         if (scripts != null) {
             if (scriptReady) scripts.invoke("EgretPlayerProject.pause()");
@@ -286,6 +302,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     private void cancelFrame() {
         timing.discontinuity();
+        invalidatePresentation();
+        if(framePacer!=null)framePacer.discard();
         epoch++;layerReadyEpoch=layerRecoveryRequested=-1;
         if (scripts != null) scripts.discardGeometryBatches();
         acknowledgedFrame = -1;
@@ -293,6 +311,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         Choreographer.getInstance().removeFrameCallback(tick);
         scheduled = false;
         busy = false;
+        requestedViewport = null;
         ui.removeCallbacks(startupTimeout);
     }
 
@@ -307,6 +326,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     boolean isPlaying() { return foreground && scriptReady && !ending; }
+    boolean adaptiveResourceSampling(){return adaptiveDisplay!=null;}
 
     /** Queue trusted catalog preparation on the same GL owner as subsequent draws. */
     private Runnable prepareWorldPrograms(String json, ProjectHostServices.Reply reply){
@@ -452,6 +472,9 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     void surfaceReady(int token) {
         if (ending || token != epoch || surfacePaused) return;
+        // Even a same-context replacement may have discarded the prior window buffer.
+        invalidatePresentation();
+        if(adaptiveDisplay!=null)adaptiveDisplay.surfaceReady();
         if (contextAtLastReady != graphics.contexts) {
             framePacer.reset();
             // Invalidate an outstanding JS or native callback when a context is
@@ -462,6 +485,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 acknowledgedFrame = -1;
                 rejectedWorldFrame = null;
                 busy = false;
+                requestedViewport = null;
                 if (benchmark != null) {
                     try { benchmark.newContext(); }
                     catch (IOException error) { fail(error.getMessage()); return; }
@@ -475,20 +499,23 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     private void schedule() {
         if (!isPlaying() || !gpuReady || (layerSession&&layerReadyEpoch!=epoch) || busy || scheduled || (benchmark != null && !benchmark.active())
-                || (project.dynamicViewport && viewport == null)) return;
+                || !viewportReady()) return;
         scheduled = true;
         Choreographer.getInstance().postFrameCallback(tick);
     }
 
     private void tick(long vsyncNs) {
         scheduled = false;
-        if (!isPlaying() || !gpuReady || (layerSession&&layerReadyEpoch!=epoch) || busy || (project.dynamicViewport && viewport == null)) return;
+        if (!isPlaying() || !gpuReady || (layerSession&&layerReadyEpoch!=epoch) || busy || !viewportReady()) return;
         // Benchmark playback keeps its original deterministic cadence.
+        if(adaptiveDisplay!=null)adaptiveDisplay.update();
         if (benchmark == null && !framePacer.admit(vsyncNs)) { schedule(); return; }
+        requestedViewport = usesDynamicViewport() ? viewport : null;
         busy = true;
         if (benchmark != null && benchmark.redrawTerminal(this)) return;
         double elapsedMs = benchmark != null ? benchmark.elapsedMs() :
             (elapsedNs + SystemClock.elapsedRealtimeNanos() - foregroundStartNs) / 1000000.0;
+        issuedFrameStartNs = adaptiveDisplay==null?0:SystemClock.elapsedRealtimeNanos();
         timing.begin();
         long base = benchmark != null && benchmark.needsFullFrame() ? -1 : acknowledgedFrame;
         scripts.frame(epoch, elapsedMs, base, -1);
@@ -504,12 +531,33 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 return;
             }
             // Preserve the texture snapshot paired with the rejected draw, even if input changed a page meanwhile.
-            frame = new PlayerGraphics.Frame(epoch, frame.bytes, rejectedWorldFrame.pages, frame.geometryBatches);
+            frame = new PlayerGraphics.Frame(epoch, frame.bytes, rejectedWorldFrame.pages, frame.geometryBatches, rejectedWorldFrame.viewport);
             rejectedWorldFrame = null;
+        }
+        if (usesDynamicViewport()) {
+            long surfaceSize = graphics.surfaceDimensions();
+            if (!ProjectViewport.accepts(frame.viewport, viewport, PlayerGraphics.surfaceWidth(surfaceSize), PlayerGraphics.surfaceHeight(surfaceSize))) {
+                staleViewportFrame(frame, viewport, PlayerGraphics.surfaceWidth(surfaceSize), PlayerGraphics.surfaceHeight(surfaceSize));
+                return;
+            }
         }
         if (benchmark != null) {
             try { benchmark.enqueued(frame); }
             catch (IOException error) { fail(error.getMessage()); return; }
+        }
+        if(adaptiveDisplay!=null && !layerSession){
+            PlayerGraphics.SurfaceStamp stamp=graphics.surfaceStamp();
+            if(canKeepPresentation(frame,stamp)){
+                // Capture and audio ticks already ran. Confirm the logical capture,
+                // but only a real native draw ever advances the GPU delta base.
+                if(project.dynamicViewport)
+                    scripts.invoke("EgretPlayerProject.confirmFrame("+Integer.toUnsignedLong(frame.id())+","+frame.epoch+")");
+                retainedFrameSkips++;
+                requestedViewport=null;busy=false;
+                framePacer.unchanged();adaptiveDisplay.update();
+                schedule();return;
+            }
+            pendingPresentation=frame;pendingPresentationStamp=stamp;
         }
         timing.script(generationNs, transferNs);
         timing.enqueued();
@@ -517,10 +565,56 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         surface.requestRender();
     }
 
+    private boolean canKeepPresentation(PlayerGraphics.Frame frame,PlayerGraphics.SurfaceStamp stamp){
+        PlayerGraphics.Frame prior=lastPresentation;
+        return ready&&graphics.contexts==contextAtLastReady&&stamp.dimensions!=0&&prior!=null&&
+            PlayerStaticFrame.matchesOwnership(lastPresentationStamp,stamp,prior.viewport,frame.viewport,prior.pages,frame.pages,
+                prior.epoch,frame.epoch,frame.geometryBatches.length)&&PlayerStaticFrame.sameOpaque2D(prior.bytes,frame.bytes);
+    }
+    private void invalidatePresentation(){
+        pendingPresentation=lastPresentation=null;pendingPresentationStamp=lastPresentationStamp=null;
+    }
+
+    void surfaceBufferInvalidated(int token){
+        if(token!=epoch||ending)return;
+        invalidatePresentation();
+        schedule();
+    }
+
+    /** Retire only an unsubmitted capture; retain the confirmed native owner/epoch. */
+    void staleViewportFrame(PlayerGraphics.Frame frame, ProjectViewport measured, int width, int height) {
+        if (frame.epoch != epoch || !isPlaying() || !busy) return;
+        if (!usesDynamicViewport() || frame.viewport == null || frame.viewport != requestedViewport) {
+            fail("Invalid capture ownership during viewport retirement");
+            return;
+        }
+        try {
+            lastViewportRetirement = new JSONObject().put("frameId", Integer.toUnsignedLong(frame.id()))
+                .put("epoch", frame.epoch).put("capturedRevision", frame.viewport.revision)
+                .put("capturedWidth", frame.viewport.width).put("capturedHeight", frame.viewport.height)
+                .put("measuredRevision", measured == null ? 0 : measured.revision)
+                .put("measuredWidth", measured == null ? 0 : measured.width)
+                .put("measuredHeight", measured == null ? 0 : measured.height)
+                .put("surfaceWidth", width).put("surfaceHeight", height);
+        } catch (JSONException error) { fail(error.toString()); return; }
+        viewportRetiredFrames++;
+        invalidatePresentation();framePacer.discard();
+        rejectedWorldFrame = null;
+        requestedViewport = null;
+        busy = false;
+        timing.discontinuity();
+        // Both script hosts serialize this exact retirement before the next
+        // frame request. Never acknowledge a draw that did not reach the GL owner.
+        scripts.invoke("if(!EgretPlayerProject.retireViewportFrame(" + Integer.toUnsignedLong(frame.id()) + "," + frame.epoch
+            + "))throw Error('Android stale viewport capture was not retired')");
+        schedule(); // Wait until UI measurement and GL dimensions agree again.
+    }
+
     void missingWorldBase(PlayerGraphics.Frame rejected) {
         if (rejected.epoch != epoch || !isPlaying() || !busy) return;
         if (acknowledgedFrame < 0) { fail("World3D recovery requires a complete frame"); return; }
         acknowledgedFrame = -1;
+        invalidatePresentation();framePacer.discard();
         rejectedWorldFrame = rejected;
         // Reissue this logical frame without advancing simulation or sampling the scene twice.
         scripts.frame(epoch, 0, -1, Integer.toUnsignedLong(rejected.id()));
@@ -528,12 +622,26 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     void deferredLayerFrame(int token){
         if(token!=epoch||!isPlaying()||!busy||!layerSession)return;
-        busy=false;schedule();
+        framePacer.discard();
+        busy=false;
+        requestedViewport=null;
+        schedule();
     }
 
-    void drawn(int token, int frameId) {
+    void drawn(int token, int frameId, PlayerGraphics.SurfaceStamp drawnStamp) {
         if (token != epoch || !isPlaying() || !busy) return;
         busy = false;
+        requestedViewport = null;
+        if(adaptiveDisplay!=null){
+            PlayerGraphics.Frame rendered=pendingPresentation;
+            if(rendered!=null&&rendered.epoch==token&&rendered.id()==frameId&&pendingPresentationStamp==drawnStamp&&drawnStamp==graphics.surfaceStamp()&&
+                !layerSession&&PlayerStaticFrame.opaque(rendered.bytes)){
+                lastPresentation=rendered;lastPresentationStamp=drawnStamp;
+            }else {lastPresentation=null;lastPresentationStamp=null;}
+            pendingPresentation=null;pendingPresentationStamp=null;
+            if(issuedFrameStartNs!=0)framePacer.complete(SystemClock.elapsedRealtimeNanos()-issuedFrameStartNs);
+            adaptiveDisplay.update();
+        }
         timing.submitted();
         if (benchmark != null) {
             try { benchmark.drawn(this); }
@@ -581,6 +689,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         mainThread();
         if (ending) return;
         ending = true;
+        if(adaptiveDisplay!=null)adaptiveDisplay.stop();
+        invalidatePresentation();
         back.clear();
         hostServices.close();
         music.stop();
@@ -666,10 +776,30 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 .put("generationSampledInstancedTriangles", instance == null ? -1 : instance[14])
                 .put("generationSampledInstanceSectionWireBytes", instance == null ? -1 : instance[15])
                 .put("generationSampledFrames", instance == null ? -1 : instance[16]);
+            long[] resources=graphics==null?null:graphics.sampledWorldResourceStats;
+            JSONObject resourceMetrics=new JSONObject();
+            String[] keys={"committedGeometryBytes","retainedCpuGeometryBytes","liveAssemblyCpuBytes","logicalTexturePayloadBytes","worldWidth","worldHeight","hudWidth","hudHeight"};
+            for(int i=0;i<keys.length;i++)resourceMetrics.put(keys[i],resources==null?-1:resources[i]);
+            long surfaceSize=graphics==null?0:graphics.surfaceDimensions();
             return new JSONObject().put("ready", ready).put("foreground", foreground).put("closed", closed)
                 .put("benchmark", benchmark == null ? null : benchmark.diagnostics())
                 .put("lastError", lastError).put("nativeFrameRate", project==null?0:project.nativeFrameRate).put("scriptHost", benchmark != null && benchmark.replays() ? "native-replay" : BundledScripts.PROFILE).put("vmVersion", vmVersion).put("intl", vmIntl).put("codeCache", codeCacheStats)
                 .put("music", music.snapshot()).put("portableAudio", portableAudio.snapshot()).put("timing", timing.snapshot()).put("frames", frames).put("lastFrameId", lastFrameId).put("contexts", graphics == null ? 0 : graphics.contexts)
+                .put("androidAdaptiveFrames", project!=null&&project.adaptiveFrames)
+                .put("effectiveFrameRate",framePacer==null?0:framePacer.targetRate())
+                .put("framePacerSwitches",framePacer==null?0:framePacer.switches())
+                .put("thermalStatus",framePacer==null?-1:framePacer.thermalStatus())
+                .put("surfaceFrameRateHint",adaptiveDisplay==null?-1:adaptiveDisplay.hint())
+                .put("surfaceFrameRateHintAccepted",adaptiveDisplay!=null&&adaptiveDisplay.hintAccepted())
+                .put("retainedFrameSkips",retainedFrameSkips)
+                .put("viewportRevision", viewport == null ? 0 : viewport.revision)
+                .put("viewportPixelWidth",viewport==null?0:viewport.width).put("viewportPixelHeight",viewport==null?0:viewport.height)
+                .put("surfaceWidth",PlayerGraphics.surfaceWidth(surfaceSize)).put("surfaceHeight",PlayerGraphics.surfaceHeight(surfaceSize))
+                .put("canvasTransport",scripts==null?JSONObject.NULL:new JSONObject(scripts.raster.canvasDiagnostics()))
+                .put("pageTransport",scripts==null?JSONObject.NULL:new JSONObject(scripts.pages.publicationDiagnostics()))
+                .put("worldResourceStats",resourceMetrics)
+                .put("worldResourceSampleFrameId",resources==null?-1:resources[8])
+                .put("viewportRetiredFrames", viewportRetiredFrames).put("lastViewportRetirement", lastViewportRetirement)
                 .put("uploads", graphics == null ? 0 : graphics.uploads).put("releases", graphics == null ? 0 : graphics.releases)
                 .put("replacedPages", graphics == null ? 0 : graphics.replacedPages)
                 .put("residentPages", graphics == null ? 0 : graphics.residentPages)

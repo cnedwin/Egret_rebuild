@@ -55,3 +55,7 @@ Galaxy Z Fold7（Android 17、裁剪 V8 15.7.112.19、GLES3）上，两个路标
 共享 Rust 库将播放器每块最多 64 KiB 的包内资源编码为带填充的 Base64。JNI 负责借用输入数组和创建 Java 结果。arm64 使用 NEON 每次处理十六组三字节输入，余下的字节由标量代码处理。
 
 在 Android 17 的 Galaxy Z Fold7 上，原 C 版和 Rust 版在 323 种长度下都与 Android 的 Base64 输出一致。设备上的 Android ART 使用发行 AAR 内的 Java 类和原生库，通过了现有资源测试。固定同一核交替采集 24 对，每个 64 KiB 分块的纯编码耗时中位数分别为 2.379 和 2.360 微秒。计入 JNI 数组处理后，两者分别为 51.26 和 50.54 微秒。两种实现之间的差异小于 JNI 计时波动。此次计时范围止于数组返回，未覆盖 Java 字符串构造和 JS 桥接。[采集口径、原始配对及原生库身份](../measurements/fold7-rust-chunk-base64.json)
+
+## Android 自适应呈现与画质
+
+采用实际经过时间推进模拟的项目可在 project.json 中选择 `"androidAdaptiveFrames": true`，不与数字 nativeFrameRate 同时使用。参阅[运行时契约](../../knowledge-base/Cns/docs/rsdk-native-adaptive-rendering.md)，了解视口所有权、刷新提示、静态帧、二进制传输、驻留几何与字形采样。

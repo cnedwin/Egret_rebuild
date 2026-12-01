@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerAdaptiveDisplay.java",
+      "originRole": "First-party independent Runtime SDK ownership, adaptive rendering or scoped verification; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerStaticFrame.java",
+      "originRole": "First-party independent Runtime SDK ownership, adaptive rendering or scoped verification; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/test/org/egret/runtime/player/PlayerStaticFrameTest.java",
+      "originRole": "First-party independent Runtime SDK ownership, adaptive rendering or scoped verification; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-native-adaptive-rendering.md",
+      "originRole": "First-party independent Runtime SDK ownership, adaptive rendering or scoped verification; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-native-adaptive-rendering.md",
+      "originRole": "First-party independent Runtime SDK ownership, adaptive rendering or scoped verification; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/rsdk-native-adaptive-rendering-fold7-20261201.json",
+      "originRole": "First-party sanitized physical-device verification summary with exact source, APK and raw evidence identities; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "zh": "knowledge-base/Cns/docs/rsdk-native-adaptive-rendering.md",
+      "en": "knowledge-base/en/docs/rsdk-native-adaptive-rendering.md"
+    }
+  ]
+}

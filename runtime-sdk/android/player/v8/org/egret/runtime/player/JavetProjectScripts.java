@@ -327,6 +327,13 @@ public final class JavetProjectScripts extends ScriptSession {
             if (timer != null) worker.removeCallbacks(timer);
         }
         @V8Function public void page(int id, int width, int height, String rgba) { pages.publish(id, width, height, rgba); }
+        @V8Function public int pageBinaryVersion(){return 1;}
+        @V8Function public boolean pageBinary(int id,int width,int height,V8ValueArrayBuffer rgba){
+            if(rgba==null)return false;
+            ByteBuffer source=rgba.getByteBuffer().duplicate();source.clear();
+            try{return pages.publishBinary(id,width,height,source);}
+            catch(IllegalArgumentException|OutOfMemoryError refused){return false;}
+        }
         @V8Function public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
@@ -366,6 +373,12 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public boolean saveWrite(String key, String value) { return writeSave(key, value); }
         @V8Function public boolean saveRemove(String key) { return removeSave(key); }
         @V8Function public int canvasRasterVersion() { return raster.canvasVersion(); }
+        @V8Function public int canvasReadBinaryVersion(){return raster.canvasVersion();}
+        @V8Function public boolean canvasReadBinary(int id,int x,int y,int width,int height,V8ValueArrayBuffer destination){
+            if(destination==null)return false;
+            ByteBuffer target=destination.getByteBuffer().duplicate();target.clear();
+            return raster.readCanvasBinary(id,x,y,width,height,target);
+        }
         @V8Function public String raster(String json) { return raster.request(json); }
         @V8Function public String decodeImage(String encoded) { return raster.decodeImage(encoded); }
         @V8Function public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }

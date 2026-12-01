@@ -26,6 +26,8 @@ declare module '@egret/native-atlas-labels' {
   }
   export interface NativeAtlasLimits {
     pixelRatio?:number;firstSlot?:number;lastSlot?:number;maxPages?:number;pageEdge?:number;
+    /** Omitted preserves material inheritance. Opt-in supplies a neutral region-clamped material on label Sprites only. */
+    sampling?:'nearest'|'linear';
     maxLabels?:number;maxLabelBytes?:number;maxPageBytes?:number;
   }
   export function createNativeTextRasterProvider(raster:NonNullable<PortableHost['raster']>):TextRasterProvider;

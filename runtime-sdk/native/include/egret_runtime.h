@@ -92,9 +92,16 @@ int32_t egret_renderer_prepare_world_page(EgretRenderer *renderer, uint32_t page
 int32_t egret_renderer_prepare_world_data_page(EgretRenderer *renderer, uint32_t page,
                                                const uint8_t *rgba, size_t length);
 int32_t egret_renderer_release(EgretRenderer *renderer, uint32_t page);
-/* Current committed mesh vertex + index payload, in bytes (zero without a World3D scene).
- * This describes each logical CPU/GPU copy; it does not estimate driver allocation overhead. */
+/* Current committed mesh vertex + index payload in logical GPU bytes (not driver allocation). */
 size_t egret_renderer_world_geometry_bytes(const EgretRenderer *renderer);
+/* Retained Rust mesh Vec capacity and live segmented assembly capacity. Streamed mesh
+ * definitions are GPU-only after upload; inline reuse still retains exact bytes.
+ * Excludes bridge recovery data, allocator overhead and driver memory. */
+size_t egret_renderer_world_cpu_geometry_bytes(const EgretRenderer *renderer);
+size_t egret_renderer_world_geometry_assembly_cpu_bytes(const EgretRenderer *renderer);
+/* Last accepted [world_width,world_height,hud_width,hud_height], zeroed before first
+ * presentation; world dimensions zero in a standalone 2D frame. Caller supplies four u32s. */
+void egret_renderer_presented_dimensions(const EgretRenderer *renderer,uint32_t out[4]);
 /* E3G1 stages indexed World3D geometry without drawing or changing the confirmed scene.
  * Call all batches and the matching E3D7/8/9/A/B once on the same GL thread before swapping.
  * Each packet is at most 2 MiB. A lost generation needs all definitions again. */

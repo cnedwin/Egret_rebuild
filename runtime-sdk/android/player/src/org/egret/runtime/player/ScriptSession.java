@@ -70,7 +70,7 @@ abstract class ScriptSession {
             streamedDrawBridgeBytes += bytes.length;
             largestStreamedDrawBytes = Math.max(largestStreamedDrawBytes, bytes.length);
         }
-        PlayerGraphics.Frame frame = new PlayerGraphics.Frame(epoch, bytes, pages.snapshot(), batches);
+        PlayerGraphics.Frame frame = new PlayerGraphics.Frame(epoch, bytes, pages.snapshot(), batches, owner.requestedFrameViewport());
         owner.ui.post(() -> owner.enqueue(frame, generationNs, transferNs));
     }
 

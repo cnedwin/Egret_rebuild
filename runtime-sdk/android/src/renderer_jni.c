@@ -112,6 +112,24 @@ JNIEXPORT jlong JNICALL METHOD(worldGeometryBytes)(JNIEnv *env, jclass cls, jlon
     return (jlong)egret_renderer_world_geometry_bytes((EgretRenderer *)(intptr_t)handle);
 }
 
+// Optional diagnostics: a single snapshot on the GL owner after an accepted frame.
+JNIEXPORT jlongArray JNICALL METHOD(worldResourceStatsNative)(JNIEnv *env,jclass cls,jlong handle) {
+    if (!handle) return NULL;
+    const EgretRenderer *renderer=(const EgretRenderer *)(intptr_t)handle;
+    uint32_t dimensions[4]={0};
+    egret_renderer_presented_dimensions(renderer,dimensions);
+    const jlong values[]={
+        (jlong)egret_renderer_world_geometry_bytes(renderer),
+        (jlong)egret_renderer_world_cpu_geometry_bytes(renderer),
+        (jlong)egret_renderer_world_geometry_assembly_cpu_bytes(renderer),
+        (jlong)egret_renderer_texture_payload_bytes(renderer),
+        dimensions[0],dimensions[1],dimensions[2],dimensions[3]
+    };
+    jlongArray result=(*env)->NewLongArray(env,8);
+    if (result) (*env)->SetLongArrayRegion(env,result,0,8,values);
+    return result;
+}
+
 // One bounded sample after the renderer accepts the whole frame. The
 // caller enables diagnostics explicitly; the normal draw path never allocates.
 JNIEXPORT jlongArray JNICALL METHOD(worldInstanceStatsNative)(JNIEnv *env, jclass cls,

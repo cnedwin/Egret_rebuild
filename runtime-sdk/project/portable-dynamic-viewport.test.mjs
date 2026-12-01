@@ -4,6 +4,8 @@ import test from 'node:test';
 import {createEngine,Sprite} from '@egret/engine';
 import {createAndroidPortableProject} from './portable-android.mjs';
 import {readAndroidViewport} from './portable-viewport.mjs';
+import {Mesh3D,Scene3D,createPerspectiveCamera3D,createPlaneGeometry3D,createUnlitMaterial3D} from '@egret/engine/world3d';
+import {createPortableWorld3D,nativeWorldSceneScale} from './portable-world3d.mjs';
 
 const viewport=(revision,width,height,pixelRatio=2)=>({revision,width,height,
   pixelWidth:width*pixelRatio,pixelHeight:height*pixelRatio,pixelRatio,insets:{left:3,top:5,right:7,bottom:2}});
@@ -90,4 +92,90 @@ test('dynamic viewport startup is measured, cancellable, and older bridges are n
   await player.close().catch(()=>{});
   await assert.rejects(pending);
   assert.equal(opened,0);
+});
+
+test('retire a resize-refused native draw without acknowledgement or a new device epoch',async()=>{
+  let measured=viewport(1,400,300);
+  const calls=[];
+  const native={projectViewportVersion:()=>1,projectViewport:()=>JSON.stringify(measured),page(){},releasePage(){}};
+  const player=createAndroidPortableProject({width:320,height:180,dynamicViewport:true,async openGame(host){
+    let width=400,height=300;
+    const engine=await createEngine({host});
+    return {get width(){return width;},get height(){return height;},pages:[],
+      capture(index){calls.push(['capture',index]);return engine.captureSharedFrame({width,height,clearColor:0,clearAlpha:1,outputAlpha:'opaque'});},
+      resize(next){width=next.width;height=next.height;calls.push(['resize',next.revision]);},
+      confirmFrame(index){calls.push(['confirm',index]);},
+      retireFrame(index){calls.push(['retire',index]);},
+      close(){return engine.dispose();}
+    };
+  }},native);
+  try {
+    await player.start();
+    assert.deepEqual(dimensions(player.frame(0,1,-1)),[400,300]);
+    assert.equal(player.confirmFrame(0,1),true);
+    assert.deepEqual(dimensions(player.frame(16,1,0)),[400,300]);
+    measured=viewport(2,300,500);
+    assert.equal(player.retireViewportFrame(0,1),false,'Confirmed predecessor is still valid');
+    assert.equal(player.retireViewportFrame(1,0),false,'Old epoch cannot retire current frame');
+    assert.equal(player.retireViewportFrame(1,1),true);
+    assert.equal(player.retireViewportFrame(1,1),false,'A retirement is delivered at most once');
+    assert.equal(player.confirmFrame(1,1),false,'Refused frame never acknowledges');
+    assert.deepEqual(dimensions(player.frame(32,1,0)),[300,500]);
+    assert.equal(player.confirmFrame(2,1),true);
+    assert.deepEqual(calls,[['capture',0],['confirm',0],['capture',1],['retire',1],['resize',2],['capture',2],['confirm',2]]);
+  } finally {await player.close();}
+});
+
+test('an old RSL1 capture retires before a fresh-size World3D packet replaces it',async()=>{
+  let measured=viewport(1,400,300),world;
+  const native={projectViewportVersion:()=>1,projectViewport:()=>JSON.stringify(measured),page(){},releasePage(){},
+    projectFrameVersion:()=>8,portableWorldVersion:()=>10,worldInstancingVersion:()=>1,worldMixedMaterialsVersion:()=>1,
+    worldComposableVersion:()=>20,worldSceneScaleVersion:()=>1};
+  const player=createAndroidPortableProject({width:320,height:180,dynamicViewport:true,async openGame(host){
+    let width=400,height=300;
+    const engine=await createEngine({host});
+    const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:4/3}).setPosition(0,0,5);
+    scene.addChild(new Mesh3D(createPlaneGeometry3D({width:1,height:1}),createUnlitMaterial3D({color:0xffffff})));
+    world=createPortableWorld3D(()=>({scene,camera,post:{},sceneScale:nativeWorldSceneScale(host.viewport.current,1)}),{
+      composableWorld3D:true,composablePost:true,composableSceneScale:true,residentGeometry:true,streamGeometry:true
+    });
+    return {get width(){return width;},get height(){return height;},pages:[],world3D:world,
+      capture(){return engine.captureSharedFrame({width,height,clearColor:0,clearAlpha:0,outputAlpha:'premultiplied'});},
+      resize(next){width=next.width;height=next.height;},confirmFrame(){},retireFrame(){},close(){return engine.dispose();}
+    };
+  }},native);
+  function packetInfo(bytes){
+    const p=Buffer.from(bytes),aux=p.readUInt32LE(16)>>>16,start=p.length-p.readUInt32LE(8)-aux;
+    assert.equal(p.toString('ascii',0,4),'E3DB');
+    for(let i=start+16;i<start+aux;){
+      const section=p.toString('ascii',i,i+4),length=p.readUInt32LE(i+4);
+      if(section==='RSL1'){
+        const size=p.subarray(i+8,i+8+length);
+        return {id:p.readUInt32LE(4),complete:Boolean(p.readUInt32LE(160)&1),batches:p.readUInt32LE(168),
+          resolution:[size.readUInt32LE(4),size.readUInt32LE(8)],physical:[size.readUInt32LE(12),size.readUInt32LE(16)]};
+      }
+      i+=8+length;
+    }
+    assert.fail('missing real RSL1 section');
+  }
+  try {
+    await player.start();
+    const first=packetInfo(player.frame(0,1,-1));
+    assert.deepEqual(first.physical,[800,600]);assert(first.complete&&first.batches>0);
+    assert(player.confirmFrame(0,1));
+    const stale=packetInfo(player.frame(16,1,0));
+    assert.deepEqual(stale.physical,[800,600]);assert(!stale.complete&&stale.batches===0);
+    measured=viewport(2,300,500);
+    assert(player.retireViewportFrame(stale.id,1));
+    assert.equal(player.confirmFrame(stale.id,1),false);
+    const resized=packetInfo(player.frame(32,1,0));
+    assert.deepEqual(resized.physical,[600,1000]);assert.deepEqual(resized.resolution,[300,500]);
+    // The skipped id is not a GPU predecessor. Existing wire validation
+    // deliberately requires a fresh complete packet rather than a delta gap.
+    assert(resized.complete&&resized.batches>0);
+    assert(player.confirmFrame(resized.id,1));
+    const steady=packetInfo(player.frame(48,1,resized.id));
+    assert.deepEqual(steady.physical,resized.physical);assert(!steady.complete&&steady.batches===0);
+    assert(player.confirmFrame(steady.id,1));
+  }finally{await player.close();}
 });
