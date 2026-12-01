@@ -50,6 +50,27 @@ test('Android does not advertise incomplete portable audio services', async t =>
   assert.equal(p.host.audio, undefined);
 });
 
+test('Android negotiates game audio pause independently of the host lifecycle',async()=>{
+  for(const version of [0,1,1.5]){
+    const calls=[];
+    const p=projectWith({audioPlay(){return 1;},audioGain(){return true;},audioStop(){return true;},
+      audioAlive(){return true;},audioMaster(){return true;},audioGamePauseVersion:()=>version,
+      audioGamePause(paused){calls.push(paused);return true;}});
+    await p.player.start();
+    try{
+      assert.equal(p.host.sharedGameCapabilities.includes('audio.gamePause'),version===1);
+      if(version!==1){assert.equal(p.host.audio.pauseGame,undefined);continue;}
+      assert.equal(p.host.audio.pauseGame(true),true);
+      p.player.pause();
+      assert.equal(p.host.audio.pauseGame(false),true);
+      assert.equal(p.host.audio.state,'suspended');
+      p.player.resume();
+      assert.equal(p.host.audio.state,'running');
+      assert.deepEqual(calls,[true,false]);
+    }finally{await p.player.close();}
+  }
+});
+
 test('the current scene reports audio foreground and retirement before bridge invalidation', async()=>{
   const events=[];
   const p=projectWith({

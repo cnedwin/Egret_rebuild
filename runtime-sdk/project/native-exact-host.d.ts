@@ -65,6 +65,8 @@ declare module '@egret/native-ui-host' {
   export function createNativeUiHost(options:Readonly<{
     engine:Engine;host:PortableHost;screen:NativeUiScreen;scope?:Scope;clock?:()=>number;
     firstImageSlot?:number;lastImageSlot?:number;labelOptions?:NativeAtlasLimits;allowConfirm?:boolean;allowDragAndDrop?:boolean;
+    /** Explicit native semantic tree capacity; defaults to 256, maximum 1024. */
+    maxSemanticNodes?:number;
     decodeImage?:(bytes:Uint8Array,signal:AbortSignal)=>ImageData2D|Promise<ImageData2D>;
     onViewError?:(cause:unknown)=>void;createViewEditor?:(width:number,height:number,onError:(cause:unknown)=>void)=>GameViewEditor;
   }>):Readonly<{

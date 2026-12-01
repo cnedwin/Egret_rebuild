@@ -112,6 +112,7 @@ final class PlayerScripts extends ScriptSession {
 
     void destroy() {
         assetReads.close();
+        raster.close();
         pages.close();
         if (web != null) {
             web.removeJavascriptInterface("EgretNativePlayer");
@@ -165,6 +166,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public String saveRead(String key) { return readSave(key); }
         @JavascriptInterface public boolean saveWrite(String key, String value) { return writeSave(key, value); }
         @JavascriptInterface public boolean saveRemove(String key) { return removeSave(key); }
+        @JavascriptInterface public int canvasRasterVersion() { return raster.canvasVersion(); }
         @JavascriptInterface public String raster(String json) { return raster.request(json); }
         @JavascriptInterface public String decodeImage(String encoded) { return raster.decodeImage(encoded); }
         @JavascriptInterface public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
@@ -191,6 +193,8 @@ final class PlayerScripts extends ScriptSession {
             return owner.ending ? 0 : owner.portableAudio.play(project, path, first, count, loop, gain, pan);
         }
         @JavascriptInterface public boolean audioGain(double id, double gain) { return owner.portableAudio.gain(id, gain); }
+        @JavascriptInterface public int audioGamePauseVersion() { return 1; }
+        @JavascriptInterface public boolean audioGamePause(boolean paused) { return !owner.ending && owner.portableAudio.setGamePaused(paused); }
         @JavascriptInterface public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
         @JavascriptInterface public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
         @JavascriptInterface public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }

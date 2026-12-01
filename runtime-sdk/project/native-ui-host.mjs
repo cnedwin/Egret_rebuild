@@ -29,7 +29,7 @@ function plan(value) {
  * stand-ins. The caller still coordinates World3D, frame and startup ownership.
  */
 export function createNativeUiHost({engine,host,screen,scope,
-  clock=()=>performance.now(),firstImageSlot=192,lastImageSlot=223,labelOptions={},onViewError,createViewEditor,decodeImage,allowConfirm=false,allowDragAndDrop=false}={}) {
+  clock=()=>performance.now(),firstImageSlot=192,lastImageSlot=223,labelOptions={},onViewError,createViewEditor,decodeImage,allowConfirm=false,allowDragAndDrop=false,maxSemanticNodes=256}={}) {
   decodeImage??=typeof host?.images?.decode==='function'?(bytes,signal)=>host.images.decode(bytes,signal):host?.decodeViewImage;
   if(!engine?.assets||typeof engine.createScope!=='function'||!host?.signal||!host.raster||
     typeof host.assets?.readChunks!=='function'||typeof decodeImage!=='function'||
@@ -38,6 +38,7 @@ export function createNativeUiHost({engine,host,screen,scope,
     typeof clock!=='function'||!Number.isFinite(clock()))
     throw TypeError('Native UI services unavailable');
   if(typeof allowDragAndDrop!=='boolean')throw TypeError('Expected native drag/drop capability flag');
+  if(!Number.isInteger(maxSemanticNodes)||maxSemanticNodes<1||maxSemanticNodes>1024)throw RangeError('Native UI semantic node capacity must be 1–1024');
   if(typeof allowConfirm!=='boolean'||(allowConfirm&&(!['measureText','graphemes'].every(name=>typeof host.raster[name]==='function'))))throw TypeError('Native confirmation requires measured host text');
   if(host.signal.aborted)throw host.signal.reason;
   const firstLabelSlot=labelOptions.firstSlot??224,lastLabelSlot=labelOptions.lastSlot??255;
@@ -55,7 +56,7 @@ export function createNativeUiHost({engine,host,screen,scope,
     atlas=createNativeAtlasLabels({...labelOptions,engine,scope,raster:host.raster});
     pointer=createPointerInput({engine,scope,width:frame.width,height:frame.height,size:()=>frame});
     keyboard=createKeyboardInput({engine,scope});
-    semantics=createUiSemantics();
+    semantics=createUiSemantics({maxNodes:maxSemanticNodes});
   } catch(error) {
     for(const resource of [atlas,pointer,keyboard,semantics,scopeCreated?scope:undefined])
       try{resource?.dispose();}catch{/* Preserve the initial admission failure. */}

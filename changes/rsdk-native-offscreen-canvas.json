@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "en": {
+    "title": "Android native offscreen art and game audio pause",
+    "body": "Adds an explicitly negotiated bounded bitmap drawing service for original procedural game artwork, independent game audio transport, and an optional large native semantic tree. The existing GLES3 frame and resource owners remain unchanged."
+  },
+  "zh": {
+    "title": "Android 原生离屏美术与游戏音频暂停",
+    "body": "新增独立协商的有界位图绘制服务，支持原作程序化美术，并补齐独立游戏音频传输与可选大型原生语义树，保留现有 GLES3 帧和资源所有者。"
+  }
+}

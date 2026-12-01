@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {"path":"runtime-sdk/android/player/src/org/egret/runtime/player/PlayerCanvasRaster.java","originRole":"First-party independent Android bounded software asset raster; Apache-2.0.","criticalComment":true},
+    {"path":"runtime-sdk/android/player/test/org/egret/runtime/player/PlayerCanvasRasterTest.java","originRole":"First-party independent arithmetic and Android ART pixel regression; Apache-2.0."},
+    {"path":"runtime-sdk/project/player-canvas-raster.test.mjs","originRole":"First-party optional host, batch, ownership and source admission regression; Apache-2.0."},
+    {"path":"knowledge-base/en/docs/rsdk-native-offscreen-canvas.md","originRole":"English first-party native asset and audio contract; Apache-2.0."},
+    {"path":"knowledge-base/Cns/docs/rsdk-native-offscreen-canvas.md","originRole":"Chinese first-party native asset and audio contract; Apache-2.0."},
+    {"path":"verification/devices/rsdk-native-offscreen-canvas-fold7-20261201.json","originRole":"Sanitized first-party physical Android ART raster evidence without device serial or original game assets."}
+  ],
+  "documents": [
+    {"zh":"knowledge-base/Cns/docs/rsdk-native-offscreen-canvas.md","en":"knowledge-base/en/docs/rsdk-native-offscreen-canvas.md"}
+  ]
+}

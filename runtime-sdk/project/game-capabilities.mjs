@@ -65,7 +65,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
   if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
   else available.push('world3d.composableMetalHooks','world3d.composableMetalPost');
-  if (android) available.push(...androidEffects,...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
+  if (android) available.push(...androidEffects,'host.canvas2d','audio.gamePause',...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');
   return {profile, available:[...validateSharedGameCapabilities(available)].sort(sort)};

@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-01",
+  "scope": "Physical Android ART raster regression and independently installed trimmed-V8/GLES3 QA APK on Fold7. No WebView, original game acceptance, GPU-presentation timing or human audio listening claim.",
+  "device": {
+    "model": "SM-F966U1",
+    "android": "17",
+    "physical": true
+  },
+  "dex": {
+    "bytes": 287788,
+    "sha256": "13e470f1ad9693ba56b86836cf135770ec38ecc5f80000f0fe2a491a47045f71"
+  },
+  "installedTemporaryFileDigestMatched": true,
+  "result": "PlayerCanvasRasterTest passed (Android Canvas pixels)",
+  "elapsedHostCommandMs": 1021.2636,
+  "checks": [
+    "CSS color and surface/path budget arithmetic",
+    "transformed red/blue content and destination-in outside clearing",
+    "gradient creation transform and source surface copy",
+    "mid-path transform, normalized Gaussian alpha falloff",
+    "invalid append retirement and closed owner refusal"
+  ],
+  "phoneLeaseReleased": true,
+  "external": [
+    "Complete original game qualification",
+    "Human audio listening and physical controls",
+    "Other platforms and devices"
+  ],
+  "apk": {
+    "bytes": 64848099,
+    "sha256": "318cc01ba222fb936d7f9b71e9ca849c8b1da68386b11d43c7fd17f0b3ba2dfb",
+    "installedDigestMatched": true,
+    "scriptHost": "trimmed",
+    "vmVersion": "15.8.62.52",
+    "renderer": "GLES3",
+    "framesBeforeBackground": 205,
+    "framesAfterRecovery": 336,
+    "contextsBefore": 1,
+    "contextsAfter": 2,
+    "residentPagesBefore": 1,
+    "residentPagesAfter": 1,
+    "uploadsBefore": 1,
+    "uploadsAfter": 2,
+    "visualCheck": "Red/blue and green-yellow gradient displayed with green completion marker; screenshots visually inspected.",
+    "exactScreenshotSha256": "9a9c648150471c436167ded40054def670e323375ec7a7bf0b023ba9eb6648ac",
+    "recoveryScreenshotSha256": "9a9c648150471c436167ded40054def670e323375ec7a7bf0b023ba9eb6648ac",
+    "pcmVoice": "Pending pause/resume, live pause/resume and stop completed in native script at frame 130; stopped voice reported not alive."
+  }
+}
