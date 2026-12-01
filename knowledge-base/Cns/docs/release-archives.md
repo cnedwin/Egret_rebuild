@@ -24,7 +24,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **World3D。** 方向光级联与点光源阴影规划使用共享的无 DOM 规划器；自定义着色器及后处理描述可明确提供原生 Metal 源码，并不在浏览器中启用 Metal 钩子，也不会隐式转换 GLSL／WGSL。内置水材质提供源码身份校验供有类型的原生渲染路径使用；浏览器 WebGPU 和 WebGL2 仍采用各自原渲染路径。[World3D 指南](world3d.md) · [阴影图集](rsdk-native-shadow-atlas-contract.md) · [显式 Metal 钩子](rsdk-native-metal-hooks.md)
 - **原生平台分发仍独立版本化。** RSDK 1.0.2 源码工具包包括已合入的原生运行时配置、有界宿主服务与 Android 自适应渲染；仅安装浏览器归档并不能打包原生应用，请使用 [RSDK 构建指南](rsdk-developer-preview.md) 及各宿主能力报告。设备结果、画面／性能边界与源码套件准入仍分别核对。
 
-**Windows 限定硬件验收：** RTX 5090 Laptop 上已安装的 Edge 158 完成三条共享／原作界面路线（每后端集市 8、确认框 9、缓存拖放取消／合成 8 项状态）；WebGL2 与 WebGPU 的六项已有 World3D 阴影／材质图像对照满足原像素阈值，方向光 1–4 级联接收、自动实例化及斜投影后处理深度检查通过。保留 World3D 验证器首次 import map 失败，修复其明确 Play 依赖映射及六文件谓词库白名单，不改变引擎行为。该结果不代表物理输入或帧时验收。[限定验证记录](../../../verification/devices/engine-705-browser-smoke-20261201.json)
+**Windows 限定硬件验收：** RTX 5090 Laptop 上已安装的 Edge 158 完成三条共享／原作界面路线（每后端集市 8、确认框 9、缓存拖放取消／合成 8 项状态）；WebGL2 与 WebGPU 的六项已有 World3D 阴影／材质图像对照满足原像素阈值，方向光 1–4 级联接收、自动实例化及斜投影后处理深度检查通过。保留 World3D 验证器首次 import map 失败，修复其明确 Play 依赖映射及六文件谓词库白名单，不改变引擎行为。该结果不代表物理输入或帧时验收。[限定验证记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/engine-705-browser-smoke-20261201.json)
 
 ## 7.0.4 更新内容
 
