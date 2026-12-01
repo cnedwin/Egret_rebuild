@@ -14,9 +14,10 @@ export function createPlayerRaster(native, lifetime) {
   function image(job) {
     // Legacy operations know the expected size. An embedded image is sized by
     // Android's bounded header probe before allocating or decoding its bitmap.
-    const embedded = job.op === 'glbJpeg' || job.op === 'glbPng' || job.op === 'bitmapPng';
+    const embedded = job.op === 'glbJpeg' || job.op === 'glbPng' || job.op === 'bitmapPng' || job.op === 'canvasRead';
     const decoded = embedded ? request(job) : undefined;
     const {width, height} = decoded ?? job;
+    if(job.op==='canvasRead'&&(width!==job.width||height!==job.height))throw new Error('Native canvas tile dimensions changed');
     if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 4096) || width * height > 1048576)
       throw new RangeError('Invalid raster dimensions');
     const {pixels} = decoded ?? request(job);
@@ -33,7 +34,73 @@ export function createPlayerRaster(native, lifetime) {
       throw new RangeError('Invalid embedded image range');
     return image({op, path, offset, length});
   }
+  // This is an explicitly negotiated offscreen asset producer, not a DOM
+  // Canvas implementation or a second frame renderer. Keep the native bitmap
+  // owner and the JavaScript handle set scoped to this script session.
+  let canvas;
+  if (typeof native.canvasRasterVersion === 'function' && native.canvasRasterVersion() === 1) {
+    const surfaces = new Map();
+    const requireSurface = id => {
+      lifetime.throwIfAborted();
+      const surface = surfaces.get(id);
+      if (!surface) throw new RangeError('Unknown native canvas surface');
+      return surface;
+    };
+    const positive = n => Number.isSafeInteger(n) && n > 0;
+    const retire = id => {
+      if (!surfaces.delete(id)) return false;
+      if (request({op:'canvasRelease',id}).ok !== true) throw new Error('Native canvas release refused');
+      return true;
+    };
+    canvas=Object.freeze({
+      create(width,height) {
+        if (![width,height].every(n=>positive(n)&&n<=4096)||width*height>8*1048576)
+          throw new RangeError('Native canvas exceeds surface budget');
+        const {id}=request({op:'canvasCreate',width,height});
+        if(!positive(id)||id>0x7fffffff||surfaces.has(id))throw new Error('Invalid native canvas handle');
+        surfaces.set(id,{width,height});return id;
+      },
+      append(id,commands) {
+        requireSurface(id);
+        try {
+          if(!Array.isArray(commands))throw new TypeError('Expected canvas command list');
+          // The native raster bridge limits each JSON request to 131072 UTF-16
+          // code units. Split without reordering state or path commands.
+          let batch=[],length=64;
+          const flush=()=>{
+            if(!batch.length)return;
+            if(request({op:'canvasAppend',id,commands:batch}).ok!==true)
+              throw new Error('Native canvas draw refused');
+            batch=[];length=64;
+          };
+          for(const command of commands){
+            if(!Array.isArray(command)||typeof command[0]!=='string')throw new TypeError('Invalid canvas command');
+            const count=JSON.stringify(command).length+1;
+            if(count>119936)throw new RangeError('Canvas command exceeds bridge budget');
+            if(batch.length===4096||length+count>120000)flush();
+            batch.push(command);length+=count;
+          }
+          flush();return true;
+        } catch(error) {
+          // Never publish a partially applied append after a native refusal.
+          // The native implementation also retires the failed surface.
+          try{retire(id);}catch{/* preserve the originating error */}
+          throw error;
+        }
+      },
+      readTile(id,x,y,width,height) {
+        const surface=requireSurface(id);
+        if(![x,y].every(n=>Number.isSafeInteger(n)&&n>=0)||![width,height].every(positive)||
+          x+width>surface.width||y+height>surface.height||width*height>1048576)
+          throw new RangeError('Native canvas tile bounds');
+        return image({op:'canvasRead',id,x,y,width,height});
+      },
+      release(id) { return retire(id); }
+    });
+    lifetime.addEventListener('abort',()=>surfaces.clear(),{once:true});
+  }
   return Object.freeze({
+    ...(canvas&&{canvas}),
     async loadPng(path, width, height, signal) {
       // Yield once so an already-queued cancellation wins before synchronous local decoding.
       await Promise.resolve();

@@ -285,6 +285,7 @@ public final class JavetProjectScripts extends ScriptSession {
         try { if (toClose != null) toClose.close(); }
         catch (Exception | LinkageError e) { error = withFailure(error, e); }
         assetReads.close();
+        raster.close();
         pages.close();
         String finalError = error;
         thread.quitSafely();
@@ -364,6 +365,7 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public String saveRead(String key) { return readSave(key); }
         @V8Function public boolean saveWrite(String key, String value) { return writeSave(key, value); }
         @V8Function public boolean saveRemove(String key) { return removeSave(key); }
+        @V8Function public int canvasRasterVersion() { return raster.canvasVersion(); }
         @V8Function public String raster(String json) { return raster.request(json); }
         @V8Function public String decodeImage(String encoded) { return raster.decodeImage(encoded); }
         @V8Function public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
@@ -379,6 +381,8 @@ public final class JavetProjectScripts extends ScriptSession {
             return owner.ending ? 0 : owner.portableAudio.play(project, path, first, count, loop, gain, pan);
         }
         @V8Function public boolean audioGain(double id, double gain) { return owner.portableAudio.gain(id, gain); }
+        @V8Function public int audioGamePauseVersion() { return 1; }
+        @V8Function public boolean audioGamePause(boolean paused) { return !owner.ending && owner.portableAudio.setGamePaused(paused); }
         @V8Function public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
         @V8Function public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
         @V8Function public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }

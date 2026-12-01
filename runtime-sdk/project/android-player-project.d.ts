@@ -35,7 +35,19 @@ declare module '@egret/android-player-project' {
     readonly strokeColor?: string;
   }
 
+  /** Android v1 bounded offscreen asset raster. No DOM, presentation or GPU context access. */
+  export interface PlayerCanvasRaster {
+    create(width:number,height:number):number;
+    /** Ordered Canvas commands. A refused draw retires the affected surface. */
+    append(id:number,commands:readonly (readonly [operation:string,...operands:unknown[]])[]):true;
+    /** Immutable, top-left, straight sRGB RGBA tile; at most 1 Mi pixels. */
+    readTile(id:number,x:number,y:number,width:number,height:number):ImageData2D;
+    /** False for an already retired handle. */
+    release(id:number):boolean;
+  }
   export interface PlayerRaster {
+    /** Present only after the actual native host negotiates host.canvas2d. */
+    readonly canvas?:PlayerCanvasRaster;
     loadPng(path: string, width: number, height: number, signal?: Pick<AbortSignal, 'aborted' | 'reason'>): Promise<ImageData2D>;
     measureText(runs: readonly PlayerTextRun[]): readonly number[];
     measureTextInk(runs: readonly PlayerTextRun[]): readonly Readonly<{

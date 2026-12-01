@@ -72,6 +72,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   if (audioServices.every(key => typeof native[key] === 'function')) {
     for (const key of audioServices) bridge[key] = (...args) => native[key](...args);
     if(native.audioLimiterVersion?.()===1&&typeof native.audioLimiter==='function')bridge.audioLimiter=(...args)=>native.audioLimiter(...args);
+    if(native.audioGamePauseVersion?.()===1&&typeof native.audioGamePause==='function')bridge.audioGamePause=paused=>native.audioGamePause(paused);
   }
   if (hostServices.every(key => typeof native[key] === 'function')) {
     for (const key of hostServices) bridge[key] = (...args) => native[key](...args);

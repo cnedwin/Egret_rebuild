@@ -33,7 +33,8 @@ final class ProjectPortableAudio {
     private final Map<Integer, Voice> voices = new HashMap<>();
     private final Map<String, byte[]> cache = new LinkedHashMap<>(8, .75f, true);
     private int next, sourceBytes, cacheBytes, starts, releases, refused;
-    private boolean foreground, closed, volumeQueued, transportQueued;
+    private boolean foreground, gamePaused, closed, volumeQueued, transportQueued, mediaTransportQueued;
+    private long transportRevision;
     private double master = 1;
     private boolean dynamicsRequired;
 
@@ -41,14 +42,21 @@ final class ProjectPortableAudio {
         final int id;
         final boolean loop;
         final double pan;
+        final ProjectAssets project;
+        final String path;
+        final int first, count;
         double gain;
         byte[] source;
         int bytes;
         int pcmId;
         MediaPlayer player;
-        boolean prepared, started, stopped;
-        Voice(int id, boolean loop, double gain, double pan) {
+        boolean prepared, started, stopped, preparing, deferred;
+        Voice(int id, ProjectAssets project, String path, int first, int count, boolean loop, double gain, double pan) {
             this.id = id;
+            this.project = project;
+            this.path = path;
+            this.first = first;
+            this.count = count;
             this.loop = loop;
             this.gain = gain;
             this.pan = pan;
@@ -59,38 +67,66 @@ final class ProjectPortableAudio {
 
     synchronized int play(ProjectAssets project, String path, double first, double count, boolean loop, double gain, double pan) {
         prunePcm();
-        if (!foreground || closed || voices.size() >= MAX_VOICES || next == Integer.MAX_VALUE
+        if (!transportActive() || closed || voices.size() >= MAX_VOICES || next == Integer.MAX_VALUE
                 || !whole(first) || !whole(count) || !volume(gain) || !(pan >= -1 && pan <= 1)) return 0;
         try {
             if (!project.declares(path)) return 0;
         } catch (IllegalArgumentException invalid) { return 0; }
-        Voice voice = new Voice(++next, loop, gain, pan);
+        Voice voice = new Voice(++next, project, path, (int)first, (int)count, loop, gain, pan);
         voices.put(voice.id, voice);
+        if (queuePreparation(voice)) return voice.id;
+        voices.remove(voice.id);
+        return 0;
+    }
+
+    /** Keep one bounded pending request per voice across a transport pause. */
+    private boolean queuePreparation(Voice voice) {
         try {
-            reader.execute(() -> prepare(voice, project, path, (int)first, (int)count));
-            return voice.id;
+            voice.preparing = true;
+            voice.deferred = false;
+            reader.execute(() -> prepare(voice, voice.project, voice.path, voice.first, voice.count));
+            return true;
         } catch (RejectedExecutionException unavailable) {
-            voices.remove(voice.id);
-            return 0;
+            voice.preparing = false;
+            return false;
         }
+    }
+
+    private boolean defer(Voice voice) {
+        if (!current(voice)) return true;
+        if (transportActive()) return false;
+        voice.deferred = true;
+        return true;
+    }
+    private boolean deferInterrupted(Voice voice, long revision) {
+        if (defer(voice)) return true;
+        if (revision == transportRevision) return false;
+        // A pause/resume may finish inside a native prepare call. Retry only
+        // a failed attempt whose transport generation actually changed.
+        voice.deferred = true;
+        return true;
     }
 
     private void prepare(Voice voice, ProjectAssets project, String path, int first, int count) {
         try {
             byte[] bytes;
             double gain;
+            long revision;
             synchronized (this) {
-                if (!current(voice)) return;
+                if (defer(voice)) return;
                 bytes = cache.get(path);
                 gain = voice.gain;
+                revision = transportRevision;
             }
             // The native mixer caches decoded PCM once per declared path. A cache lookup
             // avoids rereading or duplicating a cue bank for each overlapping voice.
             if (admitPcm(voice, pcm.prepare(path, null, first, count, voice.loop, gain, voice.pan))) return;
+            synchronized (this) { if (deferInterrupted(voice, revision)) return; }
             if (bytes == null) bytes = project.readDeclared(path, MAX_ASSET_BYTES);
+            synchronized (this) { if (defer(voice)) return;revision=transportRevision; }
             if (PlayerPcmAudio.wave(bytes)
                     && admitPcm(voice, pcm.prepare(path, bytes, first, count, voice.loop, gain, voice.pan))) return;
-            synchronized(this){if(dynamicsRequired){if(current(voice))refuse(voice);return;}}
+            synchronized(this){if(deferInterrupted(voice, revision))return;if(dynamicsRequired){if(current(voice))refuse(voice);return;}}
             // AAudio or the shared PCM format may be unavailable. Keep the existing
             // MediaPlayer path for whole compressed clips and unsupported WAV formats.
             byte[] sound = ProjectAudioClip.frames(bytes, first, count);
@@ -105,6 +141,12 @@ final class ProjectPortableAudio {
             }
         } catch (IOException | RuntimeException invalid) {
             synchronized (this) { if (current(voice)) refuse(voice); }
+        } finally {
+            synchronized (this) {
+                voice.preparing = false;
+                // Resume may have raced the reader before it noticed the pause.
+                if (current(voice) && voice.deferred && transportActive() && !queuePreparation(voice)) refuse(voice);
+            }
         }
     }
 
@@ -169,7 +211,7 @@ final class ProjectPortableAudio {
             voice.player.setLooping(voice.loop);
             voice.prepared = true;
             updateVolume(voice);
-            if (foreground) start(voice);
+            if (transportActive()) start(voice);
         } catch (RuntimeException unavailable) { refuse(voice); }
     }
 
@@ -244,19 +286,65 @@ final class ProjectPortableAudio {
 
     synchronized void setForeground(boolean active) {
         if (closed || foreground == active) return;
+        boolean before = transportActive();
         foreground = active;
-        pcm.setForeground(active);
+        if (before != transportActive()) queueTransport(true);
+    }
+
+    /** The script-worker request never changes the Activity lifecycle. Both
+        reasons must permit playback; existing voices retain their cursors. */
+    synchronized boolean setGamePaused(boolean paused) {
+        if (closed) return false;
+        if (gamePaused == paused) return true;
+        boolean before = transportActive();
+        gamePaused = paused;
+        if (before != transportActive() && !queueTransport(false)) {
+            gamePaused = !paused;
+            queueTransport(false);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean transportActive() { return foreground && !gamePaused && !closed; }
+
+    private boolean queueTransport(boolean uiOwner) {
+        transportRevision++;
+        pcm.setForeground(transportActive());
         if (!transportQueued) {
             transportQueued = true;
             try { reader.execute(this::syncPcmTransport); }
             catch (RejectedExecutionException closing) { transportQueued = false; }
         }
+        if (uiOwner) {
+            syncMediaTransport();
+        } else if (!mediaTransportQueued) {
+            mediaTransportQueued = true;
+            if (!ui.post(this::syncMediaTransport)) {
+                mediaTransportQueued = false;
+                return false;
+            }
+        }
+        if (transportActive()) {
+            for (Voice voice : new ArrayList<>(voices.values()))
+                if (current(voice) && voice.deferred && !voice.preparing && !queuePreparation(voice)) refuse(voice);
+        }
+        return true;
+    }
+
+    /** MediaPlayer operations stay on their existing UI owner, even when a
+        game requested suspension from the embedded V8 worker. */
+    private synchronized void syncMediaTransport() {
+        mediaTransportQueued = false;
+        if (closed) return;
+        boolean active = transportActive();
         prunePcm();
         for (Voice voice : new ArrayList<>(voices.values())) {
             if (!voice.prepared || !current(voice) || voice.pcmId != 0) continue;
             try {
-                if (active) start(voice);
-                else if (voice.player.isPlaying()) voice.player.pause();
+                if (active) {
+                    if (!voice.player.isPlaying()) start(voice);
+                } else if (voice.player.isPlaying()) voice.player.pause();
             } catch (RuntimeException unavailable) { refuse(voice); }
         }
     }
@@ -270,6 +358,7 @@ final class ProjectPortableAudio {
         if (closed) return;
         closed = true;
         foreground = false;
+        gamePaused = false;
         reader.shutdownNow();
         pcm.setForeground(false);
         for (Voice voice : new ArrayList<>(voices.values())) release(voice);

@@ -5,7 +5,7 @@ import {encodeWav} from '@egret/engine/kit';
 import {createNativeAudio} from './native-audio.mjs';
 
 const wave = samples => encodeWav([Float32Array.from(samples)], 8000);
-function fixture({files = {},limiterSupported=false, ...options} = {}) {
+function fixture({files = {},limiterSupported=false,gamePauseSupported=false, ...options} = {}) {
   let time = 0, state = 'running', id = 0;
   const controller = new AbortController(), voices = new Map(), calls = [], listeners = new Set(), ticks = new Set();
   const audio = {
@@ -19,6 +19,7 @@ function fixture({files = {},limiterSupported=false, ...options} = {}) {
     master(value) {calls.push(['master',value]);return true;}
   };
   if(limiterSupported)audio.limiter=settings=>{calls.push(['limiter',settings]);return true;};
+  if(gamePauseSupported)audio.pauseGame=paused=>{calls.push(['pauseGame',paused]);return true;};
   const assets = {
     async *readChunks(path,signal) {
       if (!(path in files)) throw Error('missing '+path);
@@ -120,6 +121,34 @@ test('host transport suspends mixer time, queues whileSilent, and resumes exactl
   assert.equal(await voice.ended,'closed');
   assert.equal(mixer.state,'closed');
   assert.equal(f.listeners,0);
+});
+
+test('game audio pause is independent of host suspension and preserves live native voices',async()=>{
+  const f=fixture({files:{'clip.wav':wave([0,.5,-.5])},gamePauseSupported:true});
+  const {mixer,readBytes}=f.output;
+  const clip=await mixer.decode(await readBytes('clip.wav'));
+  const voice=mixer.play(clip,{loop:true,fadeIn:1});
+  f.tick(.2);
+  mixer.suspend('game');mixer.suspend('dialog');
+  assert.deepEqual(f.calls.filter(row=>row[0]==='pauseGame'),[['pauseGame',true]]);
+  assert.equal(mixer.state,'suspended');
+  f.setState('suspended',.2);
+  f.setState('running',50);
+  f.tick(51);
+  assert.equal(mixer.state,'suspended');
+  assert.equal(f.calls.filter(row=>row[0]==='play').length,1);
+  assert.equal(f.voices.size,1);
+  mixer.resume('game');f.tick(52);
+  assert.equal(mixer.state,'suspended');
+  mixer.resume('dialog');f.tick(52.2);
+  assert.deepEqual(f.calls.filter(row=>row[0]==='pauseGame'),[['pauseGame',true],['pauseGame',false]]);
+  assert.equal(mixer.state,'running');
+  assert.equal(f.calls.filter(row=>row[0]==='play').length,1);
+  assert(Math.abs(f.calls.findLast(call=>call[0]==='gain'&&call[1]===1)[2]-.4)<1e-10);
+  mixer.suspend('game');f.output.dispose();
+  assert.equal(await voice.ended,'closed');
+  assert.equal(f.voices.size,0);
+  assert.deepEqual(f.calls.filter(row=>row[0]==='pauseGame').slice(-2),[['pauseGame',true],['pauseGame',false]]);
 });
 
 test('close cancels a pending chunk read, invalidates snapshots and releases exclusive ownership',async()=>{

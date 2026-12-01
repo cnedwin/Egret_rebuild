@@ -29,13 +29,22 @@ final class PlayerRaster {
     private static final int MAX_IMAGE_BYTES = 16 * 1024 * 1024;
     private static final int MAX_RUNS = 256;
 
-    PlayerRaster(ProjectAssets assets) { this.assets = assets; }
+    private final PlayerCanvasRaster canvas;
+    PlayerRaster(ProjectAssets assets) { this.assets = assets; this.canvas = new PlayerCanvasRaster(assets); }
+    int canvasVersion() { return canvas.version(); }
+    void close() { canvas.close(); }
 
     String request(String encoded) {
         try {
             if (encoded == null || encoded.length() > 131072) throw new IOException("Oversized raster request");
             JSONObject job = new JSONObject(encoded);
             String operation = job.getString("op");
+            if (operation.startsWith("canvas")) {
+                try { return canvas.request(job).toString(); }
+                catch (IOException | JSONException | RuntimeException | OutOfMemoryError error) {
+                    return "{\"error\":" + JSONObject.quote(error.toString()) + "}";
+                }
+            }
             if (operation.equals("measure")) return measure(runs(job));
             if (operation.equals("textMetrics")) return metrics(runs(job));
             if (operation.equals("graphemes")) return graphemes(job.getString("text"));

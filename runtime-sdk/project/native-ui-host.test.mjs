@@ -255,3 +255,22 @@ test('native drag retires replaced helpers while cached and borrowed ghosts rema
    base.close();await new Promise(resolve=>setTimeout(resolve,0));ui.capture();assert.equal(ui.snapshot().labels.labels,0);assert.equal(ui.currentPages().length,0);
  }finally{ui.dispose();await engine.dispose();}
 });
+test('native UI permits an explicitly bounded large semantic map without changing its default',async()=>{
+  const engine=await createEngine({host:captureHost()}),controller=new AbortController();
+  const host=fakeServices(controller.signal);
+  const ui=createNativeUiHost({engine,host,screen:screen(320,180),maxSemanticNodes:1024});
+  try{
+    for(let i=0;i<300;i++)ui.game.semantics.add({id:'plot-'+i,role:'button',
+      describe:()=>({name:'Plot '+i,bounds:{x:0,y:0,width:1,height:1}})});
+    ui.game.semantics.publish();
+    assert.throws(()=>createNativeUiHost({engine,host,screen:screen(320,180),maxSemanticNodes:1025}),/semantic/i);
+    const standardEngine=await createEngine({host:captureHost()});
+    const standard=createNativeUiHost({engine:standardEngine,host,screen:screen(320,180)});
+    try{
+      for(let i=0;i<256;i++)standard.game.semantics.add({id:'default-'+i,role:'button',
+        describe:()=>({name:'Default '+i,bounds:{x:0,y:0,width:1,height:1}})});
+      assert.throws(()=>standard.game.semantics.add({id:'overflow',role:'button',
+        describe:()=>({name:'Overflow',bounds:{x:0,y:0,width:1,height:1}})}),/UI_SEMANTICS_CAPACITY/);
+    }finally{standard.dispose();await standardEngine.dispose();}
+  }finally{ui.dispose();await engine.dispose();}
+});

@@ -46,6 +46,8 @@ declare module '@egret/android-player-portable' {
       readonly state?:'running'|'suspended'|'closed';
       subscribe?(listener:(state:'running'|'suspended'|'closed')=>void):()=>void;
       onTick?(listener:()=>void):()=>void;
+      /** Pause the owned mixer independently of activity background/foreground. */
+      pauseGame?(paused:boolean):boolean;
       /** Returns a voice handle or zero if refused. Android prepares asynchronously and supports exact frame ranges for PCM16 WAV. */
       play(path:string, options?:Readonly<{first?:number;count?:number;loop?:boolean;gain?:number;pan?:number}>):number;
       gain(voice:number,value:number):boolean;

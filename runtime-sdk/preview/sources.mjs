@@ -125,6 +125,7 @@ android.add('tools/egret-migrate/package.json');
 for (const language of ['en','Cns']) {
   android.add('knowledge-base/'+language+'/docs/android-migration-build-kit.md');
   android.add('knowledge-base/'+language+'/docs/rsdk-trimmed-unicode.md');
+  android.add('knowledge-base/'+language+'/docs/rsdk-native-offscreen-canvas.md');
 }
 for (const file of ['legacy-web.mjs', 'legacy-eui.mjs', 'legacy-bones.mjs'])
   android.add('tools/egret-migrate/' + file);

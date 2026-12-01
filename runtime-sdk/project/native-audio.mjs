@@ -104,7 +104,8 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   let sources=new WeakMap();
   const banks=new Map(), prepared=new Map(), clips=new WeakMap(), rawVoices=new Set(), provenanceSnapshots=new Map();
   let bankBytes=0, provenanceBytes=0, hostRefused=0, closed=false, mixer, unsubscribe, untick, masterBus, appliedMaster,limiterInstalled=false;
-  let lastWall=clock(), elapsed=0, active=audio.state==='running';
+  const gamePauseSupported=typeof audio.pauseGame==='function';
+  let gamePaused=false,lastWall=clock(), elapsed=0, active=audio.state==='running';
   function time() {
     const wall=Math.max(lastWall,clock());
     if(active) elapsed+=wall-lastWall;
@@ -288,10 +289,10 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     suspend() {
       // The platform owns the actual foreground transport. Do not claim an
       // arbitrary game-triggered pause when we cannot pause its native voices.
-      if(audio.state!=='suspended') throw unsupported('Native mixer suspension is controlled by host lifecycle');
+      if(!gamePauseSupported&&audio.state!=='suspended') throw unsupported('Native mixer suspension is controlled by host lifecycle');
     },
     resume() {
-      if(audio.state!=='running') throw unsupported('Native mixer resumes only with its host');
+      if(!gamePauseSupported&&audio.state!=='running') throw unsupported('Native mixer resumes only with its host');
     },
     close() {
       if(closed) return;
@@ -302,6 +303,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       unsubscribe?.();untick?.();signal.removeEventListener('abort',retire);
       // A failed reset must not admit another mixer into stale native processing.
       if(limiterInstalled&&audio.state!=='closed'&&!signal.aborted&&!audio.limiter(null))throw Error('Native PCM dynamics could not retire');
+      if(gamePaused&&audio.state!=='closed'&&!signal.aborted&&!audio.pauseGame(false))throw Error('Native game audio pause could not retire');
       owners.delete(audio);
     }
   };
@@ -309,14 +311,37 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   function transport(state) {
     if(closed) return;
     time();
-    active=state==='running';
+    active=state==='running'&&!gamePaused;
     if(state==='closed') retire();
-    else if(active) {
+    else if(state==='running') {
       mixer.resume('host');
       // On resume, the first actual frame launches deferred voices, once the
       // platform has restored its audio service.
       appliedMaster=undefined;
     } else mixer.suspend('host');
+  }
+  function applyGamePause(wanted){
+    if(wanted===gamePaused)return;
+    time();
+    if(audio.pauseGame(wanted)!==true)throw Error('Native game audio transport refused');
+    gamePaused=wanted;active=audio.state==='running'&&!gamePaused;appliedMaster=undefined;
+  }
+  function gameTransport(method,reason='game'){
+    if(reason==='host')throw unsupported('Native host audio suspension reason is reserved');
+    const snapshot=mixer.snapshot(),reasons=snapshot.suspendedBy;
+    const present=reasons.includes(reason);
+    if(typeof reason!=='string'||!reason.length||reason.length>32||closed||
+       (method==='suspend'&&(present||reasons.length>=8))||(method==='resume'&&!present))
+      return mixer[method](reason);
+    const desired=(method==='suspend'?[...reasons,reason]:reasons.filter(value=>value!==reason)).some(value=>value!=='host');
+    // Transport is independent of device foreground: a game-paused mixer
+    // must not become audible merely because the app resumes.
+    applyGamePause(desired);
+    try{mixer[method](reason);}
+    catch(error){
+      applyGamePause(mixer.snapshot().suspendedBy.some(value=>value!=='host'));
+      throw error;
+    }
   }
   try {
     mixer=createAudioMixer({backend,buses,volume,muted,maxVoices,maxSounds,maxDecodedBytes});
@@ -332,10 +357,20 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     else backend.close();
     throw error;
   }
-  return Object.freeze({mixer,readBytes,readJson,dispose:retire,
+  // Keep the existing immutable mixer API/getters. Only the public game
+  // reasons are intercepted; the internal lifecycle still owns 'host'.
+  let publicMixer=mixer;
+  if(gamePauseSupported){
+    const descriptors=Object.getOwnPropertyDescriptors(mixer);
+    descriptors.suspend={...descriptors.suspend,value:reason=>gameTransport('suspend',reason)};
+    descriptors.resume={...descriptors.resume,value:reason=>gameTransport('resume',reason)};
+    publicMixer=Object.freeze(Object.defineProperties({},descriptors));
+  }
+  return Object.freeze({mixer:publicMixer,readBytes,readJson,dispose:retire,
     // This is the native linked-stereo PCM curve, not waveform-identical Web Audio.
     limitations:Object.freeze({limiterRequested:dynamics!==undefined,limiter:limiterInstalled,
       dynamicPcm:false,arbitraryCodec:false,dynamicPan:false,playbackRate:false,
+      gamePause:gamePauseSupported,
       audioClock:'frame-observed host transport'}),
     snapshot:()=>Object.freeze({hostRefused,pendingVoices:[...rawVoices].filter(voice=>!voice.nativeId).length,
       indexedBankBytes:bankBytes,provenanceBytes,...mixer.snapshot()})});
