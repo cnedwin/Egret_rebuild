@@ -28,7 +28,15 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(path.resolve(options.playwright));
 const { PNG } = require('pngjs');
 
-// Serve only built package output and this tool's own page.
+// Serve only built package output, the exact pinned predicate module closure, and this tool's own page.
+const predicateFiles = new Set([
+  'packages/engine/node_modules/robust-predicates/index.js',
+  'packages/engine/node_modules/robust-predicates/esm/orient2d.js',
+  'packages/engine/node_modules/robust-predicates/esm/orient3d.js',
+  'packages/engine/node_modules/robust-predicates/esm/incircle.js',
+  'packages/engine/node_modules/robust-predicates/esm/insphere.js',
+  'packages/engine/node_modules/robust-predicates/esm/util.js'
+]);
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -45,7 +53,8 @@ const server = http.createServer((request, response) => {
   }
   const allowed =
     /^packages\/(?:engine|runtime|contracts)\/dist\/[\w/.-]+\.js$/.test(relative) ||
-    /^tools\/world3d\/(?:page\.html|cases\.mjs)$/.test(relative);
+    /^tools\/world3d\/(?:page\.html|cases\.mjs)$/.test(relative) ||
+    predicateFiles.has(relative);
   if (request.method !== 'GET' || !allowed || relative.includes('..')) {
     response.writeHead(404);
     response.end('Not served');
