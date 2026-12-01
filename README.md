@@ -6,9 +6,9 @@ English | [简体中文](README.zh-CN.md)
 
 [Play the games](https://cnedwin.github.io/PortedGamesEgret/) · [Get started](#get-started) · [Documentation](DOCUMENTATION.md) · [Native packaging](knowledge-base/en/docs/runtime-sdk.md) · [RSDK 1.0.1 build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.md) · [Roadmap and community](https://github.com/users/cnedwin/projects/2)
 
-[GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [npm](https://www.npmjs.com/package/@egret/engine) · [egret.com](https://egret.com/) (7.0 website refresh pending)
+[GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Public npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
-> **Releases — 30 November 2026:** [Egret Engine 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) and the independent [RSDK 1.0.1 source kits](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) are published on GitHub from [#642](https://github.com/cnedwin/Egret_rebuild/pull/642). Registry versions and tags are separate; check the npm package page for availability. Main may include work beyond the released packages.
+> **Latest stable releases — 30 November 2026:** [Egret Engine 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) and separately versioned [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) were released from the same [source commit `d8de6278`](https://github.com/cnedwin/Egret_rebuild/commit/d8de6278bc4409427182c6eb4474c6d8e738221c). Seven engine packages and two RSDK packages are public on npm, with `latest` at 7.0.4 and 1.0.1 respectively; clean-project installs by package name passed. Main includes subsequent development and is not identical to the releases.
 
 ## A note from Edwin / 创始人寄语
 
@@ -69,13 +69,22 @@ Copy the [starter](examples/starter/README.md), browse [examples](examples/READM
 
 RSDK is the native packaging path, separate from browser exports. The shared portable game entry is designed to retain game logic, resources and ownership rules, with explicit platform capabilities. The independently versioned [RSDK 1.0.1 toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) distributes three source/build kits and a verification/extraction launcher; vendor tools and signing are external.
 
+Install the native packaging tools (this pulls the matching SDK source package):
+
+```sh
+npm install --save-exact @egret/rsdk-build-tools@1.0.1
+npx --no-install egret-rsdk list
+```
+
+Follow the [build guide](knowledge-base/en/docs/rsdk-developer-preview.md) to verify and extract the platform kit, then build and sign with the vendor tools.
+
 | Target | Current implementation on main | Start here |
 | --- | --- | --- |
 | Android | Rust/GLES3 and trimmed V8; arm64 APK/AAB, native assets, audio, text editing, saves and bounded HTTPS/WSS. Real 2D and 3D game routes run on Fold7; opt-in transparency, fragment shaders and planar reflections have separate device evidence. | [Android player](knowledge-base/en/docs/android-project-player.md) · [Build kit](knowledge-base/en/docs/android-migration-build-kit.md) |
 | iOS | JavaScriptCore, Rust and Metal; Xcode export and development-signed apps. Physical iPhone evidence includes an adapted SnowTemple game and advanced 2D controls. | [iOS build guide](runtime-sdk/ios/README.md) |
 | HarmonyOS | Native JSVM, Rust/GLES3 and DevEco HAP export. Signed HAPs ran the adapted SnowTemple campaign and three Lantern Shadows act openings on Pura 70 Ultra. | [HarmonyOS build guide](runtime-sdk/harmonyos/README.md) |
 
-The browser supports a broader feature set than each native profile today. Native high-frequency gameplay APIs ([#640](https://github.com/cnedwin/Egret_rebuild/issues/640)), instancing ([#641](https://github.com/cnedwin/Egret_rebuild/issues/641)), several advanced materials and effects, and cross-platform feature/device coverage remain roadmap work; these are not release prerequisites for 7.0.4. Native builds and device tests do not by themselves establish store publication or every-game compatibility. [Portable game contract](knowledge-base/en/docs/native-portable-project.md) · [Device evidence and status](knowledge-base/en/docs/core-progress.md) · [Mini-game export](knowledge-base/en/docs/wechat-minigame.md)
+After 7.0.4, main adds bounded shared game entry points, resident instancing, PBR and shadows, environment lighting, reflections, complex native UI, cached layers and post-processing. Android also adds bounded offscreen artwork and independent game audio pause. Selected routes have Windows and Fold7 device evidence; iOS simulator, Apple Metal checks and other platform builds are recorded separately from physical-device acceptance. Browser API coverage remains broader; arbitrary Web games are not guaranteed to export unchanged. Shared game entry ([#640](https://github.com/cnedwin/Egret_rebuild/issues/640)) and instancing ([#641](https://github.com/cnedwin/Egret_rebuild/issues/641)) have bounded implementations with broader game/device qualification still open. Store publication and full device coverage are not established. [Native core capabilities and evidence](knowledge-base/en/docs/rsdk-native-full-runtime.md) · [Portable game contract](knowledge-base/en/docs/native-portable-project.md) · [Core progress](knowledge-base/en/docs/core-progress.md) · [Mini-game export](knowledge-base/en/docs/wechat-minigame.md)
 
 ## Documentation and community
 
@@ -94,12 +103,13 @@ We welcome focused implementations, reproducible bug reports, translations, exam
 
 | PR | Main change | 主要变化 |
 | --- | --- | --- |
-| [#635](https://github.com/cnedwin/Egret_rebuild/pull/635) · [#639](https://github.com/cnedwin/Egret_rebuild/pull/639) | Android native transparent materials, bounded custom fragment programs, planar reflection and strict network lifecycle | Android 原生透明材质、自定义片元、平面反射及有界网络生命周期 |
-| [#634](https://github.com/cnedwin/Egret_rebuild/pull/634) · [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) | Android real-game qualification; human Chinese text entry and listening | Android 真实游戏、真人中文输入及听感验收 |
-| [#628](https://github.com/cnedwin/Egret_rebuild/pull/628) · [#630](https://github.com/cnedwin/Egret_rebuild/pull/630) | Commercial HarmonyOS device path and native game profiles | 鸿蒙商业系统真机路径与原生游戏配置 |
-| [#618](https://github.com/cnedwin/Egret_rebuild/pull/618) · [#620](https://github.com/cnedwin/Egret_rebuild/pull/620) | Adapted SnowTemple iOS game and advanced native 2D | iOS 适配版风雪山神庙及高级原生 2D |
-| [#626](https://github.com/cnedwin/Egret_rebuild/pull/626) | Portable Runtime SDK developer build kits | RSDK 开发者构建工具包 |
-| [#612](https://github.com/cnedwin/Egret_rebuild/pull/612) · [#613](https://github.com/cnedwin/Egret_rebuild/pull/613) | UI root commit and list control improvements | UI 根提交与列表控件改进 |
+| [#658](https://github.com/cnedwin/Egret_rebuild/pull/658) | Android native bounded offscreen artwork and independent game audio pause | Android 原生有界离屏绘图及独立游戏音频暂停 |
+| [#655](https://github.com/cnedwin/Egret_rebuild/pull/655) · [#656](https://github.com/cnedwin/Egret_rebuild/pull/656) · [#657](https://github.com/cnedwin/Egret_rebuild/pull/657) | Expand native rendering and UI profiles: shadow/sky, retained layers, shared views, scoped effects and lifecycle evidence | 扩充原生渲染与 UI：阴影、天空、驻留图层、共享视图、限定特效及生命周期证据 |
+| [#649](https://github.com/cnedwin/Egret_rebuild/pull/649) · [#650](https://github.com/cnedwin/Egret_rebuild/pull/650) · [#651](https://github.com/cnedwin/Egret_rebuild/pull/651) · [#652](https://github.com/cnedwin/Egret_rebuild/pull/652) · [#653](https://github.com/cnedwin/Egret_rebuild/pull/653) · [#654](https://github.com/cnedwin/Egret_rebuild/pull/654) | Composable native PBR, shadows, lighting, reflection, post and resource profiles | 可组合原生 PBR、阴影、灯光、反射、后处理和资源配置 |
+| [#644](https://github.com/cnedwin/Egret_rebuild/pull/644) · [#645](https://github.com/cnedwin/Egret_rebuild/pull/645) · [#646](https://github.com/cnedwin/Egret_rebuild/pull/646) | Shared native game entry, rigid instancing and composable material lanes | 共享原生游戏入口、刚体实例化及可组合材质通道 |
+| [#642](https://github.com/cnedwin/Egret_rebuild/pull/642) | Engine 7.0.4 and RSDK 1.0.1 releases | 白鹭引擎 7.0.4 与 RSDK 1.0.1 独立发行 |
+| [#634](https://github.com/cnedwin/Egret_rebuild/pull/634) · [#635](https://github.com/cnedwin/Egret_rebuild/pull/635) · [#636](https://github.com/cnedwin/Egret_rebuild/pull/636) · [#639](https://github.com/cnedwin/Egret_rebuild/pull/639) | Android native gameplay, advanced effects, networking and human interaction evidence | Android 原生玩法、高级特效、网络及真人交互证据 |
+| [#618](https://github.com/cnedwin/Egret_rebuild/pull/618) · [#620](https://github.com/cnedwin/Egret_rebuild/pull/620) · [#628](https://github.com/cnedwin/Egret_rebuild/pull/628) · [#630](https://github.com/cnedwin/Egret_rebuild/pull/630) | iOS and HarmonyOS native game profiles and device evidence | iOS 与鸿蒙原生游戏配置及真机证据 |
 
 [Full changelog](knowledge-base/en/CHANGELOG.md) · [中文更新日志](knowledge-base/Cns/CHANGELOG.md) · [Earlier preview milestones](https://github.com/cnedwin/Egret_rebuild/blob/ab2527359e475f2f24f6758538d925abcce53846/README.md)
 
