@@ -6,7 +6,7 @@ RSDK **1.0.1** is a separately versioned SDK and build toolkit, distributed as t
 
 ## Obtain the toolkit
 
-GitHub Release `rsdk-v1.0.1` is available with the three ZIPs and checksums. The first public npm readback on November 30 did not yet expose the two RSDK npm packages; registry and GitHub Packages installation commands below apply when that channel publishes the pinned version. Use the GitHub release archives directly if a registry version is not available.
+[GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) includes the three platform ZIPs and checksums. Final public registry readback on November 30 confirmed `@egret/rsdk` and `@egret/rsdk-build-tools` at `latest=1.0.1`: clean installs, verification of all three kits, and Android kit extraction/source validation passed. The corresponding two GitHub Packages at 1.0.1 were also installed successfully. These are release artifact checks, not new signed-app device or store acceptance; subsequent main capabilities may not yet be released.
 
 - [GitHub Release rsdk-v1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1): download the three platform archives and SHA256SUMS.
 - Public npm: install the source archives with `npm install --save-exact @egret/rsdk@1.0.1`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.1`.
