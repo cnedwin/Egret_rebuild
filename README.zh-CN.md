@@ -4,11 +4,11 @@
 
 **白鹭引擎是面向开发者与 AI 编码 Agent 的开源 TypeScript 游戏引擎，支持 2D、复杂 UI、动画和实时 3D。** 使用 WebGPU 或 WebGL2 创作浏览器游戏，并通过白鹭原生打包方案 Egret Runtime SDK（RSDK），将符合支持范围的游戏发布为移动端原生应用。
 
-[试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [快速上手](#快速上手) · [文档](DOCUMENTATION.zh-CN.md) · [原生打包](knowledge-base/Cns/docs/runtime-sdk.md) · [RSDK 1.0.1 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.zh-CN.md) · [工程路线与社区](https://github.com/users/cnedwin/projects/2)
+[试玩游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [快速上手](#快速上手) · [文档](DOCUMENTATION.zh-CN.md) · [原生打包](knowledge-base/Cns/docs/runtime-sdk.md) · [RSDK 1.0.2 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md) · [Egret Migrate](tools/egret-migrate/README.zh-CN.md) · [工程路线与社区](https://github.com/users/cnedwin/projects/2)
 
 [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [公共 npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
-> **最新稳定发行 · 2026 年 11 月 30 日：** [白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 和独立版本 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 已从同一 [源码提交 `d8de6278`](https://github.com/cnedwin/Egret_rebuild/commit/d8de6278bc4409427182c6eb4474c6d8e738221c) 发布。公共 npm 的七个引擎包及两个 RSDK 包均已发布，`latest` 分别指向 7.0.4 和 1.0.1，空工程按包名安装已验证。主干包含后续开发，不等同于已发行产物。
+> **最新稳定发行：** [白鹭引擎 7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5) 从 [源码提交 `53938274`](https://github.com/cnedwin/Egret_rebuild/commit/539382742202f4dabbf30e9400e1a7e5d63469eb) 发行。于 2026年12月1日（UTC）无认证空工程按包名安装，七个公共 npm 包均核验 `latest=7.0.5`，实际导入和 Sprite 冒烟检查通过，四个已安装浏览器脚本与发行文件一致；原有五个 `next` 标签及所有历史版本保持不变。`@cnedwin/egret-browser@7.0.5` 通过 GitHub Packages 官方空工程安装验证。 历史 [白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 和 [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 于 2026 年 11 月 30 日从 [`d8de6278`](https://github.com/cnedwin/Egret_rebuild/commit/d8de6278bc4409427182c6eb4474c6d8e738221c) 同时发行并仍可获取，旧版七个公共引擎 npm 包已核验空工程安装。独立版本 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行。于 2026年12月1日（UTC）无认证空工程按包名安装，核验公共 npm `@egret/rsdk` 和 `@egret/rsdk-build-tools` 的 `latest=1.0.2`，三个套件均完成校验、解包及源码校验；GitHub Packages 对应包亦通过官方空工程安装验证。 主干可能包含后续开发，不等同于固定发行产物。
 
 ## 创始人寄语
 
@@ -63,12 +63,12 @@ pnpm example:browser
 
 ## 白鹭原生打包方案 RSDK
 
-RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在保留游戏逻辑、资源及所有权规则，并明确各平台能力。独立版本的 [RSDK 1.0.1 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)分发三平台源码构建套件及校验／解包启动器；厂商工具与签名由开发者提供。
+RSDK 是区别于浏览器导出的原生打包方案。共享游戏入口旨在保留游戏逻辑、资源及所有权规则，并明确各平台能力。独立版本的 [RSDK 1.0.2 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)分发三平台源码构建套件及校验／解包启动器；厂商工具与签名由开发者提供。
 
 安装独立打包工具（会安装匹配版本的 SDK 源码包）：
 
 ```sh
-npm install --save-exact @egret/rsdk-build-tools@1.0.1
+npm install --save-exact @egret/rsdk-build-tools@1.0.2
 npx --no-install egret-rsdk list
 ```
 
@@ -80,7 +80,7 @@ npx --no-install egret-rsdk list
 | iOS | JavaScriptCore、Rust 与 Metal；Xcode 导出及开发签名 App。已有适配版《风雪山神庙》和高级 2D 控件实体 iPhone 证据。 | [iOS 构建指南](runtime-sdk/ios/README.zh-CN.md) |
 | HarmonyOS | 原生 JSVM、Rust／GLES3 与 DevEco HAP 导出。已签名 HAP 在 Pura 70 Ultra 运行适配版《风雪山神庙》及《灯影·闹天宫》三幕开场。 | [鸿蒙构建指南](runtime-sdk/harmonyos/README.zh-CN.md) |
 
-主干在 7.0.4 之后继续扩展了共享游戏入口、驻留实例化、PBR 与阴影、环境光照、反射、原生复杂 UI、图层缓存和后处理；Android 还新增了有界离屏绘图及独立的游戏音频暂停。部分路径已在 Windows、Fold7 实测，iOS 模拟器、Apple Metal 验证及其他平台构建与实体设备验收分别记录。浏览器仍覆盖更广的 API，不承诺任意 Web 游戏无需调整即可原生打包。统一游戏入口（[#640](https://github.com/cnedwin/Egret_rebuild/issues/640)）与实例化（[#641](https://github.com/cnedwin/Egret_rebuild/issues/641)）已交付有界实现，完整设备和游戏范围的验收仍开放；应用商店发布与覆盖所有机型也未获得证明。[原生核心能力与证据](knowledge-base/Cns/docs/rsdk-native-full-runtime.md) · [原生游戏契约](knowledge-base/Cns/docs/native-portable-project.md) · [核心进度](knowledge-base/Cns/docs/core-progress.md) · [小游戏导出](knowledge-base/Cns/docs/wechat-minigame.md)
+RSDK 1.0.2 源码包含共享游戏入口、驻留实例化、PBR 与阴影、环境光照、反射、原生复杂 UI、图层缓存和后处理；Android 还包含有界离屏绘图、独立的游戏音频暂停及可选自适应原生渲染。部分路径已在 Windows、Fold7 实测，iOS 模拟器、Apple Metal 验证及其他平台构建与实体设备验收分别记录。浏览器仍覆盖更广的 API，不承诺任意 Web 游戏无需调整即可原生打包。统一游戏入口（[#640](https://github.com/cnedwin/Egret_rebuild/issues/640)）与实例化（[#641](https://github.com/cnedwin/Egret_rebuild/issues/641)）已交付有界实现，完整设备和游戏范围的验收仍开放；应用商店发布与覆盖所有机型也未获得证明。[原生核心能力与证据](knowledge-base/Cns/docs/rsdk-native-full-runtime.md) · [原生游戏契约](knowledge-base/Cns/docs/native-portable-project.md) · [核心进度](knowledge-base/Cns/docs/core-progress.md) · [小游戏导出](knowledge-base/Cns/docs/wechat-minigame.md)
 
 ## 文档与社区
 
@@ -99,6 +99,8 @@ npx --no-install egret-rsdk list
 
 | PR | Main change | 主要变化 |
 | --- | --- | --- |
+| [#661](https://github.com/cnedwin/Egret_rebuild/pull/661) · [#662](https://github.com/cnedwin/Egret_rebuild/pull/662) | RSDK 1.0.2 and Engine 7.0.5 release preparation | RSDK 1.0.2 与白鹭引擎 7.0.5 发行准备 |
+| [#660](https://github.com/cnedwin/Egret_rebuild/pull/660) | Adaptive native Android rendering, direct resource transfer and diagnostics | Android 原生自适应渲染、直接资源传输与诊断 |
 | [#658](https://github.com/cnedwin/Egret_rebuild/pull/658) | Android native bounded offscreen artwork and independent game audio pause | Android 原生有界离屏绘图及独立游戏音频暂停 |
 | [#655](https://github.com/cnedwin/Egret_rebuild/pull/655) · [#656](https://github.com/cnedwin/Egret_rebuild/pull/656) · [#657](https://github.com/cnedwin/Egret_rebuild/pull/657) | Expand native rendering and UI profiles: shadow/sky, retained layers, shared views, scoped effects and lifecycle evidence | 扩充原生渲染与 UI：阴影、天空、驻留图层、共享视图、限定特效及生命周期证据 |
 | [#649](https://github.com/cnedwin/Egret_rebuild/pull/649) · [#650](https://github.com/cnedwin/Egret_rebuild/pull/650) · [#651](https://github.com/cnedwin/Egret_rebuild/pull/651) · [#652](https://github.com/cnedwin/Egret_rebuild/pull/652) · [#653](https://github.com/cnedwin/Egret_rebuild/pull/653) · [#654](https://github.com/cnedwin/Egret_rebuild/pull/654) | Composable native PBR, shadows, lighting, reflection, post and resource profiles | 可组合原生 PBR、阴影、灯光、反射、后处理和资源配置 |

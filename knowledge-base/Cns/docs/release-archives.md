@@ -2,9 +2,9 @@
 
 [English](../../en/docs/release-archives.md) | 简体中文
 
-**可用性：** [白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 已于 2026 年 11 月 30 日从 [#642](https://github.com/cnedwin/Egret_rebuild/pull/642) 发布。公共 npm 的 `@egret/contracts`、`@egret/runtime`、`@egret/engine`、`@egret/project`、`@egret/spine`、`@egret/2d`、`@egret/3d` 均已发布并验证 `latest=7.0.4`；空工程按包名安装和公开入口检查通过，四个浏览器脚本与发行归档一致。`@cnedwin/egret-browser@7.0.4` 已在 GitHub Packages 验证安装。独立 RSDK 1.0.1 的两种注册表安装也已验证。主干后续开发不包含在这些固定归档中。 [历史 7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) · [独立 RSDK 1.0.1 源码工具包](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) · [当前源码能力](core-progress.md)
+**可用性：** [白鹭引擎 7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5) 从 [源码提交 `53938274`](https://github.com/cnedwin/Egret_rebuild/commit/539382742202f4dabbf30e9400e1a7e5d63469eb) 发行，17 项正式发行附件均已验证。于 2026年12月1日（UTC）无认证空工程按包名安装，七个公共 npm 包均核验 `latest=7.0.5`，实际导入和 Sprite 冒烟检查通过，四个已安装浏览器脚本与发行文件一致；原有五个 `next` 标签及所有历史版本保持不变。`@cnedwin/egret-browser@7.0.5` 通过 GitHub Packages 官方空工程安装验证。 历史引擎证据：[白鹭引擎 7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 已于 2026 年 11 月 30 日从 [#642](https://github.com/cnedwin/Egret_rebuild/pull/642) 发布。公共 npm 的 `@egret/contracts`、`@egret/runtime`、`@egret/engine`、`@egret/project`、`@egret/spine`、`@egret/2d`、`@egret/3d` 均已发布并验证 `latest=7.0.4`；空工程按包名安装和公开入口检查通过，四个浏览器脚本与发行归档一致。`@cnedwin/egret-browser@7.0.4` 已在 GitHub Packages 验证安装。独立 RSDK 1.0.1 的两种注册表安装也已验证。[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 独立发行。于 2026年12月1日（UTC）无认证空工程按包名安装，核验公共 npm `@egret/rsdk` 和 `@egret/rsdk-build-tools` 的 `latest=1.0.2`，三个套件均完成校验、解包及源码校验；GitHub Packages 对应包亦通过官方空工程安装验证。 主干后续开发不包含在这些固定归档中。 [历史 7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) · [独立 RSDK 1.0.2 源码工具包](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) · [历史 RSDK 1.0.1 源码工具包](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) · [当前源码能力](core-progress.md)
 
-以下下载与安装命令对应[白鹭引擎 7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)。对应发行或注册表渠道正式发布后再使用；尚未发布的渠道可继续使用经核验的 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 发行。2D、3D 浏览器文件、五个模块包及可编辑示例均从同一份源代码构建。
+以下下载与安装命令对应[白鹭引擎 7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)，GitHub 及两种注册表发行渠道现已核验。历史 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 发行仍可获取。2D、3D 浏览器文件、五个模块包及可编辑示例均从同一份源代码构建。
 
 | 开发方式 | 下载 |
 | --- | --- |
@@ -33,7 +33,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **Android 高级 World3D。** 可选 v8 Standard 透明混合、v9 声明式自定义片元着色钩子和 v10 单平面反射复用现有原生流式几何路径，分别有针对性的 Fold7 真机证据。它们并未覆盖任意浏览器着色器、完整 Water3D、通用实例化或完整后处理；iOS 和鸿蒙尚未验收 v8–10 可选能力。[便携 World3D](native-portable-project.md) · [片元着色配置](runtime-sdk-native-custom-fragment.md) · [平面反射](runtime-sdk-native-planar-reflection.md)
 - **原生平台服务。** Android 的有界网络配置扩展 HTTP 方法并提供明确的严格 WSS 重定向策略，已有本地 TLS 与 Fold7 真机证据。鸿蒙拒绝严格 WSS 而非静默接受重定向。真人在 Fold7 核对了原生中文文字输入和游戏听感，但这不代表完整键盘或音频设备矩阵通过。[网络接口](native-network-production.md) · [真机与真人检查](runtime-sdk-android-parity.md)
 
-独立版本的 [RSDK 1.0.1 构建工具包](rsdk-developer-preview.md) 使用自己的[发行标签](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)和注册表分发包。仅安装下列浏览器包，不能直接制作 Android、iOS 或鸿蒙原生应用。[原生打包指南](rsdk-developer-preview.md)
+独立版本的 [RSDK 1.0.1 构建工具包](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.1/knowledge-base/Cns/docs/rsdk-developer-preview.md) 保留其[历史发行标签](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)和注册表分发包。仅安装下列浏览器包，不能直接制作 Android、iOS 或鸿蒙原生应用。[原生打包指南](rsdk-developer-preview.md)
 
 ## 7.0.3 更新内容
 
@@ -57,7 +57,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 
 ## 使用 npm 安装
 
-稳定版使用 npm 的 `latest` 标签，候选版使用 `next`。默认渠道以注册表实际状态为准；7.0.5 可用后可采用下文的准确版本。
+稳定版使用 npm 的 `latest` 标签，候选版使用 `next`。公共 npm 的 `latest` 已核验为 7.0.5；如需固定版本，可采用下文的准确版本。
 
 ```sh
 npm install @egret/engine
