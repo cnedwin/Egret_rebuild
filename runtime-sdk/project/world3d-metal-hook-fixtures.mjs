@@ -25,13 +25,25 @@ function profileWriter(dir,kind,initial){
   let current=initial,next=1;
   const cases=[],profile={kind,pages:[],cases};
   function save(suffix,{sameAs,changedFrom,brighterThan,darkerThan,probes=[],zeroUpload=false,
-      zeroInstanceUpload=false,instancedDraws,recover=false,refuse=false,world}={}){
+      zeroInstanceUpload=false,instancedDraws,recover=false,refuse=false,shadowMap,world}={}){
     if(world){current=world;next=1;}
     const name=kind+'-'+suffix,id=next++,hud=new Uint8Array(24),hdr=new DataView(hud.buffer);
     [0x32524745,id,width,height,0,0].forEach((n,i)=>hdr.setUint32(i*4,n,true));
     function write(stem,bytes){
       const packet=Buffer.from(bytes),v=new DataView(packet.buffer,packet.byteOffset,packet.byteLength);
       assert.equal(packet.toString('ascii',0,4),'E3DB');
+      // A caster fixture is meaningful only when the view actually requests
+      // shadows. Verify the emitted lane before any pixels are compared.
+      if(shadowMap!==undefined){
+        const length=v.getUint32(16,true)>>>16,start=packet.length-v.getUint32(8,true)-length;
+        let edge=0;
+        for(let at=start+16;at<start+length;){
+          const kind=v.getUint32(at,true),bytes=v.getUint32(at+4,true);
+          if(kind===0x3154494c){edge=v.getUint32(at+16,true);break;}
+          at+=8+bytes;
+        }
+        assert.equal(edge,shadowMap,stem+' authored shadow target');
+      }
       const batches=v.getUint32(168,true);
       for(let i=0;i<batches;i++)writeFileSync(join(dir,stem+'.batch'+i),current.geometryBatch(1,id,i));
       writeFileSync(join(dir,stem+'.bin'),packet);return batches;
@@ -108,11 +120,11 @@ export function writeMetalHookFixtures(dir){
     const material=createStandardMaterial3D({color:[.15,.2,.3]});
     const caster=new Mesh3D(createBoxGeometry3D({width:1,height:2,depth:1}),material).setPosition(1,1,0);
     caster.castShadow=true;caster.receiveShadow=false;scene.addChild(caster);
-    const world=createPortableWorld3D(()=>({scene,camera}),{...opts,composableLighting:true,composableShadows:true,composableMetalHooks:[{shader}]});
+    const world=createPortableWorld3D(()=>({scene,camera,shadows:{mapSize:256}}),{...opts,composableLighting:true,composableShadows:true,composableMetalHooks:[{shader}]});
     const {save,profile}=profileWriter(dir,'metal-vertex-shadow',world);profiles.push(profile);
-    save('authored');caster.setPosition(0,1,0);material.shader=shader;shader.uniforms[0]=1;
-    save('hook',{sameAs:'authored',zeroUpload:true,recover:true});
-    sun.castShadow=false;save('no-shadow',{brighterThan:'hook',zeroUpload:true});
+    save('authored',{shadowMap:256});caster.setPosition(0,1,0);material.shader=shader;shader.uniforms[0]=1;
+    save('hook',{sameAs:'authored',zeroUpload:true,recover:true,shadowMap:256});
+    sun.castShadow=false;save('no-shadow',{brighterThan:'hook',zeroUpload:true,shadowMap:0});
   }
   {
     const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:width/height,fov:60,near:.1,far:40}).setPosition(0,0,6);
