@@ -24,6 +24,8 @@
       "@egret/engine/paragraph",
       "@egret/engine/text",
       "@egret/engine/ui",
+      "@egret/engine/ui/view",
+      "@egret/engine/ui/view-session",
       "@egret/engine/web/audio",
       "@egret/engine/web/game",
       "@egret/engine/web/gamepad",
@@ -35,19 +37,27 @@
       "@egret/engine/web/pointer",
       "@egret/engine/web/screen",
       "@egret/engine/web/text",
-      "@egret/engine/web/view",
       "@egret/engine/webgl2",
       "@egret/engine/webgpu"
     ],
     "@egret/engine/resources": [],
     "@egret/engine/text": [],
     "@egret/engine/tilemap": [],
-    "@egret/engine/ui": [],
+    "@egret/engine/ui": [
+      "@egret/engine/paragraph",
+      "@egret/engine/ui/view",
+      "@egret/engine/ui/view-session"
+    ],
     "@egret/engine/ui/editing": [
       "@egret/engine/paragraph"
     ],
     "@egret/engine/ui/semantics": [],
     "@egret/engine/ui/testing": [],
+    "@egret/engine/ui/view": [],
+    "@egret/engine/ui/view-session": [
+      "@egret/engine/paragraph",
+      "@egret/engine/ui/view"
+    ],
     "@egret/engine/video": [],
     "@egret/engine/web/audio": [
       "@egret/engine/audio"
@@ -99,7 +109,12 @@
     "@egret/engine/web/video": [
       "@egret/engine/video"
     ],
-    "@egret/engine/web/view": [],
+    "@egret/engine/web/view": [
+      "@egret/engine/paragraph",
+      "@egret/engine/ui",
+      "@egret/engine/ui/view",
+      "@egret/engine/ui/view-session"
+    ],
     "@egret/engine/web/wechat-text-input": [],
     "@egret/engine/webgl2": [],
     "@egret/engine/webgl2/world3d": [
@@ -113,6 +128,8 @@
       "@egret/engine/play",
       "@egret/engine/text",
       "@egret/engine/ui",
+      "@egret/engine/ui/view",
+      "@egret/engine/ui/view-session",
       "@egret/engine/web/audio",
       "@egret/engine/web/game",
       "@egret/engine/web/gamepad",
@@ -124,7 +141,6 @@
       "@egret/engine/web/pointer",
       "@egret/engine/web/screen",
       "@egret/engine/web/text",
-      "@egret/engine/web/view",
       "@egret/engine/webgl2",
       "@egret/engine/webgpu"
     ],
@@ -140,6 +156,8 @@
       "@egret/engine/play",
       "@egret/engine/text",
       "@egret/engine/ui",
+      "@egret/engine/ui/view",
+      "@egret/engine/ui/view-session",
       "@egret/engine/web/audio",
       "@egret/engine/web/game",
       "@egret/engine/web/gamepad",
@@ -151,7 +169,6 @@
       "@egret/engine/web/pointer",
       "@egret/engine/web/screen",
       "@egret/engine/web/text",
-      "@egret/engine/web/view",
       "@egret/engine/webgl2",
       "@egret/engine/webgpu"
     ],
@@ -198,9 +215,12 @@
     ],
     "@egret/engine/paragraph": [
       "@egret/engine/play",
+      "@egret/engine/ui",
       "@egret/engine/ui/editing",
+      "@egret/engine/ui/view-session",
       "@egret/engine/web/editing",
       "@egret/engine/web/game",
+      "@egret/engine/web/view",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
@@ -219,6 +239,22 @@
     ],
     "@egret/engine/ui": [
       "@egret/engine/play",
+      "@egret/engine/web/view",
+      "@egret/engine/webgl2/world3d",
+      "@egret/engine/webgpu/world3d"
+    ],
+    "@egret/engine/ui/view": [
+      "@egret/engine/play",
+      "@egret/engine/ui",
+      "@egret/engine/ui/view-session",
+      "@egret/engine/web/view",
+      "@egret/engine/webgl2/world3d",
+      "@egret/engine/webgpu/world3d"
+    ],
+    "@egret/engine/ui/view-session": [
+      "@egret/engine/play",
+      "@egret/engine/ui",
+      "@egret/engine/web/view",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
@@ -284,11 +320,6 @@
     "@egret/engine/web/text": [
       "@egret/engine/play",
       "@egret/engine/web/game",
-      "@egret/engine/webgl2/world3d",
-      "@egret/engine/webgpu/world3d"
-    ],
-    "@egret/engine/web/view": [
-      "@egret/engine/play",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
