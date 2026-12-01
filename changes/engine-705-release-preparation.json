@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-01",
+  "en": {
+    "title": "Prepare the Egret Engine 7.0.5 release guide",
+    "body": "Prepare exact 7.0.5 browser and modular distribution links and installation commands, preserving 7.0.4 and earlier verified release history. Summarize source-integrated shared UI/input, common shadow planning and explicit native material descriptors. Actual release availability and the separate RSDK 1.0.2 channels remain independently verified. Restore the existing World3D verifier module map and exact predicate-file allowlist; the scoped actual Windows hardware regression passed on both backends."
+  },
+  "zh": {
+    "title": "准备白鹭引擎 7.0.5 发行指南",
+    "body": "准备 7.0.5 浏览器及模块归档下载链接和准确安装命令，保留 7.0.4 及更早发行的已核验历史。记录主干共享 UI／输入、共用阴影规划和显式原生材质描述能力。实际发行可用性与独立的 RSDK 1.0.2 渠道分别核验。 修复已有 World3D 验证器模块映射及准确谓词文件白名单，限定 Windows 双后端硬件回归通过。"
+  }
+}

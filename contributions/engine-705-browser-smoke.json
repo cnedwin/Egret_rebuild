@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/devices/engine-705-browser-smoke-20261201.json",
+      "originRole": "First-party sanitized actual Windows dual-renderer browser regression evidence for engine 7.0.5 preparation; earlier original source and private screenshot files are not redistributed."
+    }
+  ],
+  "documents": []
+}

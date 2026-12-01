@@ -1,0 +1,334 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-01",
+  "sourceCommit": "71c28af3879af344e8972d10157f67c8e36d04f1",
+  "scope": "Current browser-facing changes from 7.0.4; bounded hardware UI and World3D regression, not exhaustive browser or physical phone acceptance. Only test verifier and documentation changes follow this engine commit.",
+  "environment": {
+    "browser": "Installed Microsoft Edge 158.0.4370.45 in fresh headless contexts",
+    "actualHardwareWebgl2": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "actualHardwareWebgpu": {
+      "vendor": "nvidia",
+      "architecture": "blackwell",
+      "device": "",
+      "description": ""
+    },
+    "input": "Browser-injected touchscreen/CDP contacts; no physical hand, keyboard, reader speech or gamepad",
+    "userTabsUntouched": true
+  },
+  "ui": [
+    {
+      "name": "shared-market",
+      "status": "passed",
+      "sourceFiles": 5,
+      "sourceSha256": "fbe66aa73951256cbe1000a33ee1add473b597041f69f0a8e411b577dc8df09c",
+      "driverSha256": "4bb49cd9f1e4e38bb29b81a4613c20ea72eb65ea93895d1908f6cc1e76eaa5c8",
+      "bundleSha256": "a886eada5a39e01504084486b2695f6b9ef96134b5546bf904d8bcf8d041eae7",
+      "backends": [
+        {
+          "backend": "webgl2",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "states": [
+            "dense",
+            "market",
+            "buy",
+            "scroll",
+            "tab",
+            "inspector",
+            "modal-close",
+            "reopen"
+          ]
+        },
+        {
+          "backend": "webgpu",
+          "gpu": {
+            "vendor": "nvidia",
+            "architecture": "blackwell",
+            "device": "",
+            "description": ""
+          },
+          "states": [
+            "dense",
+            "market",
+            "buy",
+            "scroll",
+            "tab",
+            "inspector",
+            "modal-close",
+            "reopen"
+          ]
+        }
+      ],
+      "sourceRevision": "71c28af3879af344e8972d10157f67c8e36d04f1",
+      "rawReceiptSha256": "c939ecc4e3c9fe7dbc9ec10d547eafe8a755953b55b133db1b187837394c258a"
+    },
+    {
+      "name": "original-confirm",
+      "status": "passed",
+      "sourceFiles": 9,
+      "sourceSha256": "f0f11eca726d3c455a8649cc108f60fa8c7b8e9419df5960b7f193102d0834ab",
+      "driverSha256": "847a2bdfb459c0b73902fe98f2bba218a5272da2b6aa1d256fbb292deeae6ea9",
+      "bundleSha256": "2b8612ca8faf7ee07782c618e26c3126422bd0f15c01c3f4aa5d31b654d2f5b1",
+      "backends": [
+        {
+          "backend": "webgl2",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "states": [
+            "opened",
+            "buy-weapon",
+            "gear",
+            "pick",
+            "confirm-open",
+            "confirm-cancel",
+            "confirm-reopen",
+            "sold",
+            "reopened"
+          ]
+        },
+        {
+          "backend": "webgpu",
+          "gpu": {
+            "vendor": "nvidia",
+            "architecture": "blackwell",
+            "description": ""
+          },
+          "states": [
+            "opened",
+            "buy-weapon",
+            "gear",
+            "pick",
+            "confirm-open",
+            "confirm-cancel",
+            "confirm-reopen",
+            "sold",
+            "reopened"
+          ]
+        }
+      ],
+      "sourceRevision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+      "rawReceiptSha256": "c580db85a78573dce4a28c68cc6b8816eb6c84c05a9cff630bc4a0edea514923"
+    },
+    {
+      "name": "original-dnd",
+      "status": "passed",
+      "sourceFiles": 9,
+      "sourceSha256": "bcea3929cd8a9713688de14c9e669b958f6e141654fb4e6843f37956db524e28",
+      "driverSha256": "2731e13163ee96cc81e09c9073694c1d2bf4d76205f012555c171519d9cb2067",
+      "bundleSha256": "0ee761863b5c274665408ea5aaec5869003c738f3c9cd17ecfe038b2897c5f43",
+      "backends": [
+        {
+          "backend": "webgl2",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "states": [
+            "opened",
+            "buy-weapon",
+            "gear",
+            "carry-first",
+            "cancelled",
+            "carry-reused",
+            "merged",
+            "reopened"
+          ]
+        },
+        {
+          "backend": "webgpu",
+          "gpu": {
+            "vendor": "nvidia",
+            "architecture": "blackwell",
+            "description": ""
+          },
+          "states": [
+            "opened",
+            "buy-weapon",
+            "gear",
+            "carry-first",
+            "cancelled",
+            "carry-reused",
+            "merged",
+            "reopened"
+          ]
+        }
+      ],
+      "sourceRevision": "c278063ab478378f4cd9bcfd83439e41910195ec",
+      "rawReceiptSha256": "775e7287494a8440f8e63c11af9928111662795a8b3da555ce2e4f427bd44b3d"
+    }
+  ],
+  "world3d": {
+    "existingFixtureSha256": "093d30f5be49ee900aeaf607800f99977daab7c9939d82e94de2c523cc57a52f",
+    "testPageSha256": "f9dd93efb0309931d12e88bd340ebfc1ead51f0f2916caa91139ceb7716fe229",
+    "verifierSha256": "853848296ed979c36597ac3fdcdaf15ea96e3101eebfd33ba2084bd1a64d7f5e",
+    "sourceDistFiles": 1436,
+    "sourceDistIdentitySha256": "1d6c85abef8837dcbe85a044de56a6a2a5f90e321bc098c82182499af507093a",
+    "renderTarget": [
+      320,
+      200
+    ],
+    "comparisonThreshold": {
+      "meanDifferenceAtMost": 1,
+      "shareAbove16AtMost": 0.001,
+      "nonuniformRequired": true
+    },
+    "selected": [
+      "shadows",
+      "cascades",
+      "pointShadows",
+      "terrainWater",
+      "vertexHook",
+      "postProcess"
+    ],
+    "comparison": [
+      {
+        "name": "shadows",
+        "meanDifference": 0,
+        "maxDifference": 0,
+        "shareAbove16": 0,
+        "varied": true
+      },
+      {
+        "name": "cascades",
+        "meanDifference": 0,
+        "maxDifference": 0,
+        "shareAbove16": 0,
+        "varied": true
+      },
+      {
+        "name": "pointShadows",
+        "meanDifference": 0.00009375,
+        "maxDifference": 1,
+        "shareAbove16": 0,
+        "varied": true
+      },
+      {
+        "name": "terrainWater",
+        "meanDifference": 0.007453125,
+        "maxDifference": 3,
+        "shareAbove16": 0,
+        "varied": true
+      },
+      {
+        "name": "vertexHook",
+        "meanDifference": 0.000046875,
+        "maxDifference": 1,
+        "shareAbove16": 0,
+        "varied": true
+      },
+      {
+        "name": "postProcess",
+        "meanDifference": 0.01271875,
+        "maxDifference": 1,
+        "shareAbove16": 0,
+        "varied": true
+      }
+    ],
+    "backendDetails": {
+      "webgl2": {
+        "status": "passed",
+        "backend": "webgl2",
+        "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "directional": [
+          36,
+          36,
+          33,
+          33
+        ],
+        "autoInstancing": true,
+        "obliquePostDepth": true,
+        "stats": {
+          "shadows": {
+            "shadowMaps": 2,
+            "drawCalls": 4
+          },
+          "cascades": {
+            "shadowMaps": 4,
+            "drawCalls": 2
+          },
+          "pointShadows": {
+            "shadowMaps": 4,
+            "drawCalls": 3
+          },
+          "terrainWater": {
+            "shadowMaps": 1,
+            "drawCalls": 20
+          },
+          "vertexHook": {
+            "shadowMaps": 1,
+            "drawCalls": 7
+          },
+          "postProcess": {
+            "shadowMaps": 0,
+            "drawCalls": 13
+          }
+        },
+        "errors": []
+      },
+      "webgpu": {
+        "status": "passed",
+        "backend": "webgpu",
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        },
+        "directional": [
+          36,
+          36,
+          33,
+          31
+        ],
+        "autoInstancing": true,
+        "obliquePostDepth": true,
+        "stats": {
+          "shadows": {
+            "shadowMaps": 2,
+            "drawCalls": 4
+          },
+          "cascades": {
+            "shadowMaps": 4,
+            "drawCalls": 2
+          },
+          "pointShadows": {
+            "shadowMaps": 4,
+            "drawCalls": 3
+          },
+          "terrainWater": {
+            "shadowMaps": 1,
+            "drawCalls": 20
+          },
+          "vertexHook": {
+            "shadowMaps": 1,
+            "drawCalls": 7
+          },
+          "postProcess": {
+            "shadowMaps": 0,
+            "drawCalls": 13
+          }
+        },
+        "errors": []
+      }
+    }
+  },
+  "retainedAttempts": [
+    {
+      "scope": "Original batch: three actual UI routes passed; World3D did not start",
+      "status": "failed-world3d-loader",
+      "receiptSha256": "0cbff4bebf45886621ed8f8a71bdfad5e8dcd64b141e75d5678014845e4b08d0",
+      "cause": "The maintained World3D comparison page had only the contracts/runtime module map, but the public renderer entries also import Play and its engine/UI aliases."
+    },
+    {
+      "scope": "Identical focused scene repro using Play module map; no product source change",
+      "status": "passed",
+      "receiptSha256": "2728eecef77ef1454876120a42caa7ec2bea3b6c12b107f084736193d3762af2"
+    },
+    {
+      "scope": "Final focused scene repro using exact tracked repaired map and six-file predicate allowlist",
+      "status": "passed",
+      "receiptSha256": "f61abdc1d58c803dd77b412dbd3a98d2a37bfe72deb05b186c3d45d5e62012ae"
+    }
+  ],
+  "limitations": [
+    "No whole-game or physical-input validation.",
+    "No frame-time/power/memory measurement or claim of increased performance.",
+    "No material or renderer production source changed by the verifier repair.",
+    "Only six named existing World3D image comparisons and three existing analytical/control helpers executed in this pass. Earlier unrelated evidence remains separate."
+  ]
+}
