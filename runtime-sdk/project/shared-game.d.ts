@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+/// <reference path="./native-exact-host.d.ts" />
 // Include with the existing player and portable declarations. The native
 // exporter resolves this host-independent game entry during bundling.
 declare module '@egret/native-game' {

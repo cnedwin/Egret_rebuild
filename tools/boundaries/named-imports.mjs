@@ -1003,7 +1003,12 @@ Object.assign(m15DeepClauses, {
   'packages/engine/web/gestures.ts': [
     { operation: 'import', kind: 'value', members: ['after', 'gameDragRuntime'], target: '@egret/engine' },
     { operation: 'import', kind: 'type', members: ['Delayed', 'Engine'], target: '@egret/engine' },
-    { operation: 'export', kind: 'type', members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'], target: '@egret/engine' }
+    {
+      operation: 'export',
+      kind: 'type',
+      members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'],
+      target: '@egret/engine'
+    }
   ],
   'packages/engine/dist/web/gestures.js': [
     { operation: 'import', kind: 'value', members: ['after', 'gameDragRuntime'], target: '@egret/engine' }
@@ -1011,7 +1016,12 @@ Object.assign(m15DeepClauses, {
   'packages/engine/dist/web/gestures.d.ts': [
     { operation: 'import', kind: 'value', members: ['gameDragRuntime'], target: '@egret/engine' },
     { operation: 'import', kind: 'type', members: ['Engine'], target: '@egret/engine' },
-    { operation: 'export', kind: 'type', members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'], target: '@egret/engine' }
+    {
+      operation: 'export',
+      kind: 'type',
+      members: ['DropTarget', 'DragSource', 'DragAndDropOptions', 'DragAndDrop'],
+      target: '@egret/engine'
+    }
   ]
 });
 for (const [file, clauses] of Object.entries({

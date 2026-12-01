@@ -1298,7 +1298,27 @@ static BOOL checkAffineClips(NSString *dir,id<MTLDevice> device) {
     return YES;
 }
 
+// A changed-color relation is not a luminance comparison: equally intense
+// red and green are different pixels even though their RGB sums coincide.
+static NSUInteger surfaceColorDifference(NSData *from,NSData *to){
+    if(!from||!to||from.length!=to.length||from.length%4)return 0;
+    const uint8_t *a=from.bytes,*b=to.bytes;NSUInteger changed=0;
+    for(NSUInteger at=0;at<from.length;at+=4)
+        if(abs((int)b[at]-(int)a[at])>12||abs((int)b[at+1]-(int)a[at+1])>12||
+           abs((int)b[at+2]-(int)a[at+2])>12)++changed;
+    return changed;
+}
+static BOOL checkSurfaceDifferenceOracle(void){
+    // Readback order is BGRA; the authored MSL uniform changes green to red.
+    const uint8_t green[4]={0,232,0,255},red[4]={0,0,232,255},small[4]={0,220,12,255};
+    NSData *g=[NSData dataWithBytes:green length:sizeof(green)];
+    NSData *r=[NSData dataWithBytes:red length:sizeof(red)];
+    NSData *s=[NSData dataWithBytes:small length:sizeof(small)];
+    return shadowDifference(g,r,0)==0&&surfaceColorDifference(g,r)==1&&
+        surfaceColorDifference(g,g)==0&&surfaceColorDifference(g,s)==0;
+}
 static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString *filename) {
+    if(!checkSurfaceDifferenceOracle())return NO;
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,filename) options:0 error:nil];
     NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
     NSArray<NSDictionary *> *profiles=manifest[@"profiles"];
@@ -1342,7 +1362,8 @@ static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString
             }
             for(NSString *relation in @[@"darkerThan",@"brighterThan",@"changedFrom"])if(test[relation]){
                 NSInteger sign=[relation isEqualToString:@"darkerThan"]?-1:[relation isEqualToString:@"brighterThan"]?1:0;
-                if(shadowDifference(images[test[relation]],image,sign)<4){
+                NSUInteger changed=sign?shadowDifference(images[test[relation]],image,sign):surfaceColorDifference(images[test[relation]],image);
+                if(changed<4){
                     NSLog(@"%@ has no visible %@ contribution compared with %@",name,relation,test[relation]);return NO;
                 }
             }
